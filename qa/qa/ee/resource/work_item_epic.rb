@@ -16,22 +16,19 @@ module QA
           :iid,
           :title,
           :description,
-          :labels,
-          :start_date_is_fixed,
-          :start_date_fixed,
-          :due_date_is_fixed,
-          :due_date_fixed,
+          :label_ids,
+          :is_fixed,
           :confidential,
           :author,
           :start_date,
-          :due_date
+          :due_date,
+          :parent_id
 
         def initialize
           @title = "WI-Epic-#{SecureRandom.hex(8)}"
           @description = "This is a work item epic description."
           @confidential = false
-          @start_date_is_fixed = false
-          @due_date_is_fixed = false
+          @is_fixed = false
         end
 
         def fabricate!
@@ -42,6 +39,7 @@ module QA
           QA::EE::Page::Group::WorkItem::Epic::Index.perform(&:click_new_epic)
 
           QA::EE::Page::Group::WorkItem::Epic::New.perform do |new_epic_page|
+            new_epic_page.select_epic_type
             new_epic_page.set_title(title)
             new_epic_page.enable_confidential_epic if @confidential
             new_epic_page.create_new_epic
@@ -76,15 +74,25 @@ module QA
             title
             webUrl
             widgets {
-              ... on WorkItemWidgetRolledupDates
+              ... on WorkItemWidgetStartAndDueDate
               {
                 type
                 dueDate
-                dueDateFixed
-                dueDateIsFixed
+                dueDateSourcingMilestone
+                  {
+                    id
+                    title
+                    dueDate
+                  }
+                isFixed
+                rollUp
                 startDate
-                startDateFixed
-                startDateIsFixed
+                startDateSourcingMilestone
+                  {
+                    id
+                    title
+                    startDate
+                  }
               }
               ... on WorkItemWidgetLabels
               {
@@ -102,6 +110,22 @@ module QA
                 type
                 upvotes
                 downvotes
+              }
+              ... on WorkItemWidgetHierarchy
+              {
+                type
+                children
+                {
+                  nodes
+                  {
+                    id
+                    name
+                  }
+                }
+                parent
+                {
+                  id
+                }
               }
               ... on WorkItemWidgetColor
               {
@@ -161,9 +185,9 @@ module QA
                 descriptionWidget: {
                   description: "#{@description}"
                 }
-                confidential: #{@confidential}
+                #{mutation_params}
                 workItemTypeId: "#{get_work_item_type_id}"
-                }) {
+              }) {
                 workItem {
                   #{gql_attributes}
                 }
@@ -204,6 +228,142 @@ module QA
         def process_work_item_type_api_response(parsed_response)
           self.api_response = parsed_response
           self.api_resource = transform_api_resource(parsed_response.deep_dup)
+        end
+
+        # Graphql mutation for updating work item epic isFixed argument
+        #
+        # @param fixed [Boolean] what to set isFixed to. Defaults to true
+        # @return [String]
+        def set_is_fixed(fixed: true)
+          mutation = <<~GQL
+            mutation {
+              workItemUpdate(input: {
+                id: "#{gid}"
+                startAndDueDateWidget: {
+                  isFixed: #{fixed}
+                }
+
+              }) {
+              workItem {
+                #{gql_attributes}
+              }
+              errors
+              }
+            }
+          GQL
+          api_post_to(api_post_path, mutation)
+        end
+
+        # Graphql mutation for adding child items to work item epic
+        #
+        # @param item_id [String] id of work item to link
+        # @return [String]
+        def add_child_item(item_id)
+          mutation = <<~GQL
+            mutation {
+              workItemUpdate(input: {
+                id: "#{gid}"
+                hierarchyWidget: {
+                  childrenIds: "#{"gid://gitlab/WorkItem/#{item_id}"}"
+                }
+              }) {
+              workItem {
+                #{gql_attributes}
+              }
+              errors
+              }
+            }
+          GQL
+          api_post_to(api_post_path, mutation)
+        end
+
+        # Graphql mutation for removing child items from work item epic
+        #
+        # @param item_id [String] id of work item to link
+        # @return [String]
+        def remove_child_items(item_id)
+          mutation = <<~GQL
+            mutation {
+              workItemUpdate(input: {
+                id: "#{item_id}"
+                hierarchyWidget: {
+                  parentId: null
+                }
+              }) {
+              workItem {
+                #{gql_attributes}
+              }
+              errors
+              }
+            }
+          GQL
+          api_post_to(api_post_path, mutation)
+        end
+
+        # Add award emoji
+        #
+        # @param [String] name
+        # @return [Hash]
+        def award_emoji(name)
+          mutation = <<~GQL
+            mutation {
+              workItemUpdate(input: {
+                id: "#{gid}"
+                awardEmojiWidget: {
+                  action: ADD
+                  name: "#{name}"
+                }
+              }) {
+              workItem {
+                #{gql_attributes}
+              }
+              errors
+              }
+            }
+          GQL
+          api_post_to(api_post_path, mutation)
+        end
+
+        def child_items
+          reload! if api_response.nil?
+
+          get_widget('HIERARCHY')&.dig(:children, :nodes)
+        end
+
+        def start_date
+          reload! if api_response.nil?
+
+          get_widget('START_AND_DUE_DATE')&.dig(:start_date)
+        end
+
+        def due_date
+          reload! if api_response.nil?
+
+          get_widget('START_AND_DUE_DATE')&.dig(:due_date)
+        end
+
+        def due_date_sourcing_milestone
+          reload! if api_response.nil?
+
+          get_widget('START_AND_DUE_DATE')&.dig(:due_date_sourcing_milestone)
+        end
+
+        def start_date_sourcing_milestone
+          reload! if api_response.nil?
+
+          get_widget('START_AND_DUE_DATE')&.dig(:start_date_sourcing_milestone)
+        end
+
+        def fixed?
+          reload! if api_response.nil?
+
+          get_widget('START_AND_DUE_DATE')&.dig(:is_fixed)
+        end
+
+        def parent_id
+          reload! if api_response.nil?
+
+          get_widget('HIERARCHY')&.dig(:parent, :id)&.split('/')&.last
         end
 
         # Return subset of variable date fields for comparing work item epics with legacy epics
@@ -260,23 +420,56 @@ module QA
 
         protected
 
-        # rubocop:disable Metrics/AbcSize -- temp comparable for epic to work items migration
+        # Return available parameters formatted to be used in a GraphQL query
+        #
+        # @return [String]
+        def mutation_params
+          params = %(confidential: #{@confidential})
+
+          if defined?(@due_date) && defined?(@start_date)
+            params += %(
+            startAndDueDateWidget: {
+              dueDate: "#{@due_date}"
+              isFixed: #{@is_fixed}
+              startDate: "#{@start_date}"
+            })
+          end
+
+          if defined?(@parent_id)
+            params += %(
+            hierarchyWidget: {
+              parentId: "gid://gitlab/WorkItem/#{@parent_id}"
+            })
+          end
+
+          if defined?(@label_ids)
+            ids = @label_ids.map do |label_id|
+              "gid://gitlab/Label/#{label_id}"
+            end
+
+            params += %(
+            labelsWidget: {
+              labelIds: #{ids}
+            })
+          end
+
+          params
+        end
+
         # Return subset of fields for comparing work item epics to legacy epics
         #
         # @return [Hash]
         def comparable
-          reload! unless api_response.nil?
+          reload! if api_response.nil?
 
           api_resource[:state] = convert_graphql_state_to_legacy_state(api_resource[:state])
           api_resource[:labels] = get_widget('LABELS')&.dig(:labels, :nodes)
           api_resource[:upvotes] = get_widget('AWARD_EMOJI')&.dig(:upvotes)
           api_resource[:downvotes] = get_widget('AWARD_EMOJI')&.dig(:downvotes)
-          api_resource[:start_date] = get_widget('ROLLEDUP_DATES')&.dig(:start_date)
-          api_resource[:due_date] = get_widget('ROLLEDUP_DATES')&.dig(:due_date)
-          api_resource[:start_date_is_fixed] = get_widget('ROLLEDUP_DATES')&.dig(:start_date_is_fixed)
-          api_resource[:start_date_fixed] = get_widget('ROLLEDUP_DATES')&.dig(:start_date_fixed)
-          api_resource[:due_date_is_fixed] = get_widget('ROLLEDUP_DATES')&.dig(:due_date_is_fixed)
-          api_resource[:due_date_fixed] = get_widget('ROLLEDUP_DATES')&.dig(:due_date_fixed)
+          api_resource[:is_fixed] = get_widget('START_AND_DUE_DATE')&.dig(:is_fixed)
+          api_resource[:roll_up] = get_widget('START_AND_DUE_DATE')&.dig(:roll_up)
+          api_resource[:start_date] = get_widget('START_AND_DUE_DATE')&.dig(:start_date)
+          api_resource[:due_date] = get_widget('START_AND_DUE_DATE')&.dig(:due_date)
           api_resource[:color] = get_widget('COLOR')&.dig(:color)
           api_resource[:text_color] = get_widget('COLOR')&.dig(:text_color)
 
@@ -284,12 +477,10 @@ module QA
             :title,
             :description,
             :state,
+            :is_fixed,
+            # :roll_up, uncomment when qa/specs/features/ee/api/2_plan/epics_to_work_items_sync_spec.rb is removed
             :start_date,
             :due_date,
-            :start_date_is_fixed,
-            :start_date_fixed,
-            :due_date_is_fixed,
-            :due_date_fixed,
             :confidential,
             :labels,
             :upvotes,
@@ -298,8 +489,8 @@ module QA
             :text_color
           )
         end
-        # rubocop:enable Metrics/AbcSize
 
+        # Remove when qa/specs/features/ee/api/2_plan/epics_to_work_items_sync_spec.rb is removed
         def convert_graphql_state_to_legacy_state(state)
           case state
           when 'OPEN'

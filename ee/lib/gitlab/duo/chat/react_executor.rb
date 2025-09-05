@@ -5,6 +5,7 @@ module Gitlab
     module Chat
       class ReactExecutor
         include Gitlab::Utils::StrongMemoize
+        include ::Ai::ModelSelection::SelectionApplicable
         include Langsmith::RunHelpers
         include ::Gitlab::Llm::Concerns::Logger
 
@@ -13,20 +14,27 @@ module Gitlab
         ExhaustedLoopError = Class.new(StandardError)
         AgentEventError = Class.new(StandardError)
         RetryableAgentEventError = Class.new(StandardError)
+        DefaultNamespaceNotFound = Class.new(StandardError)
 
-        attr_reader :tools, :user_input, :context, :response_handler
+        attr_reader :tools, :user_input, :context, :response_handler, :thread
         attr_accessor :iterations
 
         MAX_ITERATIONS = 10
-        MAX_RETRY_STEP_FORWARD = 1
+        MAX_RETRY_STEP_FORWARD = 2
+        MAX_TTFT_TIME = 10.seconds
+        SLI_LABEL = {
+          feature_category: ::Gitlab::Llm::Utils::AiFeaturesCatalogue::LIST[:chat][:feature_category],
+          service_class: ::Gitlab::Llm::Utils::AiFeaturesCatalogue::LIST[:chat][:service_class].name
+        }.freeze
 
         # @param [String] user_input - a question from a user
         # @param [Array<Tool>] tools - an array of Tools defined in the tools module.
         # @param [GitlabContext] context - Gitlab context containing useful context information
         # @param [ResponseService] response_handler - Handles returning the response to the client
         # @param [ResponseService] stream_response_handler - Handles streaming chunks to the client
-        def initialize(user_input:, tools:, context:, response_handler:, stream_response_handler: nil)
+        def initialize(user_input:, tools:, context:, response_handler:, stream_response_handler: nil, thread: nil)
           @user_input = user_input
+          @thread = thread
           @tools = tools
           @context = context
           @iterations = 0
@@ -47,7 +55,12 @@ module Gitlab
 
             next unless answer
 
+            answer.content = Gitlab::Duo::Chat::Parsers::FinalAnswerParser.sanitize(answer.content)
             log_info(message: "ReAct turn", react_turn: i, event_name: 'react_turn', ai_component: 'duo_chat')
+
+            record_first_token_error(false)
+
+            answer = save_agent_steps_to_answer(answer)
 
             return answer
           end
@@ -55,6 +68,7 @@ module Gitlab
           raise ExhaustedLoopError
         rescue StandardError => error
           Gitlab::ErrorTracking.track_exception(error)
+          record_first_token_error(true)
           error_answer(error)
         end
         traceable :execute, name: 'Run ReAct'
@@ -114,6 +128,15 @@ module Gitlab
                 source: "chat_v2",
                 error_code: "A1005"
               )
+            elsif error.message.include?("tool not available")
+              Gitlab::Llm::Chain::Answer.error_answer(
+                error: error,
+                context: context,
+                content: _("I'm sorry, but answering this question requires a different Duo subscription. " \
+                  "Please contact your administrator."),
+                source: "chat_v2",
+                error_code: "G3001"
+              )
             else
               Gitlab::Llm::Chain::Answer.error_answer(
                 error: error,
@@ -130,6 +153,15 @@ module Gitlab
                 "Please try a different prompt or clear your conversation history with /clear."),
               source: "chat_v2",
               error_code: "A1006"
+            )
+          when DefaultNamespaceNotFound
+            Gitlab::Llm::Chain::Answer.error_answer(
+              error: error,
+              context: context,
+              content: _("I'm sorry, you have not selected a default GitLab Duo namespace. " \
+                "Please select a default GitLab namespace for Duo in Preferences &gt Behaviour in GitLab."),
+              source: "chat_v2",
+              error_code: "G3002"
             )
           when Gitlab::AiGateway::ForbiddenError
             Gitlab::Llm::Chain::Answer.error_answer(
@@ -166,10 +198,18 @@ module Gitlab
 
           tool_class = get_tool_class(event.tool)
 
+          log_conditional_info(
+            context.current_user,
+            message: "ReAct calling tool",
+            event_name: 'calling_tool',
+            ai_component: 'duo_chat',
+            ai_event: event
+          )
+
           tool = tool_class.new(
             context: context,
             options: {
-              input: user_input,
+              input: event.tool_input,
               suggestions: event.thought
             },
             stream_response_handler: stream_response_handler
@@ -197,7 +237,10 @@ module Gitlab
         end
 
         def step_executor
-          @step_executor ||= Gitlab::Duo::Chat::StepExecutor.new(context.current_user)
+          @step_executor ||= Gitlab::Duo::Chat::StepExecutor.new(
+            context.current_user,
+            chat_feature_setting
+          )
         end
 
         def step_forward
@@ -217,6 +260,8 @@ module Gitlab
 
             next unless chunk
 
+            record_first_token_apex if chunk[:id] == 1 # first streamed token
+
             stream_response_handler.execute(
               response: Gitlab::Llm::Chain::StreamedResponseModifier
                           .new(chunk[:content], chunk_id: chunk[:id]),
@@ -234,15 +279,9 @@ module Gitlab
         end
 
         def messages
-          conversation.append(
-            {
-              role: "user",
-              content: user_input,
-              context: current_resource_params,
-              current_file: current_file_params,
-              additional_context: context.additional_context
-            }
-          )
+          conversation_thread = conversation.append(build_user_message)
+          conversation_thread.append(build_assistant_message) if step_executor.agent_steps.present?
+          conversation_thread
         end
 
         def get_tool_class(tool)
@@ -268,46 +307,20 @@ module Gitlab
         attr_reader :stream_response_handler
 
         def model_metadata_params
-          return unless chat_feature_setting&.self_hosted?
-
-          self_hosted_model = chat_feature_setting.self_hosted_model
-
-          {
-            provider: :openai, # for self-hosted models we support Messages API format at the moment
-            name: self_hosted_model.model,
-            endpoint: self_hosted_model.endpoint,
-            api_key: self_hosted_model.api_token,
-            identifier: self_hosted_model.identifier
-          }
+          ::Gitlab::Llm::AiGateway::ModelMetadata.new(feature_setting: chat_feature_setting).to_params
         end
 
         def conversation
-          Gitlab::Llm::Chain::Utils::ChatConversation.new(context.current_user)
+          Gitlab::Llm::Chain::Utils::ChatConversation.new(context.current_user, thread)
             .truncated_conversation_list
         end
 
         def current_resource_params
-          return unless current_resource_type
-
-          {
-            type: current_resource_type,
-            content: current_resource_content
-          }
-        end
-
-        def current_resource_type
-          context.current_page_type
+          context.current_page_params
         rescue ArgumentError
           nil
         end
-        strong_memoize_attr :current_resource_type
-
-        def current_resource_content
-          context.current_page_short_description
-        rescue ArgumentError
-          nil
-        end
-        strong_memoize_attr :current_resource_content
+        strong_memoize_attr :current_resource_params
 
         def current_file_params
           return unless current_selection || current_blob
@@ -340,7 +353,64 @@ module Gitlab
         strong_memoize_attr :current_blob
 
         def chat_feature_setting
-          ::Ai::FeatureSetting.find_by_feature(:duo_chat)
+          service_result = ::Ai::FeatureSettingSelectionService.new(
+            current_user,
+            :duo_chat,
+            context.ai_request&.root_namespace
+          ).execute
+
+          raise DefaultNamespaceNotFound if service_result.error?
+
+          service_result.payload
+        end
+        strong_memoize_attr :chat_feature_setting
+
+        def current_user
+          context.current_user
+        end
+        strong_memoize_attr :current_user
+
+        def record_first_token_apex
+          return unless context.started_at
+
+          elapsed = ::Gitlab::InstrumentationHelper.round_elapsed_time(
+            context.started_at,
+            Gitlab::Utils::System.real_time
+          )
+          Gitlab::Metrics::Sli::Apdex[:llm_chat_first_token].increment(
+            labels: SLI_LABEL,
+            success: elapsed < MAX_TTFT_TIME
+          )
+        end
+
+        def record_first_token_error(failed)
+          Gitlab::Metrics::Sli::ErrorRate[:llm_chat_first_token].increment(
+            labels: SLI_LABEL,
+            error: failed
+          )
+        end
+
+        def build_user_message
+          {
+            role: "user",
+            content: user_input,
+            context: current_resource_params,
+            current_file: current_file_params,
+            additional_context: context.additional_context
+          }
+        end
+
+        def build_assistant_message
+          {
+            role: "assistant",
+            agent_scratchpad: step_executor.agent_steps
+          }
+        end
+
+        def save_agent_steps_to_answer(answer)
+          extras = answer.extras ||= {}
+          extras[:agent_scratchpad] = step_executor.agent_steps
+          answer
         end
       end
     end

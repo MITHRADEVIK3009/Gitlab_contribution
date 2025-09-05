@@ -23,7 +23,7 @@ RSpec.describe Users::BuildService, feature_category: :user_management do
 
         it 'sets all allowed attributes' do
           expect(Identity).to receive(:new).with(hash_including(identity_params)).and_call_original
-          expect(ScimIdentity).not_to receive(:new)
+          expect(GroupScimIdentity).not_to receive(:new)
 
           service.execute
         end
@@ -40,7 +40,7 @@ RSpec.describe Users::BuildService, feature_category: :user_management do
             scim_params = scim_identity_params.dup
             scim_params.delete(:provider)
 
-            expect(ScimIdentity).to receive(:new).with(hash_including(scim_params)).and_call_original
+            expect(GroupScimIdentity).to receive(:new).with(hash_including(scim_params)).and_call_original
             expect(Identity).to receive(:new).with(hash_including(identity_params)).and_call_original
 
             service.execute
@@ -59,6 +59,16 @@ RSpec.describe Users::BuildService, feature_category: :user_management do
           user = service.execute
 
           expect(user.auditor).to eq(true)
+        end
+      end
+
+      context 'with composite_identity_enforced as allowed params' do
+        let(:params) { super().merge(composite_identity_enforced: true) }
+
+        it 'sets composite_identity_enforced to true' do
+          user = service.execute
+
+          expect(user.composite_identity_enforced).to eq(true)
         end
       end
 
@@ -123,6 +133,7 @@ RSpec.describe Users::BuildService, feature_category: :user_management do
         context 'when user signup cap is set' do
           before do
             allow(Gitlab::CurrentSettings).to receive(:new_user_signups_cap).and_return(3)
+            stub_ee_application_setting(seat_control: ::ApplicationSetting::SEAT_CONTROL_USER_CAP)
           end
 
           context 'when new user signup exceeds user cap' do

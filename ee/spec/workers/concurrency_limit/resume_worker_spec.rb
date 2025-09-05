@@ -2,163 +2,184 @@
 
 require 'spec_helper'
 
-RSpec.describe ConcurrencyLimit::ResumeWorker, feature_category: :global_search do
+RSpec.describe ConcurrencyLimit::ResumeWorker, feature_category: :scalability do
   subject(:worker) { described_class.new }
 
-  let(:worker_with_concurrency_limit) { ElasticCommitIndexerWorker }
+  let(:worker_with_concurrency_limit) { Search::Elastic::CommitIndexerWorker }
+  let(:concurrent_workers) { 5 }
 
   describe '#perform' do
     before do
       allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive(:resume_processing!)
+      allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
+        .to receive(:concurrent_worker_count).and_return(concurrent_workers)
     end
 
-    shared_examples 'report prometheus metrics' do |limit = described_class::BATCH_SIZE, queue_size = 100|
-      it do
-        queue_size_gauge_double = instance_double(Prometheus::Client::Gauge)
-        expect(Gitlab::Metrics).to receive(:gauge).at_least(:once)
-                                                  .with(:sidekiq_concurrency_limit_queue_jobs, anything, {}, :max)
-                                                  .and_return(queue_size_gauge_double)
+    context 'when worker_name is absent' do
+      subject(:perform) { worker.perform }
 
-        allow(queue_size_gauge_double).to receive(:set).with({ worker: anything }, anything)
-        expect(queue_size_gauge_double).to receive(:set).with({ worker: worker_with_concurrency_limit.name },
-          queue_size)
-
-        limit_gauge_double = instance_double(Prometheus::Client::Gauge)
-        expect(Gitlab::Metrics).to receive(:gauge).at_least(:once)
-                                                  .with(:sidekiq_concurrency_limit_max_concurrent_jobs, anything, {})
-                                                  .and_return(limit_gauge_double)
-
-        allow(limit_gauge_double).to receive(:set).with({ worker: anything }, anything)
-        expect(limit_gauge_double).to receive(:set)
-          .with({ worker: worker_with_concurrency_limit.name }, limit)
-
-        worker.perform
-      end
-    end
-
-    shared_examples 'no jobs in the queue' do
-      before do
-        allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkersMap).to receive(:limit_for)
-          .and_return(10)
-        allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive(:queue_size)
-          .and_return(0)
-      end
-
-      it 'does nothing' do
-        expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
-          .not_to receive(:resume_processing!)
-
-        worker.perform
-      end
-
-      it 'does not log worker concurrency limit stats' do
-        expect(Gitlab::SidekiqLogging::ConcurrencyLimitLogger.instance).not_to receive(:worker_stats_log)
-
-        worker.perform
-      end
-
-      it_behaves_like 'report prometheus metrics', 10, 0
-    end
-
-    shared_examples 'jobs in the queue' do
-      before do
-        allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive(:queue_size)
-          .and_return(0)
-        allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive(:queue_size)
-          .with(worker_with_concurrency_limit.name).and_return(100)
-        stub_application_setting(elasticsearch_max_code_indexing_concurrency: 60)
-      end
-
-      it 'logs worker concurrency limit stats' do
-        # note that we stub all workers limit to 0 except worker_with_concurrency_limit
-        expect(Gitlab::SidekiqLogging::ConcurrencyLimitLogger.instance).to receive(:worker_stats_log).once
-
-        worker.perform
-      end
-
-      it 'resumes processing' do
-        stub_application_setting(elasticsearch_max_code_indexing_concurrency: 35)
-        expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
-         .to receive(:resume_processing!)
-         .with(worker_with_concurrency_limit.name, limit: 35 - concurrent_workers)
-
-        worker.perform
-      end
-
-      it 'resumes processing if there are other jobs' do
-        stub_application_setting(elasticsearch_max_code_indexing_concurrency: 60)
-        expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
-         .to receive(:resume_processing!)
-         .with(worker_with_concurrency_limit.name, limit: 60 - concurrent_workers)
-
-        worker.perform
-      end
-
-      it_behaves_like 'report prometheus metrics', 60
-
-      context 'when limit is negative' do
+      context 'when worker is being limited' do
         before do
-          allow(::Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkersMap).to receive(:limit_for).and_return(0)
-          allow(::Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkersMap).to receive(:limit_for)
-            .with(worker: worker_with_concurrency_limit)
-            .and_return(-1)
+          allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive(:queue_size)
+            .and_return(0)
+          allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive(:queue_size)
+            .with(worker_with_concurrency_limit.name).and_return(10000)
         end
 
-        it 'does not schedule any workers' do
-          expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
-            .not_to receive(:resume_processing!)
-          expect(described_class).not_to receive(:perform_in)
+        it 'schedules workers' do
+          expect(described_class).to receive(:perform_async).with(worker_with_concurrency_limit.name)
 
-          worker.perform
+          perform
         end
-
-        it_behaves_like 'report prometheus metrics', -1
       end
 
-      context 'when limit is not set' do
+      context 'when there are no jobs in the queue' do
         before do
-          allow(::Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkersMap).to receive(:limit_for).and_return(0)
-          allow(::Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkersMap).to receive(:limit_for)
-            .with(worker: worker_with_concurrency_limit)
+          allow(worker_with_concurrency_limit).to receive(:get_concurrency_limit).and_return(10)
+          allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive(:queue_size)
             .and_return(0)
         end
 
-        it 'resumes processing using the BATCH_SIZE' do
-          expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
-            .to receive(:resume_processing!)
-              .with(worker_with_concurrency_limit.name, limit: described_class::BATCH_SIZE)
-          expect(described_class).to receive(:perform_in)
+        it 'does not schedule workers' do
+          expect(described_class).not_to receive(:perform_async)
 
-          worker.perform
+          perform
+        end
+      end
+
+      context 'when worker is not enabled to use concurrency limit middleware' do
+        before do
+          allow(worker_with_concurrency_limit).to receive(:get_concurrency_limit).and_return(0)
+          allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive(:queue_size)
+            .and_return(0)
         end
 
-        it_behaves_like 'report prometheus metrics', 0
+        it 'does not schedule workers' do
+          expect(described_class).not_to receive(:perform_async)
+
+          perform
+        end
       end
     end
 
-    context 'when sidekiq_concurrency_limit_optimized_count feature flag is disabled' do
-      let(:concurrent_workers) { 6 }
+    context 'when worker_name is present' do
+      subject(:perform) { worker.perform('Search::Elastic::CommitIndexerWorker') }
 
-      before do
-        stub_feature_flags(sidekiq_concurrency_limit_optimized_count: false)
-        allow(::Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkersConcurrency).to receive(:workers)
-          .and_return(worker_with_concurrency_limit.name => concurrent_workers)
+      context 'when there are no jobs in the queue' do
+        before do
+          allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive_messages(
+            current_limit: 10, queue_size: 0)
+        end
+
+        it 'does nothing' do
+          expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
+            .not_to receive(:resume_processing!)
+
+          perform
+        end
+
+        it 'does not log worker concurrency limit stats' do
+          expect(Gitlab::SidekiqLogging::ConcurrencyLimitLogger.instance).not_to receive(:worker_stats_log)
+
+          perform
+        end
       end
 
-      it_behaves_like 'no jobs in the queue'
-      it_behaves_like 'jobs in the queue'
-    end
+      context 'when there are jobs in the queue' do
+        before do
+          allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive(:queue_size)
+            .and_return(0)
+          allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive(:queue_size)
+            .with(worker_with_concurrency_limit.name).and_return(10000)
+          stub_application_setting(elasticsearch_max_code_indexing_concurrency: 60)
+        end
 
-    context 'when sidekiq_concurrency_limit_optimized_count feature flag is enabled' do
-      let(:concurrent_workers) { 5 }
+        it 'logs worker concurrency limit stats' do
+          # note that we stub all workers limit to 0 except worker_with_concurrency_limit
+          expect(Gitlab::SidekiqLogging::ConcurrencyLimitLogger.instance).to receive(:worker_stats_log).once
 
-      before do
-        allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
-          .to receive(:concurrent_worker_count).and_return(concurrent_workers)
+          perform
+        end
+
+        it 'resumes processing' do
+          stub_application_setting(elasticsearch_max_code_indexing_concurrency: 35)
+          expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
+            .to receive(:resume_processing!)
+                  .with(worker_with_concurrency_limit.name, limit: 35 - concurrent_workers)
+
+          perform
+        end
+
+        context 'when concurrency_limit_current_limit_from_redis FF is disabled' do
+          before do
+            stub_feature_flags(concurrency_limit_current_limit_from_redis: false)
+          end
+
+          it 'resumes processing' do
+            stub_application_setting(elasticsearch_max_code_indexing_concurrency: 35)
+            expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
+              .to receive(:resume_processing!)
+                    .with(worker_with_concurrency_limit.name, limit: 35 - concurrent_workers)
+
+            perform
+          end
+
+          it 'resumes processing if there are other jobs' do
+            stub_application_setting(elasticsearch_max_code_indexing_concurrency: 60)
+            expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
+              .to receive(:resume_processing!)
+                    .with(worker_with_concurrency_limit.name, limit: 60 - concurrent_workers)
+
+            perform
+          end
+        end
+
+        context 'when current_limit is present in Redis' do
+          before do
+            Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService
+              .set_current_limit!(worker_with_concurrency_limit.name, limit: 10)
+          end
+
+          it 'resumes processing based on limit in Redis' do
+            expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
+              .to receive(:resume_processing!)
+                    .with(worker_with_concurrency_limit.name, limit: 10 - concurrent_workers)
+
+            perform
+          end
+        end
+
+        context 'when limit is negative' do
+          before do
+            allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive(:current_limit)
+                                                                                             .and_return(-1)
+          end
+
+          it 'does not schedule any workers' do
+            expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
+              .not_to receive(:resume_processing!)
+            expect(described_class).not_to receive(:perform_in)
+
+            perform
+          end
+        end
+
+        context 'when limit is not set' do
+          before do
+            allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive(:current_limit)
+                                                                                             .and_return(0)
+          end
+
+          it 'resumes processing using the BATCH_SIZE' do
+            expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
+              .to receive(:resume_processing!)
+                .with(worker_with_concurrency_limit.name, limit: described_class::BATCH_SIZE)
+            expect(described_class).to receive(:perform_in)
+
+            perform
+          end
+        end
       end
-
-      it_behaves_like 'no jobs in the queue'
-      it_behaves_like 'jobs in the queue'
     end
   end
 end

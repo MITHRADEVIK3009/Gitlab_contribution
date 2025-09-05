@@ -33,8 +33,8 @@ const STATE_TO_VARIANT = {
   [WORKSPACE_STATES.error]: 'danger',
   [WORKSPACE_STATES.stopping]: 'info',
   [WORKSPACE_STATES.stopped]: 'info',
-  [WORKSPACE_STATES.terminating]: 'muted',
-  [WORKSPACE_STATES.terminated]: 'muted',
+  [WORKSPACE_STATES.terminating]: 'neutral',
+  [WORKSPACE_STATES.terminated]: 'neutral',
   [WORKSPACE_STATES.unknown]: 'danger',
 };
 
@@ -46,7 +46,7 @@ export default {
     GlTooltip: GlTooltipDirective,
   },
   props: {
-    workspaceState: {
+    workspaceDisplayState: {
       type: String,
       required: true,
       validator: (value) => Object.values(WORKSPACE_STATES).includes(value),
@@ -54,13 +54,13 @@ export default {
   },
   computed: {
     iconName() {
-      return stateLabel.includes(this.workspaceState) ? 'status' : '';
+      return stateLabel.includes(this.workspaceDisplayState) ? 'status' : '';
     },
     iconLabel() {
-      return i18n.labels[this.workspaceState];
+      return i18n.labels[this.workspaceDisplayState];
     },
     variant() {
-      return STATE_TO_VARIANT[this.workspaceState];
+      return STATE_TO_VARIANT[this.workspaceDisplayState];
     },
   },
 };
@@ -68,6 +68,7 @@ export default {
 <template>
   <gl-badge
     :icon="iconName"
+    icon-size="sm"
     class="workspace-state-indicator"
     :variant="variant"
     data-testid="workspace-state-indicator"

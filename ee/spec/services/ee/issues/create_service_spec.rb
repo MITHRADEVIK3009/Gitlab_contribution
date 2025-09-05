@@ -97,16 +97,15 @@ RSpec.describe Issues::CreateService, feature_category: :team_planning do
           context 'with epic and milestone in commands only' do
             let_it_be(:milestone) { create(:milestone, group: group, start_date: Date.today, due_date: 7.days.from_now) }
             let_it_be(:assignee_user1) { create(:user) }
-
-            before do
-              project.add_guest(assignee_user1)
-            end
-
             let(:params) do
               {
                 title: 'Awesome issue',
                 description: %(/epic #{epic.to_reference}\n/milestone #{milestone.to_reference}\n/assign #{assignee_user1.to_reference})
               }
+            end
+
+            before do
+              project.add_guest(assignee_user1)
             end
 
             it 'sets epic and milestone to issuable and update epic start and due date' do
@@ -124,7 +123,7 @@ RSpec.describe Issues::CreateService, feature_category: :team_planning do
               let(:mock_service) { double('service', execute: { status: :error, message: 'failed to assign epic' }) }
 
               it 'assigns the issue passed to the provided epic' do
-                expect(EpicIssues::CreateService).to receive(:new).and_return(mock_service)
+                expect(::WorkItems::LegacyEpics::EpicIssues::CreateService).to receive(:new).and_return(mock_service)
 
                 expect { service.execute }.to raise_error(EE::Issues::BaseService::EpicAssignmentError, 'failed to assign epic')
               end
@@ -289,8 +288,9 @@ RSpec.describe Issues::CreateService, feature_category: :team_planning do
               allow(instance).to receive(:valid?).and_return(false)
             end
 
-            expect { service.execute }.to change { Issue.count }.by(0)
-              .and change { RequirementsManagement::Requirement.count }.by(0)
+            expect { service.execute }
+              .to not_change { Issue.count }
+              .and not_change { RequirementsManagement::Requirement.count }
           end
         end
 
@@ -300,8 +300,9 @@ RSpec.describe Issues::CreateService, feature_category: :team_planning do
               allow(instance).to receive(:valid?).and_return(false)
             end
 
-            expect { service.execute }.to change { Issue.count }.by(0)
-              .and change { RequirementsManagement::Requirement.count }.by(0)
+            expect { service.execute }
+              .to not_change { Issue.count }
+              .and not_change { RequirementsManagement::Requirement.count }
           end
         end
 
@@ -311,9 +312,55 @@ RSpec.describe Issues::CreateService, feature_category: :team_planning do
           end
 
           it 'creates a issue work item' do
-            expect { service.execute }.to change { Issue.with_issue_type(:issue).count }.by(1)
-              .and change { RequirementsManagement::Requirement.count }.by(0)
+            expect { service.execute }
+              .to change { Issue.with_issue_type(:issue).count }.by(1)
+              .and not_change { RequirementsManagement::Requirement.count }
           end
+        end
+      end
+
+      context 'with multiple assignees', :sidekiq_inline do
+        let_it_be(:project) { create(:project, :public, group: group) }
+
+        let_it_be(:users) do
+          users = build_list(:user, 15)
+          user_attributes = users.map { |user| user.attributes.except('id', 'otp_secret') }
+          user_ids = User.insert_all(user_attributes, returning: :id).rows.flatten
+
+          level = NotificationSetting.levels[::User::DEFAULT_NOTIFICATION_LEVEL]
+          users_global_notifications = user_ids.map do |user_id|
+            { user_id: user_id, source_id: nil, source_type: nil, level: level, created_at: Time.current }
+          end
+          NotificationSetting.insert_all(users_global_notifications)
+
+          User.id_in(user_ids)
+        end
+
+        let(:params) { { title: 'Title', description: 'Description', assignee_ids: users.map(&:id) } }
+
+        it 'does not raise `ThresholdExceededError` error' do
+          expect { service.execute }.not_to raise_error
+        end
+
+        it 'keeps queries count under threshold' do
+          new_users = create_list(:user, 2)
+          params = { title: 'Title', description: 'Description', assignee_ids: new_users.map(&:id) }
+
+          control = ActiveRecord::QueryRecorder.new do
+            described_class.new(container: project, current_user: user, params: params).execute
+          end
+
+          # Currently, when creating an issue we create each issue_assignee record separately, so we fire 6 queries for
+          # each one of those:
+          # - load the user
+          # - validates that username is unique, see User model
+          # - validates `ensure_namespace_correct`, see User model
+          # - check user within namespace_bans within EE
+          # - validates user is the unique assignee in scope of the issue, see IssueAssignee model
+          # - inserts the issue assignee record
+          #
+          # So we add these as a threshold to the control query: 33*5
+          expect { service.execute }.not_to exceed_query_limit(control).with_threshold(15 * 6)
         end
       end
     end
@@ -487,10 +534,78 @@ RSpec.describe Issues::CreateService, feature_category: :team_planning do
       end
     end
 
+    context "when handling status" do
+      let(:other_status) { build(:work_item_system_defined_status, :wont_do) }
+
+      before do
+        project.add_developer(user)
+        stub_licensed_features(work_item_status: true)
+      end
+
+      context "without status params" do
+        let(:additional_params) { {} }
+
+        it 'creates new issue and creates a current status record' do
+          expect { created_issue }.to change { Issue.count }.by(1).and(
+            change { WorkItems::Statuses::CurrentStatus.count }.by(1)
+          )
+        end
+      end
+
+      context "with status params" do
+        let(:additional_params) { { status: other_status } }
+
+        it 'creates new issue and creates a current status recor' do
+          expect { created_issue }.to change { Issue.count }.by(1).and(
+            change { WorkItems::Statuses::CurrentStatus.count }.by(1)
+          )
+        end
+      end
+    end
+
     it_behaves_like 'new issuable with scoped labels' do
       let(:parent) { project }
       let(:service_result) { described_class.new(**args).execute }
       let(:issuable) { service_result[:issue] }
+    end
+  end
+
+  context 'with Amazon Q disabled' do
+    let(:params) { { title: 'Write hello world', description: '/q dev' } }
+
+    before do
+      project.add_developer(user)
+    end
+
+    context '/q dev' do
+      it 'does not trigger the Amazon Q service' do
+        expect(::Ai::AmazonQ::AmazonQTriggerService).not_to receive(:new)
+        expect(created_issue).to be_persisted
+      end
+    end
+  end
+
+  context 'with Amazon Q enabled' do
+    let(:params) { ActionController::Parameters.new(title: 'Write hello world', description: '/q dev').permit(:title, :description) }
+
+    before do
+      allow(::Ai::AmazonQ).to receive(:enabled?).and_return(true)
+      project.add_developer(user)
+    end
+
+    context '/q dev' do
+      let(:trigger_service) { instance_double(::Ai::AmazonQ::AmazonQTriggerService) }
+
+      it 'triggers the Amazon Q service' do
+        expect(trigger_service).to receive(:execute)
+        expect(::Ai::AmazonQ::AmazonQTriggerService).to receive(:new).with(
+          user: user,
+          command: 'dev',
+          source: an_instance_of(Issue)
+        ).and_return(trigger_service)
+
+        expect(created_issue).to be_persisted
+      end
     end
   end
 end

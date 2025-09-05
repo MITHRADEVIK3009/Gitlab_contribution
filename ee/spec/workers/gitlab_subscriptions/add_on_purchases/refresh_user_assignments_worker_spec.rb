@@ -110,12 +110,20 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::RefreshUserAssignmentsWorker
 
     it 'logs an info about assignments refreshed' do
       expect(Gitlab::AppLogger).to receive(:info).with(
+        message: 'Ineligible UserAddOnAssignments destroyed',
+        user_ids: [user_1.id, user_2.id],
+        add_on: add_on_purchase.add_on.name,
+        add_on_purchase: add_on_purchase.id,
+        namespace: namespace.path
+      ).ordered
+
+      expect(Gitlab::AppLogger).to receive(:info).with(
         message: 'AddOnPurchase user assignments refreshed in bulk',
         deleted_assignments_count: 2,
         add_on: add_on_purchase.add_on.name,
         add_on_purchase_id: add_on_purchase.id,
         namespace_id: namespace.id
-      )
+      ).ordered
 
       subject.perform(root_namespace_id)
     end
@@ -179,7 +187,7 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::RefreshUserAssignmentsWorker
     context 'with exclusive lease' do
       include ExclusiveLeaseHelpers
 
-      let(:lock_key) { "#{described_class.name.underscore}:#{add_on_purchase.id}" }
+      let(:lock_key) { add_on_purchase.lock_key_for_refreshing_user_assignments }
       let(:timeout) { described_class::LEASE_TTL }
 
       context 'when exclusive lease has not been taken' do

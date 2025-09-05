@@ -15,7 +15,7 @@ module Resolvers
         type replicator_class.graphql_registry_type, null: true
 
         argument :ids,
-          [GraphQL::Types::ID],
+          [Types::GlobalIDType[replicator_class.registry_class]],
           required: false,
           description: 'Filters registries by their ID.'
 
@@ -29,10 +29,19 @@ module Resolvers
 
         argument :keyword, GraphQL::Types::String,
           required: false,
-          description: 'Filters registries by their attributes using a keyword.'
+          description: 'Filters registries by their attributes using a keyword.',
+          deprecated: {
+            reason: 'A keyword search feature on Geo registries will not be built in the UI due to
+                     poor search UX and performance',
+            milestone: '17.9'
+          }
+
+        argument :sort, ::Types::Geo::RegistrySortEnum,
+          required: false,
+          description: 'Sort registries by given criteria.'
 
         def resolve(**args)
-          return registry_class.none unless geo_node_is_current?
+          return registry_class.none unless geo_node_is_current? && replicator_class.replication_enabled?
 
           registry_finder_class.new(
             context[:current_user],
@@ -47,7 +56,8 @@ module Resolvers
             ids: registry_ids(args[:ids]),
             replication_state: args[:replication_state],
             verification_state: args[:verification_state],
-            keyword: args[:keyword]
+            keyword: args[:keyword],
+            sort: args[:sort]
           }.compact
         end
 
@@ -56,7 +66,7 @@ module Resolvers
         end
 
         def registry_ids(ids)
-          ids&.map { |id| GlobalID.parse(id)&.model_id }&.compact
+          ids&.map { |gid| ::GitlabSchema.parse_gid(gid, expected_type: registry_class).model_id }
         end
 
         # We can't query other nodes' tracking databases

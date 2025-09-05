@@ -8,6 +8,7 @@ import appComponent from '~/groups/components/app.vue';
 import eventHub from '~/groups/event_hub';
 import GroupsService from '~/groups/service/groups_service';
 import GroupsStore from '~/groups/store/groups_store';
+import { ACTIVE_TAB_INACTIVE } from '~/groups/constants';
 import axios from '~/lib/utils/axios_utils';
 import {
   HTTP_STATUS_BAD_REQUEST,
@@ -194,15 +195,15 @@ describe('AppComponent', () => {
             expect.any(String),
           );
 
-          expect(vm.store.setGroups).toHaveBeenCalledWith(mockGroups);
+          expect(vm.store.setGroups).toHaveBeenCalledWith(mockGroups, undefined);
         });
       });
 
-      it('with filter should fetch groups for provided page details, update window state, and call setSearchedGroups', () => {
+      it('with filter should fetch groups for provided page details, update window state, and call setGroups', () => {
         jest.spyOn(urlUtilities, 'mergeUrlParams');
         jest.spyOn(window.history, 'replaceState').mockImplementation(() => {});
         jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
-        jest.spyOn(vm.store, 'setSearchedGroups').mockImplementation(() => {});
+        jest.spyOn(vm.store, 'setGroups').mockImplementation(() => {});
 
         const fetchPagePromise = vm.fetchPage({
           page: 2,
@@ -230,7 +231,7 @@ describe('AppComponent', () => {
             expect.any(String),
           );
 
-          expect(vm.store.setSearchedGroups).toHaveBeenCalledWith(mockGroups);
+          expect(vm.store.setGroups).toHaveBeenCalledWith(mockGroups, undefined);
         });
       });
     });
@@ -308,12 +309,12 @@ describe('AppComponent', () => {
       it('updates props which show modal confirmation dialog', () => {
         const group = { ...mockParentGroupItem };
 
-        expect(vm.groupLeaveConfirmationMessage).toBe('');
+        expect(vm.groupLeaveConfirmationTitle).toBe('');
         vm.showLeaveGroupModal(group, mockParentGroupItem);
 
         expect(vm.isModalVisible).toBe(true);
-        expect(vm.groupLeaveConfirmationMessage).toBe(
-          `Are you sure you want to leave the "${group.fullName}" group?`,
+        expect(vm.groupLeaveConfirmationTitle).toBe(
+          `Are you sure you want to leave "${group.fullName}"?`,
         );
       });
     });
@@ -397,41 +398,34 @@ describe('AppComponent', () => {
 
         vm.updateGroups(mockGroups);
 
-        expect(vm.store.setGroups).toHaveBeenCalledWith(mockGroups);
+        expect(vm.store.setGroups).toHaveBeenCalledWith(mockGroups, undefined);
       });
 
-      it('should call setSearchedGroups on store if method was called with fromSearch param', () => {
-        jest.spyOn(vm.store, 'setSearchedGroups').mockImplementation(() => {});
+      it('should call setGroups on store if method was called with fromSearch param', () => {
+        jest.spyOn(vm.store, 'setGroups').mockImplementation(() => {});
 
         vm.updateGroups(mockGroups, true);
 
-        expect(vm.store.setSearchedGroups).toHaveBeenCalledWith(mockGroups);
+        expect(vm.store.setGroups).toHaveBeenCalledWith(mockGroups, undefined);
       });
 
       describe.each`
-        groups        | fromSearch | shouldRenderEmptyState | shouldRenderSearchEmptyState
-        ${[]}         | ${false}   | ${true}                | ${false}
-        ${mockGroups} | ${false}   | ${false}               | ${false}
-        ${[]}         | ${true}    | ${false}               | ${true}
-      `(
-        'when `groups` is $groups, and `fromSearch` is $fromSearch',
-        ({ groups, fromSearch, shouldRenderEmptyState, shouldRenderSearchEmptyState }) => {
-          it(`${shouldRenderEmptyState ? 'renders' : 'does not render'} empty state`, async () => {
-            createShallowComponent();
+        groups        | shouldRenderEmptyState
+        ${[]}         | ${true}
+        ${mockGroups} | ${false}
+      `('when `groups` is $groups', ({ groups, shouldRenderEmptyState }) => {
+        it(`${shouldRenderEmptyState ? 'renders' : 'does not render'} empty state`, async () => {
+          createShallowComponent();
 
-            await waitForPromises();
+          await waitForPromises();
 
-            vm.updateGroups(groups, fromSearch);
+          vm.updateGroups(groups);
 
-            await nextTick();
+          await nextTick();
 
-            expect(wrapper.findByTestId('empty-state').exists()).toBe(shouldRenderEmptyState);
-            expect(wrapper.findByTestId('search-empty-state').exists()).toBe(
-              shouldRenderSearchEmptyState,
-            );
-          });
-        },
-      );
+          expect(wrapper.findByTestId('empty-state').exists()).toBe(shouldRenderEmptyState);
+        });
+      });
     });
   });
 
@@ -506,6 +500,17 @@ describe('AppComponent', () => {
     });
   });
 
+  describe('when on the inactive tab', () => {
+    it('renders as collapsed', async () => {
+      const setGroupsSpy = jest.spyOn(store, 'setGroups');
+      createShallowComponent({ propsData: { action: ACTIVE_TAB_INACTIVE } });
+
+      await waitForPromises();
+
+      expect(setGroupsSpy).toHaveBeenCalledWith(mockGroups, false);
+    });
+  });
+
   describe('template', () => {
     it('should render loading icon', async () => {
       vm.isLoading = true;
@@ -526,8 +531,14 @@ describe('AppComponent', () => {
       const findGlModal = wrapper.findComponent(GlModal);
 
       expect(findGlModal.exists()).toBe(true);
-      expect(findGlModal.attributes('title')).toBe('Are you sure?');
+      expect(findGlModal.attributes('title')).toBe('');
       expect(findGlModal.props('actionPrimary').text).toBe('Leave group');
+      expect(findGlModal.text()).toContain('When you leave this group:');
+      expect(findGlModal.text()).toContain('You lose access to all projects within this group');
+      expect(findGlModal.text()).toContain(
+        'Your assigned issues and merge requests remain, but you cannot view or modify them',
+      );
+      expect(findGlModal.text()).toContain('You need an invitation to rejoin');
     });
   });
 });

@@ -3,6 +3,15 @@
 require 'spec_helper'
 
 RSpec.describe WorkItems::CreateService, feature_category: :team_planning do
+  let_it_be(:description_template_name) { 'default' }
+  let_it_be(:template_content) { "some content" }
+  let_it_be(:template_project) do
+    template_files = {
+      ".gitlab/issue_templates/#{description_template_name}.md" => template_content
+    }
+    create(:project, :custom_repo, files: template_files)
+  end
+
   RSpec.shared_examples 'creates work item in container' do |container_type|
     include_context 'with container for work items service', container_type
 
@@ -10,7 +19,8 @@ RSpec.describe WorkItems::CreateService, feature_category: :team_planning do
       subject(:service_result) { service.execute }
 
       before do
-        stub_licensed_features(epics: true, subepics: true, epic_colors: true)
+        stub_licensed_features(epics: true, subepics: true, epic_colors: true, custom_file_templates: true,
+          work_item_status: true)
       end
 
       context 'when user is not allowed to create a work item in the container' do
@@ -37,6 +47,39 @@ RSpec.describe WorkItems::CreateService, feature_category: :team_planning do
           expect(work_item.title).to eq('Awesome work_item')
           expect(work_item.description).to eq('please fix')
           expect(work_item.work_item_type.base_type).to eq('task')
+        end
+
+        context 'when template is set on the instance level' do
+          let(:opts) { { title: 'Awesome work_item', description: description, work_item_type: type } }
+          let(:application_settings) { ::Gitlab::CurrentSettings.current_application_settings }
+
+          before do
+            application_settings.update!(file_template_project_id: template_project.id)
+          end
+
+          context 'when description is blank' do
+            let(:description) { '' }
+
+            it 'creates a work item with the template content' do
+              work_item = service_result[:work_item]
+
+              expect(work_item).to be_persisted
+              expect(work_item).to be_a(::WorkItem)
+              expect(work_item.description).to eq(template_content)
+            end
+          end
+
+          context 'when description is not blank' do
+            let(:description) { 'another content' }
+
+            it 'creates a work item with the template content' do
+              work_item = service_result[:work_item]
+
+              expect(work_item).to be_persisted
+              expect(work_item).to be_a(::WorkItem)
+              expect(work_item.description).to eq(description)
+            end
+          end
         end
 
         it 'calls NewIssueWorker with correct arguments' do
@@ -76,6 +119,45 @@ RSpec.describe WorkItems::CreateService, feature_category: :team_planning do
                 expect(service_result[:work_item].color.color.to_s).to eq('#c91c00')
                 expect(service_result[:status]).to be(:success)
               end
+            end
+          end
+        end
+
+        describe 'for custom statuses widget' do
+          let(:status) { build(:work_item_system_defined_status, :to_do) }
+
+          context "with status widget params" do
+            let(:widget_params) { { status_widget: { status: status } } }
+
+            it 'creates new work item and sets current status' do
+              expect { service_result }.to change { WorkItem.count }.by(1).and(
+                change { WorkItems::Statuses::CurrentStatus.count }.by(1)
+              )
+              expect(service_result[:status]).to be(:success)
+            end
+
+            context "when state and status params are both present" do
+              before do
+                opts[:state_event] = "close"
+              end
+
+              it 'returns an error' do
+                expect { service_result }.not_to change { WorkItems::Statuses::CurrentStatus.count }
+                expect(service_result[:status]).to eq(:error)
+                expect(service_result[:message])
+                  .to eq('State event and status widget cannot be changed at the same time')
+              end
+            end
+          end
+
+          context "without status widget params" do
+            let(:widget_params) { {} }
+
+            it 'creates new work item and sets current status' do
+              expect { service_result }.to change { WorkItem.count }.by(1).and(
+                change { WorkItems::Statuses::CurrentStatus.count }.by(1)
+              )
+              expect(service_result[:status]).to be(:success)
             end
           end
         end
@@ -193,11 +275,8 @@ RSpec.describe WorkItems::CreateService, feature_category: :team_planning do
     end
 
     let_it_be(:parent_link_issue) do
-      create(:parent_link, work_item_parent: parent, work_item: other_child_issue, relative_position: 600)
-    end
-
-    let_it_be(:epic_issue) do
-      create(:epic_issue, epic: parent.synced_epic, issue: other_child_issue, relative_position: 600)
+      create(:parent_link, :with_epic_issue, work_item_parent: parent, work_item: other_child_issue,
+        relative_position: 600)
     end
 
     let(:epic) { Epic.last }
@@ -219,12 +298,14 @@ RSpec.describe WorkItems::CreateService, feature_category: :team_planning do
       }
     end
 
-    let(:opts) { { title: 'new title', external_key: 'external_key', confidential: true, work_item_type: type } }
+    let(:opts) do
+      { title: 'new title', confidential: true, work_item_type: type }
+    end
+
     let(:current_user) { reporter }
 
     before do
       stub_licensed_features(epics: true, subepics: true, epic_colors: true)
-      stub_feature_flags(work_item_epics: true)
     end
 
     subject(:service_result) { service.execute }
@@ -274,29 +355,6 @@ RSpec.describe WorkItems::CreateService, feature_category: :team_planning do
         expect { service_result }
           .to not_change { Epic.count }
           .and change { WorkItem.count }
-      end
-    end
-
-    context 'when creating the work item fails' do
-      before do
-        allow_next_instance_of(WorkItem) do |work_item|
-          allow(work_item).to receive(:save!).and_raise(ActiveRecord::RecordInvalid.new)
-        end
-      end
-
-      it 'does not update the epic or work item' do
-        expect(Gitlab::EpicWorkItemSync::Logger).to receive(:error)
-          .with({
-            message: "Not able to create epic",
-            error_message: "Record invalid",
-            group_id: group.id,
-            work_item_id: an_instance_of(Integer)
-          })
-
-        expect { service_result }
-          .to not_change { Epic.count }
-          .and not_change { WorkItem.count }
-          .and raise_error(ActiveRecord::RecordInvalid)
       end
     end
 

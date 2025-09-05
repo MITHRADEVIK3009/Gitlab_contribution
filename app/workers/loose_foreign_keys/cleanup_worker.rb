@@ -7,7 +7,7 @@ module LooseForeignKeys
     include CronjobQueue # rubocop: disable Scalability/CronWorkerContext
 
     sidekiq_options retry: false
-    feature_category :cell
+    feature_category :database
     data_consistency :always
     idempotent!
 
@@ -23,7 +23,8 @@ module LooseForeignKeys
         stats = ProcessDeletedRecordsService.new(
           connection: base_model.connection,
           modification_tracker: modification_tracker,
-          logger: Sidekiq.logger
+          logger: Sidekiq.logger,
+          worker_class: self.class
         ).execute
         stats[:connection] = connection_name
         stats[:turbo_mode] = turbo_mode
@@ -51,7 +52,7 @@ module LooseForeignKeys
     end
 
     def turbo_mode?(connection_name)
-      %w[main ci].include?(connection_name) &&
+      %w[main ci sec].include?(connection_name) &&
         Feature.enabled?(:"loose_foreign_keys_turbo_mode_#{connection_name}", type: :ops)
     end
   end

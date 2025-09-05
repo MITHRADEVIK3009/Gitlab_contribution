@@ -7,10 +7,14 @@ RSpec.describe Resolvers::SecurityOrchestration::ScanResultPolicyResolver, featu
 
   include_context 'orchestration policy context'
 
-  let(:policy) { build(:scan_result_policy, name: 'Require security approvals') }
-  let(:policy_yaml) { build(:orchestration_policy_yaml, scan_result_policy: [policy]) }
+  let(:policy) { build(:approval_policy, name: 'Require security approvals') }
+  let(:policy_yaml) { build(:orchestration_policy_yaml, approval_policy: [policy]) }
 
-  let(:deprecated_properties) { ['scan_result_policy'] }
+  let(:deprecated_properties) { [] }
+  let(:all_group_approvers) { [] }
+  let(:role_approvers) { [] }
+  let(:user_approvers) { [] }
+  let(:action_approvers) { [{ all_groups: [], groups: [], roles: [], users: [], custom_roles: [] }] }
 
   let(:expected_resolved) do
     [
@@ -28,17 +32,32 @@ RSpec.describe Resolvers::SecurityOrchestration::ScanResultPolicyResolver, featu
           including_groups: [],
           excluding_groups: []
         },
-        yaml: YAML.dump(policy.deep_stringify_keys),
+        yaml: YAML.dump({
+          name: policy[:name],
+          description: policy[:description],
+          enabled: policy[:enabled],
+          policy_scope: policy[:policy_scope],
+          actions: policy[:actions],
+          rules: policy[:rules],
+          approval_settings: policy[:approval_settings],
+          fallback_behavior: policy[:fallback_behavior],
+          metadata: policy[:metadata],
+          policy_tuning: policy[:policy_tuning],
+          bypass_settings: policy[:bypass_settings]
+        }.compact.deep_stringify_keys),
         updated_at: policy_last_updated_at,
+        action_approvers: action_approvers,
         user_approvers: [],
-        all_group_approvers: [],
+        all_group_approvers: all_group_approvers,
         deprecated_properties: deprecated_properties,
-        role_approvers: [],
+        role_approvers: role_approvers,
+        custom_roles: [],
         source: {
           inherited: false,
           namespace: nil,
           project: project
-        }
+        },
+        csp: false
       }
     ]
   end
@@ -48,7 +67,7 @@ RSpec.describe Resolvers::SecurityOrchestration::ScanResultPolicyResolver, featu
   it_behaves_like 'as an orchestration policy'
 
   context 'when the policy contains deprecated properties' do
-    let(:policy) { build(:scan_result_policy, name: 'Require security approvals', rules: [rule]) }
+    let(:policy) { build(:approval_policy, name: 'Require security approvals', rules: [rule]) }
 
     let(:rule) do
       {
@@ -61,7 +80,51 @@ RSpec.describe Resolvers::SecurityOrchestration::ScanResultPolicyResolver, featu
       }
     end
 
-    let(:deprecated_properties) { %w[newly_detected scan_result_policy] }
+    let(:deprecated_properties) { %w[newly_detected] }
+
+    it_behaves_like 'as an orchestration policy'
+  end
+
+  context 'when the policy contains multiple approvers' do
+    let!(:group) { create(:group) }
+    let(:all_group_approvers) { [group] }
+    let(:role_approvers) { ['maintainer'] }
+    let_it_be(:user) { create(:user) }
+    let(:user_approvers) { [user] }
+
+    let(:action_approvers) do
+      [
+        { all_groups: all_group_approvers,
+          groups: all_group_approvers,
+          roles: role_approvers,
+          custom_roles: [],
+          users: [] },
+        { all_groups: [],
+          groups: [],
+          roles: [],
+          custom_roles: [],
+          users: user_approvers }
+      ]
+    end
+
+    let(:action_1) do
+      {
+        type: "require_approval",
+        approvals_required: 1,
+        group_approvers: [group.name],
+        role_approvers: role_approvers
+      }
+    end
+
+    let(:action_2) do
+      {
+        type: "require_approval",
+        approvals_required: 1,
+        user_approvers_ids: [user.id]
+      }
+    end
+
+    let(:policy) { build(:approval_policy, name: 'Require security approvals', actions: [action_1, action_2]) }
 
     it_behaves_like 'as an orchestration policy'
   end

@@ -17,27 +17,46 @@ RSpec.describe 'admin/application_settings/_elasticsearch_form', feature_categor
   let(:projects_not_indexed_count) { 0 }
   let(:projects_not_indexed)       { [] }
 
+  let(:subtask) do
+    build_stubbed(
+      :elastic_reindexing_subtask,
+      documents_count: 0,
+      documents_count_target: 0
+    )
+  end
+
+  let(:fake_subtasks) { [subtask] }
+
+  let(:task) do
+    build_stubbed(:elastic_reindexing_task).tap do |t|
+      allow(fake_subtasks).to receive(:order_by_alias_name_asc).and_return(fake_subtasks)
+
+      allow(t).to receive_messages(subtasks: fake_subtasks, in_progress?: true, error_message: nil, state: :in_progress)
+    end
+  end
+
   before do
     assign(:application_setting, application_setting)
     assign(:elasticsearch_reindexing_task, elastic_reindexing_task)
     assign(:projects_not_indexed_count, projects_not_indexed_count)
     assign(:projects_not_indexed, projects_not_indexed)
+    assign(:last_elasticsearch_reindexing_task, task)
 
-    allow(Elastic::DataMigrationService).to receive(:halted_migrations?).and_return(halted_migrations)
-    allow(Elastic::DataMigrationService).to receive(:pending_migrations?).and_return(pending_migrations)
+    allow(Elastic::DataMigrationService).to receive_messages(halted_migrations?: halted_migrations,
+      pending_migrations?: pending_migrations)
     allow(Elastic::IndexSetting).to receive(:every_alias).and_return([])
     allow(Gitlab::Elastic::Helper).to receive_message_chain(:default, :ping?).and_return(elasticsearch_available)
-    allow(Gitlab::CurrentSettings).to receive(:elasticsearch_indexing?).and_return(es_indexing)
-    allow(Gitlab::CurrentSettings).to receive(:elasticsearch_pause_indexing?).and_return(pause_indexing)
+    allow(Gitlab::CurrentSettings).to receive_messages(elasticsearch_indexing?: es_indexing,
+      elasticsearch_pause_indexing?: pause_indexing)
     allow(view).to receive(:current_user) { admin }
-    allow(view).to receive(:expanded) { true }
+    allow(view).to receive(:expanded).and_return(true)
   end
 
-  context 'es indexing' do
+  describe 'es indexing' do
     let(:application_setting) { build(:application_setting) }
     let(:button_text) { 'Index the instance' }
 
-    context 'indexing is enabled' do
+    context 'when indexing is enabled' do
       let(:es_indexing) { true }
 
       it 'hides index button when indexing is disabled' do
@@ -46,24 +65,45 @@ RSpec.describe 'admin/application_settings/_elasticsearch_form', feature_categor
         expect(rendered).to have_css('a.btn-confirm', text: button_text)
       end
 
-      it 'renders an enabled pause checkbox' do
-        render
+      context 'when indexing is enabled' do
+        let(:es_indexing) { true }
+        let(:pause_indexing) { false }
+        let(:task) do
+          build_stubbed(:elastic_reindexing_task).tap do |t|
+            allow(t).to receive(:in_progress?).and_return(false) # Ensure task is not in progress
+          end
+        end
 
-        expect(rendered).to have_css('input[id=application_setting_elasticsearch_pause_indexing]')
-        expect(rendered).not_to have_css('input[id=application_setting_elasticsearch_pause_indexing][disabled="disabled"]')
+        before do
+          assign(:last_elasticsearch_reindexing_task, task)
+
+          allow(Gitlab::CurrentSettings).to receive_messages(elasticsearch_indexing?: es_indexing,
+            elasticsearch_pause_indexing?: pause_indexing)
+        end
+
+        it 'renders an enabled pause checkbox' do
+          render
+
+          expect(rendered).to have_css('input[id=application_setting_elasticsearch_pause_indexing]')
+          expect(rendered)
+            .not_to have_css('input[id=application_setting_elasticsearch_pause_indexing][disabled="disabled"]')
+        end
       end
 
-      context 'pending migrations' do
+      context 'when pending migrations exist' do
         using RSpec::Parameterized::TableSyntax
 
         let(:elasticsearch_available) { true }
         let(:pending_migrations) { true }
         let(:migration) { Elastic::DataMigrationService.migrations.first }
+        let(:task) do
+          build_stubbed(:elastic_reindexing_task, state: :success, in_progress: false)
+        end
 
         before do
           allow(Elastic::DataMigrationService).to receive(:pending_migrations).and_return([migration])
-          allow(migration).to receive(:running?).and_return(running)
-          allow(migration).to receive(:pause_indexing?).and_return(pause_indexing)
+          allow(migration).to receive_messages(running?: running, pause_indexing?: pause_indexing)
+          assign(:last_elasticsearch_reindexing_task, task)
         end
 
         where(:running, :pause_indexing, :disabled) do
@@ -78,16 +118,18 @@ RSpec.describe 'admin/application_settings/_elasticsearch_form', feature_categor
             render
 
             if disabled
-              expect(rendered).to have_css('input[id=application_setting_elasticsearch_pause_indexing][disabled="disabled"]')
+              expect(rendered)
+                .to have_css('input[id=application_setting_elasticsearch_pause_indexing][disabled="disabled"]')
             else
-              expect(rendered).not_to have_css('input[id=application_setting_elasticsearch_pause_indexing][disabled="disabled"]')
+              expect(rendered)
+                .not_to have_css('input[id=application_setting_elasticsearch_pause_indexing][disabled="disabled"]')
             end
           end
         end
       end
     end
 
-    context 'indexing is disabled' do
+    context 'when indexing is disabled' do
       let(:es_indexing) { false }
 
       it 'shows index button when indexing is enabled' do
@@ -104,44 +146,55 @@ RSpec.describe 'admin/application_settings/_elasticsearch_form', feature_categor
     end
   end
 
-  context 'when elasticsearch_aws_secret_access_key is not set' do
+  describe 'shard setting' do
+    context 'when number of shards is set' do
+      let(:application_setting) { build(:application_setting, elasticsearch_worker_number_of_shards: 4) }
+
+      it 'has field with "Number of shards for non-code indexing" label and correct value' do
+        render
+        expect(rendered).to have_field('Number of shards for non-code indexing')
+        expect(page.find_field('Number of shards for non-code indexing').value).to eq('4')
+      end
+    end
+  end
+
+  describe 'aws' do
+    context 'when elasticsearch_aws_secret_access_key is not set' do
+      let(:application_setting) { build(:application_setting) }
+
+      it 'has field with "AWS Secret Access Key" label and no value' do
+        render
+        expect(rendered).to have_field('AWS Secret Access Key', type: 'password')
+        expect(page.find_field('AWS Secret Access Key').value).to be_blank
+      end
+    end
+
+    context 'when elasticsearch_aws_secret_access_key is set' do
+      let(:application_setting) do
+        build(:application_setting, elasticsearch_aws_secret_access_key: 'elasticsearch_aws_secret_access_key')
+      end
+
+      it 'has field with "Enter new AWS Secret Access Key" label and a masked value' do
+        render
+        expect(rendered).to have_field('Enter new AWS Secret Access Key', type: 'password')
+        expect(page.find_field('Enter new AWS Secret Access Key').value).to eq(ApplicationSetting::MASK_PASSWORD)
+      end
+    end
+  end
+
+  describe 'zero-downtime elasticsearch reindexing' do
     let(:application_setting) { build(:application_setting) }
-
-    it 'has field with "AWS Secret Access Key" label and no value' do
-      render
-      expect(rendered).to have_field('AWS Secret Access Key', type: 'password')
-      expect(page.find_field('AWS Secret Access Key').value).to be_blank
+    let(:subtask) { build_stubbed(:elastic_reindexing_subtask) }
+    let(:task) do
+      build_stubbed(:elastic_reindexing_task).tap do |t|
+        allow(t).to receive_message_chain(:subtasks, :order_by_alias_name_asc).and_return([subtask])
+        allow(t).to receive_messages(in_progress?: true, error_message: nil)
+      end
     end
-  end
-
-  context 'when number of shards is set' do
-    let(:application_setting) { build(:application_setting, elasticsearch_worker_number_of_shards: 4) }
-
-    it 'has field with "Number of shards for non-code indexing" label and correct value' do
-      render
-      expect(rendered).to have_field('Number of shards for non-code indexing')
-      expect(page.find_field('Number of shards for non-code indexing').value).to eq('4')
-    end
-  end
-
-  context 'when elasticsearch_aws_secret_access_key is set' do
-    let(:application_setting) { build(:application_setting, elasticsearch_aws_secret_access_key: 'elasticsearch_aws_secret_access_key') }
-
-    it 'has field with "Enter new AWS Secret Access Key" label and a masked value' do
-      render
-      expect(rendered).to have_field('Enter new AWS Secret Access Key', type: 'password')
-      expect(page.find_field('Enter new AWS Secret Access Key').value).to eq(ApplicationSetting::MASK_PASSWORD)
-    end
-  end
-
-  context 'zero-downtime elasticsearch reindexing' do
-    let(:application_setting) { build(:application_setting) }
-    let(:task)                { build_stubbed(:elastic_reindexing_task) }
-    let(:subtask)             { build_stubbed(:elastic_reindexing_subtask, elastic_reindexing_task: task) }
 
     before do
+      assign(:application_setting, application_setting)
       assign(:last_elasticsearch_reindexing_task, task)
-      allow(task).to receive_message_chain(:subtasks, :order_by_alias_name_asc).and_return([subtask])
     end
 
     context 'when task is in progress' do
@@ -162,104 +215,148 @@ RSpec.describe 'admin/application_settings/_elasticsearch_form', feature_categor
 
     context 'without extended details' do
       let(:task) { build(:elastic_reindexing_task) }
+      let(:application_setting) { build_stubbed(:application_setting) }
+
+      before do
+        assign(:application_setting, application_setting)
+        assign(:last_elasticsearch_reindexing_task, task)
+        assign(:elasticsearch_reindexing_human_state, "starting")
+        assign(:elasticsearch_reindexing_human_state_color, "tip")
+
+        allow(view).to receive(:expanded).and_return(true)
+      end
 
       it 'renders the task' do
         render
 
-        expect(rendered).to include("Reindexing Status: #{task.state}")
-        expect(rendered).not_to include("Task ID:")
-        expect(rendered).not_to include("Error:")
-        expect(rendered).not_to include("Expected documents:")
-        expect(rendered).not_to include("Documents reindexed:")
+        expect(rendered).to have_selector('[role="alert"]', text: /Status: starting/)
+        expect(rendered).not_to have_selector('[role="alert"]', text: /Error: error-message/)
       end
     end
 
     context 'with extended details' do
-      let(:task)    { build_stubbed(:elastic_reindexing_task, state: :reindexing, error_message: 'error-message') }
-      let(:subtask) { build_stubbed(:elastic_reindexing_subtask, elastic_reindexing_task: task, documents_count_target: 5, documents_count: 10) }
-
-      it 'renders the task information' do
-        render
-
-        expect(rendered).to include("Reindexing Status: #{task.state}")
-        expect(rendered).to include("Error: #{task.error_message}")
-        expect(rendered).to include("Expected documents: #{subtask.documents_count}")
-        expect(rendered).to include("Documents reindexed: #{subtask.documents_count_target} (50.0%)")
+      let(:application_setting) { build(:application_setting) }
+      let(:task) do
+        build_stubbed(:elastic_reindexing_task, state: :reindexing, error_message: 'error-message').tap do |t|
+          allow(t).to receive_messages(in_progress?: true, state: :reindexing, documents_count: 50,
+            documents_count_target: 100)
+        end
       end
-    end
 
-    context 'with extended details, but without documents_count_target' do
-      let(:task)    { build_stubbed(:elastic_reindexing_task, state: :reindexing) }
-      let(:subtask) { build_stubbed(:elastic_reindexing_subtask, elastic_reindexing_task: task, documents_count: 10) }
+      let(:subtask) do
+        build_stubbed(:elastic_reindexing_subtask,
+          elastic_reindexing_task: task,
+          documents_count_target: 100,
+          documents_count: 50
+        )
+      end
+
+      let(:ordered_subtasks) { [subtask] }
+      let(:elasticsearch_available) { true }
+
+      before do
+        assign(:application_setting, application_setting)
+        assign(:last_elasticsearch_reindexing_task, task)
+
+        allow(task).to receive(:subtasks).and_return(ordered_subtasks)
+        allow(ordered_subtasks).to receive_messages(count: 1, any?: true, order_by_alias_name_asc: ordered_subtasks)
+
+        assign(:elasticsearch_reindexing_human_state, "reindexing")
+        assign(:elasticsearch_reindexing_human_state_color, "info")
+
+        allow(License).to receive(:feature_available?).with(:elastic_search).and_return(true)
+        allow(License).to receive(:current).and_return(true)
+        allow(Elastic::IndexSetting).to receive(:exists?).and_return(true)
+      end
 
       it 'renders the task information' do
         render
-
-        expect(rendered).to include("Reindexing Status: #{task.state}")
-        expect(rendered).to include("Expected documents: #{subtask.documents_count}")
-        expect(rendered).not_to include("Error:")
-        expect(rendered).not_to include("Documents reindexed:")
+        expect(rendered).to have_selector('[role="alert"]', text: /Status: reindexing/)
+        expect(rendered).to have_selector('[role="alert"]', text: /Error: error-message/)
       end
     end
 
     context 'when there are 0 documents expected' do
-      let(:task)    { build_stubbed(:elastic_reindexing_task, state: :reindexing) }
-      let(:subtask) { build_stubbed(:elastic_reindexing_subtask, elastic_reindexing_task: task, documents_count_target: 0, documents_count: 0) }
-
-      it 'renders 100% completed progress' do
-        render
-
-        expect(rendered).to include('Expected documents: 0')
-        expect(rendered).to include('Documents reindexed: 0 (100%)')
+      let(:task) do
+        build_stubbed(:elastic_reindexing_task, state: :reindexing)
       end
-    end
-  end
 
-  context 'when there are elasticsearch indexed namespaces' do
-    let(:application_setting) { build(:application_setting, elasticsearch_limit_indexing: true) }
+      let(:subtask) do
+        build_stubbed(
+          :elastic_reindexing_subtask,
+          elastic_reindexing_task: task,
+          documents_count_target: 0,
+          documents_count: 0
+        )
+      end
 
-    it 'shows the input' do
-      render
-      expect(rendered).to have_selector('.js-namespaces-indexing-restrictions')
-    end
-
-    context 'when there are too many elasticsearch indexed namespaces' do
       before do
-        allow(view).to receive(:elasticsearch_too_many_namespaces?) { true }
+        allow(task).to receive_message_chain(:subtasks, :order_by_alias_name_asc).and_return([subtask])
+        allow(task.subtasks).to receive_messages(any?: true, count: 1)
+        assign(:last_elasticsearch_reindexing_task, task)
+        assign(:application_setting, build(:application_setting))
+        assign(:projects_not_indexed_count, 0)
+        assign(:projects_not_indexed, [])
+        assign(:elasticsearch_reindexing_human_state, "successfully indexed")
+        assign(:elasticsearch_reindexing_human_state_color, "success")
       end
 
-      it 'hides the input' do
+      it 'renders successfully indexed' do
         render
-        expect(rendered).not_to have_selector('.js-namespaces-indexing-restrictions')
+
+        expect(rendered).to have_selector('[role="alert"]', text: /Status: successfully indexed/)
+        expect(rendered).not_to have_selector('[role="alert"]', text: /Error: error-message/)
       end
     end
   end
 
-  context 'when there are elasticsearch indexed projects' do
-    let(:application_setting) { build(:application_setting, elasticsearch_limit_indexing: true) }
+  describe 'limited indexing' do
+    context 'when there are elasticsearch indexed namespaces' do
+      let(:application_setting) { build(:application_setting, elasticsearch_limit_indexing: true) }
 
-    before do
-      allow(view).to receive(:elasticsearch_too_many_projects?) { false }
+      it 'shows the input' do
+        render
+        expect(rendered).to have_selector('.js-namespaces-indexing-restrictions')
+      end
+
+      context 'when there are too many elasticsearch indexed namespaces' do
+        before do
+          allow(view).to receive(:elasticsearch_too_many_namespaces?).and_return(true)
+        end
+
+        it 'hides the input' do
+          render
+          expect(rendered).not_to have_selector('.js-namespaces-indexing-restrictions')
+        end
+      end
     end
 
-    it 'shows the input' do
-      render
-      expect(rendered).to have_selector('.js-projects-indexing-restrictions')
-    end
+    context 'when there are elasticsearch indexed projects' do
+      let(:application_setting) { build(:application_setting, elasticsearch_limit_indexing: true) }
 
-    context 'when there are too many elasticsearch indexed projects' do
       before do
-        allow(view).to receive(:elasticsearch_too_many_projects?) { true }
+        allow(view).to receive(:elasticsearch_too_many_projects?).and_return(false)
       end
 
-      it 'hides the input' do
+      it 'shows the input' do
         render
-        expect(rendered).not_to have_selector('.js-projects-indexing-restrictions')
+        expect(rendered).to have_selector('.js-projects-indexing-restrictions')
+      end
+
+      context 'when there are too many elasticsearch indexed projects' do
+        before do
+          allow(view).to receive(:elasticsearch_too_many_projects?).and_return(true)
+        end
+
+        it 'hides the input' do
+          render
+          expect(rendered).not_to have_selector('.js-projects-indexing-restrictions')
+        end
       end
     end
   end
 
-  context 'elasticsearch migrations' do
+  describe 'elasticsearch migrations' do
     let(:application_setting) { build(:application_setting) }
 
     it 'does not show the retry migration card' do
@@ -279,6 +376,10 @@ RSpec.describe 'admin/application_settings/_elasticsearch_form', feature_categor
       end
 
       context 'when there is no reindexing' do
+        before do
+          allow(task).to receive(:in_progress?).and_return(false)
+        end
+
         it 'shows the retry migration card' do
           render
 
@@ -314,7 +415,7 @@ RSpec.describe 'admin/application_settings/_elasticsearch_form', feature_categor
     end
   end
 
-  context 'indexing status' do
+  describe 'indexing status' do
     let(:projects_not_indexed_max_shown) { 50 }
     let(:application_setting) { build(:application_setting) }
 
@@ -364,7 +465,7 @@ RSpec.describe 'admin/application_settings/_elasticsearch_form', feature_categor
 
     context 'when there are projects not indexed' do
       context 'when there is 20 projects not indexed' do
-        let(:namespace) { instance_double("Namespace", human_name: "Namespace 1") }
+        let(:namespace) { instance_double(Namespace, human_name: "Namespace 1") }
         let(:projects_not_indexed) { build_stubbed_list(:project, 20, :repository) }
         let(:projects_not_indexed_count) { 20 }
         let(:initial_queue_size) { 10 }
@@ -403,7 +504,7 @@ RSpec.describe 'admin/application_settings/_elasticsearch_form', feature_categor
       end
 
       context 'when there is 100 projects not indexed' do
-        let(:namespace) { instance_double("Namespace", human_name: "Namespace 1") }
+        let(:namespace) { instance_double(Namespace, human_name: "Namespace 1") }
         let(:projects_not_indexed) { build_stubbed_list(:project, 100, :repository) }
         let(:projects_not_indexed_count) { 100 }
         let(:initial_queue_size) { 10 }
@@ -423,7 +524,8 @@ RSpec.describe 'admin/application_settings/_elasticsearch_form', feature_categor
         end
 
         it 'shows text “Only first 50 of not indexed projects is shown"' do
-          expect(rendered).to have_selector('[data-testid="projects_not_indexed_max_shown"]', text: 'Only first 50 of not indexed projects is shown')
+          expect(rendered).to have_selector('[data-testid="projects_not_indexed_max_shown"]',
+            text: 'Only first 50 of not indexed projects is shown')
         end
 
         it 'shows 100 items in the list .project-row' do
@@ -448,7 +550,7 @@ RSpec.describe 'admin/application_settings/_elasticsearch_form', feature_categor
       context 'when there is 0 projects not indexed' do
         let(:incremental_queue_size) { 10 }
         let(:initial_queue_size) { 10 }
-        let(:namespace) { instance_double("Namespace", human_name: "Namespace 1") }
+        let(:namespace) { instance_double(Namespace, human_name: "Namespace 1") }
         let(:projects_not_indexed_count) { 0 }
         let(:projects_not_indexed) { [] }
 

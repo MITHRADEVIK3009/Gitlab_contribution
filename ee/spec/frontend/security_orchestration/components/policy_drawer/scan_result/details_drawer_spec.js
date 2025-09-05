@@ -1,11 +1,15 @@
+import { GlSprintf } from '@gitlab/ui';
 import { convertToTitleCase } from '~/lib/utils/text_utility';
 import DetailsDrawer from 'ee/security_orchestration/components/policy_drawer/scan_result/details_drawer.vue';
 import ToggleList from 'ee/security_orchestration/components/policy_drawer/toggle_list.vue';
-import PolicyDrawerLayout from 'ee/security_orchestration/components/policy_drawer/drawer_layout.vue';
+import DrawerLayout from 'ee/security_orchestration/components/policy_drawer/drawer_layout.vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
 import Approvals from 'ee/security_orchestration/components/policy_drawer/scan_result/policy_approvals.vue';
 import Settings from 'ee/security_orchestration/components/policy_drawer/scan_result/policy_settings.vue';
+import EdgeCaseSettings from 'ee/security_orchestration/components/policy_drawer/scan_result/edge_case_settings.vue';
+import PolicyExceptions from 'ee/security_orchestration/components/policy_drawer/scan_result/policy_exceptions/policy_exceptions.vue';
+import DenyAllowViewList from 'ee/security_orchestration/components/policy_drawer/scan_result/deny_allow_view_list.vue';
 import {
   disabledSendBotMessageActionScanResultManifest,
   enabledSendBotMessageActionScanResultManifest,
@@ -15,41 +19,51 @@ import {
   mockProjectFallbackClosedScanResultManifest,
   mockNoFallbackScanResultManifest,
   zeroActionsScanResultManifest,
+  mockProjectPolicyTuningScanResultManifest,
+  allowDenyScanResultLicenseNonEmptyManifest,
+  mockWarnActionScanResultManifest,
+  denyScanResultLicenseNonEmptyManifest,
+  mockPolicyExceptionsScanResultManifest,
 } from 'ee_jest/security_orchestration/mocks/mock_scan_result_policy_data';
 
 describe('DetailsDrawer component', () => {
   let wrapper;
 
-  const findAdditionalDetails = () => wrapper.findByTestId('additional-details');
+  const findFallbackDetails = () => wrapper.findByTestId('fallback-details');
   const findSummary = () => wrapper.findByTestId('policy-summary');
   const findPolicyApprovals = () => wrapper.findComponent(Approvals);
-  const findPolicyDrawerLayout = () => wrapper.findComponent(PolicyDrawerLayout);
+  const findDrawerLayout = () => wrapper.findComponent(DrawerLayout);
   const findToggleList = () => wrapper.findComponent(ToggleList);
   const findSettings = () => wrapper.findComponent(Settings);
   const findBotMessage = () => wrapper.findByTestId('policy-bot-message');
+  const findApprovalSubheader = () => wrapper.findByTestId('approvals-subheader');
+  const findEdgeCaseSettings = () => wrapper.findComponent(EdgeCaseSettings);
+  const findDenyAllowViewList = () => wrapper.findComponent(DenyAllowViewList);
+  const findPolicyExceptions = () => wrapper.findComponent(PolicyExceptions);
 
-  const factory = ({ props } = {}) => {
+  const factory = ({ props, provide = {} } = {}) => {
     wrapper = shallowMountExtended(DetailsDrawer, {
       propsData: {
         policy: mockProjectScanResultPolicy,
         ...props,
       },
-      provide: { namespaceType: NAMESPACE_TYPES.PROJECT },
+      provide: { namespaceType: NAMESPACE_TYPES.PROJECT, ...provide },
       stubs: {
-        PolicyDrawerLayout,
+        DrawerLayout,
+        GlSprintf,
       },
     });
   };
 
   describe('policy drawer layout props', () => {
-    it('passes the policy to the PolicyDrawerLayout component', () => {
+    it('passes the policy to the DrawerLayout component', () => {
       factory();
-      expect(findPolicyDrawerLayout().props('policy')).toBe(mockProjectScanResultPolicy);
+      expect(findDrawerLayout().props('policy')).toBe(mockProjectScanResultPolicy);
     });
 
-    it('passes the description to the PolicyDrawerLayout component', () => {
+    it('passes the description to the DrawerLayout component', () => {
       factory();
-      expect(findPolicyDrawerLayout().props('description')).toBe(
+      expect(findDrawerLayout().props('description')).toBe(
         'This policy enforces critical vulnerability CS approvals',
       );
     });
@@ -57,15 +71,123 @@ describe('DetailsDrawer component', () => {
     it('renders layout if yaml is invalid', () => {
       factory({ props: { policy: {} } });
 
-      expect(findPolicyDrawerLayout().exists()).toBe(true);
-      expect(findPolicyDrawerLayout().props('description')).toBe('');
+      expect(findDrawerLayout().exists()).toBe(true);
+      expect(findDrawerLayout().props('description')).toBe('');
+      expect(findDenyAllowViewList().exists()).toBe(false);
+      expect(findPolicyExceptions().exists()).toBe(false);
     });
   });
 
   describe('summary', () => {
-    it('renders the policy summary', () => {
-      factory();
-      expect(findSummary().exists()).toBe(true);
+    describe('actions', () => {
+      describe('approvals', () => {
+        it('renders the "Approvals" component correctly', () => {
+          factory({ props: { policy: mockProjectWithAllApproverTypesScanResultPolicy } });
+          expect(findPolicyApprovals().exists()).toBe(true);
+          expect(findPolicyApprovals().props('isLastItem')).toBe(false);
+          expect(findApprovalSubheader().exists()).toBe(true);
+          expect(findPolicyApprovals().props('isWarnMode')).toBe(false);
+          expect(findPolicyApprovals().props('approvers')).toStrictEqual([
+            ...mockProjectWithAllApproverTypesScanResultPolicy.actionApprovers[0].allGroups,
+            ...mockProjectWithAllApproverTypesScanResultPolicy.actionApprovers[0].roles.map((r) =>
+              convertToTitleCase(r.toLowerCase()),
+            ),
+            ...mockProjectWithAllApproverTypesScanResultPolicy.actionApprovers[0].users,
+          ]);
+        });
+
+        it('should not render branch exceptions list without exceptions', () => {
+          factory({ props: { policy: mockProjectWithAllApproverTypesScanResultPolicy } });
+          expect(findToggleList().exists()).toBe(false);
+        });
+      });
+
+      describe('send bot message', () => {
+        it('hides the text when it is disabled', () => {
+          factory({
+            props: {
+              policy: {
+                ...mockProjectWithAllApproverTypesScanResultPolicy,
+                yaml: disabledSendBotMessageActionScanResultManifest,
+              },
+            },
+          });
+          expect(findBotMessage().exists()).toBe(false);
+          expect(findApprovalSubheader().exists()).toBe(false);
+        });
+
+        it('shows the message when the action is not included', () => {
+          factory({ props: { policy: mockProjectScanResultPolicy } });
+          expect(findBotMessage().text()).toBe('Send a bot message when the conditions match.');
+        });
+
+        it('shows the message when the action is enabled', () => {
+          factory({
+            props: {
+              policy: {
+                ...mockProjectWithAllApproverTypesScanResultPolicy,
+                yaml: enabledSendBotMessageActionScanResultManifest,
+              },
+            },
+          });
+          expect(findBotMessage().text()).toBe('Send a bot message when the conditions match.');
+        });
+
+        it('shows the message when there are zero actions is enabled', () => {
+          factory({
+            props: {
+              policy: {
+                ...mockProjectWithAllApproverTypesScanResultPolicy,
+                yaml: zeroActionsScanResultManifest,
+              },
+            },
+          });
+          expect(findBotMessage().exists()).toBe(true);
+          expect(findApprovalSubheader().exists()).toBe(false);
+        });
+      });
+
+      describe('warn mode', () => {
+        it('renders', () => {
+          factory({
+            props: {
+              policy: {
+                ...mockProjectWithAllApproverTypesScanResultPolicy,
+                yaml: mockWarnActionScanResultManifest,
+              },
+            },
+          });
+          expect(findPolicyApprovals().exists()).toBe(true);
+          expect(findPolicyApprovals().props('isLastItem')).toBe(false);
+          expect(findPolicyApprovals().props('isWarnMode')).toBe(true);
+          expect(findBotMessage().exists()).toBe(false);
+        });
+      });
+    });
+
+    describe('rules', () => {
+      it('renders the summary for a security scan rule', () => {
+        factory();
+        expect(findSummary().text()).toContain(
+          'When Container Scanning scanner finds more than 1 vulnerability in an open merge request targeting any protected branch and all the following apply:',
+        );
+        expect(findToggleList().exists()).toBe(false);
+      });
+
+      it('renders the summary for a license rule when licenses are present', () => {
+        factory({
+          props: {
+            policy: {
+              ...mockProjectScanResultPolicy,
+              yaml: allowDenyScanResultLicenseNonEmptyManifest,
+            },
+          },
+        });
+        expect(findSummary().text()).toContain(
+          'When license scanner finds any license matching  that is pre-existing and is in an open merge request targeting any protected branch.',
+        );
+        expect(findToggleList().exists()).toBe(true);
+      });
     });
 
     describe('settings', () => {
@@ -81,66 +203,36 @@ describe('DetailsDrawer component', () => {
         expect(findSettings().props('settings')).toEqual({});
       });
     });
+  });
 
-    describe('approvals', () => {
-      it('renders the "Approvals" component correctly', () => {
-        factory({ props: { policy: mockProjectWithAllApproverTypesScanResultPolicy } });
-        expect(findPolicyApprovals().exists()).toBe(true);
-        expect(findPolicyApprovals().props('approvers')).toStrictEqual([
-          ...mockProjectWithAllApproverTypesScanResultPolicy.allGroupApprovers,
-          ...mockProjectWithAllApproverTypesScanResultPolicy.roleApprovers.map((r) =>
-            convertToTitleCase(r.toLowerCase()),
-          ),
-          ...mockProjectWithAllApproverTypesScanResultPolicy.userApprovers,
-        ]);
+  describe('policy exceptions bypass options', () => {
+    it('renders the policy exceptions when exceptions present in yaml', () => {
+      factory({
+        props: {
+          policy: { ...mockProjectScanResultPolicy, yaml: mockPolicyExceptionsScanResultManifest },
+        },
       });
 
-      it('should not render branch exceptions list without exceptions', () => {
-        factory({ props: { policy: mockProjectWithAllApproverTypesScanResultPolicy } });
-        expect(findToggleList().exists()).toBe(false);
-      });
-    });
-
-    describe('send bot message', () => {
-      it('hides the text when it is disabled', () => {
-        factory({
-          props: {
-            policy: {
-              ...mockProjectWithAllApproverTypesScanResultPolicy,
-              yaml: disabledSendBotMessageActionScanResultManifest,
+      expect(findPolicyExceptions().exists()).toBe(true);
+      expect(findPolicyExceptions().props('exceptions')).toEqual({
+        branches: [
+          {
+            source: {
+              pattern: 'master',
+            },
+            target: {
+              name: '*test',
             },
           },
-        });
-        expect(findBotMessage().exists()).toBe(false);
-      });
-
-      it('shows the message when the action is not included', () => {
-        factory({ props: { policy: mockProjectScanResultPolicy } });
-        expect(findBotMessage().text()).toBe('Send a bot message when the conditions match.');
-      });
-
-      it('shows the message when the action is enabled', () => {
-        factory({
-          props: {
-            policy: {
-              ...mockProjectWithAllApproverTypesScanResultPolicy,
-              yaml: enabledSendBotMessageActionScanResultManifest,
+          {
+            source: {
+              pattern: 'main',
+            },
+            target: {
+              name: '*test2',
             },
           },
-        });
-        expect(findBotMessage().text()).toBe('Send a bot message when the conditions match.');
-      });
-
-      it('shows the message when there are zero actions is enabled', () => {
-        factory({
-          props: {
-            policy: {
-              ...mockProjectWithAllApproverTypesScanResultPolicy,
-              yaml: zeroActionsScanResultManifest,
-            },
-          },
-        });
-        expect(findBotMessage().exists()).toBe(true);
+        ],
       });
     });
   });
@@ -152,14 +244,14 @@ describe('DetailsDrawer component', () => {
           policy: { ...mockProjectScanResultPolicy, yaml: mockNoFallbackScanResultManifest },
         },
       });
-      expect(findAdditionalDetails().isVisible()).toBe(false);
-      expect(findAdditionalDetails().text()).toBe('');
+      expect(findFallbackDetails().isVisible()).toBe(false);
+      expect(findFallbackDetails().text()).toBe('');
     });
 
     it('renders the open fallback behavior', () => {
       factory();
-      expect(findAdditionalDetails().isVisible()).toBe(true);
-      expect(findAdditionalDetails().text()).toBe(
+      expect(findFallbackDetails().isVisible()).toBe(true);
+      expect(findFallbackDetails().text()).toBe(
         'Fail open: Allow the merge request to proceed, even if not all criteria are met',
       );
     });
@@ -173,10 +265,56 @@ describe('DetailsDrawer component', () => {
           },
         },
       });
-      expect(findAdditionalDetails().isVisible()).toBe(true);
-      expect(findAdditionalDetails().text()).toBe(
+      expect(findFallbackDetails().isVisible()).toBe(true);
+      expect(findFallbackDetails().text()).toBe(
         'Fail closed: Block the merge request until all criteria are met',
       );
+    });
+  });
+
+  describe('edge case settings', () => {
+    it('does not render the edge case settings', () => {
+      factory();
+      expect(findEdgeCaseSettings().exists()).toBe(false);
+    });
+
+    it('does render the edge case settings', () => {
+      factory({
+        props: {
+          policy: {
+            ...mockProjectScanResultPolicy,
+            yaml: mockProjectPolicyTuningScanResultManifest,
+          },
+        },
+      });
+      expect(findEdgeCaseSettings().exists()).toBe(true);
+    });
+  });
+
+  describe('deny allow license exceptions table', () => {
+    it.each`
+      yaml                                          | isDenied
+      ${allowDenyScanResultLicenseNonEmptyManifest} | ${false}
+      ${denyScanResultLicenseNonEmptyManifest}      | ${true}
+    `('renders allow deny list when license packages exist', ({ yaml, isDenied }) => {
+      factory({
+        props: {
+          policy: {
+            ...mockProjectScanResultPolicy,
+            yaml,
+          },
+        },
+      });
+
+      expect(findDenyAllowViewList().exists()).toBe(true);
+      expect(findDenyAllowViewList().props('isDenied')).toBe(isDenied);
+      expect(findDenyAllowViewList().props('items')).toEqual([
+        { license: { value: 'MIT', text: 'MIT' }, exceptions: [] },
+        {
+          license: { value: 'NPM', text: 'NPM' },
+          exceptions: ['pkg:npm40angular/animation', 'pkg:npm40angular/animation@12.3.1'],
+        },
+      ]);
     });
   });
 });

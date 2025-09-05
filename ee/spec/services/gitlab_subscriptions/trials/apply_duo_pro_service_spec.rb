@@ -6,7 +6,7 @@ RSpec.describe GitlabSubscriptions::Trials::ApplyDuoProService, :saas, feature_c
   let_it_be(:user) { create(:user) }
   let_it_be(:namespace) { create(:group_with_plan, plan: :premium_plan, owners: user) }
 
-  let(:trial_user_information) { { namespace_id: namespace.id } }
+  let(:trial_user_information) { { namespace_id: namespace.id, add_on_name: "code_suggestions" } }
   let(:apply_trial_params) do
     {
       uid: user.id,
@@ -16,14 +16,12 @@ RSpec.describe GitlabSubscriptions::Trials::ApplyDuoProService, :saas, feature_c
 
   describe '.execute' do
     before do
-      allow(Gitlab::SubscriptionPortal::Client).to receive(:generate_addon_trial).and_return(response)
+      allow_trial_creation
     end
 
-    subject(:execute) { described_class.execute(apply_trial_params.merge(user: user)) }
+    subject(:execute) { described_class.execute(apply_trial_params) }
 
     context 'when trial is applied successfully' do
-      let(:response) { { success: true } }
-
       it 'returns success: true' do
         expect(execute).to be_success
       end
@@ -31,35 +29,34 @@ RSpec.describe GitlabSubscriptions::Trials::ApplyDuoProService, :saas, feature_c
   end
 
   describe '#execute' do
-    subject(:execute) { described_class.new(**apply_trial_params.merge(user: user)).execute }
+    subject(:execute) { described_class.new(**apply_trial_params).execute }
 
     context 'when valid to generate a trial' do
-      before do
-        allow(Gitlab::SubscriptionPortal::Client).to receive(:generate_addon_trial).and_return(response)
-      end
-
       context 'when trial is applied successfully' do
-        let(:response) { { success: true } }
+        before do
+          allow_trial_creation
+        end
 
-        it { is_expected.to be_success }
+        it 'is successful' do
+          allow(Namespace.sticking).to receive(:find_caught_up_replica).and_call_original
+          expect(Namespace.sticking).to receive(:find_caught_up_replica).with(:namespace, namespace.id)
 
-        context 'with expected parameters' do
-          specify do
-            expected_params = {
-              uid: user.id,
-              trial_user: trial_user_information
-            }
+          is_expected.to be_success
+        end
 
-            expect(Gitlab::SubscriptionPortal::Client)
-              .to receive(:generate_addon_trial).with(expected_params).and_return(response)
+        it 'auto-assigns a duo seat when trial starts and does not send an email notification' do
+          expect(Onboarding::CreateIterableTriggerWorker).not_to receive(:perform_async)
 
-            is_expected.to be_success
-          end
+          expect { execute }.to change { user.assigned_add_ons.count }.by(1)
         end
       end
 
       context 'with error while applying the trial' do
-        let(:response) { { success: false, data: { errors: ['some error'] } } }
+        before do
+          allow(Gitlab::SubscriptionPortal::Client)
+            .to receive(:generate_addon_trial)
+            .and_return(success: false, data: { errors: ['some error'] })
+        end
 
         it 'returns an error response with errors and reason' do
           expect(execute).to be_error.and have_attributes(
@@ -94,19 +91,6 @@ RSpec.describe GitlabSubscriptions::Trials::ApplyDuoProService, :saas, feature_c
         end
       end
 
-      context 'when feature flag duo_enterprise_trials is disabled' do
-        let_it_be(:namespace) { create(:group_with_plan, plan: :ultimate_plan, owners: user) }
-
-        before do
-          stub_feature_flags(duo_enterprise_trials: false)
-          allow(Gitlab::SubscriptionPortal::Client).to receive(:generate_addon_trial).and_return({ success: true })
-        end
-
-        it 'returns success: true' do
-          expect(execute).to be_success
-        end
-      end
-
       context 'when namespace is not paid' do
         let_it_be(:namespace) { create(:group) }
 
@@ -117,7 +101,7 @@ RSpec.describe GitlabSubscriptions::Trials::ApplyDuoProService, :saas, feature_c
 
       context 'when namespace already has an active duo pro add-on' do
         before do
-          create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, namespace: namespace)
+          create(:gitlab_subscription_add_on_purchase, :duo_pro, namespace: namespace)
         end
 
         it 'returns an error response with errors' do
@@ -127,7 +111,7 @@ RSpec.describe GitlabSubscriptions::Trials::ApplyDuoProService, :saas, feature_c
 
       context 'when namespace already has an expired duo pro add-on' do
         before do
-          create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :expired, namespace: namespace)
+          create(:gitlab_subscription_add_on_purchase, :duo_pro, :expired, namespace: namespace)
         end
 
         it 'returns an error response with errors' do
@@ -139,7 +123,7 @@ RSpec.describe GitlabSubscriptions::Trials::ApplyDuoProService, :saas, feature_c
 
   describe '#valid_to_generate_trial?' do
     subject(:valid_to_generate_trial) do
-      described_class.new(**apply_trial_params.merge(user: user)).valid_to_generate_trial?
+      described_class.new(**apply_trial_params).valid_to_generate_trial?
     end
 
     context 'when it is valid to generate a trial' do
@@ -157,5 +141,20 @@ RSpec.describe GitlabSubscriptions::Trials::ApplyDuoProService, :saas, feature_c
 
       it { is_expected.to be false }
     end
+  end
+
+  def allow_trial_creation
+    allow(Gitlab::SubscriptionPortal::Client)
+      .to receive(:generate_addon_trial) do
+        create(
+          :gitlab_subscription_add_on_purchase,
+          :duo_pro,
+          :trial,
+          expires_on: 60.days.from_now,
+          namespace: namespace
+        )
+      end
+      .with(uid: user.id, trial_user: trial_user_information)
+      .and_return(success: true)
   end
 end

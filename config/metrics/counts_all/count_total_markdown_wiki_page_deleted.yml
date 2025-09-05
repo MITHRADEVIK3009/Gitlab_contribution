@@ -13,10 +13,7 @@ events:
   - name: delete_wiki_page
     filter:
       property: markdown
-distribution:
-- ce
-- ee
-tier:
+tiers:
 - free
 - premium
 - ultimate

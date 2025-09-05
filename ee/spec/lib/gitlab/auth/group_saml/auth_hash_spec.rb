@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Auth::GroupSaml::AuthHash do
+RSpec.describe Gitlab::Auth::GroupSaml::AuthHash, feature_category: :system_access do
   let(:omniauth_auth_hash) do
     OmniAuth::AuthHash.new(extra: { raw_info: OneLogin::RubySaml::Attributes.new(raw_info_attr) })
   end
@@ -32,7 +32,7 @@ RSpec.describe Gitlab::Auth::GroupSaml::AuthHash do
       let(:raw_info_attr) { {} }
 
       it 'returns an empty array' do
-        expect(saml_auth_hash.groups).to match_array([])
+        expect(saml_auth_hash.groups).to be_empty
       end
     end
   end

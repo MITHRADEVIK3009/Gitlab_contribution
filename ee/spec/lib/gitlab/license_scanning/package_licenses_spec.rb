@@ -13,14 +13,17 @@ RSpec.describe Gitlab::LicenseScanning::PackageLicenses, feature_category: :soft
     ]
   end
 
+  let(:project) { nil }
+
   subject(:fetch) do
-    described_class.new(components: components_to_fetch).fetch
+    described_class.new(components: components_to_fetch, project: project).fetch
   end
 
   describe '#fetch' do
     before_all do
-      create(:pm_package, name: "beego", purl_type: "golang",
+      create(:pm_package, name: "beego", purl_type: "golang", default_license_names: ['OLDAP-1.1'],
         other_licenses: [{ license_names: %w[OLDAP-2.1 OLDAP-2.2], versions: ["v1.10.0"] }])
+
       create(:pm_package, name: "camelcase", purl_type: "npm", other_licenses: [
         { license_names: ["OLDAP-2.1"], versions: ["1.2.1"] },
         { license_names: ["OLDAP-2.2"], versions: ["4.1.0"] }
@@ -46,6 +49,10 @@ RSpec.describe Gitlab::LicenseScanning::PackageLicenses, feature_category: :soft
       let_it_be(:components_to_fetch) { [] }
 
       it { is_expected.to be_empty }
+
+      it 'does not track scan events' do
+        expect { fetch }.not_to trigger_internal_events('license_scanning_scan')
+      end
     end
 
     context 'when components to fetch are not empty' do
@@ -104,6 +111,31 @@ RSpec.describe Gitlab::LicenseScanning::PackageLicenses, feature_category: :soft
         )
       end
 
+      it 'tracks scan events', :freeze_time do
+        expect { fetch }.to trigger_internal_events('license_scanning_scan')
+          .with(project: project,
+            additional_properties: {
+              label: 'npm',
+              property: 'dependency_scanning',
+              value: 3,
+              components_with_licenses_from_sbom: 0,
+              components_with_scan_results: 3,
+              components_without_scan_results: 0
+            }
+          ).exactly(:once)
+          .and trigger_internal_events('license_scanning_scan')
+          .with(project: project,
+            additional_properties: {
+              label: 'golang',
+              property: 'dependency_scanning',
+              value: 2,
+              components_with_licenses_from_sbom: 0,
+              components_with_scan_results: 2,
+              components_without_scan_results: 0
+            }
+          ).exactly(:once)
+      end
+
       context 'and components to fetch contains entries that do not have licenses' do
         let_it_be(:components_to_fetch) do
           [
@@ -112,7 +144,9 @@ RSpec.describe Gitlab::LicenseScanning::PackageLicenses, feature_category: :soft
             Hashie::Mash.new({ name: "camelcase", purl_type: "npm", version: "4.1.0" }),
             Hashie::Mash.new({ name: "package2-without-license", purl_type: "npm", version: "2.1.0" }),
             Hashie::Mash.new({ name: "cliui", purl_type: "golang", version: "2.1.0" }),
-            Hashie::Mash.new({ name: "package3-without-license", purl_type: "golang", version: "2.1.0" })
+            Hashie::Mash.new({ name: "package3-without-license", purl_type: "golang", version: "2.1.0" }),
+            Hashie::Mash.new({ name: "curl", purl_type: "deb", version: "7.88.1-10+deb12u7" }),
+            Hashie::Mash.new({ name: "alpine", purl_type: "docker", version: "3.20.3" })
           ]
         end
 
@@ -174,8 +208,75 @@ RSpec.describe Gitlab::LicenseScanning::PackageLicenses, feature_category: :soft
                 spdx_identifier: "unknown",
                 url: nil
               })
+            ),
+            have_attributes(
+              name: "curl",
+              purl_type: "deb",
+              version: "7.88.1-10+deb12u7",
+              licenses: contain_exactly({
+                name: "unknown",
+                spdx_identifier: "unknown",
+                url: nil
+              })
+            ),
+            have_attributes(
+              name: "alpine",
+              purl_type: "docker",
+              version: "3.20.3",
+              licenses: contain_exactly({
+                name: "unknown",
+                spdx_identifier: "unknown",
+                url: nil
+              })
             )
           ])
+        end
+
+        it 'tracks scan events', :freeze_time do
+          expect { fetch }.to trigger_internal_events('license_scanning_scan')
+            .with(project: project,
+              additional_properties: {
+                label: 'npm',
+                property: 'dependency_scanning',
+                value: 3,
+                components_with_licenses_from_sbom: 0,
+                components_with_scan_results: 1,
+                components_without_scan_results: 2
+              }
+            ).exactly(:once)
+            .and trigger_internal_events('license_scanning_scan')
+            .with(project: project,
+              additional_properties: {
+                label: 'golang',
+                property: 'dependency_scanning',
+                value: 3,
+                components_with_licenses_from_sbom: 0,
+                components_with_scan_results: 2,
+                components_without_scan_results: 1
+              }
+            ).exactly(:once)
+            .and trigger_internal_events('license_scanning_scan')
+            .with(project: project,
+              additional_properties: {
+                label: 'deb',
+                property: 'container_scanning',
+                value: 1,
+                components_with_licenses_from_sbom: 0,
+                components_with_scan_results: 0,
+                components_without_scan_results: 1
+              }
+            ).exactly(:once)
+            .and trigger_internal_events('license_scanning_scan')
+            .with(project: project,
+              additional_properties: {
+                label: 'docker',
+                property: 'unknown',
+                value: 1,
+                components_with_licenses_from_sbom: 0,
+                components_with_scan_results: 0,
+                components_without_scan_results: 1
+              }
+            ).exactly(:once)
         end
       end
 
@@ -389,6 +490,31 @@ RSpec.describe Gitlab::LicenseScanning::PackageLicenses, feature_category: :soft
             }))
           )
         end
+
+        it 'tracks scan events' do
+          expect { fetch }.to trigger_internal_events('license_scanning_scan')
+            .with(project: project,
+              additional_properties: {
+                label: 'gem',
+                property: 'dependency_scanning',
+                value: 1,
+                components_with_licenses_from_sbom: 0,
+                components_with_scan_results: 0,
+                components_without_scan_results: 1
+              }
+            ).exactly(:once)
+            .and trigger_internal_events('license_scanning_scan')
+            .with(project: project,
+              additional_properties: {
+                label: 'maven',
+                property: 'dependency_scanning',
+                value: 1,
+                components_with_licenses_from_sbom: 0,
+                components_with_scan_results: 0,
+                components_without_scan_results: 1
+              }
+            ).exactly(:once)
+        end
       end
 
       context 'when no packages match the given criteria' do
@@ -411,6 +537,20 @@ RSpec.describe Gitlab::LicenseScanning::PackageLicenses, feature_category: :soft
               "licenses" => [{ "name" => "unknown", "spdx_identifier" => "unknown", "url" => nil }]
             ])
           end
+
+          it 'tracks scan events' do
+            expect { fetch }.to trigger_internal_events('license_scanning_scan')
+              .with(project: project,
+                additional_properties: {
+                  label: purl_type,
+                  property: 'dependency_scanning',
+                  value: 1,
+                  components_with_licenses_from_sbom: 0,
+                  components_with_scan_results: 0,
+                  components_without_scan_results: 1
+                }
+              ).exactly(:once)
+          end
         end
       end
 
@@ -423,9 +563,9 @@ RSpec.describe Gitlab::LicenseScanning::PackageLicenses, feature_category: :soft
           expect(fetch).to eq([
             "name" => "beego", "purl_type" => "golang", "version" => "v00000005", "path" => "",
             "licenses" => [{
-              "name" => "Default License 2.1",
-              "spdx_identifier" => "DEFAULT-2.1",
-              "url" => "https://spdx.org/licenses/DEFAULT-2.1.html"
+              "name" => "Open LDAP Public License v1.1",
+              "spdx_identifier" => "OLDAP-1.1",
+              "url" => "https://spdx.org/licenses/OLDAP-1.1.html"
             }]
           ])
         end
@@ -433,7 +573,6 @@ RSpec.describe Gitlab::LicenseScanning::PackageLicenses, feature_category: :soft
 
       context 'when software license is not present for a given spdx identifier' do
         before do
-          create(:software_license, :user_entered, spdx_identifier: 'CUSTOM-0.1')
           create(:pm_package, name: "beego_custom",
             purl_type: "golang",
             other_licenses: [{ license_names: ['CUSTOM-0.1'], versions: ["v1.10.0"] }])
@@ -459,9 +598,10 @@ RSpec.describe Gitlab::LicenseScanning::PackageLicenses, feature_category: :soft
 
     context 'when component contains license information' do
       subject(:fetch) do
-        described_class.new(components: components_to_fetch, project: create(:project)).fetch
+        described_class.new(components: components_to_fetch, project: project).fetch
       end
 
+      let_it_be(:project) { create(:project) }
       let(:license) { { "name" => 'Custom License', "spdx_identifier" => 'Custom-License', "url" => 'https://custom-license.com' } }
       let(:component_licenses) { [license] }
 
@@ -472,30 +612,7 @@ RSpec.describe Gitlab::LicenseScanning::PackageLicenses, feature_category: :soft
         ]
       end
 
-      context 'when the feature flag `license_scanning_with_sbom_licenses` is disabled' do
-        before do
-          stub_feature_flags(license_scanning_with_sbom_licenses: false)
-        end
-
-        it 'ignores the component license information and returns the information from pm_packages table' do
-          expect(fetch).to contain_exactly(
-            have_attributes(name: 'beego',
-              purl_type: 'golang',
-              version: 'v1.10.0',
-              licenses: [{
-                "name" => "Open LDAP Public License v2.1",
-                "spdx_identifier" => "OLDAP-2.1",
-                "url" => "https://spdx.org/licenses/OLDAP-2.1.html"
-              }, {
-                "name" => "Open LDAP Public License v2.2",
-                "spdx_identifier" => "OLDAP-2.2",
-                "url" => "https://spdx.org/licenses/OLDAP-2.2.html"
-              }])
-          )
-        end
-      end
-
-      context 'when a component is not supported by license scanning' do
+      context 'when a component is container scanning related' do
         let(:components_to_fetch) do
           [
             Hashie::Mash.new({ name: "beego", purl_type: "rpm", version: "v1.10.0",
@@ -509,9 +626,9 @@ RSpec.describe Gitlab::LicenseScanning::PackageLicenses, feature_category: :soft
               purl_type: 'rpm',
               version: 'v1.10.0',
               licenses: [{
-                "name" => "unknown",
-                "spdx_identifier" => "unknown",
-                "url" => nil
+                "name" => 'Custom License',
+                "spdx_identifier" => "Custom-License",
+                "url" => 'https://custom-license.com'
               }]
             )
           )
@@ -572,6 +689,125 @@ RSpec.describe Gitlab::LicenseScanning::PackageLicenses, feature_category: :soft
             }])
           )
         end
+      end
+
+      context 'when project_security_setting is set to sbom' do
+        before do
+          allow(project).to receive_message_chain(:security_setting,
+            :sbom_license_configuration_source?).and_return(true)
+        end
+
+        it 'returns the license information provided by PMDB' do
+          expect(fetch).to contain_exactly(
+            have_attributes(name: 'beego',
+              purl_type: 'golang',
+              version: 'v1.10.0',
+              licenses: component_licenses
+            )
+          )
+        end
+
+        context 'when license information is not present' do
+          let_it_be(:component_licenses) { [] }
+
+          it 'returns the license information provided by PMDB' do
+            expect(fetch).to contain_exactly(
+              have_attributes(name: 'beego',
+                purl_type: 'golang',
+                version: 'v1.10.0',
+                licenses: [
+                  {
+                    "name" => 'Open LDAP Public License v2.1',
+                    "spdx_identifier" => 'OLDAP-2.1',
+                    "url" => 'https://spdx.org/licenses/OLDAP-2.1.html'
+                  },
+                  {
+                    "name" => 'Open LDAP Public License v2.2',
+                    "spdx_identifier" => 'OLDAP-2.2',
+                    "url" => 'https://spdx.org/licenses/OLDAP-2.2.html'
+                  }
+                ]
+              )
+            )
+          end
+        end
+      end
+
+      context 'when project_security_setting is not set to sbom' do
+        before do
+          allow(project).to receive_message_chain(:security_setting,
+            :sbom_license_configuration_source?).and_return(false)
+        end
+
+        it 'returns the license information provided by PMDB' do
+          expect(fetch).to contain_exactly(
+            have_attributes(name: 'beego',
+              purl_type: 'golang',
+              version: 'v1.10.0',
+              licenses: [
+                {
+                  "name" => 'Open LDAP Public License v2.1',
+                  "spdx_identifier" => 'OLDAP-2.1',
+                  "url" => 'https://spdx.org/licenses/OLDAP-2.1.html'
+                },
+                {
+                  "name" => 'Open LDAP Public License v2.2',
+                  "spdx_identifier" => 'OLDAP-2.2',
+                  "url" => 'https://spdx.org/licenses/OLDAP-2.2.html'
+                }
+              ]
+            )
+          )
+        end
+      end
+    end
+
+    context 'when processing identical components' do
+      let_it_be(:components_to_fetch) do
+        [
+          Hashie::Mash.new({ name: "beego", purl_type: "golang", version: "v1.10.0", path: nil }),
+          Hashie::Mash.new({ name: "beego", purl_type: "golang", version: "v1.10.0", path: nil }),
+          Hashie::Mash.new({ name: "camelcase", purl_type: "npm", version: "1.2.1", path: "" }),
+          Hashie::Mash.new({ name: "camelcase", purl_type: "npm", version: "4.1.0", path: "package-lock.json" }),
+          Hashie::Mash.new({ name: "cliui", purl_type: "npm", version: "2.1.0", path: "package-lock.json" }),
+          Hashie::Mash.new({ name: "cliui", purl_type: "npm", version: "2.1.0", path: "package-lock.json" }),
+          Hashie::Mash.new({ name: "cliui", purl_type: "golang", version: "2.1.0", path: "package-lock.json" }),
+          Hashie::Mash.new({ name: "cliui", purl_type: "golang", version: "2.1.1", path: "package-lock.json" })
+        ]
+      end
+
+      let(:package1) do
+        instance_double(PackageMetadata::Package, name: "beego", purl_type: "golang",
+          license_ids_for: [1])
+      end
+
+      let(:package2) do
+        instance_double(PackageMetadata::Package, name: "camelcase", purl_type: "npm",
+          license_ids_for: [1])
+      end
+
+      let(:package3) do
+        instance_double(PackageMetadata::Package, name: "cliui", purl_type: "npm",
+          license_ids_for: [1])
+      end
+
+      let(:package4) do
+        instance_double(PackageMetadata::Package, name: "cliui", purl_type: "golang",
+          license_ids_for: [1])
+      end
+
+      it 'only calls the model once to get licenses for a package' do
+        expect(PackageMetadata::Package)
+          .to receive(:packages_for)
+          .with(components: components_to_fetch)
+          .and_return([package1, package2, package3, package4])
+
+        fetch
+
+        expect(package1).to have_received(:license_ids_for).exactly(1).times
+        expect(package2).to have_received(:license_ids_for).exactly(2).times
+        expect(package3).to have_received(:license_ids_for).exactly(1).times
+        expect(package4).to have_received(:license_ids_for).exactly(2).times
       end
     end
   end

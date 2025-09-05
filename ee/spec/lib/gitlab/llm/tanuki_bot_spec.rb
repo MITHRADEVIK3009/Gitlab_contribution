@@ -10,18 +10,15 @@ RSpec.describe Gitlab::Llm::TanukiBot, feature_category: :duo_chat do
     let(:authorizer_response) { instance_double(Gitlab::Llm::Utils::Authorizer::Response, allowed?: allowed) }
 
     context 'when user present and container is not present' do
-      where(:ai_duo_chat_switch_enabled, :allowed, :result) do
+      where(:allowed, :result) do
         [
-          [true, true, true],
-          [true, false, false],
-          [false, true, false],
-          [false, false, false]
+          [true, true],
+          [false, false]
         ]
       end
 
       with_them do
         before do
-          stub_feature_flags(ai_duo_chat_switch: ai_duo_chat_switch_enabled)
           allow(Gitlab::Llm::Chain::Utils::ChatAuthorizer).to receive(:user).with(user: user)
                                                                             .and_return(authorizer_response)
         end
@@ -33,18 +30,15 @@ RSpec.describe Gitlab::Llm::TanukiBot, feature_category: :duo_chat do
     end
 
     context 'when user and container are both present' do
-      where(:ai_duo_chat_switch_enabled, :allowed, :result) do
+      where(:allowed, :result) do
         [
-          [true, true, true],
-          [true, false, false],
-          [false, true, false],
-          [false, false, false]
+          [true, true],
+          [false, false]
         ]
       end
 
       with_them do
         before do
-          stub_feature_flags(ai_duo_chat_switch: ai_duo_chat_switch_enabled)
           allow(Gitlab::Llm::Chain::Utils::ChatAuthorizer).to receive(:container).with(user: user, container: group)
                                                                                  .and_return(authorizer_response)
         end
@@ -62,6 +56,106 @@ RSpec.describe Gitlab::Llm::TanukiBot, feature_category: :duo_chat do
     end
   end
 
+  describe '.agentic_mode_available?' do
+    let_it_be(:project) { create(:project) }
+    let_it_be(:group) { create(:group) }
+
+    context 'with a persisted project' do
+      context 'when user can access duo agentic chat for project' do
+        before do
+          allow(user).to receive(:can?).with(:access_duo_agentic_chat, project).and_return(true)
+        end
+
+        it 'returns true' do
+          expect(described_class.agentic_mode_available?(user: user, project: project, group: nil)).to be(true)
+        end
+      end
+
+      context 'when user cannot access duo agentic chat for project' do
+        before do
+          allow(user).to receive(:can?).with(:access_duo_agentic_chat, project).and_return(false)
+        end
+
+        it 'returns false' do
+          expect(described_class.agentic_mode_available?(user: user, project: project, group: nil)).to be(false)
+        end
+      end
+    end
+
+    context 'with a persisted group' do
+      context 'when user can access duo agentic chat for group' do
+        before do
+          allow(user).to receive(:can?).with(:access_duo_agentic_chat, group).and_return(true)
+        end
+
+        it 'returns true' do
+          expect(described_class.agentic_mode_available?(user: user, project: nil, group: group)).to be(true)
+        end
+      end
+
+      context 'when user cannot access duo agentic chat for group' do
+        before do
+          allow(user).to receive(:can?).with(:access_duo_agentic_chat, group).and_return(false)
+        end
+
+        it 'returns false' do
+          expect(described_class.agentic_mode_available?(user: user, project: nil, group: group)).to be(false)
+        end
+      end
+    end
+
+    context 'with both project and group present' do
+      context 'when user can access duo agentic chat for project' do
+        before do
+          allow(user).to receive(:can?).with(:access_duo_agentic_chat, project).and_return(true)
+        end
+
+        it 'prioritizes project and returns true' do
+          expect(described_class.agentic_mode_available?(user: user, project: project, group: group)).to be(true)
+        end
+      end
+
+      context 'when user cannot access duo agentic chat for project but can for group' do
+        before do
+          allow(user).to receive(:can?).with(:access_duo_agentic_chat, project).and_return(false)
+          allow(user).to receive(:can?).with(:access_duo_agentic_chat, group).and_return(true)
+        end
+
+        it 'prioritizes project and returns false' do
+          expect(described_class.agentic_mode_available?(user: user, project: project, group: group)).to be(false)
+        end
+      end
+    end
+
+    context 'with non-persisted project' do
+      let(:non_persisted_project) { build(:project) }
+
+      before do
+        allow(user).to receive(:can?).with(:access_duo_agentic_chat, group).and_return(true)
+      end
+
+      it 'falls back to group check' do
+        expect(described_class.agentic_mode_available?(user: user, project: non_persisted_project,
+          group: group)).to be(true)
+      end
+    end
+
+    context 'with non-persisted group' do
+      let(:non_persisted_group) { build(:group) }
+
+      it 'returns false' do
+        expect(described_class.agentic_mode_available?(user: user, project: nil,
+          group: non_persisted_group)).to be(false)
+      end
+    end
+
+    context 'with nil project and nil group' do
+      it 'returns false' do
+        expect(described_class.agentic_mode_available?(user: user, project: nil, group: nil)).to be(false)
+      end
+    end
+  end
+
   describe '.show_breadcrumbs_entry_point' do
     let(:authorizer_response) { instance_double(Gitlab::Llm::Utils::Authorizer::Response, allowed?: allowed) }
     let(:allowed) { true }
@@ -70,10 +164,10 @@ RSpec.describe Gitlab::Llm::TanukiBot, feature_category: :duo_chat do
       allow(described_class).to receive(:chat_enabled?).with(user)
                                                        .and_return(ai_features_enabled_for_user)
       allow(Gitlab::Llm::Chain::Utils::ChatAuthorizer).to receive(:user).with(user: user)
-                                                                                 .and_return(authorizer_response)
+                                                                        .and_return(authorizer_response)
     end
 
-    where(:container, :ai_features_enabled_for_user, :allowed, :result) do
+    where(:container, :ai_features_enabled_for_user, :allowed, :duo_chat_access) do
       [
         [:project, true, true, true],
         [:project, true, false, false],
@@ -91,8 +185,8 @@ RSpec.describe Gitlab::Llm::TanukiBot, feature_category: :duo_chat do
     end
 
     with_them do
-      it 'returns correct result' do
-        expect(described_class.show_breadcrumbs_entry_point?(user: user, container: container)).to be(result)
+      it 'shows button in correct cases' do
+        expect(described_class.show_breadcrumbs_entry_point?(user: user, container: container)).to be(duo_chat_access)
       end
     end
   end
@@ -111,7 +205,7 @@ RSpec.describe Gitlab::Llm::TanukiBot, feature_category: :duo_chat do
       let(:allowed) { true }
 
       it 'returns nil' do
-        expect(described_class.chat_disabled_reason(user: user, container: container)).to be(nil)
+        expect(described_class.chat_disabled_reason(user: user, container: container)).to be_nil
       end
     end
 
@@ -136,7 +230,7 @@ RSpec.describe Gitlab::Llm::TanukiBot, feature_category: :duo_chat do
         let(:container) { nil }
 
         it 'returns nil' do
-          expect(described_class.chat_disabled_reason(user: user, container: container)).to be(nil)
+          expect(described_class.chat_disabled_reason(user: user, container: container)).to be_nil
         end
       end
     end
@@ -188,6 +282,52 @@ RSpec.describe Gitlab::Llm::TanukiBot, feature_category: :duo_chat do
     context 'when project is not present in the context' do
       it 'returns nil' do
         expect(described_class.project_id).to be_nil
+      end
+    end
+  end
+
+  describe '.root_namespace_id' do
+    let_it_be(:group) { create(:group) }
+
+    context 'with current context including root_namespace' do
+      let(:result) do
+        ::Gitlab::ApplicationContext.with_raw_context(root_namespace: group.full_path) do
+          described_class.root_namespace_id
+        end
+      end
+
+      context 'when ai_model_switching feature flag is enabled' do
+        it 'returns the global ID of the root namespace when found' do
+          expect(result).to eq(group.to_global_id)
+        end
+      end
+
+      context 'when ai_model_switching feature flag is disabled' do
+        before do
+          stub_feature_flags(ai_model_switching: false)
+        end
+
+        it 'returns nil even when namespace exists' do
+          expect(result).to be_nil
+        end
+      end
+    end
+
+    context 'when root_namespace is not found' do
+      let(:result) do
+        ::Gitlab::ApplicationContext.with_raw_context(root_namespace: 'non_existent_namespace') do
+          described_class.root_namespace_id
+        end
+      end
+
+      it 'returns nil' do
+        expect(result).to be_nil
+      end
+    end
+
+    context 'when root_namespace is not present in the context' do
+      it 'returns nil' do
+        expect(described_class.root_namespace_id).to be_nil
       end
     end
   end

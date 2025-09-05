@@ -24,7 +24,7 @@ RSpec.describe 'Project elastic search', :js, :elastic, :disable_rate_limiter, f
       ensure_elasticsearch_index!
 
       submit_dashboard_search('Test')
-      select_search_scope('Issues')
+      select_search_scope('Issue')
 
       expect(page).to have_selector('.results', text: 'Test searching for an issue')
     end
@@ -143,7 +143,7 @@ RSpec.describe 'Project elastic search', :js, :elastic, :disable_rate_limiter, f
     end
   end
 
-  describe 'renders error when zoekt search fails' do
+  describe 'renders error when zoekt search fails', :zoekt_settings_enabled do
     let(:query) { 'test' }
     let(:search_service) do
       instance_double(Search::ProjectService,
@@ -157,21 +157,19 @@ RSpec.describe 'Project elastic search', :js, :elastic, :disable_rate_limiter, f
 
     let_it_be(:zoekt_node) { create(:zoekt_node) }
 
-    let(:results) { Search::Zoekt::SearchResults.new(user, query, ::Project.id_in(project.id), node_id: zoekt_node.id) }
+    let(:results) do
+      Search::Zoekt::SearchResults.new(user, query, nil, project_id: project.id,
+        node_id: zoekt_node.id)
+    end
 
     before do
       sign_in(user)
-      # this tests tests only non-multimatch search
-      # multimatch search is tested in jest
-      stub_feature_flags(zoekt_multimatch_frontend: false)
 
       allow_next_instance_of(SearchService) do |service|
-        allow(service).to receive(:search_service).and_return(search_service)
-        allow(service).to receive(:show_epics?).and_return(false)
-        allow(service).to receive(:search_results).and_return(results)
+        allow(service).to receive_messages(search_service: search_service, show_epics?: false, search_results: results)
       end
 
-      allow(::Gitlab::Search::Zoekt::Client.instance).to receive(:search)
+      allow(::Gitlab::Search::Zoekt::Client.instance).to receive(:search_zoekt_proxy)
           .and_return(Gitlab::Search::Zoekt::Response.new({ Error: 'failed to parse query' }))
       visit search_path(search: query, project_id: project.id)
     end

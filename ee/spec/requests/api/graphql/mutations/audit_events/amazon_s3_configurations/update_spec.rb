@@ -6,6 +6,8 @@ RSpec.describe 'Update Amazon S3 configuration', feature_category: :audit_events
   include GraphqlHelpers
 
   let_it_be_with_reload(:config) { create(:amazon_s3_configuration) }
+  let_it_be_with_reload(:destination) { config }
+
   let_it_be(:group) { config.group }
   let_it_be(:current_user) { create(:user) }
   let_it_be(:updated_access_key_xid) { 'AKIA1234RANDOM5678' }
@@ -14,6 +16,11 @@ RSpec.describe 'Update Amazon S3 configuration', feature_category: :audit_events
   let_it_be(:updated_aws_region) { 'us-east-2' }
   let_it_be(:updated_destination_name) { 'updated_destination_name' }
   let_it_be(:config_gid) { global_id_of(config) }
+
+  let(:mutation_name) { :audit_events_amazon_s3_configuration_update }
+  let(:mutation_field) { 'amazonS3Configuration' }
+  let(:model) { config }
+  let(:event_name) { Mutations::AuditEvents::AmazonS3Configurations::Update::UPDATE_EVENT_NAME }
 
   let(:mutation) { graphql_mutation(:audit_events_amazon_s3_configuration_update, input) }
   let(:mutation_response) { graphql_mutation_response(:audit_events_amazon_s3_configuration_update) }
@@ -25,7 +32,8 @@ RSpec.describe 'Update Amazon S3 configuration', feature_category: :audit_events
       secretAccessKey: updated_secret_access_key,
       bucketName: updated_bucket_name,
       awsRegion: updated_aws_region,
-      name: updated_destination_name
+      name: updated_destination_name,
+      active: true
     }
   end
 
@@ -44,11 +52,13 @@ RSpec.describe 'Update Amazon S3 configuration', feature_category: :audit_events
   context 'when feature is licensed' do
     before do
       stub_licensed_features(external_audit_events: true)
+      stub_feature_flags(audit_events_external_destination_streamer_consolidation_refactor: false)
     end
 
     context 'when current user is a group owner' do
       before_all do
         group.add_owner(current_user)
+        config.deactivate!
       end
 
       it 'updates the configuration' do
@@ -61,6 +71,7 @@ RSpec.describe 'Update Amazon S3 configuration', feature_category: :audit_events
         expect(config.bucket_name).to eq(updated_bucket_name)
         expect(config.aws_region).to eq(updated_aws_region)
         expect(config.name).to eq(updated_destination_name)
+        expect(config.active).to be(true)
       end
 
       it 'audits the update' do
@@ -130,6 +141,96 @@ RSpec.describe 'Update Amazon S3 configuration', feature_category: :audit_events
             'amazonS3Configuration' => nil,
             'errors' => ['error message']
           )
+        end
+      end
+
+      context 'when updating a legacy destination' do
+        let(:stream_destination) do
+          create(:audit_events_group_external_streaming_destination, :aws, group: group,
+            legacy_destination_ref: config.id)
+        end
+
+        it_behaves_like 'audits legacy active status changes'
+
+        it_behaves_like 'updates a streaming destination',
+          :config,
+          proc {
+            {
+              legacy: {
+                bucket_name: updated_bucket_name,
+                aws_region: updated_aws_region,
+                access_key_xid: updated_access_key_xid,
+                name: updated_destination_name
+              },
+              streaming: {
+                "bucketName" => updated_bucket_name,
+                "awsRegion" => updated_aws_region,
+                "accessKeyXid" => updated_access_key_xid,
+                "name" => updated_destination_name
+              }
+            }
+          }
+      end
+
+      context 'when only specific fields are updated' do
+        before do
+          allow(Gitlab::Audit::Auditor).to receive(:audit)
+        end
+
+        let(:input) do
+          {
+            id: config_gid,
+            bucketName: updated_bucket_name,
+            awsRegion: updated_aws_region
+          }
+        end
+
+        it 'only audits the changed attributes' do
+          expect(Gitlab::Audit::Auditor).to receive(:audit).with(
+            hash_including(
+              name: event_name,
+              author: current_user,
+              scope: group,
+              target: config,
+              message: "Changed bucket_name from #{config.bucket_name} to #{updated_bucket_name}"
+            )
+          ).once
+
+          expect(Gitlab::Audit::Auditor).to receive(:audit).with(
+            hash_including(
+              name: event_name,
+              author: current_user,
+              scope: group,
+              target: config,
+              message: "Changed aws_region from #{config.aws_region} to #{updated_aws_region}"
+            )
+          ).once
+
+          expect(Gitlab::Audit::Auditor).not_to receive(:audit).with(
+            hash_including(message: /Changed access_key_xid/)
+          )
+
+          expect(Gitlab::Audit::Auditor).not_to receive(:audit).with(
+            hash_including(message: /Changed secret_access_key/)
+          )
+
+          expect(Gitlab::Audit::Auditor).not_to receive(:audit).with(
+            hash_including(message: /Changed name/)
+          )
+
+          expect(Gitlab::Audit::Auditor).not_to receive(:audit).with(
+            hash_including(message: /Changed active/)
+          )
+
+          mutate
+
+          config.reload
+          expect(config.bucket_name).to eq(updated_bucket_name)
+          expect(config.aws_region).to eq(updated_aws_region)
+
+          expect(config.access_key_xid).not_to eq(updated_access_key_xid)
+          expect(config.secret_access_key).not_to eq(updated_secret_access_key)
+          expect(config.name).not_to eq(updated_destination_name)
         end
       end
     end

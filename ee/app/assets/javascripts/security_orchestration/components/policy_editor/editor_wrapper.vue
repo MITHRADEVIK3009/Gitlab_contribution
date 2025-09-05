@@ -5,7 +5,12 @@ import { NAMESPACE_TYPES } from '../../constants';
 import { POLICY_TYPE_COMPONENT_OPTIONS } from '../constants';
 import { fromYaml } from '../utils';
 import { GRAPHQL_ERROR_MESSAGE, SECURITY_POLICY_ACTIONS } from './constants';
-import { assignSecurityPolicyProjectAsync, goToPolicyMR, parseError } from './utils';
+import {
+  assignSecurityPolicyProjectAsync,
+  getAdvancedEditorValue,
+  goToPolicyMR,
+  parseError,
+} from './utils';
 import PipelineExecutionPolicyEditor from './pipeline_execution/editor_component.vue';
 import ScanExecutionPolicyEditor from './scan_execution/editor_component.vue';
 import ScanResultPolicyEditor from './scan_result/editor_component.vue';
@@ -25,23 +30,22 @@ export default {
         result({ data: { securityPolicyProjectCreated } }) {
           if (!securityPolicyProjectCreated) return;
 
-          const project = securityPolicyProjectCreated?.project;
-          const e = securityPolicyProjectCreated?.errorMessage;
+          const { project, errors } = securityPolicyProjectCreated;
 
-          if (e) {
-            this.setError(e);
+          if (errors.length) {
+            this.setError(errors.join('\n'));
             this.setLoadingFlag(false);
           }
 
           if (project) {
-            this.currentAssignedPolicyProject = {
+            this.securityPolicyProject = {
               ...project,
               branch: project?.branch?.rootRef,
             };
           }
         },
         error(e) {
-          this.setError(e);
+          this.setError(e.message);
           this.setLoadingFlag(false);
         },
       },
@@ -63,16 +67,20 @@ export default {
     namespacePath: { default: '' },
   },
   props: {
-    // This is the `value` field of the POLICY_TYPE_COMPONENT_OPTIONS
-    selectedPolicyType: {
-      type: String,
+    advancedEditorEnabled: {
+      type: Boolean,
+      required: false,
+      default: getAdvancedEditorValue(),
+    },
+    // This is the POLICY_TYPE_COMPONENT_OPTIONS object for the policy type
+    selectedPolicy: {
+      type: Object,
       required: true,
     },
   },
   data() {
     return {
-      currentAssignedPolicyProject: this.assignedPolicyProject,
-      isActiveRuleMode: true,
+      isRuleMode: true,
       error: '',
       errorMessages: [],
       errorSources: [],
@@ -81,9 +89,16 @@ export default {
       isDeleting: false,
       policy: null,
       policyModificationAction: null,
+      securityPolicyProject: this.assignedPolicyProject,
     };
   },
   computed: {
+    policyUrlParameter() {
+      return (
+        this.selectedPolicy?.urlParameter ||
+        POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.urlParameter
+      );
+    },
     isEditing() {
       return Boolean(this.existingPolicy);
     },
@@ -93,21 +108,12 @@ export default {
     originalName() {
       return this.existingPolicy?.name;
     },
-    policyTypes() {
-      return Object.values(POLICY_TYPE_COMPONENT_OPTIONS);
-    },
     policyOptions() {
-      return (
-        this.policyTypes.find(({ value }) => value === this.selectedPolicyType) ||
-        POLICY_TYPE_COMPONENT_OPTIONS.scanExecution
-      );
-    },
-    shouldAllowPolicyTypeSelection() {
-      return !this.existingPolicy;
+      return this.selectedPolicy || POLICY_TYPE_COMPONENT_OPTIONS.scanExecution;
     },
   },
   watch: {
-    async currentAssignedPolicyProject(project) {
+    async securityPolicyProject(project) {
       await this.createPolicyModification(project);
     },
   },
@@ -117,8 +123,9 @@ export default {
       // https://gitlab.com/gitlab-org/gitlab/-/issues/486021
       const newErrorSources = [];
       // Emit error for alert
-      if (this.isActiveRuleMode && error.cause?.length) {
-        const ACTION_ERROR_FIELD = 'approvers_ids';
+      if (this.isRuleMode && error.cause?.length) {
+        const ACTION_ERROR_FIELD = 'actions';
+
         const actionErrors = error.cause.filter((cause) => ACTION_ERROR_FIELD === cause.field);
 
         if (error.cause.length > actionErrors.length) {
@@ -128,7 +135,7 @@ export default {
         // Errors due to the approvers ids do not show up at the top level, so we do not
         // call setError
         if (actionErrors.length) {
-          newErrorSources.push(['action', '0', 'approvers_ids', actionErrors]);
+          newErrorSources.push(['action', '0', ACTION_ERROR_FIELD, actionErrors]);
         }
       } else if (error.message.toLowerCase().includes('graphql')) {
         this.setError(GRAPHQL_ERROR_MESSAGE);
@@ -139,27 +146,27 @@ export default {
       // Process error to pass to specific component
       this.errorSources = [...newErrorSources, ...parseError(error)];
     },
-    async handleSave({ action, extraMergeRequestInput = null, policy, isActiveRuleMode = false }) {
+    async handleSave({ action, extraMergeRequestInput = null, policy, isRuleMode = false }) {
       this.extraMergeRequestInput = extraMergeRequestInput;
       this.policyModificationAction = action || this.policyActionName;
       this.policy = policy;
-      this.isActiveRuleMode = isActiveRuleMode;
+      this.isRuleMode = isRuleMode;
 
       this.setError('');
       this.setLoadingFlag(true);
 
       try {
-        if (!this.assignedPolicyProject.fullPath) {
+        if (!this.securityPolicyProject.fullPath) {
           await assignSecurityPolicyProjectAsync(this.namespacePath);
         } else {
-          await this.createPolicyModification(this.assignedPolicyProject);
+          await this.createPolicyModification(this.securityPolicyProject);
         }
       } catch (e) {
         this.handleError(e);
         this.setLoadingFlag(false);
       }
     },
-    async createPolicyModification(assignedPolicyProject) {
+    async createPolicyModification(assignedSecurityPolicyProject) {
       if (!this.policy || !this.policyModificationAction) return;
 
       this.setError('');
@@ -168,7 +175,7 @@ export default {
       try {
         await goToPolicyMR({
           action: this.policyModificationAction,
-          assignedPolicyProject,
+          assignedPolicyProject: assignedSecurityPolicyProject,
           extraMergeRequestInput: this.extraMergeRequestInput,
           name: this.originalName || fromYaml({ manifest: this.policy })?.name,
           namespacePath: this.namespacePath,
@@ -180,6 +187,7 @@ export default {
         this.policyModificationAction = null;
       }
     },
+
     setError(errors) {
       [this.error, ...this.errorMessages] = errors.split('\n');
     },
@@ -215,12 +223,13 @@ export default {
     </gl-alert>
     <component
       :is="policyOptions.component"
+      :advanced-editor-enabled="advancedEditorEnabled"
       :error-sources="errorSources"
       :existing-policy="existingPolicy"
-      :assigned-policy-project="currentAssignedPolicyProject"
       :is-creating="isCreating"
       :is-deleting="isDeleting"
       :is-editing="isEditing"
+      :selected-policy-type="policyUrlParameter"
       @save="handleSave"
       @error="setError($event)"
     />

@@ -20,7 +20,7 @@ module PackageMetadata
 
     include BulkInsertSafe
 
-    enum purl_type: ::Enums::Sbom.purl_types
+    enum :purl_type, ::Enums::Sbom.purl_types
 
     validates :purl_type, presence: true
     validates :name, presence: true, length: { maximum: 255 }
@@ -104,7 +104,7 @@ module PackageMetadata
       range.add(SemverDialects::IntervalParser.parse(type, ">#{highest_version.delete_prefix('v')}")) if highest_version
 
       !range.overlaps_with?(interval)
-    rescue SemverDialects::InvalidConstraintError
+    rescue SemverDialects::InvalidConstraintError, SemverDialects::UnsupportedPackageTypeError
       false
     end
   end

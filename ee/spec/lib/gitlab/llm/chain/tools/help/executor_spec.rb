@@ -6,12 +6,13 @@ RSpec.describe Gitlab::Llm::Chain::Tools::Help::Executor, feature_category: :duo
   let_it_be(:user) { build_stubbed(:user) }
   let(:command_name) { '/help' }
   let(:ai_request_double) { instance_double(Gitlab::Llm::Chain::Requests::AiGateway) }
-
   let(:context) do
     Gitlab::Llm::Chain::GitlabContext.new(
-      current_user: user, container: nil, resource: nil, ai_request: ai_request_double
+      current_user: user, container: nil, resource: resource, ai_request: ai_request_double
     )
   end
+
+  let(:resource) { create(:issue) }
 
   let(:expected_slash_commands) do
     {
@@ -41,6 +42,17 @@ RSpec.describe Gitlab::Llm::Chain::Tools::Help::Executor, feature_category: :duo
     )
   end
 
+  shared_examples_for 'track internal event' do
+    it_behaves_like 'internal event tracking' do
+      let(:event) { 'request_ask_help' }
+      let(:category) { described_class.to_s }
+      let(:project) { resource.resource_parent }
+      let(:namespace) { resource.resource_parent.group }
+
+      subject(:track_event) { tool.execute }
+    end
+  end
+
   describe '#name' do
     it 'returns tool name' do
       expect(described_class::NAME).to eq('Help')
@@ -52,40 +64,25 @@ RSpec.describe Gitlab::Llm::Chain::Tools::Help::Executor, feature_category: :duo
   end
 
   describe '#execute' do
-    def expect_streaming
-      expect(handler).to receive(:execute) do |response:, options:|
-        expect(options).to eq({ chunk_id: 1 })
-        expect(response.ai_response).to eq(copy)
-      end
-    end
-
     context 'when request is from IDE' do
       let(:platform_origin) { Gitlab::Llm::Chain::SlashCommand::VS_CODE_EXTENSION }
       let(:copy) { described_class::IDE_COPY }
 
       it 'returns IDE copy' do
-        expect_streaming
         expect(tool.execute.content).to eq(copy)
       end
+
+      it_behaves_like 'track internal event'
     end
 
     context 'when request is from web' do
       let(:copy) { described_class::WEB_COPY }
 
       it 'returns web copy' do
-        expect_streaming
         expect(tool.execute.content).to eq(copy)
       end
-    end
 
-    context 'when streaming feature is disabled' do
-      before do
-        stub_feature_flags(duo_chat_stream_help_answer: false)
-      end
-
-      it 'returns copy' do
-        expect(tool.execute.content).to eq(copy)
-      end
+      it_behaves_like 'track internal event'
     end
   end
 end

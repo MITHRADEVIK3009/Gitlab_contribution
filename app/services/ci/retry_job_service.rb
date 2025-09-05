@@ -18,7 +18,6 @@ module Ci
       end
     end
 
-    # rubocop: disable CodeReuse/ActiveRecord
     def clone!(job, variables: [], enqueue_if_actionable: false, start_pipeline: false)
       # Cloning a job requires a strict type check to ensure
       # the attributes being used for the clone are taken straight
@@ -43,6 +42,10 @@ module Ci
         ::MergeRequests::AddTodoWhenBuildFailsService
           .new(project: project)
           .close(new_job)
+
+        if Feature.enabled?(:persisted_job_environment_relationship, project) && job.persisted_environment.present?
+          new_job.link_to_environment(job.persisted_environment)
+        end
       end
 
       add_job = -> do
@@ -53,19 +56,12 @@ module Ci
         end
       end
 
-      if Feature.enabled?(:no_locking_for_stop_actions, new_job.project)
-        add_job.call
-      else
-        Gitlab::ExclusiveLease.skipping_transaction_check do
-          add_job.call
-        end
-      end
+      add_job.call
 
       job.reset # refresh the data to get new values of `retried` and `processed`.
 
       new_job
     end
-    # rubocop: enable CodeReuse/ActiveRecord
 
     private
 
@@ -88,7 +84,7 @@ module Ci
     end
 
     def check_access!(job)
-      unless can?(current_user, :update_build, job)
+      unless can?(current_user, :retry_job, job)
         raise Gitlab::Access::AccessDeniedError, '403 Forbidden'
       end
     end

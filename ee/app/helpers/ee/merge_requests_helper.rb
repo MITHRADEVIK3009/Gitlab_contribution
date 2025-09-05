@@ -14,8 +14,13 @@ module EE
         "#{items.first} #{separator} #{items.last}"
       else
         last_item = items.pop
-        "#{items.join(", ")} #{separator} #{last_item}"
+        "#{items.join(', ')} #{separator} #{last_item}"
       end
+    end
+
+    override :can_use_description_composer
+    def can_use_description_composer(user, merge_request)
+      ::Llm::DescriptionComposerService.new(user, merge_request).valid?.to_s
     end
 
     override :diffs_tab_pane_data
@@ -41,7 +46,7 @@ module EE
 
     override :review_bar_data
     def review_bar_data(merge_request, user)
-      super.merge({ can_summarize: Ability.allowed?(user, :summarize_draft_code_review, merge_request).to_s })
+      super.merge({ can_summarize: Ability.allowed?(user, :access_summarize_review, merge_request).to_s })
     end
 
     override :identity_verification_alert_data
@@ -66,7 +71,15 @@ module EE
     override :project_merge_requests_list_data
     def project_merge_requests_list_data(project, current_user)
       super.merge({
-        merge_trains_path: merge_trains_available?(project) && can?(current_user, :read_merge_train, project) ? project_merge_trains_path(project) : nil
+        merge_trains_path: merge_trains_available?(project) && can?(current_user, :read_merge_train, project) ? project_merge_trains_path(project) : nil,
+        has_scoped_labels_feature: project.licensed_feature_available?(:scoped_labels).to_s
+      })
+    end
+
+    override :group_merge_requests_list_data
+    def group_merge_requests_list_data(group, current_user)
+      super.merge({
+        has_scoped_labels_feature: group.licensed_feature_available?(:scoped_labels).to_s
       })
     end
 

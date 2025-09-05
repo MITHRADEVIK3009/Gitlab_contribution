@@ -1,4 +1,8 @@
 import { CubeApi, HttpTransport } from '@cubejs-client/core';
+import {
+  TODAY,
+  SEVEN_DAYS_AGO,
+} from 'ee/analytics/analytics_dashboards/components/filters/constants';
 import { convertToSnakeCase } from '~/lib/utils/text_utility';
 import { toISODateFormat } from '~/lib/utils/datetime_utility';
 import csrf from '~/lib/utils/csrf';
@@ -13,10 +17,6 @@ import {
   VISUALIZATION_TYPE_COLUMN_CHART,
   VISUALIZATION_TYPE_SINGLE_STAT,
 } from 'ee/analytics/analytics_dashboards/constants';
-import {
-  TODAY,
-  SEVEN_DAYS_AGO,
-} from 'ee/vue_shared/components/customizable_dashboard/filters/constants';
 
 // This can be any value because the cube proxy adds the real API token.
 const CUBE_API_TOKEN = '1';
@@ -56,7 +56,7 @@ export const convertToTableFormat = (resultSet, _query, visualizationOptions) =>
     columns.map((column) => [column.key, convertToSnakeCase(column.shortTitle)]),
   );
 
-  return rows.map((row) => {
+  const nodes = rows.map((row) => {
     return Object.fromEntries(
       Object.entries(row)
         .map(([key, value]) => {
@@ -82,6 +82,7 @@ export const convertToTableFormat = (resultSet, _query, visualizationOptions) =>
         .filter(Boolean),
     );
   });
+  return { nodes };
 };
 
 const convertToSingleValue = (resultSet, query) => {

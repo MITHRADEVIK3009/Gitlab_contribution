@@ -3,6 +3,9 @@
 require 'spec_helper'
 
 RSpec.describe 'Epic in issue sidebar', :js, feature_category: :team_planning do
+  # Ensure support bot user is created so creation doesn't count towards query limit
+  # See https://gitlab.com/gitlab-org/gitlab/-/issues/509629
+  let_it_be(:support_bot) { Users::Internal.support_bot }
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group, :public) }
   let_it_be(:epic1) { create(:epic, group: group, title: 'Epic Foo') }
@@ -29,8 +32,6 @@ RSpec.describe 'Epic in issue sidebar', :js, feature_category: :team_planning do
     before do
       group.add_owner(user)
 
-      stub_feature_flags(work_item_epics: false)
-
       sign_in user
     end
 
@@ -53,12 +54,12 @@ RSpec.describe 'Epic in issue sidebar', :js, feature_category: :team_planning do
           click_edit
 
           aggregate_failures do
-            expect(page).to have_selector('.gl-dropdown-contents .gl-dropdown-item', count: 4)
+            expect(page).to have_selector('.gl-dropdown-contents .gl-dropdown-item', count: 5)
             expect(page).to have_content 'No epic'
             expect(page).to have_content epic1.title
             expect(page).to have_content epic2.title
             expect(page).to have_content epic3.title
-            expect(page).not_to have_content work_item_epic.title
+            expect(page).to have_content work_item_epic.title
           end
         end
       end
@@ -103,12 +104,13 @@ RSpec.describe 'Epic in issue sidebar', :js, feature_category: :team_planning do
           click_edit
 
           aggregate_failures do
-            expect(page).to have_selector('.gl-dropdown-contents .gl-dropdown-item', count: 5)
+            expect(page).to have_selector('.gl-dropdown-contents .gl-dropdown-item', count: 6)
             expect(page).to have_content 'No epic'
             expect(page).to have_content epic1.title
             expect(page).to have_content epic2.title
             expect(page).to have_content epic3.title
             expect(page).to have_content subepic.title
+            expect(page).to have_content work_item_epic.title
           end
         end
       end
@@ -128,6 +130,10 @@ RSpec.describe 'Epic in issue sidebar', :js, feature_category: :team_planning do
 
   context 'when epics available' do
     before do
+      # TODO: remove threshold after epic-work item sync
+      # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
+      allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(135)
+
       stub_licensed_features(epics: true)
 
       sign_in(user)
@@ -158,11 +164,10 @@ RSpec.describe 'Epic in issue sidebar', :js, feature_category: :team_planning do
     end
   end
 
-  context 'when work item epics available' do
+  context 'when epics are available' do
     before do
       group.add_owner(user)
       stub_licensed_features(epics: true)
-      stub_feature_flags(work_item_epics: true)
 
       sign_in(user)
 

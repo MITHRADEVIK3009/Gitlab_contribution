@@ -7,6 +7,7 @@ module Enums
     }.with_indifferent_access.freeze
 
     PURL_TYPES = {
+      not_provided: 0,
       composer: 1, # refered to as `packagist` in gemnasium-db and semver_dialects
       conan: 2,
       gem: 3,
@@ -21,12 +22,21 @@ module Enums
       'cbl-mariner': 12,
       wolfi: 13,
       cargo: 14,
-      swift: 15
+      swift: 15,
+      conda: 16,
+      pub: 17,
+      unknown: 999
     }.with_indifferent_access.freeze
 
+    UNKNOWN = :unknown
+    IN_USE = :in_use
+    NOT_FOUND = :not_found
+
     REACHABILITY_TYPES = {
-      unknown: 0,
-      in_use: 1 # In case package imported and being used in code.
+      UNKNOWN => 0, # reachability analysis was not available for this component
+      # (this attribute can't be renamed as it would be a breaking change)
+      IN_USE => 1, # component is known to be in use
+      NOT_FOUND => 2 # component was not found to be in use
     }.with_indifferent_access.freeze
 
     DEPENDENCY_SCANNING_PURL_TYPES = %w[
@@ -40,6 +50,8 @@ module Enums
       pypi
       cargo
       swift
+      conda
+      pub
     ].freeze
 
     CONTAINER_SCANNING_PURL_TYPES = %w[
@@ -92,6 +104,7 @@ module Enums
       nuget: 'nuget',
       'dotnet-core': 'nuget',
       'conda-pkg': 'conda',
+      'conda-environment': 'conda',
       'python-pkg': 'pip',
       pip: 'pip',
       pipenv: 'pipenv',
@@ -118,9 +131,11 @@ module Enums
     end
 
     def self.purl_types
-      # return 0 by default if the purl_type is not found, to prevent
-      # consumers from producing invalid SQL caused by null entries
-      @_purl_types ||= PURL_TYPES.dup.tap { |h| h.default = 0 }
+      # if PURL is empty or nil then mark it as not_provided,
+      # othewise mark it as unsupported
+      @_purl_types ||= PURL_TYPES.dup.tap do |h|
+        h.default_proc = proc { |_, key| key.to_s.blank? ? 0 : 999 }
+      end
     end
 
     def self.purl_types_numerical

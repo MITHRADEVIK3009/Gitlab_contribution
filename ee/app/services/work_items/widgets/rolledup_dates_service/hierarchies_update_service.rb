@@ -44,7 +44,7 @@ module WorkItems
         def ensure_dates_sources_exist(work_items)
           work_items
             .excluding(work_items.joins(:dates_source)) # exclude work items that already have a dates source
-            .each(&:create_dates_source)
+            .each(&:create_dates_source_from_current_dates)
         end
 
         def join_with_update(query)
@@ -53,7 +53,11 @@ module WorkItems
 
         # rubocop: disable Database/AvoidUsingPluckWithoutLimit -- the query already uses the batch limited in 100 items
         def update_parents(work_items)
-          parent_ids = WorkItems::ParentLink.for_children(work_items).pluck(:work_item_parent_id)
+          descendants = ::Gitlab::WorkItems::WorkItemHierarchy.new(work_items).descendants
+          parent_ids = WorkItems::ParentLink
+            .for_children(work_items)
+            .where.not(work_item_parent_id: descendants)
+            .pluck(:work_item_parent_id)
           return if parent_ids.blank?
 
           ::WorkItems::RolledupDates::UpdateMultipleRolledupDatesWorker.perform_async(parent_ids)

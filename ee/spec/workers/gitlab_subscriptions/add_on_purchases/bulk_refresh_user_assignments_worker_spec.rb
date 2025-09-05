@@ -30,8 +30,10 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::BulkRefreshUserAssignmentsWo
         create(:gitlab_subscription_add_on_purchase, add_on: add_on, last_assigned_users_refreshed_at: 1.day.ago)
       end
 
+      let_it_be(:user) { create(:user) }
+
       before_all do
-        add_on_purchase_stale.assigned_users.create!(user: create(:user))
+        add_on_purchase_stale.assigned_users.create!(user: user)
       end
 
       describe 'idempotence' do
@@ -77,35 +79,46 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::BulkRefreshUserAssignmentsWo
 
       it 'logs info when assignments are refreshed' do
         expect(Gitlab::AppLogger).to receive(:info).with(
+          message: 'Ineligible UserAddOnAssignments destroyed',
+          user_ids: [user.id],
+          add_on: add_on.name,
+          add_on_purchase: add_on_purchase_stale.id,
+          namespace: add_on_purchase_stale.namespace.path
+        ).ordered
+
+        expect(Gitlab::AppLogger).to receive(:info).with(
           message: 'AddOnPurchase user assignments refreshed via scheduled CronJob',
           deleted_assignments_count: 1,
           add_on: add_on_purchase_stale.add_on.name,
           namespace: add_on_purchase_stale.namespace.path
-        )
+        ).ordered
 
         perform_work
       end
 
-      context 'when namespace for add_on_purchase is nil' do
-        let(:blocked_user) { create(:user, :blocked) }
+      context 'with exclusive lease' do
+        include ExclusiveLeaseHelpers
 
-        before do
-          add_on_purchase_stale.update!(namespace: nil)
-          add_on_purchase_stale.assigned_users.create!(user: blocked_user)
+        let(:lock_key) { add_on_purchase_stale.lock_key_for_refreshing_user_assignments }
+        let(:timeout) { described_class::LEASE_TTL }
+
+        context 'when exclusive lease has not been taken' do
+          it 'obtains a new exclusive lease' do
+            expect_to_obtain_exclusive_lease(lock_key, timeout: timeout)
+
+            perform_work
+          end
         end
 
-        it 'successfully refreshes the assigned users for stale add_on_purchases' do
-          expect(Gitlab::AppLogger).to receive(:info).with(
-            message: 'AddOnPurchase user assignments refreshed via scheduled CronJob',
-            deleted_assignments_count: 1,
-            add_on: add_on_purchase_stale.add_on.name,
-            namespace: nil
-          )
+        context 'when exclusive lease has already been taken' do
+          before do
+            stub_exclusive_lease_taken(lock_key, timeout: timeout)
+          end
 
-          expect do
-            perform_work
-          end.to change { add_on_purchase_stale.assigned_users.count }.from(2).to(1)
-            .and change { add_on_purchase_stale.reload.last_assigned_users_refreshed_at }
+          it 'raises an error' do
+            expect { perform_work }
+              .to raise_error(Gitlab::ExclusiveLeaseHelpers::FailedToObtainLockError)
+          end
         end
       end
     end

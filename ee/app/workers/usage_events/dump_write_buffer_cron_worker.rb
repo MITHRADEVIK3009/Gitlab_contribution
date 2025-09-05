@@ -3,48 +3,65 @@
 module UsageEvents
   class DumpWriteBufferCronWorker
     include ApplicationWorker
-    include LoopWithRuntimeLimit
+    include ::Analytics::WriteBufferProcessorWorker
 
     idempotent!
     queue_namespace :cronjob
     data_consistency :delayed
-    feature_category :database
+    feature_category :value_stream_management
 
     MAX_RUNTIME = 200.seconds
     BATCH_SIZE = 1000
 
+    UPSERT_OPTIONS = {
+      Ai::DuoChatEvent => { unique_by: %i[id timestamp] },
+      Ai::CodeSuggestionEvent => { unique_by: %i[id timestamp] },
+      Ai::TroubleshootJobEvent => { unique_by: %i[id timestamp] },
+      Ai::UsageEvent => { unique_by: %i[namespace_id user_id event timestamp] }
+    }.freeze
+
+    MODELS = UPSERT_OPTIONS.keys.freeze
+
     def perform
-      status, inserted_rows = loop_with_runtime_limit(MAX_RUNTIME) { process_next_batch }
+      total_inserted_rows = 0
+
+      @current_model = MODELS.first
+      current_model_index = 0
+
+      status = loop_with_runtime_limit(MAX_RUNTIME) do
+        inserted_rows = process_next_batch
+        if inserted_rows == 0
+          break :processed if current_model == MODELS.last
+
+          current_model_index += 1
+          @current_model = MODELS[current_model_index]
+        end
+
+        total_inserted_rows += inserted_rows
+      end
 
       log_extra_metadata_on_done(:result, {
         status: status,
-        inserted_rows: inserted_rows
+        inserted_rows: total_inserted_rows
       })
     end
 
     private
 
-    def process_next_batch
-      valid_attributes = next_batch.filter_map do |attributes|
-        event = Ai::CodeSuggestionEvent.new(attributes)
-        next unless event.valid?
-
-        event.attributes.compact
-      end
-
-      res = insert_rows(valid_attributes)
-
-      res ? res.rows.size : 0
+    def upsert_options(model)
+      UPSERT_OPTIONS.fetch(model)
     end
 
-    def next_batch
-      Ai::UsageEventWriteBuffer.pop(Ai::CodeSuggestionEvent.name, BATCH_SIZE)
-    end
+    def prepare_attributes(valid_objects)
+      attributes = super
 
-    def insert_rows(valid_attributes)
-      return if valid_attributes.empty?
+      # Other models have `id` which is unique, and also they will be removed pretty soon.
+      return attributes if current_model != Ai::UsageEvent
 
-      Ai::CodeSuggestionEvent.insert_all(valid_attributes, unique_by: %i[id timestamp])
+      uniq_tuple = upsert_options(Ai::UsageEvent)[:unique_by].map(&:to_s)
+
+      # Deduplicate rows with the same uniqueness tuple.
+      attributes.group_by { |attr| attr.slice(*uniq_tuple) }.values.map(&:first)
     end
   end
 end

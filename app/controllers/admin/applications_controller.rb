@@ -10,19 +10,20 @@ class Admin::ApplicationsController < Admin::ApplicationController
 
   def index
     applications = ApplicationsFinder.new.execute
-    @applications = Kaminari.paginate_array(applications).page(params[:page])
+    @applications = applications.keyset_paginate(cursor: params[:cursor])
+    @applications_total_count = applications.count
   end
 
   def show; end
 
   def new
-    @application = Doorkeeper::Application.new
+    @application = Authn::OauthApplication.new
   end
 
   def edit; end
 
   def create
-    @application = Applications::CreateService.new(current_user, application_params).execute(request)
+    @application = Applications::CreateService.new(current_user, request, application_params).execute
 
     if @application.persisted?
       flash[:notice] = I18n.t(:notice, scope: [:doorkeeper, :flash, :applications, :create])

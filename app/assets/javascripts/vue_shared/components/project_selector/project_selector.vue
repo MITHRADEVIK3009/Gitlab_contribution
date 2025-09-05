@@ -83,10 +83,11 @@ export default {
     isSelected(project) {
       return this.selectedProjects.some(({ id }) => project.id === id);
     },
-    onInput: debounce(function debouncedOnInput() {
+    onInput: debounce(function debouncedOnInput(searchQuery) {
       if (!this.hasSearched) {
         this.hasSearched = true;
       }
+      this.searchQuery = searchQuery;
       this.$emit('searched', this.searchQuery);
     }, SEARCH_INPUT_TIMEOUT_MS),
   },
@@ -95,7 +96,7 @@ export default {
 <template>
   <div>
     <gl-search-box-by-type
-      v-model="searchQuery"
+      :value="searchQuery"
       :placeholder="__('Search your projects')"
       type="search"
       class="mb-3"
@@ -130,18 +131,18 @@ export default {
           <span data-testid="legend-text">{{ legendText }}</span>
         </template>
       </gl-infinite-scroll>
-      <div v-if="showNoResultsMessage" class="js-no-results-message gl-ml-3 gl-text-gray-600">
+      <div v-if="showNoResultsMessage" class="js-no-results-message gl-ml-3 gl-text-subtle">
         {{ __('Sorry, no projects matched your search') }}
       </div>
       <div
         v-if="showMinimumSearchQueryMessage"
-        class="js-minimum-search-query-message gl-ml-3 gl-text-gray-600"
+        class="js-minimum-search-query-message gl-ml-3 gl-text-subtle"
       >
         {{ __('Enter at least three characters to search') }}
       </div>
       <div
         v-if="showSearchErrorMessage"
-        class="js-search-error-message gl-ml-3 gl-font-bold gl-text-red-500"
+        class="js-search-error-message gl-ml-3 gl-font-bold gl-text-danger"
       >
         {{ __('Something went wrong, unable to search projects') }}
       </div>

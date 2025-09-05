@@ -61,7 +61,7 @@ module EE
 
       override :admin_create_params
       def admin_create_params
-        super + [:auditor, :provisioned_by_group_id]
+        super + [:auditor, :provisioned_by_group_id, :composite_identity_enforced]
       end
 
       override :identity_attributes
@@ -73,7 +73,7 @@ module EE
       def build_identity
         return super unless params[:provider] == GROUP_SCIM_PROVIDER
 
-        build_scim_identity
+        build_group_scim_identity
         identity_params[:provider] = GROUP_SAML_PROVIDER
 
         user.provisioned_by_group_id = params[:group_id]
@@ -109,10 +109,10 @@ module EE
         user.smartcard_identities.build(subject: params[:certificate_subject], issuer: params[:certificate_issuer])
       end
 
-      def build_scim_identity
+      def build_group_scim_identity
         scim_identity_params = params.slice(*scim_identity_attributes)
 
-        user.scim_identities.build(scim_identity_params.merge(active: true))
+        user.group_scim_identities.build(scim_identity_params.merge(active: true))
       end
 
       def set_pending_approval_state

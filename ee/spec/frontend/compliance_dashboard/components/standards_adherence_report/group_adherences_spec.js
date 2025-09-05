@@ -50,11 +50,13 @@ describe('GroupAdherences component', () => {
     });
 
     it('lists all checks', () => {
-      expect(findCheckGroupHeaders().length).toBe(4);
+      expect(findCheckGroupHeaders()).toHaveLength(6);
       expect(findCheckGroupHeaders().at(0).text()).toMatch('Prevent authors as approvers');
       expect(findCheckGroupHeaders().at(1).text()).toMatch('Prevent committers as approvers');
       expect(findCheckGroupHeaders().at(2).text()).toMatch('At least two approvals');
       expect(findCheckGroupHeaders().at(3).text()).toMatch('At least one non-author approval');
+      expect(findCheckGroupHeaders().at(4).text()).toMatch('SAST scan');
+      expect(findCheckGroupHeaders().at(5).text()).toMatch('DAST scan');
     });
 
     it('contains correct `check` prop to AdherenceBaseTable component', () => {
@@ -89,6 +91,22 @@ describe('GroupAdherences component', () => {
           check: 'AT_LEAST_ONE_NON_AUTHOR_APPROVAL',
         },
       );
+
+      expect(findCheckGroupHeaders().at(4).findComponent(AdherenceBaseTable).props()).toMatchObject(
+        {
+          groupPath: 'example-group-path',
+          filters: {},
+          check: 'SAST',
+        },
+      );
+
+      expect(findCheckGroupHeaders().at(5).findComponent(AdherenceBaseTable).props()).toMatchObject(
+        {
+          groupPath: 'example-group-path',
+          filters: {},
+          check: 'DAST',
+        },
+      );
     });
   });
 
@@ -105,7 +123,7 @@ describe('GroupAdherences component', () => {
     });
 
     it('lists all projects', () => {
-      expect(findProjectGroupHeaders().length).toBe(3);
+      expect(findProjectGroupHeaders()).toHaveLength(3);
       expect(findProjectGroupHeaders().at(0).text()).toMatch('Project A');
       expect(findProjectGroupHeaders().at(1).text()).toMatch('Project B');
       expect(findProjectGroupHeaders().at(2).text()).toMatch('Project C');
@@ -144,7 +162,7 @@ describe('GroupAdherences component', () => {
     });
 
     it('lists all standards', () => {
-      expect(findStandardGroupHeaders().length).toBe(2);
+      expect(findStandardGroupHeaders()).toHaveLength(2);
       expect(findStandardGroupHeaders().at(0).text()).toMatch('GitLab');
       expect(findStandardGroupHeaders().at(1).text()).toMatch('SOC 2');
     });

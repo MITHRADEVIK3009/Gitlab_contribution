@@ -5,7 +5,6 @@ module EE
     module Registry
       module RepositoriesController
         extend ::Gitlab::Utils::Override
-        extend ActiveSupport::Concern
 
         override :destroy
         def destroy

@@ -6,7 +6,8 @@ RSpec.describe Ci::JobTokenScope::AddGroupService, feature_category: :continuous
   let_it_be(:project) { create(:project, ci_outbound_job_token_scope_enabled: true).tap(&:save!) }
   let_it_be(:target_group) { create(:group, :private) }
   let_it_be(:current_user) { create(:user) }
-  let_it_be(:policies) { %w[read_project read_package] }
+  let_it_be(:policies) { %w[read_deployments read_packages] }
+  let_it_be(:event) { 'action_on_job_token_allowlist_entry' }
 
   let(:service) { described_class.new(project, current_user) }
 
@@ -21,31 +22,41 @@ RSpec.describe Ci::JobTokenScope::AddGroupService, feature_category: :continuous
       expect(group_link.source_project).to eq(project)
       expect(group_link.target_group).to eq(target_group)
       expect(group_link.added_by).to eq(current_user)
+      expect(group_link.default_permissions).to eq(default_permissions)
       expect(group_link.job_token_policies).to eq(policies)
     end
+  end
 
-    context 'when feature-flag `add_policies_to_ci_job_token` is disabled' do
-      before do
-        stub_feature_flags(add_policies_to_ci_job_token: false)
-      end
+  shared_examples 'event tracking' do
+    it 'logs to Snowplow, Redis, and product analytics tooling', :clean_gitlab_redis_shared_state do
+      expected_attributes = {
+        project: project,
+        category: 'InternalEventTracking',
+        additional_properties: {
+          label: anything,
+          property: 'group_scope_link',
+          action_name: 'created',
+          default_permissions: default_permissions.to_s,
+          self_referential: 'false'
+        }
+      }
 
-      it 'adds the group to the scope without the policies', :aggregate_failures do
-        expect { result }.to change { Ci::JobToken::GroupScopeLink.count }.by(1)
+      all_metrics = %w[
+        count_distinct_job_token_allowlist_entries_for_groups
+        count_distinct_projects_with_job_token_allowlist_entries
+      ].flat_map { |metric| ["redis_hll_counters.#{metric}_weekly", "redis_hll_counters.#{metric}_monthly"] }
 
-        expect(result).to be_success
-
-        group_link = result.payload[:group_link]
-
-        expect(group_link.source_project).to eq(project)
-        expect(group_link.target_group).to eq(target_group)
-        expect(group_link.added_by).to eq(current_user)
-        expect(group_link.job_token_policies).to eq([])
-      end
+      expect { subject }
+        .to trigger_internal_events(event)
+        .with(expected_attributes)
+        .and increment_usage_metrics(all_metrics)
     end
   end
 
   describe '#execute' do
-    subject(:result) { service.execute(target_group, policies: policies) }
+    subject(:result) { service.execute(target_group, default_permissions: default_permissions, policies: policies) }
+
+    let(:default_permissions) { false }
 
     it_behaves_like 'editable group job token scope' do
       context 'when user has permissions on source and target groups' do
@@ -55,14 +66,7 @@ RSpec.describe Ci::JobTokenScope::AddGroupService, feature_category: :continuous
         end
 
         it_behaves_like 'adds group'
-
-        context 'when token scope is disabled' do
-          before do
-            project.ci_cd_settings.update!(job_token_scope_enabled: false)
-          end
-
-          it_behaves_like 'adds group'
-        end
+        it_behaves_like 'event tracking'
       end
 
       context 'when group is already in the allowlist' do
@@ -75,7 +79,8 @@ RSpec.describe Ci::JobTokenScope::AddGroupService, feature_category: :continuous
           service.execute(target_group)
         end
 
-        it_behaves_like 'returns error', 'Target group is already in the job token scope'
+        it_behaves_like 'returns error', 'This group is already in the job token allowlist.'
+        it_behaves_like 'internal event not tracked'
       end
 
       context 'when create method raises an invalid record exception' do
@@ -93,6 +98,7 @@ RSpec.describe Ci::JobTokenScope::AddGroupService, feature_category: :continuous
         end
 
         it_behaves_like 'returns error', 'Record invalid'
+        it_behaves_like 'internal event not tracked'
       end
 
       context 'when has no permissions on a target_group' do
@@ -101,6 +107,7 @@ RSpec.describe Ci::JobTokenScope::AddGroupService, feature_category: :continuous
         end
 
         it_behaves_like 'returns error', Ci::JobTokenScope::EditScopeValidations::TARGET_GROUP_UNAUTHORIZED_OR_UNFOUND
+        it_behaves_like 'internal event not tracked'
       end
 
       context 'when has no permissions on a project' do
@@ -109,6 +116,7 @@ RSpec.describe Ci::JobTokenScope::AddGroupService, feature_category: :continuous
         end
 
         it_behaves_like 'returns error', 'Insufficient permissions to modify the job token scope'
+        it_behaves_like 'internal event not tracked'
       end
     end
   end

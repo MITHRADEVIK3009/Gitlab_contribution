@@ -1,16 +1,16 @@
 # frozen_string_literal: true
 module Vulnerabilities
-  class MergeRequestLink < Gitlab::Database::SecApplicationRecord
+  class MergeRequestLink < ::SecApplicationRecord
     include EachBatch
+
+    MAX_MERGE_REQUEST_LINKS_PER_VULNERABILITY = 100
 
     self.table_name = 'vulnerability_merge_request_links'
 
     belongs_to :vulnerability
     belongs_to :merge_request
 
-    has_one :author, -> {
-      allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422085')
-    }, through: :merge_request, class_name: 'User'
+    has_one :author, through: :merge_request, class_name: 'User'
 
     validates :vulnerability, :merge_request, presence: true
     validates :merge_request_id,
@@ -22,7 +22,15 @@ module Vulnerabilities
       })
     end
     scope :with_vulnerability_findings, -> { includes(vulnerability: [:findings]) }
-    scope :with_merge_request, -> { includes(:merge_request) }
+    scope :with_merge_request, -> { preload(:merge_request) }
     scope :by_vulnerability, ->(values) { where(vulnerability_id: values) }
+
+    def self.count_for_vulnerability(vulnerability)
+      where(vulnerability: vulnerability).count
+    end
+
+    def self.limit_exceeded_for_vulnerability?(vulnerability)
+      count_for_vulnerability(vulnerability) >= MAX_MERGE_REQUEST_LINKS_PER_VULNERABILITY
+    end
   end
 end

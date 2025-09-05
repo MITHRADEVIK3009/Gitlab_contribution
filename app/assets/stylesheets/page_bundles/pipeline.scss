@@ -29,7 +29,7 @@
     padding: 20px 2px;
 
     .stage {
-      color: var(--gray-500, $gray-500);
+      @apply gl-text-subtle;
       font-weight: $gl-font-weight-normal;
       vertical-align: middle;
     }
@@ -110,9 +110,23 @@
   min-height: calc(#{$dropdown-max-height-lg} + #{$gl-spacing-scale-6});
 }
 
+.pipeline-job-action {
+  &:hover {
+    background-color: var(--gl-action-neutral-background-color-hover);
+  }
+
+  &:focus {
+    background-color: var(--gl-action-neutral-background-color-focus);
+  }
+
+  &:active {
+    background-color: var(--gl-action-neutral-background-color-active);
+  }
+}
+
 // stylelint-disable-next-line gitlab/no-gl-class
 .gl-pipeline-job-width {
-  width: 100%;
+  @apply gl-w-full;
   max-width: 400px;
 
   .pipeline-graph-container & {
@@ -201,14 +215,6 @@
   }
 }
 
-.big-pipeline-graph-dropdown-menu {
-  @include pipeline-graph-dropdown-menu();
-  min-width: 195px;
-  left: 100%;
-  top: -10px;
-  box-shadow: 0 1px 5px $t-gray-a-24;
-}
-
 .codequality-report {
   .media {
     padding: $gl-padding;
@@ -227,13 +233,14 @@
   background-color: var(--blue-500, $blue-500) !important;
 }
 
-.ci-job-item-failed {
-  @apply gl-bg-red-50;
+.ci-card:has(.ci-job-item-failed) {
+  border-color: var(--gl-control-border-color-error);
+}
 
-  // stylelint-disable-next-line gitlab/no-gl-class
-  .gl-dark & {
-    background: var(--gl-action-danger-background-color-active);
-  }
+// Pipeline failed status
+.ci-job-component > .ci-job-item-failed,
+.ci-job-component.ci-job-item-failed:not(:hover):not(:focus) > a {
+  @include ci-job-item-failed-status-bg;
 }
 
 .pipeline-graph-container {
@@ -268,20 +275,6 @@
     }
   }
 
-  .linked-pipeline-container[aria-expanded=true] {
-    @media (max-width: $breakpoint-sm) {
-      width: 100%;
-
-      > div {
-        border-bottom-left-radius: 0;
-      }
-
-      > div > button {
-        border-bottom-right-radius: 0 !important;
-      }
-    }
-  }
-
   .linked-pipelines-column,
   .pipeline-show-container,
   .pipeline-links-container {
@@ -302,19 +295,11 @@
   }
 }
 
-.stage-column .ci-job-group-dropdown {
+.stage-column {
   // stylelint-disable-next-line gitlab/no-gl-class
   &,
   .gl-new-dropdown-custom-toggle {
     width: 100%;
-  }
-
-  // Reset padding, as inner element will
-  // define padding
-  // stylelint-disable-next-line gitlab/no-gl-class
-  .gl-new-dropdown-item-content,
-  .gl-new-dropdown-item-text-wrapper {
-    padding: 0;
   }
 
   // Set artificial focus on the menu-item to keep
@@ -325,8 +310,8 @@
     outline: none;
 
     .menu-item {
-      background-color: var(--gray-50, $gray-50);
-      border-radius: $gl-border-radius-base;
+      @apply gl-bg-strong;
+      @apply gl-rounded-base;
       box-shadow: inset 0 0 0 2px $blue-400,
         inset 0 0 0 3px var(--white, $white);
       outline: none;

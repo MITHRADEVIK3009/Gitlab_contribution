@@ -10,7 +10,6 @@ import axios from '~/lib/utils/axios_utils';
 import { stripHtml } from '~/lib/utils/text_utility';
 import { __, sprintf } from '~/locale';
 import Suggestions from '~/vue_shared/components/markdown/suggestions.vue';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { renderGFM } from '~/behaviors/markdown/render_gfm';
 import { MARKDOWN_EDITOR_READY_EVENT } from '~/vue_shared/constants';
 import markdownEditorEventHub from '~/vue_shared/components/markdown/eventhub';
@@ -32,7 +31,6 @@ export default {
     SafeHtml,
     GlTooltip: GlTooltipDirective,
   },
-  mixins: [glFeatureFlagsMixin()],
   props: {
     /**
      * This prop should be bound to the value of the `<textarea>` element
@@ -56,20 +54,15 @@ export default {
       required: false,
       default: '',
     },
+    newCommentTemplatePaths: {
+      type: Array,
+      required: false,
+      default: () => [],
+    },
     enablePreview: {
       type: Boolean,
       required: false,
       default: true,
-    },
-    addSpacingClasses: {
-      type: Boolean,
-      required: false,
-      default: true,
-    },
-    removeBorder: {
-      type: Boolean,
-      required: false,
-      default: false,
     },
     supportsQuickActions: {
       type: Boolean,
@@ -146,6 +139,11 @@ export default {
       required: false,
       default: false,
     },
+    editorAiActions: {
+      type: Array,
+      required: false,
+      default: () => [],
+    },
   },
   data() {
     return {
@@ -191,14 +189,6 @@ export default {
       }
 
       return '';
-    },
-    lineNumber() {
-      let lineNumber;
-      if (this.line) {
-        const { new_line: newLine, old_line: oldLine } = this.line;
-        lineNumber = newLine || oldLine;
-      }
-      return lineNumber;
     },
     lineType() {
       return this.line ? this.line.type : '';
@@ -275,13 +265,17 @@ export default {
         emojis: this.enableAutocomplete,
         members: this.enableAutocomplete,
         issues: this.enableAutocomplete,
+        issuesAlternative: this.enableAutocomplete,
+        workItems: this.enableAutocomplete,
         mergeRequests: this.enableAutocomplete,
         epics: this.enableAutocomplete,
+        epicsAlternative: this.enableAutocomplete,
         milestones: this.enableAutocomplete,
         labels: this.enableAutocomplete,
         snippets: this.enableAutocomplete,
         vulnerabilities: this.enableAutocomplete,
         contacts: this.enableAutocomplete,
+        statuses: this.enableAutocomplete,
       },
       true,
       this.autocompleteDataSources,
@@ -373,10 +367,11 @@ export default {
 <template>
   <div
     ref="gl-form"
-    class="js-vue-markdown-field md-area position-relative gfm-form"
+    class="js-vue-markdown-field md-area gfm-form !gl-relative"
     :data-uploads-path="uploadsPath"
   >
     <markdown-header
+      :editor-ai-actions="editorAiActions"
       :preview-markdown="previewMarkdown"
       :line-content="lineContent"
       :can-suggest="canSuggest"
@@ -385,6 +380,7 @@ export default {
       :suggestion-start-index="suggestionsStartIndex"
       :uploads-path="uploadsPath"
       :markdown-preview-path="markdownPreviewPath"
+      :new-comment-template-paths-prop="newCommentTemplatePaths"
       :drawio-enabled="drawioEnabled"
       :supports-quick-actions="supportsQuickActions"
       data-testid="markdownHeader"
@@ -392,7 +388,9 @@ export default {
       @showPreview="showPreview"
       @hidePreview="hidePreview"
       @handleSuggestDismissed="() => $emit('handleSuggestDismissed')"
-    />
+    >
+      <template #header-buttons><slot name="header-buttons"></slot></template>
+    </markdown-header>
     <div v-show="!previewMarkdown" class="md-write-holder">
       <div class="zen-backdrop">
         <slot name="textarea"></slot>
@@ -410,7 +408,9 @@ export default {
           :show-comment-tool-bar="showCommentToolBar"
           :show-content-editor-switcher="showContentEditorSwitcher"
           @enableContentEditor="$emit('enableContentEditor')"
-        />
+        >
+          <template #toolbar><slot name="toolbar"></slot></template>
+        </markdown-toolbar>
       </div>
     </div>
     <div

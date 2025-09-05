@@ -19,7 +19,7 @@ RSpec.describe Users::CreateService, feature_category: :user_management do
   subject(:service) { described_class.new(current_user, params) }
 
   describe '#execute' do
-    context "when licenesed" do
+    context "when licensed" do
       before do
         stub_licensed_features(extended_audit_events: true)
       end
@@ -30,10 +30,10 @@ RSpec.describe Users::CreateService, feature_category: :user_management do
             name: 'user_created'
           )).and_call_original
 
-          # user creation will also send confirmaiton instructions which is also audited
+          # user creation will also send confirmation instructions which is also audited
           allow(::Gitlab::Audit::Auditor).to receive(:audit).with(hash_including(name: 'email_confirmation_sent'))
 
-          user = service.execute
+          user = service.execute.payload[:user]
 
           expect(AuditEvent.last).to have_attributes(
             author_id: current_user.id,
@@ -64,12 +64,6 @@ RSpec.describe Users::CreateService, feature_category: :user_management do
 
           expect { service.execute }.not_to change { AuditEvent.count }
         end
-
-        it 'does not log audit event if operation results in no change' do
-          service.execute
-
-          expect { service.execute }.not_to change(AuditEvent, :count)
-        end
       end
 
       context 'when audit is not required' do
@@ -81,6 +75,63 @@ RSpec.describe Users::CreateService, feature_category: :user_management do
           expect { service.execute }.not_to change(AuditEvent, :count)
         end
       end
+    end
+  end
+
+  describe 'with a subscription' do
+    let(:seats) { 0 }
+
+    before do
+      create_current_license(plan: License::PREMIUM_PLAN, seats: seats)
+
+      stub_ee_application_setting(seat_control: ::ApplicationSetting::SEAT_CONTROL_BLOCK_OVERAGES)
+    end
+
+    describe 'with licensed users' do
+      let(:seats) { 10 }
+
+      describe 'when licensed user count reached' do
+        let(:seats) { 1 }
+
+        it 'does not create a user' do
+          expect { service.execute }.not_to change(User, :count)
+        end
+
+        it 'returns an error' do
+          expect(service.execute).to have_attributes(
+            message: 'NO_SEATS_AVAILABLE',
+            status: :error
+          )
+        end
+
+        context 'when seat control feature is not licensed' do
+          before do
+            stub_licensed_features(seat_control: false)
+          end
+
+          it 'creates a user' do
+            expect { service.execute }.to change(User, :count).by(1)
+          end
+        end
+
+        context 'when block overages is disabled' do
+          before do
+            stub_ee_application_setting(seat_control: ::ApplicationSetting::SEAT_CONTROL_OFF)
+          end
+
+          it 'creates a user' do
+            expect { service.execute }.to change(User, :count).by(1)
+          end
+        end
+      end
+
+      it 'creates a user' do
+        expect { service.execute }.to change(User, :count).by(1)
+      end
+    end
+
+    it 'creates a user' do
+      expect { service.execute }.to change(User, :count).by(1)
     end
   end
 

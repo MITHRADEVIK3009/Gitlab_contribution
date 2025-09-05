@@ -23,25 +23,18 @@ export default {
       type: String,
       required: true,
     },
-    projectFullPath: {
-      type: String,
-      required: true,
-    },
   },
 };
 </script>
 
 <template>
-  <security-training-promo
-    :security-configuration-path="securityConfigurationPath"
-    :project-full-path="projectFullPath"
-  >
+  <security-training-promo :security-configuration-path="securityConfigurationPath">
     <template #default="{ buttonLink, buttonText, dismiss, trackCTAClick }">
-      <div class="gl-border-t -gl-mx-5 gl-flex gl-border-gray-100 gl-bg-gray-50 gl-p-5">
+      <div class="gl-border-t -gl-mx-5 gl-flex gl-border-default gl-bg-strong gl-p-5">
         <gl-icon
           :size="16"
           name="bulb"
-          class="gl-ml-2 gl-mr-4 gl-mt-1 gl-shrink-0 gl-text-gray-600"
+          class="gl-ml-2 gl-mr-4 gl-mt-1 gl-shrink-0 gl-text-subtle"
         />
         <div>
           <div class="gl-font-bold">{{ $options.i18n.title }}</div>

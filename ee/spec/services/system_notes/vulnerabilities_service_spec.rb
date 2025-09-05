@@ -8,7 +8,7 @@ RSpec.describe SystemNotes::VulnerabilitiesService, feature_category: :vulnerabi
 
   let(:vulnerability) { create(:vulnerability, project: project) }
   let(:noteable) { vulnerability }
-  let(:service) { described_class.new(noteable: vulnerability, project: project, author: author) }
+  let(:service) { described_class.new(noteable: vulnerability, container: project, author: author) }
 
   describe '#change_vulnerability_state' do
     subject { service.change_vulnerability_state }
@@ -82,7 +82,7 @@ RSpec.describe SystemNotes::VulnerabilitiesService, feature_category: :vulnerabi
       end
 
       it 'creates the note text correctly' do
-        expect(subject.note).to eq('reverted vulnerability status to Detected and the following comment: "test"')
+        expect(subject.note).to eq('reverted vulnerability status to Detected with the following comment: "test"')
       end
     end
 
@@ -102,6 +102,32 @@ RSpec.describe SystemNotes::VulnerabilitiesService, feature_category: :vulnerabi
 
       it 'creates the note text correctly' do
         expect(subject.note).to eq(comment)
+      end
+    end
+  end
+
+  describe '#formatted_note for severity override' do
+    subject(:formatted_note) do
+      described_class.formatted_note('changed', to_severity, nil, comment, 'severity', from_severity)
+    end
+
+    let(:from_severity) { 'low' }
+    let(:to_severity) { 'critical' }
+    let(:comment) { nil }
+
+    context 'when no comment is passed' do
+      it 'returns the note text correctly' do
+        expect(formatted_note).to eq("changed vulnerability severity from #{from_severity.titleize} " \
+          "to #{to_severity.titleize}")
+      end
+    end
+
+    context 'when comment is passed' do
+      let(:comment) { 'Test comment' }
+
+      it 'returns the note text correctly' do
+        expect(formatted_note).to eq("changed vulnerability severity from #{from_severity.titleize} " \
+          "to #{to_severity.titleize} with the following comment: \"Test comment\"")
       end
     end
   end

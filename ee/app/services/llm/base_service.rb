@@ -3,6 +3,7 @@
 module Llm
   class BaseService
     include Gitlab::Llm::Concerns::Logger
+    include Gitlab::DuoChatResourceHelper
 
     INVALID_MESSAGE = 'AI features are not enabled or resource is not permitted to be sent.'
 
@@ -44,13 +45,7 @@ module Llm
     end
 
     def user_can_send_to_ai?
-      return true unless ::Gitlab.com?
-
-      if ai_action.in?(::Gitlab::Llm::Utils::AiFeaturesCatalogue.ga.keys)
-        user.any_group_with_ga_ai_available?(ai_action)
-      else
-        user.any_group_with_ai_available?
-      end
+      user.allowed_to_use?(ai_action)
     end
 
     def prompt_message
@@ -71,7 +66,8 @@ module Llm
         ai_action: action_name,
         user: user,
         context: ::Gitlab::Llm::AiMessageContext.new(resource: resource, user_agent: attributes[:user_agent]),
-        additional_context: ::Gitlab::Llm::AiMessageAdditionalContext.new(attributes[:additional_context])
+        additional_context: ::Gitlab::Llm::AiMessageAdditionalContext.new(attributes[:additional_context]),
+        thread: attributes[:thread]
       }.merge(attributes)
       ::Gitlab::Llm::AiMessage.for(action: action_name).new(message_attributes)
     end
@@ -83,7 +79,7 @@ module Llm
     def schedule_completion_worker(job_options = options)
       message = prompt_message
 
-      job_options[:start_time] = ::Gitlab::Metrics::System.monotonic_time
+      job_options[:start_time] = start_time
 
       log_conditional_info(
         message.user,
@@ -109,32 +105,8 @@ module Llm
       ServiceResponse.error(message: message)
     end
 
-    def namespace
-      case resource
-      when Group
-        resource
-      when Project
-        resource.group
-      when User
-        nil
-      else
-        case resource&.resource_parent
-        when Group
-          resource.resource_parent
-        when Project
-          resource.resource_parent.group
-        end
-      end
-    end
-
-    def project
-      if resource.is_a?(Project)
-        resource
-      elsif resource.is_a?(Group) || resource.is_a?(User)
-        nil
-      elsif resource&.resource_parent.is_a?(Project)
-        resource.resource_parent
-      end
+    def start_time
+      ::Gitlab::Metrics::System.monotonic_time
     end
   end
 end

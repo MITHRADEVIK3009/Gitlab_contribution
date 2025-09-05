@@ -1,27 +1,34 @@
 <script>
-import { GlButton, GlBadge, GlPopover, GlCard, GlSprintf, GlLink } from '@gitlab/ui';
+import { GlButton, GlCard, GlSprintf, GlLink } from '@gitlab/ui';
 import EmptyTodosAllDoneSvg from '@gitlab/svgs/dist/illustrations/empty-todos-all-done-md.svg';
 import {
-  ROUTE_STANDARDS_ADHERENCE,
+  ROUTE_EDIT_FRAMEWORK,
+  ROUTE_FRAMEWORKS,
   ROUTE_PROJECTS,
-  FEEDBACK_ISSUE_URL,
 } from 'ee/compliance_dashboard/constants';
 import { s__ } from '~/locale';
 
 export default {
   name: 'NewFrameworkSuccess',
   components: {
-    GlBadge,
-    GlPopover,
     GlButton,
     GlCard,
     GlSprintf,
     GlLink,
   },
-  inject: ['groupSecurityPoliciesPath', 'adherenceV2Enabled'],
+  inject: ['groupSecurityPoliciesPath'],
   methods: {
+    navigateToEditFramework() {
+      this.$router.push({
+        name: ROUTE_EDIT_FRAMEWORK,
+        params: { id: this.$route.query.id },
+      });
+    },
     navigateToComplianceCenter() {
-      this.$router.push({ name: ROUTE_STANDARDS_ADHERENCE });
+      this.$router.push({
+        name: ROUTE_FRAMEWORKS,
+        query: { id: this.$route.query.id },
+      });
     },
     navigateToProjectsReport() {
       this.$router.push({ name: ROUTE_PROJECTS });
@@ -34,12 +41,8 @@ export default {
     text: s__(
       'NewFramework|Use the compliance framework to scope policies and include projects to make sure they are compliant.',
     ),
-    ctaText: s__('NewFramework|Back to compliance center'),
-    feedback: s__('NewFramework|Feedback?'),
-    feedbackTitle: s__('NewFramework|New improvements to creating compliance framework.'),
-    feedbackText: s__(
-      'NewFramework|Have questions or thoughts on the new improvements we made? %{linkStart}Please provide feedback on your experience%{linkEnd}.',
-    ),
+    editFramework: s__('ComplianceFrameworksReport|Edit framework'),
+    backtoComplianceCenter: s__('NewFramework|Back to compliance center'),
     subTitle: s__('NewFramework|Suggested next steps'),
     policies: s__('NewFramework|Scope policies'),
     whyPoliciesTitle: s__('NewFramework|Why scope policies?'),
@@ -61,7 +64,6 @@ export default {
     ),
   },
   EmptyTodosAllDoneSvg,
-  FEEDBACK_ISSUE_URL,
 };
 </script>
 
@@ -74,22 +76,14 @@ export default {
     />
     <h1 class="gl-heading-1 gl-mt-6">{{ $options.i18n.title }}</h1>
     <p class="gl-text-lg">{{ $options.i18n.text }}</p>
-    <gl-button class="gl-mb-5 gl-block" variant="confirm" @click="navigateToComplianceCenter">{{
-      $options.i18n.ctaText
-    }}</gl-button>
-
-    <gl-badge v-if="adherenceV2Enabled" id="feedback" variant="info" icon="comment-lines">
-      {{ $options.i18n.feedback }}
-    </gl-badge>
-    <gl-popover target="feedback" :title="$options.i18n.feedbackTitle" placement="right">
-      <div>
-        <gl-sprintf :message="$options.i18n.feedbackText">
-          <template #link="{ content }">
-            <gl-link :href="$options.FEEDBACK_ISSUE_URL" target="_blank">{{ content }}</gl-link>
-          </template>
-        </gl-sprintf>
-      </div>
-    </gl-popover>
+    <section class="gl-mb-5">
+      <gl-button variant="confirm" category="primary" @click="navigateToComplianceCenter">
+        {{ $options.i18n.backtoComplianceCenter }}
+      </gl-button>
+      <gl-button variant="confirm" category="secondary" @click="navigateToEditFramework">
+        {{ $options.i18n.editFramework }}
+      </gl-button>
+    </section>
     <h2 class="gl-heading-2 gl-mt-6">{{ $options.i18n.subTitle }}</h2>
     <gl-card
       data-testid="policies-card"

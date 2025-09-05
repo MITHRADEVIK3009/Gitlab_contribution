@@ -9,7 +9,6 @@ RSpec.describe GitlabSubscriptions::CreateLeadService, feature_category: :subscr
     let(:expected_params) do
       {
         company_name: 'Gitlab',
-        company_size: '1-99',
         first_name: user.first_name,
         last_name: user.last_name,
         phone_number: '1111111111',
@@ -38,20 +37,6 @@ RSpec.describe GitlabSubscriptions::CreateLeadService, feature_category: :subscr
                                                                            .and_return({ success: true })
 
       expect(execute).to be_success
-    end
-
-    context "when duo_enterprise_trials_registration feature flag is disabled" do
-      before do
-        stub_feature_flags(duo_enterprise_trials_registration: false)
-      end
-
-      it 'successfully creates a trial' do
-        allow(Gitlab::SubscriptionPortal::Client).to receive(:generate_trial)
-          .with(company_params.without(:with_add_on, :add_on_name))
-          .and_return({ success: true })
-
-        expect(execute).to be_success
-      end
     end
 
     it 'errors while creating trial' do

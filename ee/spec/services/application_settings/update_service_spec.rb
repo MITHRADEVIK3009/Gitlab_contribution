@@ -22,7 +22,7 @@ RSpec.describe ApplicationSettings::UpdateService do
       let(:user) { nil }
 
       it "does not log an event" do
-        expect { service.execute }.to change { AuditEvent.count }.by(0)
+        expect { service.execute }.to not_change { AuditEvent.count }
       end
     end
   end
@@ -254,7 +254,7 @@ RSpec.describe ApplicationSettings::UpdateService do
       end
     end
 
-    context 'user cap setting' do
+    context 'user cap setting', feature_category: :seat_cost_management do
       shared_examples 'worker is not called' do
         it 'does not call ApproveBlockedPendingApprovalUsersWorker' do
           expect(ApproveBlockedPendingApprovalUsersWorker).not_to receive(:perform_async)
@@ -273,13 +273,13 @@ RSpec.describe ApplicationSettings::UpdateService do
 
       context 'when new user cap is set to nil' do
         context 'when changing new user cap to any number' do
-          let(:opts) { { new_user_signups_cap: 10 } }
+          let(:opts) { { new_user_signups_cap: 10, seat_control: ::ApplicationSetting::SEAT_CONTROL_USER_CAP } }
 
           include_examples 'worker is not called'
         end
 
         context 'when leaving new user cap set to nil' do
-          let(:opts) { { new_user_signups_cap: nil } }
+          let(:opts) { { new_user_signups_cap: nil, seat_control: ::ApplicationSetting::SEAT_CONTROL_OFF } }
 
           include_examples 'worker is not called'
         end
@@ -287,11 +287,11 @@ RSpec.describe ApplicationSettings::UpdateService do
 
       context 'when new user cap is set to a number' do
         let(:setting) do
-          create(:application_setting, new_user_signups_cap: 10)
+          create(:application_setting, new_user_signups_cap: 10, seat_control: ::ApplicationSetting::SEAT_CONTROL_USER_CAP)
         end
 
         context 'when decreasing new user cap' do
-          let(:opts) { { new_user_signups_cap: 8 } }
+          let(:opts) { { new_user_signups_cap: 8, auto_approve_pending_users: 'true' } }
 
           include_examples 'worker is not called'
         end
@@ -299,13 +299,77 @@ RSpec.describe ApplicationSettings::UpdateService do
         context 'when increasing new user cap' do
           let(:opts) { { new_user_signups_cap: 15 } }
 
-          include_examples 'worker is called'
+          include_examples 'worker is not called'
+
+          context 'when auto approval is enabled' do
+            let(:opts) { { new_user_signups_cap: 15, auto_approve_pending_users: 'true' } }
+
+            include_examples 'worker is called'
+          end
         end
 
         context 'when changing user cap to nil' do
-          let(:opts) { { new_user_signups_cap: nil } }
+          let(:opts) { { new_user_signups_cap: nil, seat_control: ::ApplicationSetting::SEAT_CONTROL_OFF } }
 
-          include_examples 'worker is called'
+          include_examples 'worker is not called'
+
+          context 'when auto approval is enabled' do
+            let(:opts) { { new_user_signups_cap: nil, seat_control: ::ApplicationSetting::SEAT_CONTROL_OFF, auto_approve_pending_users: 'true' } }
+
+            include_examples 'worker is called'
+          end
+        end
+      end
+    end
+
+    context 'when updating duo_features_enabled' do
+      let(:params) { { duo_features_enabled: true } }
+      let(:service) { described_class.new(setting, user, params) }
+
+      before do
+        setting.update!(duo_features_enabled: false)
+      end
+
+      it 'triggers the CascadeDuoFeaturesEnabledWorker with correct arguments' do
+        expect(AppConfig::CascadeDuoFeaturesEnabledWorker).to receive(:perform_async)
+          .with(params[:duo_features_enabled])
+
+        service.execute
+      end
+
+      it 'updates the duo_features_enabled setting' do
+        result = service.execute
+
+        expect(result).to be_truthy
+
+        expect(setting.reload.duo_features_enabled).to be(true)
+      end
+    end
+
+    context 'when updating auto_duo_code_review_enabled' do
+      let(:params) { { auto_duo_code_review_enabled: true } }
+      let(:service) { described_class.new(setting, user, params) }
+
+      context 'when setting is not available' do
+        before do
+          allow(setting).to receive(:auto_duo_code_review_settings_available?).and_return(false)
+        end
+
+        it 'filters out the parameter' do
+          expect { service.execute }
+            .not_to change { setting.reload.auto_duo_code_review_enabled }
+        end
+      end
+
+      context 'when setting is available' do
+        before do
+          allow(setting).to receive(:auto_duo_code_review_settings_available?).and_return(true)
+        end
+
+        it 'updates the setting' do
+          expect { service.execute }
+            .to change { setting.reload.auto_duo_code_review_enabled }
+            .from(false).to(true)
         end
       end
     end

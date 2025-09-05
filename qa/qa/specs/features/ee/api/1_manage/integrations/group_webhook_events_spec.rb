@@ -1,13 +1,13 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Manage' do
+  RSpec.describe 'Manage', feature_category: :importers do
     describe(
       'Group WebHooks integration',
       :requires_admin,
       :integrations,
       :orchestrated,
-      product_group: :import_and_integrate
+      feature_category: :importers
     ) do
       before(:context) do
         toggle_local_requests(true)
@@ -19,7 +19,7 @@ module QA
 
       let(:session) { SecureRandom.hex(5) }
 
-      it 'sends subgroup events', :blocking,
+      it 'sends subgroup events',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/383580' do
         EE::Resource::GroupWebHook.setup(session: session, subgroup: true) do |webhook, smocker|
           group = create(:group, sandbox: webhook.group)

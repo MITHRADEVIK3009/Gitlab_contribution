@@ -7,11 +7,13 @@ module ClickHouse
     idempotent!
     queue_namespace :cronjob
     data_consistency :delayed
-    feature_category :database
+    feature_category :value_stream_management
 
     TABLES = [
       Ai::CodeSuggestionEvent,
-      Ai::DuoChatEvent
+      Ai::DuoChatEvent,
+      Ai::TroubleshootJobEvent,
+      Ai::UsageEvent
     ].map(&:clickhouse_table_name).freeze
 
     def perform

@@ -28,6 +28,7 @@ export default {
   },
   mixins: [CommonMixin, QuartersPresetMixin, MonthsPresetMixin, WeeksPresetMixin],
   props: {
+    // eslint-disable-next-line vue/no-unused-properties -- This is used in timelineBarWidth via MonthsPresetMixin, QuartersPresetMixin, and WeeksPresetMixin.
     timeframeItem: {
       type: [Date, Object],
       required: true,
@@ -36,10 +37,12 @@ export default {
       type: Object,
       required: true,
     },
+    // eslint-disable-next-line vue/no-unused-properties -- This is used in mixins
     startDate: {
       type: Date,
       required: true,
     },
+    // eslint-disable-next-line vue/no-unused-properties -- This is used in mixins
     endDate: {
       type: Date,
       required: true,
@@ -161,7 +164,7 @@ export default {
       </div>
     </a>
     <gl-popover :target="generateKey(epic)" :title="epic.title" placement="left">
-      <p class="gl-m-0 gl-text-gray-500">{{ timeframeString(epic) }}</p>
+      <p class="gl-m-0 gl-text-subtle">{{ timeframeString(epic) }}</p>
       <p class="gl-m-0">{{ popoverText }}</p>
     </gl-popover>
   </div>

@@ -12,6 +12,10 @@ module EE
             required: false,
             description: 'Filter by epic ID wildcard. Incompatible with epicId.'
 
+          argument :include_subepics, GraphQL::Types::Boolean,
+            required: false,
+            description: 'Whether to include subepics when filtering issues by epicId.'
+
           argument :iteration_wildcard_id, ::Types::IterationWildcardIdEnum,
             required: false,
             description: 'Filter by iteration ID wildcard.'
@@ -28,6 +32,16 @@ module EE
             required: false,
             as: :health_status,
             description: 'Health status of the issue, "none" and "any" values are supported.'
+
+          argument :custom_field, [::Types::WorkItems::Widgets::CustomFieldFilterInputType],
+            required: false,
+            experiment: { milestone: '17.10' },
+            description: 'Filter by custom fields.'
+
+          argument :status, ::Types::WorkItems::Widgets::StatusFilterInputType,
+            required: false,
+            description: 'Filter by status.',
+            experiment: { milestone: '18.0' }
         end
       end
     end

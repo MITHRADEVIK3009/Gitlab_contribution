@@ -10,14 +10,12 @@ class GeoNodeStatus < ApplicationRecord
   after_initialize :initialize_feature_flags
   before_save :coerce_status_field_values, if: :status_changed?
 
-  attr_accessor :storage_shards
-
-  # Prometheus metrics, no need to store them in the database
-  attr_accessor :event_log_max_id, :repositories_checked_count, :repositories_checked_failed_count
+  # :event_log_max_id, :repositories_checked_count, :repositories_checked_failed_count are Prometheus metrics,
+  # no need to store them in the database
+  attr_accessor :event_log_max_id, :repositories_checked_count, :repositories_checked_failed_count,
+    :storage_shards, :started_at, :timeout
 
   sha_attribute :storage_configuration_digest
-
-  alias_attribute :repositories_count, :project_repositories_count
 
   attribute_method_suffix '_timestamp', '_timestamp='
 
@@ -29,24 +27,24 @@ class GeoNodeStatus < ApplicationRecord
 
   def self.status_fields_for(replicable_class)
     {
-      "#{replicable_class.replicable_name_plural}_count".to_sym => "Number of #{replicable_class.replicable_title_plural} on the primary",
-      "#{replicable_class.replicable_name_plural}_checksum_total_count".to_sym => "Number of #{replicable_class.replicable_title_plural} available to checksum on primary",
-      "#{replicable_class.replicable_name_plural}_checksummed_count".to_sym => "Number of #{replicable_class.replicable_title_plural} checksummed on the primary",
-      "#{replicable_class.replicable_name_plural}_checksum_failed_count".to_sym => "Number of #{replicable_class.replicable_title_plural} failed to checksum on primary",
-      "#{replicable_class.replicable_name_plural}_synced_count".to_sym => "Number of #{replicable_class.replicable_title_plural} in the registry",
-      "#{replicable_class.replicable_name_plural}_failed_count".to_sym => "Number of #{replicable_class.replicable_title_plural} failed on secondary",
-      "#{replicable_class.replicable_name_plural}_registry_count".to_sym => "Number of #{replicable_class.replicable_title_plural} synced to sync on secondary",
-      "#{replicable_class.replicable_name_plural}_verification_total_count".to_sym => "Number of #{replicable_class.replicable_title_plural} available to verify on secondary",
-      "#{replicable_class.replicable_name_plural}_verified_count".to_sym => "Number of #{replicable_class.replicable_title_plural} verified on the secondary",
-      "#{replicable_class.replicable_name_plural}_verification_failed_count".to_sym => "Number of #{replicable_class.replicable_title_plural} failed to verify on secondary"
+      "#{replicable_class.replicable_name_plural}_count": "Number of #{replicable_class.replicable_title_plural} on the primary",
+      "#{replicable_class.replicable_name_plural}_checksum_total_count": "Number of #{replicable_class.replicable_title_plural} available to checksum on primary",
+      "#{replicable_class.replicable_name_plural}_checksummed_count": "Number of #{replicable_class.replicable_title_plural} checksummed on the primary",
+      "#{replicable_class.replicable_name_plural}_checksum_failed_count": "Number of #{replicable_class.replicable_title_plural} failed to checksum on primary",
+      "#{replicable_class.replicable_name_plural}_synced_count": "Number of #{replicable_class.replicable_title_plural} in the registry",
+      "#{replicable_class.replicable_name_plural}_failed_count": "Number of #{replicable_class.replicable_title_plural} failed on secondary",
+      "#{replicable_class.replicable_name_plural}_registry_count": "Number of #{replicable_class.replicable_title_plural} synced to sync on secondary",
+      "#{replicable_class.replicable_name_plural}_verification_total_count": "Number of #{replicable_class.replicable_title_plural} available to verify on secondary",
+      "#{replicable_class.replicable_name_plural}_verified_count": "Number of #{replicable_class.replicable_title_plural} verified on the secondary",
+      "#{replicable_class.replicable_name_plural}_verification_failed_count": "Number of #{replicable_class.replicable_title_plural} failed to verify on secondary"
     }
   end
 
   # Why are disabled classes included? See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/38959#note_402656534
   def self.replicator_class_status_fields
-    Gitlab::Geo::REPLICATOR_CLASSES.map do |replicable_class|
+    Gitlab::Geo::REPLICATOR_CLASSES.flat_map do |replicable_class|
       status_fields_for(replicable_class).keys
-    end.flatten.map(&:to_s)
+    end.map(&:to_s)
   end
 
   def self.usage_data_fields
@@ -84,7 +82,7 @@ class GeoNodeStatus < ApplicationRecord
     container_repositories_replication_enabled: 'Boolean denoting if replication is enabled for Container Repositories'
   }.merge(replicator_class_prometheus_metrics).freeze
 
-  EXPIRATION_IN_MINUTES = 10
+  EXPIRATION_IN_MINUTES = 60
   HEALTHY_STATUS = 'Healthy'
   UNHEALTHY_STATUS = 'Unhealthy'
 
@@ -100,7 +98,7 @@ class GeoNodeStatus < ApplicationRecord
         convert_status_value(attr_name, val)
       end
 
-      define_method("#{attr_name}=") do |val|
+      define_method(:"#{attr_name}=") do |val|
         val = convert_status_value(attr_name, val)
 
         status[attr_name] = val
@@ -109,12 +107,20 @@ class GeoNodeStatus < ApplicationRecord
   end
 
   alternative_status_store_accessor RESOURCE_STATUS_FIELDS
+  alias_method :repositories_count, :project_repositories_count
+  alias_method :repositories_count=, :project_repositories_count=
 
-  def self.current_node_status
+  def self.current_node_status(timeout: nil)
     current_node = Gitlab::Geo.current_node
     return unless current_node
 
     status = current_node.find_or_build_status
+
+    if timeout
+      status.started_at = Time.current
+      status.timeout = timeout
+    end
+
     status.load_data_from_current_node
     status.save if Gitlab::Geo.primary?
 
@@ -138,6 +144,32 @@ class GeoNodeStatus < ApplicationRecord
 
   def self.cache_key
     "geo-node:#{Gitlab::Geo.current_node.id}:status"
+  end
+
+  def self.percentage_methods
+    @percentage_methods || []
+  end
+
+  def self.attr_in_percentage(attr_name, count, total)
+    method_name = "#{attr_name}_in_percentage"
+    @percentage_methods ||= []
+    @percentage_methods << method_name
+
+    define_method(method_name) do
+      return 0 if self[total].to_i == 0
+
+      (self[count].to_f / self[total]) * 100.0
+    end
+  end
+
+  def self.add_attr_in_percentage_for_replicable_classes
+    Gitlab::Geo::REPLICATOR_CLASSES.each do |replicator|
+      replicable = replicator.replicable_name_plural
+      attr_in_percentage "#{replicable}_synced",       "#{replicable}_synced_count",
+        "#{replicable}_registry_count"
+      attr_in_percentage "#{replicable}_verified",     "#{replicable}_verified_count",
+        "#{replicable}_registry_count"
+    end
   end
 
   # Helps make alternative_status_store_accessor act more like regular Rails
@@ -167,13 +199,13 @@ class GeoNodeStatus < ApplicationRecord
   # booleans if necessary.
   def coerce_status_field_values
     status_attrs = status.slice(*RESOURCE_STATUS_FIELDS)
-    self.assign_attributes(status_attrs)
+    assign_attributes(status_attrs)
   end
 
   def initialize_feature_flags
-    if Gitlab::Geo.secondary?
-      self.container_repositories_replication_enabled = Geo::ContainerRepositoryRegistry.replication_enabled?
-    end
+    return unless Gitlab::Geo.secondary?
+
+    self.container_repositories_replication_enabled = Geo::ContainerRepositoryRegistry.replication_enabled?
   end
 
   def update_cache!
@@ -238,45 +270,21 @@ class GeoNodeStatus < ApplicationRecord
     self[attr] = Time.zone.at(value)
   end
 
-  def self.percentage_methods
-    @percentage_methods || []
-  end
-
-  def self.attr_in_percentage(attr_name, count, total)
-    method_name = "#{attr_name}_in_percentage"
-    @percentage_methods ||= []
-    @percentage_methods << method_name
-
-    define_method(method_name) do
-      return 0 if self[total].to_i == 0
-
-      (self[count].to_f / self[total]) * 100.0
-    end
-  end
-
-  def self.add_attr_in_percentage_for_replicable_classes
-    Gitlab::Geo::REPLICATOR_CLASSES.each do |replicator|
-      replicable = replicator.replicable_name_plural
-      attr_in_percentage "#{replicable}_synced",       "#{replicable}_synced_count",       "#{replicable}_registry_count"
-      attr_in_percentage "#{replicable}_verified",     "#{replicable}_verified_count",     "#{replicable}_registry_count"
-    end
-  end
-
   attr_in_percentage :repositories_checked,          :repositories_checked_count,          :repositories_count
   attr_in_percentage :replication_slots_used,        :replication_slots_used_count,        :replication_slots_count
 
   add_attr_in_percentage_for_replicable_classes
 
   def synced_in_percentage_for(replicator_class)
-    public_send("#{replicator_class.replicable_name_plural}_synced_in_percentage") # rubocop:disable GitlabSecurity/PublicSend
+    public_send(:"#{replicator_class.replicable_name_plural}_synced_in_percentage") # rubocop:disable GitlabSecurity/PublicSend
   end
 
   def verified_in_percentage_for(replicator_class)
-    public_send("#{replicator_class.replicable_name_plural}_verified_in_percentage") # rubocop:disable GitlabSecurity/PublicSend
+    public_send(:"#{replicator_class.replicable_name_plural}_verified_in_percentage") # rubocop:disable GitlabSecurity/PublicSend
   end
 
   def count_for(replicator_class)
-    public_send("#{replicator_class.replicable_name_plural}_count") # rubocop:disable GitlabSecurity/PublicSend
+    public_send(:"#{replicator_class.replicable_name_plural}_count") # rubocop:disable GitlabSecurity/PublicSend
   end
 
   def storage_shards_match?
@@ -316,7 +324,7 @@ class GeoNodeStatus < ApplicationRecord
 
     self.db_replication_lag_seconds = Gitlab::Geo::HealthCheck.new.db_replication_lag_seconds
     self.cursor_last_event_id = current_cursor_last_event_id
-    self.cursor_last_event_date = Geo::EventLog.find_by(id: self.cursor_last_event_id)&.created_at
+    self.cursor_last_event_date = Geo::EventLog.find_by(id: cursor_last_event_id)&.created_at
 
     load_secondary_ssf_replicable_data
     load_secondary_usage_data
@@ -329,10 +337,10 @@ class GeoNodeStatus < ApplicationRecord
   # checksumming can be enabled separately.
   def load_primary_ssf_replicable_data
     Gitlab::Geo.verification_enabled_replicator_classes.each do |replicator|
-      public_send("#{replicator.replicable_name_plural}_count=", replicator.primary_total_count) # rubocop:disable GitlabSecurity/PublicSend
-      public_send("#{replicator.replicable_name_plural}_checksummed_count=", replicator.checksummed_count) # rubocop:disable GitlabSecurity/PublicSend
-      public_send("#{replicator.replicable_name_plural}_checksum_failed_count=", replicator.checksum_failed_count) # rubocop:disable GitlabSecurity/PublicSend
-      public_send("#{replicator.replicable_name_plural}_checksum_total_count=", replicator.checksum_total_count) # rubocop:disable GitlabSecurity/PublicSend
+      collect_metric(replicator, :count) { replicator.primary_total_count }
+      collect_metric(replicator, :checksummed_count) { replicator.checksummed_count }
+      collect_metric(replicator, :checksum_failed_count) { replicator.checksum_failed_count }
+      collect_metric(replicator, :checksum_total_count) { replicator.checksum_total_count }
     end
   end
 
@@ -342,13 +350,13 @@ class GeoNodeStatus < ApplicationRecord
   # data to verify.
   def load_secondary_ssf_replicable_data
     Gitlab::Geo.replication_enabled_replicator_classes.each do |replicator|
-      public_send("#{replicator.replicable_name_plural}_count=", replicator.registry_count) # rubocop:disable GitlabSecurity/PublicSend
-      public_send("#{replicator.replicable_name_plural}_registry_count=", replicator.registry_count) # rubocop:disable GitlabSecurity/PublicSend
-      public_send("#{replicator.replicable_name_plural}_synced_count=", replicator.synced_count) # rubocop:disable GitlabSecurity/PublicSend
-      public_send("#{replicator.replicable_name_plural}_failed_count=", replicator.failed_count) # rubocop:disable GitlabSecurity/PublicSend
-      public_send("#{replicator.replicable_name_plural}_verified_count=", replicator.verified_count) # rubocop:disable GitlabSecurity/PublicSend
-      public_send("#{replicator.replicable_name_plural}_verification_failed_count=", replicator.verification_failed_count) # rubocop:disable GitlabSecurity/PublicSend
-      public_send("#{replicator.replicable_name_plural}_verification_total_count=", replicator.verification_total_count) # rubocop:disable GitlabSecurity/PublicSend
+      collect_metric(replicator, :count) { replicator.registry_count }
+      collect_metric(replicator, :registry_count) { replicator.registry_count }
+      collect_metric(replicator, :synced_count) { replicator.synced_count }
+      collect_metric(replicator, :failed_count) { replicator.failed_count }
+      collect_metric(replicator, :verified_count) { replicator.verified_count }
+      collect_metric(replicator, :verification_failed_count) { replicator.verification_failed_count }
+      collect_metric(replicator, :verification_total_count) { replicator.verification_total_count }
     end
   end
 
@@ -363,5 +371,34 @@ class GeoNodeStatus < ApplicationRecord
 
   def primary_storage_digest
     @primary_storage_digest ||= Gitlab::Geo.primary_node.find_or_build_status.storage_configuration_digest
+  end
+
+  def collect_metric(replicator, metric_name)
+    # If timeout is present, we know this was called from the metrics worker
+    abort_before_query_can_overrun_status_timeout! if timeout
+
+    field_name = "#{replicator.replicable_name_plural}_#{metric_name}"
+    value = yield
+    public_send(:"#{field_name}=", value) # rubocop:disable GitlabSecurity/PublicSend
+  rescue ActiveRecord::QueryCanceled => e # rubocop:disable Database/RescueQueryCanceled -- required to handle frequent query timeouts
+    Gitlab::ErrorTracking.track_exception(e, extra: { metric: field_name })
+  end
+
+  def abort_before_query_can_overrun_status_timeout!
+    return unless started_at && timeout
+
+    time_elapsed = Time.current - started_at
+    assumed_query_timeout = 10.minutes
+
+    return unless time_elapsed >= (timeout - assumed_query_timeout)
+
+    Gitlab::ErrorTracking.track_and_raise_exception(
+      Geo::Errors::StatusTimeoutError.new,
+      extra: {
+        time_elapsed: time_elapsed,
+        timeout: timeout,
+        assumed_query_timeout: assumed_query_timeout
+      }
+    )
   end
 end

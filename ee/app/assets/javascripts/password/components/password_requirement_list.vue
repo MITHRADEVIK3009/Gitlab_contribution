@@ -5,16 +5,17 @@ import * as UsersApi from 'ee/api/users_api';
 import { __ } from '~/locale';
 import { createAlert } from '~/alert';
 import { THOUSAND } from '~/lib/utils/constants';
+import { capitalizeFirstCharacter } from '~/lib/utils/text_utility';
 
 import {
   COMMON,
+  USER_INFO,
   INVALID_FORM_CLASS,
   INVALID_INPUT_CLASS,
   PASSWORD_REQUIREMENTS_ID,
   PASSWORD_RULE_MAP,
   RED_TEXT_CLASS,
   GREEN_TEXT_CLASS,
-  HIDDEN_ELEMENT_CLASS,
   I18N,
 } from '../constants';
 
@@ -44,17 +45,26 @@ export default {
     };
   },
   computed: {
+    form() {
+      return this.passwordInputElement.form;
+    },
+    firstName() {
+      return this.form.elements.new_user_first_name;
+    },
+    lastName() {
+      return this.form.elements.new_user_last_name;
+    },
+    username() {
+      return this.form.elements.new_user_username;
+    },
+    email() {
+      return this.form.elements.new_user_email;
+    },
     anyInvalidRule() {
       return this.ruleList.some((rule) => !rule.valid) && !this.isEmptyPasswordLegal;
     },
     isEmptyPasswordLegal() {
       return this.password.trim() === '' && this.allowNoPassword;
-    },
-    boxClasses() {
-      return {
-        // make class permanent with display_password_requirements ff removal
-        'gl-text-secondary': this.ruleTypes.includes(COMMON),
-      };
     },
   },
   watch: {
@@ -70,23 +80,45 @@ export default {
     },
   },
   mounted() {
-    const formElement = this.passwordInputElement.form;
-
     this.passwordInputElement.setAttribute('aria-describedby', PASSWORD_REQUIREMENTS_ID);
     this.passwordInputElement.addEventListener('input', () => {
       this.password = this.passwordInputElement.value;
     });
 
-    formElement.querySelector('[type="submit"]').addEventListener('click', () => {
+    if (this.firstName) {
+      this.firstName.addEventListener('input', () => {
+        this.checkValidity(this.findRule(USER_INFO));
+      });
+    }
+
+    if (this.lastName) {
+      this.lastName.addEventListener('input', () => {
+        this.checkValidity(this.findRule(USER_INFO));
+      });
+    }
+
+    if (this.username) {
+      this.username.addEventListener('input', () => {
+        this.checkValidity(this.findRule(USER_INFO));
+      });
+    }
+
+    if (this.email) {
+      this.email.addEventListener('input', () => {
+        this.checkValidity(this.findRule(USER_INFO));
+      });
+    }
+
+    this.form.querySelector('[type="submit"]').addEventListener('click', () => {
       this.submitted = true;
       if (this.anyInvalidRule) {
         this.passwordInputElement.focus();
         this.passwordInputElement.classList.add(INVALID_INPUT_CLASS);
-        formElement.classList.add(INVALID_FORM_CLASS);
+        this.form.classList.add(INVALID_FORM_CLASS);
       }
     });
 
-    formElement.addEventListener('submit', (e) => {
+    this.form.addEventListener('submit', (e) => {
       if (this.anyInvalidRule) {
         e.preventDefault();
         e.stopPropagation();
@@ -94,22 +126,24 @@ export default {
     });
   },
   methods: {
-    validatePasswordComplexity(password) {
-      UsersApi.validatePasswordComplexity(password)
+    validatePasswordComplexity() {
+      UsersApi.validatePasswordComplexity(this.passwordComplexityParams())
         .then(({ data }) =>
           entries(data).forEach(([key, value]) => this.setRuleValidity(key, !value)),
         )
         .catch(() =>
           createAlert({
-            message: __('An error occurred while validating password'),
+            message: __(
+              'Failed to validate password due to server or connection issue. Try again.',
+            ),
           }),
         );
     },
-    debouncedComplexityValidation: debounce(function complexityValidation(password) {
-      this.validatePasswordComplexity(password);
+    debouncedComplexityValidation: debounce(function complexityValidation() {
+      this.validatePasswordComplexity();
     }, THOUSAND),
     checkValidity(rule) {
-      if (rule.type === COMMON) {
+      if ([COMMON, USER_INFO].includes(rule.type)) {
         this.checkComplexity(rule);
       } else {
         this.setRuleValidity(rule.type, rule.reg.test(this.password));
@@ -117,7 +151,7 @@ export default {
     },
     checkComplexity(rule) {
       if (this.password) {
-        this.debouncedComplexityValidation(this.password);
+        this.debouncedComplexityValidation();
       } else {
         this.setRuleValidity(rule.type, false);
       }
@@ -147,31 +181,56 @@ export default {
         [this.$options.GREEN_TEXT_CLASS]: rule.valid,
       };
     },
+    iconAttrs(rule) {
+      if (this.submitted && !rule.valid) {
+        return { name: 'close', size: 16 };
+      }
+
+      if (rule.valid) {
+        return { name: 'check', size: 16 };
+      }
+
+      return { name: 'status_created_borderless', size: 12 };
+    },
+    ruleText(rule) {
+      return capitalizeFirstCharacter(rule.text);
+    },
+    passwordComplexityParams() {
+      return {
+        ...(this.firstName && { first_name: this.firstName.value }),
+        ...(this.lastName && { last_name: this.lastName.value }),
+        ...(this.username && { username: this.username.value }),
+        ...(this.email && { email: this.email.value }),
+        password: this.password,
+      };
+    },
   },
   RED_TEXT_CLASS,
   GREEN_TEXT_CLASS,
-  HIDDEN_ELEMENT_CLASS,
 };
 </script>
 
 <template>
-  <div v-show="!isEmptyPasswordLegal" data-testid="password-requirement-list" :class="boxClasses">
+  <div
+    v-show="!isEmptyPasswordLegal"
+    class="gl-text-subtle"
+    data-testid="password-requirement-list"
+  >
     <div
       v-for="(rule, index) in ruleList"
       :key="rule.text"
-      class="gl-flex gl-items-center gl-leading-28"
+      class="gl-mb-3 gl-flex"
       aria-live="polite"
     >
       <span
-        :class="{ [$options.HIDDEN_ELEMENT_CLASS]: !rule.valid }"
         :data-testid="`password-${ruleTypes[index]}-status-icon`"
-        class="password-status-icon password-status-icon-success gl-mr-2 gl-flex gl-items-center"
+        class="gl-mr-2 gl-flex gl-w-5 gl-items-center gl-justify-center"
         :aria-label="getAriaLabel(rule)"
       >
-        <gl-icon name="check" :size="16" />
+        <gl-icon :class="calculateTextClass(rule)" v-bind="iconAttrs(rule)" />
       </span>
       <span data-testid="password-rule-text" :class="calculateTextClass(rule)">
-        {{ rule.text }}
+        {{ ruleText(rule) }}
       </span>
     </div>
   </div>

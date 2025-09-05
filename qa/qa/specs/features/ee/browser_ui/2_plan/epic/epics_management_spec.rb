@@ -2,7 +2,7 @@
 
 module QA
   # Add :smoke back once proven reliable
-  RSpec.describe 'Plan', product_group: :product_planning do
+  RSpec.describe 'Plan', feature_category: :portfolio_management do
     describe 'Epics Management' do
       include_context 'work item epics migration'
 
@@ -12,7 +12,7 @@ module QA
         Flow::Login.sign_in
       end
 
-      it 'creates an epic', :blocking, testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347980' do
+      it 'creates an epic', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347980' do
         epic_title = 'Epic created via GUI'
         if work_item_epics_enabled_for_group?(group)
           EE::Resource::WorkItemEpic.fabricate_via_browser_ui! do |epic|
@@ -29,7 +29,7 @@ module QA
         expect(page).to have_content(epic_title)
       end
 
-      it 'creates a confidential epic', :blocking, testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347979' do
+      it 'creates a confidential epic', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347979' do
         epic_title = 'Confidential epic created via GUI'
         if work_item_epics_enabled_for_group?(group)
           EE::Resource::WorkItemEpic.fabricate_via_browser_ui! do |epic|
@@ -46,19 +46,20 @@ module QA
         end
 
         expect(page).to have_content(epic_title)
-        expect(page).to have_content("This is a confidential epic.")
+        expect(page).to have_content("Marked as confidential.")
       end
 
-      context 'Resources created via API' do
+      context 'when resources created via API' do
         let(:issue) { create_issue_resource }
         let(:epic) { create_epic_resource(issue.project.group) }
 
-        context 'Visit epic first' do
+        context 'when visit epic first' do
           before do
             epic.visit!
           end
 
-          it 'adds/removes issue to/from epic', :blocking, testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347983' do
+          it 'adds/removes issue to/from epic',
+            testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347983' do
             if EE::Page::Group::WorkItem::Epic::Show.perform(&:work_item_epic?)
               EE::Page::Group::WorkItem::Epic::Show.perform do |show|
                 show.add_child_issue_to_epic(issue)
@@ -82,7 +83,7 @@ module QA
             end
           end
 
-          it 'comments on epic', :blocking, testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347982' do
+          it 'comments on epic', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347982' do
             comment = 'My Epic Comment'
             if EE::Page::Group::WorkItem::Epic::Show.perform(&:work_item_epic?)
               EE::Page::Group::WorkItem::Epic::Show.perform do |show|
@@ -99,51 +100,67 @@ module QA
             end
           end
 
-          it 'closes and reopens an epic', :blocking, testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347984' do
+          it 'closes and reopens an epic',
+            testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347984' do
             if EE::Page::Group::WorkItem::Epic::Show.perform(&:work_item_epic?)
               EE::Page::Group::WorkItem::Epic::Show.perform do |show|
                 show.close_epic
 
-                expect(show).to have_system_note('closed')
+                expect { show.has_system_note?('closed') }.to eventually_be_truthy.within(max_duration: 60),
+                  "Expected 'closed' system note but it did not appear."
 
                 show.reopen_epic
 
-                expect(show).to have_system_note('opened')
+                expect { show.has_system_note?('opened') }.to eventually_be_truthy.within(max_duration: 60),
+                  "Expected 'opened' system note but it did not appear."
               end
             else
               EE::Page::Group::Epic::Show.perform do |show|
                 show.close_epic
 
-                expect(show).to have_system_note('closed')
+                expect { show.has_system_note?('closed') }.to eventually_be_truthy.within(max_duration: 60),
+                  "Expected 'closed' system note but it did not appear."
 
                 show.reopen_epic
 
-                expect(show).to have_system_note('opened')
+                expect { show.has_system_note?('opened') }.to eventually_be_truthy.within(max_duration: 60),
+                  "Expected 'opened' system note but it did not appear."
               end
             end
           end
         end
 
-        it 'adds/removes issue to/from epic using quick actions', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347981' do
+        it 'adds/removes issue to/from epic using quick actions',
+          testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347981' do
           issue.visit!
 
-          Page::Project::Issue::Show.perform do |show|
-            show.wait_for_related_issues_to_load
-            show.comment("/epic #{issue.project.group.web_url}/-/epics/#{epic.iid}")
-            show.comment("/remove_epic")
+          work_item_enabled = Page::Project::Issue::Show.perform(&:work_item_enabled?)
+
+          if work_item_enabled
+            Page::Project::WorkItem::Show.perform do |show|
+              show.wait_for_child_items_to_load
+              show.comment("/set_parent #{issue.project.group.web_url}/-/epics/#{epic.iid}")
+              show.comment("/remove_parent")
+            end
+          else
+            Page::Project::Issue::Show.perform do |show|
+              show.wait_for_related_issues_to_load
+              show.comment("/epic #{issue.project.group.web_url}/-/epics/#{epic.iid}")
+              show.comment("/remove_epic")
+            end
           end
 
           epic.visit!
 
           if EE::Page::Group::WorkItem::Epic::Show.perform(&:work_item_epic?)
             EE::Page::Group::WorkItem::Epic::Show.perform do |show|
-              expect(show).to have_system_note('added issue')
-              expect(show).to have_system_note('removed issue')
+              expect(show).to have_system_note(/(added)([\w\-# ]+)(issue)/)
+              expect(show).to have_system_note('removed')
             end
           else
             EE::Page::Group::Epic::Show.perform do |show|
-              expect(show).to have_system_note('added issue')
-              expect(show).to have_system_note('removed issue')
+              expect(show).to have_system_note('added')
+              expect(show).to have_system_note('removed')
             end
           end
         end
@@ -160,20 +177,9 @@ module QA
           rescue ArgumentError, NotImplementedError
             epic = create(:epic, group: group, title: 'Epic created via API')
           else
-            # work item epics have a web url containing /-/work_items/ but depending on FF status, it may not be
-            # accessible and would be rerouted to /-/epics/
-            epic.web_url = "#{group.web_url}/-/epics/#{epic.iid}" unless resource_accessable?(epic.web_url)
+            update_web_url(group, epic)
           end
           epic
-        end
-
-        def resource_accessable?(resource_web_url)
-          return unless Runtime::Address.valid?(resource_web_url)
-
-          Support::Retrier.retry_until(sleep_interval: 3, max_attempts: 5, raise_on_failure: false) do
-            response_check = Support::API.get(resource_web_url)
-            response_check.code == 200
-          end
         end
       end
     end

@@ -19,7 +19,7 @@ RSpec.describe Namespaces::CombinedStorageUsers::OwnerAlertComponent, :saas, typ
   before do
     enforce_free_user_caps
     set_dashboard_limit(namespace, megabytes: 5_000)
-    allow(::Namespaces::Storage::Enforcement).to receive(:show_pre_enforcement_alert?)
+    allow(::Namespaces::Storage::NamespaceLimit::Enforcement).to receive(:show_pre_enforcement_alert?)
       .with(namespace).and_return(over_storage_limit)
     allow_next_instance_of(::Namespaces::FreeUserCap::EnforcementWithoutStorage, namespace) do |instance|
       allow(instance).to receive(:over_limit?).and_return(over_users_limit)
@@ -41,12 +41,9 @@ RSpec.describe Namespaces::CombinedStorageUsers::OwnerAlertComponent, :saas, typ
       it 'renders all the expected tracking items' do
         render_inline(component)
 
-        expect(page).to have_css('[data-track-action="render"]' \
-                                 '[data-track-label="storage_users_limit_banner"]')
-        expect(page).to have_css('[data-track-action="click_button"]' \
-                                 '[data-track-label="manage_users_storage_limits"]')
-        expect(page).to have_css('[data-track-action="click_button"]' \
-                                 '[data-track-label="explore_paid_plans"]')
+        expect(page).to have_tracking(action: 'render', label: 'storage_users_limit_banner')
+        expect(page).to have_tracking(action: 'click_button', label: 'manage_users_storage_limits')
+        expect(page).to have_tracking(action: 'click_button', label: 'explore_paid_plans')
       end
 
       context 'when the user dismissed the alert under 14 days ago', :freeze_time do

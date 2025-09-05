@@ -2,9 +2,7 @@
 import { debounce, uniqBy, get } from 'lodash';
 import produce from 'immer';
 import { __ } from '~/locale';
-import getGroups from 'ee/security_orchestration/graphql/queries/get_groups_for_policies.query.graphql';
 import getGroupProjects from 'ee/security_orchestration/graphql/queries/get_group_projects.query.graphql';
-import getProjects from 'ee/security_orchestration/graphql/queries/get_projects.query.graphql';
 import { searchInItemsProperties } from '~/lib/utils/search_utils';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
 import BaseItemsDropdown from './base_items_dropdown.vue';
@@ -12,45 +10,19 @@ import BaseItemsDropdown from './base_items_dropdown.vue';
 export default {
   i18n: {
     projectDropdownHeader: __('Select projects'),
-    groupDropdownHeader: __('Select groups'),
   },
   name: 'GroupProjectsDropdown',
   components: {
     BaseItemsDropdown,
   },
   apollo: {
-    groups: {
-      query: getGroups,
-      variables() {
-        return {
-          search: this.searchTerm,
-        };
-      },
-      update(data) {
-        /**
-         * It is important to preserve all groups that have been loaded
-         * otherwise after performing backend search and selecting found item
-         * selection is overwritten
-         */
-        return uniqBy([...this.groups, ...data.groups.nodes], 'id');
-      },
-      result({ data }) {
-        this.pageInfo = data?.groups?.pageInfo || {};
-      },
-      error() {
-        this.$emit('groups-query-error');
-      },
-      skip() {
-        return !this.groupsOnly;
-      },
-    },
     projects: {
       query() {
-        return this.loadAllProjects ? getProjects : getGroupProjects;
+        return getGroupProjects;
       },
       variables() {
         return {
-          ...(this.loadAllProjects ? {} : { fullPath: this.groupFullPath }),
+          ...this.pathVariable,
           search: this.searchTerm,
         };
       },
@@ -60,18 +32,18 @@ export default {
          * otherwise after performing backend search and selecting found item
          * selection is overwritten
          */
-        const payload = this.loadAllProjects ? data.projects.nodes : data.group.projects.nodes;
-        return uniqBy([...this.projects, ...payload], 'id');
+        const { projects: { nodes = [] } = {} } = data.group || {};
+        return uniqBy([...this.projects, ...nodes], 'id');
       },
       result({ data }) {
-        const payload = this.loadAllProjects ? data?.projects : data?.group?.projects;
-        this.pageInfo = payload?.pageInfo || {};
+        this.pageInfo = data?.group?.projects?.pageInfo || {};
+
+        if (this.selectedButNotLoadedProjectIds.length > 0) {
+          this.fetchGroupProjectsByIds();
+        }
       },
       error() {
         this.$emit('projects-query-error');
-      },
-      skip() {
-        return this.groupsOnly;
       },
     },
   },
@@ -105,20 +77,10 @@ export default {
       required: false,
       default: false,
     },
-    groupsOnly: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
     groupIds: {
       type: Array,
       required: false,
       default: () => [],
-    },
-    loadAllProjects: {
-      type: Boolean,
-      required: false,
-      default: false,
     },
     isGroup: {
       type: Boolean,
@@ -131,12 +93,15 @@ export default {
       pageInfo: {},
       searchTerm: '',
       projects: [],
-      groups: [],
     };
   },
   computed: {
-    itemsQuery() {
-      return this.$apollo.queries[this.groupsOnly ? 'groups' : 'projects'];
+    projectIds() {
+      return this.filteredProjects?.map(({ id }) => id);
+    },
+    selectedButNotLoadedProjectIds() {
+      const selected = this.multiple ? this.selected : [this.selected];
+      return selected.filter((id) => !this.projectIds.includes(id));
     },
     filteredProjects() {
       if (this.groupIds.length === 0) {
@@ -146,25 +111,20 @@ export default {
       return this.projects.filter(({ group = {} }) => this.groupIds.includes(group.id));
     },
     items() {
-      return this.groupsOnly ? this.groups : this.filteredProjects;
+      return this.filteredProjects;
     },
     itemTypeName() {
       return this.isGroup ? __('groups') : __('projects');
     },
-    headerText() {
-      return this.groupsOnly
-        ? this.$options.i18n.groupDropdownHeader
-        : this.$options.i18n.projectDropdownHeader;
-    },
     existingFormattedSelectedIds() {
       if (this.multiple) {
-        return this.selected.filter((id) => this.itemsIds.includes(id));
+        return this.selected.filter((id) => this.projectIds.includes(id));
       }
 
       return this.selected;
     },
     loading() {
-      return this.itemsQuery.loading;
+      return this.$apollo.queries.projects.loading;
     },
     searching() {
       return this.loading && this.searchUsed && !this.hasNextPage;
@@ -181,16 +141,21 @@ export default {
         value: id,
         fullPath,
       }));
-      return searchInItemsProperties({ items, properties: ['text'], searchQuery: this.searchTerm });
-    },
-    itemsIds() {
-      return this.items.map(({ id }) => id);
+
+      return searchInItemsProperties({
+        items,
+        properties: ['text', 'fullPath'],
+        searchQuery: this.searchTerm,
+      });
     },
     category() {
       return this.state ? 'primary' : 'secondary';
     },
     variant() {
       return this.state ? 'default' : 'danger';
+    },
+    pathVariable() {
+      return { fullPath: this.groupFullPath };
     },
   },
   created() {
@@ -200,31 +165,43 @@ export default {
     this.debouncedSearch.cancel();
   },
   methods: {
-    fetchMoreItems() {
-      const { groupsOnly, loadAllProjects } = this;
+    async fetchGroupProjectsByIds() {
       const variables = {
         after: this.pageInfo.endCursor,
-        fullPath: this.groupFullPath,
+        projectIds: this.selectedButNotLoadedProjectIds,
+        ...this.pathVariable,
       };
 
-      this.itemsQuery
+      try {
+        const { data } = await this.$apollo.query({
+          query: getGroupProjects,
+          variables,
+        });
+        const { projects: { nodes = [] } = {} } = data.group || {};
+        this.projects = uniqBy([...this.projects, ...nodes], 'id');
+      } catch {
+        this.$emit('projects-query-error');
+      }
+    },
+    fetchMoreItems() {
+      const variables = {
+        after: this.pageInfo.endCursor,
+        ...this.pathVariable,
+      };
+
+      this.$apollo.queries.projects
         .fetchMore({
           variables,
           updateQuery(previousResult, { fetchMoreResult }) {
             return produce(fetchMoreResult, (draftData) => {
-              if (groupsOnly) {
-                draftData.group.nodes = [...previousResult.group.nodes, ...draftData.group.nodes];
-              } else {
-                const getSourceObject = (source) => {
-                  const path = loadAllProjects ? 'projects' : 'group.projects';
-                  return get(source, path);
-                };
+              const getSourceObject = (source) => {
+                return get(source, 'group.projects');
+              };
 
-                getSourceObject(draftData).nodes = [
-                  ...getSourceObject(previousResult).nodes,
-                  ...getSourceObject(draftData).nodes,
-                ];
-              }
+              getSourceObject(draftData).nodes = [
+                ...getSourceObject(previousResult).nodes,
+                ...getSourceObject(draftData).nodes,
+              ];
             });
           },
         })
@@ -252,7 +229,7 @@ export default {
     :disabled="disabled"
     :multiple="multiple"
     :loading="loading"
-    :header-text="headerText"
+    :header-text="$options.i18n.projectDropdownHeader"
     :items="listBoxItems"
     :infinite-scroll="hasNextPage"
     :searching="searching"

@@ -26,12 +26,23 @@ RSpec.shared_context 'project navbar structure' do
       {
         nav_item: _('Plan'),
         nav_sub_items: [
-          _('Issues'),
+          s_('WorkItem|Work items'),
           _('Issue boards'),
           _('Milestones'),
           _('Wiki')
         ]
       },
+
+      if Gitlab.ee?
+        {
+          nav_item: _('Automate'),
+          nav_sub_items: [
+            _('Agent sessions'),
+            s_('AICatalog|Flows')
+          ]
+        }
+      end,
+
       {
         nav_item: _('Code'),
         nav_sub_items: [
@@ -98,7 +109,7 @@ RSpec.shared_context 'project navbar structure' do
           _('CI/CD'),
           _('Packages and registries'),
           _('Monitor'),
-          s_('UsageQuota|Usage Quotas')
+          s_('UsageQuota|Usage quotas')
         ]
       }
     ].compact
@@ -118,7 +129,7 @@ RSpec.shared_context 'project navbar structure' do
       _('Packages and registries'),
       _('Monitor'),
       _('Analytics'),
-      s_('UsageQuota|Usage Quotas')
+      s_('UsageQuota|Usage quotas')
     ]
     structure
   end
@@ -140,12 +151,11 @@ RSpec.shared_context 'group navbar structure' do
         _('Integrations'),
         _('Webhooks'),
         _('Access tokens'),
-        _('Projects'),
         _('Repository'),
         _('CI/CD'),
         _('Applications'),
         _('Packages and registries'),
-        s_('UsageQuota|Usage Quotas'),
+        s_('UsageQuota|Usage quotas'),
         _('Domain Verification')
       ]
     }
@@ -166,7 +176,7 @@ RSpec.shared_context 'group navbar structure' do
   end
 
   let(:plan_nav_items) do
-    [_("Issues"), _("Issue board"), _("Milestones"), (_('Iterations') if Gitlab.ee?)]
+    [s_("WorkItem|Work items"), _("Issue board"), _("Milestones"), (_('Iterations') if Gitlab.ee?)]
   end
 
   let(:customer_relations_nav_item) do
@@ -176,6 +186,13 @@ RSpec.shared_context 'group navbar structure' do
         _('Contacts'),
         _('Organizations')
       ]
+    }
+  end
+
+  let(:observability_nav_item) do
+    {
+      nav_item: _("Observability"),
+      nav_sub_items: [_("O11y Service Settings"), _('Request Access')]
     }
   end
 
@@ -202,7 +219,7 @@ RSpec.shared_context 'group navbar structure' do
         nav_item: _("Operate"),
         nav_sub_items: [_("Kubernetes")]
       },
-      (analyze_nav_item if Gitlab.ee?)
+      observability_nav_item
     ]
   end
 end
@@ -216,10 +233,6 @@ RSpec.shared_context 'dashboard navbar structure' do
       },
       {
         nav_item: _("Groups"),
-        nav_sub_items: []
-      },
-      {
-        nav_item: _('Organizations'),
         nav_sub_items: []
       },
       {
@@ -248,6 +261,10 @@ RSpec.shared_context 'dashboard navbar structure' do
       {
         nav_item: _("Activity"),
         nav_sub_items: []
+      },
+      {
+        nav_item: _("Import history"),
+        nav_sub_items: []
       }
     ]
   end
@@ -268,6 +285,14 @@ RSpec.shared_context '"Explore" navbar structure' do
         nav_item: _("CI/CD Catalog"),
         nav_sub_items: []
       },
+
+      if Gitlab.ee?
+        {
+          nav_item: s_("AICatalog|AI Catalog"),
+          nav_sub_items: []
+        }
+      end,
+
       {
         nav_item: _("Topics"),
         nav_sub_items: []

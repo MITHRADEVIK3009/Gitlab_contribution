@@ -2,10 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe SmartcardController, type: :request, feature_category: :system_access do
+RSpec.describe SmartcardController, :with_current_organization, type: :request, feature_category: :system_access do
   include LdapHelpers
 
-  let_it_be(:organization) { create(:organization, :default) }
+  let_it_be(:organization) { current_organization }
   let(:smartcard_host) { 'smartcard.example.com' }
   let(:smartcard_port) { 3443 }
 
@@ -221,7 +221,7 @@ RSpec.describe SmartcardController, type: :request, feature_category: :system_ac
 
               subject
 
-              expect(flash[:alert]).to eql('Failed to signing using smartcard authentication')
+              expect(flash[:alert]).to eql('Failed to sign in using smart card authentication.')
               expect(response).to redirect_to(new_user_session_path)
               expect(request.env['warden']).not_to be_authenticated
             end
@@ -319,7 +319,7 @@ RSpec.describe SmartcardController, type: :request, feature_category: :system_ac
       context 'certificate header formats from NGINX' do
         shared_examples 'valid certificate header' do
           it 'authenticates user' do
-            expect(Gitlab::Auth::Smartcard::Certificate).to receive(:new).with(expected_certificate).and_call_original
+            expect(Gitlab::Auth::Smartcard::Certificate).to receive(:new).with(expected_certificate, current_organization).and_call_original
 
             subject
 
@@ -382,7 +382,7 @@ RSpec.describe SmartcardController, type: :request, feature_category: :system_ac
         expect(ldap_connection).to(
           receive(:search).with(ldap_search_params).and_return([ldap_entry]))
 
-        subject
+        verify_smartcard
       end
 
       context 'when ldap is an active directory server' do
@@ -418,7 +418,7 @@ RSpec.describe SmartcardController, type: :request, feature_category: :system_ac
                               extern_uid: subject_ldap_dn,
                               user: user })
 
-          expect { subject }.not_to change { User.count }
+          expect { verify_smartcard }.not_to change { User.count }
 
           expect(request.env['warden']).to be_authenticated
         end
@@ -433,14 +433,26 @@ RSpec.describe SmartcardController, type: :request, feature_category: :system_ac
           end
 
           it "doesn't login a user" do
-            subject
+            verify_smartcard
 
             expect(request.env['warden']).not_to be_authenticated
           end
 
           it "doesn't create a new user entry either" do
-            expect { subject }.not_to change { User.count }
+            expect { verify_smartcard }.not_to change { User.count }
           end
+        end
+      end
+
+      context 'when user is not found on LDAP server' do
+        before do
+          allow(ldap_connection).to(
+            receive(:search).with(ldap_search_params).and_return([])
+          )
+        end
+
+        it 'does not create new user' do
+          expect { verify_smartcard }.not_to change { User.count }
         end
       end
     end

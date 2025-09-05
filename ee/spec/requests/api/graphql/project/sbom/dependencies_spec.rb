@@ -14,10 +14,19 @@ RSpec.describe 'Query.project(fullPath).dependencies', feature_category: :depend
       id
       name
       version
+      componentVersion {
+        id
+        version
+      }
       packager
       location {
         blobPath
         path
+      }
+      licenses {
+        name
+        spdxIdentifier
+        url
       }
     FIELDS
   end
@@ -25,6 +34,7 @@ RSpec.describe 'Query.project(fullPath).dependencies', feature_category: :depend
   let(:query) { pagination_query }
 
   let!(:occurrences) { create_list(:sbom_occurrence, 5, project: project) }
+  let(:nodes_path) { %i[project dependencies nodes] }
 
   def pagination_query(params = {})
     nodes = query_nodes(:dependencies, fields, include_pagination_info: true, args: params)
@@ -41,7 +51,9 @@ RSpec.describe 'Query.project(fullPath).dependencies', feature_category: :depend
 
   subject { post_graphql(query, current_user: current_user, variables: variables) }
 
-  it 'returns the expected dependency data when performing a well-formed query with an authorized user' do
+  it_behaves_like 'sbom dependency node'
+
+  it 'returns the expected dependency data with all fields' do
     subject
 
     actual = graphql_data_at(:project, :dependencies, :nodes)
@@ -50,35 +62,30 @@ RSpec.describe 'Query.project(fullPath).dependencies', feature_category: :depend
         'id' => occurrence.to_gid.to_s,
         'name' => occurrence.name,
         'version' => occurrence.version,
+        'componentVersion' => {
+          'id' => occurrence.component_version.to_gid.to_s,
+          'version' => occurrence.component_version.version
+        },
         'packager' => package_manager_enum(occurrence.packager),
         'location' => {
           'blobPath' => "/#{project.full_path}/-/blob/#{occurrence.commit_sha}/#{occurrence.source.input_file_path}",
           'path' => occurrence.source.input_file_path
-        }
+        },
+        'licenses' => occurrence.licenses.map do |license|
+          {
+            'name' => license['name'],
+            'spdxIdentifier' => license['spdx_identifier'],
+            'url' => license['url']
+          }
+        end
       }
     end
 
     expect(actual).to match_array(expected)
   end
 
-  it_behaves_like 'sorted paginated query' do
-    def pagination_results_data(nodes)
-      nodes.pluck('id')
-    end
-
-    let(:data_path) { %i[project dependencies] }
-    let(:sort_argument) { {} }
-    let(:first_param) { 2 }
-    let(:all_records) { occurrences.sort_by(&:id).map { |occurrence| occurrence.to_gid.to_s } }
-  end
-
-  it 'does not make N+1 queries' do
-    control = ActiveRecord::QueryRecorder.new { post_graphql(query, current_user: current_user, variables: variables) }
-
-    create(:sbom_occurrence, project: project)
-
-    expect { post_graphql(query, current_user: current_user, variables: variables) }.not_to exceed_query_limit(control)
-  end
+  it_behaves_like 'when dependencies graphql query sorted paginated'
+  it_behaves_like 'when dependencies graphql query sorted by license'
 
   context 'when dependencies have no source data' do
     let!(:occurrences) { create_list(:sbom_occurrence, 5, project: project, source: nil) }
@@ -92,11 +99,22 @@ RSpec.describe 'Query.project(fullPath).dependencies', feature_category: :depend
           'id' => occurrence.to_gid.to_s,
           'name' => occurrence.name,
           'version' => occurrence.version,
+          'componentVersion' => {
+            'id' => occurrence.component_version.to_gid.to_s,
+            'version' => occurrence.component_version.version
+          },
           'packager' => nil,
           'location' => {
             'blobPath' => nil,
             'path' => nil
-          }
+          },
+          'licenses' => occurrence.licenses.map do |license|
+            {
+              'name' => license['name'],
+              'spdxIdentifier' => license['spdx_identifier'],
+              'url' => license['url']
+            }
+          end
         }
       end
 
@@ -116,11 +134,19 @@ RSpec.describe 'Query.project(fullPath).dependencies', feature_category: :depend
           'id' => occurrence.to_gid.to_s,
           'name' => occurrence.name,
           'version' => nil,
+          'componentVersion' => nil,
           'packager' => package_manager_enum(occurrence.packager),
           'location' => {
             'blobPath' => "/#{project.full_path}/-/blob/#{occurrence.commit_sha}/#{occurrence.source.input_file_path}",
             'path' => occurrence.source.input_file_path
-          }
+          },
+          'licenses' => occurrence.licenses.map do |license|
+            {
+              'name' => license['name'],
+              'spdxIdentifier' => license['spdx_identifier'],
+              'url' => license['url']
+            }
+          end
         }
       end
 
@@ -128,98 +154,41 @@ RSpec.describe 'Query.project(fullPath).dependencies', feature_category: :depend
     end
   end
 
-  context 'with an unauthorized user' do
-    let_it_be(:current_user) { create(:user, guest_of: project) }
-
-    it 'does not return dependency data' do
-      subject
-      expect(graphql_data_at(:project, :dependencies)).to be_blank
-    end
-  end
-
-  context 'with sort as an argument' do
-    let(:query) { pagination_query({ sort: sort_by }) }
-    let(:sort_by) { :NAME_DESC }
-
-    it 'sorts by component name descending' do
-      subject
-
-      result = graphql_data_at(:project, :dependencies, :nodes)
-      names = result.pluck('name')
-
-      expect(names).to eq(names.sort.reverse)
+  describe "hasDependencyPaths field" do
+    let_it_be(:fields) do
+      <<~FIELDS
+        hasDependencyPaths
+      FIELDS
     end
 
-    context 'with sorting by severity' do
-      let(:occurrence_critical) { create(:sbom_occurrence, project: project, highest_severity: :critical) }
-      let(:occurrence_low) { create(:sbom_occurrence, project: project, highest_severity: :low) }
-      let(:occurrence_null) { create(:sbom_occurrence, project: project) }
-      let!(:occurrences) { [occurrence_critical, occurrence_null, occurrence_low] }
+    it 'avoids N+1 database queries' do
+      parent = occurrences.first
 
-      let(:sort_by) { :SEVERITY_DESC }
+      # create 1 occurrence and 1 graph path
+      occ = create(:sbom_occurrence, project: project)
+      create(:sbom_graph_path, descendant: occ, ancestor: parent, project: project)
 
-      it 'sorts by severity descending' do
-        subject
+      # capture control query count the current set of occurrences
+      post_graphql(query, current_user: current_user, variables: variables)
+      control_count = ActiveRecord::QueryRecorder.new do
+        post_graphql(query, current_user: current_user, variables: variables)
+      end.count
 
-        names = graphql_data_at(:project, :dependencies, :nodes).pluck('name')
-
-        expect(names).to eq([occurrence_critical.name, occurrence_low.name, occurrence_null.name])
+      # create multiple occurrences
+      occurrence_list = create_list(:sbom_occurrence, 5, project: project)
+      occurrence_list.each do |occ|
+        create(:sbom_graph_path, descendant: occ, ancestor: parent, project: project)
       end
 
-      context 'with sort equal to SEVERITY_ASC' do
-        let(:sort_by) { :SEVERITY_ASC }
-
-        it 'sorts by severity ascending' do
-          subject
-
-          names = graphql_data_at(:project, :dependencies, :nodes).pluck('name')
-
-          expect(names).to eq([occurrence_null.name, occurrence_low.name, occurrence_critical.name])
-        end
-      end
+      expect do
+        post_graphql(query, current_user: current_user, variables: variables)
+      end.not_to exceed_query_limit(control_count)
     end
   end
 
-  context 'with package_managers as an argument' do
-    let!(:occurrence) { create(:sbom_occurrence, project: project, packager_name: 'bundler') }
-    let(:query) { pagination_query({ package_managers: [:BUNDLER] }) }
-
-    it 'filters records based on the package manager name' do
-      subject
-
-      result = graphql_data_at(:project, :dependencies, :nodes)
-      packagers = result.pluck('packager')
-
-      expect(packagers).to eq([package_manager_enum(occurrence.packager)])
-    end
-  end
-
-  context 'with component_names as an argument' do
-    let!(:occurrence) { create(:sbom_occurrence, project: project) }
-    let(:component_name) { occurrence.name }
-    let(:query) { pagination_query({ component_names: [component_name] }) }
-
-    it 'filters records based on the component name' do
-      subject
-
-      result = graphql_data_at(:project, :dependencies, :nodes)
-      names = result.pluck('name')
-
-      expect(names).to eq([component_name])
-    end
-  end
-
-  context 'with source_types as an argument' do
-    let!(:registry_occurrence) { create(:sbom_occurrence, :registry_occurrence, project: project) }
-    let(:query) { pagination_query({ source_types: [:CONTAINER_SCANNING_FOR_REGISTRY] }) }
-
-    it 'filters records based on the package manager name' do
-      subject
-
-      result = graphql_data_at(:project, :dependencies, :nodes)
-      names = result.pluck('name')
-
-      expect(names).to eq([registry_occurrence.name])
-    end
-  end
+  it_behaves_like 'when dependencies graphql query filtered by component name'
+  it_behaves_like 'when dependencies graphql query filtered by source type'
+  it_behaves_like 'when dependencies graphql query sorted by severity'
+  it_behaves_like 'when dependencies graphql query filtered by component versions'
+  it_behaves_like 'when dependencies graphql query filtered by not component versions'
 end

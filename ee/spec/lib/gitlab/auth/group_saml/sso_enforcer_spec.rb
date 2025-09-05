@@ -193,238 +193,263 @@ RSpec.describe Gitlab::Auth::GroupSaml::SsoEnforcer, feature_category: :system_a
 
       shared_examples 'SSO Enforced' do
         it 'returns true' do
-          expect(described_class.access_restricted?(user: user, resource: resource)).to eq(true)
+          params = { user: user, resource: resource }
+          params[:skip_owner_check] = skip_owner_check if skip_owner_check
+
+          expect(described_class.access_restricted?(**params)).to eq(true)
         end
       end
 
       shared_examples 'SSO Not enforced' do
         it 'returns false' do
-          expect(described_class.access_restricted?(user: user, resource: resource)).to eq(false)
+          params = { user: user, resource: resource }
+          params[:skip_owner_check] = skip_owner_check if skip_owner_check
+
+          expect(described_class.access_restricted?(**params)).to eq(false)
         end
       end
 
       # See https://docs.gitlab.com/ee/user/group/saml_sso/#sso-enforcement
-      where(:resource, :resource_visibility_level, :enforced_sso?, :user, :user_is_resource_owner?, :user_with_saml_session?, :user_is_admin?, :enable_admin_mode?, :user_is_auditor?, :shared_examples) do
+      where(:resource, :resource_visibility_level, :enforced_sso?, :user, :user_is_resource_owner?, :skip_owner_check, :user_with_saml_session?, :user_is_admin?, :enable_admin_mode?, :user_is_auditor?, :shared_examples) do
         # Project/Group visibility: Private; Enforce SSO setting: Off
 
-        ref(:root_group) | 'private' | false | ref(:member_with_identity)    | false | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:root_group) | 'private' | false | ref(:member_with_identity)    | true  | false | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'private' | false | ref(:member_with_identity)    | false | true  | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'private' | false | ref(:member_with_identity)    | false | false | true | false | nil  | 'SSO Enforced'
-        ref(:root_group) | 'private' | false | ref(:member_with_identity)    | false | false | true | true  | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'private' | false | ref(:member_with_identity)    | false | false | nil  | nil   | true | 'SSO Not enforced'
-        ref(:subgroup)   | 'private' | false | ref(:member_with_identity)    | false | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'private' | false | ref(:member_with_identity)    | true  | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'private' | false | ref(:member_with_identity)    | false | true  | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'private' | false | ref(:member_with_identity)    | false | false | true | false | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'private' | false | ref(:member_with_identity)    | false | false | true | true  | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'private' | false | ref(:member_with_identity)    | false | false | nil  | nil   | true | 'SSO Not enforced'
-        ref(:project)    | 'private' | false | ref(:member_with_identity)    | false | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:project)    | 'private' | false | ref(:member_with_identity)    | true  | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:project)    | 'private' | false | ref(:member_with_identity)    | false | true  | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:project)    | 'private' | false | ref(:member_with_identity)    | false | false | true | false | nil  | 'SSO Enforced'
-        ref(:project)    | 'private' | false | ref(:member_with_identity)    | false | false | true | true  | nil  | 'SSO Not enforced'
-        ref(:project)    | 'private' | false | ref(:member_with_identity)    | false | false | nil  | nil   | true | 'SSO Not enforced'
+        ref(:root_group) | 'private' | false | ref(:member_with_identity)    | false | nil  | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:root_group) | 'private' | false | ref(:member_with_identity)    | true  | nil  | false | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'private' | false | ref(:member_with_identity)    | true  | true | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:root_group) | 'private' | false | ref(:member_with_identity)    | false | nil  | true  | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'private' | false | ref(:member_with_identity)    | false | nil  | false | true | false | nil  | 'SSO Enforced'
+        ref(:root_group) | 'private' | false | ref(:member_with_identity)    | false | nil  | false | true | true  | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'private' | false | ref(:member_with_identity)    | false | nil  | false | nil  | nil   | true | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | false | ref(:member_with_identity)    | false | nil  | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'private' | false | ref(:member_with_identity)    | true  | nil  | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'private' | false | ref(:member_with_identity)    | false | nil  | true  | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | false | ref(:member_with_identity)    | false | nil  | false | true | false | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'private' | false | ref(:member_with_identity)    | false | nil  | false | true | true  | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | false | ref(:member_with_identity)    | false | nil  | false | nil  | nil   | true | 'SSO Not enforced'
+        ref(:project)    | 'private' | false | ref(:member_with_identity)    | false | nil  | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:project)    | 'private' | false | ref(:member_with_identity)    | true  | nil  | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:project)    | 'private' | false | ref(:member_with_identity)    | false | nil  | true  | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:project)    | 'private' | false | ref(:member_with_identity)    | false | nil  | false | true | false | nil  | 'SSO Enforced'
+        ref(:project)    | 'private' | false | ref(:member_with_identity)    | false | nil  | false | true | true  | nil  | 'SSO Not enforced'
+        ref(:project)    | 'private' | false | ref(:member_with_identity)    | false | nil  | false | nil  | nil   | true | 'SSO Not enforced'
 
-        ref(:root_group) | 'private' | false | ref(:member_without_identity) | false | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'private' | false | ref(:member_without_identity) | false | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:project)    | 'private' | false | ref(:member_without_identity) | false | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'private' | false | ref(:member_without_identity) | false | nil  | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | false | ref(:member_without_identity) | false | nil  | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:project)    | 'private' | false | ref(:member_without_identity) | false | nil  | nil   | nil  | nil   | nil  | 'SSO Not enforced'
 
-        ref(:root_group) | 'private' | false | ref(:non_member)              | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'private' | false | ref(:non_member)              | nil   | nil   | true | false | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'private' | false | ref(:non_member)              | nil   | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'private' | false | ref(:non_member)              | nil   | nil   | nil  | nil   | true | 'SSO Not enforced'
-        ref(:root_group) | 'private' | false | ref(:not_signed_in_user)      | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'private' | false | ref(:deploy_token)            | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'private' | false | ref(:non_member)              | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'private' | false | ref(:non_member)              | nil   | nil   | true | false | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'private' | false | ref(:non_member)              | nil   | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'private' | false | ref(:non_member)              | nil   | nil   | nil  | nil   | true | 'SSO Not enforced'
-        ref(:subgroup)   | 'private' | false | ref(:not_signed_in_user)      | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'private' | false | ref(:deploy_token)            | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:project)    | 'private' | false | ref(:non_member)              | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:project)    | 'private' | false | ref(:non_member)              | nil   | nil   | true | false | nil  | 'SSO Not enforced'
-        ref(:project)    | 'private' | false | ref(:non_member)              | nil   | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:project)    | 'private' | false | ref(:non_member)              | nil   | nil   | nil  | nil   | true | 'SSO Not enforced'
-        ref(:project)    | 'private' | false | ref(:not_signed_in_user)      | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:project)    | 'private' | false | ref(:deploy_token)            | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'private' | false | ref(:non_member)              | nil   | nil  | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'private' | false | ref(:non_member)              | nil   | nil  | nil   | true | false | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'private' | false | ref(:non_member)              | nil   | nil  | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'private' | false | ref(:non_member)              | nil   | nil  | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:root_group) | 'private' | false | ref(:not_signed_in_user)      | nil   | nil  | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'private' | false | ref(:deploy_token)            | nil   | nil  | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | false | ref(:non_member)              | nil   | nil  | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | false | ref(:non_member)              | nil   | nil  | nil   | true | false | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | false | ref(:non_member)              | nil   | nil  | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | false | ref(:non_member)              | nil   | nil  | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | false | ref(:not_signed_in_user)      | nil   | nil  | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | false | ref(:deploy_token)            | nil   | nil  | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:project)    | 'private' | false | ref(:non_member)              | nil   | nil  | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:project)    | 'private' | false | ref(:non_member)              | nil   | nil  | nil   | true | false | nil  | 'SSO Not enforced'
+        ref(:project)    | 'private' | false | ref(:non_member)              | nil   | nil  | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:project)    | 'private' | false | ref(:non_member)              | nil   | nil  | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:project)    | 'private' | false | ref(:not_signed_in_user)      | nil   | nil  | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:project)    | 'private' | false | ref(:deploy_token)            | nil   | nil  | nil   | nil  | nil   | nil  | 'SSO Not enforced'
 
         # Project/Group visibility: Private; Enforce SSO setting: On
 
-        ref(:root_group) | 'private' | true  | ref(:member_with_identity)    | false | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:root_group) | 'private' | true  | ref(:member_with_identity)    | true  | false | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'private' | true  | ref(:member_with_identity)    | false | true  | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'private' | true  | ref(:member_with_identity)    | false | false | true | false | nil  | 'SSO Enforced'
-        ref(:root_group) | 'private' | true  | ref(:member_with_identity)    | false | false | true | true  | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'private' | true  | ref(:member_with_identity)    | false | false | nil  | nil   | true | 'SSO Not enforced'
-        ref(:subgroup)   | 'private' | true  | ref(:member_with_identity)    | false | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'private' | true  | ref(:member_with_identity)    | true  | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'private' | true  | ref(:member_with_identity)    | false | true  | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'private' | true  | ref(:member_with_identity)    | false | false | true | false | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'private' | true  | ref(:member_with_identity)    | false | false | true | true  | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'private' | true  | ref(:member_with_identity)    | false | false | nil  | nil   | true | 'SSO Not enforced'
-        ref(:project)    | 'private' | true  | ref(:member_with_identity)    | false | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:project)    | 'private' | true  | ref(:member_with_identity)    | true  | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:project)    | 'private' | true  | ref(:member_with_identity)    | false | true  | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:project)    | 'private' | true  | ref(:member_with_identity)    | false | false | true | false | nil  | 'SSO Enforced'
-        ref(:project)    | 'private' | true  | ref(:member_with_identity)    | false | false | true | true  | nil  | 'SSO Not enforced'
-        ref(:project)    | 'private' | true  | ref(:member_with_identity)    | false | false | nil  | nil   | true | 'SSO Not enforced'
+        ref(:root_group) | 'private' | true  | ref(:member_with_identity)    | false | nil  | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:root_group) | 'private' | true  | ref(:member_with_identity)    | true  | nil  | false | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'private' | true  | ref(:member_with_identity)    | true  | true | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:root_group) | 'private' | true  | ref(:member_with_identity)    | false | nil  | true  | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'private' | true  | ref(:member_with_identity)    | false | nil  | false | true | false | nil  | 'SSO Enforced'
+        ref(:root_group) | 'private' | true  | ref(:member_with_identity)    | false | nil  | false | true | true  | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'private' | true  | ref(:member_with_identity)    | false | nil  | false | nil  | nil   | true | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:member_with_identity)    | false | nil  | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:member_with_identity)    | true  | nil  | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:member_with_identity)    | false | nil  | true  | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:member_with_identity)    | false | nil  | false | true | false | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:member_with_identity)    | false | nil  | false | true | true  | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:member_with_identity)    | false | nil  | false | nil  | nil   | true | 'SSO Not enforced'
+        ref(:project)    | 'private' | true  | ref(:member_with_identity)    | false | nil  | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:project)    | 'private' | true  | ref(:member_with_identity)    | true  | nil  | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:project)    | 'private' | true  | ref(:member_with_identity)    | false | nil  | true  | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:project)    | 'private' | true  | ref(:member_with_identity)    | false | nil  | false | true | false | nil  | 'SSO Enforced'
+        ref(:project)    | 'private' | true  | ref(:member_with_identity)    | false | nil  | false | true | true  | nil  | 'SSO Not enforced'
+        ref(:project)    | 'private' | true  | ref(:member_with_identity)    | false | nil  | false | nil  | nil   | true | 'SSO Not enforced'
 
-        ref(:root_group) | 'private' | true  | ref(:member_without_identity) | false | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:root_group) | 'private' | true  | ref(:member_without_identity) | true  | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'private' | true  | ref(:member_without_identity) | false | nil   | true | false | nil  | 'SSO Enforced'
-        ref(:root_group) | 'private' | true  | ref(:member_without_identity) | false | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'private' | true  | ref(:member_without_identity) | false | nil   | nil  | nil   | true | 'SSO Not enforced'
-        ref(:subgroup)   | 'private' | true  | ref(:member_without_identity) | false | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'private' | true  | ref(:member_without_identity) | true  | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'private' | true  | ref(:member_without_identity) | false | nil   | true | false | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'private' | true  | ref(:member_without_identity) | false | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'private' | true  | ref(:member_without_identity) | false | nil   | nil  | nil   | true | 'SSO Not enforced'
-        ref(:project)    | 'private' | true  | ref(:member_without_identity) | false | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:project)    | 'private' | true  | ref(:member_without_identity) | true  | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:project)    | 'private' | true  | ref(:member_without_identity) | false | nil   | true | false | nil  | 'SSO Enforced'
-        ref(:project)    | 'private' | true  | ref(:member_without_identity) | false | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:project)    | 'private' | true  | ref(:member_without_identity) | false | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:root_group) | 'private' | true  | ref(:member_without_identity) | false | nil  | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:root_group) | 'private' | true  | ref(:member_without_identity) | true  | nil  | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'private' | true  | ref(:member_without_identity) | true  | true | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:root_group) | 'private' | true  | ref(:member_without_identity) | false | nil  | nil   | true | false | nil  | 'SSO Enforced'
+        ref(:root_group) | 'private' | true  | ref(:member_without_identity) | false | nil  | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'private' | true  | ref(:member_without_identity) | false | nil  | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:member_without_identity) | false | nil  | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:member_without_identity) | true  | nil  | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:member_without_identity) | false | nil  | nil   | true | false | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:member_without_identity) | false | nil  | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:member_without_identity) | false | nil  | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:project)    | 'private' | true  | ref(:member_without_identity) | false | nil  | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:project)    | 'private' | true  | ref(:member_without_identity) | true  | nil  | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:project)    | 'private' | true  | ref(:member_without_identity) | false | nil  | nil   | true | false | nil  | 'SSO Enforced'
+        ref(:project)    | 'private' | true  | ref(:member_without_identity) | false | nil  | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:project)    | 'private' | true  | ref(:member_without_identity) | false | nil  | nil   | nil  | nil   | true | 'SSO Not enforced'
 
-        ref(:root_group) | 'private' | true  | ref(:non_member)              | nil   | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:root_group) | 'private' | true  | ref(:non_member)              | nil   | nil   | true | false | nil  | 'SSO Enforced'
-        ref(:root_group) | 'private' | true  | ref(:non_member)              | nil   | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'private' | true  | ref(:non_member)              | nil   | nil   | nil  | nil   | true | 'SSO Not enforced'
-        ref(:root_group) | 'private' | true  | ref(:not_signed_in_user)      | nil   | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:root_group) | 'private' | true  | ref(:deploy_token)            | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'private' | true  | ref(:non_member)              | nil   | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'private' | true  | ref(:non_member)              | nil   | nil   | true | false | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'private' | true  | ref(:non_member)              | nil   | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'private' | true  | ref(:non_member)              | nil   | nil   | nil  | nil   | true | 'SSO Not enforced'
-        ref(:subgroup)   | 'private' | true  | ref(:not_signed_in_user)      | nil   | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'private' | true  | ref(:deploy_token)            | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:project)    | 'private' | true  | ref(:non_member)              | nil   | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:project)    | 'private' | true  | ref(:non_member)              | nil   | nil   | true | false | nil  | 'SSO Enforced'
-        ref(:project)    | 'private' | true  | ref(:non_member)              | nil   | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:project)    | 'private' | true  | ref(:non_member)              | nil   | nil   | nil  | nil   | true | 'SSO Not enforced'
-        ref(:project)    | 'private' | true  | ref(:not_signed_in_user)      | nil   | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:project)    | 'private' | true  | ref(:deploy_token)            | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'private' | true  | ref(:member_project) | false | nil  | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:root_group) | 'private' | true  | ref(:member_project) | false | nil  | nil   | true | false | nil  | 'SSO Enforced'
+        ref(:root_group) | 'private' | true  | ref(:member_project) | false | nil  | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'private' | true  | ref(:member_project) | false | nil  | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:member_project) | false | nil  | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:member_project) | false | nil  | nil   | true | false | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:member_project) | false | nil  | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:member_project) | false | nil  | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:project)    | 'private' | true  | ref(:member_project) | false | nil  | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:project)    | 'private' | true  | ref(:member_project) | false | nil  | nil   | true | false | nil  | 'SSO Enforced'
+        ref(:project)    | 'private' | true  | ref(:member_project) | false | nil  | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:project)    | 'private' | true  | ref(:member_project) | false | nil  | nil   | nil  | nil   | true | 'SSO Not enforced'
+
+        ref(:root_group) | 'private' | true  | ref(:non_member)              | nil   | nil  | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:root_group) | 'private' | true  | ref(:non_member)              | nil   | nil  | nil   | true | false | nil  | 'SSO Enforced'
+        ref(:root_group) | 'private' | true  | ref(:non_member)              | nil   | nil  | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'private' | true  | ref(:non_member)              | nil   | nil  | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:root_group) | 'private' | true  | ref(:not_signed_in_user)      | nil   | nil  | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:root_group) | 'private' | true  | ref(:deploy_token)            | nil   | nil  | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:non_member)              | nil   | nil  | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:non_member)              | nil   | nil  | nil   | true | false | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:non_member)              | nil   | nil  | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:non_member)              | nil   | nil  | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:not_signed_in_user)      | nil   | nil  | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'private' | true  | ref(:deploy_token)            | nil   | nil  | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:project)    | 'private' | true  | ref(:non_member)              | nil   | nil  | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:project)    | 'private' | true  | ref(:non_member)              | nil   | nil  | nil   | true | false | nil  | 'SSO Enforced'
+        ref(:project)    | 'private' | true  | ref(:non_member)              | nil   | nil  | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:project)    | 'private' | true  | ref(:non_member)              | nil   | nil  | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:project)    | 'private' | true  | ref(:not_signed_in_user)      | nil   | nil  | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:project)    | 'private' | true  | ref(:deploy_token)            | nil   | nil  | nil   | nil  | nil   | nil  | 'SSO Not enforced'
 
         # Project/Group visibility: Public; Enforce SSO setting: Off
 
-        ref(:root_group) | 'public'  | false | ref(:member_with_identity)    | false | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:root_group) | 'public'  | false | ref(:member_with_identity)    | true  | false | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | false | ref(:member_with_identity)    | false | true  | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | false | ref(:member_with_identity)    | false | false | true | false | nil  | 'SSO Enforced'
-        ref(:root_group) | 'public'  | false | ref(:member_with_identity)    | false | false | true | true  | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | false | ref(:member_with_identity)    | false | false | nil  | nil   | true | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | false | ref(:member_with_identity)    | false | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'public'  | false | ref(:member_with_identity)    | true  | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'public'  | false | ref(:member_with_identity)    | false | true  | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | false | ref(:member_with_identity)    | false | false | true | false | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'public'  | false | ref(:member_with_identity)    | false | false | true | true  | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | false | ref(:member_with_identity)    | false | false | nil  | nil   | true | 'SSO Not enforced'
-        ref(:project)    | 'public'  | false | ref(:member_with_identity)    | false | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:project)    | 'public'  | false | ref(:member_with_identity)    | true  | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:project)    | 'public'  | false | ref(:member_with_identity)    | false | true  | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:project)    | 'public'  | false | ref(:member_with_identity)    | false | false | true | false | nil  | 'SSO Enforced'
-        ref(:project)    | 'public'  | false | ref(:member_with_identity)    | false | false | true | true  | nil  | 'SSO Not enforced'
-        ref(:project)    | 'public'  | false | ref(:member_with_identity)    | false | false | nil  | nil   | true | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | false | ref(:member_with_identity)    | false | nil   | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:root_group) | 'public'  | false | ref(:member_with_identity)    | true  | nil   | false | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | false | ref(:member_with_identity)    | true  | true  | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:root_group) | 'public'  | false | ref(:member_with_identity)    | false | nil   | true  | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | false | ref(:member_with_identity)    | false | nil   | false | true | false | nil  | 'SSO Enforced'
+        ref(:root_group) | 'public'  | false | ref(:member_with_identity)    | false | nil   | false | true | true  | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | false | ref(:member_with_identity)    | false | nil   | false | nil  | nil   | true | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | false | ref(:member_with_identity)    | false | nil   | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'public'  | false | ref(:member_with_identity)    | true  | nil   | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'public'  | false | ref(:member_with_identity)    | false | nil   | true  | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | false | ref(:member_with_identity)    | false | nil   | false | true | false | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'public'  | false | ref(:member_with_identity)    | false | nil   | false | true | true  | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | false | ref(:member_with_identity)    | false | nil   | false | nil  | nil   | true | 'SSO Not enforced'
+        ref(:project)    | 'public'  | false | ref(:member_with_identity)    | false | nil   | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:project)    | 'public'  | false | ref(:member_with_identity)    | true  | nil   | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:project)    | 'public'  | false | ref(:member_with_identity)    | false | nil   | true  | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:project)    | 'public'  | false | ref(:member_with_identity)    | false | nil   | false | true | false | nil  | 'SSO Enforced'
+        ref(:project)    | 'public'  | false | ref(:member_with_identity)    | false | nil   | false | true | true  | nil  | 'SSO Not enforced'
+        ref(:project)    | 'public'  | false | ref(:member_with_identity)    | false | nil   | false | nil  | nil   | true | 'SSO Not enforced'
 
-        ref(:root_group) | 'public'  | false | ref(:member_without_identity) | false | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | false | ref(:member_without_identity) | false | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:project)    | 'public'  | false | ref(:member_without_identity) | false | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | false | ref(:member_without_identity) | false | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | false | ref(:member_without_identity) | false | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:project)    | 'public'  | false | ref(:member_without_identity) | false | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
 
-        ref(:root_group) | 'public'  | false | ref(:non_member)              | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | false | ref(:not_signed_in_user)      | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | false | ref(:deploy_token)            | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | false | ref(:non_member)              | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | false | ref(:not_signed_in_user)      | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | false | ref(:deploy_token)            | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:project)    | 'public'  | false | ref(:non_member)              | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:project)    | 'public'  | false | ref(:not_signed_in_user)      | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:project)    | 'public'  | false | ref(:deploy_token)            | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | false | ref(:non_member)              | nil   | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | false | ref(:not_signed_in_user)      | nil   | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | false | ref(:deploy_token)            | nil   | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | false | ref(:non_member)              | nil   | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | false | ref(:not_signed_in_user)      | nil   | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | false | ref(:deploy_token)            | nil   | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:project)    | 'public'  | false | ref(:non_member)              | nil   | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:project)    | 'public'  | false | ref(:not_signed_in_user)      | nil   | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:project)    | 'public'  | false | ref(:deploy_token)            | nil   | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
 
         # Project/Group visibility: Public; Enforce SSO setting: On
 
-        ref(:root_group) | 'public'  | true  | ref(:member_with_identity)    | false | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:root_group) | 'public'  | true  | ref(:member_with_identity)    | true  | false | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | true  | ref(:member_with_identity)    | false | true  | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | true  | ref(:member_with_identity)    | false | false | true | false | nil  | 'SSO Enforced'
-        ref(:root_group) | 'public'  | true  | ref(:member_with_identity)    | false | false | true | true  | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | true  | ref(:member_with_identity)    | false | false | nil  | nil   | true | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_with_identity)    | false | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_with_identity)    | true  | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_with_identity)    | false | true  | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_with_identity)    | false | false | true | false | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_with_identity)    | false | false | true | true  | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_with_identity)    | false | false | nil  | nil   | true | 'SSO Not enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_with_identity)    | false | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_with_identity)    | true  | false | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_with_identity)    | false | true  | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_with_identity)    | false | false | true | false | nil  | 'SSO Enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_with_identity)    | false | false | true | true  | nil  | 'SSO Not enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_with_identity)    | false | false | nil  | nil   | true | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_with_identity)    | false | nil   | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_with_identity)    | true  | nil   | false | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_with_identity)    | true  | true  | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_with_identity)    | false | nil   | true  | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_with_identity)    | false | nil   | false | true | false | nil  | 'SSO Enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_with_identity)    | false | nil   | false | true | true  | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_with_identity)    | false | nil   | false | nil  | nil   | true | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_with_identity)    | false | nil   | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_with_identity)    | true  | nil   | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_with_identity)    | false | nil   | true  | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_with_identity)    | false | nil   | false | true | false | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_with_identity)    | false | nil   | false | true | true  | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_with_identity)    | false | nil   | false | nil  | nil   | true | 'SSO Not enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_with_identity)    | false | nil   | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_with_identity)    | true  | nil   | false | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_with_identity)    | false | nil   | true  | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_with_identity)    | false | nil   | false | true | false | nil  | 'SSO Enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_with_identity)    | false | nil   | false | true | true  | nil  | 'SSO Not enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_with_identity)    | false | nil   | false | nil  | nil   | true | 'SSO Not enforced'
 
-        ref(:root_group) | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:root_group) | 'public'  | true  | ref(:member_without_identity) | true  | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | true  | ref(:member_without_identity) | false | nil   | true | false | nil  | 'SSO Enforced'
-        ref(:root_group) | 'public'  | true  | ref(:member_without_identity) | false | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil  | nil   | true | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_without_identity) | true  | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_without_identity) | false | nil   | true | false | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_without_identity) | false | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil  | nil   | true | 'SSO Not enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_without_identity) | true  | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_without_identity) | false | nil   | true | false | nil  | 'SSO Enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_without_identity) | false | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_without_identity) | true  | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_without_identity) | true  | true  | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil   | true | false | nil  | 'SSO Enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_without_identity) | true  | nil   | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil   | true | false | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_without_identity) | true  | nil   | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil   | true | false | nil  | 'SSO Enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_without_identity) | false | nil   | nil   | nil  | nil   | true | 'SSO Not enforced'
 
-        ref(:root_group) | 'public'  | true  | ref(:member_shared) | false | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:root_group) | 'public'  | true  | ref(:member_shared) | false | nil   | true | false | nil  | 'SSO Enforced'
-        ref(:root_group) | 'public'  | true  | ref(:member_shared) | false | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | true  | ref(:member_shared) | false | nil   | nil  | nil   | true | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_shared) | false | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_shared) | false | nil   | true | false | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_shared) | false | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_shared) | false | nil   | nil  | nil   | true | 'SSO Not enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_shared) | false | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_shared) | false | nil   | true | false | nil  | 'SSO Enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_shared) | false | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_shared) | false | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_shared) | false | nil   | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_shared) | false | nil   | nil   | true | false | nil  | 'SSO Enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_shared) | false | nil   | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_shared) | false | nil   | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_shared) | false | nil   | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_shared) | false | nil   | nil   | true | false | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_shared) | false | nil   | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_shared) | false | nil   | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_shared) | false | nil   | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_shared) | false | nil   | nil   | true | false | nil  | 'SSO Enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_shared) | false | nil   | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_shared) | false | nil   | nil   | nil  | nil   | true | 'SSO Not enforced'
 
-        ref(:root_group) | 'public'  | true  | ref(:member_project) | false | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | true  | ref(:member_project) | false | nil   | true | false | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | true  | ref(:member_project) | false | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | true  | ref(:member_project) | false | nil   | nil  | nil   | true | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_project) | false | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_project) | false | nil   | true | false | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_project) | false | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_project) | false | nil   | nil  | nil   | true | 'SSO Not enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_project) | false | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_project) | false | nil   | true | false | nil  | 'SSO Enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_project) | false | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_project) | false | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_project) | false | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_project) | false | nil   | nil   | true | false | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_project) | false | nil   | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_project) | false | nil   | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_project) | false | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_project) | false | nil   | nil   | true | false | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_project) | false | nil   | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_project) | false | nil   | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_project) | false | nil   | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_project) | false | nil   | nil   | true | false | nil  | 'SSO Enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_project) | false | nil   | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_project) | false | nil   | nil   | nil  | nil   | true | 'SSO Not enforced'
 
-        ref(:root_group) | 'public'  | true  | ref(:member_subgroup) | false | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | true  | ref(:member_subgroup) | false | nil   | true | false | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | true  | ref(:member_subgroup) | false | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | true  | ref(:member_subgroup) | false | nil   | nil  | nil   | true | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_subgroup) | false | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_subgroup) | false | nil   | true | false | nil  | 'SSO Enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_subgroup) | false | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:member_subgroup) | false | nil   | nil  | nil   | true | 'SSO Not enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_subgroup) | false | nil   | nil  | nil   | nil  | 'SSO Enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_subgroup) | false | nil   | true | false | nil  | 'SSO Enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_subgroup) | false | nil   | true | true  | nil  | 'SSO Not enforced'
-        ref(:project)    | 'public'  | true  | ref(:member_subgroup) | false | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_subgroup) | false | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_subgroup) | false | nil   | nil   | true | false | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_subgroup) | false | nil   | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:member_subgroup) | false | nil   | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_subgroup) | false | nil   | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_subgroup) | false | nil   | nil   | true | false | nil  | 'SSO Enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_subgroup) | false | nil   | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:member_subgroup) | false | nil   | nil   | nil  | nil   | true | 'SSO Not enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_subgroup) | false | nil   | nil   | nil  | nil   | nil  | 'SSO Enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_subgroup) | false | nil   | nil   | true | false | nil  | 'SSO Enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_subgroup) | false | nil   | nil   | true | true  | nil  | 'SSO Not enforced'
+        ref(:project)    | 'public'  | true  | ref(:member_subgroup) | false | nil   | nil   | nil  | nil   | true | 'SSO Not enforced'
 
-        ref(:root_group) | 'public'  | true  | ref(:non_member)              | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | true  | ref(:not_signed_in_user)      | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:root_group) | 'public'  | true  | ref(:deploy_token)            | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:non_member)              | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:not_signed_in_user)      | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:subgroup)   | 'public'  | true  | ref(:deploy_token)            | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:project)    | 'public'  | true  | ref(:non_member)              | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:project)    | 'public'  | true  | ref(:not_signed_in_user)      | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
-        ref(:project)    | 'public'  | true  | ref(:deploy_token)            | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:non_member)              | nil   | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:not_signed_in_user)      | nil   | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:root_group) | 'public'  | true  | ref(:deploy_token)            | nil   | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:non_member)              | nil   | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:not_signed_in_user)      | nil   | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:subgroup)   | 'public'  | true  | ref(:deploy_token)            | nil   | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:project)    | 'public'  | true  | ref(:non_member)              | nil   | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:project)    | 'public'  | true  | ref(:not_signed_in_user)      | nil   | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
+        ref(:project)    | 'public'  | true  | ref(:deploy_token)            | nil   | nil   | nil   | nil  | nil   | nil  | 'SSO Not enforced'
       end
 
       with_them do
@@ -545,7 +570,7 @@ RSpec.describe Gitlab::Auth::GroupSaml::SsoEnforcer, feature_category: :system_a
           [
             {
               provider_id: saml_provider.id,
-              time_remaining: described_class::DEFAULT_SESSION_TIMEOUT
+              time_remaining: described_class::DEFAULT_SESSION_TIMEOUT.to_f
             }
           ]
         )
@@ -581,6 +606,75 @@ RSpec.describe Gitlab::Auth::GroupSaml::SsoEnforcer, feature_category: :system_a
             }
           ]
         )
+      end
+    end
+
+    context 'when session_not_on_or_after is specified' do
+      it 'returns data for existing session based on session_not_on_or_after value' do
+        freeze_time do
+          session_not_on_or_after = (Time.zone.now + 4.hours).to_s
+          described_class.new(saml_provider).update_session(session_not_on_or_after: session_not_on_or_after)
+
+          expect(sessions_time_remaining_for_expiry).to match_array(
+            [
+              {
+                provider_id: saml_provider.id,
+                time_remaining: 4.hours.to_f
+              }
+            ]
+          )
+        end
+      end
+
+      it 'returns calculated time remaining on expiry based on session_not_on_or_after value' do
+        other_saml_provider = build_stubbed(:saml_provider)
+        frozen_time = Time.utc(2024, 2, 2, 1, 44)
+        session_not_on_or_after_value = Time.zone.parse((frozen_time + 10.hours).to_s)
+        other_session_not_on_or_after_value = Time.zone.parse((frozen_time + 15.hours).to_s)
+
+        travel_to(frozen_time) do
+          described_class.new(saml_provider).update_session(session_not_on_or_after: session_not_on_or_after_value)
+        end
+
+        travel_to(frozen_time + 4.hours) do
+          described_class.new(other_saml_provider).update_session(session_not_on_or_after: other_session_not_on_or_after_value)
+        end
+
+        travel_to(frozen_time + 6.hours) do
+          expect(sessions_time_remaining_for_expiry).to match_array(
+            [
+              {
+                provider_id: saml_provider.id,
+                time_remaining: 4.hours.to_f
+              },
+              {
+                provider_id: other_saml_provider.id,
+                time_remaining: 9.hours.to_f
+              }
+            ]
+          )
+        end
+      end
+
+      it 'overrides default timeout when session_not_on_or_after is specified' do
+        frozen_time = Time.utc(2024, 2, 2, 1, 44)
+        session_not_on_or_after_value = Time.zone.parse((frozen_time + 2.days).to_s)
+        time_remaining_for_expiry_default_timeout = session_not_on_or_after_value - (frozen_time + 4.hours)
+
+        travel_to(frozen_time) do
+          described_class.new(saml_provider).update_session(session_not_on_or_after: session_not_on_or_after_value)
+        end
+
+        travel_to(frozen_time + 4.hours) do
+          expect(sessions_time_remaining_for_expiry).to match_array(
+            [
+              {
+                provider_id: saml_provider.id,
+                time_remaining: time_remaining_for_expiry_default_timeout.to_f
+              }
+            ]
+          )
+        end
       end
     end
   end

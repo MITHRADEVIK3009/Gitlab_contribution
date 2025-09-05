@@ -50,6 +50,34 @@ RSpec.describe TrialRegistrationsController, :with_current_organization, feature
 
       it { is_expected.to redirect_to(new_trial_path(get_params)) }
     end
+
+    describe '#ensure_first_name_and_last_name_not_empty' do
+      subject(:post_create_with_empty_names) do
+        post trial_registrations_path, params: { user: attributes_for(:user, first_name: '', last_name: '') }
+      end
+
+      context 'with experiment `lightweight_trial_registration_redesign`' do
+        context 'when control' do
+          before do
+            stub_experiments(lightweight_trial_registration_redesign: :control)
+          end
+
+          it 'prevents user creation with empty first and last names' do
+            expect { post_create_with_empty_names }.not_to change { User.count }
+          end
+        end
+
+        context 'when candidate' do
+          before do
+            stub_experiments(lightweight_trial_registration_redesign: :candidate)
+          end
+
+          it 'allows user creation with empty first and last names' do
+            expect { post_create_with_empty_names }.to change { User.count }.by(1)
+          end
+        end
+      end
+    end
   end
 
   describe 'POST create' do
@@ -81,13 +109,27 @@ RSpec.describe TrialRegistrationsController, :with_current_organization, feature
       it 'onboards the user' do
         post_create
 
-        expect(response).to redirect_to(users_sign_up_welcome_path(glm_params))
+        expect(response).to redirect_to(users_sign_up_welcome_path)
         created_user = User.find_by_email(new_user_email)
         expect(created_user).to be_onboarding_in_progress
-        expect(created_user.onboarding_status_step_url).to eq(users_sign_up_welcome_path(glm_params))
+        expect(created_user.onboarding_status_step_url).to eq(users_sign_up_welcome_path)
         expect(created_user.onboarding_status_initial_registration_type).to eq('trial')
         expect(created_user.onboarding_status_registration_type).to eq('trial')
         expect(created_user.onboarding_status_email_opt_in).to be(true)
+        expect(created_user.onboarding_status_glm_content).to eq('_glm_content_')
+        expect(created_user.onboarding_status_glm_source).to eq('_glm_source_')
+      end
+
+      context 'when lightweight_trial_registration_redesign experiment' do
+        before do
+          stub_experiments(lightweight_trial_registration_redesign: :candidate)
+        end
+
+        it 'is candidate redirects to trial welcome path' do
+          post_create
+
+          expect(response).to redirect_to(new_users_sign_up_trial_welcome_path)
+        end
       end
     end
 
@@ -197,9 +239,60 @@ RSpec.describe TrialRegistrationsController, :with_current_organization, feature
           expect_snowplow_event(
             category: 'Gitlab::Tracking::Helpers::InvalidUserErrorEvent',
             action: 'track_trial_registration_error',
-            label: 'password_must_not_contain_commonly_used_combinations_of_words_and_letters'
+            label: 'failed_creating_user'
           )
         end
+      end
+    end
+
+    context 'with experiment lightweight_trial_registration_redesign' do
+      let(:username) { 'test_username' }
+      let(:user_params) { super().merge(username: username) }
+
+      before do
+        stub_experiments(lightweight_trial_registration_redesign: :candidate)
+      end
+
+      it 'sets name to username when in candidate group' do
+        expect_successful_post_create
+
+        created_user = User.find_by_email(user_params[:email])
+        expect(created_user.name).to eq(username)
+      end
+
+      context 'when in control group' do
+        before do
+          stub_experiments(lightweight_trial_registration_redesign: :control)
+        end
+
+        it 'sets name from first and last name' do
+          expect_successful_post_create
+
+          created_user = User.find_by_email(user_params[:email])
+          expect(created_user.name).to eq(full_name(user_params[:first_name], user_params[:last_name]))
+        end
+      end
+    end
+
+    context 'with tracking' do
+      let(:experiment) { instance_double(ApplicationExperiment) }
+
+      before do
+        allow_next_instance_of(described_class) do |controller|
+          # pre login
+          allow(controller).to receive(:experiment).with(:lightweight_trial_registration_redesign,
+            actor: nil).and_return(experiment)
+          # post login
+          allow(controller).to receive(:experiment).with(:lightweight_trial_registration_redesign,
+            actor: instance_of(User)).and_return(experiment)
+        end
+        allow(experiment).to receive(:run)
+      end
+
+      it 'tracks experiment registration completion' do
+        expect(experiment).to receive(:track).with(:completed_trial_registration_form)
+
+        post_create
       end
     end
   end

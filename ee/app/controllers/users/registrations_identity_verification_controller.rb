@@ -3,14 +3,16 @@
 module Users
   class RegistrationsIdentityVerificationController < BaseIdentityVerificationController
     include AcceptsPendingInvitations
+    include IdentityVerificationUser
     include ::Gitlab::Utils::StrongMemoize
     include ::Gitlab::InternalEventsTracking
     extend ::Gitlab::Utils::Override
 
-    helper_method :onboarding_status
+    helper_method :onboarding_status_presenter
 
     skip_before_action :authenticate_user!
 
+    urgency :low, [:verify_arkose_labs_session]
     before_action :require_unverified_user!, except: [:verification_state, :success, :restricted]
     before_action :require_arkose_verification!, except: [:arkose_labs_challenge, :verify_arkose_labs_session,
       :restricted]
@@ -28,9 +30,7 @@ module Users
       end
 
       track_arkose_challenge_result
-
-      service = PhoneVerification::Users::RateLimitService
-      service.assume_user_high_risk_if_daily_limit_exceeded!(@user)
+      @user.assume_high_risk_if_phone_verification_limit_exceeded!
 
       redirect_to action: :show
     end
@@ -68,7 +68,9 @@ module Users
       session.delete(:verification_user_id)
 
       # order matters here because set_redirect_url removes our ability to detect trial in the tracking label
-      @tracking_label = onboarding_status.tracking_label
+      @tracking_label = onboarding_status_presenter.tracking_label
+
+      experiment(:lightweight_trial_registration_redesign, actor: current_user).track(:completed_identity_verification)
 
       set_redirect_url
     end
@@ -90,16 +92,8 @@ module Users
       end
     end
 
-    def find_verification_user
-      return unless session[:verification_user_id]
-
-      verification_user_id = session[:verification_user_id]
-      load_balancer_stick_request(::User, :user, verification_user_id)
-      User.find_by_id(verification_user_id)
-    end
-
     def require_arkose_verification!
-      return unless arkose_labs_enabled?
+      return unless arkose_labs_enabled?(user: @user)
       return unless @user.identities.any?
       return if @user.arkose_verified?
 
@@ -115,6 +109,10 @@ module Users
     end
 
     def confirm_user
+      # Reset the unconfirmed email in case users attempted to register before
+      # email_confirmation_setting=hard was required for identity verification
+      # See https://gitlab.com/gitlab-org/gitlab/-/issues/505444
+      @user.update_column(:unconfirmed_email, nil) if @user.unconfirmed_email
       @user.confirm
       log_event(:email, :success)
     end
@@ -131,16 +129,16 @@ module Users
       ::Gitlab::ApplicationRateLimiter.throttled?(:email_verification_code_send, scope: @user)
     end
 
-    def onboarding_status
-      Onboarding::Status.new(params.to_unsafe_h.deep_symbolize_keys, session, @user)
+    def onboarding_status_presenter
+      Onboarding::StatusPresenter.new({}, session['user_return_to'], @user)
     end
-    strong_memoize_attr :onboarding_status
+    strong_memoize_attr :onboarding_status_presenter
 
     def set_redirect_url
-      @redirect_url = if onboarding_status.read_from_stored_user_location?
+      @redirect_url = if onboarding_status_presenter.read_from_stored_user_location?
                         # Since we need this value to stay in the stored_location_for(user) in order for
                         # us to be properly redirected for subscription signups.
-                        onboarding_status.stored_user_location
+                        onboarding_status_presenter.user_return_to
                       else
                         after_sign_in_path_for(@user)
                       end

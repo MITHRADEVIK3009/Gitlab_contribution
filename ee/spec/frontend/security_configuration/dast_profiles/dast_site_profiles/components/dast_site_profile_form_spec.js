@@ -4,12 +4,16 @@ import { GlForm, GlSprintf } from '@gitlab/ui';
 import { within } from '@testing-library/dom';
 import merge from 'lodash/merge';
 import siteProfileWithSecrets from 'test_fixtures/security_configuration/dast_profiles/dast_site_profile_with_secrets.json';
+import DastVariablesFormGroup from 'ee/security_configuration/dast_profiles/components/dast_variables_form_group.vue';
 import BaseDastProfileForm from 'ee/security_configuration/dast_profiles/components/base_dast_profile_form.vue';
 import DastSiteAuthSection from 'ee/security_configuration/dast_profiles/dast_site_profiles/components/dast_site_auth_section.vue';
 import DastSiteProfileForm from 'ee/security_configuration/dast_profiles/dast_site_profiles/components/dast_site_profile_form.vue';
 import dastSiteProfileCreateMutation from 'ee/security_configuration/dast_profiles/dast_site_profiles/graphql/dast_site_profile_create.mutation.graphql';
 import dastSiteProfileUpdateMutation from 'ee/security_configuration/dast_profiles/dast_site_profiles/graphql/dast_site_profile_update.mutation.graphql';
-import { policySiteProfiles } from 'ee_jest/security_configuration/dast_profiles/mocks/mock_data';
+import {
+  policySiteProfiles,
+  mockVariables,
+} from 'ee_jest/security_configuration/dast_profiles/mocks/mock_data';
 import resolvers from 'ee/vue_shared/security_configuration/graphql/resolvers/resolvers';
 import { typePolicies } from 'ee/vue_shared/security_configuration/graphql/provider';
 import { TEST_HOST } from 'helpers/test_constants';
@@ -35,6 +39,8 @@ const defaultProps = {
   onDemandScansPath,
   projectFullPath,
 };
+
+const optionalVariables = mockVariables.map(({ variable, value }) => ({ variable, value }));
 
 Vue.use(VueApollo);
 
@@ -64,6 +70,7 @@ describe('DastSiteProfileForm', () => {
       .find('[data-testid="request-headers-tooltip"]')
       .find('a')
       .attributes('href');
+  const findDastVariablesFormGroup = () => wrapper.findComponent(DastVariablesFormGroup);
 
   const setFieldValue = async (field, value) => {
     await field.setValue(value);
@@ -104,9 +111,10 @@ describe('DastSiteProfileForm', () => {
         {},
         {
           propsData: defaultProps,
-        },
-        {
           apolloProvider,
+          provide: {
+            additionalVariableOptions: {},
+          },
         },
         options,
       );
@@ -410,6 +418,32 @@ describe('DastSiteProfileForm', () => {
 
     it('should disable the profile name field', () => {
       expect(findProfileNameInput().attributes('disabled')).toBeDefined();
+    });
+  });
+
+  describe('DastVariablesFormGroup', () => {
+    beforeEach(() => {
+      createShallowComponent({
+        propsData: {
+          profile: {
+            ...siteProfileWithSecrets,
+            optionalVariables,
+          },
+        },
+      });
+    });
+
+    it('renders DastVariablesFormGroup', () => {
+      expect(findDastVariablesFormGroup().exists()).toBe(true);
+    });
+
+    it('passes correct props to base component', () => {
+      const baseDastProfileForm = findBaseDastProfileForm();
+      expect(baseDastProfileForm.props('mutationVariables')).toEqual(
+        expect.objectContaining({
+          optionalVariables,
+        }),
+      );
     });
   });
 });

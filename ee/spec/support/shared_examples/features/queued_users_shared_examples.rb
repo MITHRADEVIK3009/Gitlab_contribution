@@ -8,7 +8,6 @@ RSpec.shared_examples 'queued users' do
   let(:role) { 'Developer' }
 
   before do
-    stub_feature_flags(member_promotion_management: true)
     stub_application_setting(enable_member_promotion_management: true)
     allow(License).to receive(:current).and_return(license)
     sign_in(user1)
@@ -33,7 +32,6 @@ RSpec.shared_examples 'queued users' do
     def expect_to_have_warning_invite_indicator(page, user)
       expect(page).to have_selector("#{member_token_selector(user.id)} .gl-bg-orange-100")
       expect(page).to have_selector(member_token_warning_selector(user.id))
-      expect(page).to have_text("#{user.name}: Request queued for administrator approval.")
     end
 
     def member_token_warning_selector(id)

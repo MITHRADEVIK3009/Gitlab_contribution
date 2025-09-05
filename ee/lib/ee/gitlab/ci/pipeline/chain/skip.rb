@@ -12,9 +12,11 @@ module EE
 
             override :skipped?
             def skipped?
-              return super if command.execution_policy_pipelines.blank?
+              return super unless command.pipeline_policy_context
+              return super if command.pipeline_policy_context.skip_ci_allowed?(ref: pipeline.source_ref_path)
 
-              # We don't allow pipeline to be skipped if it has to run execution policy pipelines
+              # We don't allow pipeline to be skipped if it has to run execution policies
+              # and at least one policy is configured to not allow using skip_ci
               false
             end
           end

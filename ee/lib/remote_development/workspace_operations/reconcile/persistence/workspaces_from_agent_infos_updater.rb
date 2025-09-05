@@ -44,16 +44,8 @@ module RemoteDevelopment
             # Handle the special case of RESTART_REQUESTED. desired_state is only set to 'RESTART_REQUESTED' until the
             # actual_state is detected as 'STOPPED', then we switch the desired_state to 'RUNNING' so it will restart.
             # See: https://gitlab.com/gitlab-org/remote-development/gitlab-remote-development-docs/blob/main/doc/architecture.md?plain=0#possible-desired_state-values
-            if persisted_workspace.desired_state == States::RESTART_REQUESTED && actual_state == States::STOPPED
+            if persisted_workspace.desired_state_restart_requested? && actual_state == States::STOPPED
               persisted_workspace.desired_state = States::RUNNING
-            end
-
-            # Ensure workspaces are terminated after max time-to-live. This is a temporary approach, we eventually want
-            # to replace this with some mechanism to detect workspace activity and only shut down inactive workspaces.
-            # Until then, this is the workaround to ensure workspaces don't live indefinitely.
-            # See https://gitlab.com/gitlab-org/gitlab/-/issues/390597
-            if (persisted_workspace.created_at + persisted_workspace.max_hours_before_termination.hours).past?
-              persisted_workspace.desired_state = States::TERMINATED
             end
 
             persisted_workspace.actual_state = actual_state

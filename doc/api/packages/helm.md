@@ -2,28 +2,36 @@
 stage: Package
 group: Package Registry
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+title: Helm API
 ---
 
-# Helm API
+{{< details >}}
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
 
-This is the API documentation for [Helm](../../user/packages/helm_repository/index.md).
+{{< /details >}}
 
-WARNING:
+This is the API documentation for [Helm](../../user/packages/helm_repository/_index.md).
+
+{{< alert type="warning" >}}
+
 This API is used by the Helm-related package clients such as [Helm](https://helm.sh/)
 and [`helm-push`](https://github.com/chartmuseum/helm-push/#readme),
 and is generally not meant for manual consumption.
 
-For instructions on how to upload and install Helm packages from the GitLab
-Package Registry, see the [Helm registry documentation](../../user/packages/helm_repository/index.md).
+{{< /alert >}}
 
-NOTE:
+For instructions on how to upload and install Helm packages from the GitLab
+package registry, see the [Helm registry documentation](../../user/packages/helm_repository/_index.md).
+
+{{< alert type="note" >}}
+
 These endpoints do not adhere to the standard API authentication methods.
-See the [Helm registry documentation](../../user/packages/helm_repository/index.md)
+See the [Helm registry documentation](../../user/packages/helm_repository/_index.md)
 for details on which headers and token types are supported. Undocumented authentication methods might be removed in the future.
+
+{{< /alert >}}
 
 ## Download a chart index
 
@@ -40,14 +48,14 @@ GET projects/:id/packages/helm/:channel/index.yaml
 
 ```shell
 curl --user <username>:<personal_access_token> \
-     "https://gitlab.example.com/api/v4/projects/1/packages/helm/stable/index.yaml"
+     --url "https://gitlab.example.com/api/v4/projects/1/packages/helm/stable/index.yaml"
 ```
 
 Write the output to a file:
 
 ```shell
 curl --user <username>:<personal_access_token> \
-     "https://gitlab.example.com/api/v4/projects/1/packages/helm/stable/index.yaml" \
+     --url "https://gitlab.example.com/api/v4/projects/1/packages/helm/stable/index.yaml" \
      --remote-name
 ```
 
@@ -67,7 +75,7 @@ GET projects/:id/packages/helm/:channel/charts/:file_name.tgz
 
 ```shell
 curl --user <username>:<personal_access_token> \
-     "https://gitlab.example.com/api/v4/projects/1/packages/helm/stable/charts/mychart.tgz" \
+     --url "https://gitlab.example.com/api/v4/projects/1/packages/helm/stable/charts/mychart.tgz" \
      --remote-name
 ```
 
@@ -89,5 +97,5 @@ POST projects/:id/packages/helm/api/:channel/charts
 curl --request POST \
      --form 'chart=@mychart.tgz' \
      --user <username>:<personal_access_token> \
-     "https://gitlab.example.com/api/v4/projects/1/packages/helm/api/stable/charts"
+     --url "https://gitlab.example.com/api/v4/projects/1/packages/helm/api/stable/charts"
 ```

@@ -7,7 +7,9 @@ module Elastic
       extend Elasticsearch::Model::Indexing::ClassMethods
       extend Elasticsearch::Model::Naming::ClassMethods
 
-      self.index_name = [Rails.application.class.module_parent_name.downcase, Rails.env, 'merge_requests'].join('-')
+      def self.index_name
+        [Gitlab::CurrentSettings.elasticsearch_prefix, Rails.env, 'merge_requests'].join('-')
+      end
 
       settings Elastic::Latest::Config.settings.to_hash.deep_merge(
         index: {
@@ -18,20 +20,21 @@ module Elastic
 
       mappings dynamic: 'strict' do
         indexes :type, type: :keyword
-        indexes :id, type: :integer
+        indexes :id, type: :long
         indexes :iid, type: :integer
 
         indexes :title, type: :text, index_options: 'positions', analyzer: :title_analyzer
         indexes :description, type: :text, index_options: 'positions', analyzer: :code_analyzer
         indexes :state, type: :keyword
-        indexes :project_id, type: :integer
-        indexes :author_id, type: :integer
+        indexes :project_id, type: :long
+        indexes :author_id, type: :long
+        indexes :traversal_ids, type: :keyword
 
         indexes :target_branch, type: :keyword
         indexes :source_branch, type: :keyword
         indexes :merge_status, type: :keyword
-        indexes :source_project_id, type: :integer
-        indexes :target_project_id, type: :integer
+        indexes :source_project_id, type: :long
+        indexes :target_project_id, type: :long
 
         indexes :created_at, type: :date
         indexes :updated_at, type: :date
@@ -42,6 +45,7 @@ module Elastic
         indexes :merge_requests_access_level, type: :integer
         indexes :upvotes, type: :integer
         indexes :label_ids, type: :keyword
+        indexes :assignee_ids, type: :keyword
 
         indexes :hashed_root_namespace_id, type: :integer
         indexes :schema_version, type: :short

@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe 'Remote Development workspaces dropdown group', :api, :js, feature_category: :workspaces do
   include_context 'with remote development shared fixtures'
   include_context 'file upload requests helpers'
@@ -12,7 +13,7 @@ RSpec.describe 'Remote Development workspaces dropdown group', :api, :js, featur
   let_it_be(:devfile_path) { '.devfile.yaml' }
 
   let_it_be(:project) do
-    files = { devfile_path => example_devfile }
+    files = { devfile_path => example_devfile_yaml }
     create(:project, :public, :in_group, :custom_repo, path: 'test-project', files: files, namespace: group)
   end
 
@@ -24,8 +25,8 @@ RSpec.describe 'Remote Development workspaces dropdown group', :api, :js, featur
 
   let_it_be(:workspace) do
     create(:workspace, user: user, updated_at: 2.days.ago, project_id: project.id,
-      actual_state: ::RemoteDevelopment::WorkspaceOperations::States::RUNNING,
-      desired_state: ::RemoteDevelopment::WorkspaceOperations::States::RUNNING
+      actual_state: states_module::RUNNING,
+      desired_state: states_module::RUNNING
     )
   end
 
@@ -54,7 +55,7 @@ RSpec.describe 'Remote Development workspaces dropdown group', :api, :js, featur
 
     context "when remote_development feature availability=#{feature_available}" do
       it 'does not display workspaces dropdown group' do
-        click_button 'Edit'
+        click_code_dropdown
 
         expect(page.has_css?(workspaces_dropdown_selector)).to be(visible)
       end
@@ -64,7 +65,7 @@ RSpec.describe 'Remote Development workspaces dropdown group', :api, :js, featur
   shared_examples 'views and manages workspaces in workspaces dropdown group' do
     let_it_be(:cluster_agent_mapping) do
       create(
-        :remote_development_namespace_cluster_agent_mapping,
+        :namespace_cluster_agent_mapping,
         user: user, agent: agent,
         namespace: group
       )
@@ -76,14 +77,17 @@ RSpec.describe 'Remote Development workspaces dropdown group', :api, :js, featur
     context 'when workspaces dropdown group is visible' do
       before do
         visit subject
-        click_button 'Edit'
+
+        click_code_dropdown
       end
 
       it 'allows navigating to the new workspace page' do
         click_link 'New workspace'
 
         # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
-        expect(page).to have_current_path("#{new_remote_development_workspace_path}?project=#{project.full_path}")
+        expect(page.current_url).to include(
+          "#{new_remote_development_workspace_path}?project=#{project.full_path.gsub('/', '%2F')}"
+        )
         expect(page).to have_css('button', text: project.name_with_namespace)
       end
 
@@ -94,22 +98,28 @@ RSpec.describe 'Remote Development workspaces dropdown group', :api, :js, featur
         # Asserts the workspace state is correctly displayed
         expect_workspace_state_indicator(workspace.actual_state)
 
-        # Asserts that all workspaces actions are visible
-        expect(page).to have_button('Restart')
+        within_testid('workspace-actions-dropdown') do
+          click_button('Actions')
+        end
+
+        # Asserts that all workspace actions are visible
         expect(page).to have_button('Stop')
         expect(page).to have_button('Terminate')
 
         click_button('Stop')
 
         # Ensures that the user can change a workspace state
-        expect(page).to have_button('Stopping', disabled: true)
+        expect(page).to have_content('Stopping')
       end
 
       # @param [String] state
+      # @return [void]
       def expect_workspace_state_indicator(state)
         indicator = find_by_testid("workspace-state-indicator")
 
         expect(indicator).to have_text(state)
+
+        nil
       end
     end
   end
@@ -117,12 +127,43 @@ RSpec.describe 'Remote Development workspaces dropdown group', :api, :js, featur
   describe 'when viewing project overview page' do
     subject { project_path(project) }
 
+    # @return [void]
+    def click_code_dropdown
+      find_by_testid("code-dropdown").click
+
+      nil
+    end
+
     it_behaves_like 'views and manages workspaces in workspaces dropdown group'
   end
 
   describe 'when viewing blob page' do
     # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
     subject { project_blob_path(project, "#{project.default_branch}/#{devfile_path}") }
+
+    # @return [void]
+    def click_code_dropdown
+      click_button 'Edit'
+
+      nil
+    end
+
+    it_behaves_like 'views and manages workspaces in workspaces dropdown group'
+  end
+
+  describe 'when directory_code_dropdown_updates is disabled and viewing project overview page' do
+    subject { project_path(project) }
+
+    before do
+      stub_feature_flags(directory_code_dropdown_updates: false)
+    end
+
+    # @return [void]
+    def click_code_dropdown
+      click_button 'Edit'
+
+      nil
+    end
 
     it_behaves_like 'views and manages workspaces in workspaces dropdown group'
   end

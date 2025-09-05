@@ -1,5 +1,5 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "GitLab Security Policies Configuration",
   "description": "Policies in GitLab provide security teams a way to require scans of their choice to be run whenever a project pipeline runs according to the configuration specified. It is configured by supplying a file in `.gitlab/security-policies/policy.yml`, which will list applicable security policies. A full list of all options can be found at https://docs.gitlab.com/ee/user/application_security/policies/.",
   "type": "object",
@@ -7,11 +7,6 @@
     {
       "required": [
         "scan_execution_policy"
-      ]
-    },
-    {
-      "required": [
-        "scan_result_policy"
       ]
     },
     {
@@ -26,6 +21,11 @@
     },
     {
       "required": [
+        "pipeline_execution_schedule_policy"
+      ]
+    },
+    {
+      "required": [
         "ci_component_publishing_policy"
       ]
     },
@@ -36,12 +36,35 @@
     }
   ],
   "properties": {
+    "experiments": {
+      "type": "object",
+      "description": "Contains experimental feature configurations",
+      "patternProperties": {
+        "^[a-z][a-z0-9_]*$": {
+          "type": "object",
+          "required": [
+            "enabled"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Whether the experimental feature is enabled"
+            },
+            "configuration": {
+              "type": "object",
+              "description": "Optional configuration options for the experimental feature",
+              "additionalProperties": true
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "vulnerability_management_policy": {
       "type": "array",
       "description": "Declares auto-resolve or auto-dismiss configuration for a policy.",
       "additionalItems": false,
       "items": {
-        "maxItems": 5,
         "required": [
           "name",
           "enabled",
@@ -58,7 +81,8 @@
           },
           "description": {
             "description": "Specifies the longer description of the policy.",
-            "type": "string"
+            "type": "string",
+            "maxLength": 1000000
           },
           "enabled": {
             "description": "Whether to enforce this policy or not.",
@@ -67,6 +91,7 @@
           "rules": {
             "description": "Specifies conditions when this policy should be applied.",
             "type": "array",
+            "maxItems": 5,
             "additionalItems": false,
             "items": {
               "type": "object",
@@ -167,7 +192,8 @@
           },
           "description": {
             "description": "Specifies the longer description of the policy.",
-            "type": "string"
+            "type": "string",
+            "maxLength": 1000000
           },
           "allowed_sources": {
             "description": "Specifies the projects or groups that can publish components.",
@@ -222,7 +248,6 @@
       "type": "array",
       "description": "Declares custom pipeline configuration for a policy.",
       "additionalItems": false,
-      "maxItems": 5,
       "items": {
         "required": [
           "name",
@@ -240,47 +265,18 @@
           },
           "description": {
             "description": "Specifies the longer description of the policy.",
-            "type": "string"
+            "type": "string",
+            "maxLength": 1000000
           },
           "content": {
-            "description": "Specifies the content of custom configuration.",
-            "type": "object",
-            "properties": {
-              "include": {
-                "type": "array",
-                "maxItems": 1,
-                "minItems": 1,
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "project": {
-                      "type": "string"
-                    },
-                    "file": {
-                      "type": "string"
-                    },
-                    "ref": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "project",
-                    "file"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            },
-            "required": [
-              "include"
-            ],
-            "additionalProperties": false
+            "$ref": "#/$defs/pipeline_execution_content"
           },
           "pipeline_config_strategy": {
-            "description": "Defines the method for merging the policy configuration with the project pipeline. `inject_ci` preserves the project CI configuration and injects additional jobs from the policy. Having multiple policies enabled injects all jobs additively. `override_project_ci` replaces the project CI configuration and keeps only the policy jobs in the pipeline.",
+            "description": "Defines the method for merging the policy configuration with the project pipeline. `inject_ci` preserves the project CI configuration and injects additional jobs from the policy. Having multiple policies enabled injects all jobs additively. `inject_policy` behaves like `inject_ci`, but allows custom policy stages to be injected too. `override_project_ci` replaces the project CI configuration and keeps only the policy jobs in the pipeline.",
             "type": "string",
             "enum": [
               "inject_ci",
+              "inject_policy",
               "override_project_ci"
             ]
           },
@@ -298,6 +294,347 @@
                 "type": "null"
               }
             ]
+          },
+          "skip_ci": {
+            "description": "Defines whether it should be allowed to use skip_ci directive when policy is enforced.",
+            "type": "object",
+            "properties": {
+              "allowed": {
+                "type": "boolean"
+              },
+              "allowlist": {
+                "type": "object",
+                "description": "A list of user IDs that are allowed to use skip_ci if it is generally not allowed.",
+                "properties": {
+                  "users": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "allowed"
+            ]
+          },
+          "variables_override": {
+            "description": "Defines whether variables can be overridden and the exceptions.",
+            "type": "object",
+            "properties": {
+              "allowed": {
+                "type": "boolean"
+              },
+              "exceptions": {
+                "type": "array",
+                "description": "A list of variables that are excepted from the enforcement.",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "allowed"
+            ]
+          },
+          "policy_scope": {
+            "$ref": "#/$defs/policy_scope"
+          },
+          "metadata": {
+            "$ref": "#/$defs/metadata"
+          },
+          "enabled": {
+            "description": "Whether to enforce this policy or not.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "pipeline_execution_schedule_policy": {
+      "type": "array",
+      "description": "Starts pipelines on a schedule with custom pipeline configuration.",
+      "additionalItems": false,
+      "maxItems": 1,
+      "items": {
+        "required": [
+          "name",
+          "enabled",
+          "content",
+          "schedules"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "Name for the policy.",
+            "minLength": 1,
+            "maxLength": 255,
+            "type": "string"
+          },
+          "description": {
+            "description": "Specifies the longer description of the policy.",
+            "type": "string",
+            "maxLength": 1000000
+          },
+          "content": {
+            "$ref": "#/$defs/pipeline_execution_content"
+          },
+          "schedules": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "daily"
+                      ]
+                    },
+                    "branches": {
+                      "$ref": "#/$defs/schedule_branches"
+                    },
+                    "start_time": {
+                      "type": "string",
+                      "description": "HH:mm format",
+                      "pattern": "^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$"
+                    },
+                    "time_window": {
+                      "type": "object",
+                      "description": "Specifies the time window on which scheduled runs can be distributed. The actual time window might be shorter based on the schedule frequency.",
+                      "properties": {
+                        "value": {
+                          "type": "integer",
+                          "minimum": 600,
+                          "maximum": 2629746
+                        },
+                        "distribution": {
+                          "type": "string",
+                          "enum": [
+                            "random"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "distribution"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "timezone": {
+                      "type": "string",
+                      "description": "IANA timezone identifier",
+                      "default": "UTC"
+                    },
+                    "snooze": {
+                      "type": "object",
+                      "description": "Stop this schedule until a certain time.",
+                      "properties": {
+                        "until": {
+                          "type": "string",
+                          "description": "Time until the execution should be paused. Format: 2025-6-13T20:20:00+00:00.",
+                          "format": "date-time"
+                        },
+                        "reason": {
+                          "type": "string",
+                          "description": "Document a reason for snoozing the schedule."
+                        }
+                      },
+                      "required": [
+                        "until"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "start_time",
+                    "time_window"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "weekly"
+                      ]
+                    },
+                    "branches": {
+                      "$ref": "#/$defs/schedule_branches"
+                    },
+                    "days": {
+                      "type": "array",
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "Monday",
+                          "Tuesday",
+                          "Wednesday",
+                          "Thursday",
+                          "Friday",
+                          "Saturday",
+                          "Sunday"
+                        ]
+                      },
+                      "description": "List of days. For example: ['Monday', 'Friday']"
+                    },
+                    "start_time": {
+                      "type": "string",
+                      "description": "HH:mm format",
+                      "pattern": "^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$"
+                    },
+                    "time_window": {
+                      "type": "object",
+                      "description": "Specifies the time window on which scheduled runs can be distributed. The actual time window might be shorter based on the schedule frequency.",
+                      "properties": {
+                        "value": {
+                          "type": "integer",
+                          "minimum": 600,
+                          "maximum": 2629746
+                        },
+                        "distribution": {
+                          "type": "string",
+                          "enum": [
+                            "random"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "distribution"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "timezone": {
+                      "type": "string",
+                      "description": "IANA timezone identifier",
+                      "default": "UTC"
+                    },
+                    "snooze": {
+                      "type": "object",
+                      "description": "Stop this schedule until a certain time.",
+                      "properties": {
+                        "until": {
+                          "type": "string",
+                          "description": "Time until the execution should be paused. Format: 2025-6-13T20:20:00+00:00.",
+                          "format": "date-time"
+                        },
+                        "reason": {
+                          "type": "string",
+                          "description": "Document a reason for snoozing the schedule."
+                        }
+                      },
+                      "required": [
+                        "until"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "days",
+                    "start_time",
+                    "time_window"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "monthly"
+                      ]
+                    },
+                    "branches": {
+                      "$ref": "#/$defs/schedule_branches"
+                    },
+                    "days_of_month": {
+                      "type": "array",
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 31
+                      },
+                      "description": "Dates within the month. For example: [3, 10, 17]"
+                    },
+                    "start_time": {
+                      "type": "string",
+                      "description": "HH:mm format",
+                      "pattern": "^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$"
+                    },
+                    "time_window": {
+                      "type": "object",
+                      "description": "Specifies the time window on which scheduled runs can be distributed. The actual time window might be shorter based on the schedule frequency.",
+                      "properties": {
+                        "value": {
+                          "type": "integer",
+                          "minimum": 600,
+                          "maximum": 2629746
+                        },
+                        "distribution": {
+                          "type": "string",
+                          "enum": [
+                            "random"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "distribution"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "timezone": {
+                      "type": "string",
+                      "description": "IANA timezone identifier",
+                      "default": "UTC"
+                    },
+                    "snooze": {
+                      "type": "object",
+                      "description": "Stop this schedule until a certain time.",
+                      "properties": {
+                        "until": {
+                          "type": "string",
+                          "description": "Time until the execution should be paused. Format: 2025-6-13T20:20:00+00:00.",
+                          "format": "date-time"
+                        },
+                        "reason": {
+                          "type": "string",
+                          "description": "Document a reason for snoozing the schedule."
+                        }
+                      },
+                      "required": [
+                        "until"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "days_of_month",
+                    "start_time",
+                    "time_window"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
           },
           "policy_scope": {
             "$ref": "#/$defs/policy_scope"
@@ -317,7 +654,6 @@
       "description": "Declares required security scans to be run on a specified schedule or with the project pipeline.",
       "additionalItems": false,
       "items": {
-        "maxItems": 5,
         "required": [
           "name",
           "enabled",
@@ -334,7 +670,8 @@
           },
           "description": {
             "description": "Specifies the longer description of the policy.",
-            "type": "string"
+            "type": "string",
+            "maxLength": 1000000
           },
           "policy_scope": {
             "$ref": "#/$defs/policy_scope"
@@ -396,7 +733,9 @@
                   "enum": [
                     "default",
                     "protected",
-                    "all"
+                    "all",
+                    "target_default",
+                    "target_protected"
                   ]
                 },
                 "branch_exceptions": {
@@ -438,6 +777,30 @@
                   "type": "string",
                   "description": "Time zone to apply to the cadence. Value must be an IANA Time Zone Database identifier, for example: `America/New_York`."
                 },
+                "time_window": {
+                  "description": "Specifies for how long the scheduled scans are allowed to run",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "distribution": {
+                      "description": "Specifies how the scheduled scans should be distributed.",
+                      "type": "string",
+                      "enum": [
+                        "random"
+                      ]
+                    },
+                    "value": {
+                      "description": "Specifies the time window in seconds. Min: 1 hours, Max: 24 hours",
+                      "type": "integer",
+                      "minimum": 3600,
+                      "maximum": 86400
+                    }
+                  },
+                  "required": [
+                    "distribution",
+                    "value"
+                  ]
+                },
                 "agents": {
                   "type": "object",
                   "description": "Specifies names of the GitLab agents where cluster image scanning will run.",
@@ -457,6 +820,32 @@
                             "type": "string"
                           }
                         }
+                      }
+                    }
+                  }
+                },
+                "pipeline_sources": {
+                  "type": "object",
+                  "description": "Specifies which pipeline sources this policy should be applied to (only for pipeline type).",
+                  "properties": {
+                    "including": {
+                      "type": "array",
+                      "description": "Which pipeline source to apply scan to (only for pipeline type).",
+                      "items": {
+                        "type": "string",
+                        "emum": [
+                          "unknown",
+                          "push",
+                          "web",
+                          "trigger",
+                          "schedule",
+                          "api",
+                          "external",
+                          "pipeline",
+                          "chat",
+                          "merge_request_event",
+                          "external_pull_request_event"
+                        ]
                       }
                     }
                   }
@@ -493,8 +882,7 @@
                     "cluster_image_scanning",
                     "sast",
                     "dependency_scanning",
-                    "sast_iac",
-                    "custom"
+                    "sast_iac"
                   ],
                   "type": "string"
                 },
@@ -528,23 +916,6 @@
                     "type": "string"
                   }
                 },
-                "ci_configuration": {
-                  "type": "string"
-                },
-                "ci_configuration_path": {
-                  "type": "object",
-                  "properties": {
-                    "project": {
-                      "type": "string"
-                    },
-                    "file": {
-                      "type": "string"
-                    },
-                    "ref": {
-                      "type": "string"
-                    }
-                  }
-                },
                 "template": {
                   "description": "The type of the CI template that should be used to enforce the scan. Available: `default` and `latest`.",
                   "enum": [
@@ -569,30 +940,6 @@
                   "if": {
                     "properties": {
                       "scan": {
-                        "const": "custom"
-                      }
-                    }
-                  },
-                  "then": {
-                    "anyOf": [
-                      {
-                        "required": [
-                          "ci_configuration"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "ci_configuration_path"
-                        ]
-                      }
-                    ],
-                    "maxProperties": 2
-                  }
-                },
-                {
-                  "if": {
-                    "properties": {
-                      "scan": {
                         "const": "dast"
                       }
                     }
@@ -601,7 +948,7 @@
                     "required": [
                       "site_profile"
                     ],
-                    "maxProperties": 6
+                    "maxProperties": 7
                   }
                 },
                 {
@@ -613,7 +960,7 @@
                     }
                   },
                   "then": {
-                    "maxProperties": 4
+                    "maxProperties": 5
                   }
                 },
                 {
@@ -625,7 +972,7 @@
                     }
                   },
                   "then": {
-                    "maxProperties": 3
+                    "maxProperties": 5
                   }
                 },
                 {
@@ -637,7 +984,7 @@
                     }
                   },
                   "then": {
-                    "maxProperties": 4
+                    "maxProperties": 5
                   }
                 },
                 {
@@ -649,31 +996,53 @@
                     }
                   },
                   "then": {
-                    "maxProperties": 4
+                    "maxProperties": 5
                   }
                 }
               ],
               "additionalProperties": false
             }
+          },
+          "skip_ci": {
+            "description": "Defines whether it should be allowed to use skip_ci directive when policy is enforced.",
+            "type": "object",
+            "properties": {
+              "allowed": {
+                "type": "boolean"
+              },
+              "allowlist": {
+                "type": "object",
+                "description": "A list of user IDs that are allowed to use skip_ci if it is generally not allowed.",
+                "properties": {
+                  "users": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "allowed"
+            ]
           }
         }
       }
     },
-    "scan_result_policy": {
-      "$ref": "#/$defs/approval_policy"
-    },
-    "approval_policy": {
-      "$ref": "#/$defs/approval_policy"
-    }
-  },
-  "additionalProperties": false,
-  "$defs": {
     "approval_policy": {
       "type": "array",
       "description": "Declares actions to be enforced based on scan results.",
       "additionalItems": false,
       "items": {
-        "maxItems": 5,
         "anyOf": [
           {
             "required": [
@@ -703,7 +1072,8 @@
           },
           "description": {
             "description": "Specifies the longer description of the policy.",
-            "type": "string"
+            "type": "string",
+            "maxLength": 1000000
           },
           "enabled": {
             "description": "Whether to enforce this policy or not.",
@@ -720,6 +1090,24 @@
                 ]
               }
             }
+          },
+          "policy_tuning": {
+            "type": "object",
+            "properties": {
+              "unblock_rules_using_execution_policies": {
+                "type": "boolean",
+                "description": "Experimental: Unblock policy approval rules with missing scans of scanners which are enforced by Scan execution policies. If scan does not produce artifacts because it is not applicable to the given project, approval rules are automatically unblocked and do not require approvals."
+              }
+            }
+          },
+          "enforcement_type": {
+            "description": "Defines how this policy should be enforced. 'enforce' (default) blocks merge requests when violations are detected. 'warn' allows merge requests to proceed but shows warnings.",
+            "type": "string",
+            "enum": [
+              "warn",
+              "enforce"
+            ],
+            "default": "enforce"
           },
           "policy_scope": {
             "$ref": "#/$defs/policy_scope"
@@ -914,6 +1302,31 @@
                     ]
                   }
                 },
+                "licenses": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Specifies the licenses to match including the package exceptions.",
+                  "properties": {
+                    "denied": {
+                      "$ref": "#/$defs/licenses_with_package_exclusions"
+                    },
+                    "allowed": {
+                      "$ref": "#/$defs/licenses_with_package_exclusions"
+                    }
+                  },
+                  "oneOf": [
+                    {
+                      "required": [
+                        "denied"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "allowed"
+                      ]
+                    }
+                  ]
+                },
                 "commits": {
                   "type": "string",
                   "description": "Specifies the commits to match.",
@@ -963,11 +1376,22 @@
                     }
                   },
                   "then": {
-                    "required": [
-                      "type",
-                      "match_on_inclusion_license",
-                      "license_types",
-                      "license_states"
+                    "oneOf": [
+                      {
+                        "required": [
+                          "type",
+                          "match_on_inclusion_license",
+                          "license_types",
+                          "license_states"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "type",
+                          "license_states",
+                          "licenses"
+                        ]
+                      }
                     ]
                   }
                 },
@@ -1057,15 +1481,22 @@
                   "minItems": 1,
                   "additionalItems": false,
                   "items": {
-                    "type": "string",
-                    "enum": [
-                      "guest",
-                      "reporter",
-                      "developer",
-                      "maintainer",
-                      "owner"
-                    ],
-                    "minLength": 1
+                    "minLength": 1,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "guest",
+                          "reporter",
+                          "developer",
+                          "maintainer",
+                          "owner"
+                        ]
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
                   }
                 },
                 "enabled": {
@@ -1173,7 +1604,12 @@
                       "exceptions": {
                         "type": "array",
                         "items": {
-                          "type": "string"
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            }
+                          }
                         }
                       }
                     },
@@ -1184,11 +1620,160 @@
                 ]
               }
             }
+          },
+          "bypass_settings": {
+            "type": "object",
+            "properties": {
+              "branches": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "pattern": {
+                          "type": "string"
+                        }
+                      },
+                      "oneOf": [
+                        {
+                          "required": [
+                            "name"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "pattern"
+                          ]
+                        }
+                      ]
+                    },
+                    "target": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "pattern": {
+                          "type": "string"
+                        }
+                      },
+                      "oneOf": [
+                        {
+                          "required": [
+                            "name"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "pattern"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "target"
+                  ]
+                }
+              },
+              "access_tokens": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              },
+              "service_accounts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              },
+              "roles": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "guest",
+                    "reporter",
+                    "developer",
+                    "maintainer",
+                    "owner"
+                  ]
+                }
+              },
+              "custom_roles": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              },
+              "users": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              }
+            }
           }
         },
         "additionalProperties": false
       }
-    },
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
     "policy_scope": {
       "type": "object",
       "properties": {
@@ -1270,6 +1855,40 @@
         }
       }
     },
+    "pipeline_execution_content": {
+      "description": "Specifies the content of custom configuration.",
+      "type": "object",
+      "properties": {
+        "include": {
+          "type": "array",
+          "maxItems": 1,
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string"
+              },
+              "ref": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "project",
+              "file"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "include"
+      ],
+      "additionalProperties": false
+    },
     "metadata": {
       "description": "Specifies custom annotations in a form of key-value pairs.",
       "type": "object",
@@ -1283,6 +1902,65 @@
         }
       },
       "additionalProperties": false
+    },
+    "licenses_with_package_exclusions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1000,
+      "uniqueItems": true,
+      "additionalItems": false,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "packages": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "excluding": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "purls": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 1000,
+                    "additionalItems": false,
+                    "items": {
+                      "minLength": 1,
+                      "maxLength": 1024,
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                },
+                "required": [
+                  "purls"
+                ]
+              }
+            },
+            "required": [
+              "excluding"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    "schedule_branches": {
+      "type": "array",
+      "description": "List of branches to schedule pipelines for. Maximum five branches per schedule. The policy only schedules pipelines for branches that exist in the project.",
+      "maxItems": 5,
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
     }
   }
 }

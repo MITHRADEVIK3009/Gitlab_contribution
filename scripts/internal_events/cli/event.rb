@@ -4,6 +4,7 @@ module InternalEventsCli
   NEW_EVENT_FIELDS = [
     :description,
     :internal_events,
+    :status,
     :category,
     :action,
     :value_type,
@@ -11,14 +12,15 @@ module InternalEventsCli
     :identifiers,
     :additional_properties,
     :product_group,
+    :product_categories,
     :milestone,
     :introduced_by_url,
-    :distributions,
     :tiers
   ].freeze
 
   EVENT_DEFAULTS = {
     internal_events: true,
+    status: 'active',
     product_group: nil,
     introduced_by_url: 'TODO'
   }.freeze
@@ -45,7 +47,7 @@ module InternalEventsCli
     def file_path
       File.join(
         *[
-          ('ee' unless distributions.include?('ce')),
+          ('ee' unless tiers.include?('free')),
           'config',
           'events',
           "#{action}.yml"

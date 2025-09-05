@@ -7,6 +7,7 @@ RSpec.describe Members::DestroyService, feature_category: :groups_and_projects d
   let(:current_user) { create(:user) }
   let(:member_user) { create(:user) }
   let(:member) { group.members.find_by(user_id: member_user.id) }
+  let(:member_role) { nil }
 
   before do
     group.add_owner(current_user)
@@ -16,7 +17,13 @@ RSpec.describe Members::DestroyService, feature_category: :groups_and_projects d
   shared_examples_for 'logs an audit event' do
     specify do
       expect(::Gitlab::Audit::Auditor).to receive(:audit).with(
-        hash_including(name: "member_destroyed")
+        hash_including(
+          name: "member_destroyed",
+          additional_details: hash_including(
+            remove: "user_access",
+            member_role_id: member_role&.id
+          )
+        )
       ).and_call_original
 
       expect { event }.to change { AuditEvent.count }.by(1)
@@ -36,7 +43,8 @@ RSpec.describe Members::DestroyService, feature_category: :groups_and_projects d
 
         context 'when skip_saml_identity is true' do
           it 'preserves linked SAML identity' do
-            expect { destroy_service.execute(member, skip_saml_identity: true) }.to change { member_user.reload.identities.count }.by(0)
+            expect { destroy_service.execute(member, skip_saml_identity: true) }
+              .to not_change { member_user.reload.identities.count }
           end
         end
       end
@@ -313,6 +321,58 @@ RSpec.describe Members::DestroyService, feature_category: :groups_and_projects d
         expect(::Users::GroupCallout.count).to eq(0)
       end
     end
+
+    describe "user's Authz::UserGroupMemberRole records" do
+      let_it_be(:member_role) { create(:member_role, namespace: group) }
+
+      shared_examples 'does not enqueue a DestroyForGroupWorker job' do
+        specify do
+          expect(::Authz::UserGroupMemberRoles::DestroyForGroupWorker).not_to receive(:perform_async)
+
+          destroy_service.execute(member)
+        end
+      end
+
+      shared_examples 'enqueues a DestroyForGroupWorker job' do
+        specify do
+          expect(::Authz::UserGroupMemberRoles::DestroyForGroupWorker)
+            .to receive(:perform_async).with(member.user_id, member.source_id)
+
+          destroy_service.execute(member)
+        end
+      end
+
+      context 'when membership has a member role assigned' do
+        before do
+          member.update!(member_role: member_role)
+        end
+
+        it_behaves_like 'logs an audit event' do
+          let(:event) { subject.execute(member) }
+        end
+
+        it_behaves_like 'enqueues a DestroyForGroupWorker job'
+
+        context 'with project membership' do
+          let_it_be(:project) { create(:project, group: group) }
+          let(:member) { create(:project_member, :developer, user: member_user, project: project) }
+
+          it_behaves_like 'does not enqueue a DestroyForGroupWorker job'
+        end
+      end
+
+      context 'when membership has no member role assigned' do
+        it_behaves_like 'does not enqueue a DestroyForGroupWorker job'
+
+        context 'when Authz::UserGroupMemberRole records exists for the user through member.source' do
+          before do
+            create(:user_group_member_role, user: member.user, shared_with_group: member.source)
+          end
+
+          it_behaves_like 'enqueues a DestroyForGroupWorker job'
+        end
+      end
+    end
   end
 
   context 'when current user is not present' do # ie, when the system initiates the destroy
@@ -365,6 +425,7 @@ RSpec.describe Members::DestroyService, feature_category: :groups_and_projects d
           expect(details[:system_event]).to eq(true)
           expect(details[:author_name]).to eq('(System)')
           expect(details[:author_class]).to eq(Gitlab::Audit::UnauthenticatedAuthor.name)
+          expect(details[:reason]).to eq('SCIM')
         end
       end
 

@@ -1,8 +1,15 @@
 <script>
 import { GlTooltipDirective, GlTableLite } from '@gitlab/ui';
-import { GlSparklineChart } from '@gitlab/ui/dist/charts';
+import { GlSparklineChart } from '@gitlab/ui/src/charts';
 import { set } from 'lodash';
-import { SEVERITY_LEVELS, DAYS } from 'ee/security_dashboard/store/constants';
+import {
+  SEVERITY_LEVEL_CRITICAL,
+  SEVERITY_LEVEL_HIGH,
+  SEVERITY_LEVEL_MEDIUM,
+  SEVERITY_LEVEL_LOW,
+  EXPORT_ERROR_MESSAGE_CHART_LOADING,
+  EXPORT_ERROR_MESSAGE_CHART_FAILURE,
+} from 'ee/security_dashboard/constants';
 import SeverityBadge from 'ee/vue_shared/security_reports/components/severity_badge.vue';
 import { firstAndLastY } from '~/lib/utils/chart_utils';
 import {
@@ -13,6 +20,7 @@ import {
 import { formattedChangeInPercent } from '~/lib/utils/number_utils';
 import { s__, sprintf } from '~/locale';
 import { createAlert } from '~/alert';
+import { PdfExportError } from 'ee/security_dashboard/helpers';
 import SecurityDashboardCard from './security_dashboard_card.vue';
 import ChartButtons from './vulnerabilities_over_time_chart_buttons.vue';
 
@@ -21,12 +29,14 @@ const TD_CLASS = '!gl-border-none';
 const CLASS_TEXT_RIGHT = `gl-text-right`;
 const TD_CLASS_TEXT_RIGHT = `${TD_CLASS} ${CLASS_TEXT_RIGHT}`;
 
+const DAYS = { thirty: 30, sixty: 60, ninety: 90 };
+
 const severityLevels = [
-  SEVERITY_LEVELS.critical,
-  SEVERITY_LEVELS.high,
-  SEVERITY_LEVELS.medium,
-  SEVERITY_LEVELS.low,
-].map((l) => l.toLowerCase());
+  SEVERITY_LEVEL_CRITICAL,
+  SEVERITY_LEVEL_HIGH,
+  SEVERITY_LEVEL_MEDIUM,
+  SEVERITY_LEVEL_LOW,
+];
 
 export default {
   components: {
@@ -47,6 +57,7 @@ export default {
     return {
       vulnerabilitiesHistory: {},
       selectedDayRange: DAYS.thirty,
+      chartObject: {},
     };
   },
   days: Object.values(DAYS),
@@ -140,6 +151,9 @@ export default {
       return this.$apollo.queries.vulnerabilitiesHistory.loading;
     },
   },
+  mounted() {
+    this.$emit('chart-report-data-registered', this.getChartReportData);
+  },
   methods: {
     setSelectedDayRange(days) {
       this.selectedDayRange = days;
@@ -156,6 +170,39 @@ export default {
 
         return acc;
       }, {});
+    },
+    onChartCreated(echarts, severityLevel) {
+      this.chartObject[severityLevel] = echarts;
+    },
+    getChartReportData() {
+      if (this.isLoadingHistory) {
+        throw new PdfExportError(EXPORT_ERROR_MESSAGE_CHART_LOADING);
+      }
+
+      const charts = severityLevels.map((severityLevel) => {
+        const chartItem = this.charts.find((item) => item.severityLevel === severityLevel);
+        const chart = this.chartObject[severityLevel];
+
+        if (!chart) {
+          throw new PdfExportError(EXPORT_ERROR_MESSAGE_CHART_FAILURE);
+        }
+
+        return {
+          severity: severityLevel,
+          svg: chart.getDataURL({
+            type: 'svg',
+            excludeComponents: ['toolbox', 'dataZoom'],
+          }),
+          change_in_percent: chartItem?.changeInPercent,
+          current_count: chartItem?.currentVulnerabilitiesCount,
+        };
+      });
+
+      return {
+        charts,
+        selected_day_range: this.selectedDayRange,
+        date_info: this.dateInfo,
+      };
     },
   },
 };
@@ -202,6 +249,7 @@ export default {
             :tooltip-label="__('Vulnerabilities')"
             :show-last-y-value="false"
             class="gl-absolute gl-left-0 gl-top-0 gl-w-full"
+            @created="onChartCreated($event, item.severityLevel)"
           />
         </div>
       </template>

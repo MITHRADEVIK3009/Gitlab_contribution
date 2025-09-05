@@ -8,21 +8,23 @@ module EE
       class_methods do
         extend ::Gitlab::Utils::Override
 
-        override :needs_authorize_read_group_runners
-        def needs_authorize_read_group_runners
+        override :needs_authorize_read_runners
+        def needs_authorize_read_runners
           super.concat([:dashboard])
         end
       end
 
       prepended do
-        before_action :authorize_read_group_runners!, only: needs_authorize_read_group_runners
+        before_action :authorize_read_runners!, only: needs_authorize_read_runners
 
         before_action do
           next unless ::Gitlab::Ci::RunnerReleases.instance.enabled?
 
           push_licensed_feature(:runner_upgrade_management_for_namespace, group)
+        end
 
-          push_frontend_feature_flag(:gke_runners_ff_group, group)
+        before_action(only: [:new, :show, :edit]) do
+          push_licensed_feature(:runner_maintenance_note_for_namespace, group)
         end
       end
 

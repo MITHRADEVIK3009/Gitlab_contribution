@@ -1,68 +1,54 @@
 <script>
-import { GlPath } from '@gitlab/ui';
 import { s__ } from '~/locale';
-import { getParameterByName, removeParams, visitUrl } from '~/lib/utils/url_utility';
-import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { getParameterByName } from '~/lib/utils/url_utility';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
+import { saveStorageValue } from '~/lib/utils/local_storage';
+import AdvancedEditorToggle from 'ee/security_orchestration/components/policy_editor/advanced_editor_toggle.vue';
+import AdvancedEditorBanner from 'ee/security_orchestration/components/policy_editor/advanced_editor_banner.vue';
 import EditorWrapper from './editor_wrapper.vue';
 import PolicyTypeSelector from './policy_type_selector.vue';
+import { ADVANCED_EDITOR_STORAGE_KEY } from './constants';
+import { getAdvancedEditorValue } from './utils';
 
 export default {
   components: {
-    GlPath,
+    AdvancedEditorBanner,
+    AdvancedEditorToggle,
     EditorWrapper,
     PolicyTypeSelector,
     PageHeading,
   },
-  mixins: [glFeatureFlagMixin()],
+  mixins: [glFeatureFlagsMixin()],
   inject: {
-    namespaceType: { default: '' },
     existingPolicy: { default: null },
   },
   data() {
     return {
       selectedPolicy: this.policyFromUrl(),
+      advancedEditorEnabled: getAdvancedEditorValue(),
     };
   },
   computed: {
-    enableWizard() {
-      return !this.existingPolicy;
-    },
-    glPathItems() {
-      const hasPolicy = Boolean(this.selectedPolicy);
-
-      return [
-        {
-          title: this.$options.i18n.choosePolicyType,
-          selected: !hasPolicy,
-        },
-        {
-          title: this.$options.i18n.policyDetails,
-          selected: hasPolicy,
-          disabled: !hasPolicy,
-        },
-      ];
+    hasNewSplitView() {
+      return this.glFeatures.securityPoliciesSplitView;
     },
     title() {
-      if (this.existingPolicy) {
-        return (
-          this.$options.i18n.editTitles[this.selectedPolicy?.value] ||
-          this.$options.i18n.editTitles.fallBack
-        );
-      }
+      const titleType = this.existingPolicy
+        ? this.$options.i18n.editTitles
+        : this.$options.i18n.titles;
 
-      return this.$options.i18n.titles.default;
+      return titleType[this.selectedPolicy?.value] || titleType.default;
     },
   },
   created() {
     this.policyFromUrl(getParameterByName('type'));
   },
   methods: {
-    handlePathSelection({ title }) {
-      if (title === this.$options.i18n.choosePolicyType) {
-        visitUrl(removeParams(['type'], window.location.href));
-      }
+    enableAdvancedEditor(value) {
+      saveStorageValue(ADVANCED_EDITOR_STORAGE_KEY, value);
+      this.advancedEditorEnabled = value;
     },
     policyFromUrl() {
       const policyType = getParameterByName('type');
@@ -80,6 +66,12 @@ export default {
       [POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.value]: s__(
         'SecurityOrchestration|New scan execution policy',
       ),
+      [POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.value]: s__(
+        'SecurityOrchestration|New pipeline execution policy',
+      ),
+      [POLICY_TYPE_COMPONENT_OPTIONS.vulnerabilityManagement.value]: s__(
+        'SecurityOrchestration|New vulnerability management policy',
+      ),
       default: s__('SecurityOrchestration|New policy'),
     },
     editTitles: {
@@ -89,22 +81,38 @@ export default {
       [POLICY_TYPE_COMPONENT_OPTIONS.scanExecution.value]: s__(
         'SecurityOrchestration|Edit scan execution policy',
       ),
-      fallBack: s__('SecurityOrchestration|Edit policy'),
+      [POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.value]: s__(
+        'SecurityOrchestration|Edit pipeline execution policy',
+      ),
+      [POLICY_TYPE_COMPONENT_OPTIONS.vulnerabilityManagement.value]: s__(
+        'SecurityOrchestration|Edit vulnerability management policy',
+      ),
+      default: s__('SecurityOrchestration|Edit policy'),
     },
-    choosePolicyType: s__('SecurityOrchestration|Step 1: Choose a policy type'),
-    policyDetails: s__('SecurityOrchestration|Step 2: Policy details'),
   },
 };
 </script>
 <template>
   <div>
+    <advanced-editor-banner
+      v-if="hasNewSplitView"
+      class="gl-mt-4"
+      @enable-advanced-editor="enableAdvancedEditor(true)"
+    />
     <page-heading :heading="title">
-      <template #description>
-        <gl-path v-if="enableWizard" :items="glPathItems" @selected="handlePathSelection" />
+      <template #actions>
+        <advanced-editor-toggle
+          v-if="hasNewSplitView"
+          :advanced-editor-enabled="advancedEditorEnabled"
+          @enable-advanced-editor="enableAdvancedEditor"
+        />
       </template>
     </page-heading>
-
     <policy-type-selector v-if="!selectedPolicy" />
-    <editor-wrapper v-else :selected-policy-type="selectedPolicy.value" />
+    <editor-wrapper
+      v-else
+      :advanced-editor-enabled="advancedEditorEnabled"
+      :selected-policy="selectedPolicy"
+    />
   </div>
 </template>

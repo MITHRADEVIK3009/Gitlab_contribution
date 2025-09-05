@@ -20,7 +20,8 @@ module EE
         cluster_image_scanning: :cluster_image_scanning,
         dast: :dast,
         coverage_fuzzing: :coverage_fuzzing,
-        api_fuzzing: :api_fuzzing
+        api_fuzzing: :api_fuzzing,
+        cyclonedx: :cyclonedx
       }.with_indifferent_access.freeze
 
       EE_RUNNER_FEATURES = {
@@ -33,6 +34,7 @@ module EE
         include ::Ai::Model
 
         has_many :security_scans, class_name: 'Security::Scan', foreign_key: :build_id
+        has_many :security_report_artifacts, ->(build) { in_partition(build).security_reports }, class_name: 'Ci::JobArtifact'
 
         has_one :dast_site_profiles_build, class_name: 'Dast::SiteProfilesBuild', foreign_key: :ci_build_id
         has_one :dast_site_profile, class_name: 'DastSiteProfile', through: :dast_site_profiles_build, disable_joins: true
@@ -43,9 +45,17 @@ module EE
         after_commit :track_ci_secrets_management_usage, on: :create
         delegate :service_specification, to: :runner_session, allow_nil: true
         delegate :secrets_provider?, to: :secrets_integration
-        delegate :variable_value, to: :secrets_integration
 
         scope :license_scan, -> { joins(:job_artifacts).merge(::Ci::JobArtifact.of_report_type(:license_scanning)) }
+        scope :with_reports_of_type, ->(report_type) do
+          # EE::Enums::Ci::JobArtifact::EE_REPORT_FILE_TYPES has a key
+          # of 'dependency_list' which maps to
+          # 'dependency_scanning'. Pretty much everywhere else in the
+          # codebase we use the naming convention of {report}_scanning
+          report_type = report_type.to_sym.then { |r| r == :dependency_scanning ? :dependency_list : r }
+
+          joins(:job_artifacts).merge(::Ci::JobArtifact.of_report_type(report_type.to_sym))
+        end
         scope :sbom_generation, -> { joins(:job_artifacts).merge(::Ci::JobArtifact.of_report_type(:sbom)) }
         scope :max_build_id_by, ->(build_name, ref, project_path) do
           select("max(#{quoted_table_name}.id) as id")
@@ -62,6 +72,23 @@ module EE
           after_transition any => [:success, :failed, :canceled] do |build|
             build.run_after_commit do
               ::Ci::Minutes::UpdateBuildMinutesService.new(build.project, nil).execute(build)
+            end
+          end
+
+          after_transition any => ::Ci::Build.completed_with_manual_statuses do |build|
+            build.run_after_commit do
+              ::Security::InitializeSecurityScansService.execute(build)
+            end
+          end
+
+          after_transition any => ::Ci::Build.completed_statuses do |build|
+            if ::Feature.enabled?(:ingest_sec_reports_when_sec_jobs_completed, build.project) &&
+                build.security_job?
+              build.run_after_commit do
+                ::Gitlab::EventStore.publish(
+                  ::Ci::JobSecurityScanCompletedEvent.new(data: { job_id: build.id })
+                )
+              end
             end
           end
         end
@@ -94,12 +121,6 @@ module EE
 
       def cost_factor_enabled?
         runner&.cost_factor_enabled?(project)
-      end
-
-      def log_geo_deleted_event
-        # It is not needed to generate a Geo deleted event
-        # since Legacy Artifacts are migrated to multi-build artifacts
-        # See https://gitlab.com/gitlab-org/gitlab-foss/issues/46652
       end
 
       def has_artifact?(name)
@@ -169,7 +190,7 @@ module EE
       def collect_sbom_reports!(sbom_reports_list)
         each_report(::Ci::JobArtifact.file_types_for_report(:sbom)) do |file_type, blob|
           report = ::Gitlab::Ci::Reports::Sbom::Report.new
-          ::Gitlab::Ci::Parsers.fabricate!(file_type, project: project).parse!(blob, report)
+          ::Gitlab::Ci::Parsers.fabricate!(file_type).parse!(blob, report)
           sbom_reports_list.add_report(report)
         end
       end
@@ -186,7 +207,7 @@ module EE
       end
 
       def secrets_integration
-        ::Ci::Secrets::Integration.new(variables)
+        ::Ci::Secrets::Integration.new(variables: variables_encompassing_secrets_configs, project: project)
       end
 
       def playable?
@@ -196,14 +217,29 @@ module EE
       def pages
         return {} unless pages_generator?
 
-        pages_config.tap do |pages_options|
-          pages_options[:path_prefix] = ExpandVariables.expand(pages_options[:path_prefix].to_s, -> {
-            variables.sort_and_expand_all
-          })
-        end
+        super.merge(expand_pages_variables)
       end
+      strong_memoize_attr :pages
+
+      def security_job?
+        return false unless publishes_artifacts_reports?
+
+        ::EE::Enums::Ci::JobArtifact.security_report_and_cyclonedx_report_file_types.intersect?(reports_file_types)
+      end
+      strong_memoize_attr :security_job?
 
       private
+
+      def reports_file_types
+        reports_definitions&.keys&.map(&:to_s)
+      end
+
+      def expand_pages_variables
+        pages_config
+          .slice(:path_prefix, :expire_in)
+          .select { |_, v| v.present? }
+          .transform_values { |v| expand_variable(v) }
+      end
 
       def variables_hash
         @variables_hash ||= variables.to_h do |variable|
@@ -286,9 +322,27 @@ module EE
         )
       end
 
+      def variables_encompassing_secrets_configs
+        # We DO NOT need to pass all the build.variables to the Secrets Integration because scoped_variables and
+        # job_variables (included in scoped_variables) are the ONLY two subsets of variables that may potentially
+        # include information for integration with secrets providers.
+        ::Gitlab::Ci::Variables::Collection.new
+          .concat(scoped_variables)
+      end
+
       def pages_config
         config = options&.dig(:pages)
         config.is_a?(Hash) ? config : {}
+      end
+
+      def expand_variable(value)
+        ExpandVariables.expand(value.to_s, -> { base_variables_expanded })
+      end
+
+      def base_variables_expanded
+        strong_memoize(:base_variables_expanded) do
+          base_variables.sort_and_expand_all
+        end
       end
     end
   end

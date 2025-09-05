@@ -42,7 +42,7 @@ export default {
     <div class="gl-flex gl-flex-col lg:gl-mb-5">
       <span>{{ $options.i18n.url }}</span>
       <gl-link
-        class="gl-font-bold gl-text-gray-900 gl-underline"
+        class="gl-font-bold gl-text-default gl-underline"
         :href="site.url"
         target="_blank"
         rel="noopener noreferrer"
@@ -58,7 +58,7 @@ export default {
     <div class="gl-flex gl-flex-col lg:gl-mt-5">
       <span>{{ $options.i18n.gitlabVersion }}</span>
       <span
-        :class="{ 'gl-text-red-500': hasMismatchVersion }"
+        :class="{ 'gl-text-danger': hasMismatchVersion }"
         class="gl-font-bold"
         data-testid="site-version"
       >

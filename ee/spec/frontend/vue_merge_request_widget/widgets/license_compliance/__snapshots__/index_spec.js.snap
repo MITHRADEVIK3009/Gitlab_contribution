@@ -50,11 +50,11 @@ exports[`License Compliance extension expanded data with new licenses displays a
               class="gl-flex gl-items-baseline"
             >
               <div
-                class="gl-mr-3 gl-relative gl-rounded-full gl-text-green-500 mr-widget-status-icon-level-2"
+                class="gl-mr-3 gl-relative gl-rounded-full"
               >
                 <svg
                   aria-label="Success WidgetLicenseCompliance"
-                  class="gl-fill-current gl-icon gl-relative gl-z-1 s12"
+                  class="gl-fill-current gl-fill-status-success gl-icon gl-relative gl-z-1 s12"
                   data-testid="status-success-icon"
                   role="img"
                 >
@@ -99,7 +99,6 @@ exports[`License Compliance extension expanded data with new licenses displays a
                           <button
                             aria-controls="reference-1"
                             aria-expanded="false"
-                            aria-labelledby="reference-0"
                             class="!gl-p-2 btn btn-default btn-default-tertiary btn-icon btn-sm gl-button gl-new-dropdown-icon-only gl-new-dropdown-toggle gl-new-dropdown-toggle-no-caret"
                             data-testid="base-dropdown-toggle"
                             id="reference-0"
@@ -129,6 +128,9 @@ exports[`License Compliance extension expanded data with new licenses displays a
                             id="reference-1"
                           >
                             <div
+                              class="gl-new-dropdown-arrow"
+                            />
+                            <div
                               class="gl-new-dropdown-inner"
                             >
                               <ul
@@ -147,7 +149,6 @@ exports[`License Compliance extension expanded data with new licenses displays a
                                     class="gl-new-dropdown-item-content"
                                     href="/group-name/project-name/-/merge_requests/78/full_report"
                                     tabindex="-1"
-                                    target="_self"
                                   >
                                     <span
                                       class="gl-new-dropdown-item-text-wrapper"
@@ -165,7 +166,7 @@ exports[`License Compliance extension expanded data with new licenses displays a
                           </div>
                         </div>
                         <a
-                          class="btn btn-confirm btn-confirm-tertiary btn-sm gl-button gl-float-left gl-hidden md:gl-block"
+                          class="@md/panel:gl-inline-flex btn btn-confirm btn-confirm-tertiary btn-sm gl-button gl-float-left gl-hidden"
                           data-testid="extension-actions-button"
                           href="/group-name/project-name/-/merge_requests/78/full_report"
                         >
@@ -239,11 +240,11 @@ exports[`License Compliance extension expanded data with new licenses displays d
               class="gl-flex gl-items-start"
             >
               <div
-                class="gl-mr-3 gl-relative gl-rounded-full gl-text-red-500 mr-widget-status-icon-level-2"
+                class="gl-mr-3 gl-relative gl-rounded-full"
               >
                 <svg
                   aria-label="Failed WidgetLicenseCompliance"
-                  class="gl-fill-current gl-icon gl-relative gl-z-1 s12"
+                  class="gl-fill-current gl-fill-status-danger gl-icon gl-relative gl-z-1 s12"
                   data-testid="status-failed-icon"
                   role="img"
                 >
@@ -347,11 +348,11 @@ exports[`License Compliance extension expanded data with new licenses displays u
               class="gl-flex gl-items-baseline"
             >
               <div
-                class="gl-mr-3 gl-relative gl-rounded-full gl-text-gray-500 mr-widget-status-icon-level-2"
+                class="gl-mr-3 gl-relative gl-rounded-full"
               >
                 <svg
                   aria-label="Notice WidgetLicenseCompliance"
-                  class="gl-fill-current gl-icon gl-relative gl-z-1 s12"
+                  class="gl-fill-current gl-fill-status-neutral gl-icon gl-relative gl-z-1 s12"
                   data-testid="status-notice-icon"
                   role="img"
                 >
@@ -396,7 +397,6 @@ exports[`License Compliance extension expanded data with new licenses displays u
                           <button
                             aria-controls="reference-1"
                             aria-expanded="false"
-                            aria-labelledby="reference-0"
                             class="!gl-p-2 btn btn-default btn-default-tertiary btn-icon btn-sm gl-button gl-new-dropdown-icon-only gl-new-dropdown-toggle gl-new-dropdown-toggle-no-caret"
                             data-testid="base-dropdown-toggle"
                             id="reference-0"
@@ -426,6 +426,9 @@ exports[`License Compliance extension expanded data with new licenses displays u
                             id="reference-1"
                           >
                             <div
+                              class="gl-new-dropdown-arrow"
+                            />
+                            <div
                               class="gl-new-dropdown-inner"
                             >
                               <ul
@@ -444,7 +447,6 @@ exports[`License Compliance extension expanded data with new licenses displays u
                                     class="gl-new-dropdown-item-content"
                                     href="/group-name/project-name/-/merge_requests/78/full_report"
                                     tabindex="-1"
-                                    target="_self"
                                   >
                                     <span
                                       class="gl-new-dropdown-item-text-wrapper"
@@ -462,7 +464,7 @@ exports[`License Compliance extension expanded data with new licenses displays u
                           </div>
                         </div>
                         <a
-                          class="btn btn-confirm btn-confirm-tertiary btn-sm gl-button gl-float-left gl-hidden md:gl-block"
+                          class="@md/panel:gl-inline-flex btn btn-confirm btn-confirm-tertiary btn-sm gl-button gl-float-left gl-hidden"
                           data-testid="extension-actions-button"
                           href="/group-name/project-name/-/merge_requests/78/full_report"
                         >

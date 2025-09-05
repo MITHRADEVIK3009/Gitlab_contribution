@@ -26,7 +26,7 @@ export default {
     },
   },
   links: {
-    groupSettingsDocsPath: helpPagePath('user/project/merge_requests/approvals/index.md'),
+    groupSettingsDocsPath: helpPagePath('user/project/merge_requests/approvals/_index.md'),
     separationOfDutiesDocsPath: helpPagePath(
       'user/compliance/compliance_center/compliance_violations_report',
       {
@@ -37,7 +37,7 @@ export default {
   i18n: {
     groupSettingsHeader: __('Merge request approvals'),
     groupSettingsDescription: s__(
-      'MergeRequestApprovals|Enforce %{separationLinkStart}separation of duties%{separationLinkEnd} for all projects. %{learnLinkStart}Learn more.%{learnLinkEnd}',
+      'MergeRequestApprovals|Enforce %{separationLinkStart}separation of duties%{separationLinkEnd} for all projects. %{learnLinkStart}Learn more%{learnLinkEnd}.',
     ),
   },
   labels: GROUP_APPROVAL_SETTINGS_LABELS_I18N,
@@ -48,7 +48,7 @@ export default {
   <settings-block
     id="js-merge-request-approval-settings"
     :title="$options.i18n.groupSettingsHeader"
-    :default-expanded="defaultExpanded"
+    :expanded="defaultExpanded"
     data-testid="merge-request-approval-settings"
   >
     <template #description>

@@ -15,7 +15,7 @@ module Ci
 
     before_save :truncate_long_content
 
-    enum severity: { error: 0, warning: 1 }
+    enum :severity, { error: 0, warning: 1 }
 
     private
 
@@ -26,3 +26,5 @@ module Ci
     end
   end
 end
+
+Ci::PipelineMessage.prepend_mod_with('Ci::PipelineMessage')

@@ -11,8 +11,17 @@ module EE
 
         before_action only: [:show] do
           push_frontend_feature_flag(:merge_trains_skip_train, @project)
-          push_frontend_feature_flag(:resolve_vulnerability_in_mr, @project)
+          push_frontend_feature_flag(:vulnerability_partial_scans, @project)
+          push_frontend_feature_flag(:security_policy_approval_warn_mode, @project)
           push_frontend_ability(ability: :resolve_vulnerability_with_ai, resource: @project, user: current_user)
+          push_frontend_ability(ability: :measure_comment_temperature, resource: merge_request, user: current_user)
+          push_frontend_feature_flag(:ai_duo_agent_fix_pipeline_button, project)
+        end
+
+        before_action do
+          push_frontend_feature_flag(:mr_reports_tab, @project)
+          push_frontend_feature_flag(:validity_checks_security_finding_status, @project)
+          push_frontend_feature_flag(:secret_detection_validity_checks_refresh_token, @project)
         end
 
         before_action :authorize_read_pipeline!, only: [:metrics_reports]
@@ -26,10 +35,12 @@ module EE
         before_action :authorize_read_security_reports!, only: [:security_reports]
         before_action :set_application_context!, only: [:show, :diffs, :commits, :pipelines]
 
+        after_action :display_duo_seat_warning, only: [:update]
+
         feature_category :vulnerability_management, [:container_scanning_reports, :dependency_scanning_reports,
-                                                     :sast_reports, :secret_detection_reports, :dast_reports,
-                                                     :coverage_fuzzing_reports, :api_fuzzing_reports,
-                                                     :security_reports]
+          :sast_reports, :secret_detection_reports, :dast_reports,
+          :coverage_fuzzing_reports, :api_fuzzing_reports,
+          :security_reports]
         feature_category :observability, [:metrics_reports]
         feature_category :software_composition_analysis,
           [:license_scanning_reports, :license_scanning_reports_collapsed]
@@ -37,12 +48,12 @@ module EE
 
         urgency :high, [:delete_description_version]
         urgency :low, [:container_scanning_reports,
-                       :dependency_scanning_reports, :sast_reports,
-                       :secret_detection_reports, :dast_reports,
-                       :coverage_fuzzing_reports, :api_fuzzing_reports,
-                       :metrics_reports, :description_diff,
-                       :license_scanning_reports, :license_scanning_reports_collapsed,
-                       :security_reports, :reports]
+          :dependency_scanning_reports, :sast_reports,
+          :secret_detection_reports, :dast_reports,
+          :coverage_fuzzing_reports, :api_fuzzing_reports,
+          :metrics_reports, :description_diff,
+          :license_scanning_reports, :license_scanning_reports_collapsed,
+          :security_reports, :reports]
 
         def reports
           return render_404 unless ::Feature.enabled?(:mr_reports_tab, current_user, type: :wip)
@@ -89,7 +100,9 @@ module EE
       end
 
       def security_reports
-        report = ::Security::MergeRequestSecurityReportGenerationService.execute(merge_request, params[:type])
+        params[:report_type] = params[:type]
+        comparison_params = params.permit(:report_type, :scan_mode)
+        report = ::Security::MergeRequestSecurityReportGenerationService.execute(merge_request, comparison_params)
 
         reports_response(report, head_pipeline)
       rescue ::Security::MergeRequestSecurityReportGenerationService::InvalidReportTypeError

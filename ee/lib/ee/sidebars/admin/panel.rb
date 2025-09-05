@@ -31,30 +31,23 @@ module EE
             ::Sidebars::Admin::Menus::SubscriptionMenu.new(context)
           )
 
-          insert_gilab_duo_menu
+          insert_gitlab_duo_menu
+
+          insert_menu_after(
+            ::Sidebars::Admin::Menus::MessagesMenu,
+            ::Sidebars::Admin::Menus::TargetedMessagesMenu.new(context)
+          )
         end
 
         private
 
-        def insert_gilab_duo_menu
-          return unless !gitlab_com_subscription? && License.current&.paid?
+        def insert_gitlab_duo_menu
+          return unless License.current&.paid?
 
-          if ::Feature.enabled?(:ai_custom_model) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- The feature flag is global
-            insert_menu_after(
-              ::Sidebars::Admin::Menus::SubscriptionMenu,
-              ::Sidebars::Admin::Menus::CodeSuggestionsMenu.new(context)
-            )
-
-            insert_menu_after(
-              ::Sidebars::Admin::Menus::CodeSuggestionsMenu,
-              ::Sidebars::Admin::Menus::SelfHostedModelsMenu.new(context)
-            )
-          else
-            insert_menu_after(
-              ::Sidebars::Admin::Menus::SubscriptionMenu,
-              ::Sidebars::Admin::Menus::CodeSuggestionsMenu.new(context)
-            )
-          end
+          insert_menu_after(
+            ::Sidebars::Admin::Menus::SubscriptionMenu,
+            ::Sidebars::Admin::Menus::DuoSettingsMenu.new(context)
+          )
         end
       end
     end

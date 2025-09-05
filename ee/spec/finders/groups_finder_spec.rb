@@ -10,7 +10,7 @@ RSpec.describe GroupsFinder, feature_category: :groups_and_projects do
     let_it_be(:group_with_wiki) { create(:group, :wiki_repo) }
     let_it_be(:group_without_wiki) { create(:group) }
 
-    subject { described_class.new(user, params).execute }
+    subject(:execute) { described_class.new(user, params).execute }
 
     before_all do
       group_with_wiki.add_developer(user)
@@ -32,72 +32,29 @@ RSpec.describe GroupsFinder, feature_category: :groups_and_projects do
         expect(subject).to match_array([group_with_wiki, group_without_wiki])
       end
     end
-  end
 
-  describe '#by_saml_sso_session' do
-    let_it_be(:current_user) { create(:user) }
-    let_it_be(:root_group1) { create(:group, saml_provider: create(:saml_provider), developers: current_user) }
-    let_it_be(:root_group2) { create(:group, saml_provider: create(:saml_provider), developers: current_user) }
-    let_it_be(:private_root_group) do
-      create(:group, :private, saml_provider: create(:saml_provider), developers: current_user)
+    it_behaves_like 'groups finder with SAML session filtering' do
+      let(:finder) { described_class.new(current_user, params) }
     end
 
-    let_it_be(:subgroup1) { create(:group, parent: root_group1) }
-    let_it_be(:subgroup2) { create(:group, parent: root_group2) }
-    let_it_be(:private_subgroup) { create(:group, :private, parent: private_root_group) }
-    let_it_be(:all_groups) { [root_group1, subgroup1, root_group2, subgroup2, private_root_group, private_subgroup] }
+    context 'when user has custom admin role with read_admin_groups permission' do
+      let_it_be(:role) { create(:admin_member_role, :read_admin_groups, user: user) }
 
-    let(:params) { { filter_expired_saml_session_groups: true } }
-    let(:finder) { described_class.new(current_user, params) }
+      let_it_be(:authorized_groups) { [group_with_wiki, group_without_wiki] }
+      let_it_be(:unauthorized_group) { create(:group, :private) } # group the user is not a member of
+      let_it_be(:internal_group) { create(:group, :internal) }
+      let_it_be(:public_group) { create(:group, :public) }
 
-    subject(:groups) { finder.execute.id_in(all_groups).to_a }
+      let(:params) { {} }
 
-    before_all do
-      [root_group1, private_root_group].each do |root_group|
-        create(:group_saml_identity, saml_provider: root_group.saml_provider, user: current_user)
-      end
-    end
-
-    context 'when the current user is nil' do
-      let_it_be(:current_user) { nil }
-
-      it 'includes public SAML groups' do
-        expect(groups).to contain_exactly(root_group1, subgroup1, root_group2, subgroup2)
-      end
-    end
-
-    shared_examples 'includes all SAML groups' do
-      specify do
-        expect(groups).to match_array(all_groups)
-      end
-    end
-
-    context 'when the current user is an admin', :enable_admin_mode do
-      let_it_be(:current_user) { create(:admin) }
-
-      it_behaves_like 'includes all SAML groups'
-    end
-
-    context 'when the current user has no active SAML sessions' do
-      it 'filters out the SAML member groups' do
-        expect(groups).to contain_exactly(root_group2, subgroup2)
-      end
-    end
-
-    context 'when filter_expired_saml_session_groups param is false' do
-      let(:params) { { filter_expired_saml_session_groups: false } }
-
-      it_behaves_like 'includes all SAML groups'
-    end
-
-    context 'when the current user has active SAML sessions' do
       before do
-        active_saml_sessions = { root_group1.saml_provider.id => Time.current,
-                                 private_root_group.saml_provider.id => Time.current }
-        allow(::Gitlab::Auth::GroupSaml::SsoState).to receive(:active_saml_sessions).and_return(active_saml_sessions)
+        stub_licensed_features(custom_roles: true)
+        enable_admin_mode!(user)
       end
 
-      it_behaves_like 'includes all SAML groups'
+      it 'returns all groups' do
+        expect(execute).to match_array([*authorized_groups, unauthorized_group, internal_group, public_group])
+      end
     end
   end
 end

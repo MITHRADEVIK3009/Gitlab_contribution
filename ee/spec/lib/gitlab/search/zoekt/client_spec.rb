@@ -2,11 +2,17 @@
 
 require 'spec_helper'
 
-RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt, :clean_gitlab_redis_cache, feature_category: :global_search do
+RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt_settings_enabled, :zoekt_cache_disabled, feature_category: :global_search do
   let_it_be(:project_1) { create(:project, :public, :repository) }
   let_it_be(:project_2) { create(:project, :public, :repository) }
   let_it_be(:project_3) { create(:project, :public, :repository) }
   let(:client) { described_class.new }
+
+  before_all do
+    zoekt_ensure_project_indexed!(project_1)
+    zoekt_ensure_project_indexed!(project_2)
+    zoekt_ensure_project_indexed!(project_3)
+  end
 
   shared_examples 'an authenticated zoekt request' do
     context 'when basicauth username and password are present' do
@@ -34,6 +40,106 @@ RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt, :clean_gitlab_redis_cach
         make_request
       end
     end
+
+    context 'when JWT authentication is enabled' do
+      let(:auth_token) { 'test-jwt-token' }
+
+      before do
+        allow(Search::Zoekt::JwtAuth).to receive(:jwt_token).and_return(auth_token)
+      end
+
+      it 'includes JWT authorization header in the request' do
+        headers = { described_class::JWT_HEADER => "Bearer #{auth_token}" }
+        mock_response = instance_double(HTTParty::Response, code: 200, success?: true, body: '{"Files": []}')
+        expect(::Gitlab::HTTP).to receive(:post)
+          .with(anything, hash_including(headers: hash_including(headers)))
+          .and_return(mock_response)
+
+        make_request
+      end
+
+      it 'includes basic auth even when JWT is enabled' do
+        mock_response = instance_double(HTTParty::Response, code: 200, success?: true, body: '{"Files": []}')
+        expect(::Gitlab::HTTP).to receive(:post)
+          .with(anything, hash_including(basic_auth: instance_of(Hash)))
+          .and_return(mock_response)
+
+        make_request
+      end
+    end
+
+    context 'when JWT token is invalid or missing' do
+      it 'raises ClientConnectionError when server returns 401 Unauthorized' do
+        allow(Search::Zoekt::JwtAuth).to receive(:jwt_token).and_return('invalid-token')
+        mock_response = instance_double(HTTParty::Response,
+          code: 401,
+          success?: false,
+          body: 'Unauthorized: invalid JWT token'
+        )
+        allow(::Gitlab::HTTP).to receive(:post).and_return(mock_response)
+
+        expect { make_request }.to raise_error(Search::Zoekt::Errors::ClientConnectionError)
+      end
+
+      it 'raises ClientConnectionError when JWT generation fails' do
+        allow(Search::Zoekt::JwtAuth).to receive(:jwt_token).and_raise(StandardError.new('JWT generation failed'))
+
+        expect { make_request }.to raise_error(StandardError, 'JWT generation failed')
+      end
+
+      it 'still includes JWT header even if token is nil' do
+        allow(Search::Zoekt::JwtAuth).to receive(:jwt_token).and_return(nil)
+        headers = { described_class::JWT_HEADER => "Bearer " }
+        mock_response = instance_double(HTTParty::Response, code: 401, success?: false, body: 'Unauthorized')
+        expect(::Gitlab::HTTP).to receive(:post)
+          .with(anything, hash_including(headers: hash_including(headers)))
+          .and_return(mock_response)
+
+        expect { make_request }.to raise_error(Search::Zoekt::Errors::ClientConnectionError)
+      end
+
+      it 'handles server rejection when JWT header is missing entirely' do
+        # Simulate what would happen if JWT header was not included
+        allow(Search::Zoekt::JwtAuth).to receive(:authorization_header).and_return(nil)
+        mock_response = instance_double(HTTParty::Response,
+          code: 401,
+          success?: false,
+          body: 'Unauthorized: missing JWT token'
+        )
+        allow(::Gitlab::HTTP).to receive(:post).and_return(mock_response)
+
+        expect { make_request }.to raise_error(Search::Zoekt::Errors::ClientConnectionError, /missing JWT token/)
+      end
+    end
+
+    context 'when no authentication is configured' do
+      before do
+        # Clear any auth configuration
+        allow(client).to receive_messages(username: nil, password: nil)
+      end
+
+      it 'still includes JWT authorization header' do
+        auth_token = 'test-jwt-token'
+        allow(Search::Zoekt::JwtAuth).to receive(:jwt_token).and_return(auth_token)
+        headers = { described_class::JWT_HEADER => "Bearer #{auth_token}" }
+        mock_response = instance_double(HTTParty::Response, code: 200, success?: true, body: '{"Files": []}')
+
+        expect(::Gitlab::HTTP).to receive(:post)
+          .with(anything, hash_including(headers: hash_including(headers)))
+          .and_return(mock_response)
+
+        make_request
+      end
+
+      it 'includes empty basic_auth when no username/password configured' do
+        mock_response = instance_double(HTTParty::Response, code: 200, success?: true, body: '{"Files": []}')
+        expect(::Gitlab::HTTP).to receive(:post)
+          .with(anything, hash_including(basic_auth: {}))
+          .and_return(mock_response)
+
+        make_request
+      end
+    end
   end
 
   shared_examples 'with relative base_url' do |method|
@@ -53,57 +159,6 @@ RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt, :clean_gitlab_redis_cach
       requested_url = custom_node.index_base_url + expected_path
       expect(Gitlab::HTTP).to receive(method).with(requested_url, anything).and_return(success)
       make_request
-    end
-  end
-
-  shared_examples 'without node backoffs' do |method|
-    context 'and an exception occurs' do
-      it 'does not backoff current node and exception is still raised' do
-        expect(::Search::Zoekt::NodeBackoff).not_to receive(:new)
-        expect(::Gitlab::HTTP).to receive(method).and_raise 'boom'
-        expect { make_request }.to raise_error 'boom'
-      end
-    end
-
-    context 'when a backoff is active for zoekt node' do
-      it 'does not raise an exception' do
-        node.backoff.backoff!
-
-        expect { make_request }.not_to raise_error
-      end
-    end
-  end
-
-  shared_examples 'with node backoffs' do |method|
-    before do
-      node.backoff.remove_backoff!
-    end
-
-    context 'when an exception occurs' do
-      it 'backs off current node and re-raises the exception' do
-        expect_next_instance_of(::Search::Zoekt::NodeBackoff) do |backoff|
-          expect(backoff).to receive(:backoff!)
-        end
-        expect(::Gitlab::HTTP).to receive(method).and_raise 'boom'
-        expect { make_request }.to raise_error 'boom'
-      end
-    end
-
-    context 'when a backoff is active for zoekt node' do
-      it 'raises an exception' do
-        node.backoff.backoff!
-        expect { make_request }.to raise_error(
-          ::Search::Zoekt::Errors::BackoffError, /Zoekt node cannot be used yet because it is in back off period/
-        )
-      end
-    end
-
-    context 'when feature flag zoekt_node_backoffs is disabled' do
-      before do
-        stub_feature_flags(zoekt_node_backoffs: false)
-      end
-
-      it_behaves_like 'without node backoffs', method
     end
   end
 
@@ -139,12 +194,6 @@ RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt, :clean_gitlab_redis_cach
 
     subject(:search) do
       client.search(query, num: 10, project_ids: project_ids, node_id: node_id, search_mode: search_mode)
-    end
-
-    before do
-      zoekt_ensure_project_indexed!(project_1)
-      zoekt_ensure_project_indexed!(project_2)
-      zoekt_ensure_project_indexed!(project_3)
     end
 
     it 'returns the matching files from all searched projects' do
@@ -226,14 +275,33 @@ RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt, :clean_gitlab_redis_cach
       let(:expected_path) { '/api/search' }
     end
 
-    it_behaves_like 'with node backoffs', :post do
-      let(:make_request) { search }
-    end
-
     it_behaves_like 'with connection errors', :post
+
+    context 'when ZOEKT_CLIENT_DEBUG env var is true' do
+      before do
+        stub_env('ZOEKT_CLIENT_DEBUG', true)
+      end
+
+      it 'logs the request and response' do
+        logger = instance_double(::Search::Zoekt::Logger)
+        expect(::Search::Zoekt::Logger).to receive(:build).and_return(logger)
+        expect(logger).to receive(:debug)
+          .with(hash_including('message' => 'Zoekt HTTP post request', 'url' => anything, 'payload' => anything))
+        expect(logger).to receive(:debug).with(hash_including('message' => 'Zoekt HTTP response', 'data' => anything))
+
+        search
+      end
+
+      it 'only logs for dev or test environments' do
+        allow(Gitlab).to receive(:dev_or_test_env?).and_return(false)
+        expect(::Search::Zoekt::Logger).not_to receive(:build)
+
+        search
+      end
+    end
   end
 
-  describe '#search_multi_node' do
+  describe '#search_zoekt_proxy' do
     let(:project_ids) { [project_1.id, project_2.id] }
     let(:query) { 'use.*egex' }
     let(:node) { ::Search::Zoekt::Node.last }
@@ -242,13 +310,32 @@ RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt, :clean_gitlab_redis_cach
     let(:targets) { { node_id => project_ids } }
 
     subject(:search) do
-      client.search_multi_node(query, num: 10, targets: targets, search_mode: search_mode)
+      client.search_zoekt_proxy(query, num: 10, targets: targets, search_mode: search_mode)
     end
 
-    before do
-      zoekt_ensure_project_indexed!(project_1)
-      zoekt_ensure_project_indexed!(project_2)
-      zoekt_ensure_project_indexed!(project_3)
+    context 'when user does not have permission to read across the projects' do
+      before do
+        allow(Ability).to receive(:allowed?).with(anything, :read_cross_project).and_return(false)
+      end
+
+      it 'returns an empty array', :aggregate_failures do
+        expect(search.file_count).to eq 0
+      end
+    end
+
+    context 'when zoekt traversal ID search is unavailable' do
+      before do
+        stub_zoekt_features(traversal_id_search: false)
+      end
+
+      context 'and no targets are provided' do
+        let(:targets) { {} }
+
+        it 'returns an empty response' do
+          expect(search.file_count).to eq 0
+          expect(search.result[:Files]).to be_empty
+        end
+      end
     end
 
     it_behaves_like 'an authenticated zoekt request' do
@@ -257,219 +344,85 @@ RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt, :clean_gitlab_redis_cach
 
     it_behaves_like 'with relative base_url', :post do
       let(:make_request) { search }
-      let(:expected_path) { '/api/search' }
-    end
-
-    context 'when too many targets' do
-      let(:targets) { Array.new(described_class::MAXIMUM_THREADS + 1) { |i| [i, i] }.to_h }
-
-      it 'raises an error' do
-        expect { search }.to raise_error(/Too many targets/)
-      end
+      let(:expected_path) { '/webserver/api/v2/search' }
     end
   end
 
-  describe '#index' do
+  describe 'JWT authentication enforcement', :aggregate_failures do
+    let(:client) { described_class.new }
+    let(:query) { 'test' }
     let(:node) { ::Search::Zoekt::Node.last }
     let(:node_id) { node.id }
-    let(:successful_response) { true }
-    let(:response_body) { {} }
-    let(:response) do
-      instance_double(HTTParty::Response,
-        code: 200,
-        success?: successful_response,
-        parsed_response: response_body,
-        response: instance_double(Net::HTTPResponse, body: response_body.to_json),
-        body: response_body.to_json
-      )
-    end
 
-    subject(:index) { client.index(project_1, node_id) }
-
-    it 'indexes the project to make it searchable',
-      quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444861' do
-      search_results = client.search('use.*egex', num: 10, project_ids: [project_1.id], node_id: node_id,
-        search_mode: :regex)
-      expect(search_results.result[:Files].to_a.size).to eq(0)
-
-      index
-
-      # Add delay to allow Zoekt wbeserver to finish the indexing
-      10.times do
-        results = client.search('.*', num: 1, project_ids: [project_1.id], node_id: node_id, search_mode: :regex)
-        break if results.result[:FileCount] > 0
-
-        sleep 0.01
-      end
-
-      search_results = client.search('use.*egex', num: 10, project_ids: [project_1.id], node_id: node_id,
-        search_mode: :regex)
-      expect(search_results.result[:Files].to_a.size).to be > 0
-    end
-
-    context 'with an error in the response' do
-      let(:response_body) { { 'Error' => 'command failed: exit status 128' } }
-
-      it 'raises an exception when indexing errors out' do
-        allow(::Gitlab::HTTP).to receive(:post).and_return(response)
-
-        expect { index }.to raise_error(RuntimeError, 'command failed: exit status 128')
-      end
-    end
-
-    context 'when response code is 429' do
-      let(:response) do
-        instance_double(HTTParty::Response,
-          code: 429, success?: false
-        )
-      end
-
-      it 'raises an exception when indexing errors out' do
-        allow(::Gitlab::HTTP).to receive(:post).and_return(response)
-
-        expect { index }.to raise_error(described_class::TooManyRequestsError)
-      end
-    end
-
-    context 'with a failed response' do
-      let(:successful_response) { false }
-
-      it 'raises an exception when response is not successful' do
-        allow(::Gitlab::HTTP).to receive(:post).and_return(response)
-
-        expect { index }.to raise_error(RuntimeError, /Request failed with/)
-      end
-    end
-
-    it 'sets http the correct timeout' do
-      expect(::Gitlab::HTTP).to receive(:post)
-                                .with(anything, hash_including(timeout: described_class::INDEXING_TIMEOUT_S))
-                                .and_return(response)
-
-      index
-    end
-
-    it 'sets force flag' do
-      expect(::Gitlab::HTTP).to receive(:post) do |_url, options|
-        expect(Gitlab::Json.parse(options[:body], symbolize_keys: true)).to include(Force: true)
-      end.and_return(response)
-
-      client.index(project_1, node_id, force: true)
-    end
-
-    it 'sets callback body' do
-      callback_payload = { foo: 'bar', baz: 'bang', project_id: project_1.id }
-
-      expect(::Gitlab::HTTP).to receive(:post) do |_url, options|
-        expect(Gitlab::Json.parse(options[:body],
-          symbolize_keys: true)).to include(Callback: { name: 'index', payload: callback_payload })
-      end.and_return(response)
-
-      client.index(project_1, node_id, force: true, callback_payload: callback_payload)
-    end
-
-    it_behaves_like 'an authenticated zoekt request' do
-      let(:make_request) { index }
-    end
-
-    it_behaves_like 'with relative base_url', :post do
-      let(:make_request) { client.index(project_1, custom_node.id) }
-      let(:expected_path) { '/indexer/index' }
-    end
-
-    it_behaves_like 'with connection errors', :post
-  end
-
-  describe '#delete' do
-    let(:node) { create(:zoekt_node) }
-    let(:node_id) { node.id }
-
-    subject(:delete) { described_class.delete(node_id: node_id, project_id: project_1.id) }
-
-    context 'when request is success' do
-      let(:response_body) do
-        { message: 'Deleted' }.to_json
-      end
+    context 'when making requests without JWT authentication' do
+      let(:missing_jwt_error_pattern) { /Unauthorized.*missing.*Gitlab-Zoekt-Api-Request/ }
 
       before do
-        stub_request(:delete, "#{node.index_base_url}/indexer/index/#{project_1.id}")
-          .to_return(status: 200, body: response_body, headers: {})
+        # Stub the JWT auth to return no header, simulating missing JWT
+        allow_next_instance_of(described_class) do |client_instance|
+          allow(client_instance).to receive(:request_headers).and_return({
+            'Content-Type' => 'application/json'
+          })
+        end
       end
 
-      it 'returns the response body' do
-        expect(::Gitlab::HTTP).to receive(:delete).and_call_original
-        expect(delete.body).to eq response_body
+      it 'search method is rejected by server without JWT' do
+        expect do
+          client.search(query, num: 10, project_ids: [project_1.id], node_id: node_id, search_mode: 'regex')
+        end.to raise_error(Search::Zoekt::Errors::ClientConnectionError, missing_jwt_error_pattern)
+      end
+
+      it 'search_zoekt_proxy method is rejected by server without JWT' do
+        targets = { node_id => [project_1.id] }
+        expect do
+          client.search_zoekt_proxy(query, num: 10, targets: targets, search_mode: 'regex')
+        end.to raise_error(Search::Zoekt::Errors::ClientConnectionError, missing_jwt_error_pattern)
       end
     end
 
-    context 'when request fails' do
-      let(:response) { {} }
-
+    context 'when making requests with invalid JWT token' do
       before do
-        zoekt_ensure_project_indexed!(project_1)
-        allow(response).to receive(:success?).and_return(false)
-        allow(::Gitlab::HTTP).to receive(:delete).and_return(response)
+        # Stub JWT auth to return an invalid token
+        allow(Search::Zoekt::JwtAuth).to receive(:jwt_token).and_return('invalid.jwt.token')
       end
 
-      it 'raises and exception' do
-        expect { delete }.to raise_error(StandardError, /Request failed/)
+      it 'search method is rejected by server with invalid JWT' do
+        expect do
+          client.search(query, num: 10, project_ids: [project_1.id], node_id: node_id, search_mode: 'regex')
+        end.to raise_error(Search::Zoekt::Errors::ClientConnectionError, /Unauthorized.*invalid JWT token/)
+      end
+
+      it 'search_zoekt_proxy method is rejected by server with invalid JWT' do
+        targets = { node_id => [project_1.id] }
+        expect do
+          client.search_zoekt_proxy(query, num: 10, targets: targets, search_mode: 'regex')
+        end.to raise_error(Search::Zoekt::Errors::ClientConnectionError, /Unauthorized.*invalid JWT token/)
       end
     end
 
-    it_behaves_like 'with relative base_url', :delete do
-      let(:make_request) { client.delete(node_id: custom_node.id, project_id: project_1.id) }
-      let(:expected_path) { "/indexer/index/#{project_1.id}" }
-    end
-
-    it_behaves_like 'with connection errors', :delete
-  end
-
-  describe '#truncate' do
-    let(:zoekt_indexer_truncate_path) { '/indexer/truncate' }
-    let(:node) { ::Search::Zoekt::Node.first }
-
-    before do
-      zoekt_ensure_project_indexed!(project_1)
-      zoekt_ensure_project_indexed!(project_2)
-    end
-
-    it 'removes all data from the Zoekt nodes' do
-      search_results = client.search('use.*egex', num: 10, project_ids: [project_1.id], node_id: node.id,
-        search_mode: :regex)
-      expect(search_results.result[:Files].to_a.size).to be > 0
-      search_results = client.search('use.*egex', num: 10, project_ids: [project_2.id], node_id: node.id,
-        search_mode: :regex)
-      expect(search_results.result[:Files].to_a.size).to be > 0
-
-      client.truncate
-
-      # Add delay to allow Zoekt wbeserver to finish the truncation
-      project_ids = [project_1, project_2].pluck(:id)
-      10.times do
-        results = client.search('.*', num: 1, project_ids: project_ids, node_id: node.id, search_mode: :regex)
-        break if results.result[:FileCount] == 0
-
-        sleep 0.01
+    context 'when making requests with malformed JWT authorization header' do
+      before do
+        # Stub the request headers to include a malformed JWT header
+        allow_next_instance_of(described_class) do |client_instance|
+          allow(client_instance).to receive(:request_headers).and_return({
+            'Content-Type' => 'application/json',
+            described_class::JWT_HEADER => 'Malformed header without Bearer prefix'
+          })
+        end
       end
 
-      search_results = client.search('use.*egex', num: 10, project_ids: [project_1.id], node_id: node.id,
-        search_mode: :regex)
-      expect(search_results.result[:Files].to_a.size).to eq(0)
-      search_results = client.search('use.*egex', num: 10, project_ids: [project_2.id], node_id: node.id,
-        search_mode: :regex)
-      expect(search_results.result[:Files].to_a.size).to eq(0)
-    end
+      it 'search method is rejected by server with malformed JWT header' do
+        expect do
+          client.search(query, num: 10, project_ids: [project_1.id], node_id: node_id, search_mode: 'regex')
+        end.to raise_error(Search::Zoekt::Errors::ClientConnectionError, /Unauthorized.*invalid JWT token/)
+      end
 
-    it 'calls post on ::Gitlab::HTTP for all nodes' do
-      node2 = create(:zoekt_node)
-      zoekt_truncate_path = '/indexer/truncate'
-      expect(::Gitlab::HTTP).to receive(:post).with(URI.join(node.index_base_url, zoekt_truncate_path).to_s, anything)
-      expect(::Gitlab::HTTP).to receive(:post).with(URI.join(node2.index_base_url, zoekt_truncate_path).to_s, anything)
-      client.truncate
-    end
-
-    it_behaves_like 'an authenticated zoekt request' do
-      let(:make_request) { client.truncate }
+      it 'search_zoekt_proxy method is rejected by server with malformed JWT header' do
+        targets = { node_id => [project_1.id] }
+        expect do
+          client.search_zoekt_proxy(query, num: 10, targets: targets, search_mode: 'regex')
+        end.to raise_error(Search::Zoekt::Errors::ClientConnectionError, /Unauthorized.*invalid JWT token/)
+      end
     end
   end
 end

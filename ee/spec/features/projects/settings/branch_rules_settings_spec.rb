@@ -48,7 +48,7 @@ RSpec.describe 'Projects > Settings > Repository > Branch rules settings', :js, 
       end
 
       it 'does not render licensed feature sections' do
-        expect(page).not_to have_css 'h2', text: 'Merge request approvals'
+        expect(page).not_to have_text 'Approval rules'
         expect(page).not_to have_css 'h2', text: 'Status checks'
       end
     end
@@ -61,7 +61,6 @@ RSpec.describe 'Projects > Settings > Repository > Branch rules settings', :js, 
 
         click_button 'Add branch rule'
 
-        expect(page).not_to have_content 'All branches'
         expect(page).not_to have_content 'All protected branches'
       end
     end
@@ -90,7 +89,7 @@ RSpec.describe 'Projects > Settings > Repository > Branch rules settings', :js, 
         expect(page).to have_css 'h2', text: 'Protect branch'
         expect(page).to have_text 'Allowed to push and merge'
         expect(page).to have_text 'Allowed to merge'
-        expect(page).to have_css 'h2', text: 'Merge request approvals'
+        expect(page).to have_text 'Approval rules'
         expect(page).to have_css 'h2', text: 'Status checks'
       end
 
@@ -192,44 +191,6 @@ RSpec.describe 'Projects > Settings > Repository > Branch rules settings', :js, 
 
         page.within('.gl-drawer') do
           expect(page).to be_axe_clean.skipping :'link-in-text-block'
-        end
-      end
-    end
-
-    context 'with branch rule details for a predefined rule' do
-      before do
-        visit project_settings_repository_path(project)
-
-        wait_for_requests
-
-        click_button 'Add branch rule'
-        click_button 'All branches'
-
-        wait_for_requests
-      end
-
-      it 'does not create a rule if a user leaves it empty' do
-        visit project_settings_repository_path(project)
-        expect(page).not_to have_css '[data-testid="branch-content"]', text: 'All branches'
-      end
-
-      it 'creates a new rule' do
-        click_button 'Add approval rule'
-
-        fill_in 'rule-name-input', with: 'Test rule'
-
-        page.within(find_by_testid('users-selector')) do
-          find('.form-control').click
-          first('.gl-new-dropdown-item').click
-        end
-
-        click_button 'Save changes'
-
-        visit project_settings_repository_path(project)
-
-        page.within(find_by_testid('branch-rules-content')) do
-          expect(page).to have_content('All branches')
-          expect(page).to have_content('1 approval rule')
         end
       end
     end

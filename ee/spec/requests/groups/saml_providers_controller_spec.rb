@@ -12,6 +12,26 @@ RSpec.describe Groups::SamlProvidersController, feature_category: :system_access
     stub_licensed_features(group_saml: true)
   end
 
+  describe 'GET group_saml_providers' do
+    subject(:get_group_saml_providers) { get group_saml_providers_path(group) }
+
+    before_all do
+      group.add_owner(user)
+    end
+
+    before do
+      create(:saml_provider, group: group)
+    end
+
+    it 'initializes microsoft application from SystemAccess::GroupMicrosoftApplication' do
+      create(:system_access_group_microsoft_application, group: group, client_xid: 'test-xid-123')
+
+      get_group_saml_providers
+
+      expect(response.body).to match(/test-xid-123/)
+    end
+  end
+
   describe 'PUT update_microsoft_application' do
     context 'when SAML SSO is not enabled' do
       it 'renders 404 not found' do
@@ -35,12 +55,38 @@ RSpec.describe Groups::SamlProvidersController, feature_category: :system_access
       end
 
       context 'when the user is a group owner' do
+        let(:params) do
+          { system_access_group_microsoft_application: attributes_for(:system_access_group_microsoft_application) }
+        end
+
+        let(:path) { update_microsoft_application_group_saml_providers_path(group) }
+
+        subject(:update_request) { put path, params: params }
+
         before_all do
           group.add_owner(user)
         end
 
-        it_behaves_like 'Microsoft application controller actions' do
-          let(:path) { update_microsoft_application_group_saml_providers_path(group) }
+        it 'raises an error when parameters are missing' do
+          expect { put path }.to raise_error(ActionController::ParameterMissing)
+        end
+
+        it 'redirects with error alert when missing required attributes' do
+          put path, params: { system_access_group_microsoft_application: { enabled: true } }
+
+          expect(response).to have_gitlab_http_status(:redirect)
+          expect(flash[:alert]).to include('Microsoft Azure integration settings failed to save.')
+        end
+
+        it 'redirects with success notice' do
+          put path, params: params
+
+          expect(response).to have_gitlab_http_status(:redirect)
+          expect(flash[:notice]).to eq(s_('Microsoft|Microsoft Azure integration settings were successfully updated.'))
+        end
+
+        it 'creates new SystemAccess::GroupMicrosoftApplication' do
+          expect { update_request }.to change { SystemAccess::GroupMicrosoftApplication.count }.by(1)
         end
       end
     end

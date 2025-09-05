@@ -4,8 +4,38 @@ module EE
   module TodoService
     extend ::Gitlab::Utils::Override
 
-    def new_epic(epic, current_user)
-      create_mention_todos(nil, epic, current_user)
+    def duo_core_access_granted(users)
+      attributes = {
+        target_type: ::User.name,
+        action: ::Todo::DUO_CORE_ACCESS_GRANTED,
+        author_id: ::Users::Internal.duo_code_review_bot.id
+      }
+
+      eligible_users = users_who_have_not_received_notification(attributes, users)
+
+      bulk_insert_todos_for_user_target_type(eligible_users, attributes)
+
+      ::Users::UpdateTodoCountCacheService.new(eligible_users.map(&:id)).execute
+    end
+
+    def duo_pro_access_granted(user)
+      attributes = {
+        target_id: user.id,
+        target_type: ::User,
+        action: ::Todo::DUO_PRO_ACCESS_GRANTED,
+        author_id: ::Users::Internal.duo_code_review_bot.id
+      }
+      create_todos(user, attributes, nil, nil)
+    end
+
+    def duo_enterprise_access_granted(user)
+      attributes = {
+        target_id: user.id,
+        target_type: ::User,
+        action: ::Todo::DUO_ENTERPRISE_ACCESS_GRANTED,
+        author_id: ::Users::Internal.duo_code_review_bot.id
+      }
+      create_todos(user, attributes, nil, nil)
     end
 
     def update_epic(epic, current_user, skip_users = [])
@@ -20,18 +50,6 @@ module EE
       merge_request.merge_participants.each do |user|
         create_merge_train_removed_todo(merge_request, user)
       end
-    end
-
-    def review_submitted(review)
-      merge_request = review.merge_request
-
-      # We don't need to create a To-Do for the review author if they added a
-      # review for their own merge request.
-      return if merge_request.author == review.author
-
-      project = merge_request.project
-      attributes = attributes_for_todo(project, merge_request, review.author, ::Todo::REVIEW_SUBMITTED)
-      create_todos(merge_request.author, attributes, project.namespace, project)
     end
 
     def request_okr_checkin(work_item, assignee)
@@ -51,12 +69,27 @@ module EE
 
     private
 
+    def users_who_have_not_received_notification(attributes, users)
+      finder_attributes = attributes.except(:author_id).transform_keys do |key|
+        case key
+        when :action then :action_id
+        when :target_type then :type
+        end
+      end
+
+      filtered_users = ::TodosFinder.new(users: users, **finder_attributes.merge(state: :all)).execute.distinct_user_ids
+
+      users.reject { |user| filtered_users.include?(user.id) }
+    end
+
     override :attributes_for_target
     def attributes_for_target(target)
       attributes = super
 
       if target.is_a?(Epic)
         attributes[:group_id] = target.group_id
+      elsif target.is_a?(WikiPage::Meta)
+        attributes[:group_id] = target.namespace_id
       end
 
       attributes
@@ -66,6 +99,12 @@ module EE
       project = merge_request.project
       attributes = attributes_for_todo(project, merge_request, user, ::Todo::MERGE_TRAIN_REMOVED)
       create_todos(user, attributes, project.namespace, project)
+    end
+
+    def bulk_insert_todos_for_user_target_type(users, attributes)
+      bulk_insert_todos(users, attributes) do |user, attrs|
+        attrs.merge(user_id: user.id, target_id: user.id)
+      end
     end
   end
 end

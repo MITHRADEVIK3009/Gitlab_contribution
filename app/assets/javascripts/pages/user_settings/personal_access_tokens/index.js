@@ -1,11 +1,4 @@
-import {
-  initAccessTokenTableApp,
-  initExpiresAtField,
-  initNewAccessTokenApp,
-  initTokensApp,
-} from '~/access_tokens';
+import { initSharedAccessTokenApp, initTokensApp } from '~/access_tokens';
 
-initAccessTokenTableApp();
-initExpiresAtField();
-initNewAccessTokenApp();
+initSharedAccessTokenApp();
 initTokensApp();

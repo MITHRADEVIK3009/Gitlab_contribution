@@ -80,7 +80,7 @@ describe('DevopsAdoptionTable', () => {
 
           if (expected) {
             it('includes a tooltip', () => {
-              const icon = headerWrapper.findComponent(GlIcon);
+              const icon = headerWrapper.findComponent(GlButton);
               const tooltip = getBinding(icon.element, 'gl-tooltip');
 
               expect(tooltip).toBeDefined();
@@ -137,7 +137,7 @@ describe('DevopsAdoptionTable', () => {
 
         it('grays the text out', () => {
           const name = findColRowHtmlElementChild(TABLE_TEST_IDS_NAMESPACE, 1, 'span');
-          expect(name.classes()).toStrictEqual(['gl-text-gray-400']);
+          expect(name.classes()).toStrictEqual(['gl-text-subtle']);
         });
 
         it('does not include a link to the group DevOps page', () => {
@@ -169,6 +169,11 @@ describe('DevopsAdoptionTable', () => {
       const booleanFlag = findColSubComponent(testId, DevopsAdoptionTableCellFlag);
 
       expect(booleanFlag.exists()).toBe(true);
+      expect(booleanFlag.props()).toMatchObject({
+        enabled: expect.any(Boolean),
+        withText: expect.any(Boolean),
+        name: expect.any(String),
+      });
     });
 
     describe.each`

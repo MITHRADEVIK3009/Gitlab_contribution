@@ -7,7 +7,6 @@ module Gitlab
         module TroubleshootJob
           class Executor < SlashCommandTool
             extend ::Gitlab::Utils::Override
-            prepend Concerns::UseAiGatewayAgentPrompt
             include Concerns::JobLoggable
 
             # We use 1 Charater per 1 Token because we can't copy the tokenizer logic easily
@@ -15,6 +14,8 @@ module Gitlab
             # For more context see: https://github.com/javirandor/anthropic-tokenizer and
             # https://gitlab.com/gitlab-org/gitlab/-/issues/474146
             APPROX_MAX_INPUT_CHARS = 100_000
+
+            DEFAULT_PROMPT_VERSION = '^1.0.0'
 
             NAME = 'TroubleshootJob'
             RESOURCE_NAME = 'Ci::Build'
@@ -95,6 +96,11 @@ module Gitlab
               PROMPT_TEMPLATE
             end
 
+            override :prompt_version
+            def prompt_version
+              DEFAULT_PROMPT_VERSION
+            end
+
             override :perform
             def perform
               error_message = if !job.failed?
@@ -104,12 +110,21 @@ module Gitlab
                                 _('There is no job log to troubleshoot.')
                               end
 
-              return error_with_message(error_message, error_code: 'M4005') if error_message
+              return error_with_message(error_message, error_code: 'M4005', source: 'troubleshoot') if error_message
 
+              track_troubleshoot_event
               super
             end
 
             private
+
+            def allow_blank_message?
+              true
+            end
+
+            def use_ai_gateway_agent_prompt?
+              true
+            end
 
             def unit_primitive
               'troubleshoot_job'
@@ -117,7 +132,7 @@ module Gitlab
 
             def ai_request
               ::Gitlab::Llm::Chain::Requests::AiGateway.new(context.current_user, service_name: :troubleshoot_job,
-                tracking_context: tracking_context)
+                tracking_context: tracking_context, root_namespace: job.project.root_ancestor)
             end
 
             def tracking_context
@@ -147,6 +162,8 @@ module Gitlab
               user_prompt.size
             end
 
+            # For now, we'll just accept one job for our context since we have no batch
+            # troubleshooting for jobs yet.
             def job
               context.resource
             end
@@ -167,13 +184,18 @@ module Gitlab
               return '' if language_names.empty?
 
               last_language = language_names.pop
-              languages_comma_seperated = language_names.join(', ')
+              languages_comma_separated = language_names.join(', ')
 
               if language_names.size >= 1
-                "The repository code is written in #{languages_comma_seperated} and #{last_language}."
+                "The repository code is written in #{languages_comma_separated} and #{last_language}."
               else
                 "The repository code is written in #{last_language}."
               end
+            end
+
+            def track_troubleshoot_event
+              Gitlab::Tracking::AiTracking.track_event('troubleshoot_job', user: context.current_user, job: job,
+                project: job.project)
             end
           end
         end

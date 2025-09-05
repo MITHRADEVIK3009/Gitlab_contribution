@@ -3,12 +3,21 @@
 require 'spec_helper'
 
 RSpec.describe Plan, feature_category: :subscription_management do
+  it 'has subscription history relation' do
+    is_expected
+      .to(
+        have_many(:gitlab_subscription_histories)
+          .class_name('GitlabSubscriptions::SubscriptionHistory')
+          .with_foreign_key(:hosted_plan_id).inverse_of(:hosted_plan)
+      )
+  end
+
   describe '#paid?' do
     subject { plan.paid? }
 
     Plan.default_plans.each do |plan|
       context "when '#{plan}'" do
-        let(:plan) { build("#{plan}_plan".to_sym) }
+        let(:plan) { build(:"#{plan}_plan") }
 
         it { is_expected.to be_falsey }
       end
@@ -16,7 +25,7 @@ RSpec.describe Plan, feature_category: :subscription_management do
 
     Plan::PAID_HOSTED_PLANS.each do |plan|
       context "when '#{plan}'" do
-        let(:plan) { build("#{plan}_plan".to_sym) }
+        let(:plan) { build(:"#{plan}_plan") }
 
         it { is_expected.to be_truthy }
       end
@@ -24,9 +33,15 @@ RSpec.describe Plan, feature_category: :subscription_management do
   end
 
   describe '::PLANS_ELIGIBLE_FOR_TRIAL' do
-    subject { ::Plan::PLANS_ELIGIBLE_FOR_TRIAL }
+    subject { described_class::PLANS_ELIGIBLE_FOR_TRIAL }
 
-    it { is_expected.to eq(%w[default free]) }
+    it { is_expected.to match_array(%w[default free premium]) }
+  end
+
+  describe '::ULTIMATE_TRIAL_PLANS' do
+    subject { described_class::ULTIMATE_TRIAL_PLANS }
+
+    it { is_expected.to match_array(%w[ultimate_trial ultimate_trial_paid_customer]) }
   end
 
   describe '.with_subscriptions' do
@@ -73,7 +88,7 @@ RSpec.describe Plan, feature_category: :subscription_management do
 
     Plan.default_plans.each do |plan|
       context "when '#{plan}'" do
-        let(:plan) { build("#{plan}_plan".to_sym) }
+        let(:plan) { build(:"#{plan}_plan") }
 
         it { is_expected.to be_falsey }
       end
@@ -81,7 +96,7 @@ RSpec.describe Plan, feature_category: :subscription_management do
 
     real_paid_plans.each do |plan|
       context "when '#{plan}'" do
-        let(:plan) { build("#{plan}_plan".to_sym) }
+        let(:plan) { build(:"#{plan}_plan") }
 
         it { is_expected.to be_truthy }
       end
@@ -89,9 +104,17 @@ RSpec.describe Plan, feature_category: :subscription_management do
 
     Plan::FREE_TRIAL_PLANS.each do |plan|
       context "when '#{plan}'" do
-        let(:plan) { build("#{plan}_plan".to_sym) }
+        let(:plan) { build(:"#{plan}_plan") }
 
         it { is_expected.to be_falsey }
+      end
+    end
+
+    context 'with exclude_oss option' do
+      let(:plan) { build(:opensource_plan) }
+
+      context 'with exclude_oss option' do
+        it { expect(plan.paid_excluding_trials?(exclude_oss: true)).to be false }
       end
     end
   end

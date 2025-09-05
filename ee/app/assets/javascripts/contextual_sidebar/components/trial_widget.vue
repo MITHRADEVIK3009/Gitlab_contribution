@@ -1,40 +1,62 @@
 <script>
-import { GlProgressBar, GlButton, GlLink } from '@gitlab/ui';
+import { GlProgressBar, GlButton } from '@gitlab/ui';
 import { snakeCase } from 'lodash';
 import { sprintf } from '~/locale';
 import axios from '~/lib/utils/axios_utils';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
-import Tracking from '~/tracking';
-import { TRIAL_WIDGET } from './constants';
+import { InternalEvents } from '~/tracking';
+import {
+  TRIAL_WIDGET_REMAINING_DAYS,
+  TRIAL_WIDGET_SEE_UPGRADE_OPTIONS,
+  TRIAL_WIDGET_DISMISS,
+  TRIAL_WIDGET_CONTAINER_ID,
+  TRIAL_WIDGET_UPGRADE_THRESHOLD_DAYS,
+  TRIAL_WIDGET_CLICK_DISMISS,
+  HAND_RAISE_LEAD_ATTRIBUTES,
+  TRIAL_TYPES_CONFIG,
+} from './constants';
+import TrialWidgetButtons from './trial_widget_buttons.vue';
 
 export default {
   name: 'TrialWidget',
-  trialWidget: TRIAL_WIDGET,
   components: {
     GlProgressBar,
     GlButton,
-    GlLink,
+    TrialWidgetButtons,
   },
-  mixins: [Tracking.mixin()],
+
+  mixins: [InternalEvents.mixin()],
+
   inject: {
     trialType: { default: '' },
     daysRemaining: { default: 0 },
     percentageComplete: { default: 0 },
-    trialDiscoverPagePath: { default: '' },
-    purchaseNowUrl: { default: '' },
     groupId: { default: '' },
     featureId: { default: '' },
     dismissEndpoint: { default: '' },
   },
-  data() {
-    return { isDismissed: false };
+
+  trialWidget: {
+    containerId: TRIAL_WIDGET_CONTAINER_ID,
+    dismissLabel: TRIAL_WIDGET_DISMISS,
+    upgradeOptionsText: TRIAL_WIDGET_SEE_UPGRADE_OPTIONS,
+    upgradeThresholdDays: TRIAL_WIDGET_UPGRADE_THRESHOLD_DAYS,
   },
+
+  handRaiseLeadAttributes: HAND_RAISE_LEAD_ATTRIBUTES,
+
+  data() {
+    return {
+      isDismissed: false,
+    };
+  },
+
   computed: {
     currentTrialType() {
-      return this.$options.trialWidget.trialTypes[this.trialType];
+      return TRIAL_TYPES_CONFIG[this.trialType];
     },
     widgetRemainingDays() {
-      return sprintf(this.$options.trialWidget.i18n.widgetRemainingDays, {
+      return sprintf(TRIAL_WIDGET_REMAINING_DAYS, {
         daysLeft: this.daysRemaining,
       });
     },
@@ -44,43 +66,18 @@ export default {
     expiredWidgetTitleText() {
       return this.currentTrialType.widgetTitleExpiredTrial;
     },
-    ctaLink() {
-      return this.daysRemaining < this.$options.trialWidget.trialUpgradeThresholdDays
-        ? this.purchaseNowUrl
-        : this.trialDiscoverPagePath;
-    },
-    ctaText() {
-      return this.daysRemaining < this.$options.trialWidget.trialUpgradeThresholdDays
-        ? this.$options.trialWidget.i18n.upgradeText
-        : this.$options.trialWidget.i18n.learnMore;
-    },
-    trackingOptions() {
-      const baseOptions = this.isTrialActive
-        ? this.$options.trialWidget.trackingEvents.activeTrialOptions
-        : this.$options.trialWidget.trackingEvents.trialEndedOptions;
-
-      return {
-        ...baseOptions,
-        label: this.isTrialActive
-          ? this.formatTrackingLabel(this.currentTrialType.name)
-          : baseOptions.label,
-        property: this.currentTrialType.name,
-      };
-    },
     isTrialActive() {
-      return this.percentageComplete <= 100;
+      return this.daysRemaining > 0;
     },
     isDismissable() {
       return this.groupId && this.featureId && this.dismissEndpoint;
     },
+    trackingLabel() {
+      return snakeCase(this.currentTrialType.name.toLowerCase());
+    },
   },
+
   methods: {
-    onCtaClick() {
-      this.track(this.$options.trialWidget.trackingEvents.action, this.trackingOptions);
-    },
-    formatTrackingLabel(str) {
-      return `${snakeCase(str)}_trial`;
-    },
     handleDismiss() {
       axios
         .post(this.dismissEndpoint, {
@@ -92,6 +89,10 @@ export default {
         });
 
       this.isDismissed = true;
+
+      this.trackEvent(TRIAL_WIDGET_CLICK_DISMISS, {
+        label: this.trackingLabel,
+      });
     },
   },
 };
@@ -101,43 +102,31 @@ export default {
   <div
     v-if="!isDismissed"
     :id="$options.trialWidget.containerId"
-    class="gl-m-2 !gl-items-start gl-rounded-tl-base gl-bg-gray-10 gl-pt-4 gl-shadow"
+    class="gl-m-2 !gl-items-start gl-rounded-tl-base gl-bg-default gl-pt-4 gl-shadow"
     data-testid="trial-widget-root-element"
   >
     <div data-testid="trial-widget-menu" class="gl-flex gl-w-full gl-flex-col gl-items-stretch">
       <div v-if="isTrialActive">
         <div class="gl-flex-column gl-w-full">
-          <div
-            data-testid="widget-title"
-            class="gl-text-md gl-text-neutral-700 gl-mb-4 gl-font-bold"
-          >
+          <div data-testid="widget-title" class="gl-text-md gl-mb-4 gl-font-bold gl-text-default">
             {{ widgetTitle }}
           </div>
           <gl-progress-bar
             :value="percentageComplete"
-            class="custom-gradient-progress gl-mb-4 gl-bg-purple-50"
+            class="custom-gradient-progress gl-mb-4 gl-bg-status-brand dark:gl-bg-purple-900"
             aria-hidden="true"
           />
           <div class="gl-flex gl-w-full gl-justify-between">
-            <span class="gl-text-neutral-700 gl-text-sm">
+            <span class="gl-text-sm gl-text-subtle">
               {{ widgetRemainingDays }}
             </span>
-            <gl-link
-              :href="ctaLink"
-              class="gl-text-sm gl-font-bold gl-no-underline hover:gl-no-underline"
-              size="small"
-              data-testid="learn-about-features-btn"
-              :title="ctaText"
-              @click.stop="onCtaClick"
-            >
-              {{ ctaText }}
-            </gl-link>
           </div>
+          <trial-widget-buttons data-testid="widget-cta" />
         </div>
       </div>
       <div v-else class="gl-flex gl-w-full gl-gap-4 gl-px-2">
         <div class="gl-w-full">
-          <div data-testid="widget-title" class="gl-w-9/10 gl-text-sm gl-text-gray-600">
+          <div data-testid="widget-title" class="gl-w-9/10 gl-text-sm gl-text-subtle">
             {{ expiredWidgetTitleText }}
           </div>
           <div class="gl-mt-4 gl-text-center">
@@ -146,15 +135,7 @@ export default {
               class="custom-gradient-progress gl-mb-4"
               aria-hidden="true"
             />
-            <gl-link
-              :href="purchaseNowUrl"
-              class="gl-center gl-mb-1 gl-text-sm gl-font-bold gl-text-blue-700 gl-no-underline hover:gl-no-underline"
-              data-testid="upgrade-options-btn"
-              :title="ctaText"
-              @click.stop="onCtaClick"
-            >
-              {{ $options.trialWidget.i18n.seeUpgradeOptionsText }}
-            </gl-link>
+            <trial-widget-buttons data-testid="widget-cta" />
           </div>
         </div>
       </div>
@@ -166,7 +147,7 @@ export default {
       icon="close"
       category="tertiary"
       data-testid="dismiss-btn"
-      :aria-label="$options.trialWidget.i18n.dismiss"
+      :aria-label="$options.trialWidget.dismissLabel"
       @click="handleDismiss"
     />
   </div>

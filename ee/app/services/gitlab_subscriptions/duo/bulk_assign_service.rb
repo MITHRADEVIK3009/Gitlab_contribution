@@ -37,11 +37,12 @@ module GitlabSubscriptions
           )
         end
 
-        # Currently we do not support iterables and onboarding for SM-instances
-        # Refer to https://gitlab.com/gitlab-org/gitlab/-/issues/461229#note_1965100459
         if gitlab_com_subscription?
           ::Onboarding::AddOnSeatAssignmentIterableTriggerWorker
             .perform_async(namespace.id, eligible_user_ids.to_a, iterable_worker_params)
+        elsif Feature.enabled?(:sm_duo_seat_assignment_email, :instance)
+          ::GitlabSubscriptions::AddOnPurchases::EmailOnDuoBulkUserAssignmentsWorker
+            .perform_async(eligible_user_ids.to_a, email_variant)
         end
 
         Gitlab::AppLogger.info(log_events(type: 'success',
@@ -59,8 +60,12 @@ module GitlabSubscriptions
       def iterable_worker_params
         {
           'product_interaction' =>
-            ::GitlabSubscriptions::AddOns::PRODUCT_INTERACTION[add_on_purchase.add_on_name.to_sym]
+            ::GitlabSubscriptions::AddOns::VARIANTS[duo_type][:product_interaction]
         }
+      end
+
+      def email_variant
+        ::GitlabSubscriptions::AddOns::VARIANTS[duo_type][:email]
       end
 
       def invalid_user_id_present
@@ -110,7 +115,7 @@ module GitlabSubscriptions
       # rubocop: disable CodeReuse/ActiveRecord, Database/AvoidUsingPluckWithoutLimit -- Safe because query filters based on passed user_ids
       def sm_eligible_user_ids
         GitlabSubscriptions::SelfManaged::AddOnEligibleUsersFinder.new(add_on_type: duo_type).execute
-          .where(id: user_ids)
+          .id_in(user_ids)
           .pluck(:id)
       end
       # rubocop: enable CodeReuse/ActiveRecord, Database/AvoidUsingPluckWithoutLimit

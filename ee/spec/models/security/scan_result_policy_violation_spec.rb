@@ -8,6 +8,7 @@ RSpec.describe Security::ScanResultPolicyViolation, feature_category: :security_
     it { is_expected.to belong_to(:scan_result_policy_read) }
     it { is_expected.to belong_to(:approval_policy_rule) }
     it { is_expected.to belong_to(:merge_request) }
+    it { is_expected.to have_one(:security_policy).through(:approval_policy_rule) }
   end
 
   describe 'validations' do
@@ -159,6 +160,15 @@ RSpec.describe Security::ScanResultPolicyViolation, feature_category: :security_
       let(:violations) { nil }
 
       it { is_expected.to be_empty }
+    end
+  end
+
+  describe '.running' do
+    let_it_be(:running_violation) { create(:scan_result_policy_violation, :running) }
+    let_it_be(:failed_violation) { create(:scan_result_policy_violation, :failed) }
+
+    it 'returns only running violations' do
+      expect(described_class.running).to contain_exactly(running_violation)
     end
   end
 end

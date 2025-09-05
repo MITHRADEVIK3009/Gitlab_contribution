@@ -129,7 +129,7 @@ describe('ee/protected_environments/create_protected_environment.vue', () => {
       createComponent();
       findCancelButton().trigger('click');
 
-      expect(wrapper.emitted('cancel').length).toBe(1);
+      expect(wrapper.emitted('cancel')).toHaveLength(1);
     });
 
     it('searches the environment name', async () => {
@@ -214,6 +214,7 @@ describe('ee/protected_environments/create_protected_environment.vue', () => {
       expect(dropdown.props()).toMatchObject({
         accessLevelsData,
         label: 'Select users',
+        inherited: true,
       });
     });
 

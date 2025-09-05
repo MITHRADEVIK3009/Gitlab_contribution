@@ -1,25 +1,34 @@
-import { GlLoadingIcon } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
+import { GlDisclosureDropdown, GlDisclosureDropdownItem, GlButton } from '@gitlab/ui';
+import { shallowMount, createWrapper as createWrapperWithUtil } from '@vue/test-utils';
 import Vue, { nextTick } from 'vue';
 import MockAdapter from 'axios-mock-adapter';
 import VueApollo from 'vue-apollo';
 import { createMockSubscription } from 'mock-apollo-client';
-import { createMockDirective } from 'helpers/vue_mock_directive';
+import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
 import * as aiUtils from 'ee/ai/utils';
 import aiResponseSubscription from 'ee/graphql_shared/subscriptions/ai_completion_response.subscription.graphql';
 import aiResolveVulnerability from 'ee/vulnerabilities/graphql/ai_resolve_vulnerability.mutation.graphql';
 import Api from 'ee/api';
+import { BV_SHOW_MODAL } from '~/lib/utils/constants';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import vulnerabilityStateMutations from 'ee/security_dashboard/graphql/mutate_vulnerability_state';
+import vulnerabilitiesSeverityOverrideMutation from 'ee/security_dashboard/graphql/mutations/vulnerabilities_severity_override.mutation.graphql';
 import VulnerabilityActionsDropdown from 'ee/vulnerabilities/components/vulnerability_actions_dropdown.vue';
 import StatusBadge from 'ee/vue_shared/security_reports/components/status_badge.vue';
-import Header, { CLIENT_SUBSCRIPTION_ID } from 'ee/vulnerabilities/components/header.vue';
+import Header, {
+  CLIENT_SUBSCRIPTION_ID,
+  VULNERABILITY_STATE_MODAL_ID,
+  VULNERABILITY_SEVERITY_MODAL_ID,
+} from 'ee/vulnerabilities/components/header.vue';
 import ResolutionAlert from 'ee/vulnerabilities/components/resolution_alert.vue';
 import StatusDescription from 'ee/vulnerabilities/components/status_description.vue';
-import VulnerabilityStateDropdown from 'ee/vulnerabilities/components/vulnerability_state_dropdown.vue';
+import StateModal from 'ee/vulnerabilities/components/state_modal.vue';
+import SeverityModal from 'ee/vulnerabilities/components/severity_modal.vue';
 import { FEEDBACK_TYPES, VULNERABILITY_STATE_OBJECTS } from 'ee/vulnerabilities/constants';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import UsersMockHelper from 'helpers/user_mock_data_helper';
 import waitForPromises from 'helpers/wait_for_promises';
+import toast from '~/vue_shared/plugins/global_toast';
 import { createAlert } from '~/alert';
 import axios from '~/lib/utils/axios_utils';
 import { convertObjectPropsToSnakeCase } from '~/lib/utils/common_utils';
@@ -44,6 +53,7 @@ const MOCK_SUBSCRIPTION_RESPONSE = getAiSubscriptionResponse(
 const vulnerabilityStateEntries = Object.entries(VULNERABILITY_STATE_OBJECTS);
 const mockAxios = new MockAdapter(axios);
 jest.mock('~/alert');
+jest.mock('~/vue_shared/plugins/global_toast');
 jest.mock('~/lib/utils/downloader');
 jest.mock('~/lib/utils/url_utility', () => ({
   ...jest.requireActual('~/lib/utils/url_utility'),
@@ -62,7 +72,6 @@ describe('Vulnerability Header', () => {
     state: 'detected',
     createMrUrl: '/create_mr_url',
     newIssueUrl: '/new_issue_url',
-    projectFingerprint: 'abc123',
     uuid: 'xxxxxxxx-xxxx-5xxx-xxxx-xxxxxxxxxxxx',
     pipeline: {
       id: 2,
@@ -114,23 +123,37 @@ describe('Vulnerability Header', () => {
     return user;
   };
 
-  const findGlLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
   const findStatusBadge = () => wrapper.findComponent(StatusBadge);
   const findActionsDropdown = () => wrapper.findComponent(VulnerabilityActionsDropdown);
-  const findStateButton = () => wrapper.findComponent(VulnerabilityStateDropdown);
   const findResolutionAlert = () => wrapper.findComponent(ResolutionAlert);
   const findStatusDescription = () => wrapper.findComponent(StatusDescription);
+  const findChangeStatusButton = () => wrapper.findComponent(GlButton);
+  const findStateModal = () => wrapper.findComponent(StateModal);
+  const findSeverityModal = () => wrapper.findComponent(SeverityModal);
+  const findEditVulnerabilityDropdown = () => wrapper.findComponent(GlDisclosureDropdown);
 
-  const changeStatus = (action) => {
-    const dropdown = wrapper.findComponent(VulnerabilityStateDropdown);
-    dropdown.vm.$emit('change', { action });
+  const changeStatus = async ({ action, dismissalReason, comment }) => {
+    wrapper.vm.$emit(BV_SHOW_MODAL, VULNERABILITY_STATE_MODAL_ID);
+    await nextTick();
+    findStateModal().vm.$emit('change', { action, dismissalReason, comment });
+  };
+  const changeSeverity = async ({ severity }) => {
+    wrapper.vm.$emit(BV_SHOW_MODAL, VULNERABILITY_SEVERITY_MODAL_ID);
+    await nextTick();
+    findSeverityModal().vm.$emit('change', { newSeverity: severity });
   };
 
-  const createWrapper = ({ vulnerability = {}, apolloProvider, glAbilities }) => {
+  const createWrapper = ({
+    vulnerability = {},
+    apolloProvider,
+    glAbilities,
+    hideVulnerabilitySeverityOverride = false,
+  }) => {
     wrapper = shallowMount(Header, {
       apolloProvider,
       directives: {
         GlTooltip: createMockDirective('gl-tooltip'),
+        GlModal: createMockDirective('gl-modal'),
       },
       propsData: {
         vulnerability: {
@@ -145,6 +168,12 @@ describe('Vulnerability Header', () => {
           resolveVulnerabilityWithAi: true,
           ...glAbilities,
         },
+        glFeatures: {
+          hideVulnerabilitySeverityOverride,
+        },
+      },
+      stubs: {
+        GlDisclosureDropdown,
       },
     });
   };
@@ -252,94 +281,263 @@ describe('Vulnerability Header', () => {
     });
   });
 
-  describe('state button', () => {
-    it('renders the disabled state button when user can not admin the vulnerability', () => {
-      createWrapper({ vulnerability: getVulnerability({ canAdmin: true }) });
+  // "Edit vulnerability" dropdown when ff `vulnerability_severity_override` is enabled
+  describe('"Edit vulnerability" dropdown', () => {
+    it.each`
+      index | name                 | modal
+      ${0}  | ${'Change status'}   | ${VULNERABILITY_STATE_MODAL_ID}
+      ${1}  | ${'Change severity'} | ${VULNERABILITY_SEVERITY_MODAL_ID}
+    `('contains a "$name" item that opens the $modal on click', ({ index, name, modal }) => {
+      createWrapper({ vulnerability: getVulnerability() });
+      const rootWrapper = createWrapperWithUtil(wrapper.vm.$root);
 
-      expect(findStateButton().props('disabled')).toBe(false);
+      const dropdownItem = wrapper
+        .findAllComponents(GlDisclosureDropdownItem)
+        .at(index)
+        .props('item');
+
+      expect(dropdownItem.text).toBe(name);
+
+      dropdownItem.action();
+
+      expect(rootWrapper.emitted(BV_SHOW_MODAL)).toStrictEqual([[modal]]);
     });
 
-    it('renders the enabled state button when user can admin the vulnerability', () => {
+    it('is disabled when user cannot admin vulnerability', () => {
       createWrapper({ vulnerability: getVulnerability({ canAdmin: false }) });
 
-      expect(findStateButton().props('disabled')).toBe(true);
+      expect(findEditVulnerabilityDropdown().props('disabled')).toBe(true);
     });
-  });
 
-  describe.each`
-    action       | queryName                          | expected
-    ${'dismiss'} | ${'vulnerabilityDismiss'}          | ${'dismissed'}
-    ${'confirm'} | ${'vulnerabilityConfirm'}          | ${'confirmed'}
-    ${'resolve'} | ${'vulnerabilityResolve'}          | ${'resolved'}
-    ${'revert'}  | ${'vulnerabilityRevertToDetected'} | ${'detected'}
-  `('state dropdown change', ({ action, queryName, expected }) => {
-    describe('when API call is successful', () => {
-      beforeEach(() => {
-        const apolloProvider = createApolloProvider([
-          vulnerabilityStateMutations[action],
-          jest.fn().mockResolvedValue(getVulnerabilityStatusMutationResponse(queryName, expected)),
-        ]);
+    describe('severity change', () => {
+      const featureFlags = {
+        hideVulnerabilitySeverityOverride: false,
+      };
 
-        createWrapper({ apolloProvider });
-      });
+      describe('when API call is successful', () => {
+        beforeEach(() => {
+          const apolloProvider = createApolloProvider([
+            vulnerabilitiesSeverityOverrideMutation,
+            jest.fn().mockResolvedValue({
+              data: {
+                vulnerabilitiesSeverityOverride: {
+                  errors: [],
+                  vulnerabilities: [
+                    {
+                      id: 1,
+                      severity: 'HIGH',
+                    },
+                  ],
+                },
+              },
+            }),
+          ]);
 
-      it('shows the loading icon and passes the correct "loading" prop to the status badge', async () => {
-        changeStatus(action);
-        await nextTick();
+          createWrapper({
+            vulnerability: getVulnerability({ severity: 'info' }),
+            apolloProvider,
+            ...featureFlags,
+          });
+        });
 
-        expect(findGlLoadingIcon().exists()).toBe(true);
-        expect(findStatusBadge().props('loading')).toBe(true);
-      });
+        it('dropdown is loading during GraphQL call', async () => {
+          await changeSeverity({ severity: 'high' });
+          await nextTick();
 
-      it(`emits the updated vulnerability properly - ${action}`, async () => {
-        changeStatus(action);
+          expect(findEditVulnerabilityDropdown().props('loading')).toBe(true);
+        });
 
-        await waitForPromises();
-        expect(wrapper.emitted('vulnerability-state-change')[0][0]).toMatchObject({
-          state: expected,
+        it(`emits the updated vulnerability, shows a toast`, async () => {
+          await changeSeverity({ severity: 'high' });
+          await waitForPromises();
+
+          expect(wrapper.emitted('vulnerability-severity-change')[0][0]).toMatchObject({
+            ...getVulnerability(),
+            severity: 'high',
+          });
+          expect(toast).toHaveBeenCalledWith('Vulnerability set to high severity');
+        });
+
+        it('dropdown is not loading after GraphQL call', async () => {
+          await changeSeverity({ severity: 'high' });
+          await waitForPromises();
+
+          expect(findEditVulnerabilityDropdown().props('loading')).toBe(false);
         });
       });
 
-      it(`emits an event when the state is changed - ${action}`, async () => {
-        changeStatus(action);
-
-        await waitForPromises();
-        expect(wrapper.emitted()['vulnerability-state-change']).toHaveLength(1);
-      });
-
-      it('does not show the loading icon and passes the correct "loading" prop to the status badge', async () => {
-        changeStatus(action);
-        await waitForPromises();
-
-        expect(findGlLoadingIcon().exists()).toBe(false);
-        expect(findStatusBadge().props('loading')).toBe(false);
-      });
-    });
-
-    describe('when API call fails', () => {
-      beforeEach(() => {
-        const apolloProvider = createApolloProvider([
-          vulnerabilityStateMutations[action],
-          jest.fn().mockRejectedValue({
-            data: {
-              [queryName]: {
-                errors: [{ message: 'Something went wrong' }],
-                vulnerability: {},
+      describe('when API call fails', () => {
+        beforeEach(() => {
+          const apolloProvider = createApolloProvider([
+            vulnerabilitiesSeverityOverrideMutation,
+            jest.fn().mockRejectedValue({
+              data: {
+                vulnerabilitiesSeverityOverride: {
+                  errors: [{ message: 'Something went wrong' }],
+                  vulnerability: {},
+                },
               },
-            },
-          }),
-        ]);
+            }),
+          ]);
 
-        createWrapper({ apolloProvider });
-      });
+          createWrapper({ apolloProvider, ...featureFlags });
+        });
 
-      it('shows an error message', async () => {
-        changeStatus(action);
+        it('shows an error message, sends the error to sentry', async () => {
+          const sentryCaptureException = jest.spyOn(Sentry, 'captureException');
+          await changeSeverity({ severity: 'high' });
 
-        await waitForPromises();
-        expect(createAlert).toHaveBeenCalledTimes(1);
+          await waitForPromises();
+
+          expect(sentryCaptureException).toHaveBeenCalledWith(expect.any(Error));
+          expect(createAlert).toHaveBeenCalledTimes(1);
+        });
       });
     });
+  });
+
+  describe('state modal', () => {
+    // "Change status" button when ff `vulnerability_severity_override` is disabled
+    describe('change status button', () => {
+      const featureFlags = {
+        hideVulnerabilitySeverityOverride: true,
+      };
+
+      beforeEach(() => {
+        createWrapper({
+          vulnerability: getVulnerability(),
+          ...featureFlags,
+        });
+      });
+
+      it('renders enabled "Change status" button', () => {
+        const button = findChangeStatusButton();
+        expect(button.text()).toBe('Change status');
+        expect(button.props('disabled')).toBe(false);
+      });
+
+      it('renders the disabled change status button when user can not admin the vulnerability', () => {
+        createWrapper({
+          vulnerability: getVulnerability({ canAdmin: false }),
+          ...featureFlags,
+        });
+
+        expect(findChangeStatusButton().props('disabled')).toBe(true);
+      });
+
+      it('checks that button and modal are connected', () => {
+        const buttonModalDirective = getBinding(findChangeStatusButton().element, 'gl-modal');
+        const modalId = findStateModal().props('modalId');
+
+        expect(buttonModalDirective.value).toBe(VULNERABILITY_STATE_MODAL_ID);
+        expect(modalId).toBe(VULNERABILITY_STATE_MODAL_ID);
+      });
+
+      it('passes props to state drawer', () => {
+        createWrapper({
+          vulnerability: getVulnerability({
+            state: 'dismissed',
+            stateTransitions: [{ comment: 'test comment', dismissalReason: 'mitigating_control' }],
+          }),
+        });
+
+        expect(findStateModal().props()).toMatchObject({
+          state: 'dismissed',
+          dismissalReason: 'mitigating_control',
+          comment: 'test comment',
+        });
+      });
+    });
+
+    // modal behavior whether ff is true or false
+    describe.each`
+      vulnerabilitySeverityOverride | findLoadingElement
+      ${true}                       | ${findEditVulnerabilityDropdown}
+      ${false}                      | ${findStatusBadge}
+    `(
+      'when vulnerability_severity_override is $vulnerabilitySeverityOverride',
+      ({ vulnerabilitySeverityOverride, findLoadingElement }) => {
+        const featureFlags = {
+          hideVulnerabilitySeverityOverride: !vulnerabilitySeverityOverride,
+        };
+
+        describe.each`
+          payload                  | queryName                          | expected
+          ${{ action: 'dismiss' }} | ${'vulnerabilityDismiss'}          | ${'dismissed'}
+          ${{ action: 'confirm' }} | ${'vulnerabilityConfirm'}          | ${'confirmed'}
+          ${{ action: 'resolve' }} | ${'vulnerabilityResolve'}          | ${'resolved'}
+          ${{ action: 'revert' }}  | ${'vulnerabilityRevertToDetected'} | ${'detected'}
+        `('state drawer change', ({ payload, queryName, expected }) => {
+          describe('when API call is successful', () => {
+            beforeEach(() => {
+              const apolloProvider = createApolloProvider([
+                vulnerabilityStateMutations[payload.action],
+                jest
+                  .fn()
+                  .mockResolvedValue(getVulnerabilityStatusMutationResponse(queryName, expected)),
+              ]);
+
+              createWrapper({ apolloProvider, ...featureFlags });
+            });
+
+            it('status badge is loading during GraphQL call', async () => {
+              await changeStatus(payload);
+              await nextTick();
+
+              expect(findLoadingElement().props('loading')).toBe(true);
+            });
+
+            it(`emits the updated vulnerability properly - ${payload.action}`, async () => {
+              await changeStatus(payload);
+
+              await waitForPromises();
+              expect(wrapper.emitted('vulnerability-state-change')[0][0]).toMatchObject({
+                state: expected,
+              });
+            });
+
+            it(`emits an event when the state is changed - ${payload.action}`, async () => {
+              await changeStatus(payload);
+
+              await waitForPromises();
+              expect(wrapper.emitted()['vulnerability-state-change']).toHaveLength(1);
+            });
+
+            it('status badge is not loading after GraphQL call', async () => {
+              await changeStatus(payload);
+              await waitForPromises();
+
+              expect(findLoadingElement().props('loading')).toBe(false);
+            });
+          });
+
+          describe('when API call fails', () => {
+            beforeEach(() => {
+              const apolloProvider = createApolloProvider([
+                vulnerabilityStateMutations[payload.action],
+                jest.fn().mockRejectedValue({
+                  data: {
+                    [queryName]: {
+                      errors: [{ message: 'Something went wrong' }],
+                      vulnerability: {},
+                    },
+                  },
+                }),
+              ]);
+
+              createWrapper({ apolloProvider, ...featureFlags });
+            });
+
+            it('shows an error message', async () => {
+              await changeStatus(payload);
+
+              await waitForPromises();
+              expect(createAlert).toHaveBeenCalledTimes(1);
+            });
+          });
+        });
+      },
+    );
   });
 
   describe('actions dropdown', () => {
@@ -398,7 +596,6 @@ describe('Vulnerability Header', () => {
           vulnerability_feedback: {
             feedback_type: FEEDBACK_TYPES.MERGE_REQUEST,
             category: defaultVulnerability.reportType,
-            project_fingerprint: defaultVulnerability.projectFingerprint,
             finding_uuid: defaultVulnerability.uuid,
             vulnerability_data: {
               ...convertObjectPropsToSnakeCase(defaultVulnerability),
@@ -566,6 +763,23 @@ describe('Vulnerability Header', () => {
         await waitForSubscriptionToBeReady();
         expect(MUTATION_AI_ACTION_DEFAULT_RESPONSE).toHaveBeenCalled();
       });
+    });
+
+    describe('show-public-project warning', () => {
+      it.each([true, false])(
+        'passes "vulnerability.belongsToPublicProject" prop to the component',
+        (belongsToPublicProject) => {
+          createWrapper({
+            vulnerability: {
+              belongsToPublicProject,
+            },
+          });
+
+          expect(findActionsDropdown().props('showPublicProjectWarning')).toBe(
+            belongsToPublicProject,
+          );
+        },
+      );
     });
   });
 });

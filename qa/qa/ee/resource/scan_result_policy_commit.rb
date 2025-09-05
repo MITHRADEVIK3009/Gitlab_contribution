@@ -34,18 +34,18 @@ module QA
         def api_post_body
           <<~GQL
             mutation {
-                scanExecutionPolicyCommit(
-                   input: {
-                    name: "#{policy_name}",
-                    fullPath: "#{full_path}",
-                    operationMode: #{mode},
-                    policyYaml: "#{policy_yaml.to_yaml}"
-                  }
-                ) {
-                  branch
-                  errors
+              scanExecutionPolicyCommit(
+                input: {
+                  name: "#{policy_name}",
+                  fullPath: "#{full_path}",
+                  operationMode: #{mode},
+                  policyYaml: "#{policy_yaml.to_yaml}"
                 }
+              ) {
+                branch
+                errors
               }
+            }
           GQL
         end
 
@@ -65,7 +65,7 @@ module QA
           retry
         end
 
-        # GraphQl endpoint to create a Scan result policy commit
+        # GraphQl endpoint to create a approval policy commit
         alias_method :api_post_path, :api_get_path
       end
     end

@@ -31,13 +31,79 @@ RSpec.describe Search::Elastic::Types::WorkItem, feature_category: :global_searc
 
     it 'contains platform and version specific mappings' do
       if helper.vectors_supported?(:elasticsearch)
-        expect(mappings.keys).to include(:embedding_0)
-        expect(described_class.mappings.to_hash[:properties][:embedding_0][:dims]).to eq(expected_dimensions)
+        expect(mappings.keys).to include(:embedding_0, :embedding_1)
+
+        expect(mappings[:embedding_0][:dims]).to eq(expected_dimensions)
+        expect(mappings[:embedding_1][:dims]).to eq(expected_dimensions)
       end
 
       if helper.vectors_supported?(:opensearch)
-        expect(mappings.keys).to include(:embedding_0)
-        expect(described_class.mappings.to_hash[:properties][:embedding_0][:dimension]).to eq(expected_dimensions)
+        expect(mappings.keys).to include(:embedding_0, :embedding_1)
+
+        expect(mappings[:embedding_0][:dimension]).to eq(expected_dimensions)
+        expect(mappings[:embedding_1][:dimension]).to eq(expected_dimensions)
+      end
+    end
+  end
+
+  describe '#elastic_knn_field' do
+    it 'returns a properly configured dense_vector field' do
+      expected_field = {
+        type: 'dense_vector',
+        dims: described_class::VERTEX_TEXT_EMBEDDING_DIMENSION,
+        similarity: 'cosine',
+        index: true
+      }
+
+      expect(described_class.elastic_knn_field).to eq(expected_field)
+    end
+  end
+
+  describe '#opensearch_knn_field' do
+    let(:helper) { Gitlab::Elastic::Helper.default }
+    let(:version) { '1.0.0' }
+    let(:distribution) { 'opensearch' }
+    let(:info) { { version: version, distribution: distribution } }
+
+    before do
+      allow(Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
+      allow(helper).to receive(:server_info).and_return(info)
+    end
+
+    it 'returns a properly configured knn_vector field' do
+      expected_field = {
+        type: 'knn_vector',
+        dimension: described_class::VERTEX_TEXT_EMBEDDING_DIMENSION,
+        method: {
+          name: 'hnsw',
+          engine: 'nmslib',
+          space_type: 'cosinesimil',
+          parameters: {
+            ef_construction: described_class::OPENSEARCH_EF_CONSTRUCTION,
+            m: described_class::OPENSEARCH_M
+          }
+        }
+      }
+
+      expect(described_class.opensearch_knn_field).to eq(expected_field)
+    end
+
+    describe 'engine' do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:distribution, :version, :engine) do
+        'opensearch'    | '1.0.0'   | 'nmslib'
+        'opensearch'    | '2.1.0'   | 'nmslib'
+        'opensearch'    | '2.2.1'   | 'lucene'
+        'opensearch'    | '3.0.0'   | 'lucene'
+        'elasticsearch' | '7.17.28⁠' | 'nmslib'
+        'elasticsearch' | '8.18.1⁠2⁠' | 'nmslib'
+      end
+
+      with_them do
+        it 'sets the right engine' do
+          expect(described_class.opensearch_knn_field[:method][:engine]).to eq(engine)
+        end
       end
     end
   end

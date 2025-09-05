@@ -19,7 +19,7 @@ RSpec.describe Sbom::AggregationsFinder, feature_category: :dependency_managemen
 
   let_it_be(:target_occurrences) do
     target_projects.map do |project|
-      create(:sbom_occurrence, :with_vulnerabilities, project: project)
+      create(:sbom_occurrence, :unknown, :with_vulnerabilities, project: project)
     end
   end
 
@@ -37,7 +37,7 @@ RSpec.describe Sbom::AggregationsFinder, feature_category: :dependency_managemen
         an_object_having_attributes(
           component_id: occurrence.component_id,
           component_version_id: occurrence.component_version_id,
-          licenses: [],
+          licenses: occurrence.licenses,
           occurrence_count: 1,
           project_count: 1,
           vulnerability_count: 2
@@ -76,6 +76,13 @@ RSpec.describe Sbom::AggregationsFinder, feature_category: :dependency_managemen
       let_it_be(:occurrence_mpl) { create(:sbom_occurrence, :mpl_2, :nuget, project: target_projects.first) }
       let_it_be(:occurrence_apache_2) { create(:sbom_occurrence, :apache_2, :yarn, project: target_projects.first) }
 
+      let_it_be(:occurrence_unknown_1) { target_occurrences.first }
+      let_it_be(:occurrence_unknown_2) { target_occurrences.last }
+      let_it_be(:unknown_license) { Gitlab::LicenseScanning::PackageLicenses::UNKNOWN_LICENSE.stringify_keys }
+      let_it_be(:unknown_license_spdx_identifier) do
+        Gitlab::LicenseScanning::PackageLicenses::UNKNOWN_LICENSE[:spdx_identifier]
+      end
+
       it 'returns the first license' do
         expect(execute).to match_array([
           an_object_having_attributes(
@@ -99,8 +106,18 @@ RSpec.describe Sbom::AggregationsFinder, feature_category: :dependency_managemen
                          "name" => "Apache 2.0 License", "spdx_identifier" => "Apache-2.0" }],
             primary_license_spdx_identifier: "Apache-2.0"
           ),
-          an_object_having_attributes(licenses: []),
-          an_object_having_attributes(licenses: [])
+          an_object_having_attributes(
+            component_id: occurrence_unknown_1.component_id,
+            component_version_id: occurrence_unknown_1.component_version_id,
+            licenses: [unknown_license],
+            primary_license_spdx_identifier: unknown_license_spdx_identifier
+          ),
+          an_object_having_attributes(
+            component_id: occurrence_unknown_2.component_id,
+            component_version_id: occurrence_unknown_2.component_version_id,
+            licenses: [unknown_license],
+            primary_license_spdx_identifier: unknown_license_spdx_identifier
+          )
         ])
       end
     end
@@ -111,6 +128,10 @@ RSpec.describe Sbom::AggregationsFinder, feature_category: :dependency_managemen
       let_it_be(:occurrence_2) { occurrence(traits: [:mit, :apache_2, :bundler], name: 'b', severity: 'medium') }
       let_it_be(:occurrence_3) { occurrence(traits: [:mpl_2, :nuget], name: 'a', severity: 'high') }
       let_it_be(:occurrence_4) { occurrence(traits: [:apache_2, :yarn], name: 'd', severity: 'critical') }
+      let_it_be(:null_fields) do
+        create(:sbom_occurrence, component: create(:sbom_component), highest_severity: nil, project: project)
+          .tap { |o| o.update!(package_manager: nil, component_name: nil) }
+      end
 
       before_all do
         Sbom::Occurrence.id_in(target_occurrences.map(&:id)).delete_all
@@ -123,12 +144,30 @@ RSpec.describe Sbom::AggregationsFinder, feature_category: :dependency_managemen
       end
 
       shared_examples 'can sort in both asc and desc order' do |sort_by|
+        let(:expected_order_pattern) do
+          # overridden for :primary_license_spdx_identifier as that is
+          # a jsonb column
+          /ORDER BY "(?:sbom|inner)_occurrences"."#{sort_by}".*?(?=LIMIT)/im
+        end
+
         context 'in ascending order' do
           let(:params) { { sort_by: sort_by, sort: direction } }
           let(:direction) { :asc }
 
           it "returns occurrences in ascending order of #{sort_by}" do
             expect(execute.to_a).to eq(expected_asc)
+          end
+
+          it 'ensures consistent sorting in all ordering clauses' do
+            recorder = ActiveRecord::QueryRecorder.new { execute.to_a }
+
+            sbom_order_clause, inner_order_clause = recorder.log.join(' ').scan(expected_order_pattern)
+            sbom_order_clause.gsub!("sbom_occurrences", "occurrences")
+            inner_order_clause.gsub!("inner_occurrences", "occurrences")
+
+            expect(sbom_order_clause).not_to be_empty
+            expect(inner_order_clause).not_to be_empty
+            expect(sbom_order_clause).to eq(inner_order_clause)
           end
         end
 
@@ -138,6 +177,18 @@ RSpec.describe Sbom::AggregationsFinder, feature_category: :dependency_managemen
 
           it "returns occurrences in descending order of #{sort_by}" do
             expect(execute.to_a).to eq(expected_desc)
+          end
+
+          it 'ensures consistent sorting in all ordering clauses' do
+            recorder = ActiveRecord::QueryRecorder.new { execute.to_a }
+
+            sbom_order_clause, inner_order_clause = recorder.log.join(' ').scan(expected_order_pattern)
+            sbom_order_clause.gsub!("sbom_occurrences", "occurrences")
+            inner_order_clause.gsub!("inner_occurrences", "occurrences")
+
+            expect(sbom_order_clause).not_to be_empty
+            expect(inner_order_clause).not_to be_empty
+            expect(sbom_order_clause).to eq(inner_order_clause)
           end
         end
       end
@@ -149,8 +200,8 @@ RSpec.describe Sbom::AggregationsFinder, feature_category: :dependency_managemen
           let_it_be(:c_name) { occurrence_1 }
           let_it_be(:d_name) { occurrence_4 }
 
-          let(:expected_asc) { [a_name, b_name, c_name, d_name] }
-          let(:expected_desc) { [d_name, c_name, b_name, a_name] }
+          let(:expected_asc) { [a_name, b_name, c_name, d_name, null_fields] }
+          let(:expected_desc) { [null_fields, d_name, c_name, b_name, a_name] }
         end
       end
 
@@ -161,8 +212,8 @@ RSpec.describe Sbom::AggregationsFinder, feature_category: :dependency_managemen
           let_it_be(:high) { occurrence_3 }
           let_it_be(:critical) { occurrence_4 }
 
-          let(:expected_asc) { [low, medium, high, critical] }
-          let(:expected_desc) { [critical, high, medium, low] }
+          let(:expected_asc) { [null_fields, low, medium, high, critical] }
+          let(:expected_desc) { [critical, high, medium, low, null_fields] }
         end
       end
 
@@ -173,8 +224,12 @@ RSpec.describe Sbom::AggregationsFinder, feature_category: :dependency_managemen
           let_it_be(:mpl) { occurrence_3 }
           let_it_be(:apache) { occurrence_4 }
 
-          let(:expected_asc) { [apache, mit_apache, mpl, blank_license_array] }
-          let(:expected_desc) { [blank_license_array, mpl, mit_apache, apache] }
+          let(:expected_order_pattern) do
+            /ORDER BY \("(?:sbom|inner)_occurrences"."licenses" -> 0 ->> 'spdx_identifier'\)::text.*?(?=LIMIT)/im
+          end
+
+          let(:expected_asc) { [apache, mit_apache, mpl, blank_license_array, null_fields] }
+          let(:expected_desc) { [null_fields, blank_license_array, mpl, mit_apache, apache] }
         end
       end
 
@@ -185,8 +240,8 @@ RSpec.describe Sbom::AggregationsFinder, feature_category: :dependency_managemen
           let_it_be(:nuget) { occurrence_3 }
           let_it_be(:yarn) { occurrence_4 }
 
-          let(:expected_asc) { [bundler, npm, nuget, yarn] }
-          let(:expected_desc) { [yarn, nuget, npm, bundler] }
+          let(:expected_asc) { [bundler, npm, nuget, yarn, null_fields] }
+          let(:expected_desc) { [null_fields, yarn, nuget, npm, bundler] }
         end
       end
     end
@@ -202,20 +257,8 @@ RSpec.describe Sbom::AggregationsFinder, feature_category: :dependency_managemen
 
       let(:params) { { component_ids: [component_1.id, component_2.id] } }
 
-      context 'when feature flag is enabled' do
-        it 'returns only matching Sbom::Occurrences' do
-          expect(execute.to_a).to match_array([occurrence_1, occurrence_2])
-        end
-      end
-
-      context 'when feature flag is disabled' do
-        before do
-          stub_feature_flags(group_level_dependencies_filtering_by_component: false)
-        end
-
-        it 'returns the original relation' do
-          expect(execute.to_a).to match_array(target_occurrences + [occurrence_1, occurrence_2])
-        end
+      it 'returns only matching Sbom::Occurrences' do
+        expect(execute.to_a).to match_array([occurrence_1, occurrence_2])
       end
     end
 
@@ -238,20 +281,8 @@ RSpec.describe Sbom::AggregationsFinder, feature_category: :dependency_managemen
 
       let(:params) { { component_names: [component_1.name] } }
 
-      context 'when feature flag is enabled' do
-        it 'returns only matching Sbom::Occurrences' do
-          expect(execute.to_a).to match_array([occurrence_1])
-        end
-      end
-
-      context 'when feature flag is disabled' do
-        before do
-          stub_feature_flags(group_level_dependencies_filtering_by_component: false)
-        end
-
-        it 'returns the original relation' do
-          expect(execute.to_a).to match_array(target_occurrences + [occurrence_1, occurrence_2])
-        end
+      it 'returns only matching Sbom::Occurrences' do
+        expect(execute.to_a).to match_array([occurrence_1])
       end
     end
 
@@ -289,6 +320,77 @@ RSpec.describe Sbom::AggregationsFinder, feature_category: :dependency_managemen
           end
 
           expect(execute.to_a).to match_array(expected)
+        end
+      end
+    end
+
+    describe 'filtering by package manager' do
+      using RSpec::Parameterized::TableSyntax
+
+      subject { execute.to_a.pluck(:package_manager).uniq }
+
+      before_all do
+        create(:sbom_occurrence, :bundler, project: target_projects.first)
+        create(:sbom_occurrence, :npm, project: target_projects.first)
+        create(:sbom_occurrence, :nuget, project: target_projects.first)
+        create(:sbom_occurrence, :yarn, project: target_projects.first)
+      end
+
+      let(:params) { { package_managers: input } }
+
+      where(:input, :expected_uniq_package_managers) do
+        %w[bundler npm] | %w[bundler npm]
+        %w[nuget]       | %w[nuget]
+        %w[yarn]        | %w[yarn]
+        %w[unknown]     | []
+        []              | %w[bundler npm nuget yarn]
+      end
+
+      with_them { it { is_expected.to match_array expected_uniq_package_managers } }
+
+      context 'when the dependencies_page_filter_by_package_manager FF is disabled' do
+        before do
+          stub_feature_flags(dependencies_page_filter_by_package_manager: false)
+        end
+
+        where(:input, :expected_uniq_package_managers) do
+          %w[bundler npm] | %w[bundler npm nuget yarn]
+          %w[nuget]       | %w[bundler npm nuget yarn]
+          %w[yarn]        | %w[bundler npm nuget yarn]
+          %w[unknown]     | %w[bundler npm nuget yarn]
+          []              | %w[bundler npm nuget yarn]
+        end
+
+        with_them { it { is_expected.to match_array expected_uniq_package_managers } }
+      end
+    end
+
+    context 'when filtered by component versions' do
+      context 'when negated filter present' do
+        let_it_be(:params) do
+          {
+            not: { component_versions: [target_occurrences.first.component_version.version] }
+          }
+        end
+
+        it 'returns only records corresponding to the filter' do
+          component_version_ids = execute.map(&:component_version_id)
+
+          expect(component_version_ids).to match_array([target_occurrences.second.component_version_id])
+        end
+      end
+
+      context 'when negated filter is not present' do
+        let_it_be(:params) do
+          {
+            component_versions: [target_occurrences.first.component_version.version]
+          }
+        end
+
+        it 'returns only records corresponding to the filter' do
+          component_version_ids = execute.map(&:component_version_id)
+
+          expect(component_version_ids).to eq([target_occurrences.first.component_version_id])
         end
       end
     end

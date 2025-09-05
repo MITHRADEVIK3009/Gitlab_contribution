@@ -3,11 +3,13 @@
 import { GlButton, GlTabs } from '@gitlab/ui';
 import { logError } from '~/lib/logger';
 import { s__ } from '~/locale';
+import { InternalEvents } from '~/tracking';
 import {
   ROUTES,
   I18N_LOADING_WORKSPACES_FAILED,
   WORKSPACES_LIST_POLL_INTERVAL,
   WORKSPACES_LIST_PAGE_SIZE,
+  CLICK_NEW_WORKSPACE_BUTTON_EVENT_NAME,
 } from '../constants';
 import {
   fetchProjectsDetails,
@@ -23,6 +25,8 @@ export const i18n = {
   newWorkspaceButton: s__('Workspaces|New workspace'),
   loadingWorkspacesFailed: I18N_LOADING_WORKSPACES_FAILED,
 };
+
+const trackingMixin = InternalEvents.mixin();
 
 const DEFAULT_WORKSPACES_DATA = {
   workspaces: [],
@@ -62,6 +66,7 @@ export default {
     WorkspaceTab,
     MonitorTerminatingWorkspace,
   },
+  mixins: [trackingMixin],
   apollo: {
     userWorkspacesTabList: {
       query: userWorkspacesTabListQuery,
@@ -79,7 +84,7 @@ export default {
         logError(err);
       },
       async result({ data, error }) {
-        if (error) {
+        if (error || !data.currentUser) {
           this.error = i18n.loadingWorkspacesFailed;
           return;
         }
@@ -117,6 +122,7 @@ export default {
       terminated: { ...DEFAULT_WORKSPACES_DATA },
       terminatingWorkspaces: [],
       loading: true,
+      // eslint-disable-next-line vue/no-unused-properties -- userWorkspacesTabList is required for Apollo query management
       userWorkspacesTabList: [],
       paginationVariables: {
         first: WORKSPACES_LIST_PAGE_SIZE,
@@ -134,6 +140,9 @@ export default {
     },
     isEmpty() {
       return !this.workspaces.length;
+    },
+    eventTrackingLabel() {
+      return document.body.dataset.page;
     },
   },
   watch: {
@@ -185,6 +194,7 @@ export default {
   },
   i18n,
   ROUTES,
+  CLICK_NEW_WORKSPACE_BUTTON_EVENT_NAME,
 };
 </script>
 <template>
@@ -196,8 +206,14 @@ export default {
     @error="onError"
   >
     <template #header>
-      <gl-button variant="confirm" :to="$options.ROUTES.new" data-testid="list-new-workspace-button"
-        >{{ $options.i18n.newWorkspaceButton }}
+      <gl-button
+        variant="confirm"
+        :to="$options.ROUTES.new"
+        data-testid="list-new-workspace-button"
+        :data-event-tracking="$options.CLICK_NEW_WORKSPACE_BUTTON_EVENT_NAME"
+        :data-event-label="eventTrackingLabel"
+      >
+        {{ $options.i18n.newWorkspaceButton }}
       </gl-button>
     </template>
     <template #workspaces-list>

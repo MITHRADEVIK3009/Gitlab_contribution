@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 FactoryBot.define do
-  factory :epic, traits: [:has_internal_id, :with_synced_work_item] do
+  factory :epic, traits: [:has_internal_id, :with_synced_work_item, :with_work_item_parent] do
     title { generate(:title) }
     group
     author
@@ -38,6 +38,15 @@ FactoryBot.define do
       end
     end
 
+    trait :with_work_item_parent do
+      work_item_parent_link do
+        if parent
+          association(:parent_link, work_item: work_item, work_item_parent: parent.work_item,
+            relative_position: relative_position)
+        end
+      end
+    end
+
     trait :with_synced_work_item do
       work_item do
         association(:work_item,
@@ -52,7 +61,9 @@ FactoryBot.define do
           iid: iid,
           updated_by: updated_by,
           state: state,
-          confidential: confidential
+          confidential: confidential,
+          start_date: start_date,
+          due_date: end_date
         )
       end
     end

@@ -7,7 +7,7 @@ import PageHeading from '~/vue_shared/components/page_heading.vue';
 import { DEFAULT_NUMBER_OF_DAYS } from '../constants';
 import FilterBar from './filter_bar.vue';
 import ThroughputChart from './throughput_chart.vue';
-import ThroughputTable from './throughput_table.vue';
+import ThroughputTableProvider from './throughput_table_provider.vue';
 
 export default {
   name: 'MergeRequestAnalyticsApp',
@@ -16,7 +16,7 @@ export default {
     DateRange,
     FilterBar,
     ThroughputChart,
-    ThroughputTable,
+    ThroughputTableProvider,
     UrlSync,
   },
   props: {
@@ -52,9 +52,9 @@ export default {
   <div class="merge-request-analytics-wrapper">
     <page-heading :heading="__('Merge request analytics')" />
     <div
-      class="gl-flex gl-flex-col gl-justify-between gl-border-b-1 gl-border-t-1 gl-border-b-gray-100 gl-border-t-gray-100 gl-bg-gray-10 gl-py-3 gl-border-b-solid gl-border-t-solid lg:gl-flex-row"
+      class="gl-flex gl-flex-col gl-justify-between gl-gap-4 gl-border-b-1 gl-border-t-1 gl-border-b-default gl-border-t-default gl-bg-subtle gl-p-5 gl-border-b-solid gl-border-t-solid lg:gl-flex-row"
     >
-      <filter-bar class="gl-mb-2 gl-grow lg:gl-mb-0 lg:gl-ml-3" />
+      <filter-bar class="gl-grow" />
       <date-range
         :start-date="startDate"
         :end-date="endDate"
@@ -64,7 +64,7 @@ export default {
       />
     </div>
     <throughput-chart :start-date="startDate" :end-date="endDate" />
-    <throughput-table :start-date="startDate" :end-date="endDate" class="gl-mt-6" />
+    <throughput-table-provider :start-date="startDate" :end-date="endDate" class="gl-mt-6" />
     <url-sync :query="query" />
   </div>
 </template>

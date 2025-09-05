@@ -3,6 +3,7 @@
 module WorkItems
   class ParentLink < ApplicationRecord
     include RelativePositioning
+    include EachBatch
 
     self.table_name = 'work_item_parent_links'
 
@@ -62,16 +63,21 @@ module WorkItems
       return unless work_item_parent && work_item
 
       if work_item_parent.confidential? && !work_item.confidential?
-        errors.add :work_item, _("cannot assign a non-confidential work item to a confidential "\
-                                 "parent. Make the work item confidential and try again.")
+        errors.add :work_item, format(
+          _("cannot assign a non-confidential %{work_item_type} to a confidential " \
+                    "parent. Make the %{work_item_type} confidential and try again."),
+          work_item_type: work_item.work_item_type.name.downcase
+        )
       end
     end
 
     def validate_hierarchy_restrictions
       return unless work_item && work_item_parent
 
-      restriction = ::WorkItems::HierarchyRestriction
-        .find_by_parent_type_id_and_child_type_id(work_item_parent.work_item_type_id, work_item.work_item_type_id)
+      restriction = ::WorkItems::SystemDefined::HierarchyRestriction.find_by(
+        parent_type_id: work_item_parent.work_item_type_id,
+        child_type_id: work_item.work_item_type_id
+      )
 
       if restriction.nil?
         errors.add :work_item, _("it's not allowed to add this type of parent item")
@@ -79,14 +85,6 @@ module WorkItems
       end
 
       validate_depth(restriction.maximum_depth)
-      validate_cross_hierarchy(restriction.cross_hierarchy_enabled)
-    end
-
-    def validate_cross_hierarchy(cross_hierarchy_enabled)
-      return if cross_hierarchy_enabled
-      return if work_item.resource_parent == work_item_parent.resource_parent
-
-      errors.add :work_item_parent, _('parent must be in the same project or group as child.')
     end
 
     def validate_depth(depth)

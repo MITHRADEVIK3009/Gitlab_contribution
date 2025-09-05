@@ -21,7 +21,9 @@ module CloudConnector
       token_storage_response = ServiceAccessTokensStorageService.new(response[:token], response[:expires_at]).execute
 
       access_data = { available_services: response[:available_services] }
-      access_data_storage_response = ::CloudConnector::AccessDataStorageService.new(access_data).execute
+      catalog = response[:catalog]
+      access_data_storage_response =
+        ::CloudConnector::AccessDataAndCatalogStorageService.new(data: access_data, catalog: catalog).execute
 
       error_responses = [token_storage_response, access_data_storage_response].filter(&:error?)
       error_message = error_responses.filter_map { |r| r[:message] }.join(", ")
@@ -40,7 +42,6 @@ module CloudConnector
       if license
         errors.add(:license, 'is not an online cloud license') unless license.online_cloud_license?
         errors.add(:license, 'grace period has been expired') if license.grace_period_expired?
-        errors.add(:license, 'can\'t be on trial') if license.trial?
         errors.add(:license, 'has no expiration date') unless license.expires_at
       else
         errors.add(:license, 'not found')

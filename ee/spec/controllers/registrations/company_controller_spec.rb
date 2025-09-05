@@ -3,7 +3,9 @@
 require 'spec_helper'
 
 RSpec.describe Registrations::CompanyController, feature_category: :onboarding do
-  let_it_be(:user, reload: true) { create(:user, onboarding_in_progress: true) }
+  let_it_be(:user, reload: true) do
+    create(:user, onboarding_in_progress: true, onboarding_status_registration_type: 'trial')
+  end
 
   let(:logged_in) { true }
   let(:onboarding_enabled?) { true }
@@ -11,6 +13,14 @@ RSpec.describe Registrations::CompanyController, feature_category: :onboarding d
   before do
     stub_saas_features(onboarding: onboarding_enabled?)
     sign_in(user) if logged_in
+  end
+
+  shared_examples 'user not in onboarding' do
+    before do
+      user.update!(onboarding_in_progress: false)
+    end
+
+    it { is_expected.to redirect_to(root_path) }
   end
 
   shared_examples 'user authentication' do
@@ -42,6 +52,7 @@ RSpec.describe Registrations::CompanyController, feature_category: :onboarding d
 
     it_behaves_like 'user authentication'
     it_behaves_like 'a dot-com only feature'
+    it_behaves_like 'user not in onboarding'
 
     context 'on render' do
       it { is_expected.to render_template 'layouts/minimal' }
@@ -54,22 +65,23 @@ RSpec.describe Registrations::CompanyController, feature_category: :onboarding d
           category: described_class.name,
           action: 'render',
           user: user,
-          label: 'free_registration'
+          label: 'trial_registration'
         )
       end
 
-      context 'when in trial flow' do
-        it 'tracks render event' do
-          user.update!(onboarding_status_registration_type: 'trial')
+      context 'when user has no registration_type' do
+        before do
+          user.update!(onboarding_status: {})
+        end
+
+        it 'skips the company step and redirects user to group creation' do
+          path = new_users_sign_up_group_path
 
           get_new
 
-          expect_snowplow_event(
-            category: described_class.name,
-            action: 'render',
-            user: user,
-            label: 'trial_registration'
-          )
+          expect(response).to have_gitlab_http_status(:redirect)
+          expect(response).to redirect_to(path)
+          expect(user.reset.onboarding_status_step_url).to eq(path)
         end
       end
     end
@@ -78,25 +90,30 @@ RSpec.describe Registrations::CompanyController, feature_category: :onboarding d
   describe '#create' do
     using RSpec::Parameterized::TableSyntax
 
-    let(:glm_params) do
-      {
-        glm_source: 'some_source',
-        glm_content: 'some_content'
-      }
-    end
-
     let(:params) do
       {
         company_name: 'GitLab',
-        company_size: '1-99',
         phone_number: '+1 23 456-78-90',
         country: 'US',
-        state: 'CA',
-        website_url: 'gitlab.com'
-      }.merge(glm_params)
+        state: 'CA'
+      }
     end
 
     subject(:post_create) { post :create, params: params }
+
+    it_behaves_like 'user not in onboarding'
+
+    it 'has an urgency of :low' do
+      expect_next_instance_of(
+        GitlabSubscriptions::CreateCompanyLeadService,
+        user: user,
+        params: ActionController::Parameters.new(params).permit!
+      ) do |service|
+        expect(service).to receive(:execute).and_return(ServiceResponse.success)
+      end
+
+      expect(post_create).to have_request_urgency(:low)
+    end
 
     context 'on success' do
       before do
@@ -115,7 +132,7 @@ RSpec.describe Registrations::CompanyController, feature_category: :onboarding d
         post :create, params: params
 
         expect(response).to have_gitlab_http_status(:redirect)
-        expect(response).to redirect_to(new_users_sign_up_group_path(glm_params))
+        expect(response).to redirect_to(new_users_sign_up_group_path)
       end
 
       context 'when it is a trial registration' do
@@ -137,7 +154,7 @@ RSpec.describe Registrations::CompanyController, feature_category: :onboarding d
           post :create, params: params
         end
 
-        context 'when driving from the onboarding_status.initial_registration_type' do
+        context 'when driving from the onboarding_status_presenter.initial_registration_type' do
           before do
             user.update!(onboarding_status_initial_registration_type: 'trial')
           end
@@ -157,7 +174,7 @@ RSpec.describe Registrations::CompanyController, feature_category: :onboarding d
       end
 
       context 'when saving onboarding_status_step_url' do
-        let(:path) { new_users_sign_up_group_path(glm_params) }
+        let(:path) { new_users_sign_up_group_path }
 
         before do
           allow_next_instance_of(GitlabSubscriptions::CreateCompanyLeadService) do |service|
@@ -200,23 +217,8 @@ RSpec.describe Registrations::CompanyController, feature_category: :onboarding d
             category: described_class.name,
             action: 'successfully_submitted_form',
             user: user,
-            label: 'free_registration'
+            label: 'trial_registration'
           )
-        end
-
-        context 'when in trial flow' do
-          it 'tracks successful submission event' do
-            user.update!(onboarding_status_registration_type: 'trial')
-
-            post_create
-
-            expect_snowplow_event(
-              category: described_class.name,
-              action: 'successfully_submitted_form',
-              user: user,
-              label: 'trial_registration'
-            )
-          end
         end
       end
 
@@ -233,7 +235,7 @@ RSpec.describe Registrations::CompanyController, feature_category: :onboarding d
           post :create, params: params
 
           expect(response).to have_gitlab_http_status(:redirect)
-          expect(response).to redirect_to(new_users_sign_up_group_path(glm_params))
+          expect(response).to redirect_to(new_users_sign_up_group_path)
         end
       end
     end
@@ -259,7 +261,7 @@ RSpec.describe Registrations::CompanyController, feature_category: :onboarding d
 
           expect_snowplow_event(
             category: described_class.name,
-            action: 'track_free_registration_error',
+            action: 'track_trial_registration_error',
             user: user,
             label: 'failed'
           )
@@ -272,36 +274,8 @@ RSpec.describe Registrations::CompanyController, feature_category: :onboarding d
             category: described_class.name,
             action: 'successfully_submitted_form',
             user: user,
-            label: 'free_registration'
+            label: 'trial_registration'
           )
-        end
-
-        context 'when in trial flow' do
-          before do
-            user.update!(onboarding_status_registration_type: 'trial')
-          end
-
-          it 'tracks error event' do
-            post_create
-
-            expect_snowplow_event(
-              category: described_class.name,
-              action: 'track_trial_registration_error',
-              user: user,
-              label: 'failed'
-            )
-          end
-
-          it 'does not track successful submission event' do
-            post_create
-
-            expect_no_snowplow_event(
-              category: described_class.name,
-              action: 'successfully_submitted_form',
-              user: user,
-              label: 'trial_registration'
-            )
-          end
         end
       end
     end

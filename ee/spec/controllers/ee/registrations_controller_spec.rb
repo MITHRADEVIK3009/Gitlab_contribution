@@ -196,7 +196,6 @@ RSpec.describe RegistrationsController, :with_current_organization, feature_cate
       let(:extra_params) { { onboarding_status_email_opt_in: 'true' } }
       let(:glm_params) { { glm_source: '_glm_source_', glm_content: '_glm_content_' } }
       let(:registration_params) { { **glm_params, bogus: 'bogus' } }
-      let(:redirect_params) { glm_params }
       let(:params) { registration_params }
 
       before do
@@ -230,6 +229,7 @@ RSpec.describe RegistrationsController, :with_current_organization, feature_cate
       context 'when user signup cap is set' do
         before do
           stub_application_setting(new_user_signups_cap: 3)
+          stub_ee_application_setting(seat_control: ::ApplicationSetting::SEAT_CONTROL_USER_CAP)
         end
 
         it_behaves_like 'blocked user by default'
@@ -238,6 +238,7 @@ RSpec.describe RegistrationsController, :with_current_organization, feature_cate
       context 'when user signup cap is not set' do
         before do
           stub_application_setting(new_user_signups_cap: nil)
+          stub_ee_application_setting(seat_control: ::ApplicationSetting::SEAT_CONTROL_OFF)
         end
 
         it_behaves_like 'blocked user by default'
@@ -302,6 +303,7 @@ RSpec.describe RegistrationsController, :with_current_organization, feature_cate
       context 'when user signup cap is set' do
         before do
           stub_application_setting(new_user_signups_cap: 3)
+          stub_ee_application_setting(seat_control: ::ApplicationSetting::SEAT_CONTROL_USER_CAP)
         end
 
         context 'when user signup cap would be exceeded by new user signup' do
@@ -320,6 +322,7 @@ RSpec.describe RegistrationsController, :with_current_organization, feature_cate
       context 'when user signup cap is not set' do
         before do
           stub_application_setting(new_user_signups_cap: nil)
+          stub_ee_application_setting(seat_control: ::ApplicationSetting::SEAT_CONTROL_OFF)
         end
 
         it_behaves_like 'active user by default'

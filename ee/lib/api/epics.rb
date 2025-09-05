@@ -2,6 +2,8 @@
 
 module API
   class Epics < ::API::Base
+    include ::API::Concerns::AiWorkflowsAccess
+    include APIGuard
     include PaginationParams
 
     EPICS_TAG = %w[epics].freeze
@@ -12,6 +14,8 @@ module API
       authenticate_non_get!
       authorize_epics_feature!
     end
+
+    allow_ai_workflows_access
 
     helpers ::API::Helpers::EpicsHelpers
 
@@ -147,7 +151,7 @@ module API
         params do
           requires :epic_iid, type: Integer, desc: 'The internal ID of an epic', documentation: { example: 5 }
         end
-        get path do
+        get path, urgency: :low do
           authorize_can_read!
 
           present epic, epic_options.merge(include_subscribed: true)
@@ -221,7 +225,6 @@ module API
 
         # Setting created_at is allowed only for admins and owners
         params.delete(:created_at) unless current_user.can?(:set_epic_created_at, user_group)
-        params.delete(:color) unless Feature.enabled?(:epic_color_highlight)
 
         create_params = declared_params(include_missing: false)
 
@@ -229,13 +232,13 @@ module API
         create_params[:start_date_fixed] ||= create_params.delete(:start_date) if create_params.key?(:start_date)
         create_params[:due_date_fixed] ||= create_params.delete(:end_date) if create_params.key?(:end_date)
 
-        epic = ::Epics::CreateService.new(
+        epic = ::WorkItems::LegacyEpics::CreateService.new(
           group: user_group,
           current_user: current_user,
           params: create_params
         ).execute
 
-        if epic.valid?
+        if epic.errors.empty? && epic.valid?
           present epic, epic_options
         else
           render_validation_error!(epic)
@@ -313,12 +316,11 @@ module API
           :parent_id, :remove_labels, :start_date_fixed, :start_date_is_fixed, :state_event, :title,
           :start_date, :end_date
       end
-      put ':id/(-/)epics/:epic_iid' do
+      put ':id/(-/)epics/:epic_iid', urgency: :low do
         authorize_can_admin_epic!
 
         # Setting updated_at is allowed only for admins and owners
         params.delete(:updated_at) unless current_user.can?(:set_epic_updated_at, user_group)
-        params.delete(:color) unless Feature.enabled?(:epic_color_highlight)
 
         update_params = declared_params(include_missing: false)
         update_params.delete(:epic_iid)
@@ -327,7 +329,7 @@ module API
         update_params[:start_date_fixed] ||= update_params.delete(:start_date) if update_params.key?(:start_date)
         update_params[:due_date_fixed] ||= update_params.delete(:end_date) if update_params.key?(:end_date)
 
-        result = ::Epics::UpdateService.new(
+        result = ::WorkItems::LegacyEpics::UpdateService.new(
           group: user_group,
           current_user: current_user,
           params: update_params

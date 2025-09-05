@@ -6,12 +6,14 @@
 class SoftwareLicensePolicy < ApplicationRecord
   include Presentable
   include EachBatch
+  include FromUnion
+
+  ignore_column :software_license_id, remove_with: '18.4', remove_after: '2025-08-21'
 
   # Only allows modification of the approval status
   FORM_EDITABLE = %i[approval_status].freeze
 
   belongs_to :project, inverse_of: :software_license_policies
-  belongs_to :software_license, -> { readonly }
   belongs_to :custom_software_license, class_name: 'Security::CustomSoftwareLicense'
   belongs_to :scan_result_policy_read,
     class_name: 'Security::ScanResultPolicyRead',
@@ -20,27 +22,23 @@ class SoftwareLicensePolicy < ApplicationRecord
 
   belongs_to :approval_policy_rule, class_name: 'Security::ApprovalPolicyRule', optional: true
 
-  attr_readonly :software_license, :custom_software_license
+  attr_readonly :custom_software_license
 
-  enum classification: {
+  enum :classification, {
     denied: 0,
     allowed: 1
   }
   validates_presence_of :project
   validates :classification, presence: true
 
-  validates :software_license, presence: true, unless: :custom_software_license
-  validates :custom_software_license, presence: true, unless: :software_license
+  validates :custom_software_license, presence: true, unless: :software_license_spdx_identifier
+  validates :software_license_spdx_identifier, presence: true, unless: :custom_software_license
 
-  # A license is unique for its project since it can't be approved and denied.
-  validates :software_license, uniqueness: { scope: [:project_id, :scan_result_policy_id] }, allow_blank: true
   validates :custom_software_license, uniqueness: { scope: [:project_id, :scan_result_policy_id] }, allow_blank: true
+  validates :software_license_spdx_identifier, length: { maximum: 255 }
 
-  scope :ordered, -> { SoftwareLicensePolicy.includes(:software_license).order("software_licenses.name ASC") }
   scope :for_project, ->(project) { where(project: project) }
   scope :for_scan_result_policy_read, ->(scan_result_policy_id) { where(scan_result_policy_id: scan_result_policy_id) }
-  scope :with_license, -> { joins(:software_license) }
-  scope :including_license, -> { includes(:software_license) }
   scope :including_custom_license, -> { includes(:custom_software_license) }
   scope :including_scan_result_policy_read, -> { includes(:scan_result_policy_read) }
   scope :unreachable_limit, -> { limit(1_000) }
@@ -51,16 +49,26 @@ class SoftwareLicensePolicy < ApplicationRecord
       .where(scan_result_policy_read: { match_on_inclusion_license: false })
   end
 
-  scope :with_license_by_name, ->(license_name) do
-    with_license.where(SoftwareLicense.arel_table[:name].lower.in(Array(license_name).map(&:downcase)))
-  end
-
   scope :by_spdx, ->(spdx_identifier) do
-    with_license.where(software_licenses: { spdx_identifier: spdx_identifier })
+    where(software_license_spdx_identifier: spdx_identifier)
   end
 
   def self.approval_status_values
     %w[allowed denied]
+  end
+
+  def self.latest_active_licenses
+    Gitlab::SPDX::Catalogue.latest_active_licenses
+  end
+
+  def self.latest_active_licenses_by_name(license_names)
+    latest_active_licenses.select do |license|
+      license.name.downcase.in?(license_names)
+    end
+  end
+
+  def self.latest_active_licenses_by_spdx(spdx_identifier)
+    latest_active_licenses.select { |license| license.id == spdx_identifier }
   end
 
   def approval_status
@@ -68,14 +76,14 @@ class SoftwareLicensePolicy < ApplicationRecord
   end
 
   def name
-    if Feature.enabled?(:custom_software_license, project)
-      software_license&.name || custom_software_license&.name
-    else
-      software_license&.name
+    if software_license_spdx_identifier
+      self.class.latest_active_licenses_by_spdx(software_license_spdx_identifier)&.first&.name
+    elsif custom_software_license
+      custom_software_license&.name
     end
   end
 
   def spdx_identifier
-    software_license&.spdx_identifier
+    software_license_spdx_identifier
   end
 end

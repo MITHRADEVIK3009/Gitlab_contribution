@@ -71,3 +71,30 @@ export const ERROR_MESSAGE_MAP = {
   [POLICY_ACTION_BUILDER_TAGS_ERROR_KEY]: RUNNER_TAGS_PARSING_ERROR,
   [POLICY_ACTION_BUILDER_DAST_PROFILES_ERROR_KEY]: DAST_SCANNERS_PARSING_ERROR,
 };
+
+// Use PIPELINE_SOURCE_OPTIONS as part of https://gitlab.com/gitlab-org/gitlab/-/issues/554272
+export const TARGETS_BRANCHES_PIPELINE_SOURCE_OPTIONS = {
+  merge_request_event: s__('SecurityOrchestration|Merge request pipeline'),
+  push: s__('SecurityOrchestration|Code push'),
+};
+
+export const PIPELINE_SOURCE_OPTIONS = {
+  api: s__('SecurityOrchestration|API request'),
+  chat: s__('SecurityOrchestration|ChatOps command'),
+  external: s__('SecurityOrchestration|External event'),
+  external_pull_request_event: s__('SecurityOrchestration|External pull request'),
+  merge_request_event: s__('SecurityOrchestration|Merge request pipeline'),
+  pipeline: s__('SecurityOrchestration|Manual pipeline run'),
+  push: s__('SecurityOrchestration|Code push'),
+  schedule: s__('SecurityOrchestration|Scheduled pipeline'),
+  trigger: s__('SecurityOrchestration|Trigger'),
+  web: s__('SecurityOrchestration|Web UI'),
+  unknown: s__('SecurityOrchestration|Unknown source'),
+};
+
+export const SELECTION_CONFIG_CUSTOM = 'custom';
+export const SELECTION_CONFIG_DEFAULT = 'default';
+
+export const DEFAULT_CONDITION_STRATEGY = 'merge-request';
+
+export const PIPELINE_SOURCES_KEY = 'pipeline_sources';

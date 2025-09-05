@@ -5,7 +5,7 @@ require 'active_support/testing/time_helpers'
 
 # Usage:
 #
-# Simple invocation seeds all projects:
+# Simple invocation creates a new project inside a group:
 #
 # FILTER=productivity_analytics SEED_PRODUCTIVITY_ANALYTICS=1 bundle exec rake db:seed_fu
 #
@@ -52,6 +52,9 @@ class Gitlab::Seeder::ProductivityAnalytics
           create_maintainers!
           print '.'
 
+          create_milestone!
+          print '.'
+
           issues = create_issues
           print '.'
 
@@ -88,12 +91,21 @@ class Gitlab::Seeder::ProductivityAnalytics
 
   def create_project_with_group
     Sidekiq::Testing.inline! do
-      namespace = FactoryBot.create(
-        :group,
-        :public,
+      group = Group.new(
         name: "Productivity Group #{suffix}",
-        path: "p-analytics-group-#{suffix}"
+        path: "p-analytics-group-#{suffix}",
+        description: FFaker::Lorem.sentence,
+        organization: Organizations::Organization.default_organization
       )
+
+      group.save!
+      group.add_owner(admin)
+      group.create_namespace_settings
+
+      # Set group traversal ids inline to avoid
+      # authorization issues on next steps.
+      group.update!(traversal_ids: [group.id])
+
       project = FactoryBot.create(
         :project,
         :public,
@@ -101,7 +113,7 @@ class Gitlab::Seeder::ProductivityAnalytics
         name: "Productivity Project #{suffix}",
         path: "p-analytics-project-#{suffix}",
         creator: admin,
-        namespace: namespace
+        group: group
       )
 
       project.create_repository
@@ -109,13 +121,27 @@ class Gitlab::Seeder::ProductivityAnalytics
     end
   end
 
+  def create_milestone!
+    milestone_params = {
+      title: "Sprint - #{FFaker::Lorem.sentence}",
+      description: FFaker::Lorem.sentence,
+      state: 'active',
+      start_date: Time.zone.today,
+      due_date: rand(5..10).days.from_now
+    }
+
+    @milestone = Milestones::CreateService.new(@project, @project.team.users.sample, milestone_params).execute
+  end
+
   def create_maintainers!
-    5.times do |i|
+    5.times do
+      name = FFaker::Name.unique.name
+      username = "p-user-#{name.parameterize}-#{suffix}"
       user =
         ::User.create!(
-          username: "p-user-#{i}-#{suffix}",
-          name: "P User#{i}",
-          email: "p-user-#{i}@#{suffix}.com",
+          username: username,
+          name: "P #{name}",
+          email: "#{username}@example.com",
           confirmed_at: DateTime.now,
           password: ::User.random_password
         ) do |user|
@@ -145,7 +171,12 @@ class Gitlab::Seeder::ProductivityAnalytics
       }
 
       travel_to(random_past_date) do
-        Issues::CreateService.new(container: project, current_user: maintainers.sample, params: issue_params, perform_spam_check: false).execute[:issue]
+        Issues::CreateService.new(
+          container: project,
+          current_user: maintainers.sample,
+          params: issue_params,
+          perform_spam_check: false
+        ).execute[:issue]
       end
     end
   end
@@ -173,6 +204,7 @@ class Gitlab::Seeder::ProductivityAnalytics
 
       travel_to(random_past_date) do
         commit_user = maintainers.sample
+
         issue.project.repository.add_branch(commit_user, branch_name, 'HEAD')
 
         commit_sha = issue.project.repository.create_file(commit_user, filename, 'content', message: "Commit for #{issue.to_reference}", branch_name: branch_name)
@@ -204,7 +236,11 @@ class Gitlab::Seeder::ProductivityAnalytics
       travel_to(issue.created_at) do
         mr = MergeRequests::CreateService.new(project: issue.project, current_user: maintainers.sample, params: opts).execute
         mr.ensure_metrics!
-        mr.prepare
+        # We need to manually do this because seed-fu gem runs fixtures inside a transaction, which means the usual
+        #   NewMergeRequestWorker job would not run until the end of the fixture.
+        # We need to merge the MRs before the end of the fixture execution otherwise, without merged MRs,
+        #   the productivity analytics chart will render an empty state.
+        NewMergeRequestWorker.perform_async(mr.id, mr.author_id)
         mr
       end
     end
@@ -246,7 +282,7 @@ class Gitlab::Seeder::ProductivityAnalytics
   end
 
   def suffix
-    @suffix ||= Time.now.to_i
+    @suffix ||= SecureRandom.hex(6)
   end
 
   def get_date_after(date)

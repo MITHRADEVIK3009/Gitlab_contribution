@@ -5,14 +5,14 @@ module Ai
     class CreateOauthAccessTokenService
       include ::Services::ReturnServiceResponses
 
-      def initialize(current_user:, organization: nil)
+      def initialize(current_user:, organization:, workflow_definition: nil)
         @current_user = current_user
-        @organization = organization || ::Organizations::Organization.default_organization
+        @organization = organization
+        @workflow_definition = workflow_definition
       end
 
       def execute
-        return error('Duo workflow is not enabled for user', :forbidden) unless Feature.enabled?(:duo_workflow,
-          current_user)
+        return error('Duo workflow is not enabled for user', :forbidden) if feature_disabled_for_user?
 
         ensure_oauth_application!
         token = create_oauth_access_token
@@ -47,8 +47,8 @@ module Ai
           # now just skip.
           next if oauth_application
 
-          application = Doorkeeper::Application.new(
-            name: 'GitLab Duo Workflow',
+          application = Authn::OauthApplication.new(
+            name: 'GitLab Duo Agent Platform',
             redirect_uri: oauth_callback_url,
             scopes: ::Gitlab::Auth::AI_WORKFLOW_SCOPES,
             trusted: true,
@@ -71,12 +71,23 @@ module Ai
         oauth_application_id = application_settings.duo_workflow_oauth_application_id
         return unless oauth_application_id
 
-        Doorkeeper::Application.find(oauth_application_id)
+        Authn::OauthApplication.find(oauth_application_id)
       end
 
       def oauth_callback_url
         # This value is unused but cannot be nil
         Gitlab::Routing.url_helpers.root_url
+      end
+
+      def feature_disabled_for_user?
+        case @workflow_definition
+        when nil
+          Feature.disabled?(:duo_workflow, current_user) && Feature.disabled?(:duo_agentic_chat, current_user)
+        when "chat"
+          Feature.disabled?(:duo_agentic_chat, current_user)
+        else
+          Feature.disabled?(:duo_workflow, current_user)
+        end
       end
     end
   end

@@ -3,6 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe WorkItems::ParentLinks::CreateService, feature_category: :portfolio_management do
+  include LegacyEpicsHelper
   describe '#execute' do
     let_it_be(:user) { create(:user) }
     let_it_be(:group) { create(:group, reporters: user) }
@@ -14,7 +15,9 @@ RSpec.describe WorkItems::ParentLinks::CreateService, feature_category: :portfol
     let_it_be(:other_parent_epic) { create(:epic, :with_synced_work_item, group: group) }
     let_it_be(:other_child_epic) { create(:epic, :with_synced_work_item, parent: other_parent_epic, group: group) }
 
+    let(:link_service_class) { nil }
     let(:params) { { issuable_references: [child_work_item], synced_work_item: synced_work_item_param } }
+    let(:legacy_model) { nil }
 
     subject(:create_link) { described_class.new(parent_work_item, user, params).execute }
 
@@ -37,27 +40,15 @@ RSpec.describe WorkItems::ParentLinks::CreateService, feature_category: :portfol
     end
 
     shared_examples 'creates parent link only' do |system_notes_count: 2|
-      it 'creates parent link without calling legacy epic services' do
-        allow(::Epics::EpicLinks::CreateService).to receive(:new).and_call_original
-        allow(::EpicIssues::CreateService).to receive(:new).and_call_original
-
-        expect(::Epics::EpicLinks::CreateService).not_to receive(:new)
-        expect(::EpicIssues::CreateService).not_to receive(:new)
+      it 'creates parent links' do
         expect { create_link }.to change { WorkItems::ParentLink.count }.by(1)
                               .and change { Note.count }.by(system_notes_count)
+                              .and not_change { EpicIssue.count }
       end
     end
 
     shared_examples 'creates parent link and deletes legacy link' do
-      let(:create_service) { "#{link_service_class}::CreateService".constantize }
-      let(:destroy_service) { "#{link_service_class}::DestroyService".constantize }
-
-      it 'creates parent link and remove previous legacy parent epic' do
-        allow(create_service).to receive(:new).and_call_original
-        allow(destroy_service).to receive(:new).and_call_original
-        expect(create_service).not_to receive(:new)
-        expect(destroy_service).to receive(:new)
-
+      it 'creates parent link and removes previous legacy parent epic' do
         expect { create_link }.to change { child_work_item.reload.work_item_parent }.to(parent_work_item)
           .and change { legacy_child.reload.try(relationship) }.to(nil)
           .and change { Note.count }.by(2)
@@ -75,9 +66,15 @@ RSpec.describe WorkItems::ParentLinks::CreateService, feature_category: :portfol
     shared_examples 'link creation with failures' do
       context 'when creating legacy epic link fails' do
         before do
-          allow_next_instance_of(link_service_class) do |instance|
-            allow(instance).to receive(:execute).and_return({ status: :error, message: 'Some error' })
+          errors = ActiveModel::Errors.new(legacy_child).tap { |e| e.add(:base, 'Some error') }
+
+          if legacy_model
+            allow_next_instance_of(legacy_model) do |instance|
+              allow(instance).to receive_messages(save: false, errors: errors)
+            end
           end
+
+          allow(legacy_child).to receive_messages(save: false, errors: errors)
         end
 
         it 'does not create a work item parent link or set the parent epic' do
@@ -190,7 +187,7 @@ RSpec.describe WorkItems::ParentLinks::CreateService, feature_category: :portfol
         end
 
         before_all do
-          other_epic_work_item.synced_epic.update!(parent: parent_epic, relative_position: 500)
+          assign_epic_parent(other_epic_work_item.synced_epic, parent_epic)
         end
 
         context 'when child is type :epic' do
@@ -203,12 +200,7 @@ RSpec.describe WorkItems::ParentLinks::CreateService, feature_category: :portfol
 
           let_it_be(:other_issue_work_item) { create(:work_item, :issue, namespace: group) }
           let_it_be(:other_issue_work_item_link) do
-            create(:parent_link, work_item: other_issue_work_item, work_item_parent: parent_work_item,
-              relative_position: 600)
-          end
-
-          let_it_be(:other_issue_epic_issue) do
-            create(:epic_issue, issue: other_issue_work_item, epic: parent_work_item.synced_epic,
+            create(:parent_link, :with_epic_issue, work_item: other_issue_work_item, work_item_parent: parent_work_item,
               relative_position: 600)
           end
 
@@ -226,6 +218,9 @@ RSpec.describe WorkItems::ParentLinks::CreateService, feature_category: :portfol
               .and not_change { parent_epic.reload.own_notes.count }
 
             expect(child_issue.epic_issue.relative_position).to eq(child_work_item.parent_link.relative_position)
+            expect(child_issue.epic_issue.work_item_parent_link_id).to eq(child_work_item.parent_link.id)
+            expect(child_issue.epic_issue.work_item_parent_link.work_item_id).to eq(child_issue.id)
+            expect(child_issue.epic_issue.work_item_parent_link.work_item_parent.synced_epic).to eq(child_issue.epic)
 
             expect(parent_work_item.reload.notes.last.note)
               .to eq("added #{child_work_item.to_reference(full: true)} as child issue")
@@ -234,7 +229,7 @@ RSpec.describe WorkItems::ParentLinks::CreateService, feature_category: :portfol
           end
 
           it_behaves_like 'link creation with failures' do
-            let(:link_service_class) { ::EpicIssues::CreateService }
+            let(:legacy_model) { EpicIssue }
             let(:legacy_child) { child_issue }
             let(:relationship) { :epic }
           end
@@ -260,10 +255,6 @@ RSpec.describe WorkItems::ParentLinks::CreateService, feature_category: :portfol
         context 'when legacy epic already has a parent epic' do
           let(:child_work_item) { other_child_epic.work_item }
 
-          before do
-            create(:parent_link, work_item_parent: other_parent_epic.work_item, work_item: child_work_item)
-          end
-
           it_behaves_like 'creates parent link and deletes legacy link' do
             let(:legacy_child) { other_child_epic }
             let(:relationship) { :parent }
@@ -276,6 +267,7 @@ RSpec.describe WorkItems::ParentLinks::CreateService, feature_category: :portfol
     context 'when both work items have a synced epic' do
       let_it_be(:child_epic) { create(:epic, :with_synced_work_item, group: group) }
       let_it_be(:parent_work_item) { parent_epic.work_item }
+      let_it_be(:parent_epic) { parent_work_item.synced_epic }
       let(:child_work_item) { child_epic.work_item }
 
       context 'when synced_work_item param is true' do
@@ -294,7 +286,7 @@ RSpec.describe WorkItems::ParentLinks::CreateService, feature_category: :portfol
         end
 
         before_all do
-          other_epic_work_item.synced_epic.update!(parent: parent_epic, relative_position: 500)
+          assign_epic_parent(other_epic_work_item.synced_epic, parent_epic)
         end
 
         context 'when child is type :epic' do
@@ -305,7 +297,7 @@ RSpec.describe WorkItems::ParentLinks::CreateService, feature_category: :portfol
             create_link
           end
 
-          it 'syncs parent epic and creates notes only for the work items' do
+          it 'syncs parent epic, sets the FK and creates notes only for the work items' do
             expect { create_link }.to change { child_epic.reload.parent }.to(parent_epic)
               .and change { WorkItems::ParentLink.count }.by(1)
               .and change { Note.count }.by(2)
@@ -313,13 +305,38 @@ RSpec.describe WorkItems::ParentLinks::CreateService, feature_category: :portfol
               .and not_change { child_epic.own_notes.count }
 
             expect(child_epic.relative_position).to eq(child_work_item.parent_link.relative_position)
+            expect(child_epic.work_item_parent_link).to eq(child_work_item.parent_link)
 
             expect(parent_work_item.notes.last.note).to eq("added #{child_work_item.to_reference} as child epic")
             expect(child_work_item.notes.last.note).to eq("added #{parent_work_item.to_reference} as parent epic")
           end
 
+          context 'when already assigned to an epic' do
+            before do
+              # Using -13 specifically since move_to_start would set -13 and we want not trigger any changes
+              # to the record only from `relative_position` to ensure Notes still get created.
+              child_epic.parent_id = other_epic_work_item.synced_epic.id
+              child_epic.work_item_parent_link = create(:parent_link, work_item: child_work_item,
+                work_item_parent: other_epic_work_item, relative_position: -13)
+              child_epic.save!
+            end
+
+            it 'syncs the parent epic, updates the FK and creates notes' do
+              expect { create_link }.to change { child_epic.reload.parent }.to(parent_epic)
+                .and not_change { WorkItems::ParentLink.count }
+                .and change { Note.count }.by(2)
+                .and not_change { parent_epic.own_notes.count }
+                .and not_change { child_epic.own_notes.count }
+
+              expect(child_epic.relative_position).to eq(child_work_item.parent_link.relative_position)
+              expect(child_epic.work_item_parent_link).to eq(child_work_item.parent_link)
+
+              expect(parent_work_item.notes.last.note).to eq("added #{child_work_item.to_reference} as child epic")
+              expect(child_work_item.notes.last.note).to eq("added #{parent_work_item.to_reference} as parent epic")
+            end
+          end
+
           it_behaves_like 'link creation with failures' do
-            let(:link_service_class) { ::Epics::EpicLinks::CreateService }
             let(:legacy_child) { child_epic }
             let(:relationship) { :parent }
           end
@@ -331,6 +348,33 @@ RSpec.describe WorkItems::ParentLinks::CreateService, feature_category: :portfol
 
             it_behaves_like 'does not create parent link'
           end
+
+          context 'without membership on the group' do
+            let_it_be_with_reload(:group) { create(:group, :private) }
+            let_it_be_with_reload(:project) { create(:project, :private, group: group) }
+            let_it_be_with_reload(:user) { create(:user, guest_of: project) }
+            let_it_be_with_reload(:child_work_item) { create(:work_item, :issue, namespace: group) }
+            let_it_be(:parent_work_item) { create(:work_item, :epic_with_legacy_epic, namespace: group) }
+
+            it_behaves_like 'does not create parent link'
+          end
+        end
+      end
+
+      context 'when user is only member of a project in the group' do
+        let_it_be_with_reload(:group) { create(:group, :private) }
+        let_it_be_with_reload(:project) { create(:project, :private, group: group) }
+        let_it_be_with_reload(:user) { create(:user, guest_of: project) }
+        let_it_be_with_reload(:child_work_item) { create(:work_item, :issue, project: project) }
+        let_it_be(:parent_work_item) { create(:work_item, :epic_with_legacy_epic, namespace: group) }
+        let(:synced_work_item_param) { false }
+
+        it 'sets the parent correctly and syncs it' do
+          expect { create_link }.to change { WorkItems::ParentLink.count }.by(1)
+
+          expect(child_work_item.reload.work_item_parent).to eq(parent_work_item)
+          expect(parent_work_item.synced_epic.reload.issues).to match_array([Issue.find(child_work_item.id)])
+          expect(create_link[:status]).to eq(:success)
         end
       end
     end

@@ -22,6 +22,7 @@ describe('TierBadgePopover', () => {
         primaryCtaLink: primaryCTALink,
         secondaryCtaLink: secondaryCTALink,
         isProject: false,
+        trialDuration: 30,
         ...provide,
       },
       propsData: {

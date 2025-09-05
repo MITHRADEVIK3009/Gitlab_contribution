@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe GroupsController, type: :request, feature_category: :groups_and_projects do
+RSpec.describe GroupsController, :aggregate_failures, type: :request, feature_category: :groups_and_projects do
   let(:user) { create(:user) }
   let(:group) { create(:group) }
 
@@ -12,7 +12,7 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
       login_as(user)
     end
 
-    subject do
+    subject(:request) do
       put(group_path(group), params: params)
     end
 
@@ -31,7 +31,7 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
           context 'valid param' do
             shared_examples 'creates ip restrictions' do
               it 'creates ip restrictions' do
-                expect { subject }
+                expect { request }
                   .to change { group.reload.ip_restrictions.map(&:range) }
                     .from([]).to(contain_exactly(*range.split(',')))
                 expect(response).to have_gitlab_http_status(:found)
@@ -55,7 +55,7 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
             let(:range) { 'boom!' }
 
             it 'adds error message' do
-              expect { subject }
+              expect { request }
                 .not_to(change { group.reload.ip_restrictions.count }.from(0))
               expect(response).to have_gitlab_http_status(:ok)
               expect(response.body).to include('Ip restrictions range is an invalid IP address range')
@@ -71,7 +71,7 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
             context 'valid param' do
               shared_examples 'updates ip restrictions' do
                 it 'updates ip restrictions' do
-                  expect { subject }
+                  expect { request }
                     .to change { group.reload.ip_restrictions.map(&:range) }
                       .from(['10.0.0.0/8']).to(contain_exactly(*range.split(',')))
                   expect(response).to have_gitlab_http_status(:found)
@@ -102,13 +102,13 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
             context 'invalid param' do
               shared_examples 'does not update existing ip restrictions' do
                 it 'does not change ip restriction records' do
-                  expect { subject }
+                  expect { request }
                     .not_to(change { group.reload.ip_restrictions.map(&:range) }
                       .from(['10.0.0.0/8']))
                 end
 
                 it 'adds error message' do
-                  subject
+                  request
 
                   expect(response).to have_gitlab_http_status(:ok)
                   expect(response.body).to include('Ip restrictions range is an invalid IP address range')
@@ -135,7 +135,7 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
             let(:range) { '' }
 
             it 'deletes ip restriction' do
-              expect { subject }
+              expect { request }
                 .to(change { group.reload.ip_restrictions.count }.to(0))
               expect(response).to have_gitlab_http_status(:found)
             end
@@ -147,7 +147,7 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
         let(:group) { create(:group, :nested) }
 
         it 'does not create ip restriction' do
-          expect { subject }
+          expect { request }
             .not_to change { group.reload.ip_restrictions.count }.from(0)
           expect(response).to have_gitlab_http_status(:ok)
           expect(response.body).to include('Ip restrictions IP subnet restriction only allowed for top-level groups')
@@ -161,13 +161,13 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
         end
 
         it 'updates group setting' do
-          expect { subject }
+          expect { request }
             .to change { group.reload.two_factor_grace_period }.from(48).to(42)
           expect(response).to have_gitlab_http_status(:found)
         end
 
         it 'does not create ip restriction' do
-          expect { subject }.not_to change { IpRestriction.count }
+          expect { request }.not_to change { IpRestriction.count }
         end
       end
 
@@ -177,7 +177,7 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
         end
 
         it 'does not create ip restriction' do
-          expect { subject }
+          expect { request }
             .not_to change { group.reload.ip_restrictions.count }.from(0)
           expect(response).to have_gitlab_http_status(:found)
         end
@@ -196,7 +196,7 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
           context 'valid param' do
             shared_examples 'creates email domain restrictions' do
               it 'creates email domain restrictions' do
-                subject
+                request
 
                 expect(response).to have_gitlab_http_status(:found)
                 expect(group.reload.allowed_email_domains.domain_names).to match_array(domains.split(","))
@@ -220,7 +220,7 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
             let(:domains) { 'boom!' }
 
             it 'adds error message' do
-              expect { subject }
+              expect { request }
                 .not_to(change { group.reload.allowed_email_domains.count }.from(0))
               expect(response).to have_gitlab_http_status(:ok)
               expect(response.body).to include('The domain you entered is misformatted')
@@ -235,7 +235,7 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
             context 'valid param' do
               shared_examples 'updates allowed email domain restrictions' do
                 it 'updates allowed email domain restrictions' do
-                  subject
+                  request
 
                   expect(response).to have_gitlab_http_status(:found)
                   expect(group.reload.allowed_email_domains.domain_names).to match_array(domains.split(","))
@@ -266,13 +266,13 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
             context 'invalid param' do
               shared_examples 'does not update existing email domain restrictions' do
                 it 'does not change allowed_email_domains records' do
-                  expect { subject }
+                  expect { request }
                     .not_to(change { group.reload.allowed_email_domains.domain_names }
                       .from(['gitlab.com']))
                 end
 
                 it 'adds error message' do
-                  subject
+                  request
 
                   expect(response).to have_gitlab_http_status(:ok)
                   expect(response.body).to include('The domain you entered is misformatted')
@@ -299,7 +299,7 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
             let(:domains) { '' }
 
             it 'deletes all email domain restrictions' do
-              expect { subject }
+              expect { request }
                 .to(change { group.reload.allowed_email_domains.count }.to(0))
               expect(response).to have_gitlab_http_status(:found)
             end
@@ -312,7 +312,7 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
         let(:domains) { 'gitlab.com' }
 
         it 'does not create email domain restriction' do
-          expect { subject }
+          expect { request }
             .not_to change { group.reload.allowed_email_domains.count }.from(0)
           expect(response).to have_gitlab_http_status(:ok)
           expect(response.body).to include('Allowed email domain restriction only permitted for top-level groups')
@@ -327,7 +327,7 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
         end
 
         it 'does not create email domain restrictions' do
-          expect { subject }
+          expect { request }
             .not_to change { group.reload.allowed_email_domains.count }.from(0)
           expect(response).to have_gitlab_http_status(:found)
         end
@@ -338,7 +338,7 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
       let(:params) { { group: { enforce_ssh_certificates: true } } }
 
       it 'does not change the column' do
-        expect { subject }.not_to change { group.reload.enforce_ssh_certificates? }
+        expect { request }.not_to change { group.reload.enforce_ssh_certificates? }
         expect(response).to have_gitlab_http_status(:found)
       end
 
@@ -348,7 +348,7 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
         end
 
         it 'successfully changes the column' do
-          expect { subject }.to change { group.reload.enforce_ssh_certificates? }
+          expect { request }.to change { group.reload.enforce_ssh_certificates? }
           expect(response).to have_gitlab_http_status(:found)
         end
 
@@ -356,9 +356,126 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
           let(:group) { create(:group, :nested) }
 
           it 'does not change the column' do
-            expect { subject }.not_to change { group.reload.enforce_ssh_certificates? }
+            expect { request }.not_to change { group.reload.enforce_ssh_certificates? }
             expect(response).to have_gitlab_http_status(:found)
           end
+        end
+      end
+    end
+
+    context 'when setting disable_invite_members' do
+      let(:params) { { group: { disable_invite_members: true } } }
+
+      context 'when group is a top level group' do
+        context 'when user is a group owner' do
+          before do
+            group.add_owner(user)
+          end
+
+          it 'successfully changes the column' do
+            expect { request }.to change { group.reload.disable_invite_members? }
+            expect(response).to have_gitlab_http_status(:found)
+          end
+        end
+
+        context 'when user is not group owner' do
+          before do
+            group.owners.delete(user)
+            group.add_maintainer(user)
+          end
+
+          it 'does not change the column and returns not found' do
+            expect { request }.not_to change { group.reload.disable_invite_members? }
+            expect(response).to have_gitlab_http_status(:not_found)
+          end
+        end
+      end
+
+      context 'when group is not a top level group' do
+        let(:group) { create(:group, :nested) }
+
+        it 'does not change the column and returns not found' do
+          expect(group.disable_invite_members?).to be(false)
+
+          request
+
+          expect(response).to have_gitlab_http_status(:found)
+          expect(group.reload.disable_invite_members?).to be(false)
+        end
+      end
+    end
+
+    context 'when setting the require_dpop_for_manage_api_endpoints param (default disabled)' do
+      let(:params) { { group: { require_dpop_for_manage_api_endpoints: true } } }
+
+      context 'when feature flag is enabled' do
+        before do
+          stub_feature_flags(manage_pat_by_group_owners_ready: true)
+        end
+
+        context 'when not group owner' do
+          let(:user) { create(:user) }
+
+          before do
+            group.add_developer(user)
+            login_as(user)
+          end
+
+          it 'does not change the column and returns not_found' do
+            expect(group.require_dpop_for_manage_api_endpoints?).to be(false)
+
+            request
+
+            expect(response).to have_gitlab_http_status(:not_found)
+            expect(group.reload.require_dpop_for_manage_api_endpoints?).to be(false)
+          end
+        end
+
+        context 'when a group owner' do
+          it 'successfully changes the column`s value' do
+            expect { request }
+              .to change { group.reload.require_dpop_for_manage_api_endpoints? }
+              .from(false).to(true)
+
+            expect(response).to have_gitlab_http_status(:found)
+          end
+        end
+      end
+
+      context 'when feature flag is disabled' do
+        before do
+          stub_feature_flags(manage_pat_by_group_owners_ready: false)
+        end
+
+        it 'does not change the column' do
+          expect { request }.not_to change { group.reload.require_dpop_for_manage_api_endpoints? }
+          expect(response).to have_gitlab_http_status(:found)
+        end
+      end
+    end
+
+    context 'when settings extended_grat_expiry_webhooks_execute' do
+      let(:params) { { group: { extended_grat_expiry_webhooks_execute: true } } }
+
+      context 'when licensed feature is not available' do
+        before do
+          stub_licensed_features(group_webhooks: false)
+        end
+
+        it 'does not change the column' do
+          expect { request }.not_to change { group.reload.extended_grat_expiry_webhooks_execute? }
+          expect(response).to have_gitlab_http_status(:found)
+        end
+      end
+
+      context 'when licensed feature is available' do
+        before do
+          stub_licensed_features(group_webhooks: true)
+        end
+
+        it 'successfully changes the column' do
+          expect { request }.to change { group.reload.extended_grat_expiry_webhooks_execute? }
+          expect(response).to have_gitlab_http_status(:found)
         end
       end
     end
@@ -367,14 +484,11 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
       let(:params) { { group: { enterprise_users_extensions_marketplace_enabled: true } } }
 
       before do
-        stub_feature_flags(
-          vscode_web_ide: true,
-          web_ide_extensions_marketplace: true
-        )
+        stub_application_setting(vscode_extension_marketplace_enabled: true)
       end
 
       it 'does not change the column' do
-        expect { subject }.not_to change { group.reload.enterprise_users_extensions_marketplace_enabled? }
+        expect { request }.not_to change { group.reload.enterprise_users_extensions_marketplace_enabled? }
         expect(response).to have_gitlab_http_status(:found)
       end
 
@@ -384,114 +498,181 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
         end
 
         it 'successfully changes the column' do
-          expect { subject }.to change { group.reload.enterprise_users_extensions_marketplace_enabled? }
+          expect { request }.to change { group.reload.enterprise_users_extensions_marketplace_enabled? }
           expect(response).to have_gitlab_http_status(:found)
         end
       end
     end
 
-    context 'setting enable_auto_assign_gitlab_duo_pro_seats' do
-      let(:params) { { group: { enable_auto_assign_gitlab_duo_pro_seats: true } } }
+    context 'setting disable_personal_access_tokens' do
+      let(:params) { { group: { disable_personal_access_tokens: true } } }
 
-      context 'when on SM', :with_cloud_connector do
-        before do
-          stub_saas_features(gitlab_com_subscriptions: false)
-        end
+      before do
+        stub_licensed_features(disable_personal_access_tokens: true)
+      end
 
-        context 'when feature flag is disabled' do
-          it 'does not change the column' do
-            expect(group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
+      context 'when on self-managed' do
+        it 'does not change the setting' do
+          expect(group.disable_personal_access_tokens?).to be_falsey
 
-            subject
+          request
 
-            expect(response).to have_gitlab_http_status(:found)
-            expect(group.reload.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
-          end
+          expect(response).to have_gitlab_http_status(:found)
+          expect(group.reload.disable_personal_access_tokens?).to be_falsy
         end
       end
 
-      context 'when on .com', :saas do
+      context 'when on SaaS', :saas do
         before do
-          stub_saas_features(gitlab_com_subscriptions: true)
+          stub_saas_features(disable_personal_access_tokens: true)
         end
 
-        context 'when group is not a root' do
-          before do
-            allow(group).to receive(:root?).and_return(false)
-          end
+        it 'changes the setting' do
+          expect(group.disable_personal_access_tokens?).to be_falsey
 
-          it 'does not change the column' do
-            expect(group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
+          request
 
-            subject
+          expect(response).to have_gitlab_http_status(:found)
+          expect(group.reload.disable_personal_access_tokens?).to be_truthy
+        end
+      end
+    end
 
-            expect(response).to have_gitlab_http_status(:found)
-            expect(group.reload.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
-          end
+    context 'when setting allow_enterprise_bypass_placeholder_confirmation' do
+      let(:expiry_date) { 30.days.from_now }
+      let(:params) do
+        {
+          group: {
+            allow_enterprise_bypass_placeholder_confirmation: true,
+            enterprise_bypass_expires_at: expiry_date
+          }
+        }
+      end
+
+      before do
+        group.add_owner(user)
+        allow(Group).to receive(:find_by_full_path).and_return(group)
+        allow(group).to receive(:domain_verification_available?).and_return(true)
+      end
+
+      it 'successfully updates the setting for top-level group owners' do
+        expect { request }.to change {
+          group.reload.namespace_settings.allow_enterprise_bypass_placeholder_confirmation?
+        }.from(false).to(true)
+
+        expect(group.reload.namespace_settings.enterprise_bypass_expires_at).to be_within(1.second).of(expiry_date)
+        expect(response).to have_gitlab_http_status(:found)
+      end
+
+      context 'and user is not a group owner' do
+        before do
+          group.owners.delete(user)
+          group.add_maintainer(user)
         end
 
-        context 'when feature flag is disabled' do
-          before do
-            stub_feature_flags(auto_assign_gitlab_duo_pro_seats: false)
-          end
+        it 'does not change the setting and returns not found' do
+          expect { request }.not_to change {
+            group.reload.namespace_settings.allow_enterprise_bypass_placeholder_confirmation?
+          }.from(false)
 
-          it 'does not change the column' do
-            expect(group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
 
-            subject
-
-            expect(response).to have_gitlab_http_status(:found)
-            expect(group.reload.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
-          end
+      context 'when domain verification is not enabled' do
+        before do
+          allow(group).to receive(:domain_verification_available?).and_return(false)
         end
 
-        context 'when user is not an owner' do
-          let(:user) { create(:user) }
+        it 'does not change the setting' do
+          expect { request }.not_to change {
+            group.reload.namespace_settings.allow_enterprise_bypass_placeholder_confirmation?
+          }.from(false)
 
-          before do
-            group.add_developer(user)
-            login_as(user)
-          end
+          expect(response).to have_gitlab_http_status(:found)
+        end
+      end
 
-          it 'does not change the column and returns not_found' do
-            expect(group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
-
-            subject
-
-            expect(response).to have_gitlab_http_status(:not_found)
-            expect(group.reload.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
-          end
+      context 'when the group_owner_placeholder_confirmation_bypass feature flag is disabled' do
+        before do
+          stub_feature_flags(group_owner_placeholder_confirmation_bypass: false)
         end
 
-        context 'when no add-on purchase' do
-          before do
-            allow(group).to receive(:code_suggestions_purchased?).and_return(false)
-          end
+        it 'does not change the setting' do
+          expect { request }.not_to change {
+            group.reload.namespace_settings.allow_enterprise_bypass_placeholder_confirmation?
+          }.from(false)
 
-          it 'does not change the column' do
-            expect(group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
+          expect(response).to have_gitlab_http_status(:found)
+        end
+      end
 
-            subject
+      context 'when enabling bypass with invalid expiry date' do
+        let(:expiry_date) { 1.day.ago }
 
-            expect(response).to have_gitlab_http_status(:found)
-            expect(group.reload.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
-          end
+        it 'fails validation and does not update the setting' do
+          expect { request }.not_to change {
+            group.reload.namespace_settings.allow_enterprise_bypass_placeholder_confirmation?
+          }
+        end
+      end
+    end
+
+    context 'when setting hide_email_on_profile' do
+      let(:params) { { group: { hide_email_on_profile: true } } }
+
+      before do
+        group.add_owner(user)
+        allow(Group).to receive(:find_by_full_path).and_return(group)
+        allow(group).to receive(:domain_verification_available?).and_return(true)
+      end
+
+      it 'successfully updates the setting for top-level group owners' do
+        expect { request }.to change {
+          group.reload.namespace_settings.hide_email_on_profile?
+        }.from(false).to(true)
+
+        expect(response).to have_gitlab_http_status(:found)
+      end
+
+      context 'and user is not a group owner' do
+        before do
+          group.owners.delete(user)
+          group.add_maintainer(user)
         end
 
-        context 'when all conditions are met' do
-          before do
-            add_on = create(:gitlab_subscription_add_on)
-            create(:gitlab_subscription_add_on_purchase, quantity: 50, namespace: group, add_on: add_on)
-          end
+        it 'does not change the setting and returns not found' do
+          expect { request }.not_to change {
+            group.reload.namespace_settings.hide_email_on_profile?
+          }.from(false)
 
-          it 'successfully updates the column' do
-            expect(group.enable_auto_assign_gitlab_duo_pro_seats?).to be_falsy
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
 
-            subject
+      context 'when domain verification is not enabled' do
+        before do
+          allow(group).to receive(:domain_verification_available?).and_return(false)
+        end
 
-            expect(response).to have_gitlab_http_status(:found)
-            expect(group.reload.enable_auto_assign_gitlab_duo_pro_seats?).to be_truthy
-          end
+        it 'does not change the setting' do
+          expect { request }.not_to change {
+            group.reload.namespace_settings.hide_email_on_profile?
+          }.from(false)
+
+          expect(response).to have_gitlab_http_status(:found)
+        end
+      end
+
+      context 'when group is not a root group' do
+        let(:group) { create(:group, :nested) }
+
+        it 'does not change the setting' do
+          expect { request }.not_to change {
+            group.reload.namespace_settings.hide_email_on_profile?
+          }.from(false)
+
+          expect(response).to have_gitlab_http_status(:found)
         end
       end
     end
@@ -538,48 +719,17 @@ RSpec.describe GroupsController, type: :request, feature_category: :groups_and_p
     it 'does not delete a group with a gitlab.com subscription', :saas do
       create(:gitlab_subscription, :ultimate, namespace: group)
 
-      Sidekiq::Testing.fake! do
-        expect { delete(group_path(group)) }.not_to change(GroupDestroyWorker.jobs, :size)
-        expect(response).to redirect_to(edit_group_path(group))
-      end
+      expect { delete(group_path(group)) }.not_to change { group.reload.self_deletion_scheduled? }
+      expect(response).to redirect_to(edit_group_path(group))
     end
 
     it 'deletes a subgroup with a parent group with a gitlab.com subscription', :saas do
       create(:gitlab_subscription, :ultimate, namespace: group)
       subgroup = create(:group, parent: group)
 
-      Sidekiq::Testing.fake! do
-        expect { delete(group_path(subgroup)) }.to change(GroupDestroyWorker.jobs, :size).by(1)
-        expect(response).to redirect_to(root_path)
-      end
-    end
-
-    context 'delayed deletion feature is enabled' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      it 'deletes a group with trial plan', :saas do
-        create(:gitlab_subscription, :ultimate_trial, trial: true, namespace: group)
-
-        Sidekiq::Testing.fake! do
-          expect { delete(group_path(group)) }.to change { group.reload.marked_for_deletion? }.from(false).to(true)
-        end
-      end
-    end
-
-    context 'delayed deletion feature is disabled' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-      end
-
-      it 'immediately schedules a group destroy', :saas do
-        create(:gitlab_subscription, :ultimate_trial, trial: true, namespace: group)
-
-        Sidekiq::Testing.fake! do
-          expect { delete(group_path(group)) }.to change(GroupDestroyWorker.jobs, :size).by(1)
-        end
-      end
+      expect { delete(group_path(subgroup)) }
+        .to change { subgroup.reload.self_deletion_scheduled? }.from(false).to(true)
+      expect(response).to redirect_to(group_path(subgroup))
     end
   end
 end

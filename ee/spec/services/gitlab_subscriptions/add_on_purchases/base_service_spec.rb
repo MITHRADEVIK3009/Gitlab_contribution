@@ -4,7 +4,7 @@ require 'spec_helper'
 
 RSpec.describe GitlabSubscriptions::AddOnPurchases::BaseService, feature_category: :plan_provisioning do
   describe '#execute' do
-    let_it_be(:namespace) { create(:group, :with_organization) }
+    let_it_be(:namespace) { create(:group) }
     let_it_be(:add_on) { create(:gitlab_subscription_add_on) }
 
     let(:params) do
@@ -81,7 +81,7 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::BaseService, feature_categor
 
         it 'returns an error' do
           expect(result[:status]).to eq(:error)
-          expect(result[:message]).to eq('Add-on purchase could not be saved')
+          expect(result[:message]).to eq('Quantity must be greater than or equal to 1.')
           expect(result[:add_on_purchase]).to be_present
         end
       end

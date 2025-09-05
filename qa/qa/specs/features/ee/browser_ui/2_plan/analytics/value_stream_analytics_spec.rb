@@ -1,12 +1,12 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Plan', :requires_admin, product_group: :optimize do
+  RSpec.describe 'Plan', :requires_admin, feature_category: :value_stream_management do
     describe 'Value stream analytics' do
       let(:admin_api_client) { Runtime::API::Client.as_admin }
       let(:default_stage_names) { %w[Issue Plan Code Test Review Staging] }
 
-      context "without pre-existing dashboard", :blocking do
+      context "without pre-existing dashboard" do
         shared_examples "value stream analytics" do
           it "shows vsa dashboard" do
             EE::Page::Group::ValueStreamAnalytics.perform do |vsa_page|
@@ -44,6 +44,8 @@ module QA
             EE::Page::Project::ValueStreamAnalytics.perform do |vsa_page|
               vsa_page.create_new_value_stream_from_default_template(vsa_name)
             end
+
+            QA::Support::WaitForRequests.wait_for_requests
           end
 
           it_behaves_like "value stream analytics"
@@ -78,7 +80,7 @@ module QA
       end
 
       context "with pre-existing dashboard", only: { subdomain: :staging } do
-        let!(:user) { Runtime::User.admin }
+        let!(:user) { Runtime::User::Store.admin_user }
 
         let!(:group) { build(:sandbox, api_client: admin_api_client, path: 'optimize-vsa-test').reload! }
 
@@ -111,7 +113,7 @@ module QA
             vsa_page.select_custom_date_range(from: "2023-06-10", to: "2023-07-10")
             aggregate_failures "Checking lifecycle metrics" do
               expect(vsa_page.lifecycle_metric(:lead_time)).to eq("852.7 days")
-              expect(vsa_page.lifecycle_metric(:cycle_time)).to eq("1.4 days")
+              expect(vsa_page.lifecycle_metric(:cycle_time)).to eq("1.41 days")
               expect(vsa_page.lifecycle_metric(:issues)).to eq(33)
               expect(vsa_page.lifecycle_metric(:commits)).to eq(86)
               expect(vsa_page.lifecycle_metric(:deploys)).to eq(4)

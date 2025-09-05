@@ -2,15 +2,19 @@
 require 'spec_helper'
 
 RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
+  using RSpec::Parameterized::TableSyntax
+
   let_it_be(:group) { create(:group) }
   let_it_be(:private_group) { create(:group, :private) }
-  let_it_be(:project) { create(:project, group: group) }
+  let_it_be(:project) { create(:project, :repository, group: group) }
   let_it_be(:user, reload: true) { create(:user) }
   let_it_be(:assignee) { create(:user) }
   let_it_be(:reviewer) { create(:user) }
   let_it_be(:issue, reload: true) { create(:issue, project: project) }
+  let_it_be(:merge_request, reload: true) { create(:merge_request, source_project: project, target_project: project) }
   let_it_be(:epic, reload: true) { create(:epic, group: group) }
   let_it_be(:private_epic) { create(:epic, group: private_group) }
+  let_it_be(:work_item, reload: true) { create(:work_item, project: project) }
 
   let(:service) { described_class.new(project, user) }
 
@@ -34,33 +38,32 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
     end
 
     context 'when epics are not enabled' do
-      it 'does not assign the epic' do
-        content, message = execute(note, include_message: true)
+      context 'on an issue' do
+        it 'does not assign the epic' do
+          content, message = execute(note, include_message: true)
 
-        expect(content).to be_empty
-        expect(message).to eq('Could not apply epic command.')
-        expect(issue.epic).to be_nil
+          expect(content).to be_empty
+          expect(message).to eq('Could not apply set_parent command.')
+          expect(issue.epic).to be_nil
+        end
+      end
+
+      context 'on a work_item' do
+        let(:note) { create(:note_on_issue, noteable: work_item, project: project, note: note_text) }
+
+        it 'does not assign the epic' do
+          content, message = execute(note, include_message: true)
+
+          expect(content).to be_empty
+          expect(message).to eq('Could not apply set_parent command.')
+          expect(issue.epic).to be_nil
+        end
       end
     end
 
     context 'when epics are enabled' do
       before do
         stub_licensed_features(epics: true)
-      end
-
-      context 'when user have no access to the issue' do
-        before do
-          allow(user).to receive(:can?).and_call_original
-          allow(user).to receive(:can?).with(:admin_issue_relation, issue).and_return(false)
-        end
-
-        it 'does not assign the epic' do
-          content, message  = execute(note, include_message: true)
-
-          expect(content).to be_empty
-          expect(message).to eq('Could not apply epic command.')
-          expect(issue.epic).to be_nil
-        end
       end
 
       context 'when user have no access to the epic' do
@@ -70,14 +73,60 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
           content, message  = execute(note, include_message: true)
 
           expect(content).to be_empty
-          expect(message).to eq("This epic does not exist or you don't have sufficient permission.")
+          expect(message).to eq("This parent item does not exist or you don't have sufficient permission.")
           expect(issue.epic).to be_nil
         end
       end
 
       context 'on an issue' do
+        context 'when user has no access to the issue' do
+          before do
+            allow(user).to receive(:can?).and_call_original
+            allow(user).to receive(:can?).with(:admin_issue_relation, issue).and_return(false)
+          end
+
+          it 'does not assign the epic' do
+            content, message  = execute(note, include_message: true)
+
+            expect(content).to be_empty
+            expect(message).to eq('Could not apply set_parent command.')
+            expect(issue.epic).to be_nil
+          end
+        end
+
         it 'assigns the issue to the epic' do
           expect { execute(note) }.to change { issue.reload.epic }.from(nil).to(epic)
+        end
+
+        it 'leaves the note empty' do
+          expect(execute(note)).to eq('')
+        end
+
+        it 'creates a system note', :sidekiq_inline do
+          expect { execute(note) }.to change { Note.system.count }.from(0).to(2)
+        end
+      end
+
+      context 'on a work item' do
+        let(:note) { create(:note_on_work_item, noteable: work_item, project: project, note: note_text) }
+
+        context 'when user has no access to the work_item' do
+          before do
+            allow(user).to receive(:can?).and_call_original
+            allow(user).to receive(:can?).with(:admin_issue_relation, work_item).and_return(false)
+          end
+
+          it 'does not assign the epic' do
+            content, message  = execute(note, include_message: true)
+
+            expect(content).to be_empty
+            expect(message).to eq('Could not apply set_parent command.')
+            expect(work_item.reload.work_item_parent).to be_nil
+          end
+        end
+
+        it 'assigns the work item to the parent' do
+          expect { execute(note) }.to change { work_item.reload.work_item_parent }.from(nil).to(epic.work_item)
         end
 
         it 'leaves the note empty' do
@@ -104,7 +153,7 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
       end
 
       context 'on a merge request' do
-        let(:note_mr) { create(:note_on_merge_request, project: project, note: note_text) }
+        let(:note_mr) { create(:note_on_merge_request, project: project, noteable: merge_request, note: note_text) }
 
         it 'leaves the note empty' do
           expect(execute(note_mr)).to be_empty
@@ -116,9 +165,9 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
   describe '/remove_epic' do
     let(:note_text) { "/remove_epic" }
     let(:note) { create(:note_on_issue, noteable: issue, project: project, note: note_text) }
+    let_it_be_with_refind(:epic_issue) { create(:epic_issue, epic: epic, issue: issue) }
 
     before do
-      issue.update!(epic: epic)
       group.add_guest(user)
     end
 
@@ -156,14 +205,15 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
         let(:note_text) { "/epic #{private_epic.to_reference(full: true)}" }
 
         before do
-          issue.update!(epic: private_epic)
+          epic_issue.work_item_parent_link.update_attribute(:work_item_parent, private_epic.work_item)
+          epic_issue.update_attribute(:epic, private_epic)
         end
 
         it 'does not remove the epic' do
           result = execute(note, include_message: true)
 
           expect(result[0]).to be_empty
-          expect(result[1]).to eq("This epic does not exist or you don't have sufficient permission.")
+          expect(result[1]).to eq("This parent item does not exist or you don't have sufficient permission.")
           expect(issue.epic).to eq(private_epic)
         end
       end
@@ -205,7 +255,7 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
       end
 
       context 'on a merge request' do
-        let(:note_mr) { create(:note_on_merge_request, project: project, note: note_text) }
+        let(:note_mr) { create(:note_on_merge_request, project: project, noteable: merge_request, note: note_text) }
 
         it 'leaves the note empty' do
           expect(execute(note_mr)).to be_empty
@@ -260,7 +310,6 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
 
       before do
         stub_licensed_features(epics: true, subepics: true)
-        stub_feature_flags(work_item_epics: true)
         group.add_developer(user)
       end
 
@@ -276,6 +325,20 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
 
         it_behaves_like 'sets work item parent'
       end
+
+      context 'with subepics disabled' do
+        before do
+          stub_licensed_features(subepics: false)
+        end
+
+        it 'does not assign a parent epic' do
+          content, message = execute(note, include_message: true)
+
+          expect(content).to be_empty
+          expect(message).to eq('Could not apply set_parent command.')
+          expect(issue.epic).to be_nil
+        end
+      end
     end
 
     describe '/add_child' do
@@ -288,7 +351,6 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
 
       before do
         stub_licensed_features(epics: true, subepics: true)
-        stub_feature_flags(work_item_epics: true)
         group.add_developer(user)
       end
 
@@ -318,6 +380,7 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
       before do
         group.add_developer(user)
         epic.update!(state: 'closed')
+        epic.issue.update!(state: 'closed')
       end
 
       context 'when epics are not enabled' do
@@ -424,15 +487,74 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
     end
 
     context 'with a merge request' do
-      let(:note) { create(:note_on_merge_request, note: note_text, project: project) }
+      let(:note) { create(:note_on_merge_request, note: note_text, noteable: merge_request, project: project) }
 
       it_behaves_like 'assigns one or more reviewers to the merge request', multiline: false do
         let(:target) { note.noteable }
       end
 
       it_behaves_like 'assigns one or more reviewers to the merge request', multiline: true do
-        let(:note) { create(:note_on_merge_request, note: multiline_assign_reviewer_text, project: project) }
+        let(:note) do
+          create(:note_on_merge_request, note: multiline_assign_reviewer_text, noteable: merge_request,
+            project: project)
+        end
+
         let(:target) { note.noteable }
+      end
+    end
+  end
+
+  describe '/request_review' do
+    context 'when requesting a review from Duo bot' do
+      let(:duo_bot) { ::Users::Internal.duo_code_review_bot }
+      let(:has_duo_access) { false }
+      let(:note) { create(:note_on_merge_request, note: note_text, noteable: merge_request, project: project) }
+
+      before do
+        allow(merge_request).to receive(:ai_review_merge_request_allowed?).and_return(has_duo_access)
+        merge_request.duo_code_review_attempted = nil
+
+        project.add_maintainer(reviewer)
+        project.add_maintainer(user)
+      end
+
+      context 'when user lacks Duo access' do
+        let(:has_duo_access) { false }
+        let(:note_text) { "/request_review @#{duo_bot.username}" }
+
+        it 'filters out Duo bot and shows access error message' do
+          _, update_params, message = service.execute(note)
+
+          expect(message).to include("Your account doesn't have GitLab Duo access")
+          expect(update_params[:reviewer_ids]).to be_nil
+          expect(merge_request.duo_code_review_attempted).to be true
+        end
+
+        context 'when also requesting a review from a regular user' do
+          let(:note_text) { "/request_review @#{duo_bot.username} @#{user.username}" }
+
+          it 'still requests a review from regular reviewers along with Duo error message' do
+            _, update_params, message = service.execute(note)
+
+            expect(message).to include("Your account doesn't have GitLab Duo access")
+            expect(message).to include("Requested a review from @#{user.username}")
+            expect(update_params[:reviewer_ids]).to contain_exactly(user.id)
+            expect(merge_request.duo_code_review_attempted).to be true
+          end
+        end
+      end
+
+      context 'when user has Duo access' do
+        let(:has_duo_access) { true }
+        let(:note_text) { "/request_review @#{duo_bot.username}" }
+
+        it 'request review from Duo bot' do
+          _, update_params, message = service.execute(note)
+
+          expect(message).to include("Requested a review from @#{duo_bot.username}")
+          expect(update_params[:reviewer_ids]).to contain_exactly(duo_bot.id)
+          expect(merge_request.duo_code_review_attempted).to be_nil
+        end
       end
     end
   end
@@ -474,14 +596,17 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
     end
 
     context 'MergeRequest' do
-      let(:note) { create(:note_on_merge_request, note: note_text, project: project) }
+      let(:note) { create(:note_on_merge_request, note: note_text, noteable: merge_request, project: project) }
 
       it_behaves_like 'assigning an already assigned user', false do
         let(:target) { note.noteable }
       end
 
       it_behaves_like 'assigning an already assigned user', true do
-        let(:note) { create(:note_on_merge_request, note: multiline_assign_note_text, project: project) }
+        let(:note) do
+          create(:note_on_merge_request, note: multiline_assign_note_text, noteable: merge_request, project: project)
+        end
+
         let(:target) { note.noteable }
       end
     end
@@ -509,14 +634,17 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
     end
 
     context 'MergeRequest' do
-      let(:note) { create(:note_on_merge_request, note: note_text, project: project) }
+      let(:note) { create(:note_on_merge_request, note: note_text, noteable: merge_request, project: project) }
 
       it_behaves_like 'unassigning a not assigned user', false do
         let(:target) { note.noteable }
       end
 
       it_behaves_like 'unassigning a not assigned user', true do
-        let(:note) { create(:note_on_merge_request, note: multiline_unassign_note_text, project: project) }
+        let(:note) do
+          create(:note_on_merge_request, note: multiline_unassign_note_text, noteable: merge_request, project: project)
+        end
+
         let(:target) { note.noteable }
       end
     end
@@ -538,14 +666,18 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
     end
 
     context 'with a merge request' do
-      let(:note) { create(:note_on_merge_request, note: note_text, project: project) }
+      let(:note) { create(:note_on_merge_request, note: note_text, noteable: merge_request, project: project) }
 
       it_behaves_like 'unassigning one or more reviewers', multiline: false do
         let(:target) { note.noteable }
       end
 
       it_behaves_like 'unassigning one or more reviewers', multiline: true do
-        let(:note) { create(:note_on_merge_request, note: multiline_unassign_reviewer_note_text, project: project) }
+        let(:note) do
+          create(:note_on_merge_request, note: multiline_unassign_reviewer_note_text, noteable: merge_request,
+            project: project)
+        end
+
         let(:target) { note.noteable }
       end
     end
@@ -563,7 +695,7 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
       context 'when a user does not have permissions to promote an issue' do
         it 'does not promote an issue to an epic' do
           expect { execute(note) }.not_to change { Epic.count }
-          expect(issue.promoted_to_epic_id).to be_nil
+          expect(issue.reload.promoted_to_epic_id).to be_nil
         end
       end
 
@@ -574,14 +706,14 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
 
         it 'promotes an issue to an epic' do
           expect { execute(note) }.to change { Epic.count }.by(1)
-          expect(issue.promoted_to_epic_id).to be_present
+          expect(issue.reload.promoted_to_epic_id).to be_present
         end
 
         context 'with a double promote' do
           let(:note_text) do
             <<~HEREDOC
-            /promote
-            /promote
+              /promote
+              /promote
             HEREDOC
           end
 
@@ -719,6 +851,58 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
         end
       end
     end
+
+    context 'for /promote_to epic' do
+      let_it_be_with_reload(:noteable) { create(:work_item, :issue, project: project) }
+      let_it_be(:note_text) { '/promote_to Epic' }
+      let(:note) { create(:note_on_issue, noteable: noteable, project: project, note: note_text) }
+
+      before_all do
+        group.add_developer(user)
+      end
+
+      before do
+        stub_licensed_features(epics: true, subepics: true)
+      end
+
+      context 'when it is valid' do
+        it 'promotes the issue to an epic' do
+          expect { service.execute(note) }.to change { Epic.count }.by(1)
+
+          expect(noteable.reload.promoted_to_epic).to be_present
+        end
+      end
+
+      context 'when it is not valid' do
+        let_it_be(:parent_link) do
+          create(:parent_link, :with_epic_issue,
+            work_item_parent: create(:work_item, :epic_with_legacy_epic, namespace: project.group), work_item: noteable)
+        end
+
+        before do
+          epic_type = WorkItems::Type.default_by_type(:epic)
+
+          allow(WorkItems::SystemDefined::HierarchyRestriction).to receive(:find_by).with(
+            parent_type_id: epic_type.id,
+            child_type_id: epic_type.id
+          ).and_return(
+            instance_double(
+              WorkItems::SystemDefined::HierarchyRestriction,
+              maximum_depth: 0,
+              parent_type_id: epic_type.id,
+              child_type_id: epic_type.id
+            )
+          )
+        end
+
+        it 'does not promote the issue and returns an error message' do
+          _content, _update_params, message, _ = service.execute(note)
+
+          expect(noteable.reload.promoted_to_epic).to be_nil
+          expect(message).to eq "Failed to promote this work item: Work item reached maximum depth."
+        end
+      end
+    end
   end
 
   context '/checkin_reminder' do
@@ -782,6 +966,132 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
 
         it 'does not set the checkin reminder' do
           expect { execute(note) }.not_to change { noteable.progress.reminder_frequency }
+        end
+      end
+    end
+  end
+
+  context '/q' do
+    let_it_be(:user) { create(:user) }
+    let(:amazon_q_enabled) { false }
+    let(:note) { create(:note_on_issue, project: project, noteable: issue, note: note_text) }
+    let(:trigger_service) { instance_double(::Ai::AmazonQ::AmazonQTriggerService) }
+
+    before do
+      project.add_developer(user)
+      allow(::Ai::AmazonQ).to receive(:enabled?).and_return(amazon_q_enabled)
+    end
+
+    context 'when Amazon Q is not enabled' do
+      let(:note_text) { '/q dev' }
+
+      it 'does not run command' do
+        expect(::Ai::AmazonQ::AmazonQTriggerService).not_to receive(:new)
+
+        result = execute(note, include_message: true)
+
+        expect(result[0]).to be_empty
+        expect(result[1]).to eq('Could not apply q command.')
+      end
+    end
+
+    context 'when Amazon Q is enabled' do
+      let(:amazon_q_enabled) { true }
+      let(:note_text) { "/q #{command}" }
+      let(:discussion_id) { note.discussion_id }
+      let(:note_with_quick_action) { note }
+
+      shared_examples 'successful Q command' do
+        it 'runs the command' do
+          expect(trigger_service).to receive(:execute)
+          expect(::Ai::AmazonQ::AmazonQTriggerService).to receive(:new).with(
+            user: user,
+            command: command,
+            input: '',
+            note: note_with_quick_action,
+            source: source,
+            discussion_id: discussion_id
+          ).and_return(trigger_service)
+
+          result = execute(note_with_quick_action, include_message: true)
+
+          expect(result[0]).to be_empty
+          expect(result[1]).to eq('Q got your message!')
+        end
+      end
+
+      context 'with issue' do
+        let(:source) { issue }
+
+        where(command: ::Ai::AmazonQ::Commands::ISSUE_SUBCOMMANDS)
+
+        with_them do
+          it_behaves_like 'successful Q command'
+        end
+      end
+
+      context 'with merge_request' do
+        let(:note) { create(:note_on_merge_request, project: project, noteable: merge_request, note: note_text) }
+        let(:source) { merge_request }
+
+        where(command: ::Ai::AmazonQ::Commands::MERGE_REQUEST_SUBCOMMANDS)
+
+        with_them do
+          it_behaves_like 'successful Q command'
+        end
+
+        context 'with a note on an existing discussion' do
+          let(:note_with_quick_action) do
+            build(:note, noteable: merge_request, project: project, discussion_id: note.discussion_id, note: "/q dev")
+          end
+
+          let(:command) { 'dev' }
+
+          it_behaves_like 'successful Q command'
+        end
+      end
+
+      context 'when using unsupported sub-command for issue' do
+        let_it_be(:note_text) { '/q unknown' }
+
+        it 'returns an error' do
+          expect(::Ai::AmazonQ::AmazonQTriggerService).not_to receive(:new)
+
+          content, update_params, message, _ = service.execute(note)
+
+          expect(content).to be_blank
+          expect(update_params).to be_empty
+          expect(message).to eq('Unsupported issue command: unknown')
+        end
+      end
+
+      context 'when using unsupported sub-command for epic' do
+        let_it_be(:note_text) { '/q unknown' }
+        let_it_be(:note) { create(:note_on_epic, project: project, note: note_text) }
+
+        it 'returns an error' do
+          expect(::Ai::AmazonQ::AmazonQTriggerService).not_to receive(:new)
+
+          content, update_params, message, _ = service.execute(note)
+
+          expect(content).to be_blank
+          expect(update_params).to be_empty
+          expect(message).to eq('Could not apply q command.')
+        end
+      end
+
+      context 'when using unsupported sub-command transform for merge request' do
+        let_it_be(:note_text) { '/q transform' }
+        let_it_be(:note) { create(:note_on_merge_request, project: project, noteable: merge_request, note: note_text) }
+
+        it 'returns an error' do
+          expect(::Ai::AmazonQ::AmazonQTriggerService).not_to receive(:new)
+
+          content, update_params, message, _ = service.execute(note)
+
+          expect(content).to be_blank
+          expect(update_params).to be_empty
+          expect(message).to eq('Unsupported merge request command: transform')
         end
       end
     end

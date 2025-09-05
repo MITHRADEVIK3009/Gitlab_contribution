@@ -6,9 +6,13 @@ RSpec.describe Geo::VerificationState, feature_category: :geo_replication do
   include ::EE::GeoHelpers
 
   let_it_be(:primary_node) { create(:geo_node, :primary) }
-  let_it_be(:secondary_node) { create(:geo_node) }
+  let_it_be(:secondary_node) { create(:geo_node, :secondary) }
 
-  context 'for Model classes' do
+  context 'for model classes' do
+    before do
+      stub_current_geo_node(primary_node)
+    end
+
     context 'when verification state is stored in the model table' do
       before_all do
         create_dummy_model_table
@@ -320,10 +324,6 @@ RSpec.describe Geo::VerificationState, feature_category: :geo_replication do
       end
 
       describe '.needs_reverification' do
-        before do
-          stub_current_geo_node(primary_node)
-        end
-
         let(:pending_value) { DummyModel.verification_state_value(:verification_pending) }
         let(:failed_value) { DummyModel.verification_state_value(:verification_failed) }
         let(:succeeded_value) { DummyModel.verification_state_value(:verification_succeeded) }
@@ -361,10 +361,7 @@ RSpec.describe Geo::VerificationState, feature_category: :geo_replication do
         let(:succeeded_value) { DummyModel.verification_state_value(:verification_succeeded) }
 
         before do
-          stub_current_geo_node(primary_node)
-
           subject.verification_started
-
           subject.verification_succeeded_with_checksum!('foo', Time.current)
 
           subject.update!(verified_at: 15.days.ago)
@@ -397,18 +394,6 @@ RSpec.describe Geo::VerificationState, feature_category: :geo_replication do
 
             expect(subject.reload.verification_started?).to be_truthy
           end
-
-          it 'logs none found' do
-            model_record.update!(verification_started_at: (described_class::VERIFICATION_TIMEOUT - 1.minute).ago)
-
-            expect(Gitlab::Geo::Logger).to receive(:debug).with(hash_including(
-              message: 'Did not find any verification timeouts',
-              table: DummyModel.table_name,
-              timeout: described_class::VERIFICATION_TIMEOUT.to_s
-            ))
-
-            DummyModel.fail_verification_timeouts
-          end
         end
 
         context 'when verification has timed out for a record' do
@@ -418,20 +403,23 @@ RSpec.describe Geo::VerificationState, feature_category: :geo_replication do
             DummyModel.fail_verification_timeouts
 
             expect(subject.reload.verification_failed?).to be_truthy
+            expect(subject.reload.verification_failure).to eq("Verification timed out after #{described_class::VERIFICATION_TIMEOUT}")
           end
 
           it 'logs the verification state transition' do
             model_record.update!(verification_started_at: (described_class::VERIFICATION_TIMEOUT + 1.minute).ago)
 
-            expect(Gitlab::Geo::Logger).to receive(:warn).with(hash_including(
-              message: 'Batch verification state transition',
-              table: DummyModel.table_name,
-              count: 1,
-              from: 'verification_started',
-              to: 'verification_failed',
-              method: 'log_fail_verification_timeouts',
-              timeout: described_class::VERIFICATION_TIMEOUT.to_s
-            ))
+            expect(Gitlab::Geo::Logger).to receive(:warn).with(
+              hash_including(
+                message: 'Verification state transition',
+                class: DummyModel.verification_state_table_class.name,
+                id: model_record.id,
+                model_record_id: model_record.id,
+                from: 'verification_started',
+                to: 'verification_failed',
+                result: true
+              )
+            )
 
             DummyModel.fail_verification_timeouts
           end
@@ -627,10 +615,10 @@ RSpec.describe Geo::VerificationState, feature_category: :geo_replication do
       end
 
       before do
-        stub_primary_node
         stub_dummy_replicator_class(model_class: 'TestDummyModelWithSeparateState')
         stub_dummy_model_with_separate_state_class
         stub_dummy_replication_feature_flag
+        stub_dummy_verification_feature_flag
       end
 
       subject(:model_record) { TestDummyModelWithSeparateState.new }
@@ -649,16 +637,17 @@ RSpec.describe Geo::VerificationState, feature_category: :geo_replication do
         end
 
         it 'logs the verification state transition' do
-          expect(Gitlab::Geo::Logger).to receive(:warn).with(hash_including(
-            message: 'Batch verification state transition',
-            table: TestDummyModelWithSeparateState.verification_state_table_name,
-            count: 1,
-            from: 'verification_started',
-            to: 'verification_failed',
-            method: 'log_fail_verification_timeouts',
-            timeout: described_class::VERIFICATION_TIMEOUT.to_s
-          ))
-
+          expect(Gitlab::Geo::Logger).to receive(:warn).with(
+            hash_including(
+              message: 'Verification state transition',
+              class: TestDummyModelWithSeparateState.verification_state_table_class.name,
+              id: Integer,
+              model_record_id: anything,
+              from: 'verification_started',
+              to: 'verification_failed',
+              result: true
+            )
+          )
           TestDummyModelWithSeparateState.fail_verification_timeouts
         end
       end
@@ -675,6 +664,10 @@ RSpec.describe Geo::VerificationState, feature_category: :geo_replication do
   end
 
   context 'for registry classes' do
+    before do
+      stub_current_geo_node(secondary_node)
+    end
+
     shared_context 'with Geo registries' do
       let_it_be(:factory) { :geo_package_file_registry }
       let_it_be(:registry_class) { Geo::PackageFileRegistry }

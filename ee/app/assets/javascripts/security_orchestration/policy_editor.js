@@ -3,22 +3,26 @@ import { convertObjectPropsToCamelCase, parseBoolean } from '~/lib/utils/common_
 import apolloProvider from 'ee/vue_shared/security_configuration/graphql/provider';
 import App from './components/policy_editor/app.vue';
 import { DEFAULT_ASSIGNED_POLICY_PROJECT, MAX_SCAN_EXECUTION_ACTION_COUNT } from './constants';
-import { decomposeApprovers } from './utils';
 
 export default (el, namespaceType) => {
   if (!el) return null;
 
   const {
+    accessTokens,
     assignedPolicyProject,
+    designatedAsCsp,
     disableScanPolicyUpdate,
     createAgentHelpPath,
+    enabledExperiments,
     globalGroupApproversEnabled,
     maxActiveScanExecutionPoliciesReached,
     maxActiveScanResultPoliciesReached,
     maxActivePipelineExecutionPoliciesReached,
+    maxActiveVulnerabilityManagementPoliciesReached,
     maxScanExecutionPoliciesAllowed,
     maxScanResultPoliciesAllowed,
     maxPipelineExecutionPoliciesAllowed,
+    maxVulnerabilityManagementPoliciesAllowed,
     namespaceId,
     namespacePath,
     policiesPath,
@@ -28,7 +32,6 @@ export default (el, namespaceType) => {
     roleApproverTypes,
     rootNamespacePath,
     scanPolicyDocumentationPath,
-    scanResultApprovers,
     softwareLicenses,
     timezones,
     maxScanExecutionPolicyActions,
@@ -44,6 +47,7 @@ export default (el, namespaceType) => {
 
   let parsedSoftwareLicenses;
   let parsedTimezones;
+  let parsedAccessTokens;
 
   try {
     parsedSoftwareLicenses = JSON.parse(softwareLicenses).map((license) => {
@@ -53,22 +57,16 @@ export default (el, namespaceType) => {
     parsedSoftwareLicenses = [];
   }
 
-  let scanResultPolicyApprovers;
-
-  try {
-    scanResultPolicyApprovers = decomposeApprovers(
-      JSON.parse(scanResultApprovers).map((approver) => {
-        return typeof approver === 'object' ? convertObjectPropsToCamelCase(approver) : approver;
-      }),
-    );
-  } catch {
-    scanResultPolicyApprovers = {};
-  }
-
   try {
     parsedTimezones = JSON.parse(timezones);
   } catch {
     parsedTimezones = [];
+  }
+
+  try {
+    parsedAccessTokens = JSON.parse(accessTokens);
+  } catch {
+    parsedAccessTokens = [];
   }
 
   const count = parseInt(maxScanExecutionPolicyActions, 10);
@@ -80,17 +78,24 @@ export default (el, namespaceType) => {
     el,
     apolloProvider,
     provide: {
+      availableAccessTokens: parsedAccessTokens,
       createAgentHelpPath,
+      designatedAsCsp: parseBoolean(designatedAsCsp),
       disableScanPolicyUpdate: parseBoolean(disableScanPolicyUpdate),
+      enabledExperiments,
       globalGroupApproversEnabled: parseBoolean(globalGroupApproversEnabled),
       maxActiveScanExecutionPoliciesReached: parseBoolean(maxActiveScanExecutionPoliciesReached),
       maxActivePipelineExecutionPoliciesReached: parseBoolean(
         maxActivePipelineExecutionPoliciesReached,
       ),
       maxActiveScanResultPoliciesReached: parseBoolean(maxActiveScanResultPoliciesReached),
+      maxActiveVulnerabilityManagementPoliciesReached: parseBoolean(
+        maxActiveVulnerabilityManagementPoliciesReached,
+      ),
       maxScanExecutionPoliciesAllowed,
       maxScanResultPoliciesAllowed,
       maxPipelineExecutionPoliciesAllowed,
+      maxVulnerabilityManagementPoliciesAllowed,
       namespaceId,
       namespacePath,
       namespaceType,
@@ -100,7 +105,6 @@ export default (el, namespaceType) => {
       roleApproverTypes: JSON.parse(roleApproverTypes),
       rootNamespacePath,
       scanPolicyDocumentationPath,
-      scanResultPolicyApprovers,
       parsedSoftwareLicenses,
       timezones: parsedTimezones,
       existingPolicy: policy ? { type: policyType, ...JSON.parse(policy) } : undefined,

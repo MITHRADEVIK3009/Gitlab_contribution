@@ -58,6 +58,49 @@ RSpec.shared_examples 'gets registries for' do |args|
     expect(actual).to eq(expected)
   end
 
+  context 'with count limit' do
+    let!(:expected_registry3) { create(registry_factory, :failed) }
+
+    def query_count(limit: '', params: '')
+      <<~QUERY
+        {
+          geoNode {
+            #{field_name}#{params} {
+              count#{limit}
+            }
+          }
+        }
+      QUERY
+    end
+
+    it 'returns registries count' do
+      post_graphql(query_count, current_user: current_user)
+
+      actual = graphql_data_at(:geo_node, field_name_sym, :count)
+      expect(actual).to eq(3)
+    end
+
+    it 'returns limited registries count' do
+      post_graphql(query_count(limit: '(limit: 1)'), current_user: current_user)
+
+      actual = graphql_data_at(:geo_node, field_name_sym, :count)
+      expect(actual).to eq(2)
+    end
+
+    it 'returns an error when limit is too large' do
+      post_graphql(query_count(limit: '(limit: 1500)'), current_user: current_user)
+
+      expect(graphql_errors).to include(a_hash_including('message' => 'limit must be less than or equal to 1000'))
+    end
+
+    it 'returns count of filtered registries' do
+      post_graphql(query_count(params: '(replicationState: FAILED)'), current_user: current_user)
+
+      actual = graphql_data_at(:geo_node, field_name_sym, :count)
+      expect(actual).to eq(1)
+    end
+  end
+
   context 'when paginating' do
     let!(:expected_registry1) { create(registry_factory) } # rubocop:disable Rails/SaveBang
     let!(:expected_registry2) { create(registry_factory) } # rubocop:disable Rails/SaveBang
@@ -121,26 +164,21 @@ RSpec.shared_examples 'gets registries for' do |args|
       'lastSyncFailure' => registry.last_sync_failure,
       'retryAt' => registry.retry_at,
       'lastSyncedAt' => registry.last_synced_at,
-      'createdAt' => registry.created_at.iso8601
+      'createdAt' => registry.created_at.iso8601,
+      'forceToRedownload' => registry.try(:force_to_redownload),
+      'missingOnPrimary' => registry.try(:missing_on_primary),
+      'checksumMismatch' => registry.checksum_mismatch,
+      'verificationChecksumMismatched' => registry.verification_checksum_mismatched,
+      'modelRecordId' => registry.model_record_id,
+      'verificationChecksum' => registry.verification_checksum,
+      'verificationFailure' => registry.verification_failure,
+      'verificationRetryCount' => registry.verification_retry_count,
+      'verificationStartedAt' => registry.verification_started_at,
+      'verificationState' => registry.verification_state_name.to_s.gsub('verification_', '').upcase
     }
 
-    verification_data_to_registry_hash(data, registry)
-  end
+    return data unless verification_enabled
 
-  def verification_data_to_registry_hash(data, registry)
-    data['verificationChecksum'] = registry.verification_checksum
-    data['verificationFailure'] = registry.verification_failure
-    data['verificationRetryCount'] = registry.verification_retry_count
-    data['verificationStartedAt'] = registry.verification_started_at
-
-    # NOTE: remove respond_to? when GroupWikiRepositoryRegistry includes the verification state machine
-    # Issue: https://gitlab.com/gitlab-org/gitlab/-/issues/323897
-    data['verificationState'] = if registry.respond_to?(:verification_state_name)
-                                  registry.verification_state_name.to_s.gsub('verification_', '').upcase
-                                end
-
-    data['verifiedAt'] = registry.verified_at if verification_enabled
-    data['verificationRetryAt'] = registry.verification_retry_at if verification_enabled
-    data
+    data.merge({ 'verifiedAt' => registry.verified_at, 'verificationRetryAt' => registry.verification_retry_at })
   end
 end

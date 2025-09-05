@@ -4,93 +4,117 @@ module Gitlab
   module Llm
     module Templates
       class ReviewMergeRequest
-        include Gitlab::Llm::Chain::Concerns::AnthropicPrompt
-        include Gitlab::Utils::StrongMemoize
-
-        SYSTEM_MESSAGE = Gitlab::Llm::Chain::Utils::Prompt.as_system(
-          <<~PROMPT.chomp
-            You are an experienced software developer tasked with reviewing code changes made by your colleague in a GitLab merge request. Your goal is to review the changes thoroughly and offer constructive and yet concise feedback if required.
-          PROMPT
-        )
-        USER_MESSAGE = Gitlab::Llm::Chain::Utils::Prompt.as_user(
-          <<~PROMPT.chomp
-            First, you will be given a filename and the raw git diff of that file. This diff contains the changes made in the MR that you need to review.
-
-            Here is the filename of the git diff:
-
-            <filename>
-            %{new_path}
-            </filename>
-
-            Here is the git diff you need to review:
-
-            <git_diff>
-            %{diff}
-            </git_diff>
-
-            To properly review this MR, follow these steps:
-
-            1. Parse the git diff:
-               - The diff contains hunk headers that look like this: @@ -1,7 +1,6 @@
-               - Use these headers to determine the correct line numbers for each changed line
-               - Lines starting with '-' are removals, '+' are additions, and ' ' (space) are unchanged context lines
-               - Do not skip any blank lines after the hunk header when determining line numbers
-
-            2. Analyze the changes carefully, strictly focus on the following criteria:
-               - Code correctness and functionality
-               - Code efficiency and performance impact
-               - Potential security vulnerabilities like SQL injection, XSS, etc.
-               - Potential bugs or edge cases that may have missed
-               - Do not comment on documentations
-
-            3. Formulate your comments:
-               - Determine the most appropriate line for your comment and provide that as the line number for the comment.
-               - When you notice multiple issues on the same line, leave only one comment on that line and list your issues together. List comments from highest in priority to the lowest.
-               - Assign each comment a priority from 1 to 3:
-                 - Priority 1: Not important
-                 - Priority 2: Helpful but can be ignored
-                 - Priority 3: Important, helpful and required
-
-            4. Format your comments:
-               - Wrap each comment in a <comment> element
-               - Include a 'priority' attribute with the assigned priority (1, 2, or 3)
-               - Include a 'line' attribute with the most relevant line number from the Git diff
-               - When suggesting a code change, use code block format ```[your code suggestion]```
-               - Wrap your entire response in `<review></review>` tag.
-               - Just return `<review></review>` as your entire response, if the change is acceptable
-
-            Remember to only focus on substantive feedback that will genuinely improve the code or prevent potential issues. Do not nitpick or comment on trivial matters.
-
-            Begin your review now.
-          PROMPT
-        )
-
-        def initialize(new_path, diff, hunk)
-          @new_path = new_path
-          @diff = diff
-          @hunk = hunk
+        def initialize(mr_title:, mr_description:, diffs_and_paths:, user:, files_content: {}, custom_instructions: [])
+          @mr_title = mr_title
+          @mr_description = mr_description
+          @diffs_and_paths = diffs_and_paths
+          @files_content = files_content
+          @user = user
+          @custom_instructions = custom_instructions
         end
 
-        def to_prompt
+        def to_prompt_inputs
           {
-            messages: Gitlab::Llm::Chain::Utils::Prompt.role_conversation(
-              Gitlab::Llm::Chain::Utils::Prompt.format_conversation([USER_MESSAGE], variables)
-            ),
-            system: Gitlab::Llm::Chain::Utils::Prompt.no_role_text([SYSTEM_MESSAGE], {}),
-            model: ::Gitlab::Llm::Anthropic::Client::CLAUDE_3_5_SONNET
-          }
-        end
-
-        def variables
-          {
-            new_path: new_path,
-            diff: diff
+            mr_title: mr_title,
+            mr_description: mr_description,
+            diff_lines: all_diffs_formatted,
+            # TODO: Remove full_file_intro after deprecating support for Claude 3.5 and Claude 3.7
+            # Only required for backward compatibility with Prompt Version < 1.3.0
+            full_file_intro: files_content.present? ? full_file_intro_text : "",
+            full_content_section: files_content.present? ? full_content_section_text : "",
+            custom_instructions_section: format_custom_instructions_section
           }
         end
 
         private
 
-        attr_reader :new_path, :diff, :hunk
+        def full_file_intro_text
+          " You will also be provided with the original content of modified files (before changes) " \
+            "to help you better understand the context and scope of changes. " \
+            "Newly added files are not included as their full content is already in the diffs."
+        end
+
+        def full_content_section_text
+          <<~SECTION.chomp
+            <original_files>
+            Use this context to better understand the changes and identify genuine issues in the code.
+
+            Original file content (before changes):
+
+            #{all_files_content_formatted}
+            </original_files>
+          SECTION
+        end
+
+        def format_custom_instructions_section
+          return "" if custom_instructions.empty?
+
+          <<~SECTION
+            <custom_instructions>
+            Apply these additional review instructions to matching files:
+
+            #{format_custom_instructions_list}
+
+            IMPORTANT: Only apply each custom instruction to files that match its specified pattern. If a file doesn't match any custom instruction pattern, only apply the standard review criteria.
+
+            When commenting based on custom instructions, format as:
+            "According to custom instructions in '[instruction_name]': [your comment here]"
+
+            Example: "According to custom instructions in 'Security Best Practices': This API endpoint should validate input parameters to prevent SQL injection."
+
+            This formatting is only required for custom instruction comments. Regular review comments based on standard review criteria should NOT include this prefix.
+            </custom_instructions>
+          SECTION
+        end
+
+        def format_custom_instructions_list
+          custom_instructions.map do |instruction|
+            "For files matching \"#{instruction[:glob_pattern]}\" (#{instruction[:name]}):\n" \
+              "#{instruction[:instructions].strip}"
+          end.join("\n\n")
+        end
+
+        def all_diffs_formatted
+          diffs_and_paths.map do |path, raw_diff|
+            formatted_diff = format_diff(raw_diff)
+            %(<file_diff filename="#{path}">\n#{formatted_diff}\n</file_diff>)
+          end.join("\n\n")
+        end
+
+        def all_files_content_formatted
+          files_content.map do |path, content|
+            %(<full_file filename="#{path}">\n#{content}\n</full_file>)
+          end.join("\n\n")
+        end
+
+        def format_diff(raw_diff)
+          lines = Gitlab::Diff::Parser.new.parse(raw_diff.lines)
+
+          lines.map do |line|
+            format_diff_line(line)
+          end.join("\n")
+        end
+
+        def format_diff_line(line)
+          if line.type == 'match'
+            %(<chunk_header>#{line.text}</chunk_header>)
+          else
+            # NOTE: We are passing in diffs without the prefixes as the LLM seems to get confused sometimes and thinking
+            # that's a part of the actual content.
+            text = line.text(prefix: false)
+            type = if line.added?
+                     'added'
+                   elsif line.removed?
+                     'deleted'
+                   else
+                     'context'
+                   end
+
+            %(<line type="#{type}" old_line="#{line.old_line}" new_line="#{line.new_line}">#{text}</line>)
+          end
+        end
+
+        attr_reader :mr_title, :mr_description, :diffs_and_paths, :files_content, :user, :custom_instructions
       end
     end
   end

@@ -28,15 +28,11 @@ module Search
       end
 
       def current_task
-        ::Elastic::ReindexingTask.current
+        ::Search::Elastic::ReindexingTask.current
       end
       strong_memoize_attr :current_task
 
       private
-
-      def alias_names
-        [elastic_helper.target_name] + elastic_helper.standalone_indices_proxies.map(&:index_name)
-      end
 
       def default_index_options(alias_name:, index_name:)
         # Use existing refresh_interval setting or nil for default
@@ -48,46 +44,65 @@ module Search
       end
 
       def initial!
-        if ::Elastic::DataMigrationService.pending_migrations? && !current_task.options[:skip_pending_migrations_check]
-          # migrations may have paused indexing so we do not want to unpause when aborting the reindexing process
-          abort_reindexing!('You have unapplied advanced search migrations. ' \
-            'Please wait until it is finished', unpause_indexing: false)
-          return false
-        end
+        return false unless elasticsearch_indexing_enabled?
+        return false unless no_pending_migrations?
 
         # Pause indexing
         ::Gitlab::CurrentSettings.update!(elasticsearch_pause_indexing: true)
+        log_info('elasticsearch_pause_indexing set to true')
 
-        unless elastic_helper.alias_exists?
-          abort_reindexing!('Your Elasticsearch index must first use aliases before you can use this feature. ' \
-            'Please recreate your index from scratch before reindexing.')
-          return false
-        end
-
-        target_classes = current_task.target_classes
-        current_size = target_classes.sum do |klass|
-          name = elastic_helper.klass_to_alias_name(klass: klass)
-          elastic_helper.index_size_bytes(index_name: name)
-        end
-
-        expected_free_size = current_size * 2
-        if elastic_helper.cluster_free_size_bytes < expected_free_size
-          abort_reindexing!("You should have at least #{expected_free_size} bytes of storage available to perform " \
-            "reindexing. Please increase the storage in your Elasticsearch cluster before reindexing.")
-          return false
-        end
+        return false unless elasticsearch_alias_exists?
+        return false unless sufficient_storage_available?
 
         current_task.update!(state: :indexing_paused)
 
         true
       end
 
+      def elasticsearch_indexing_enabled?
+        return true if ::Gitlab::CurrentSettings.elasticsearch_indexing?
+
+        abort_reindexing!('Elasticsearch indexing is disabled')
+        false
+      end
+
+      def no_pending_migrations?
+        return true if !::Elastic::DataMigrationService.pending_migrations? ||
+          current_task.options[:skip_pending_migrations_check]
+
+        # migrations may have paused indexing so we do not want to unpause when aborting the reindexing process
+        abort_reindexing!('You have unapplied advanced search migrations. ' \
+          'Please wait until it is finished', unpause_indexing: false)
+        false
+      end
+
+      def elasticsearch_alias_exists?
+        return true if elastic_helper.alias_exists?
+
+        abort_reindexing!('Your Elasticsearch index must first use aliases before you can use this feature. ' \
+          'Please recreate your index from scratch before reindexing.')
+        false
+      end
+
+      def sufficient_storage_available?
+        expected_free_size = current_index_size * 2
+        return true if elastic_helper.cluster_free_size_bytes >= expected_free_size
+
+        abort_reindexing!("You should have at least #{expected_free_size} bytes of storage available to perform " \
+          "reindexing. Please increase the storage in your Elasticsearch cluster before reindexing.")
+        false
+      end
+
+      def current_index_size
+        current_task.target_classes.sum do |klass|
+          name = elastic_helper.klass_to_alias_name(klass: klass)
+          elastic_helper.index_size_bytes(index_name: name)
+        end
+      end
+
       def indexing_paused!
-        target_classes = current_task.target_classes
-
         items_to_reindex = []
-
-        target_classes.each do |klass|
+        current_task.target_classes.each do |klass|
           alias_name = elastic_helper.klass_to_alias_name(klass: klass)
           index_names = elastic_helper.target_index_names(target: alias_name).keys
 
@@ -104,6 +119,7 @@ module Search
           end
         end
 
+        log_info('kicking off subtasks')
         launch_subtasks(items_to_reindex)
 
         current_task.update!(state: :reindexing)
@@ -128,18 +144,12 @@ module Search
 
       def launch_subtasks(items_to_reindex)
         items_to_reindex.each do |item|
-          # Record documents count
-          documents_count = elastic_helper.documents_count(index_name: item[:index_name_from], refresh: true)
-          # Create all subtasks
-          subtask = current_task.subtasks.create!(item.merge(documents_count: documents_count))
+          subtask = current_task.subtasks.create!(item)
 
           number_of_shards = elastic_helper.get_settings(index_name: item[:index_name_from])['number_of_shards'].to_i
           max_slice = number_of_shards * current_task.slice_multiplier
-          0.upto(max_slice - 1).to_a.each do |slice|
-            subtask.slices.create!(
-              elastic_max_slice: max_slice,
-              elastic_slice: slice
-            )
+          max_slice.times do |slice|
+            subtask.slices.create!(elastic_max_slice: max_slice, elastic_slice: slice)
           end
         end
 
@@ -148,10 +158,10 @@ module Search
 
       def save_documents_count!(refresh:)
         current_task.subtasks.each do |subtask|
-          elastic_helper.refresh_index(index_name: subtask.index_name_to) if refresh
-
-          new_documents_count = elastic_helper.documents_count(index_name: subtask.index_name_to)
-          subtask.update!(documents_count_target: new_documents_count)
+          subtask.update!(
+            documents_count: elastic_helper.documents_count(index_name: subtask.index_name_from, refresh: refresh),
+            documents_count_target: elastic_helper.documents_count(index_name: subtask.index_name_to, refresh: refresh)
+          )
         end
       end
 
@@ -242,23 +252,20 @@ module Search
           max_slice: slice.elastic_max_slice, slice: slice.elastic_slice, scroll: REINDEX_SCROLL)
         retry_attempt = slice.retry_attempt + 1
 
-        logger.info(build_structured_payload(
-          message: 'Retrying reindex task',
+        log_info('Retrying reindex task',
           retry_attempt: retry_attempt,
           task_id: task_id,
           index_from: subtask.index_name_from,
           index_to: subtask.index_name_to,
-          slice: slice.elastic_slice))
+          slice: slice.elastic_slice)
 
         slice.update!(elastic_task: task_id, retry_attempt: retry_attempt)
       end
 
       def compare_documents_count
-        save_documents_count!(refresh: true)
-
         current_task.subtasks.each do |subtask|
-          old_documents_count = subtask.documents_count
-          new_documents_count = subtask.documents_count_target
+          old_documents_count = elastic_helper.documents_count(index_name: subtask.index_name_from, refresh: true)
+          new_documents_count = elastic_helper.documents_count(index_name: subtask.index_name_to, refresh: true)
           next if old_documents_count == new_documents_count
 
           abort_reindexing!('Documents count is different. ' \
@@ -274,6 +281,9 @@ module Search
           return false
         end
 
+        # Update the database counts one final time for the UI.
+        save_documents_count!(refresh: true)
+
         true
       end
 
@@ -285,13 +295,13 @@ module Search
           subtask.slices.not_started.limit(slices_to_start).each do |slice|
             task_id = elastic_helper.reindex(from: subtask.index_name_from, to: subtask.index_name_to,
               max_slice: slice.elastic_max_slice, slice: slice.elastic_slice, scroll: REINDEX_SCROLL)
-            logger.info(build_structured_payload(
-              message: 'Reindex task started',
+
+            log_info('Reindex task started',
               task_id: task_id,
               index_from: subtask.index_name_from,
               index_to: subtask.index_name_to,
               slice: slice.elastic_slice
-            ))
+            )
 
             slice.update!(elastic_task: task_id)
             slices_in_progress += 1
@@ -348,6 +358,14 @@ module Search
         true
       end
 
+      def log_info(msg, params = {})
+        logger.info(build_structured_payload(
+          message: msg,
+          gitlab_task_id: current_task.id,
+          gitlab_task_state: current_task.state,
+          **params))
+      end
+
       def abort_reindexing!(reason, additional_logs: {}, unpause_indexing: true)
         logger.error(build_structured_payload(
           message: 'elasticsearch_reindex_error',
@@ -357,13 +375,14 @@ module Search
           **additional_logs
         ))
 
-        current_task.update!(
-          state: :failure,
-          error_message: reason
-        )
+        current_task.update!(state: :failure, error_message: reason)
+
+        return unless unpause_indexing
 
         # Unpause indexing
-        ::Gitlab::CurrentSettings.update!(elasticsearch_pause_indexing: false) if unpause_indexing
+        ::Gitlab::CurrentSettings.update!(elasticsearch_pause_indexing: false)
+
+        log_info('elasticsearch_pause_indexing set to false')
       end
 
       def logger

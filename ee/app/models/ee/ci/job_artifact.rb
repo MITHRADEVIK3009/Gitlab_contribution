@@ -13,6 +13,7 @@ module EE
     prepended do
       include ::Geo::ReplicableModel
       include ::Geo::VerifiableModel
+      include ::Geo::ReplicableCiArtifactable
 
       delegate(*::Geo::VerificationState::VERIFICATION_METHODS, to: :job_artifact_state)
 
@@ -27,14 +28,13 @@ module EE
 
       EE_REPORT_FILE_TYPES = EE::Enums::Ci::JobArtifact.ee_report_file_types
 
-      scope :security_reports, ->(file_types: EE::Enums::Ci::JobArtifact.security_report_file_types) do
+      scope :security_reports, ->(file_types: EE::Enums::Ci::JobArtifact.security_report_and_cyclonedx_report_file_types) do
         requested_file_types = *file_types
+        valid_file_types = requested_file_types & EE::Enums::Ci::JobArtifact.security_report_and_cyclonedx_report_file_types
 
-        with_file_types(requested_file_types & EE::Enums::Ci::JobArtifact.security_report_file_types)
+        with_file_types(valid_file_types)
       end
 
-      scope :with_files_stored_locally, -> { where(file_store: ::ObjectStorage::Store::LOCAL) }
-      scope :with_files_stored_remotely, -> { where(file_store: ::ObjectStorage::Store::REMOTE) }
       scope :with_verification_state, ->(state) { joins(:job_artifact_state).where(verification_arel_table[:verification_state].eq(verification_state_value(state))) }
       scope :checksummed, -> { joins(:job_artifact_state).where.not(verification_arel_table[:verification_checksum].eq(nil)) }
       scope :not_checksummed, -> { joins(:job_artifact_state).where(verification_arel_table[:verification_checksum].eq(nil)) }
@@ -87,7 +87,7 @@ module EE
           { verification_state_model_key => artifact.id, :partition_id => artifact.partition_id }
         end
 
-        verification_state_table_class.insert_all(rows)
+        verification_state_table_class.insert_all(rows, unique_by: %i[job_artifact_id partition_id])
       end
     end
 
@@ -117,32 +117,58 @@ module EE
       job_artifact_state
     end
 
-    def log_geo_deleted_event
-      # Keep empty for now. Should be addressed in future
-      # by https://gitlab.com/gitlab-org/gitlab/-/issues/232917
-    end
-
     # Ideally we would have a method to return an instance of
     # parsed report regardless of the `file_type` but this will
     # require more effort so we can have this security reports
     # specific method here for now.
     def security_report(validate: false)
       strong_memoize(:security_report) do
-        next unless file_type.in?(EE::Enums::Ci::JobArtifact.security_report_file_types)
+        next unless file_type.in?(EE::Enums::Ci::JobArtifact.security_report_and_cyclonedx_report_file_types)
 
         signatures_enabled = project.licensed_feature_available?(:vulnerability_finding_signatures)
 
-        report = ::Gitlab::Ci::Reports::Security::Report.new(file_type, job.pipeline, nil).tap do |report|
-          each_blob do |blob|
-            ::Gitlab::Ci::Parsers.fabricate!(file_type, blob, report, signatures_enabled: signatures_enabled, validate: validate).parse!
-          end
-        rescue StandardError
-          report.add_error('ParsingError')
-        end
+        report = build_security_report(signatures_enabled: signatures_enabled, validate: validate)
+
+        next unless report.present?
 
         # This will remove the duplicated findings within the artifact itself
         ::Security::MergeReportsService.new(report).execute
       end
+    end
+
+    def build_security_report(signatures_enabled:, validate:)
+      if file_type == 'cyclonedx'
+        sbom_reports = parse_sbom_reports
+        return ::Gitlab::VulnerabilityScanning::SecurityReportBuilder.new(
+          sbom_reports: sbom_reports, project: project, pipeline: job.pipeline).execute
+      end
+
+      parse_security_report(signatures_enabled: signatures_enabled, validate: validate)
+    end
+
+    def parse_sbom_reports
+      ::Gitlab::Ci::Reports::Sbom::Reports.new.tap do |sbom_reports|
+        each_blob do |blob|
+          ::Gitlab::Ci::Reports::Sbom::Report.new.tap do |report|
+            ::Gitlab::Ci::Parsers.fabricate!(file_type).parse!(blob, report)
+            sbom_reports.add_report(report)
+          end
+        end
+      end
+    end
+
+    def parse_security_report(signatures_enabled:, validate:)
+      base_security_report.tap do |report|
+        each_blob do |blob|
+          ::Gitlab::Ci::Parsers.fabricate!(file_type, blob, report, signatures_enabled: signatures_enabled, validate: validate).parse!
+        rescue StandardError
+          report.add_error('ParsingError')
+        end
+      end
+    end
+
+    def base_security_report
+      ::Gitlab::Ci::Reports::Security::Report.new(file_type, job.pipeline, nil)
     end
 
     # This method is necessary to remove the reference to the

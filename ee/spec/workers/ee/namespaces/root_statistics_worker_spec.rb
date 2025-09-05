@@ -9,14 +9,14 @@ RSpec.describe Namespaces::RootStatisticsWorker, '#perform', :saas, feature_cate
   let_it_be(:project, refind: true) { create(:project, namespace: group) }
   let_it_be(:owner) { create(:user, owner_of: group) }
 
-  let(:mailer) { class_double(::Emails::NamespaceStorageUsageMailer).as_stubbed_const }
+  let(:mailer) { class_double(::Namespaces::Storage::NamespaceLimitMailer).as_stubbed_const }
   let(:action_mailer) { instance_double(ActionMailer::MessageDelivery) }
 
   subject(:worker) { described_class.new }
 
   context 'when storage limits are enforced for the namespace' do
     before do
-      allow(::Namespaces::Storage::Enforcement).to receive(:enforce_limit?).with(group).and_return(true)
+      allow(::Namespaces::Storage::NamespaceLimit::Enforcement).to receive(:enforce_limit?).with(group).and_return(true)
     end
 
     context 'when the namespace is running low on storage' do
@@ -80,7 +80,8 @@ RSpec.describe Namespaces::RootStatisticsWorker, '#perform', :saas, feature_cate
 
   context 'when storage limits are not enforced for the namespace' do
     before do
-      allow(::Namespaces::Storage::Enforcement).to receive(:enforce_limit?).with(group).and_return(false)
+      allow(::Namespaces::Storage::NamespaceLimit::Enforcement)
+        .to receive(:enforce_limit?).with(group).and_return(false)
     end
 
     context 'when the namespace is running low on storage' do

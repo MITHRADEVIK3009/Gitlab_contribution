@@ -39,6 +39,18 @@ module EE
             description: 'Vulnerability finding reported on the pipeline.',
             resolver: ::Resolvers::SecurityReport::FindingResolver
 
+          field :enabled_security_scans,
+            ::Types::Security::EnabledScansType,
+            description: 'Security scans present in the pipeline and its descendents for each report type',
+            resolver: ::Resolvers::Security::EnabledScansResolver,
+            experiment: { milestone: '18.3' }
+
+          field :enabled_partial_security_scans,
+            ::Types::Security::EnabledScansType,
+            description: 'Partial scans present in the pipeline and its descendents for each report type',
+            resolver: ::Resolvers::Security::EnabledPartialScansResolver,
+            experiment: { milestone: '18.3' }
+
           field :code_quality_reports,
             ::Types::Ci::CodeQualityDegradationType.connection_type,
             null: true,
@@ -53,6 +65,15 @@ module EE
             ::Types::Dast::ProfileType,
             null: true,
             description: 'DAST profile associated with the pipeline.'
+
+          field :troubleshoot_job_with_ai, GraphQL::Types::Boolean, null: false,
+            description: "If the user can troubleshoot jobs of a pipeline."
+
+          def troubleshoot_job_with_ai
+            return false unless current_user
+
+            current_user.can?(:troubleshoot_job_with_ai, pipeline)
+          end
 
           def code_quality_reports
             pipeline.codequality_reports.sort_degradations!.values.presence

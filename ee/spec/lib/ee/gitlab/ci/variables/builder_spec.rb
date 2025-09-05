@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Ci::Variables::Builder, feature_category: :secrets_management do
+RSpec.describe Gitlab::Ci::Variables::Builder, feature_category: :pipeline_composition do
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, :repository, namespace: group) }
   let_it_be_with_reload(:pipeline) { create(:ci_pipeline, project: project) }
@@ -41,10 +41,6 @@ RSpec.describe Gitlab::Ci::Variables::Builder, feature_category: :secrets_manage
     it { is_expected.to be_instance_of(Gitlab::Ci::Variables::Collection) }
 
     describe 'variables ordering' do
-      def var(name, value)
-        { key: name, value: value.to_s, public: true, masked: false }
-      end
-
       before do
         pipeline_variables_builder = instance_double(
           ::Gitlab::Ci::Variables::Builder::Pipeline,
@@ -79,7 +75,7 @@ RSpec.describe Gitlab::Ci::Variables::Builder, feature_category: :secrets_manage
       end
 
       it 'returns variables in order depending on resource hierarchy' do
-        expect(scoped_variables.to_runner_variables).to eq(
+        expect(scoped_variables.to_hash_variables).to eq(
           [var('A', 1), var('B', 1),
             var('B', 2), var('C', 2),
             var('C', 3), var('D', 3),
@@ -112,18 +108,17 @@ RSpec.describe Gitlab::Ci::Variables::Builder, feature_category: :secrets_manage
 
       context 'when job is marked as a policy job' do
         before do
-          job.options.merge!(execution_policy_job: true)
+          allow(job).to receive(:options).and_return(job.options.merge(execution_policy_job: true))
         end
 
-        it 're-applies yaml_variables with the highest precedence' do
-          expect(scoped_variables.to_runner_variables).to eq(
+        it 'replaces yaml_variables to apply them with the highest precedence' do
+          expect(scoped_variables.to_hash_variables).to eq(
             [var('A', 1), var('B', 1),
               var('B', 2), var('C', 2),
               var('C', 3), var('D', 3),
               var('D', 4), var('E', 4),
               var('E', 5), var('F', 5),
-              var('G', 7), var('H', 7),
-              var('H', 8), var('I', 8),
+              var('I', 8),
               var('I', 9), var('J', 9),
               var('J', 10), var('K', 10),
               var('K', 11), var('L', 11),
@@ -146,6 +141,28 @@ RSpec.describe Gitlab::Ci::Variables::Builder, feature_category: :secrets_manage
             'M' => '13', 'N' => '14',
             'O' => '14', 'P' => '15',
             'Q' => '16', 'R' => '16')
+        end
+
+        context 'when job has execution_policy_variables_override option set to disallow user-defined variables' do
+          before do
+            allow(job).to receive(:options).and_return(
+              job.options.merge(execution_policy_variables_override: { allowed: false })
+            )
+          end
+
+          it 'returns variables without user-defined variables' do
+            expect(scoped_variables.to_hash_variables).to eq(
+              [var('A', 1), var('B', 1),
+                var('B', 2), var('C', 2),
+                var('C', 3), var('D', 3),
+                var('D', 4), var('E', 4),
+                var('E', 5), var('F', 5),
+                var('G', 7), var('H', 7),
+                var('H', 8), var('I', 8),
+                var('I', 9), var('J', 9),
+                var('P', 15), var('Q', 15),
+                var('Q', 16), var('R', 16)])
+          end
         end
       end
     end
@@ -191,17 +208,13 @@ RSpec.describe Gitlab::Ci::Variables::Builder, feature_category: :secrets_manage
         environment: environment_name,
         kubernetes_namespace: kubernetes_namespace,
         user: job.user,
-        trigger_request: nil
+        trigger: nil
       )
     end
 
     it { is_expected.to be_instance_of(Gitlab::Ci::Variables::Collection) }
 
     describe 'variables ordering' do
-      def var(name, value)
-        { key: name, value: value.to_s, public: true, masked: false }
-      end
-
       before do
         pipeline_variables_builder = instance_double(
           ::Gitlab::Ci::Variables::Builder::Pipeline,
@@ -232,7 +245,7 @@ RSpec.describe Gitlab::Ci::Variables::Builder, feature_category: :secrets_manage
       end
 
       it 'returns variables in order depending on resource hierarchy' do
-        expect(scoped_variables_for_pipeline_seed.to_runner_variables).to eq(
+        expect(scoped_variables_for_pipeline_seed.to_hash_variables).to eq(
           [var('A', 1), var('B', 1),
             var('B', 2), var('C', 2),
             var('C', 3), var('D', 3),
@@ -260,6 +273,26 @@ RSpec.describe Gitlab::Ci::Variables::Builder, feature_category: :secrets_manage
           'O' => '14', 'P' => '15',
           'Q' => '16', 'R' => '16')
       end
+
+      context 'when job has execution_policy_variables_override option set to disallow user-defined variables' do
+        before do
+          allow(job).to receive(:options).and_return(
+            job.options.merge(execution_policy_job: true, execution_policy_variables_override: { allowed: false })
+          )
+        end
+
+        it 'returns variables without user-defined variables' do
+          expect(scoped_variables_for_pipeline_seed.to_hash_variables).to eq(
+            [var('A', 1), var('B', 1),
+              var('B', 2), var('C', 2),
+              var('C', 3), var('D', 3),
+              var('E', 5), var('F', 5),
+              var('G', 7), var('H', 7),
+              var('H', 8), var('I', 8),
+              var('P', 15), var('Q', 15),
+              var('Q', 16), var('R', 16)])
+        end
+      end
     end
 
     context 'with policies_variables' do
@@ -281,5 +314,9 @@ RSpec.describe Gitlab::Ci::Variables::Builder, feature_category: :secrets_manage
         )
       end
     end
+  end
+
+  def var(name, value)
+    { key: name, value: value.to_s, public: true, masked: false, raw: false, file: false }
   end
 end

@@ -38,6 +38,11 @@ describe('Vulnerability Footer', () => {
     relatedIssuesHelpPath: 'help/path',
     pipeline: {},
     mergeRequestLinks: [],
+    representationInformation: {
+      resolvedInCommitShaLink: 'https://gitlab.com/gitlab-org/gitlab/-/commit/0123456789',
+      resolvedInCommitSha: '0123456789',
+    },
+    resolvedOnDefaultBranch: false,
   };
 
   let discussion1;
@@ -329,7 +334,7 @@ describe('Vulnerability Footer', () => {
   });
 
   describe('detection note', () => {
-    const detectionNote = () => wrapper.find('[data-testid="detection-note"]');
+    const detectionNote = () => wrapper.findByTestId('detection-note');
     const statusDescription = () => wrapper.findComponent(StatusDescription);
     const vulnerabilityStates = Object.keys(VULNERABILITY_STATES);
 
@@ -348,11 +353,72 @@ describe('Vulnerability Footer', () => {
       },
     );
 
-    it('does not show the detection note when the vulnerability has no pipeline (e.g.: was manually created)', () => {
-      createWrapper({ properties: { pipeline: null } });
+    describe('when the pipeline is null (vulnerability has been created manually)', () => {
+      it('should not show the status description by default', () => {
+        createWrapper({ properties: { pipeline: null } });
+        expect(statusDescription().exists()).toBe(false);
+      });
 
-      expect(detectionNote().exists()).toBe(false);
+      it('should not show the status description when the vulnerability is resolved on the default branch and there is no representation information', () => {
+        createWrapper({
+          properties: {
+            pipeline: null,
+            resolvedOnDefaultBranch: true,
+            representationInformation: null,
+          },
+        });
+        expect(statusDescription().exists()).toBe(false);
+      });
+
+      it('should show the status description when the vulnerability is resolved on the default branch and there is representation information', () => {
+        createWrapper({
+          properties: {
+            pipeline: null,
+            resolvedOnDefaultBranch: true,
+            representationInformation: vulnerability.representationInformation,
+          },
+        });
+        expect(statusDescription().exists()).toBe(true);
+      });
     });
+
+    describe('when the vulnerability is resolved on the default branch and there is representation information', () => {
+      it('should pass the correct props to the detection note', () => {
+        createWrapper({
+          properties: {
+            resolvedOnDefaultBranch: true,
+            representationInformation: vulnerability.representationInformation,
+          },
+        });
+
+        expect(statusDescription().props('vulnerability')).toMatchObject({
+          resolvedOnDefaultBranch: true,
+          representationInformation: vulnerability.representationInformation,
+        });
+      });
+    });
+
+    it.each`
+      representationInformation                  | resolvedOnDefaultBranch | shouldIncludeRepresentationInfo
+      ${vulnerability.representationInformation} | ${true}                 | ${true}
+      ${vulnerability.representationInformation} | ${false}                | ${false}
+      ${null}                                    | ${true}                 | ${false}
+      ${null}                                    | ${false}                | ${false}
+    `(
+      'shows representation information: "$shouldIncludeRepresentationInfo" when resolvedOnDefaultBranch is "$resolvedOnDefaultBranch" and representationInformation is "$representationInformation"',
+      ({ resolvedOnDefaultBranch, representationInformation, shouldIncludeRepresentationInfo }) => {
+        createWrapper({
+          properties: {
+            resolvedOnDefaultBranch,
+            representationInformation,
+          },
+        });
+
+        expect(Boolean(statusDescription().props('vulnerability').representationInformation)).toBe(
+          shouldIncludeRepresentationInfo,
+        );
+      },
+    );
   });
 
   describe('generic report', () => {

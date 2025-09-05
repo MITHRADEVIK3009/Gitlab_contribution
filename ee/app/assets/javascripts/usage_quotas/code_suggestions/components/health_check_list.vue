@@ -7,6 +7,7 @@ import {
   GlCollapse,
   GlExperimentBadge,
   GlTooltipDirective,
+  GlAnimatedChevronRightDownIcon,
 } from '@gitlab/ui';
 import getCloudConnectorHealthStatus from 'ee/usage_quotas/add_on/graphql/cloud_connector_health_check.query.graphql';
 import { fetchPolicies } from '~/lib/graphql';
@@ -25,6 +26,7 @@ export default {
     HealthCheckListLoader,
     GlCollapse,
     GlExperimentBadge,
+    GlAnimatedChevronRightDownIcon,
     HealthCheckListCategory,
   },
   directives: {
@@ -70,9 +72,6 @@ export default {
       return this.healthStatus
         ? this.$options.i18n.healthCheckSucceeded
         : this.$options.i18n.healthCheckFailed;
-    },
-    expandIcon() {
-      return this.expanded ? 'chevron-down' : 'chevron-right';
     },
     expandLabel() {
       return this.expanded ? this.$options.i18n.hideResults : this.$options.i18n.showResults;
@@ -135,7 +134,7 @@ export default {
     runHealthCheck: s__('CodeSuggestions|Run health check'),
     showResults: __('Show results'),
     hideResults: __('Hide results'),
-    updating: s__('CodeSuggestions|Updating...'),
+    updating: s__('CodeSuggestions|Updating…'),
     noHealthProblems: s__('CodeSuggestions|No health problems detected'),
     problemsWithSetup: s__('CodeSuggestions|Problems detected with setup'),
     downloadReport: s__('CodeSuggestions|Download Report'),
@@ -145,7 +144,7 @@ export default {
 <template>
   <gl-card
     class="gl-mb-5"
-    header-class="gl-flex gl-flex-col sm:gl-flex-row gl-items-center gl-gap-3 gl-px-5 gl-bg-default"
+    header-class="gl-flex gl-flex-col sm:gl-flex-row gl-items-center gl-gap-3 gl-px-5"
     body-class="gl-p-0"
   >
     <template #header>
@@ -184,19 +183,20 @@ export default {
     </template>
 
     <template #default>
-      <div class="gl-flex gl-items-center gl-py-3 gl-pl-4 gl-pr-5">
+      <div class="gl-flex gl-items-center gl-gap-3 gl-py-3 gl-pl-4 gl-pr-5">
         <gl-button
-          :icon="expandIcon"
           :aria-label="expandLabel"
           size="small"
-          class="gl-mr-3"
+          class="btn-icon"
           data-testid="health-check-expand-button"
           @click="toggleExpanded"
-        />
+        >
+          <gl-animated-chevron-right-down-icon :is-on="expanded" />
+        </gl-button>
         <p class="gl-mb-0" data-testid="health-check-expand-text">{{ expandText }}</p>
         <gl-experiment-badge type="beta" class="gl-ml-auto gl-mr-0" />
       </div>
-      <gl-collapse :visible="expanded" class="border-gray-100 gl-border-t">
+      <gl-collapse :visible="expanded" class="border-default gl-border-t">
         <div class="gl-p-5">
           <health-check-list-loader v-if="isLoading" />
           <div v-else class="gl-font-monospace" data-testid="health-check-results">

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::SidekiqLogging::StructuredLogger do
+RSpec.describe Gitlab::SidekiqLogging::StructuredLogger, feature_category: :shared do
   before do
     # We disable a memory instrumentation feature
     # as this requires a special patched Ruby
@@ -293,12 +293,8 @@ RSpec.describe Gitlab::SidekiqLogging::StructuredLogger do
       let(:expected_end_payload_with_db) do
         expected_end_payload.merge(
           'db_duration_s' => a_value >= 0.1,
-          'db_count' => a_value >= 1,
           "db_#{db_config_name}_replica_count" => 0,
-          'db_replica_duration_s' => a_value >= 0,
-          'db_primary_count' => a_value >= 1,
           "db_#{db_config_name}_count" => a_value >= 1,
-          'db_primary_duration_s' => a_value > 0,
           "db_#{db_config_name}_duration_s" => a_value > 0
         )
       end
@@ -466,17 +462,19 @@ RSpec.describe Gitlab::SidekiqLogging::StructuredLogger do
 
     context 'when the job is buffered' do
       let(:buffered_at) { timestamp - 5.seconds }
-      let(:scheduling_latency_s) { 6.0 }
+      let(:buffering_duration) { created_at - buffered_at }
+      let(:scheduling_latency_s) { timestamp - created_at }
+      let(:queue_duration_s) { buffering_duration + scheduling_latency_s }
 
       let(:extra_fields) do
         {
-          'concurrency_limit_buffering_duration_s' => 5.0,
+          'concurrency_limit_buffering_duration_s' => buffering_duration,
           'scheduling_latency_s' => scheduling_latency_s,
-          'concurrency_limit_buffered_at' => buffered_at.to_f
+          'concurrency_limit_buffered_at' => buffered_at
         }
       end
 
-      let(:buffered_job) { job.merge('concurrency_limit_buffered_at' => buffered_at.to_f) }
+      let(:buffered_job) { job.merge('concurrency_limit_buffered_at' => buffered_at) }
       let(:expected_start_payload) { start_payload.merge(extra_fields) }
       let(:expected_end_payload) { end_payload.merge(extra_fields) }
 
@@ -540,7 +538,13 @@ RSpec.describe Gitlab::SidekiqLogging::StructuredLogger do
         'completed_at' => current_utc_time.to_i }
     end
 
-    subject { described_class.new(Sidekiq.logger) }
+    let(:config) do
+      config = Sidekiq::Config.new
+      config.logger = Sidekiq.logger
+      config
+    end
+
+    subject { described_class.new(config) }
 
     it 'update payload correctly' do
       travel_to(current_utc_time) do

@@ -1,5 +1,5 @@
 {
-  "$schema": "http://json-schema.org/draft-06/schema#",
+  "$schema": "http://json-schema.org/draft-07/schema#",
   "$ref": "#/definitions/AnalyticsDashboard",
   "definitions": {
     "AnalyticsDashboard": {
@@ -24,6 +24,7 @@
         "status": {
           "enum": [
             "beta",
+            "experiment",
             null
           ]
         },
@@ -39,6 +40,16 @@
               "type": "null"
             }
           ]
+        },
+        "filters": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DashboardFilters"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -47,6 +58,72 @@
       ],
       "title": "AnalyticsDashboard"
     },
+    "DashboardFilters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "excludeAnonymousUsers": {
+          "$ref": "#/definitions/DashboardFilter"
+        },
+        "dateRange": {
+          "$ref": "#/definitions/DateRangeFilter"
+        },
+        "projects": {
+          "$ref": "#/definitions/DashboardFilter"
+        },
+        "filteredSearch": {
+          "$ref": "#/definitions/FilteredSearchFilter"
+        }
+      },
+      "title": "DashboardFilters"
+    },
+    "DashboardFilter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "DateRangeFilter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "numberOfDaysLimit": {
+          "type": "number"
+        },
+        "options": {
+          "$ref": "#/definitions/DateRangeFilterOptions"
+        },
+        "defaultOption": {
+          "type": "string",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/DateRangeFilterOptions/items"
+            }
+          ]
+        }
+      }
+    },
+    "FilteredSearchFilter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/FilteredSearchFilterOption"
+          }
+        }
+      }
+    },
     "Panel": {
       "type": "object",
       "additionalProperties": false,
@@ -54,11 +131,17 @@
         "title": {
           "type": "string"
         },
+        "tooltip": {
+          "$ref": "#/definitions/Tooltip"
+        },
         "gridAttributes": {
           "$ref": "#/definitions/GridAttributes"
         },
         "visualization": {
-          "type": "string"
+          "type": [
+            "string",
+            "object"
+          ]
         },
         "queryOverrides": {
           "$ref": "#/definitions/QueryOverrides"
@@ -117,9 +200,7 @@
           "type": "integer"
         }
       },
-      "required": [
-
-      ],
+      "required": [],
       "title": "PanelOptions"
     },
     "QueryOverrides": {
@@ -133,12 +214,10 @@
           "type": "string"
         },
         "filters": {
-          "$ref": "#/definitions/Filters"
+          "$ref": "#/definitions/QueryFilters"
         }
       },
-      "required": [
-
-      ],
+      "required": [],
       "title": "QueryOverrides"
     },
     "TimeDimensions": {
@@ -148,7 +227,7 @@
       },
       "title": "TimeDimensions"
     },
-    "Filters": {
+    "QueryFilters": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -177,10 +256,90 @@
           }
         }
       },
-      "required": [
-
-      ],
+      "required": [],
       "title": "Filters"
+    },
+    "Tooltip": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "descriptionLink": {
+          "type": "string",
+          "format": "uri"
+        }
+      },
+      "if": {
+        "properties": {
+          "descriptionLink": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "descriptionLink"
+        ]
+      },
+      "then": {
+        "properties": {
+          "description": {
+            "pattern": ".*%\\{linkStart\\}.*%\\{linkEnd\\}.*"
+          }
+        }
+      },
+      "required": [
+        "description"
+      ]
+    },
+    "DateRangeFilterOptions": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "today",
+          "custom",
+          "7d",
+          "30d",
+          "60d",
+          "90d",
+          "180d",
+          "365d"
+        ]
+      }
+    },
+    "FilteredSearchFilterOption": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "token": {
+          "enum": [
+            "assignee",
+            "author",
+            "label",
+            "milestone",
+            "target_branch",
+            "source_branch"
+          ]
+        },
+        "operator": {
+          "enum": [
+            "is",
+            "is_not",
+            "is_not_or"
+          ]
+        },
+        "unique": {
+          "type": "boolean"
+        },
+        "maxSuggestions": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "token"
+      ],
+      "title": "FilteredSearchFilterOption"
     }
   }
 }

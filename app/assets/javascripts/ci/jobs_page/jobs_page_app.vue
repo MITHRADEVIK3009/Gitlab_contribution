@@ -1,5 +1,5 @@
 <script>
-import { GlAlert, GlIntersectionObserver, GlLoadingIcon } from '@gitlab/ui';
+import { GlAlert, GlKeysetPagination } from '@gitlab/ui';
 import { __ } from '~/locale';
 import { createAlert } from '~/alert';
 import { setUrlParams, updateHistory, queryToObject } from '~/lib/utils/url_utility';
@@ -13,7 +13,7 @@ import GetJobsCount from './graphql/queries/get_jobs_count.query.graphql';
 import JobsTable from './components/jobs_table.vue';
 import JobsTableEmptyState from './components/jobs_table_empty_state.vue';
 import JobsTableTabs from './components/jobs_table_tabs.vue';
-import { RAW_TEXT_WARNING } from './constants';
+import { RAW_TEXT_WARNING, DEFAULT_PAGINATION, JOBS_PER_PAGE, BUILD_KIND } from './constants';
 
 export default {
   name: 'JobsPageApp',
@@ -23,29 +23,25 @@ export default {
     loadingAriaLabel: __('Loading'),
   },
   filterSearchBoxStyles:
-    'gl-my-0 gl-p-5 gl-bg-gray-10 gl-text-gray-900 gl-border-b gl-border-gray-100',
+    'gl-my-0 gl-p-5 gl-bg-subtle gl-text-default gl-border-b gl-border-default',
   components: {
     GlAlert,
+    GlKeysetPagination,
     JobsFilteredSearch,
     JobsTable,
     JobsTableEmptyState,
     JobsTableTabs,
-    GlIntersectionObserver,
-    GlLoadingIcon,
     JobsSkeletonLoader,
   },
   mixins: [glFeatureFlagsMixin()],
-  inject: {
-    fullPath: {
-      default: '',
-    },
-  },
+  inject: ['fullPath'],
   apollo: {
     jobs: {
       query: GetJobs,
       variables() {
         return {
           fullPath: this.fullPath,
+          first: JOBS_PER_PAGE,
           ...this.validatedQueryString,
         };
       },
@@ -85,11 +81,13 @@ export default {
       },
       error: '',
       scope: null,
-      infiniteScrollingTriggered: false,
       filterSearchTriggered: false,
       jobsCount: null,
       count: 0,
-      requestData: {},
+      requestData: { kind: BUILD_KIND },
+      pagination: {
+        ...DEFAULT_PAGINATION,
+      },
     };
   },
   computed: {
@@ -100,30 +98,33 @@ export default {
     // Show only when not loading and filtered search has not been triggered
     // So we don't show empty state when results are empty on a filtered search
     showEmptyState() {
+      const queryStringObject = queryToObject(window.location.search);
+      const hasNonDefaultFilters = Object.keys(queryStringObject).some(
+        (key) => key !== 'kind' && queryStringObject[key] !== BUILD_KIND,
+      );
+
       return (
         this.jobs.list.length === 0 &&
         !this.scope &&
         !this.loading &&
         !this.filterSearchTriggered &&
-        !this.validatedQueryString
+        !hasNonDefaultFilters
       );
     },
-    hasNextPage() {
-      return this.jobs?.pageInfo?.hasNextPage;
-    },
-    showLoadingSpinner() {
-      return this.loading && this.infiniteScrollingTriggered;
-    },
-    showSkeletonLoader() {
-      return this.loading && !this.showLoadingSpinner;
+    showPagination() {
+      return this.jobs?.pageInfo?.hasNextPage || this.jobs.pageInfo?.hasPreviousPage;
     },
     showFilteredSearch() {
       return !this.scope;
     },
     validatedQueryString() {
       const queryStringObject = queryToObject(window.location.search);
+      const validated = validateQueryString(queryStringObject);
 
-      return validateQueryString(queryStringObject);
+      return {
+        kind: BUILD_KIND,
+        ...validated,
+      };
     },
   },
   watch: {
@@ -137,13 +138,33 @@ export default {
       }
     },
   },
+  async mounted() {
+    const queryStringObject = queryToObject(window.location.search);
+
+    // Check if kind is missing from the URL and add default
+    if (!queryStringObject?.kind) {
+      const defaultParams = {
+        ...this.validatedQueryString,
+        kind: BUILD_KIND,
+      };
+
+      updateHistory({
+        url: setUrlParams(defaultParams, window.location.href, true),
+      });
+    }
+  },
   methods: {
     resetRequestData() {
-      if (this.glFeatures.populateAndUseBuildNamesTable) {
-        this.requestData = { statuses: null, name: null };
+      if (this.glFeatures.feSearchBuildByName) {
+        this.requestData = { statuses: null, sources: null, name: null, kind: BUILD_KIND };
       } else {
-        this.requestData = { statuses: null };
+        this.requestData = { statuses: null, sources: null, kind: BUILD_KIND };
       }
+    },
+    resetPagination() {
+      this.pagination = {
+        ...DEFAULT_PAGINATION,
+      };
     },
     updateHistoryAndFetchCount() {
       this.$apollo.queries.jobsCount.refetch(this.requestData);
@@ -153,27 +174,26 @@ export default {
       });
     },
     fetchJobsByStatus(scope) {
-      this.infiniteScrollingTriggered = false;
-
       if (this.scope === scope) return;
 
       this.scope = scope;
 
       this.resetRequestData();
+      this.resetPagination();
 
       if (!this.scope) this.updateHistoryAndFetchCount();
 
-      this.$apollo.queries.jobs.refetch({ statuses: scope });
+      this.$apollo.queries.jobs.refetch({ statuses: scope, ...DEFAULT_PAGINATION });
     },
     filterJobsBySearch(filters) {
-      this.infiniteScrollingTriggered = false;
       this.filterSearchTriggered = true;
 
       this.resetRequestData();
+      this.resetPagination();
 
       filters.forEach((filter) => {
         if (!filter.type) {
-          if (this.glFeatures.populateAndUseBuildNamesTable) {
+          if (this.glFeatures.feSearchBuildByName) {
             this.requestData.name = filter;
           } else {
             createAlert({
@@ -186,22 +206,41 @@ export default {
         if (filter.type === 'status') {
           this.requestData.statuses = filter.value.data;
         }
+
+        if (filter.type === 'jobs-source') {
+          this.requestData.sources = filter.value.data;
+        }
+
+        if (filter.type === 'kind') {
+          this.requestData.kind = filter.value.data;
+        }
       });
 
-      this.$apollo.queries.jobs.refetch(this.requestData);
+      this.$apollo.queries.jobs.refetch({
+        ...this.requestData,
+        ...DEFAULT_PAGINATION,
+      });
       this.updateHistoryAndFetchCount();
     },
-    fetchMoreJobs() {
-      if (!this.loading) {
-        this.infiniteScrollingTriggered = true;
+    nextPage() {
+      this.pagination = {
+        after: this.jobs?.pageInfo?.endCursor,
+        before: null,
+        first: JOBS_PER_PAGE,
+        last: null,
+      };
 
-        this.$apollo.queries.jobs.fetchMore({
-          variables: {
-            fullPath: this.fullPath,
-            after: this.jobs?.pageInfo?.endCursor,
-          },
-        });
-      }
+      this.$apollo.queries.jobs.refetch(this.pagination);
+    },
+    prevPage() {
+      this.pagination = {
+        after: null,
+        before: this.jobs?.pageInfo?.startCursor,
+        first: null,
+        last: JOBS_PER_PAGE,
+      };
+
+      this.$apollo.queries.jobs.refetch(this.pagination);
     },
   },
 };
@@ -223,6 +262,8 @@ export default {
     <jobs-table-tabs
       :all-jobs-count="count"
       :loading="loading"
+      :filters="requestData"
+      class="gl-mt-3"
       @fetchJobsByStatus="fetchJobsByStatus"
     />
     <div v-if="showFilteredSearch" :class="$options.filterSearchBoxStyles">
@@ -232,18 +273,19 @@ export default {
       />
     </div>
 
-    <jobs-skeleton-loader v-if="showSkeletonLoader" class="gl-mt-5" />
+    <jobs-skeleton-loader v-if="loading" class="gl-mt-5" />
 
     <jobs-table-empty-state v-else-if="showEmptyState" />
 
     <jobs-table v-else :jobs="jobs.list" class="gl-table-no-top-border" />
 
-    <gl-intersection-observer v-if="hasNextPage" @appear="fetchMoreJobs">
-      <gl-loading-icon
-        v-if="showLoadingSpinner"
-        size="lg"
-        :aria-label="$options.i18n.loadingAriaLabel"
+    <div class="gl-mt-5 gl-flex gl-justify-center">
+      <gl-keyset-pagination
+        v-if="showPagination"
+        v-bind="jobs.pageInfo"
+        @prev="prevPage"
+        @next="nextPage"
       />
-    </gl-intersection-observer>
+    </div>
   </div>
 </template>

@@ -19,20 +19,39 @@ module AuditEvents
     end
 
     def stream_to_destinations
-      streamable_strategies.each(&:execute)
+      if feature_flag_enabled? && streamers.any?(&:streamable?)
+        streamers.each(&:execute)
+      else
+        streamable_strategies.each(&:execute)
+      end
     end
 
     def streamable?
-      !streamable_strategies.empty?
+      if feature_flag_enabled?
+        streamers.any?(&:streamable?) || streamable_strategies.any?
+      else
+        streamable_strategies.any?
+      end
     end
 
     private
 
+    def streamers
+      @streamers ||= [
+        AuditEvents::Streaming::Group::Streamer.new(event_name, audit_event),
+        AuditEvents::Streaming::Instance::Streamer.new(event_name, audit_event)
+      ]
+    end
+
     def streamable_strategies
-      @streamable_strategies = STRATEGIES.filter_map do |strategy|
+      @streamable_strategies ||= STRATEGIES.filter_map do |strategy|
         strategy_instance = strategy.new(event_name, audit_event)
         strategy_instance if strategy_instance.streamable?
-      end.compact
+      end
+    end
+
+    def feature_flag_enabled?
+      Feature.enabled?(:audit_events_external_destination_streamer_consolidation_refactor, :instance)
     end
   end
 end

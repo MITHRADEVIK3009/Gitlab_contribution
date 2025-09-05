@@ -17,10 +17,7 @@ events:
   unique: user.id
 - name: incident_management_alert_create_incident
   unique: user.id
-distribution:
-- ce
-- ee
-tier:
+tiers:
 - free
 - premium
 - ultimate

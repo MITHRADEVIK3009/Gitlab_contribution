@@ -39,7 +39,7 @@ export default {
 <template>
   <gl-modal :title="title" title-tag="h5" v-bind="$options.modal">
     <!-- heading -->
-    <div class="row gl-text-gray-400">
+    <div class="row gl-text-subtle">
       <div class="col-1">{{ __('Method') }}</div>
       <div class="col-11">{{ __('URL') }}</div>
     </div>
@@ -54,7 +54,7 @@ export default {
     </div>
 
     <!-- banner -->
-    <div v-if="downloadLink" class="gl-my-3 gl-inline-block gl-bg-gray-50 gl-py-5 gl-pl-3 gl-pr-7">
+    <div v-if="downloadLink" class="gl-my-3 gl-inline-block gl-bg-strong gl-py-5 gl-pl-3 gl-pr-7">
       <gl-icon name="bulb" class="gl-mr-5 gl-align-middle" />
       <b class="gl-align-middle">
         <gl-sprintf

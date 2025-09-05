@@ -1,5 +1,5 @@
-// eslint-disable-next-line no-restricted-imports
-import { mapActions } from 'vuex';
+import { mapActions } from 'pinia';
+import { useLegacyDiffs } from '~/diffs/stores/legacy_diffs';
 
 export default {
   computed: {
@@ -8,11 +8,9 @@ export default {
     },
   },
   methods: {
-    ...mapActions(['toggleDiscussion']),
+    ...mapActions(useLegacyDiffs, ['toggleFileDiscussion']),
     clickedToggle(discussion) {
-      if (!discussion.isDraft) {
-        this.toggleDiscussion({ discussionId: discussion.id });
-      }
+      this.toggleFileDiscussion(discussion);
     },
     toggleText(discussion, index) {
       const count = index + 1;

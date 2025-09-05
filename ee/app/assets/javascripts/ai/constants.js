@@ -14,14 +14,38 @@ export const GENIE_CHAT_MODEL_ROLES = {
   user: 'user',
   system: 'system',
   assistant: 'assistant',
+  tool: 'tool',
 };
 
 export const CHAT_MESSAGE_TYPES = {
   tool: 'tool',
+  agent: 'agent',
+  request: 'request',
 };
 
 export const EXPLAIN_CODE_TRACKING_EVENT_NAME = 'explain_code_blob_viewer';
 export const TANUKI_BOT_TRACKING_EVENT_NAME = 'ask_gitlab_chat';
 export const GENIE_CHAT_RESET_MESSAGE = '/reset';
 export const GENIE_CHAT_CLEAR_MESSAGE = '/clear';
+export const GENIE_CHAT_NEW_MESSAGE = '/new';
 export const GENIE_CHAT_EXPLAIN_MESSAGE = '/explain';
+
+export const COMMENT_TEMPERATURE_EVENTS = {
+  MEASUREMENT_REQUESTED: 'requested_comment_temperature',
+  HIGH_TEMP: 'detected_high_comment_temperature',
+  REPEATED_HIGH_TEMP: 'detected_repeated_high_comment_temperature',
+  FORCED_COMMENT: 'forced_high_temperature_commenting',
+};
+
+export const DUO_CHAT_VIEWS = {
+  CHAT: 'chat',
+  LIST: 'list',
+};
+
+export const DUO_WORKFLOW_CHAT_DEFINITION = 'chat';
+export const DUO_WORKFLOW_AGENT_PRIVILEGES = [2, 3];
+export const DUO_WORKFLOW_PRE_APPROVED_AGENT_PRIVILEGES = [2];
+export const DUO_WORKFLOW_CLIENT_VERSION = '1.0';
+export const DUO_WORKFLOW_STATUS_TOOL_CALL_APPROVAL_REQUIRED = 'TOOL_CALL_APPROVAL_REQUIRED';
+export const DUO_WORKFLOW_STATUS_INPUT_REQUIRED = 'INPUT_REQUIRED';
+export const DUO_WORKFLOW_ADDITIONAL_CONTEXT_REPOSITORY = 'repository';

@@ -4,6 +4,7 @@ import { GlButton } from '@gitlab/ui';
 import { mapActions, mapGetters, mapState } from 'vuex';
 import { __ } from '~/locale';
 import { visitUrl } from '~/lib/utils/url_utility';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import GeoSiteFormCapacities from './geo_site_form_capacities.vue';
 import GeoSiteFormCore from './geo_site_form_core.vue';
 import GeoSiteFormSelectiveSync from './geo_site_form_selective_sync.vue';
@@ -20,6 +21,7 @@ export default {
     GeoSiteFormSelectiveSync,
     GeoSiteFormCapacities,
   },
+  mixins: [glFeatureFlagsMixin()],
   props: {
     site: {
       type: Object,
@@ -57,6 +59,11 @@ export default {
   computed: {
     ...mapGetters(['formHasError']),
     ...mapState(['sitesPath']),
+    showSelectiveSyncForm() {
+      return (
+        this.glFeatures.orgMoverExtendSelectiveSyncToPrimaryChecksumming || !this.siteData.primary
+      );
+    },
   },
   created() {
     if (this.site) {
@@ -79,11 +86,11 @@ export default {
   <form>
     <geo-site-form-core
       :site-data="siteData"
-      class="gl-border-b-1 gl-border-b-gray-100 gl-pb-4 gl-border-b-solid"
+      class="gl-border-b-1 gl-border-b-default gl-pb-4 gl-border-b-solid"
     />
     <geo-site-form-selective-sync
-      v-if="!siteData.primary"
-      class="gl-border-b-1 gl-border-b-gray-100 gl-pb-4 gl-border-b-solid"
+      v-if="showSelectiveSyncForm"
+      class="gl-border-b-1 gl-border-b-default gl-pb-4 gl-border-b-solid"
       :site-data="siteData"
       :selective-sync-types="selectiveSyncTypes"
       :sync-shards-options="syncShardsOptions"
@@ -91,7 +98,7 @@ export default {
     />
     <geo-site-form-capacities :site-data="siteData" />
     <section
-      class="gl-mt-6 gl-flex gl-items-center gl-border-t-1 gl-border-gray-100 gl-py-5 gl-border-t-solid"
+      class="gl-mt-6 gl-flex gl-items-center gl-border-t-1 gl-border-default gl-py-5 gl-border-t-solid"
     >
       <gl-button
         id="site-save-button"

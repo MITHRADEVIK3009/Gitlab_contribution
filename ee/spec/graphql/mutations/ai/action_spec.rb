@@ -2,16 +2,42 @@
 
 require 'spec_helper'
 
-RSpec.describe Mutations::Ai::Action, feature_category: :ai_abstraction_layer do
+RSpec.describe Mutations::Ai::Action, :with_current_organization, feature_category: :ai_abstraction_layer do
   include GraphqlHelpers
-  let_it_be(:user) { create(:user) }
+
+  let_it_be(:user) { create(:user, organizations: [current_organization]) }
   let_it_be(:resource, reload: true) { create(:issue) }
   let(:resource_id) { resource.to_gid.to_s }
   let(:request_id) { 'uuid' }
-  let(:headers) { { "Referer" => "foobar", "User-Agent" => "user-agent" } }
+  let(:headers) do
+    {
+      "Referer" => "foobar",
+      "User-Agent" => "user-agent",
+      'X-Gitlab-Client-Type' => 'ide',
+      'X-Gitlab-Client-Version' => '1.0',
+      'X-Gitlab-Client-Name' => 'gitlab-extension',
+      'X-Gitlab-Interface' => 'vscode'
+    }
+  end
+
   let(:request) { instance_double(ActionDispatch::Request, headers: headers) }
-  let(:expected_options) { { user_agent: "user-agent" } }
+  let(:expected_options) do
+    {
+      user_agent: "user-agent",
+      x_gitlab_client_type: 'ide',
+      x_gitlab_client_version: '1.0',
+      x_gitlab_client_name: 'gitlab-extension',
+      x_gitlab_interface: 'vscode'
+    }
+  end
+
   let(:current_user) { user }
+  let(:started_at) { 1731398657013 }
+
+  before do
+    # Since this doesn't go through a request flow, we need to manually set Current.organization
+    Current.organization = current_organization
+  end
 
   subject(:mutation) do
     described_class.new(object: nil, context: query_context(user: user, request: request), field: nil)
@@ -19,7 +45,7 @@ RSpec.describe Mutations::Ai::Action, feature_category: :ai_abstraction_layer do
 
   describe '#ready?' do
     let(:arguments) do
-      { summarize_comments: { resource_id: resource_id }, client_subscription_id: 'id' }
+      { summarize_review: { resource_id: resource_id }, client_subscription_id: 'id' }
     end
 
     it { is_expected.to be_ready(**arguments) }
@@ -46,6 +72,10 @@ RSpec.describe Mutations::Ai::Action, feature_category: :ai_abstraction_layer do
   describe '#resolve' do
     subject do
       mutation.resolve(**input)
+    end
+
+    before do
+      allow(::Gitlab::Metrics::System).to receive(:real_time).and_return(started_at)
     end
 
     shared_examples_for 'an AI action when feature flag disabled' do |feature_flag = :ai_global_switch|
@@ -211,16 +241,35 @@ RSpec.describe Mutations::Ai::Action, feature_category: :ai_abstraction_layer do
       let_it_be(:issue) { create(:issue, project: project) }
       let(:input) { { chat: { resource_id: resource_id } } }
       let(:expected_method) { :chat }
-      let(:expected_options) { { referer_url: "foobar", user_agent: "user-agent" } }
+      let(:expected_options) do
+        {
+          referer_url: "foobar",
+          user_agent: "user-agent",
+          thread: instance_of(Ai::Conversation::Thread),
+          x_gitlab_client_type: 'ide',
+          x_gitlab_client_version: '1.0',
+          x_gitlab_client_name: 'gitlab-extension',
+          x_gitlab_interface: 'vscode',
+          started_at: started_at
+        }
+      end
 
       it_behaves_like 'an AI action'
-      it_behaves_like 'an AI action when feature flag disabled', :ai_duo_chat_switch
     end
 
-    context 'when summarize_comments input is set' do
+    context 'when generate_description input is set' do
       let(:input) { { generate_description: { resource_id: resource_id } } }
       let(:expected_method) { :generate_description }
-      let(:expected_options) { { user_agent: "user-agent" } }
+      let(:expected_options) do
+        {
+          user_agent: "user-agent",
+          x_gitlab_client_type: 'ide',
+          x_gitlab_client_version: '1.0',
+          x_gitlab_client_name: 'gitlab-extension',
+          x_gitlab_interface: 'vscode',
+          started_at: started_at
+        }
+      end
 
       it_behaves_like 'an AI action'
       it_behaves_like 'an AI action when feature flag disabled'
@@ -229,7 +278,17 @@ RSpec.describe Mutations::Ai::Action, feature_category: :ai_abstraction_layer do
     context 'when client_subscription_id input is set' do
       let(:input) { { generate_description: { resource_id: resource_id }, client_subscription_id: 'id' } }
       let(:expected_method) { :generate_description }
-      let(:expected_options) { { client_subscription_id: 'id', user_agent: 'user-agent' } }
+      let(:expected_options) do
+        {
+          client_subscription_id: 'id',
+          user_agent: "user-agent",
+          x_gitlab_client_type: 'ide',
+          x_gitlab_client_version: '1.0',
+          x_gitlab_client_name: 'gitlab-extension',
+          x_gitlab_interface: 'vscode',
+          started_at: started_at
+        }
+      end
 
       it_behaves_like 'an AI action'
       it_behaves_like 'an AI action when feature flag disabled'
@@ -238,23 +297,125 @@ RSpec.describe Mutations::Ai::Action, feature_category: :ai_abstraction_layer do
     context 'when platform_origin input is set' do
       let(:input) { { generate_description: { resource_id: resource_id }, platform_origin: 'vs_code_extension' } }
       let(:expected_method) { :generate_description }
-      let(:expected_options) { { user_agent: 'user-agent', platform_origin: 'vs_code_extension' } }
+      let(:expected_options) do
+        {
+          user_agent: "user-agent",
+          platform_origin: 'vs_code_extension',
+          x_gitlab_client_type: 'ide',
+          x_gitlab_client_version: '1.0',
+          x_gitlab_client_name: 'gitlab-extension',
+          x_gitlab_interface: 'vscode',
+          started_at: started_at
+        }
+      end
 
       it_behaves_like 'an AI action'
       it_behaves_like 'an AI action when feature flag disabled'
     end
 
+    context 'when conversation type is specified' do
+      let_it_be(:user) { create(:user, organizations: [current_organization]) }
+
+      let(:input) { { chat: { resource_id: resource_id }, conversation_type: 'duo_chat' } }
+      let(:expected_method) { :chat }
+      let(:expected_options) do
+        {
+          referer_url: "foobar",
+          user_agent: "user-agent",
+          x_gitlab_client_type: 'ide',
+          x_gitlab_client_version: '1.0',
+          x_gitlab_client_name: 'gitlab-extension',
+          x_gitlab_interface: 'vscode',
+          thread: instance_of(Ai::Conversation::Thread),
+          started_at: started_at
+        }
+      end
+
+      let(:expected_thread) { user.ai_conversation_threads.last }
+      let(:expected_thread_id) { expected_thread.to_global_id }
+
+      it_behaves_like 'an AI action'
+
+      it 'creates a thread' do
+        resource.project.add_developer(user)
+
+        expect { subject }.to change { user.ai_conversation_threads.for_organization(current_organization).count }.by(1)
+      end
+
+      context 'when it fails to create a thread' do
+        let(:input) { { chat: { resource_id: resource_id }, conversation_type: 'unknown' } }
+
+        it 'returns error' do
+          resource.project.add_developer(user)
+
+          expect { subject }.to raise_error(Gitlab::Graphql::Errors::ArgumentError,
+            "Failed to create a thread for unknown.")
+        end
+      end
+    end
+
+    context 'when thread id is specified' do
+      let_it_be(:thread) { create(:ai_conversation_thread, user: user, organization: current_organization) }
+
+      let(:input) { { chat: { resource_id: resource_id }, thread_id: thread.to_global_id } }
+      let(:expected_method) { :chat }
+      let(:expected_options) do
+        {
+          referer_url: "foobar",
+          user_agent: "user-agent",
+          thread: thread,
+          x_gitlab_client_type: 'ide',
+          x_gitlab_client_version: '1.0',
+          x_gitlab_client_name: 'gitlab-extension',
+          x_gitlab_interface: 'vscode',
+          started_at: started_at
+        }
+      end
+
+      let(:expected_thread_id) { thread.to_global_id }
+
+      it_behaves_like 'an AI action'
+
+      it 'does not create a thread' do
+        resource.project.add_developer(user)
+
+        expect { subject }.not_to change { user.ai_conversation_threads.for_organization(current_organization).count }
+      end
+
+      context 'when thread is not found' do
+        let_it_be(:thread) { create(:ai_conversation_thread, user: create(:user)) }
+
+        it 'returns error' do
+          resource.project.add_developer(user)
+
+          expect { subject }.to raise_error(
+            Gitlab::Graphql::Errors::ArgumentError, "Thread not found. It may have expired."
+          )
+        end
+      end
+    end
+
     context 'when input is set for feature in self-managed' do
-      let(:input) { { summarize_comments: { resource_id: resource_id }, client_subscription_id: 'id' } }
-      let(:expected_method) { :summarize_comments }
-      let(:expected_options) { { client_subscription_id: 'id', user_agent: 'user-agent' } }
+      let(:input) { { summarize_review: { resource_id: resource_id }, client_subscription_id: 'id' } }
+      let(:expected_method) { :summarize_review }
+      let(:expected_options) do
+        {
+          client_subscription_id: 'id',
+          user_agent: "user-agent",
+          x_gitlab_client_type: 'ide',
+          x_gitlab_client_version: '1.0',
+          x_gitlab_client_name: 'gitlab-extension',
+          x_gitlab_interface: 'vscode',
+          started_at: started_at
+        }
+      end
 
       before do
         stub_const(
           "::Gitlab::Llm::Utils::AiFeaturesCatalogue::LIST",
-          summarize_comments: {
+          summarize_review: {
             self_managed: true,
-            execute_method: ::Llm::GenerateSummaryService,
+            execute_method: ::Llm::MergeRequests::SummarizeReviewService,
             internal: false
           }
         )
@@ -270,7 +431,19 @@ RSpec.describe Mutations::Ai::Action, feature_category: :ai_abstraction_layer do
       let(:input) { { chat: { resource_id: resource_id }, project_id: project_id } }
       let(:expected_method) { :chat }
       let(:project_id) { resource.project.to_gid.to_s }
-      let(:expected_options) { { user_agent: "user-agent", project_id: project_id, referer_url: "foobar" } }
+      let(:expected_options) do
+        {
+          user_agent: "user-agent",
+          thread: instance_of(Ai::Conversation::Thread),
+          project_id: project_id,
+          referer_url: "foobar",
+          x_gitlab_client_type: 'ide',
+          x_gitlab_client_version: '1.0',
+          x_gitlab_client_name: 'gitlab-extension',
+          x_gitlab_interface: 'vscode',
+          started_at: started_at
+        }
+      end
 
       before do
         allow(Ability).to receive(:allowed?).and_call_original
@@ -281,7 +454,6 @@ RSpec.describe Mutations::Ai::Action, feature_category: :ai_abstraction_layer do
       end
 
       it_behaves_like 'an AI action'
-      it_behaves_like 'an AI action when feature flag disabled', :ai_duo_chat_switch
     end
 
     context 'when explain_vulnerability input is set', :saas do
@@ -298,9 +470,104 @@ RSpec.describe Mutations::Ai::Action, feature_category: :ai_abstraction_layer do
 
       let(:input) { { explain_vulnerability: { resource_id: resource_id, include_source_code: true } } }
       let(:expected_method) { :explain_vulnerability }
-      let(:expected_options) { { include_source_code: true, user_agent: 'user-agent' } }
+      let(:expected_options) do
+        {
+          include_source_code: true,
+          user_agent: "user-agent",
+          x_gitlab_client_type: 'ide',
+          x_gitlab_client_version: '1.0',
+          x_gitlab_client_name: 'gitlab-extension',
+          x_gitlab_interface: 'vscode',
+          started_at: started_at
+        }
+      end
 
       it_behaves_like 'an AI action'
+    end
+
+    context 'when root_namespace_id is specified' do
+      let_it_be(:group) { create(:group) }
+
+      let(:input) { { chat: { resource_id: resource_id }, root_namespace_id: group.to_global_id } }
+
+      before_all do
+        resource.project.add_developer(user)
+        group.add_developer(user)
+      end
+
+      before do
+        allow(Ability).to receive(:allowed?).and_call_original
+        allow(Ability)
+          .to receive(:allowed?)
+          .with(user, :read_namespace, group)
+          .and_return(true)
+      end
+
+      it 'passes the root_namespace_id to the service' do
+        expect_next_instance_of(
+          Llm::ExecuteMethodService,
+          user,
+          resource,
+          :chat,
+          hash_including(root_namespace_id: kind_of(GlobalID))
+        ) do |svc|
+          expect(svc)
+            .to receive(:execute)
+            .and_return(ServiceResponse.success(
+              payload: {
+                ai_message: build(:ai_message, request_id: request_id)
+              }))
+        end
+
+        result = subject
+        expect(result[:errors]).to be_empty
+        expect(result[:request_id]).to eq(request_id)
+      end
+
+      context 'when resource is null' do
+        let(:resource_id) { nil }
+
+        it 'passes the root_namespace_id to the service' do
+          expect_next_instance_of(
+            Llm::ExecuteMethodService,
+            user,
+            nil,
+            :chat,
+            hash_including(root_namespace_id: kind_of(GlobalID))
+          ) do |svc|
+            expect(svc)
+              .to receive(:execute)
+              .and_return(ServiceResponse.success(
+                payload: {
+                  ai_message: build(:ai_message, request_id: request_id)
+                }))
+          end
+
+          result = subject
+          expect(result[:errors]).to be_empty
+          expect(result[:request_id]).to eq(request_id)
+        end
+      end
+
+      context 'when service returns an error' do
+        it 'returns the error message' do
+          expect_next_instance_of(
+            Llm::ExecuteMethodService,
+            user,
+            resource,
+            :chat,
+            hash_including(root_namespace_id: kind_of(GlobalID))
+          ) do |svc|
+            expect(svc)
+              .to receive(:execute)
+              .and_return(ServiceResponse.error(message: 'error'))
+          end
+
+          result = subject
+          expect(result[:errors]).to eq(['error'])
+          expect(result[:request_id]).to be_nil
+        end
+      end
     end
   end
 end

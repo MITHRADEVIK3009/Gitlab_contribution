@@ -4,44 +4,40 @@ module GitlabSubscriptions
   module AddOnPurchases
     module SelfManaged
       module ProvisionServices
-        class Duo < Base
-          LICENSE_ADD_ONS_ORDERED_BY_PRECEDENCE = [
-            LicenseAddOns::DuoEnterprise,
-            LicenseAddOns::DuoPro
+        class Duo
+          DUO_PROVISION_SERVICES = [
+            DuoExclusive,
+            DuoSelfHosted,
+            DuoCore
           ].freeze
 
-          private
+          def execute
+            error_messages = []
+            add_on_purchases = []
 
-          override :add_on
-          override :quantity
-          override :starts_at
-          override :expires_on
-          override :purchase_xid
-          delegate :add_on, :quantity, :starts_at, :expires_on, :purchase_xid, to: :license_add_on, allow_nil: true
+            DUO_PROVISION_SERVICES.each do |service|
+              result = service.new.execute
 
-          override :add_on_purchase
-          def add_on_purchase
-            GitlabSubscriptions::AddOnPurchase.find_by_namespace_and_add_on(
-              namespace,
-              license_add_ons.map(&:add_on)
-            )
+              if result.error?
+                error_messages << result.message
+              else
+                add_on_purchase = result.payload&.dig(:add_on_purchase)
+                add_on_purchases << add_on_purchase if add_on_purchase
+              end
+            end
+
+            if error_messages.empty?
+              ServiceResponse.success(
+                message: 'Successfully processed Duo add-ons',
+                payload: { add_on_purchases: add_on_purchases }
+              )
+            else
+              ServiceResponse.error(
+                message: "Error processing one or more Duo add-ons: #{error_messages.join(', ')}",
+                payload: { add_on_purchases: add_on_purchases }
+              )
+            end
           end
-          strong_memoize_attr :add_on_purchase
-
-          override :trial?
-          def trial?
-            !!license_add_on&.trial?
-          end
-
-          def license_add_ons
-            LICENSE_ADD_ONS_ORDERED_BY_PRECEDENCE.map { |license_add_on| license_add_on.new(license_restrictions) }
-          end
-          strong_memoize_attr :license_add_ons
-
-          def license_add_on
-            license_add_ons.find(&:active?)
-          end
-          strong_memoize_attr :license_add_on
         end
       end
     end

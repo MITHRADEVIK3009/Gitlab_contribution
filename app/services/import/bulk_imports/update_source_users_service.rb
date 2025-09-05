@@ -6,10 +6,9 @@ module Import
       # Default API max page size
       BATCH_SIZE = GitlabSchema.default_max_page_size
 
-      def initialize(bulk_import:, namespace:, options: {})
+      def initialize(bulk_import:, namespace:)
         @bulk_import = bulk_import
         @namespace = namespace
-        @minimum_batch_size = options[:minimum_batch_size] || BATCH_SIZE
       end
 
       def execute
@@ -22,7 +21,7 @@ module Import
 
       private
 
-      attr_reader :bulk_import, :namespace, :force, :minimum_batch_size
+      attr_reader :bulk_import, :namespace, :force
 
       def graphql_client
         @graphql_client ||= ::BulkImports::Clients::Graphql.new(
@@ -34,7 +33,7 @@ module Import
       def source_users_with_missing_information
         Import::SourceUser.source_users_with_missing_information(
           namespace: namespace,
-          source_hostname: bulk_import.configuration.url,
+          source_hostname: Gitlab::UrlHelpers.normalized_base_url(bulk_import.configuration.url),
           import_type: Import::SOURCE_DIRECT_TRANSFER
         )
       end
@@ -43,7 +42,7 @@ module Import
         Import::SourceUser.find_source_user(
           source_user_identifier: source_user_identifier,
           namespace: namespace,
-          source_hostname: bulk_import.configuration.url,
+          source_hostname: Gitlab::UrlHelpers.normalized_base_url(bulk_import.configuration.url),
           import_type: Import::SOURCE_DIRECT_TRANSFER
         )
       end
@@ -55,44 +54,70 @@ module Import
       end
 
       def fetch_users_data
-        parsed_query = graphql_client.parse(Common::Graphql::GetUsersQuery.new.to_s)
-
         Enumerator.new do |yielder|
+          missing_ids = []
           source_users_with_missing_information.each_batch(of: BATCH_SIZE, order: :desc) do |batch|
             ids = user_global_ids(batch)
             has_next_page = true
             next_page = nil
-
-            next if ids.size < minimum_batch_size
+            returned_ids = []
 
             # Make subsequent API calls if the API is configured with a max
             # page size smaller than the default value
             while has_next_page
-              response = graphql_client.execute(parsed_query, ids: ids, after: next_page).original_hash
+              response = graphql_client.execute(query: query, variables: { ids: ids, after: next_page })
 
-              next_page = response.dig('page_info', 'next_page')
-              has_next_page = response.dig('page_info', 'has_next_page')
-              users = response.dig('data', 'users', 'nodes')
-
-              next unless users.present?
+              data = response.dig('data', 'users')
+              next_page = data.dig('pageInfo', 'next_page')
+              has_next_page = data.dig('pageInfo', 'has_next_page')
+              users = data['nodes']
 
               users.each do |user|
+                returned_ids.push(user['id'])
                 yielder << user
               end
             end
+            # Add non-fetched source user IDs to the missing ID list
+            missing_ids.concat(ids - returned_ids)
+          end
+
+          # Use single user query to fetch source user details for missing IDs
+          missing_ids.each do |missing_id|
+            user = fetch_blocked_users(missing_id)
+            yielder << user if user
           end
         end
       end
 
+      def fetch_blocked_users(missing_id)
+        response = graphql_client.execute(query: single_user_query, variables: { id: missing_id })
+
+        user = response.dig('data', 'user')
+
+        logger.error(message: 'Failed to fetch user details', response: response, user_id: missing_id) unless user
+
+        user
+      end
+
       def update_source_user(user_data)
         source_user_identifier = GlobalID.parse(user_data['id'])&.model_id
-        return unless source_user_identifier
+
+        unless source_user_identifier
+          logger.error(message: 'Missing source user identifier', user_data: user_data)
+          return
+        end
 
         source_user = find_source_user(source_user_identifier)
         return unless source_user
 
         params = { source_name: user_data['name'], source_username: user_data['username'] }.compact
-        return if params.blank?
+
+        if params.blank?
+          logger.error(message: 'Missing source user information', user_data: user_data, source_user_id: source_user.id,
+            bulk_import_id: bulk_import.id,
+            importer: Import::SOURCE_DIRECT_TRANSFER)
+          return
+        end
 
         result = SourceUsers::UpdateService.new(source_user, params).execute
 
@@ -104,6 +129,14 @@ module Import
 
         logger.error(message: 'Failed to update source user', source_user_id: source_user.id, error: result.message,
           bulk_import_id: bulk_import.id, importer: Import::SOURCE_DIRECT_TRANSFER)
+      end
+
+      def query
+        @query ||= Common::Graphql::GetUsersQuery.new.to_s
+      end
+
+      def single_user_query
+        @single_user_query ||= Common::Graphql::GetUserQuery.new.to_s
       end
 
       def logger

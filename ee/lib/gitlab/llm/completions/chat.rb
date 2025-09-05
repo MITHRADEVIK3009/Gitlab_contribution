@@ -10,11 +10,13 @@ module Gitlab
         attr_reader :context
 
         TOOLS = [
+          ::Gitlab::Llm::Chain::Tools::BuildReader,
           ::Gitlab::Llm::Chain::Tools::IssueReader,
           ::Gitlab::Llm::Chain::Tools::GitlabDocumentation,
           ::Gitlab::Llm::Chain::Tools::EpicReader,
-          ::Gitlab::Llm::Chain::Tools::CiEditorAssistant,
-          ::Gitlab::Llm::Chain::Tools::MergeRequestReader
+          ::Gitlab::Llm::Chain::Tools::MergeRequestReader,
+          ::Gitlab::Llm::Chain::Tools::CommitReader,
+          ::Gitlab::Llm::Chain::Tools::WorkItemReader
         ].freeze
 
         COMMAND_TOOLS = TOOLS + [
@@ -39,19 +41,25 @@ module Gitlab
           # by other providers.
           @context = ::Gitlab::Llm::Chain::GitlabContext.new(
             current_user: user,
-            container: resource.try(:resource_parent)&.root_ancestor,
+            container: resource.try(:resource_parent),
             resource: resource,
             ai_request: ai_request,
             extra_resource: options.delete(:extra_resource) || {},
             request_id: prompt_message.request_id,
+            started_at: options[:started_at],
             current_file: options.delete(:current_file),
             agent_version: options[:agent_version_id] && ::Ai::AgentVersion.find_by_id(options[:agent_version_id]),
-            additional_context: ::CodeSuggestions::Context.new(Array.wrap(options.delete(:additional_context))).trimmed
+            additional_context: ::CodeSuggestions::Context.new(Array.wrap(options.delete(:additional_context))).trimmed,
+            is_duo_code_review: options.delete(:is_duo_code_review)
           )
         end
 
         def ai_request
-          ::Gitlab::Llm::Chain::Requests::AiGateway.new(user, tracking_context: tracking_context)
+          ::Gitlab::Llm::Chain::Requests::AiGateway.new(
+            user,
+            tracking_context: tracking_context,
+            root_namespace: resource.try(:resource_parent)&.root_ancestor || find_root_namespace
+          )
         end
 
         def execute
@@ -70,7 +78,8 @@ module Gitlab
               'process_gitlab_duo_question',
               label: tool::NAME,
               property: prompt_message.request_id,
-              namespace: context.container,
+              project: project_from_context(context),
+              namespace: project_from_context(context)&.namespace,
               user: user,
               value: response.status == :ok ? 1 : 0
             )
@@ -93,13 +102,14 @@ module Gitlab
 
         # allows conditional logic e.g. feature flagging
         def tools
-          tools = TOOLS.dup
+          TOOLS
+        end
 
-          tools << ::Gitlab::Llm::Chain::Tools::CommitReader if Feature.enabled?(:ai_commit_reader_for_chat, user)
+        def find_root_namespace
+          return unless options[:root_namespace_id]
 
-          tools << ::Gitlab::Llm::Chain::Tools::BuildReader if Feature.enabled?(:ai_build_reader_for_chat, user)
-
-          tools
+          root_namespace_id = GlobalID.parse(options[:root_namespace_id])
+          ::Gitlab::Graphql::Lazy.force(GitlabSchema.find_by_gid(root_namespace_id))
         end
 
         def response_post_processing
@@ -123,29 +133,29 @@ module Gitlab
 
           return execute_with_slash_command_tool(stream_response_handler) if slash_command
 
-          execute_with_tool_chosen_by_ai(response_handler, stream_response_handler)
+          # This is added after the `execute_with_slash_command_tool`
+          # since we are not applying it to slash commands yet
+          perform_codebase_search_tool if has_codebase_additional_context?
+
+          Gitlab::Duo::Chat::ReactExecutor.new(
+            user_input: prompt_message.content,
+            thread: prompt_message.thread,
+            tools: tools,
+            context: context,
+            response_handler: response_handler,
+            stream_response_handler: stream_response_handler
+          ).execute
         end
 
-        def execute_with_tool_chosen_by_ai(response_handler, stream_response_handler)
-          if Feature.enabled?(:v2_chat_agent_integration, user) &&
-              Feature.disabled?(:v2_chat_agent_integration_override, user)
+        def perform_codebase_search_tool
+          ::Gitlab::Llm::Chain::Tools::CodebaseSearch::Executor.new(
+            context: context,
+            options: { input: options[:content] }
+          ).execute
+        end
 
-            Gitlab::Duo::Chat::ReactExecutor.new(
-              user_input: prompt_message.content,
-              tools: tools,
-              context: context,
-              response_handler: response_handler,
-              stream_response_handler: stream_response_handler
-            ).execute
-          else
-            Gitlab::Llm::Chain::Agents::ZeroShot::Executor.new(
-              user_input: prompt_message.content,
-              tools: tools,
-              context: context,
-              response_handler: response_handler,
-              stream_response_handler: stream_response_handler
-            ).execute
-          end
+        def has_codebase_additional_context?
+          context.additional_context.any? { |ctx| ctx[:category] == 'repository' || ctx[:category] == 'directory' }
         end
 
         def execute_with_slash_command_tool(stream_response_handler)
@@ -154,7 +164,8 @@ module Gitlab
             'process_gitlab_duo_slash_command',
             label: slash_command.name,
             property: prompt_message.request_id,
-            namespace: context.container,
+            project: project_from_context(context),
+            namespace: project_from_context(context)&.namespace,
             user: user,
             value: slash_command.user_input.present? ? 1 : 0
           )
@@ -167,6 +178,10 @@ module Gitlab
           ).execute
         end
 
+        def project_from_context(context)
+          context.container.is_a?(Project) ? context.container : nil
+        end
+
         def slash_command
           return unless prompt_message.slash_command?
 
@@ -175,9 +190,9 @@ module Gitlab
         strong_memoize_attr :slash_command
 
         def push_feature_flags
-          Gitlab::AiGateway.push_feature_flag(:ai_commit_reader_for_chat, user)
+          return if ::CloudConnector.self_managed_cloud_connected?
+
           Gitlab::AiGateway.push_feature_flag(:expanded_ai_logging, user)
-          Gitlab::AiGateway.push_feature_flag(:ai_build_reader_for_chat, user)
         end
       end
     end

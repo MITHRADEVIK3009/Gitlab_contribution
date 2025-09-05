@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::GroupPlansPreloader, :saas do
+RSpec.describe Gitlab::GroupPlansPreloader, :saas, :request_store do
   describe '#preload' do
     let_it_be(:plan1) { create(:free_plan, name: 'plan-1') }
     let_it_be(:plan2) { create(:free_plan, name: 'plan-2') }
@@ -31,16 +31,16 @@ RSpec.describe Gitlab::GroupPlansPreloader, :saas do
       end
 
       it 'associates the correct plans with the correct groups' do
-        expect(preloaded_groups[0].plans).to match_array([plan1])
-        expect(preloaded_groups[1].plans).to match_array([plan2])
-        expect(preloaded_groups[2].plans).to match_array([plan1])
+        expect(preloaded_groups[0].actual_plan).to eq(plan1)
+        expect(preloaded_groups[1].actual_plan).to eq(plan2)
+        expect(preloaded_groups[2].actual_plan).to eq(plan1)
       end
 
       it 'does not execute any queries for preloaded plans' do
         preloaded_groups
 
         amount = ActiveRecord::QueryRecorder
-          .new { preloaded_groups.each(&:plans) }
+          .new { preloaded_groups.each(&:actual_plan) }
           .count
 
         expect(amount).to be_zero
@@ -66,6 +66,20 @@ RSpec.describe Gitlab::GroupPlansPreloader, :saas do
         amount = ActiveRecord::QueryRecorder.new { preloaded_groups }.count
 
         expect(amount).to be_zero
+      end
+    end
+
+    context 'when gitlab_com_subscriptions are not availale' do
+      let(:pristine_groups) { Group.order(id: :asc) }
+
+      before do
+        stub_saas_features(gitlab_com_subscriptions: false)
+      end
+
+      it 'does not preload the plans' do
+        preloaded_groups.each do |group|
+          expect(Gitlab::SafeRequestStore.read(group.actual_plan_store_key)).to be_nil
+        end
       end
     end
   end

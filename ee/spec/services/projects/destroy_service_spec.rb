@@ -176,6 +176,43 @@ RSpec.describe Projects::DestroyService, feature_category: :groups_and_projects 
     end
   end
 
+  context 'when project deletion triggers group webhooks' do
+    let_it_be(:group, reload: true) { create(:group) }
+    let(:project) { create(:project, :repository, namespace_id: group.id) }
+
+    before do
+      stub_licensed_features(group_webhooks: true)
+      group.add_owner(user)
+    end
+
+    context 'with no active group hooks configured' do
+      it 'does not call the hooks' do
+        expect(WebHookService).not_to receive(:new)
+
+        project_destroy_service.execute
+      end
+    end
+
+    context 'with active group hooks configured' do
+      let!(:hook) { create(:group_hook, group: group, project_events: true) }
+      let(:hook_data) { { mock_data: true } }
+
+      before do
+        allow_next_instance_of(::Gitlab::HookData::ProjectBuilder) do |builder|
+          allow(builder).to receive(:build).and_return(hook_data)
+        end
+      end
+
+      it 'calls the hooks' do
+        expect_next_instance_of(WebHookService, hook, hook_data, 'project_hooks', anything) do |service|
+          expect(service).to receive(:async_execute)
+        end
+
+        project_destroy_service.execute
+      end
+    end
+  end
+
   context 'audit events' do
     context 'when the project belongs to a user namespace' do
       include_examples 'audit event logging' do
@@ -190,8 +227,8 @@ RSpec.describe Projects::DestroyService, feature_category: :groups_and_projects 
         let(:attributes) do
           {
             author_id: user.id,
-            entity_id: user.id,
-            entity_type: 'User',
+            entity_id: 1,
+            entity_type: "Gitlab::Audit::InstanceScope",
             details: {
               remove: 'project',
               author_name: user.name,
@@ -200,7 +237,13 @@ RSpec.describe Projects::DestroyService, feature_category: :groups_and_projects 
               target_type: 'Project',
               target_details: project.full_path,
               author_class: user.class.name,
-              custom_message: 'Project destroyed'
+              custom_message: "Project '#{project.full_path}' was deleted",
+              project_id: project.id,
+              project_name: project.name,
+              project_full_path: project.full_path,
+              namespace_id: project.namespace_id,
+              namespace_name: project.namespace.name,
+              namespace_path: project.namespace.path
             }
           }
         end
@@ -237,10 +280,39 @@ RSpec.describe Projects::DestroyService, feature_category: :groups_and_projects 
               target_type: 'Project',
               target_details: project.full_path,
               author_class: user.class.name,
-              custom_message: 'Project destroyed'
+              custom_message: "Project '#{project.full_path}' was deleted",
+              project_id: project.id,
+              project_name: project.name,
+              project_full_path: project.full_path,
+              namespace_id: project.namespace_id,
+              namespace_name: project.namespace.name,
+              namespace_path: project.namespace.path
             }
           }
         end
+      end
+    end
+
+    context 'audit event details verification' do
+      let(:group) { create :group }
+      let(:project) { create :project, namespace: group }
+
+      before do
+        group.add_owner(user)
+        stub_licensed_features(extended_audit_events: true)
+      end
+
+      it 'creates an audit event with all expected additional details' do
+        expect { project_destroy_service.execute }.to change(AuditEvent, :count).by(1)
+
+        audit_event = AuditEvent.last
+        expect(audit_event.details[:custom_message]).to eq("Project '#{project.full_path}' was deleted")
+        expect(audit_event.details[:project_id]).to eq(project.id)
+        expect(audit_event.details[:project_name]).to eq(project.name)
+        expect(audit_event.details[:project_full_path]).to eq(project.full_path)
+        expect(audit_event.details[:namespace_id]).to eq(project.namespace_id)
+        expect(audit_event.details[:namespace_name]).to eq(project.namespace.name)
+        expect(audit_event.details[:namespace_path]).to eq(project.namespace.path)
       end
     end
   end
@@ -294,9 +366,12 @@ RSpec.describe Projects::DestroyService, feature_category: :groups_and_projects 
     let!(:issue1) { create(:issue, project: project) }
     let!(:issue2) { create(:issue, project: project) }
     let!(:issue3) { create(:issue, project: project) }
-    let!(:epic_issue1) { create(:epic_issue, issue: issue1) }
-    let!(:epic_issue2) { create(:epic_issue, issue: issue2) }
-    let!(:epic_issue3) { create(:epic_issue, issue: issue3) }
+    let!(:epic1) { create(:epic, group: group) }
+    let!(:epic2) { create(:epic, group: group) }
+    let!(:epic3) { create(:epic, group: group) }
+    let!(:epic_issue1) { create(:epic_issue, issue: issue1, epic: epic1) }
+    let!(:epic_issue2) { create(:epic_issue, issue: issue2, epic: epic2) }
+    let!(:epic_issue3) { create(:epic_issue, issue: issue3, epic: epic3) }
 
     before do
       group.add_owner(user)
@@ -350,6 +425,93 @@ RSpec.describe Projects::DestroyService, feature_category: :groups_and_projects 
       ].flatten
 
       expect(query_recorder.log).to include(*expected_queries)
+    end
+  end
+
+  context 'when project has associated compliance requirement statuses' do
+    let!(:group) { create(:group) }
+    let!(:project) { create(:project, group: group) }
+    let!(:framework) { create(:compliance_framework, namespace: group) }
+
+    before do
+      group.add_owner(user)
+
+      create(:project_requirement_compliance_status, project: project,
+        compliance_requirement: create(:compliance_requirement, namespace: group, framework: framework,
+          name: 'requirement1')
+      )
+      create(:project_requirement_compliance_status, project: project,
+        compliance_requirement: create(:compliance_requirement, namespace: group, framework: framework,
+          name: 'requirement2')
+      )
+    end
+
+    it 'destroys all associated Compliance Requirement statuses and the project', :aggregate_failures do
+      expect do
+        project_destroy_service.execute
+      end.to change(
+        ::ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus, :count).by(-2)
+      .and change(Project.where(id: project.id), :count).by(-1)
+    end
+  end
+
+  describe 'tag protection rules handling' do
+    let_it_be(:user) { create(:user) }
+    let_it_be_with_refind(:project) { create(:project, :repository, namespace: user.namespace) }
+
+    subject { project_destroy_service.execute }
+
+    context 'when there are immutable tag protection rules' do
+      before_all do
+        create(:container_registry_protection_tag_rule,
+          :immutable,
+          project: project,
+          tag_name_pattern: 'immutable'
+        )
+
+        project.add_owner(user)
+        project.container_repositories << create(:container_repository)
+      end
+
+      context 'when there are registry tags' do
+        before do
+          stub_container_registry_tags(repository: project.full_path, tags: ['tag'])
+          allow_any_instance_of(described_class)
+            .to receive(:remove_legacy_registry_tags).and_return(true)
+        end
+
+        context 'when the licensed feature is enabled' do
+          before do
+            stub_licensed_features(container_registry_immutable_tag_rules: true)
+          end
+
+          it { is_expected.to be false }
+
+          context 'when the current user is an admin', :enable_admin_mode do
+            let(:user) { build_stubbed(:admin) }
+
+            it { is_expected.to be false }
+          end
+        end
+
+        context 'when the licensed feature is disabled' do
+          before do
+            stub_licensed_features(container_registry_immutable_tag_rules: false)
+          end
+
+          it { is_expected.to be true }
+
+          context 'when the current user is an admin', :enable_admin_mode do
+            let(:user) { build_stubbed(:admin) }
+
+            it { is_expected.to be true }
+          end
+        end
+      end
+
+      context 'when there are no registry tags' do
+        it { is_expected.to be true }
+      end
     end
   end
 end

@@ -1,5 +1,6 @@
 <script>
-import axios from 'axios';
+import { isEqual } from 'lodash';
+import axios from '~/lib/utils/axios_utils';
 import { captureException } from '~/sentry/sentry_browser_wrapper';
 import { s__ } from '~/locale';
 import { I18N_ROLE_SAVE_SUCCESS, I18N_ROLE_SAVE_ERROR } from '~/members/constants';
@@ -9,7 +10,7 @@ import GuestOverageConfirmation from './guest_overage_confirmation.vue';
 
 export default {
   components: { GuestOverageConfirmation },
-  inject: ['group', 'project'],
+  inject: ['context', 'group', 'project'],
   props: {
     member: {
       type: Object,
@@ -28,7 +29,7 @@ export default {
       return this.isLdapUser && !this.member.isOverridden;
     },
     isLdapRoleSelected() {
-      return this.role === ldapRole;
+      return isEqual(this.role, ldapRole);
     },
   },
   watch: {
@@ -116,10 +117,10 @@ export default {
       // In either case if a role was changed or enqueued for promotion — we need to update the
       // Promotion requests tab data.
       if (this.$store.hasModule(MEMBERS_TAB_TYPES.promotionRequest)) {
-        const { group, project } = this;
+        const { context, group, project } = this;
         this.$store.dispatch(
           `${MEMBERS_TAB_TYPES.promotionRequest}/invalidatePromotionRequestsData`,
-          { group, project },
+          { context, group, project },
           { root: true },
         );
       }

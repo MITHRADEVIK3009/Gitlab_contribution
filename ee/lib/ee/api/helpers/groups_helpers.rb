@@ -15,7 +15,12 @@ module EE
             optional :extra_shared_runners_minutes_limit, type: Integer, desc: '(admin-only) Extra compute minutes quota for this group'
             optional :wiki_access_level, type: String, values: %w[disabled private enabled], desc: 'Wiki access level. One of `disabled`, `private` or `enabled`'
             optional :duo_availability, type: String, values: %w[default_on default_off never_on], desc: 'Duo availability. One of `default_on`, `default_off` or `never_on`'
+            optional :amazon_q_auto_review_enabled, type: ::Grape::API::Boolean, desc: 'Enable Amazon Q auto review for merge request'
             optional :experiment_features_enabled, type: ::Grape::API::Boolean, desc: 'Enable experiment features for this group'
+            optional :model_prompt_cache_enabled, type: ::Grape::API::Boolean, desc: 'Enable model prompt cache for this group'
+            optional :ai_settings_attributes, type: Hash, desc: 'AI-related settings' do
+              optional :duo_workflow_mcp_enabled, type: ::Grape::API::Boolean, desc: 'Enable MCP support for Duo Agent Platform'
+            end
             all_or_none_of :ldap_cn, :ldap_access
           end
 
@@ -50,12 +55,21 @@ module EE
             optional :service_access_tokens_expiration_enforced,
               type: ::Grape::API::Boolean,
               desc: "To enforce token expiration for Service accounts users for group"
+            optional :duo_core_features_enabled,
+              type: ::Grape::API::Boolean,
+              desc: '[Experimental] Indicates whether GitLab Duo Core features are enabled for the group'
             optional :duo_features_enabled,
               type: ::Grape::API::Boolean,
               desc: "Indicates whether GitLab Duo features are enabled for the group"
             optional :lock_duo_features_enabled,
               type: ::Grape::API::Boolean,
               desc: "Indicates if the GitLab Duo features enabled setting is enforced for all subgroups"
+            optional :auto_duo_code_review_enabled,
+              type: ::Grape::API::Boolean,
+              desc: "Enable automatic reviews by GitLab Duo on merge requests"
+            optional :web_based_commit_signing_enabled,
+              type: ::Grape::API::Boolean,
+              desc: 'Enable web based commit signing for this group'
           end
 
           params :optional_projects_params_ee do
@@ -64,7 +78,6 @@ module EE
 
           params :optional_group_list_params_ee do
             optional :repository_storage, type: String, desc: 'Filter by repository storage used by the group'
-            optional :marked_for_deletion_on, type: Date, desc: 'Date when the group was marked for deletion'
           end
         end
       end

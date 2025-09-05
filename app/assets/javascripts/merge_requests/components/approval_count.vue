@@ -1,11 +1,10 @@
 <script>
-import { GlBadge, GlTooltipDirective, GlIcon } from '@gitlab/ui';
+import { GlBadge, GlTooltipDirective } from '@gitlab/ui';
 import { __, n__ } from '~/locale';
 
 export default {
   components: {
     GlBadge,
-    GlIcon,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -37,15 +36,15 @@ export default {
 </script>
 
 <template>
-  <gl-badge
+  <button
     v-if="approvalCount"
     v-gl-tooltip.viewport.top="tooltipTitle"
     :aria-label="tooltipTitle"
-    icon="check-circle"
-    variant="success"
-    data-testid="mr-appovals"
+    class="!gl-cursor-default gl-rounded-pill gl-border-none gl-bg-transparent gl-p-0"
+    data-testid="mr-approvals"
   >
-    {{ approvalCount }}
-  </gl-badge>
-  <gl-icon v-else-if="!fullText" name="dash" />
+    <gl-badge icon="check-circle" variant="success" icon-optically-aligned>
+      {{ approvalCount }}
+    </gl-badge>
+  </button>
 </template>

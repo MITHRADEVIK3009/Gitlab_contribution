@@ -38,8 +38,8 @@ module Security
         policy_project.add_members(members_to_add, :developer)
       end
 
-      # rubocop:disable CodeReuse/ActiveRecord -- too specific for a scope
       def developers_and_maintainers_without_group_access(policy_project)
+        # rubocop:disable CodeReuse/ActiveRecord -- too specific for a scope
         user_ids = ProjectAuthorization
                      .where(project_id: container.id, access_level: ACCESS_LEVELS_TO_ADD)
                      .where_not_exists(
@@ -49,12 +49,12 @@ module Security
                            access_level: ::Gitlab::Access::DEVELOPER...))
                      .distinct
                      .pluck(:user_id) # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- avoids cross-join
+        # rubocop:enable CodeReuse/ActiveRecord
 
         return User.none if user_ids.none?
 
-        User.where(id: user_ids)
+        User.id_in(user_ids)
       end
-      # rubocop:enable CodeReuse/ActiveRecord
 
       def create_project_params
         {
@@ -71,7 +71,8 @@ module Security
           builds_enabled: false,
           wiki_enabled: false,
           snippets_enabled: false,
-          readme_template: readme_template
+          readme_template: readme_template,
+          merge_requests_author_approval: true
         }.merge(security_policy_target_id)
       end
 
@@ -108,7 +109,7 @@ module Security
 
       def instance_level_branch_protection_docs_link
         url_helpers.help_page_url('user/project/repository/branches/default.md',
-          anchor: 'instance-level-default-branch-protection')
+          anchor: 'for-all-projects-in-an-instance')
       end
 
       def can_create_projects_in_container?

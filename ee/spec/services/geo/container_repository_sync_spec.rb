@@ -99,7 +99,7 @@ RSpec.describe Geo::ContainerRepositorySync, :geo, feature_category: :geo_replic
       next unless missing
 
       stub_request(:get, "#{primary_repository_url}/blobs/#{digest}")
-        .to_return(status: 200, body: File.new(Rails.root.join('ee/spec/fixtures/ee_sample_schema.json')), headers: {})
+        .to_return(status: 200, body: File.new(Rails.root.join('ee/spec/fixtures/sample_schema.json')), headers: {})
     end
   end
 
@@ -453,6 +453,86 @@ RSpec.describe Geo::ContainerRepositorySync, :geo, feature_category: :geo_replic
 
         expect(client1.object_id).to be(client.object_id)
         expect(client2.object_id).not_to be(client.object_id)
+      end
+    end
+
+    context 'when tag sync fails' do
+      let(:tag) { { name: 'latest', digest: 'sha256:123' } }
+
+      before do
+        client = subject.send(:client)
+        allow(client).to receive(:connected?).and_return(true)
+        allow(subject).to receive(:tags_to_sync).and_return([tag])
+        allow(subject).to receive(:tags_to_remove).and_return([])
+        allow(subject).to receive(:sync_tag).with(tag).and_raise(StandardError.new("Sync failed"))
+      end
+
+      it 'logs the error and continues execution', :aggregate_failures do
+        expect(subject).to receive(:log_error).with("Error while syncing tag latest: Sync failed")
+
+        result = subject.execute
+
+        expect(result).to be true
+      end
+
+      it 'logs multiple errors if multiple tags fail', :aggregate_failures do
+        multiple_tags = [
+          { name: 'latest', digest: 'sha256:123' },
+          { name: 'v1.0', digest: 'sha256:456' }
+        ]
+
+        allow(subject).to receive(:tags_to_sync).and_return(multiple_tags)
+        allow(subject).to receive(:sync_tag).and_raise(StandardError.new("Sync failed"))
+
+        multiple_tags.each do |tag|
+          expect(subject).to receive(:log_error).with("Error while syncing tag #{tag[:name]}: Sync failed")
+        end
+
+        expect { subject.execute }.not_to raise_error
+      end
+    end
+
+    context 'when tag removal fails' do
+      let(:tag) { { name: 'latest', digest: 'sha256:123' } }
+
+      before do
+        client = subject.send(:client)
+        allow(client).to receive(:connected?).and_return(true)
+        allow(subject).to receive(:tags_to_sync).and_return([])
+        allow(subject).to receive(:tags_to_remove).and_return([tag])
+
+        # Simulate the error during tag removal
+        allow(container_repository).to receive(:delete_tag)
+          .with(tag[:digest])
+          .and_raise(StandardError.new("Failed to remove tag"))
+      end
+
+      it 'logs the error message', :aggregate_failures do
+        expect(subject).to receive(:log_error)
+          .with("Error while removing tag latest: Failed to remove tag")
+
+        expect(subject.execute).to be true
+      end
+
+      it 'continues execution after logging the error' do
+        expect { subject.execute }.not_to raise_error
+      end
+
+      it 'processes all tags in tags_to_remove even if one fails' do
+        another_tag = { name: 'v1.0', digest: 'sha256:456' }
+        allow(subject).to receive(:tags_to_remove).and_return([tag, another_tag])
+
+        allow(container_repository).to receive(:delete_tag)
+          .with(tag[:digest])
+          .and_raise(StandardError.new("Failed to remove tag"))
+        allow(container_repository).to receive(:delete_tag)
+          .with(another_tag[:digest])
+          .and_return(true)
+
+        expect(container_repository).to receive(:delete_tag).twice
+        expect(subject).to receive(:log_error).once
+
+        subject.execute
       end
     end
   end

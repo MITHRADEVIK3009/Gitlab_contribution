@@ -4,10 +4,9 @@ module RemoteDevelopment
   module WorkspaceOperations
     module Create
       class WorkspaceCreator
+        include CreateConstants
         include States
         include Messages
-
-        WORKSPACE_PORT = 60001
 
         # @param [Hash] context
         # @return [Gitlab::Fp::Result]
@@ -23,28 +22,25 @@ module RemoteDevelopment
           }
           volume_mounts => { data_volume: Hash => data_volume }
           data_volume => {
-            path: String => workspace_root,
+            path: String => workspace_data_volume_path,
           }
           params => {
             desired_state: String => desired_state,
-            max_hours_before_termination: Integer => max_hours_before_termination,
-            devfile_ref: String => devfile_ref,
-            devfile_path: String => devfile_path,
+            project_ref: String => project_ref,
+            devfile_path: String | nil => devfile_path,
             agent: Clusters::Agent => agent,
             user: User => user,
             project: Project => project,
           }
-          project_dir = "#{workspace_root}/#{project.path}"
+          project_dir = "#{workspace_data_volume_path}/#{project.path}"
 
           workspace = RemoteDevelopment::Workspace.new
           workspace.name = workspace_name
           workspace.namespace = workspace_namespace
           workspace.desired_state = desired_state
           workspace.actual_state = CREATION_REQUESTED
-          workspace.desired_config_generator_version =
-            RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::LATEST_VERSION
-          workspace.max_hours_before_termination = max_hours_before_termination
-          workspace.devfile_ref = devfile_ref
+          # noinspection RubyResolve -- RubyMine not detecting project_ref field
+          workspace.project_ref = project_ref
           workspace.devfile_path = devfile_path
           workspace.devfile = devfile_yaml
           workspace.processed_devfile = YAML.dump(processed_devfile.deep_stringify_keys)
@@ -65,7 +61,7 @@ module RemoteDevelopment
 
           if workspace.errors.present?
             return Gitlab::Fp::Result.err(
-              WorkspaceModelCreateFailed.new({ errors: workspace.errors })
+              WorkspaceModelCreateFailed.new({ errors: workspace.errors, context: context })
             )
           end
 
@@ -81,7 +77,7 @@ module RemoteDevelopment
         # @param [String] project_dir
         # @return [void]
         def self.set_workspace_url(workspace:, agent_dns_zone:, project_dir:)
-          host = "#{WORKSPACE_PORT}-#{workspace.name}.#{agent_dns_zone}"
+          host = "#{WORKSPACE_EDITOR_PORT}-#{workspace.name}.#{agent_dns_zone}"
           query = { folder: project_dir }.to_query
 
           # NOTE: Use URI builder to ensure that we are building a valid URI, then retrieve parts from it
@@ -89,6 +85,7 @@ module RemoteDevelopment
           uri = URI::HTTPS.build(host: host, query: query)
 
           workspace.url_prefix = uri.hostname.gsub(".#{agent_dns_zone}", '')
+          # noinspection RubyMismatchedArgumentType - RubyMine thinks this is nilable for some reason
           workspace.url_query_string = uri.query
         end
         private_class_method :set_workspace_url

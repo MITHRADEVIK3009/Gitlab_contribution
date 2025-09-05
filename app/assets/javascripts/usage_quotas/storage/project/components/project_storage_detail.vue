@@ -1,12 +1,8 @@
 <script>
 import { GlIcon, GlLink, GlSprintf, GlTableLite, GlPopover } from '@gitlab/ui';
 import NumberToHumanSize from '~/vue_shared/components/number_to_human_size/number_to_human_size.vue';
-import { sprintf } from '~/locale';
-import {
-  HELP_LINK_ARIA_LABEL,
-  PROJECT_TABLE_LABEL_STORAGE_TYPE,
-  PROJECT_TABLE_LABEL_USAGE,
-} from '../../constants';
+import { sprintf, s__ } from '~/locale';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 import StorageTypeIcon from './storage_type_icon.vue';
 
 export default {
@@ -19,6 +15,7 @@ export default {
     StorageTypeIcon,
     GlPopover,
     NumberToHumanSize,
+    HelpIcon,
   },
   props: {
     storageTypes: {
@@ -28,7 +25,7 @@ export default {
   },
   methods: {
     helpLinkAriaLabel(linkTitle) {
-      return sprintf(HELP_LINK_ARIA_LABEL, {
+      return sprintf(s__('UsageQuota|%{linkTitle} help link'), {
         linkTitle,
       });
     },
@@ -36,12 +33,12 @@ export default {
   projectTableFields: [
     {
       key: 'storageType',
-      label: PROJECT_TABLE_LABEL_STORAGE_TYPE,
+      label: s__('UsageQuota|Storage type'),
       thClass: 'gl-w-9/10',
     },
     {
       key: 'value',
-      label: PROJECT_TABLE_LABEL_USAGE,
+      label: s__('UsageQuota|Usage'),
       thClass: 'gl-w-1/10',
     },
   ],
@@ -52,8 +49,11 @@ export default {
     <template #cell(storageType)="{ item }">
       <div class="gl-flex gl-flex-row">
         <storage-type-icon :name="item.id" :data-testid="`${item.id}-icon`" />
-        <div>
-          <p class="gl-mb-0 gl-font-bold" :data-testid="`${item.id}-name`">
+        <div class="gl-flex gl-flex-col gl-gap-2">
+          <h3
+            class="gl-mb-0 gl-mt-2 gl-inline-flex gl-items-center gl-gap-2 gl-text-lg"
+            :data-testid="`${item.id}-name`"
+          >
             <gl-link
               v-if="item.detailsPath && item.value"
               :data-testid="`${item.id}-details-link`"
@@ -67,13 +67,14 @@ export default {
               v-if="item.helpPath"
               :href="item.helpPath"
               target="_blank"
+              class="gl-inline-flex"
               :aria-label="helpLinkAriaLabel(item.name)"
               :data-testid="`${item.id}-help-link`"
             >
-              <gl-icon name="question-o" :size="12" />
+              <help-icon />
             </gl-link>
-          </p>
-          <p class="gl-mb-0" :data-testid="`${item.id}-description`">
+          </h3>
+          <p class="gl-mb-0 gl-text-subtle" :data-testid="`${item.id}-description`">
             {{ item.description }}
           </p>
           <p v-if="item.warningMessage" class="gl-mb-0 gl-text-sm">

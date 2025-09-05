@@ -22,9 +22,16 @@ RSpec.describe Elastic::Latest::GitClassProxy, :elastic, :sidekiq_inline, featur
   describe '#elastic_search' do
     context 'when type is blob' do
       shared_examples 'a search that respects custom roles' do |search_level:|
+        let_it_be(:member_role) { create(:member_role, :guest, :read_code, namespace: group) }
+
+        let_it_be(:sub_group) { create(:group, :private, parent: group) }
+
+        let_it_be(:project_2) { create(:project, :private, :repository, developers: user, group: sub_group) }
+        let_it_be(:project_3) { create(:project, :private, :repository, guests: user) }
+
         before_all do
-          role = create(:member_role, :guest, :read_code, namespace: group)
-          create(:group_member, :guest, member_role: role, user: user, source: group)
+          create(:group_member, :guest, member_role: member_role, user: user, group: group)
+          create(:project_member, :guest, member_role: member_role, user: user, project: project)
         end
 
         subject(:search_results) do
@@ -38,32 +45,24 @@ RSpec.describe Elastic::Latest::GitClassProxy, :elastic, :sidekiq_inline, featur
           )
         end
 
-        if search_level.to_sym != :project
-          it 'avoids N+1 queries' do
-            control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
-              proxy.elastic_search('Mailer.deliver', type: 'blob', options: search_options)
-            end
-
-            project_ids = [project.id]
-            project_2 = create(:project, :private, :repository, developers: user,
-              group: create(:group, :private, parent: project.group))
-            project_ids << project_2.id
-
-            if search_level.to_sym == :group
-              project_3 = create(:project, :private, :repository, guests: user)
-              project_ids << project_3.id
-            end
-
-            options = search_options.merge(project_ids: project_ids)
-
-            # for global search, user does not have direct access to all project's namespaces
-            # so one extra call is made
-            threshold = search_level.to_sym == :global ? 1 : 0
-
-            expect do
-              proxy.elastic_search('Mailer.deliver', type: 'blob', options: options)
-            end.not_to exceed_query_limit(control).with_threshold(threshold)
+        it 'avoids N+1 queries' do
+          control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
+            proxy.elastic_search('Mailer.deliver', type: 'blob', options: search_options)
           end
+
+          project_ids = [project.id, project_2.id]
+
+          project_ids << project_3.id if search_level.to_sym == :group
+
+          options = search_options.merge(project_ids: project_ids)
+
+          # for global search, user does not have direct access to all project's namespaces
+          # so one extra call is made
+          threshold = search_level.to_sym == :global ? 1 : 0
+
+          expect do
+            proxy.elastic_search('Mailer.deliver', type: 'blob', options: options)
+          end.not_to exceed_query_limit(control).with_threshold(threshold)
         end
       end
 
@@ -79,22 +78,10 @@ RSpec.describe Elastic::Latest::GitClassProxy, :elastic, :sidekiq_inline, featur
           }
         end
 
-        context 'when search_query_authorization_refactor is false' do
-          before do
-            stub_feature_flags(search_query_authorization_refactor: false)
-          end
-
-          it 'uses the correct elasticsearch query' do
-            proxy.elastic_search('*', type: 'blob', options: search_options)
-            assert_named_queries('doc:is_a:blob', 'blob:authorized:project', 'blob:match:search_terms')
-          end
-
-          it_behaves_like 'a search that respects custom roles', search_level: :global
-        end
-
         it 'uses the correct elasticsearch query' do
           proxy.elastic_search('*', type: 'blob', options: search_options)
-          assert_named_queries('doc:is_a:blob', 'filters:permissions:global', 'blob:match:search_terms')
+          assert_named_queries('doc:is_a:blob',
+            'filters:permissions:global:visibility_level:public_and_internal', 'blob:match:search_terms')
         end
 
         it_behaves_like 'a search that respects custom roles', search_level: :global
@@ -113,70 +100,10 @@ RSpec.describe Elastic::Latest::GitClassProxy, :elastic, :sidekiq_inline, featur
           }
         end
 
-        context 'when search_query_authorization_refactor is false' do
-          before do
-            stub_feature_flags(search_query_authorization_refactor: false)
-          end
-
-          it 'uses the correct elasticsearch query' do
-            proxy.elastic_search('*', type: 'blob', options: search_options)
-            assert_named_queries('doc:is_a:blob', 'blob:authorized:project', 'blob:match:search_terms')
-          end
-
-          context 'when user is authorized for the namespace' do
-            it 'uses the correct elasticsearch query' do
-              group.add_reporter(user)
-
-              proxy.elastic_search('*', type: 'blob', options: search_options)
-              assert_named_queries('doc:is_a:blob', 'blob:match:search_terms', 'blob:authorized:reject_projects',
-                'blob:authorized:namespace:ancestry_filter:descendants')
-            end
-          end
-
-          context 'when the project is private' do
-            before do
-              project.update!(visibility_level: ::Gitlab::VisibilityLevel::PRIVATE)
-              ensure_elasticsearch_index!
-            end
-
-            subject(:search_results) do
-              proxy.elastic_search('Mailer.deliver', type: 'blob', options: search_options)
-            end
-
-            context 'when the user is not authorized' do
-              it 'returns no search results' do
-                expect(search_results[:blobs][:results]).to be_empty
-              end
-            end
-
-            context 'when the user is a member' do
-              where(:role, :expected_count) do
-                [
-                  [:guest, 0],
-                  [:reporter, 1],
-                  [:developer, 1],
-                  [:maintainer, 1],
-                  [:owner, 1]
-                ]
-              end
-
-              with_them do
-                before do
-                  project.add_member(user, role)
-                  ensure_elasticsearch_index!
-                end
-
-                it { expect(search_results[:blobs][:results].count).to eq(expected_count) }
-              end
-            end
-          end
-
-          it_behaves_like 'a search that respects custom roles', search_level: :group
-        end
-
         it 'uses the correct elasticsearch query' do
           proxy.elastic_search('*', type: 'blob', options: search_options)
-          assert_named_queries('doc:is_a:blob', 'filters:permissions:group', 'blob:match:search_terms')
+          assert_named_queries('doc:is_a:blob',
+            'filters:permissions:group:visibility_level:public_and_internal', 'blob:match:search_terms')
         end
 
         context 'when user is authorized for the namespace' do
@@ -185,7 +112,7 @@ RSpec.describe Elastic::Latest::GitClassProxy, :elastic, :sidekiq_inline, featur
 
             proxy.elastic_search('*', type: 'blob', options: search_options)
             assert_named_queries('doc:is_a:blob', 'blob:match:search_terms', 'filters:level:group',
-              'filters:permissions:group')
+              'filters:permissions:group:visibility_level:public_and_internal')
           end
         end
 
@@ -242,37 +169,10 @@ RSpec.describe Elastic::Latest::GitClassProxy, :elastic, :sidekiq_inline, featur
           }
         end
 
-        context 'when search_query_authorization_refactor is false' do
-          before do
-            stub_feature_flags(search_query_authorization_refactor: false)
-          end
-
-          it 'uses the correct elasticsearch query' do
-            proxy.elastic_search('*', type: 'blob', options: search_options)
-
-            assert_named_queries('doc:is_a:blob', 'blob:authorized:project',
-              'blob:match:search_terms', 'blob:related:repositories')
-          end
-
-          context 'when the user is not authorized' do
-            before do
-              project.update!(visibility_level: ::Gitlab::VisibilityLevel::PRIVATE)
-              ensure_elasticsearch_index!
-            end
-
-            it 'returns no search results' do
-              search_results = proxy.elastic_search('Mailer.deliver', type: 'blob', options: search_options)
-
-              expect(search_results[:blobs][:results]).to be_empty
-            end
-          end
-
-          it_behaves_like 'a search that respects custom roles', search_level: :project
-        end
-
         it 'uses the correct elasticsearch query' do
           proxy.elastic_search('*', type: 'blob', options: search_options)
-          assert_named_queries('doc:is_a:blob', 'filters:level:project', 'filters:permissions:project',
+          assert_named_queries('doc:is_a:blob', 'filters:level:project',
+            'filters:permissions:project:visibility_level:public_and_internal',
             'blob:match:search_terms', 'blob:related:repositories')
         end
 
@@ -459,53 +359,6 @@ RSpec.describe Elastic::Latest::GitClassProxy, :elastic, :sidekiq_inline, featur
       expect(result.first.buckets.first[:count]).to eq(2)
     end
 
-    context 'when search_query_authorization_refactor feature flag is false' do
-      before do
-        stub_feature_flags(search_query_authorization_refactor: false)
-      end
-
-      it 'assert names queries for global blob search when migration is complete' do
-        search_options = {
-          current_user: user,
-          search_level: 'global',
-          public_and_internal_projects: true,
-          order_by: nil,
-          sort: nil
-        }
-        proxy.blob_aggregations('*', search_options)
-        assert_named_queries('doc:is_a:blob', 'blob:authorized:project',
-          'blob:match:search_terms')
-      end
-
-      it 'assert names queries for group blob search' do
-        group_search_options = {
-          current_user: user,
-          search_level: 'group',
-          project_ids: [project.id],
-          group_ids: [project.namespace.id],
-          public_and_internal_projects: false,
-          order_by: nil,
-          sort: nil
-        }
-        proxy.blob_aggregations('*', group_search_options)
-        assert_named_queries('doc:is_a:blob', 'blob:authorized:reject_projects', 'blob:match:search_terms',
-          'blob:authorized:namespace:ancestry_filter:descendants')
-      end
-
-      it 'assert names queries for project blob search' do
-        project_search_options = {
-          current_user: user,
-          search_level: 'project',
-          project_ids: [project.id],
-          public_and_internal_projects: false,
-          order_by: nil,
-          sort: nil
-        }
-        proxy.blob_aggregations('*', project_search_options)
-        assert_named_queries('doc:is_a:blob', 'blob:authorized:project', 'blob:match:search_terms')
-      end
-    end
-
     it 'assert names queries for global blob search when migration is complete' do
       search_options = {
         current_user: user,
@@ -515,7 +368,7 @@ RSpec.describe Elastic::Latest::GitClassProxy, :elastic, :sidekiq_inline, featur
         sort: nil
       }
       proxy.blob_aggregations('*', search_options)
-      assert_named_queries('doc:is_a:blob', 'filters:permissions:global',
+      assert_named_queries('doc:is_a:blob', 'filters:permissions:global:visibility_level:public_and_internal',
         'blob:match:search_terms')
     end
 
@@ -531,7 +384,7 @@ RSpec.describe Elastic::Latest::GitClassProxy, :elastic, :sidekiq_inline, featur
       }
       proxy.blob_aggregations('*', group_search_options)
       assert_named_queries('doc:is_a:blob', 'filters:level:group',
-        'filters:permissions:group', 'blob:match:search_terms')
+        'filters:permissions:group:visibility_level:public_and_internal', 'blob:match:search_terms')
     end
 
     it 'assert names queries for project blob search' do
@@ -545,33 +398,7 @@ RSpec.describe Elastic::Latest::GitClassProxy, :elastic, :sidekiq_inline, featur
       }
       proxy.blob_aggregations('*', project_search_options)
       assert_named_queries('doc:is_a:blob', 'filters:level:project',
-        'filters:permissions:project', 'blob:match:search_terms')
-    end
-  end
-
-  # these specs are not needed with the code behind the feature flag and will be removed with it
-  context 'when search_query_authorization_refactor feature flag is false' do
-    before do
-      stub_feature_flags(search_query_authorization_refactor: false)
-    end
-
-    context 'when backfilling migration is complete' do
-      it 'does not use the traversal_id filter when project_ids are passed' do
-        expect(Namespace).not_to receive(:find)
-        proxy.elastic_search_as_found_blob('*',
-          options: { search_level: 'project', current_user: user, project_ids: [1, 2] })
-      end
-
-      it 'does not use the traversal_id filter when group_ids are not passed' do
-        expect(Namespace).not_to receive(:find)
-        proxy.elastic_search_as_found_blob('*', options: { search_level: 'global', current_user: user })
-      end
-
-      it 'uses the traversal_id filter' do
-        expect(Namespace).to receive(:find).once.and_call_original
-        proxy.elastic_search_as_found_blob('*',
-          options: { search_level: 'group', current_user: user, group_ids: [1] })
-      end
+        'filters:permissions:project:visibility_level:public_and_internal', 'blob:match:search_terms')
     end
   end
 end

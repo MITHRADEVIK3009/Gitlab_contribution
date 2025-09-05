@@ -17,33 +17,26 @@ RSpec.describe 'admin Geo Replication Nav', :js, :geo, feature_category: :geo_re
     stub_geo_setting(registry_replication: { enabled: true })
   end
 
-  shared_examples 'active sidebar link' do |link_name|
-    before do
-      visit path
-      wait_for_requests
-    end
-
-    it 'has active class' do
-      navigation_link = page.find('a', text: link_name)
-      expect(navigation_link[:class]).to include('active')
-    end
-  end
-
   describe 'visit admin/geo/replication/*' do
-    Gitlab::Geo.replication_enabled_replicator_classes.each do |replicator_class|
-      it_behaves_like 'active sidebar link', replicator_class.replicable_title_plural do
-        let(:path) { admin_geo_replicables_path(replicable_name_plural: replicator_class.replicable_name_plural) }
-      end
-    end
-
-    it 'displays enabled replicator replication details nav links' do
+    it 'displays the correct breadcrumbs for the project repositories page' do
       visit admin_geo_replicables_path(replicable_name_plural: 'project_repositories')
 
-      Gitlab::Geo.replication_enabled_replicator_classes.each do |replicator_class|
-        navbar = page.find(".gl-tabs-nav")
+      breadcrumbs = page.all(:css, '.gl-breadcrumb-list > li')
 
-        expect(navbar).to have_link replicator_class.replicable_title_plural
-      end
+      expect(breadcrumbs.length).to eq(3)
+      expect(breadcrumbs[0].text).to eq('Admin area')
+      expect(breadcrumbs[1].text).to eq('Geo Sites')
+      expect(breadcrumbs[2].text).to eq('Project Repositories')
+    end
+
+    it 'displays the correct breadcrumbs for the project repository details page' do
+      details_path = replicable_details_admin_geo_node_path(id: secondary_node,
+        replicable_name_plural: 'project_repositories',
+        replicable_id: 1)
+
+      visit details_path
+
+      expect(page_breadcrumbs.last).to eq({ text: 'Geo::ProjectRepositoryRegistry/1', href: details_path })
     end
   end
 end

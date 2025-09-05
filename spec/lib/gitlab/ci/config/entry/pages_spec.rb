@@ -17,13 +17,14 @@ RSpec.describe Gitlab::Ci::Config::Entry::Pages, feature_category: :pages do
 
     context 'when value is a hash' do
       context 'when the hash is valid' do
-        let(:config) { { path_prefix: 'prefix', expire_in: '1 day' } }
+        let(:config) { { path_prefix: 'prefix', expire_in: '1 day', publish: '/some-folder' } }
 
         it 'is valid' do
           expect(entry).to be_valid
           expect(entry.value).to eq({
             path_prefix: 'prefix',
-            expire_in: '1 day'
+            expire_in: '1 day',
+            publish: '/some-folder'
           })
         end
       end
@@ -85,9 +86,20 @@ RSpec.describe Gitlab::Ci::Config::Entry::Pages, feature_category: :pages do
         context 'and it is an invalid duration' do
           let(:config) { { expire_in: 'some string that cant be parsed' } }
 
-          it 'is valid' do
+          it 'is invalid' do
             expect(entry).not_to be_valid
             expect(entry.errors).to include('pages expire in should be a duration')
+          end
+        end
+
+        context 'and it is a variable' do
+          let(:config) { { expire_in: '$DURATION' } }
+
+          it 'is valid' do
+            expect(entry).to be_valid
+            expect(entry.value).to eq({
+              expire_in: '$DURATION'
+            })
           end
         end
       end

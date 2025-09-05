@@ -5,10 +5,12 @@ require 'spec_helper'
 RSpec.describe 'trial_registrations/new', feature_category: :acquisition do
   let(:resource) { Users::AuthorizedBuildService.new(nil, {}).execute }
   let(:params) { controller.params }
-  let(:onboarding_status) { ::Onboarding::Status.new(params.to_unsafe_h.deep_symbolize_keys, {}, resource) }
+  let(:onboarding_status_presenter) do
+    ::Onboarding::StatusPresenter.new(params.to_unsafe_h.deep_symbolize_keys, nil, resource)
+  end
 
   before do
-    allow(view).to receive(:onboarding_status).and_return(onboarding_status)
+    allow(view).to receive(:onboarding_status_presenter).and_return(onboarding_status_presenter)
     allow(view).to receive(:arkose_labs_enabled?).and_return(false)
     allow(view).to receive(:resource).and_return(resource)
     allow(view).to receive(:resource_name).and_return(:user)
@@ -18,20 +20,61 @@ RSpec.describe 'trial_registrations/new', feature_category: :acquisition do
 
   subject { render && rendered }
 
-  it { is_expected.to have_content(s_('InProductMarketing|Free 60-day trial GitLab Ultimate & GitLab Duo Enterprise')) }
-  it { is_expected.to have_content(s_('InProductMarketing|No credit card required.')) }
-  it { is_expected.to have_content(s_('InProductMarketing|One platform for Dev, Sec, and Ops teams')) }
-
-  it { is_expected.to have_content(s_('InProductMarketing|Want to host GitLab on your servers?')) }
-  it { is_expected.to have_link(s_('InProductMarketing|Start a Self-Managed trial'), href: 'https://about.gitlab.com/free-trial/#selfmanaged/') }
-
-  context 'when duo_enterprise_trials_registration feature flag is disabled' do
+  context 'when lightweight_trial_registration_redesign is control' do
     before do
-      stub_feature_flags(duo_enterprise_trials_registration: false)
+      stub_experiments(lightweight_trial_registration_redesign: :control)
     end
 
-    it { is_expected.to have_content(s_('InProductMarketing|Free 30-day trial GitLab Ultimate')) }
-    it { is_expected.to have_content(s_('InProductMarketing|Accelerate your digital transformation')) }
+    it { is_expected.to have_content(s_('InProductMarketing|Get Started with GitLab')) }
+    it { is_expected.to have_content(s_('InProductMarketing|No credit card required.')) }
+    it { is_expected.to have_content(s_('InProductMarketing|One platform for Dev, Sec, and Ops teams')) }
+
+    it { is_expected.to have_content(_('First name')) }
+    it { is_expected.to have_content(_('Last name')) }
+    it { is_expected.to have_content(_('Username')) }
+
+    it { is_expected.to have_content(_('Email')) }
+    it { is_expected.to have_content(_('We recommend a work email address.')) }
+
+    it { is_expected.to have_content(_('Password')) }
+
+    it { is_expected.to have_content(s_('InProductMarketing|Want to host GitLab on your servers?')) }
+
+    it 'has start self-managed link' do
+      href = promo_url(path: '/free-trial', query: { hosted: 'self-managed' })
+      is_expected.to have_link(s_('InProductMarketing|Start with Self-Managed'), href: href)
+    end
+
+    it 'has dark mode support for trusted logos' do
+      is_expected.to have_css("[data-testid='trusted-logos'].dark\\:gl-invert")
+    end
+
+    it 'renders trusted by logos with proper alt and title' do
+      TrialRegistrationsHelper::TRUSTED_BY_LOGOS.each do |logo|
+        is_expected.to have_css("img[alt='#{logo[:alt]}'][title='#{logo[:title]}']")
+      end
+    end
+  end
+
+  context 'when lightweight_trial_registration_redesign is candidate' do
+    before do
+      stub_experiments(lightweight_trial_registration_redesign: :candidate)
+    end
+
+    it { is_expected.to have_content(s_('InProductMarketing|Get Started with GitLab')) }
+
+    it { is_expected.not_to have_content(_('First name')) }
+    it { is_expected.not_to have_content(_('Last name')) }
+
+    it { is_expected.to have_content(_('Company email')) }
+    it { is_expected.not_to have_content(_('We recommend a work email address.')) }
+
+    it { is_expected.not_to have_content(_('Must be between 8-128 characters')) }
+    it { is_expected.not_to have_content(_('Cannot use common phrases (e.g. "password")')) }
+    it { is_expected.not_to have_content(_('Cannot include your name, username, or email')) }
+
+    it { is_expected.to have_content(s_('InProductMarketing|Want to host GitLab on your servers?')) }
+    it { is_expected.to have_link(s_('InProductMarketing|Start a Self-Managed trial'), href: 'https://about.gitlab.com/free-trial/#selfmanaged/') }
   end
 
   context 'for password form' do

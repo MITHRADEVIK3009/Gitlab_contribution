@@ -48,7 +48,7 @@ RSpec.describe 'Dependency Proxy for npm packages', :js, :aggregate_failures, fe
   shared_examples 'pulling and caching the remote file' do
     it 'pulls and caches the remote file' do
       expect { response }
-        .to change { project.packages.npm.count }.from(0).to(1)
+        .to change { ::Packages::Npm::Package.for_projects(project).count }.from(0).to(1)
         .and change { ::Packages::PackageFile.count }.from(0).to(1)
       expect(last_package.name).to eq('@test/package')
       expect(last_package.version).to eq('1.0.0')
@@ -66,7 +66,7 @@ RSpec.describe 'Dependency Proxy for npm packages', :js, :aggregate_failures, fe
       expect(Gitlab::Workhorse).not_to receive(:send_url)
       expect(Gitlab::Workhorse).not_to receive(:send_dependency)
       expect { response }
-        .to not_change { project.packages.npm.count }
+        .to not_change { ::Packages::Npm::Package.for_projects(project).count }
         .and not_change { ::Packages::PackageFile.count }
       expect(response.code).to eq(200)
       expect(response.body).to eq(remote_file_content)
@@ -79,7 +79,7 @@ RSpec.describe 'Dependency Proxy for npm packages', :js, :aggregate_failures, fe
         expect(Gitlab::Workhorse).to receive(:send_url).and_call_original
         expect(Gitlab::Workhorse).not_to receive(:send_dependency).and_call_original
         expect { response }
-          .to not_change { project.packages.npm.count }
+          .to not_change { ::Packages::Npm::Package.for_projects(project).count }
           .and not_change { ::Packages::PackageFile.pending_destruction.count }
         expect(response.code).to eq(200)
         expect(response.body).to eq(remote_file_content)
@@ -109,7 +109,7 @@ RSpec.describe 'Dependency Proxy for npm packages', :js, :aggregate_failures, fe
     context 'with no existing file' do
       it 'pulls the remote file without caching' do
         expect { response }
-          .to not_change { project.packages.npm.count }
+          .to not_change { ::Packages::Npm::Package.for_projects(project).count }
           .and not_change { ::Packages::PackageFile.count }
         expect(response.code).to eq(200)
         expect(response.body).to eq(remote_file_content)
@@ -137,13 +137,13 @@ RSpec.describe 'Dependency Proxy for npm packages', :js, :aggregate_failures, fe
 
         it 'times out and return service unavailable' do
           expect { response }
-            .to not_change { project.packages.npm.count }
+            .to not_change { ::Packages::Npm::Package.for_projects(project).count }
             .and not_change { ::Packages::PackageFile.count }
           expect(response.code).to eq(504)
         end
       end
 
-      it_behaves_like 'returning bad gateway error when local requests are not allowed', :npm
+      it_behaves_like 'returning forbidden error when local requests are not allowed', :npm
 
       context 'when local requests are allowed in settings' do
         before do
@@ -153,7 +153,7 @@ RSpec.describe 'Dependency Proxy for npm packages', :js, :aggregate_failures, fe
 
         it 'pulls the remote file without caching' do
           expect { response }
-            .to not_change { project.packages.npm.count }
+            .to not_change { ::Packages::Npm::Package.for_projects(project).count }
             .and not_change { ::Packages::PackageFile.count }
           expect(response.code).to eq(200)
           expect(response.body).to eq(remote_file_content)
@@ -175,7 +175,7 @@ RSpec.describe 'Dependency Proxy for npm packages', :js, :aggregate_failures, fe
 
       context 'with a wrong etag returned' do
         include_context 'with a wrong etag returned' do
-          it_behaves_like 'returning bad gateway error when local requests are not allowed', :npm
+          it_behaves_like 'returning forbidden error when local requests are not allowed', :npm
         end
 
         context 'when local requests are allowed in settings' do

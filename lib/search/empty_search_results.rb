@@ -26,8 +26,20 @@ module Search
       []
     end
 
+    def counts(*)
+      {}
+    end
+
     def failed?(*)
       error.present?
+    end
+
+    def blobs_count
+      0
+    end
+
+    def file_count
+      0
     end
   end
 end

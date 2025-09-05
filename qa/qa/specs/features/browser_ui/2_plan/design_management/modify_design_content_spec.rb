@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Plan', product_group: :product_planning do
+  RSpec.describe 'Plan', feature_category: :portfolio_management do
     describe 'Design Management' do
       let(:design) do
         Resource::Design.fabricate_via_browser_ui! do |design|
@@ -14,7 +14,7 @@ module QA
       end
 
       it(
-        'user adds a design and modifies it', :blocking,
+        'user adds a design and modifies it',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347712'
       ) do
         design.issue.visit!

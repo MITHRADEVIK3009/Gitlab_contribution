@@ -6,28 +6,13 @@ module Types
       graphql_name 'Dependency'
       description 'A software dependency used by a project'
 
+      implements Types::Sbom::DependencyInterface
+
       authorize :read_dependency
 
-      field :id, ::Types::GlobalIDType,
-        null: false, description: 'ID of the dependency.'
-
-      field :name, GraphQL::Types::String,
-        null: false, description: 'Name of the dependency.'
-
-      field :version, GraphQL::Types::String,
-        null: true, description: 'Version of the dependency.'
-
-      field :packager, Types::Sbom::PackageManagerEnum,
-        null: true, description: 'Description of the tool used to manage the dependency.'
-
-      field :location, Types::Sbom::LocationType,
-        null: true, description: 'Information about where the dependency is located.'
-
-      field :licenses, [Types::Sbom::LicenseType],
-        null: true, description: 'Licenses associated to the dependency.'
-
-      field :reachability, ReachabilityEnum,
-        null: true, description: 'Information about reachability of a dependency.'
+      field :has_dependency_paths, GraphQL::Types::Boolean,
+        null: false, description: 'Indicates whether the dependency has any dependency paths.',
+        method: :has_dependency_paths?, experiment: { milestone: '18.4' }
     end
   end
 end

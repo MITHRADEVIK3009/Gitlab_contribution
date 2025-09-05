@@ -3,17 +3,19 @@ import { GlAlert, GlLink, GlSprintf, GlKeysetPagination } from '@gitlab/ui';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { fetchPolicies } from '~/lib/graphql';
 import { s__ } from '~/locale';
+import { convertToSnakeCase } from '~/lib/utils/text_utility';
 
 import { createAlert } from '~/alert';
 import deleteComplianceFrameworkMutation from '../../graphql/mutations/delete_compliance_framework.mutation.graphql';
-import complianceFrameworks from './graphql/compliance_frameworks_list.query.graphql';
+import complianceFrameworksGroupList from './graphql/compliance_frameworks_group_list.query.graphql';
+import complianceFrameworksProjectList from './graphql/compliance_frameworks_project_list.query.graphql';
 
 import FrameworksTable from './frameworks_table.vue';
 
 const FRAMEWORK_LIMIT = 20;
 
 export default {
-  name: 'ComplianceProjectsReport',
+  name: 'ComplianceFrameworksReport',
   components: {
     GlAlert,
     GlLink,
@@ -22,10 +24,6 @@ export default {
     FrameworksTable,
   },
   inject: {
-    featurePipelineMaintenanceModeEnabled: {
-      taype: Boolean,
-      default: false,
-    },
     migratePipelineToPolicyPath: {
       type: String,
       default: '#',
@@ -43,9 +41,16 @@ export default {
     },
     groupPath: {
       type: String,
-      required: true,
+      required: false,
+      default: null,
+    },
+    projectPath: {
+      type: String,
+      required: false,
+      default: null,
     },
   },
+
   data() {
     return {
       hasQueryError: false,
@@ -56,21 +61,28 @@ export default {
         before: null,
         after: null,
       },
+      sortKey: 'UPDATED_AT_DESC',
+      namespaceId: null,
     };
   },
   apollo: {
     frameworks: {
-      query: complianceFrameworks,
+      query() {
+        return this.projectPath ? complianceFrameworksProjectList : complianceFrameworksGroupList;
+      },
       fetchPolicy: fetchPolicies.NETWORK_ONLY,
       variables() {
         return {
-          fullPath: this.groupPath,
+          fullPath: this.projectPath ?? this.groupPath,
           search: this.searchString,
           ...this.cursor,
           [this.cursor.before ? 'last' : 'first']: FRAMEWORK_LIMIT,
+          sort: this.sortKey,
         };
       },
       update(data) {
+        this.namespaceId = data.namespace.id;
+
         return data.namespace.complianceFrameworks;
       },
       error(e) {
@@ -84,7 +96,7 @@ export default {
       return Boolean(this.$apollo.queries.frameworks.loading);
     },
     showMaintenanceModeAlert() {
-      return this.featurePipelineMaintenanceModeEnabled && !this.maintenanceModeDismissed;
+      return !this.maintenanceModeDismissed;
     },
   },
   methods: {
@@ -109,8 +121,20 @@ export default {
       };
       this.searchString = searchString;
     },
+    onSortChanged({ sortBy, sortDesc }) {
+      const sortDir = sortDesc ? 'desc' : 'asc';
+      this.sortKey = `${convertToSnakeCase(sortBy)}_${sortDir}`.toUpperCase();
+    },
     handleOnDismissMaintenanceMode() {
       this.maintenanceModeDismissed = true;
+    },
+    async refreshFrameworks() {
+      try {
+        return await this.$apollo.queries.frameworks.refetch();
+      } catch (error) {
+        createAlert({ message: error, captureError: true, error });
+        return null;
+      }
     },
     async deleteFramework(id) {
       try {
@@ -130,7 +154,7 @@ export default {
         if (error) {
           throw error;
         } else {
-          this.$apollo.queries.frameworks.refetch();
+          this.refreshFrameworks();
           this.$toast.show(s__('Compliance|Framework deleted successfully'));
         }
       } catch (error) {
@@ -195,10 +219,14 @@ export default {
       <frameworks-table
         :root-ancestor="rootAncestor"
         :group-path="groupPath"
+        :project-path="projectPath"
         :is-loading="isLoading"
         :frameworks="frameworks.nodes"
+        :namespace-id="namespaceId"
         @search="onSearch"
+        @sortChanged="onSortChanged"
         @delete-framework="deleteFramework"
+        @update-frameworks="refreshFrameworks"
       />
 
       <gl-keyset-pagination

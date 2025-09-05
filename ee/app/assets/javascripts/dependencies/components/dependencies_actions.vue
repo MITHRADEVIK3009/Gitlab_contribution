@@ -3,15 +3,9 @@ import { GlSorting } from '@gitlab/ui';
 // eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
 import { __ } from '~/locale';
-import { setUrlParams, updateHistory } from '~/lib/utils/url_utility';
-import GroupDependenciesFilteredSearch from 'ee/dependencies/components/filtered_search/group_dependencies_filtered_search.vue';
-import { NAMESPACE_PROJECT } from '../constants';
-import { DEPENDENCY_LIST_TYPES } from '../store/constants';
-import {
-  SORT_FIELDS_PROJECT,
-  SORT_FIELDS_GROUP,
-  SORT_ASCENDING,
-} from '../store/modules/list/constants';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { NAMESPACE_PROJECT, NAMESPACE_GROUP } from '../constants';
+import { SORT_FIELDS, SORT_ASCENDING } from '../store/constants';
 
 export default {
   i18n: {
@@ -20,58 +14,58 @@ export default {
   name: 'DependenciesActions',
   components: {
     GlSorting,
-    GroupDependenciesFilteredSearch,
+    GroupDependenciesFilteredSearch: () =>
+      import('ee/dependencies/components/filtered_search/group_dependencies_filtered_search.vue'),
+    ProjectDependenciesFilteredSearch: () =>
+      import('ee/dependencies/components/filtered_search/project_dependencies_filtered_search.vue'),
   },
+  mixins: [glFeatureFlagsMixin()],
   inject: ['namespaceType'],
-  props: {
-    namespace: {
-      type: String,
-      required: true,
-      validator: (value) =>
-        Object.values(DEPENDENCY_LIST_TYPES).some(({ namespace }) => value === namespace),
-    },
-  },
   computed: {
     isSortAscending() {
       return this.sortOrder === SORT_ASCENDING;
     },
-    ...mapState({
-      sortField(state) {
-        return state[this.namespace].sortField;
-      },
-      sortOrder(state) {
-        return state[this.namespace].sortOrder;
-      },
-    }),
+    ...mapState(['sortField', 'sortOrder']),
     sortFieldName() {
-      return this.sortFields[this.sortField];
-    },
-    sortFields() {
-      return this.isProjectNamespace ? SORT_FIELDS_PROJECT : SORT_FIELDS_GROUP;
+      return SORT_FIELDS[this.sortField];
     },
     sortOptions() {
-      return Object.keys(this.sortFields).map((key) => ({
-        text: this.sortFields[key],
+      return Object.keys(SORT_FIELDS).map((key) => ({
+        text: SORT_FIELDS[key],
         value: key,
       }));
     },
-    isProjectNamespace() {
-      return this.namespaceType === NAMESPACE_PROJECT;
+    isSupportedNamespace() {
+      if (this.namespaceType === NAMESPACE_GROUP || this.namespaceType === NAMESPACE_PROJECT) {
+        return true;
+      }
+
+      return false;
+    },
+    dependenciesFilteredSearchComponent() {
+      return this.namespaceType === NAMESPACE_PROJECT
+        ? 'ProjectDependenciesFilteredSearch'
+        : 'GroupDependenciesFilteredSearch';
     },
   },
   methods: {
+    ...mapActions(['fetchDependencies', 'fetchDependenciesViaGraphQL']),
     ...mapActions({
       setSortField(dispatch, field) {
-        this.clearCursorParam();
-        dispatch(`${this.namespace}/setSortField`, field);
+        dispatch(`setSortField`, field);
+        this.fetchDependenciesWithFeatureFlag();
       },
       toggleSortOrder(dispatch) {
-        this.clearCursorParam();
-        dispatch(`${this.namespace}/toggleSortOrder`);
+        dispatch(`toggleSortOrder`);
+        this.fetchDependenciesWithFeatureFlag();
       },
     }),
-    clearCursorParam() {
-      updateHistory({ url: setUrlParams({ cursor: null }) });
+    fetchDependenciesWithFeatureFlag() {
+      if (this.glFeatures.projectDependenciesGraphql) {
+        this.fetchDependenciesViaGraphQL();
+      } else {
+        this.fetchDependencies();
+      }
     },
   },
 };
@@ -79,10 +73,11 @@ export default {
 
 <template>
   <div
-    class="gl-flex gl-items-start gl-border-t-1 gl-border-gray-100 gl-bg-gray-10 gl-p-5 gl-border-t-solid"
+    class="gl-flex gl-items-start gl-border-t-1 gl-border-default gl-bg-subtle gl-p-5 gl-border-t-solid"
   >
-    <group-dependencies-filtered-search
-      v-if="!isProjectNamespace"
+    <component
+      :is="dependenciesFilteredSearchComponent"
+      v-if="isSupportedNamespace"
       class="gl-mr-3 gl-min-w-0 gl-grow"
     />
     <gl-sorting

@@ -21,10 +21,6 @@ module Ci
 
         # No need to check notification if consumption hasn't changed
         send_minutes_email_notification if consumption > 0
-
-      # TODO: migrate to bigint https://gitlab.com/gitlab-org/gitlab/-/issues/404432
-      rescue ActiveRecord::RangeError => e
-        Gitlab::ErrorTracking.track_exception(e)
       end
 
       def idempotency_cache_key
@@ -73,6 +69,8 @@ module Ci
 
       # Ensure we only add the compute usage once for the given build
       # even if the worker is retried.
+      # TODO: consolidate with the implementation in ::Ci::Minutes::GitlabHostedRunnerMonthlyUsageService
+      # https://gitlab.com/gitlab-org/gitlab/-/issues/533876
       def ensure_idempotency
         if already_completed?
           ::Gitlab::AppJsonLogger.info(event: 'ci_minutes_consumption_already_updated', build_id: @build_id)

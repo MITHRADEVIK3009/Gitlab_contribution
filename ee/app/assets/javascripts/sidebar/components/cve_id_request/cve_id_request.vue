@@ -1,9 +1,10 @@
 <script>
-import { GlLink, GlIcon, GlTooltipDirective } from '@gitlab/ui';
-// eslint-disable-next-line no-restricted-imports
-import { mapState } from 'vuex';
+import { GlButton, GlIcon, GlTooltipDirective } from '@gitlab/ui';
+import { mapState } from 'pinia';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { createCveIdRequestIssueBody } from '~/helpers/cve_id_request_helper';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
+import { useNotes } from '~/notes/store/legacy_notes';
 import { CVE_ID_REQUEST_SIDEBAR_I18N } from '../../constants';
 
 export default {
@@ -12,8 +13,9 @@ export default {
   },
 
   components: {
+    GlButton,
     GlIcon,
-    GlLink,
+    HelpIcon,
   },
 
   directives: {
@@ -38,7 +40,10 @@ export default {
   },
 
   computed: {
-    ...mapState({ confidential: (state) => state.noteableData.confidential }),
+    ...mapState(useNotes, ['noteableData']),
+    confidential() {
+      return this.noteableData.confidential;
+    },
     helpHref() {
       return helpPagePath('user/application_security/cve_id_request');
     },
@@ -94,7 +99,7 @@ export default {
         data-testid="help-button"
         @click="toggleHelpState(true)"
       >
-        <gl-icon name="question-o" />
+        <help-icon />
       </div>
       <div
         v-else
@@ -106,13 +111,9 @@ export default {
       </div>
 
       <div class="gl-mt-5">
-        <gl-link
-          :href="newCveIdRequestUrl"
-          target="_blank"
-          class="btn btn-default btn-block js-cve-id-request-button"
-          data-testid="request-button"
-          >{{ $options.i18n.createRequest }}</gl-link
-        >
+        <gl-button block :href="newCveIdRequestUrl" target="_blank" data-testid="request-button">{{
+          $options.i18n.createRequest
+        }}</gl-button>
       </div>
 
       <div class="hide-collapsed">
@@ -128,12 +129,7 @@ export default {
             </p>
 
             <div>
-              <gl-link
-                :href="helpHref"
-                target="_blank"
-                class="btn btn-default js-cve-id-request-learn-more-link"
-                >{{ $options.i18n.learnMore }}</gl-link
-              >
+              <gl-button :href="helpHref" target="_blank">{{ $options.i18n.learnMore }}</gl-button>
             </div>
           </div>
         </transition>

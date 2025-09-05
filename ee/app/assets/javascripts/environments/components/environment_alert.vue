@@ -56,10 +56,9 @@ export default {
   classes: [
     'gl-py-2',
     'gl-pl-3',
-    'gl-text-gray-900',
-    'gl-bg-gray-10',
+    'gl-text-default',
     'gl-border-t-solid',
-    'gl-border-gray-100',
+    'gl-border-default',
     'gl-border-1',
   ],
 };

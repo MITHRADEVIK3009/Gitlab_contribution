@@ -5,8 +5,14 @@ FactoryBot.define do
     class: 'AuditEvents::Group::ExternalStreamingDestination' do
     group
     category { 'http' }
-    config { { url: FFaker::Internet.http_url } }
+    config { { url: FFaker::Internet.uri('https') } }
     secret_token { 'a' * 20 }
+    legacy_destination_ref { nil }
+    active { true }
+
+    trait :inactive do
+      active { false }
+    end
 
     trait :aws do
       category { 'aws' }

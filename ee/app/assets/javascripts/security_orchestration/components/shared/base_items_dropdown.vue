@@ -1,5 +1,6 @@
 <script>
 import { GlCollapsibleListbox, GlTruncate } from '@gitlab/ui';
+import { uniqBy } from 'lodash';
 import { __ } from '~/locale';
 import { renderMultiSelectText } from 'ee/security_orchestration/components/policy_editor/utils';
 
@@ -75,15 +76,22 @@ export default {
       default: __('projects'),
     },
   },
+  data() {
+    return {
+      initialCollection: this.items,
+    };
+  },
   computed: {
     formattedSelectedIds() {
-      return this.multiple ? this.selected : [this.selected];
+      const idArray = this.multiple ? this.selected : [this.selected];
+      // Allow selected ids to be strings or numbers so that the toggle text is correct
+      return idArray.map((item) => item.toString());
     },
     itemsIds() {
       return this.items.map(({ value }) => value);
     },
     labelItems() {
-      return this.items?.reduce((acc, { value, text }) => {
+      return this.initialCollection?.reduce((acc, { value, text }) => {
         acc[value] = text;
         return acc;
       }, {});
@@ -98,6 +106,17 @@ export default {
     },
     resetButtonLabel() {
       return this.multiple ? this.$options.i18n.clearAllLabel : '';
+    },
+  },
+  watch: {
+    /**
+     * In order to preserve selected toggle text
+     * when searched text should be created from
+     * initial and not filtered collection
+     * @param newCollection
+     */
+    items(newCollection) {
+      this.initialCollection = uniqBy([...this.initialCollection, ...newCollection], 'value');
     },
   },
   methods: {
@@ -151,7 +170,7 @@ export default {
       <span :class="['gl-block', { 'gl-font-bold': item.fullPath }]">
         <gl-truncate :text="item.text" with-tooltip />
       </span>
-      <span v-if="item.fullPath" class="gl-mt-1 gl-block gl-text-sm gl-text-gray-700">
+      <span v-if="item.fullPath" class="gl-mt-1 gl-block gl-text-sm gl-text-subtle">
         <gl-truncate position="middle" :text="item.fullPath" with-tooltip />
       </span>
     </template>

@@ -2,6 +2,7 @@
 description: Duo Chat requested
 internal_events: true
 action: request_duo_chat_response
+classification: duo
 identifiers:
 - user
 - project
@@ -9,8 +10,8 @@ identifiers:
 product_group: duo_chat
 milestone: '16.11'
 introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/148480
-distributions:
-- ee
 tiers:
 - premium
 - ultimate
+extra_trackers:
+  - tracking_class: Gitlab::Tracking::AiTracking

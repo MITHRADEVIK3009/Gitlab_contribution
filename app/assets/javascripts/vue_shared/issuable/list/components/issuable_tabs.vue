@@ -46,6 +46,7 @@ export default {
 <template>
   <div class="top-area">
     <gl-tabs
+      v-if="tabs.length > 0"
       class="mobile-separator issuable-state-filters gl-m-0 gl-flex gl-grow gl-p-0"
       nav-class="gl-border-b-0"
     >
@@ -61,7 +62,7 @@ export default {
           </span>
           <gl-badge
             v-if="tabCounts && isTabCountNumeric(tab)"
-            variant="muted"
+            variant="neutral"
             class="gl-tab-counter-badge"
           >
             {{ formatNumber(tabCounts[tab.name]) }}

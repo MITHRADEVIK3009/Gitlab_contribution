@@ -8,11 +8,7 @@ RSpec.describe Geo::MetricsUpdateService, :geo, :prometheus, feature_category: :
   let_it_be(:primary) { create(:geo_node, :primary) }
   let_it_be(:secondary) { create(:geo_node) }
   let_it_be(:another_secondary) { create(:geo_node) }
-
-  subject { described_class.new }
-
   let(:event_date) { Time.current.utc }
-
   let(:data) do
     {
       status_message: nil,
@@ -43,6 +39,8 @@ RSpec.describe Geo::MetricsUpdateService, :geo, :prometheus, feature_category: :
     }
   end
 
+  subject { described_class.new }
+
   before do
     # We disable the transaction_open? check because Gitlab::Database::BatchCounter.batch_count
     # is not allowed within a transaction but all RSpec tests run inside of a transaction.
@@ -54,6 +52,23 @@ RSpec.describe Geo::MetricsUpdateService, :geo, :prometheus, feature_category: :
   describe '#execute' do
     before do
       allow_any_instance_of(Geo::NodeStatusRequestService).to receive(:execute).and_return(true)
+    end
+
+    context 'when called from metrics worker' do
+      let(:timeout) { 1.hour }
+
+      before do
+        stub_current_geo_node(primary)
+        allow(GeoNodeStatus).to receive(:current_node_status)
+      end
+
+      it 'passes timing parameters to GeoNodeStatus' do
+        subject.execute(
+          timeout:
+        )
+
+        expect(GeoNodeStatus).to have_received(:current_node_status).with(timeout:).once
+      end
     end
 
     context 'when current node is nil' do
@@ -73,6 +88,14 @@ RSpec.describe Geo::MetricsUpdateService, :geo, :prometheus, feature_category: :
         stub_current_geo_node(primary)
       end
 
+      it 'calls GeoNodeStatus without timing parameters by default' do
+        allow(GeoNodeStatus).to receive(:current_node_status)
+
+        subject.execute
+
+        expect(GeoNodeStatus).to have_received(:current_node_status).with(timeout: nil).once
+      end
+
       it 'updates the cache' do
         status = GeoNodeStatus.new(primary_data)
         allow(GeoNodeStatus).to receive(:current_node_status).and_return(status)
@@ -82,7 +105,7 @@ RSpec.describe Geo::MetricsUpdateService, :geo, :prometheus, feature_category: :
         subject.execute
       end
 
-      it 'updates metrics for all sites' do
+      it 'updates metrics for all sites', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/548147' do
         allow(GeoNodeStatus).to receive(:current_node_status).and_return(GeoNodeStatus.new(primary_data))
 
         secondary.update!(status: GeoNodeStatus.new(data))
@@ -147,12 +170,36 @@ RSpec.describe Geo::MetricsUpdateService, :geo, :prometheus, feature_category: :
       end
 
       it 'does not create GeoNodeStatus entries' do
-        expect { subject.execute }.to change { GeoNodeStatus.count }.by(0)
+        expect { subject.execute }.to not_change { GeoNodeStatus.count }
       end
     end
 
     def metric_value(metric_name, geo_site: secondary)
-      Gitlab::Metrics.registry.get(metric_name)&.get({ name: geo_site.name, url: geo_site.name })
+      Gitlab::Metrics.client.get(metric_name)&.get({ name: geo_site.name, url: geo_site.name })
+    end
+  end
+
+  describe '#current_node_status' do
+    context 'when called with a timeout' do
+      let(:timeout) { 1.hour }
+
+      it 'calls GeoNodeStatus.current_node_status with the provided timeout' do
+        allow(GeoNodeStatus).to receive(:current_node_status).and_return(nil)
+
+        subject.send(:current_node_status, timeout: timeout)
+
+        expect(GeoNodeStatus).to have_received(:current_node_status).with(timeout: timeout).once
+      end
+    end
+
+    context 'when called without a timeout' do
+      it 'calls GeoNodeStatus.current_node_status with nil timeout' do
+        allow(GeoNodeStatus).to receive(:current_node_status).and_return(nil)
+
+        subject.send(:current_node_status)
+
+        expect(GeoNodeStatus).to have_received(:current_node_status).with(timeout: nil).once
+      end
     end
   end
 end

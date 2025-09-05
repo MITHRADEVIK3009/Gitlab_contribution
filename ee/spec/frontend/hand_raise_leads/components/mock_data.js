@@ -23,7 +23,7 @@ export const GLM_CONTENT = 'some-content';
 export const PRODUCT_INTERACTION = '_product_interaction_';
 export const MODAL_ID = '_some_id_';
 export const BUTTON_TEXT = '_button_text_';
-export const CREATE_HAND_RAISE_LEAD_PATH = '/-/subscriptions/hand_raise_leads';
+export const CREATE_HAND_RAISE_LEAD_PATH = '/-/gitlab_subscriptions/hand_raise_leads';
 
 export const BUTTON_ATTRIBUTES = {
   href: '#',
@@ -34,7 +34,6 @@ export const FORM_DATA = {
   firstName: 'Joe',
   lastName: 'Doe',
   companyName: 'ACME',
-  companySize: '1-99',
   phoneNumber: '192919',
   country: COUNTRY_WITH_STATES,
   state: STATE,

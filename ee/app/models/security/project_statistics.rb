@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Security
-  class ProjectStatistics < Gitlab::Database::SecApplicationRecord
+  class ProjectStatistics < ::SecApplicationRecord
     self.primary_key = :project_id
     self.table_name = 'project_security_statistics'
 
@@ -14,6 +14,11 @@ module Security
         upsert({ project_id: project.id })
 
         find_by_project_id(project.id)
+      end
+
+      def sum_vulnerability_count_for_group(group)
+        project_ids = ::Vulnerabilities::Statistic.by_group(group).unarchived.select(:project_id)
+        Security::ProjectStatistics.where(project_id: project_ids).sum(:vulnerability_count)
       end
     end
 

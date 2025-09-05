@@ -30,6 +30,108 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
         expect(described_class::APPROVAL_VULNERABILITY_STATES).to include(*expected_states.keys)
       end
     end
+
+    context 'name uniqueness' do
+      let_it_be(:project) { create(:project) }
+
+      context 'when not from scan result policy' do
+        it 'validates uniqueness of name scoped to project_id and rule_type' do
+          create(:approval_project_rule, project: project, name: 'Test Rule')
+          duplicate_rule = build(:approval_project_rule, project: project, name: 'Test Rule')
+
+          expect(duplicate_rule).to be_invalid
+          expect(duplicate_rule.errors[:name]).to include('has already been taken')
+        end
+      end
+
+      context 'when from scan result policy' do
+        let_it_be(:policy_configuration) { create(:security_orchestration_policy_configuration) }
+        let_it_be(:policy_idx) { 1 }
+        let_it_be(:action_idx) { 0 }
+
+        it 'validates uniqueness of name scoped to project_id, rule_type, policy_configuration_id, policy_idx, and action_idx' do
+          create(:approval_project_rule, :any_merge_request,
+            project: project,
+            name: 'Test Rule',
+            security_orchestration_policy_configuration: policy_configuration,
+            orchestration_policy_idx: policy_idx,
+            approval_policy_action_idx: action_idx
+          )
+
+          duplicate_rule = build(:approval_project_rule, :any_merge_request,
+            project: project,
+            name: 'Test Rule',
+            security_orchestration_policy_configuration: policy_configuration,
+            orchestration_policy_idx: policy_idx,
+            approval_policy_action_idx: action_idx
+          )
+
+          expect(duplicate_rule).to be_invalid
+          expect(duplicate_rule.errors[:name]).to include('has already been taken')
+        end
+
+        it 'allows same name with different policy configuration' do
+          policy_configuration2 = create(:security_orchestration_policy_configuration)
+          create(:approval_project_rule, :any_merge_request,
+            project: project,
+            name: 'Test Rule',
+            security_orchestration_policy_configuration: policy_configuration,
+            orchestration_policy_idx: policy_idx,
+            approval_policy_action_idx: action_idx
+          )
+
+          rule2 = build(:approval_project_rule, :any_merge_request,
+            project: project,
+            name: 'Test Rule',
+            security_orchestration_policy_configuration: policy_configuration2,
+            orchestration_policy_idx: policy_idx,
+            approval_policy_action_idx: action_idx
+          )
+
+          expect(rule2).to be_valid
+        end
+
+        it 'allows same name with different policy index' do
+          create(:approval_project_rule, :any_merge_request,
+            project: project,
+            name: 'Test Rule',
+            security_orchestration_policy_configuration: policy_configuration,
+            orchestration_policy_idx: policy_idx,
+            approval_policy_action_idx: action_idx
+          )
+
+          rule2 = build(:approval_project_rule, :any_merge_request,
+            project: project,
+            name: 'Test Rule',
+            security_orchestration_policy_configuration: policy_configuration,
+            orchestration_policy_idx: policy_idx + 1,
+            approval_policy_action_idx: action_idx
+          )
+
+          expect(rule2).to be_valid
+        end
+
+        it 'allows same name with different action index' do
+          create(:approval_project_rule, :any_merge_request,
+            project: project,
+            name: 'Test Rule',
+            security_orchestration_policy_configuration: policy_configuration,
+            orchestration_policy_idx: policy_idx,
+            approval_policy_action_idx: action_idx
+          )
+
+          rule2 = build(:approval_project_rule, :any_merge_request,
+            project: project,
+            name: 'Test Rule',
+            security_orchestration_policy_configuration: policy_configuration,
+            orchestration_policy_idx: policy_idx,
+            approval_policy_action_idx: action_idx + 1
+          )
+
+          expect(rule2).to be_valid
+        end
+      end
+    end
   end
 
   describe 'default values' do
@@ -194,7 +296,7 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
     end
   end
 
-  describe '.not_from_scan_result_policy' do
+  shared_examples '.not_from_scan_result_policy scope' do
     it 'returns regular or any-approver rules' do
       any_approver_rule = create(:approval_project_rule, rule_type: :any_approver)
       regular_rule = create(:approval_project_rule)
@@ -202,14 +304,40 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
       create(:approval_project_rule, :scan_finding)
       create(:approval_project_rule, :any_merge_request)
 
-      expect(described_class.not_from_scan_result_policy).to(
+      expect(subject).to(
         contain_exactly(any_approver_rule, regular_rule)
       )
     end
   end
 
-  describe '.report_approver_without_scan_finding' do
-    subject { described_class.report_approver_without_scan_finding }
+  describe '.exportable' do
+    subject { described_class.exportable }
+
+    include_examples '.not_from_scan_result_policy scope'
+  end
+
+  describe '.not_from_scan_result_policy' do
+    subject { described_class.not_from_scan_result_policy }
+
+    include_examples '.not_from_scan_result_policy scope'
+  end
+
+  describe '.from_scan_result_policy' do
+    it 'returns scan_finding, license_scanning and any_merge_request rules' do
+      create(:approval_project_rule, rule_type: :any_approver)
+      create(:approval_project_rule)
+      license_scanning = create(:approval_project_rule, :license_scanning)
+      scan_finding = create(:approval_project_rule, :scan_finding)
+      any_merge_request = create(:approval_project_rule, :any_merge_request)
+
+      expect(described_class.from_scan_result_policy).to(
+        contain_exactly(license_scanning, scan_finding, any_merge_request)
+      )
+    end
+  end
+
+  describe '.report_approver_without_policy_report_types' do
+    subject { described_class.report_approver_without_policy_report_types }
 
     let_it_be(:regular_rule) { create(:approval_project_rule) }
     let_it_be(:code_owner_rule) { create(:code_owner_rule) }
@@ -228,48 +356,48 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
   end
 
   describe '#vulnerability_attribute_false_positive' do
-    let(:rule) { build(:approval_project_rule, scan_result_policy_read: scan_result_policy) }
+    let(:rule) { build(:approval_project_rule, scan_result_policy_read: approval_policy) }
 
     subject { rule.vulnerability_attribute_false_positive }
 
     context 'when false_positive is true' do
-      let(:scan_result_policy) { create(:scan_result_policy_read, vulnerability_attributes: { false_positive: true }) }
+      let(:approval_policy) { create(:scan_result_policy_read, vulnerability_attributes: { false_positive: true }) }
 
       it { is_expected.to eq(true) }
     end
 
     context 'when false_positive is false' do
-      let(:scan_result_policy) { create(:scan_result_policy_read, vulnerability_attributes: { false_positive: false }) }
+      let(:approval_policy) { create(:scan_result_policy_read, vulnerability_attributes: { false_positive: false }) }
 
       it { is_expected.to eq(false) }
     end
 
     context 'when vulnerability_attributes is empty' do
-      let(:scan_result_policy) { create(:scan_result_policy_read) }
+      let(:approval_policy) { create(:scan_result_policy_read) }
 
       it { is_expected.to be_nil }
     end
   end
 
   describe '#vulnerability_attribute_fix_available' do
-    let(:rule) { build(:approval_project_rule, scan_result_policy_read: scan_result_policy) }
+    let(:rule) { build(:approval_project_rule, scan_result_policy_read: approval_policy) }
 
     subject { rule.vulnerability_attribute_fix_available }
 
     context 'when fix_available is true' do
-      let(:scan_result_policy) { create(:scan_result_policy_read, vulnerability_attributes: { fix_available: true }) }
+      let(:approval_policy) { create(:scan_result_policy_read, vulnerability_attributes: { fix_available: true }) }
 
       it { is_expected.to eq(true) }
     end
 
     context 'when fix_available is false' do
-      let(:scan_result_policy) { create(:scan_result_policy_read, vulnerability_attributes: { fix_available: false }) }
+      let(:approval_policy) { create(:scan_result_policy_read, vulnerability_attributes: { fix_available: false }) }
 
       it { is_expected.to eq(false) }
     end
 
     context 'when vulnerability_attributes is empty' do
-      let(:scan_result_policy) { create(:scan_result_policy_read) }
+      let(:approval_policy) { create(:scan_result_policy_read) }
 
       it { is_expected.to be_nil }
     end
@@ -307,11 +435,70 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
   end
 
   describe '#applies_to_branch?' do
-    let_it_be(:protected_branch) { create(:protected_branch) }
+    let_it_be(:project) { create(:project) }
+    let_it_be(:protected_branch) { create(:protected_branch, project: project) }
+
+    shared_context 'when rule is created from security policy' do |policy_type, with_protected_branches: true|
+      let_it_be(:policy_configuration) { create(:security_orchestration_policy_configuration, project: project) }
+      let(:applies_for_all_protected_branches) { false }
+
+      subject(:rule) do
+        create(:approval_project_rule, policy_type, :requires_approval,
+          project: project,
+          security_orchestration_policy_configuration: policy_configuration,
+          applies_to_all_protected_branches: applies_for_all_protected_branches,
+          protected_branches: with_protected_branches ? [protected_branch] : [],
+          scan_result_policy_read: create(:scan_result_policy_read,
+            project: project,
+            security_orchestration_policy_configuration: policy_configuration)
+        )
+      end
+
+      context "for #{policy_type} policy and #{with_protected_branches ? 'with' : 'without'} protected branches" do
+        context 'when branch is not protected in project configuration' do
+          if with_protected_branches
+            it 'returns false' do
+              expect(subject.applies_to_branch?('unprotected_branch')).to be false
+            end
+          else
+            context 'when applies_to_all_protected_branches is true' do
+              let(:applies_for_all_protected_branches) { true }
+
+              it 'returns false' do
+                expect(subject.applies_to_branch?('unprotected_branch')).to be false
+              end
+            end
+
+            context 'when applies_to_all_protected_branches is false' do
+              let(:applies_for_all_protected_branches) { false }
+
+              it 'returns false' do
+                expect(subject.applies_to_branch?('unprotected_branch')).to be false
+              end
+            end
+          end
+        end
+
+        context 'when branch is protected in project configuration' do
+          it 'returns true' do
+            expect(subject.applies_to_branch?(protected_branch.name)).to be true
+          end
+        end
+      end
+    end
+
+    # we are not testing scan_finding without protected branches as this is prevented from creation with validation rule
+    it_behaves_like 'when rule is created from security policy', :scan_finding, with_protected_branches: true
+    it_behaves_like 'when rule is created from security policy', :license_scanning, with_protected_branches: true
+    it_behaves_like 'when rule is created from security policy', :license_scanning, with_protected_branches: false
+    it_behaves_like 'when rule is created from security policy', :any_merge_request, with_protected_branches: true
+    it_behaves_like 'when rule is created from security policy', :any_merge_request, with_protected_branches: false
 
     context 'when rule has no specific branches' do
-      it 'returns true' do
-        expect(subject.applies_to_branch?('branch_name')).to be true
+      context 'when rule is not created from security policy' do
+        it 'returns true' do
+          expect(subject.applies_to_branch?('branch_name')).to be true
+        end
       end
     end
 
@@ -332,16 +519,14 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
     context 'when rule applies to all protected branches' do
       let_it_be(:wildcard_protected_branch) { create(:protected_branch, name: "stable-*") }
 
-      let(:project) { rule.project }
-
       before do
         rule.update!(applies_to_all_protected_branches: true)
       end
 
       context 'and project has protected branches' do
         before do
-          project.protected_branches << protected_branch
-          project.protected_branches << wildcard_protected_branch
+          rule.project.protected_branches << protected_branch
+          rule.project.protected_branches << wildcard_protected_branch
         end
 
         it 'returns true when the branch name is a protected branch' do
@@ -479,6 +664,7 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
             expect(result_rule).to be_report_approver
             expect(result_rule.report_type).to eq(report_type.to_s)
             expect(result_rule.orchestration_policy_idx).to be 1
+            expect(result_rule.approval_policy_action_idx).to be 0
             expect(result_rule.approval_policy_rule_id).to eq(approval_policy_rule.id)
             expect(result_rule.scanners).to contain_exactly('sast')
             expect(result_rule.severity_levels).to contain_exactly('high')
@@ -561,6 +747,36 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
         end
       end
     end
+
+    context 'logging' do
+      let(:scan_result_policy_read) { create(:scan_result_policy_read, project: project) }
+
+      let(:approval_rule) do
+        create(:approval_project_rule, :scan_finding, :requires_approval,
+          project: project,
+          security_orchestration_policy_configuration: security_orchestration_policy_configuration,
+          approval_policy_rule: approval_policy_rule, scan_result_policy_read: scan_result_policy_read)
+      end
+
+      it 'logs when security_orchestration_policy_configuration_id is present' do
+        allow(Gitlab::AppJsonLogger).to receive(:info)
+
+        returned_rule = approval_rule.apply_report_approver_rules_to(merge_request)
+
+        expect(Gitlab::AppJsonLogger).to have_received(:info).with(
+          hash_including(
+            event: 'approval_merge_request_rule_changed',
+            approval_project_rule_id: approval_rule.id,
+            approval_merge_request_rule_id: returned_rule.id,
+            merge_request_iid: merge_request.iid,
+            approvals_required: returned_rule.approvals_required,
+            security_orchestration_policy_configuration_id: approval_rule.security_orchestration_policy_configuration_id,
+            scan_result_policy_id: returned_rule.scan_result_policy_id,
+            project_path: project.full_path
+          )
+        )
+      end
+    end
   end
 
   describe "validation" do
@@ -607,13 +823,16 @@ RSpec.describe ApprovalProjectRule, feature_category: :compliance_management do
       subject { create(:approval_project_rule, :scan_finding) }
 
       it 'is invalid when name not unique within scan result policy, rule type and project' do
-        is_expected.to validate_uniqueness_of(:name).scoped_to([:project_id, :rule_type, :security_orchestration_policy_configuration_id, :orchestration_policy_idx])
+        is_expected.to validate_uniqueness_of(:name).scoped_to([
+          :project_id, :rule_type, :security_orchestration_policy_configuration_id,
+          :orchestration_policy_idx, :approval_policy_action_idx
+        ])
       end
 
       context 'when no protected branches are selected and is not applied to all protected branches' do
         subject { build(:approval_project_rule, :scan_finding, protected_branches: [], applies_to_all_protected_branches: false) }
 
-        it { is_expected.not_to be_valid }
+        it { is_expected.to be_valid }
       end
 
       context 'when protected branches are present and is not applied to all protected branches' do

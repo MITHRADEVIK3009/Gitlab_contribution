@@ -14,6 +14,7 @@ module EE
             issues = without_assignees_from_lists(issues)
             issues = without_milestones_from_lists(issues)
             issues = without_iterations_from_lists(issues)
+            issues = without_status_from_lists(issues)
           end
 
           case list&.list_type
@@ -23,6 +24,8 @@ module EE
             with_milestone(super)
           when 'iteration'
             with_iteration(super)
+          when 'status'
+            with_status(super)
           else
             super
           end
@@ -73,12 +76,20 @@ module EE
         end
         # rubocop: enable CodeReuse/ActiveRecord
 
+        def all_open_status_lists
+          if parent.feature_available?(:board_status_lists)
+            board.lists.status.with_open_status_categories
+          else
+            ::List.none
+          end
+        end
+
         # rubocop: disable CodeReuse/ActiveRecord
         def without_assignees_from_lists(issues)
           return issues if all_assignee_lists.empty?
 
           matching_assignee = ::IssueAssignee
-                                .where(user_id: all_assignee_lists.reorder(nil).select(:user_id))
+                                .where(user_id: all_assignee_lists.without_order.select(:user_id))
                                 .where("issue_id = issues.id")
                                 .select(1)
 
@@ -104,13 +115,23 @@ module EE
         end
         # rubocop: enable CodeReuse/ActiveRecord
 
-        # rubocop: disable CodeReuse/ActiveRecord
         def without_iterations_from_lists(issues)
           return issues if all_iteration_lists.empty?
 
           issues.not_in_iterations(all_iteration_lists.select(:iteration_id))
         end
-        # rubocop: enable CodeReuse/ActiveRecord
+
+        def without_status_from_lists(issues)
+          return issues unless parent&.root_ancestor&.licensed_feature_available?(:work_item_status)
+
+          open_status_lists = all_open_status_lists
+          return issues if open_status_lists.empty?
+
+          statuses = open_status_lists.filter_map(&:status)
+          return issues if statuses.empty?
+
+          issues.not_in_statuses(statuses)
+        end
 
         def with_assignee(issues)
           issues.assigned_to(list.user)
@@ -124,6 +145,15 @@ module EE
 
         def with_iteration(issues)
           issues.in_iterations(list.iteration_id)
+        end
+
+        def with_status(issues)
+          return issues unless list.status
+
+          ::WorkItems::StatusFilter.new(
+            params: { status: { id: list.status } },
+            parent: parent.root_ancestor
+          ).filter(issues)
         end
 
         # Prevent filtering by milestone stubs

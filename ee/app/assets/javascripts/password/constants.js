@@ -1,6 +1,8 @@
 import { s__ } from '~/locale';
 
+export const LENGTH = 'length';
 export const COMMON = 'common';
+export const USER_INFO = 'user_info';
 export const NUMBER = 'number';
 export const UPPERCASE = 'uppercase';
 export const LOWERCASE = 'lowercase';
@@ -8,9 +10,8 @@ export const SYMBOL = 'symbol';
 export const INVALID_FORM_CLASS = 'show-password-complexity-errors';
 export const INVALID_INPUT_CLASS = 'password-complexity-error-outline';
 export const PASSWORD_REQUIREMENTS_ID = 'password-requirements';
-export const RED_TEXT_CLASS = 'gl-text-red-500';
-export const GREEN_TEXT_CLASS = 'gl-text-green-500';
-export const HIDDEN_ELEMENT_CLASS = 'gl-invisible';
+export const RED_TEXT_CLASS = 'gl-text-danger';
+export const GREEN_TEXT_CLASS = 'gl-text-success';
 
 export const I18N = {
   PASSWORD_SATISFIED: s__('Password|Satisfied'),
@@ -18,8 +19,15 @@ export const I18N = {
   PASSWORD_TO_BE_SATISFIED: s__('Password|To be satisfied'),
 };
 export const PASSWORD_RULE_MAP = {
+  [LENGTH]: {
+    reg: /^.{8,128}$/u,
+    text: s__('Password|must be between 8-128 characters'),
+  },
   [COMMON]: {
     text: s__('Password|cannot use common phrases (e.g. "password")'),
+  },
+  [USER_INFO]: {
+    text: s__('Password|cannot include your name, username, or email'),
   },
   [NUMBER]: {
     reg: /\p{N}/u,

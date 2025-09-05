@@ -1,21 +1,14 @@
 <script>
 import { GlLink, GlPopover, GlTooltipDirective, GlTruncateText } from '@gitlab/ui';
 import { difference, groupBy, xor } from 'lodash';
-import { findWidget } from '~/issues/list/utils';
 import { __, n__, s__ } from '~/locale';
 import WorkItemSidebarDropdownWidget from '~/work_items/components/shared/work_item_sidebar_dropdown_widget.vue';
 import Tracking from '~/tracking';
 import getGroupContactsQuery from '~/crm/contacts/components/graphql/get_group_contacts.query.graphql';
 import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.graphql';
 import updateWorkItemMutation from '../graphql/update_work_item.mutation.graphql';
-import updateNewWorkItemMutation from '../graphql/update_new_work_item.mutation.graphql';
-import {
-  i18n,
-  TRACKING_CATEGORY_SHOW,
-  I18N_WORK_ITEM_ERROR_FETCHING_CRM_CONTACTS,
-  WIDGET_TYPE_CRM_CONTACTS,
-} from '../constants';
-import { newWorkItemFullPath, newWorkItemId } from '../utils';
+import { i18n, TRACKING_CATEGORY_SHOW } from '../constants';
+import { findCrmContactsWidget, newWorkItemFullPath, newWorkItemId } from '../utils';
 
 export default {
   directives: {
@@ -79,6 +72,7 @@ export default {
         };
       });
     },
+    // eslint-disable-next-line vue/no-unused-properties
     tracking() {
       return {
         category: TRACKING_CATEGORY_SHOW,
@@ -90,15 +84,15 @@ export default {
       return this.groupByOrganization(this.selectedItems, false);
     },
     workItemCrmContacts() {
-      return findWidget(WIDGET_TYPE_CRM_CONTACTS, this.workItem);
+      return findCrmContactsWidget(this.workItem);
     },
     workItemFullPath() {
       return this.createFlow
         ? newWorkItemFullPath(this.fullPath, this.workItemType)
         : this.fullPath;
     },
-    canUpdate() {
-      return this.workItem?.userPermissions?.updateWorkItem;
+    canUpdateMetadata() {
+      return this.workItem?.userPermissions?.setWorkItemMetadata;
     },
     dropdownLabelText() {
       return n__('%d contact', '%d contacts', this.selectedCount);
@@ -118,10 +112,15 @@ export default {
         return !this.searchStarted;
       },
       update(data) {
-        return data.group?.contacts?.nodes;
+        return data.group?.contacts?.nodes.filter(
+          (contact) => contact.active || this.selectedItemIds.includes(contact.id),
+        );
       },
       error() {
-        this.$emit('error', I18N_WORK_ITEM_ERROR_FETCHING_CRM_CONTACTS);
+        this.$emit(
+          'error',
+          s__('WorkItem|Something went wrong when fetching CRM contacts. Please try again.'),
+        );
       },
     },
     // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
@@ -211,17 +210,7 @@ export default {
       }
 
       if (this.createFlow) {
-        this.$apollo.mutate({
-          mutation: updateNewWorkItemMutation,
-          variables: {
-            input: {
-              workItemType: this.workItemType,
-              fullPath: this.fullPath,
-              crmContacts: newSelectedItems,
-            },
-          },
-        });
-
+        this.$emit('updateWidgetDraft', { crmContacts: newSelectedItems });
         this.updateInProgress = false;
         return;
       }
@@ -269,7 +258,7 @@ export default {
 <template>
   <work-item-sidebar-dropdown-widget
     :dropdown-label="s__('Crm|Contacts')"
-    :can-update="canUpdate"
+    :can-update="canUpdateMetadata"
     dropdown-name="crm-contacts"
     :loading="isLoading"
     :list-items="listItems"
@@ -292,7 +281,7 @@ export default {
           :key="organizationName"
           data-testid="organization"
         >
-          <div class="gl-mt-3 gl-text-secondary">{{ organizationName }}</div>
+          <div class="gl-mt-3 gl-text-subtle">{{ organizationName }}</div>
           <div v-for="contact in contacts" :key="contact.id" data-testid="contact">
             <gl-link
               :id="`contact_${contact.id}`"
@@ -317,21 +306,21 @@ export default {
                   ><div>{{ contact.description }}</div></gl-truncate-text
                 >
                 <div v-if="contact.email" class="gl-flex gl-flex-col gl-gap-1">
-                  <div class="gl-text-secondary">{{ __('Email') }}</div>
+                  <div class="gl-text-subtle">{{ __('Email') }}</div>
                   <a :href="`mailto:${contact.email}`">{{ contact.email }}</a>
                 </div>
                 <div v-if="contact.phone" class="gl-flex gl-flex-col gl-gap-1">
-                  <div class="gl-text-secondary">{{ __('Phone') }}</div>
+                  <div class="gl-text-subtle">{{ __('Phone') }}</div>
                   <div>{{ contact.phone }}</div>
                 </div>
                 <div
                   v-if="organizationName !== s__('Crm|No organization')"
-                  class="gl-flex gl-flex-col gl-gap-2 gl-rounded-base gl-bg-gray-50 gl-p-3"
+                  class="gl-flex gl-flex-col gl-gap-2 gl-rounded-base gl-bg-strong gl-p-3"
                 >
                   <div class="gl-font-bold">{{ organizationName }}</div>
                   <div
                     v-if="contact.organization.description || contact.organization.defaultRate"
-                    class="gl-text-gray-600"
+                    class="gl-text-subtle"
                   >
                     <gl-truncate-text
                       v-if="contact.organization.description"

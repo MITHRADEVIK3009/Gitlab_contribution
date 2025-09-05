@@ -19,10 +19,7 @@ module Elastic
     def perform(shard_number = nil)
       return false unless Gitlab::CurrentSettings.elasticsearch_indexing?
 
-      if Elastic::IndexingControl.non_cached_pause_indexing?
-        log "elasticsearch_pause_indexing setting is enabled. #{self.class} execution is skipped."
-        return false
-      end
+      return false if ::Gitlab::CurrentSettings.elasticsearch_pause_indexing?
 
       return if legacy_lock_exists? # skip execution if legacy lease is still obtained
 
@@ -71,20 +68,11 @@ module Elastic
     end
 
     def should_requeue?(records_count:, failures_count:)
-      return false unless re_enqueue_enabled?
       return false unless records_count
       return false if failures_count > 0
       return false unless Gitlab::CurrentSettings.elasticsearch_requeue_workers?
 
       records_count > 0
-    end
-
-    def re_enqueue_enabled?
-      true
-    end
-
-    def logger
-      Elastic::IndexingControl.logger
     end
   end
 end

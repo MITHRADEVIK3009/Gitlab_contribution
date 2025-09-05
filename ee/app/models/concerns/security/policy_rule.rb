@@ -4,6 +4,8 @@ module Security
   module PolicyRule
     extend ActiveSupport::Concern
 
+    SUPPORTED_POLICY_TYPES = [:approval_policy, :scan_execution_policy, :vulnerability_management_policy].freeze
+
     def self.for_policy_type(policy_type)
       case policy_type
       when :approval_policy then Security::ApprovalPolicyRule
@@ -16,6 +18,7 @@ module Security
     included do
       self.inheritance_column = :_type_disabled
 
+      scope :deleted, -> { where('rule_index < 0') }
       scope :undeleted, -> { where('rule_index >= 0') }
     end
 

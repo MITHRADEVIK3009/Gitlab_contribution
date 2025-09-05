@@ -14,6 +14,8 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     specify do
       expect_allowed(*public_permissions)
       expect_disallowed(:upload_file)
+      expect_disallowed(*(guest_permissions - public_permissions))
+      expect_disallowed(*(planner_permissions - guest_permissions))
       expect_disallowed(*reporter_permissions)
       expect_disallowed(*developer_permissions)
       expect_disallowed(*maintainer_permissions)
@@ -28,7 +30,9 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
 
     specify do
       expect_allowed(*public_permissions)
-      expect_disallowed(:upload_file)
+      expect_allowed(:upload_file)
+      expect_disallowed(*(guest_permissions - public_permissions))
+      expect_disallowed(*(planner_permissions - guest_permissions))
       expect_disallowed(*reporter_permissions)
       expect_disallowed(*developer_permissions)
       expect_disallowed(*maintainer_permissions)
@@ -47,6 +51,8 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
 
     specify do
       expect_disallowed(*public_permissions)
+      expect_disallowed(*guest_permissions)
+      expect_disallowed(*planner_permissions)
       expect_disallowed(*reporter_permissions)
       expect_disallowed(*owner_permissions)
     end
@@ -62,6 +68,8 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
 
     specify do
       expect_disallowed(*public_permissions)
+      expect_disallowed(*guest_permissions)
+      expect_disallowed(*planner_permissions)
       expect_disallowed(*reporter_permissions)
       expect_disallowed(*owner_permissions)
     end
@@ -87,6 +95,10 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
 
   shared_examples 'deploy token does not get confused with user' do
     before do
+      # We force the id of the deploy token and the user to be the same,
+      # which requires deleting the joining record as we cannot update
+      # the id while foreign keys reference it.
+      deploy_token.project_deploy_tokens.delete_all(:delete_all)
       deploy_token.update!(id: user_id)
     end
 
@@ -96,6 +108,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     specify do
       expect_disallowed(*public_permissions)
       expect_disallowed(*guest_permissions)
+      expect_disallowed(*planner_permissions)
       expect_disallowed(*reporter_permissions)
       expect_disallowed(*developer_permissions)
       expect_disallowed(*maintainer_permissions)
@@ -109,6 +122,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     specify do
       expect_allowed(*public_permissions)
       expect_allowed(*guest_permissions)
+      expect_disallowed(*(planner_permissions - guest_permissions))
       expect_disallowed(*reporter_permissions)
       expect_disallowed(*developer_permissions)
       expect_disallowed(*maintainer_permissions)
@@ -120,12 +134,31 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     end
   end
 
+  context 'planners' do
+    let(:current_user) { planner }
+
+    specify do
+      expect_allowed(*public_permissions)
+      expect_allowed(*guest_permissions)
+      expect_allowed(*planner_permissions)
+      expect_disallowed(*(reporter_permissions - planner_permissions))
+      expect_disallowed(*developer_permissions)
+      expect_disallowed(*maintainer_permissions)
+      expect_disallowed(*owner_permissions)
+    end
+
+    it_behaves_like 'deploy token does not get confused with user' do
+      let(:user_id) { planner.id }
+    end
+  end
+
   context 'reporter' do
     let(:current_user) { reporter }
 
     specify do
       expect_allowed(*public_permissions)
       expect_allowed(*guest_permissions)
+      expect_allowed(*planner_permissions)
       expect_allowed(*reporter_permissions)
       expect_disallowed(*developer_permissions)
       expect_disallowed(*maintainer_permissions)
@@ -143,6 +176,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     specify do
       expect_allowed(*public_permissions)
       expect_allowed(*guest_permissions)
+      expect_allowed(*planner_permissions)
       expect_allowed(*reporter_permissions)
       expect_allowed(*developer_permissions)
       expect_disallowed(*maintainer_permissions)
@@ -165,6 +199,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       it 'allows permissions from lower roles' do
         expect_allowed(*public_permissions)
         expect_allowed(*guest_permissions)
+        expect_allowed(*planner_permissions)
         expect_allowed(*reporter_permissions)
         expect_allowed(*developer_permissions)
       end
@@ -179,6 +214,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       it 'allows every maintainer permission' do
         expect_allowed(*public_permissions)
         expect_allowed(*guest_permissions)
+        expect_allowed(*planner_permissions)
         expect_allowed(*reporter_permissions)
         expect_allowed(*developer_permissions)
         expect_allowed(*maintainer_permissions)
@@ -197,6 +233,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     specify do
       expect_allowed(*public_permissions)
       expect_allowed(*guest_permissions)
+      expect_allowed(*planner_permissions)
       expect_allowed(*reporter_permissions)
       expect_allowed(*developer_permissions)
       expect_allowed(*maintainer_permissions)
@@ -214,6 +251,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     specify do
       expect_disallowed(*public_permissions)
       expect_disallowed(*guest_permissions)
+      expect_disallowed(*planner_permissions)
       expect_disallowed(*reporter_permissions)
       expect_disallowed(*developer_permissions)
       expect_disallowed(*maintainer_permissions)
@@ -224,6 +262,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       specify do
         expect_allowed(*public_permissions)
         expect_allowed(*guest_permissions)
+        expect_allowed(*planner_permissions)
         expect_allowed(*reporter_permissions)
         expect_allowed(*developer_permissions)
         expect_allowed(*maintainer_permissions)
@@ -247,6 +286,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     specify do
       expect_allowed(*public_permissions)
       expect_allowed(*guest_permissions)
+      expect_allowed(*planner_permissions)
       expect_allowed(*reporter_permissions)
       expect_allowed(*developer_permissions)
       expect_allowed(*maintainer_permissions)
@@ -274,6 +314,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     it :aggregate_failures do
       expect_allowed(:read_resource_access_tokens, :destroy_resource_access_tokens)
       expect_disallowed(*guest_permissions)
+      expect_disallowed(*planner_permissions)
       expect_disallowed(*reporter_permissions)
       expect_disallowed(*developer_permissions)
       expect_disallowed(*maintainer_permissions)
@@ -290,6 +331,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       it :aggregate_failures do
         expect_disallowed(:read_resource_access_tokens, :destroy_resource_access_tokens)
         expect_disallowed(*guest_permissions)
+        expect_disallowed(*planner_permissions)
         expect_disallowed(*reporter_permissions)
         expect_disallowed(*developer_permissions)
         expect_disallowed(*maintainer_permissions)
@@ -323,6 +365,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       specify do
         expect_disallowed(*public_permissions)
         expect_disallowed(*guest_permissions)
+        expect_disallowed(*planner_permissions)
         expect_disallowed(*reporter_permissions)
         expect_disallowed(*developer_permissions)
         expect_disallowed(*maintainer_permissions)
@@ -336,7 +379,22 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       specify do
         expect_allowed(*public_permissions)
         expect_allowed(*guest_permissions)
+        expect_disallowed(*(planner_permissions - guest_permissions))
         expect_disallowed(*reporter_permissions)
+        expect_disallowed(*developer_permissions)
+        expect_disallowed(*maintainer_permissions)
+        expect_disallowed(*owner_permissions)
+      end
+    end
+
+    context 'planners' do
+      let(:current_user) { planner }
+
+      specify do
+        expect_allowed(*public_permissions)
+        expect_allowed(*guest_permissions)
+        expect_allowed(*planner_permissions)
+        expect_disallowed(*(reporter_permissions - planner_permissions))
         expect_disallowed(*developer_permissions)
         expect_disallowed(*maintainer_permissions)
         expect_disallowed(*owner_permissions)
@@ -349,6 +407,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       specify do
         expect_allowed(*public_permissions)
         expect_allowed(*guest_permissions)
+        expect_allowed(*planner_permissions)
         expect_allowed(*reporter_permissions)
         expect_disallowed(*developer_permissions)
         expect_disallowed(*maintainer_permissions)
@@ -362,6 +421,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       specify do
         expect_allowed(*public_permissions)
         expect_allowed(*guest_permissions)
+        expect_allowed(*planner_permissions)
         expect_allowed(*reporter_permissions)
         expect_allowed(*developer_permissions)
         expect_disallowed(*maintainer_permissions)
@@ -375,6 +435,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       specify do
         expect_allowed(*public_permissions)
         expect_allowed(*guest_permissions)
+        expect_allowed(*planner_permissions)
         expect_allowed(*reporter_permissions)
         expect_allowed(*developer_permissions)
       end
@@ -391,6 +452,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       specify do
         expect_allowed(*public_permissions)
         expect_allowed(*guest_permissions)
+        expect_allowed(*planner_permissions)
         expect_allowed(*reporter_permissions)
         expect_allowed(*developer_permissions)
         expect_allowed(*maintainer_permissions)
@@ -493,6 +555,180 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     end
   end
 
+  it_behaves_like 'group archiving abilities' do
+    let(:archived_abilities) do
+      %i[
+        activate_group_member
+        add_cluster
+        admin_achievement
+        admin_ai_catalog_item
+        admin_build
+        admin_cicd_variables
+        admin_cluster
+        admin_compliance_framework
+        admin_compliance_pipeline_configuration
+        admin_custom_field
+        admin_epic
+        admin_group_member
+        admin_integrations
+        admin_issue
+        admin_issue_board
+        admin_issue_board_list
+        admin_iteration
+        admin_iteration_cadence
+        admin_label
+        admin_member_access_request
+        admin_merge_request
+        admin_milestone
+        admin_namespace
+        admin_note
+        admin_package
+        admin_pipeline
+        admin_protected_environments
+        admin_push_rules
+        admin_runners
+        admin_software_license_policy
+        admin_tag
+        admin_vulnerability
+        admin_wiki
+        admin_work_item
+        award_achievement
+        award_emoji
+        change_group
+        change_new_user_signups_cap
+        change_prevent_sharing_groups_outside_hierarchy
+        change_seat_control
+        change_share_with_group_lock
+        change_visibility_level
+        create_cluster
+        create_custom_emoji
+        create_deploy_token
+        create_epic
+        create_incident
+        create_iteration
+        create_iteration_cadence
+        create_jira_connect_subscription
+        create_merge_request_from
+        create_merge_request_in
+        create_note
+        create_observability_access_request
+        create_package
+        create_projects
+        create_resource_access_tokens
+        create_runners
+        create_subgroup
+        create_test_case
+        create_wiki
+        import_projects
+        invite_group_members
+        manage_merge_request_settings
+        modify_security_policy
+        push_code
+        push_to_delete_protected_branch
+        register_group_runners
+        reopen_issue
+        request_access
+        resolve_note
+        rollover_issues
+        set_epic_created_at
+        set_epic_updated_at
+        set_issue_created_at
+        set_issue_updated_at
+        set_new_issue_metadata
+        set_new_work_item_metadata
+        set_note_created_at
+        set_show_diff_preview_in_email
+        transfer_projects
+        update_cluster
+        update_default_branch_protection
+        update_epic
+        update_git_access_protocol
+        update_issue
+        update_max_artifacts_size
+        update_o11y_settings
+        update_runners_registration_token
+        upload_file
+      ]
+    end
+
+    let(:destroy_abilities) do
+      %i[
+        destroy_deploy_token
+        destroy_epic
+        delete_custom_emoji
+        delete_o11y_settings
+        destroy_issue
+        destroy_package
+        destroy_upload
+        destroy_user_achievement
+      ]
+    end
+  end
+
+  describe 'remove_group' do
+    let(:policy) { described_class.new(current_user, group) }
+
+    context 'anonymous user' do
+      let(:current_user) { anonymous }
+
+      it { is_expected.to be_disallowed(:remove_group) }
+    end
+
+    context 'group member' do
+      %w[guest planner reporter developer maintainer].each do |role|
+        context role do
+          let(:current_user) { send(role) }
+
+          it { is_expected.to be_disallowed(:remove_group) }
+        end
+      end
+
+      context 'owner' do
+        let(:current_user) { owner }
+
+        context 'when group is marked for deletion' do
+          let(:group) { create(:group_with_deletion_schedule, organization: organization) }
+
+          before do
+            group.add_owner(owner)
+          end
+
+          it 'allows remove_group action' do
+            expect(policy).to be_allowed(:remove_group)
+          end
+        end
+
+        context 'when group ancestor is marked for deletion' do
+          let(:ancestor) { create(:group_with_deletion_schedule, organization: group.organization) }
+
+          before do
+            group.parent = ancestor
+            group.save!
+          end
+
+          it 'prevents remove_group action' do
+            expect(policy).not_to be_allowed(:remove_group)
+          end
+        end
+
+        context 'when group ancestor is marked for deletion and being deleted' do
+          let(:ancestor) do
+            create(:group_with_deletion_schedule, organization: group.organization, deleted_at: Time.current)
+          end
+
+          before do
+            group.parent = ancestor
+            group.save!
+          end
+
+          it 'allows remove_group action' do
+            expect(policy).to be_allowed(:remove_group)
+          end
+        end
+      end
+    end
+  end
+
   context 'transfer_projects' do
     shared_examples_for 'allowed to transfer projects' do
       before do
@@ -518,11 +754,15 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       end
 
       it_behaves_like 'not allowed to transfer projects' do
+        let(:project_creation_level) { ::Gitlab::Access::OWNER_PROJECT_ACCESS }
+      end
+
+      it_behaves_like 'not allowed to transfer projects' do
         let(:project_creation_level) { ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS }
       end
 
       it_behaves_like 'not allowed to transfer projects' do
-        let(:project_creation_level) { ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS }
+        let(:project_creation_level) { ::Gitlab::Access::DEVELOPER_PROJECT_ACCESS }
       end
     end
 
@@ -534,11 +774,15 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       end
 
       it_behaves_like 'not allowed to transfer projects' do
+        let(:project_creation_level) { ::Gitlab::Access::OWNER_PROJECT_ACCESS }
+      end
+
+      it_behaves_like 'not allowed to transfer projects' do
         let(:project_creation_level) { ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS }
       end
 
       it_behaves_like 'not allowed to transfer projects' do
-        let(:project_creation_level) { ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS }
+        let(:project_creation_level) { ::Gitlab::Access::DEVELOPER_PROJECT_ACCESS }
       end
     end
 
@@ -549,12 +793,16 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
         let(:project_creation_level) { ::Gitlab::Access::NO_ONE_PROJECT_ACCESS }
       end
 
+      it_behaves_like 'not allowed to transfer projects' do
+        let(:project_creation_level) { ::Gitlab::Access::OWNER_PROJECT_ACCESS }
+      end
+
       it_behaves_like 'allowed to transfer projects' do
         let(:project_creation_level) { ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS }
       end
 
       it_behaves_like 'allowed to transfer projects' do
-        let(:project_creation_level) { ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS }
+        let(:project_creation_level) { ::Gitlab::Access::DEVELOPER_PROJECT_ACCESS }
       end
     end
 
@@ -566,133 +814,67 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       end
 
       it_behaves_like 'allowed to transfer projects' do
+        let(:project_creation_level) { ::Gitlab::Access::OWNER_PROJECT_ACCESS }
+      end
+
+      it_behaves_like 'allowed to transfer projects' do
         let(:project_creation_level) { ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS }
       end
 
       it_behaves_like 'allowed to transfer projects' do
-        let(:project_creation_level) { ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS }
+        let(:project_creation_level) { ::Gitlab::Access::DEVELOPER_PROJECT_ACCESS }
       end
     end
   end
 
   context 'create_projects' do
-    context 'when group has no project creation level set' do
-      before do
-        group.update!(project_creation_level: nil)
+    context 'without visibility levels restricted' do
+      where(:project_creation_level, :current_user, :create_projects_allowed?) do
+        nil                                                    | lazy { planner }    | false
+        nil                                                    | lazy { reporter }   | false
+        nil                                                    | lazy { developer }  | true
+        nil                                                    | lazy { maintainer } | true
+        nil                                                    | lazy { owner }      | true
+        nil                                                    | lazy { admin }      | true
+        ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { planner }    | false
+        ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { reporter }   | false
+        ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { developer }  | false
+        ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { maintainer } | false
+        ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { owner }      | false
+        ::Gitlab::Access::NO_ONE_PROJECT_ACCESS                | lazy { admin }      | false
+        ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { planner }    | false
+        ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { reporter }   | false
+        ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { developer }  | false
+        ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { maintainer } | false
+        ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { owner }      | true
+        ::Gitlab::Access::OWNER_PROJECT_ACCESS                 | lazy { admin }      | true
+        ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { planner }    | false
+        ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { reporter }   | false
+        ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { developer }  | false
+        ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { maintainer } | true
+        ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { owner }      | true
+        ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS            | lazy { admin }      | true
+        ::Gitlab::Access::DEVELOPER_PROJECT_ACCESS             | lazy { planner }    | false
+        ::Gitlab::Access::DEVELOPER_PROJECT_ACCESS             | lazy { reporter }   | false
+        ::Gitlab::Access::DEVELOPER_PROJECT_ACCESS             | lazy { developer }  | true
+        ::Gitlab::Access::DEVELOPER_PROJECT_ACCESS             | lazy { maintainer } | true
+        ::Gitlab::Access::DEVELOPER_PROJECT_ACCESS             | lazy { owner }      | true
+        ::Gitlab::Access::DEVELOPER_PROJECT_ACCESS             | lazy { admin }      | true
+        ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS         | lazy { planner }    | false
+        ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS         | lazy { reporter }   | false
+        ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS         | lazy { developer }  | false
+        ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS         | lazy { maintainer } | false
+        ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS         | lazy { owner }      | false
+        ::Gitlab::Access::ADMINISTRATOR_PROJECT_ACCESS         | lazy { admin }      | true
       end
 
-      context 'reporter' do
-        let(:current_user) { reporter }
+      with_them do
+        before do
+          group.update!(project_creation_level: project_creation_level)
+          enable_admin_mode!(current_user) if current_user.admin?
+        end
 
-        it { is_expected.to be_disallowed(:create_projects) }
-      end
-
-      context 'developer' do
-        let(:current_user) { developer }
-
-        it { is_expected.to be_allowed(:create_projects) }
-      end
-
-      context 'maintainer' do
-        let(:current_user) { maintainer }
-
-        it { is_expected.to be_allowed(:create_projects) }
-      end
-
-      context 'owner' do
-        let(:current_user) { owner }
-
-        it { is_expected.to be_allowed(:create_projects) }
-      end
-    end
-
-    context 'when group has project creation level set to no one' do
-      before do
-        group.update!(project_creation_level: ::Gitlab::Access::NO_ONE_PROJECT_ACCESS)
-      end
-
-      context 'reporter' do
-        let(:current_user) { reporter }
-
-        it { is_expected.to be_disallowed(:create_projects) }
-      end
-
-      context 'developer' do
-        let(:current_user) { developer }
-
-        it { is_expected.to be_disallowed(:create_projects) }
-      end
-
-      context 'maintainer' do
-        let(:current_user) { maintainer }
-
-        it { is_expected.to be_disallowed(:create_projects) }
-      end
-
-      context 'owner' do
-        let(:current_user) { owner }
-
-        it { is_expected.to be_disallowed(:create_projects) }
-      end
-    end
-
-    context 'when group has project creation level set to maintainer only' do
-      before do
-        group.update!(project_creation_level: ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS)
-      end
-
-      context 'reporter' do
-        let(:current_user) { reporter }
-
-        it { is_expected.to be_disallowed(:create_projects) }
-      end
-
-      context 'developer' do
-        let(:current_user) { developer }
-
-        it { is_expected.to be_disallowed(:create_projects) }
-      end
-
-      context 'maintainer' do
-        let(:current_user) { maintainer }
-
-        it { is_expected.to be_allowed(:create_projects) }
-      end
-
-      context 'owner' do
-        let(:current_user) { owner }
-
-        it { is_expected.to be_allowed(:create_projects) }
-      end
-    end
-
-    context 'when group has project creation level set to developers + maintainer' do
-      before do
-        group.update!(project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS)
-      end
-
-      context 'reporter' do
-        let(:current_user) { reporter }
-
-        it { is_expected.to be_disallowed(:create_projects) }
-      end
-
-      context 'developer' do
-        let(:current_user) { developer }
-
-        it { is_expected.to be_allowed(:create_projects) }
-      end
-
-      context 'maintainer' do
-        let(:current_user) { maintainer }
-
-        it { is_expected.to be_allowed(:create_projects) }
-      end
-
-      context 'owner' do
-        let(:current_user) { owner }
-
-        it { is_expected.to be_allowed(:create_projects) }
+        it { is_expected.to(create_projects_allowed? ? be_allowed(:create_projects) : be_disallowed(:create_projects)) }
       end
     end
 
@@ -759,6 +941,12 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     context 'when group has no project creation level set' do
       let(:project_creation_level) { nil }
 
+      context 'planner' do
+        let(:current_user) { planner }
+
+        it { is_expected.to be_disallowed(:import_projects) }
+      end
+
       context 'reporter' do
         let(:current_user) { reporter }
 
@@ -787,6 +975,12 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     context 'when group has project creation level set to no one' do
       let(:project_creation_level) { ::Gitlab::Access::NO_ONE_PROJECT_ACCESS }
 
+      context 'planner' do
+        let(:current_user) { planner }
+
+        it { is_expected.to be_disallowed(:import_projects) }
+      end
+
       context 'reporter' do
         let(:current_user) { reporter }
 
@@ -812,8 +1006,48 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       end
     end
 
-    context 'when group has project creation level set to maintainer only' do
+    context 'when group has project creation level set to owner' do
+      let(:project_creation_level) { ::Gitlab::Access::OWNER_PROJECT_ACCESS }
+
+      context 'planner' do
+        let(:current_user) { planner }
+
+        it { is_expected.to be_disallowed(:import_projects) }
+      end
+
+      context 'reporter' do
+        let(:current_user) { reporter }
+
+        it { is_expected.to be_disallowed(:import_projects) }
+      end
+
+      context 'developer' do
+        let(:current_user) { developer }
+
+        it { is_expected.to be_disallowed(:import_projects) }
+      end
+
+      context 'maintainer' do
+        let(:current_user) { maintainer }
+
+        it { is_expected.to be_allowed(:import_projects) }
+      end
+
+      context 'owner' do
+        let(:current_user) { owner }
+
+        it { is_expected.to be_allowed(:import_projects) }
+      end
+    end
+
+    context 'when group has project creation level set to maintainer' do
       let(:project_creation_level) { ::Gitlab::Access::MAINTAINER_PROJECT_ACCESS }
+
+      context 'planner' do
+        let(:current_user) { planner }
+
+        it { is_expected.to be_disallowed(:import_projects) }
+      end
 
       context 'reporter' do
         let(:current_user) { reporter }
@@ -841,7 +1075,13 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     end
 
     context 'when group has project creation level set to developers + maintainer' do
-      let(:project_creation_level) { ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS }
+      let(:project_creation_level) { ::Gitlab::Access::DEVELOPER_PROJECT_ACCESS }
+
+      context 'planner' do
+        let(:current_user) { planner }
+
+        it { is_expected.to be_disallowed(:import_projects) }
+      end
 
       context 'reporter' do
         let(:current_user) { reporter }
@@ -875,6 +1115,12 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
         group.update!(subgroup_creation_level: ::Gitlab::Access::OWNER_SUBGROUP_ACCESS)
       end
 
+      context 'planner' do
+        let(:current_user) { planner }
+
+        it { is_expected.to be_disallowed(:create_subgroup) }
+      end
+
       context 'reporter' do
         let(:current_user) { reporter }
 
@@ -903,6 +1149,12 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     context 'when group has subgroup creation level set to maintainer' do
       before do
         group.update!(subgroup_creation_level: ::Gitlab::Access::MAINTAINER_SUBGROUP_ACCESS)
+      end
+
+      context 'planner' do
+        let(:current_user) { planner }
+
+        it { is_expected.to be_disallowed(:create_subgroup) }
       end
 
       context 'reporter' do
@@ -959,7 +1211,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       end
     end
 
-    %w[guest reporter developer maintainer owner].each do |role|
+    %w[guest planner reporter developer maintainer owner].each do |role|
       context role do
         let(:current_user) { send(role) }
 
@@ -1057,6 +1309,12 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       it { is_expected.to be_disallowed(:create_jira_connect_subscription) }
     end
 
+    context 'with planner' do
+      let(:current_user) { planner }
+
+      it { is_expected.to be_disallowed(:create_jira_connect_subscription) }
+    end
+
     context 'with guest' do
       let(:current_user) { guest }
 
@@ -1107,10 +1365,32 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       it { is_expected.to be_allowed(:read_package) }
     end
 
+    context 'with planner' do
+      let(:current_user) { planner }
+
+      it { is_expected.to be_allowed(:read_package) }
+
+      context 'when allow_guest_plus_roles_to_pull_packages is disabled' do
+        before do
+          stub_feature_flags(allow_guest_plus_roles_to_pull_packages: false)
+        end
+
+        it { is_expected.to be_disallowed(:read_package) }
+      end
+    end
+
     context 'with guest' do
       let(:current_user) { guest }
 
-      it { is_expected.to be_disallowed(:read_package) }
+      it { is_expected.to be_allowed(:read_package) }
+
+      context 'when allow_guest_plus_roles_to_pull_packages is disabled' do
+        before do
+          stub_feature_flags(allow_guest_plus_roles_to_pull_packages: false)
+        end
+
+        it { is_expected.to be_disallowed(:read_package) }
+      end
     end
 
     context 'with non member' do
@@ -1196,7 +1476,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       end
 
       context 'all other user types' do
-        User::USER_TYPES.except(:human, :project_bot, :placeholder, :import_user).each_value do |user_type|
+        User::USER_TYPES.except(:human, :project_bot, :admin_bot, :placeholder, :import_user).each_value do |user_type|
           context "with user_type #{user_type}" do
             before do
               current_user.update!(user_type: user_type)
@@ -1221,14 +1501,10 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
 
   context 'package registry' do
     context 'deploy token user' do
-      let!(:group_deploy_token) do
-        create(:group_deploy_token, group: group, deploy_token: deploy_token)
-      end
-
       subject { described_class.new(deploy_token, group) }
 
       context 'with read_package_registry scope' do
-        let(:deploy_token) { create(:deploy_token, :group, read_package_registry: true) }
+        let(:deploy_token) { create(:deploy_token, :group, read_package_registry: true, groups: [group]) }
 
         it { is_expected.to be_allowed(:read_package) }
         it { is_expected.to be_allowed(:read_group) }
@@ -1236,7 +1512,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       end
 
       context 'with write_package_registry scope' do
-        let(:deploy_token) { create(:deploy_token, :group, write_package_registry: true) }
+        let(:deploy_token) { create(:deploy_token, :group, write_package_registry: true, groups: [group]) }
 
         it { is_expected.to be_allowed(:create_package) }
         it { is_expected.to be_allowed(:read_package) }
@@ -1253,7 +1529,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     let_it_be(:current_user) { Users::Internal.support_bot }
 
     before do
-      allow(Gitlab::ServiceDesk).to receive(:supported?).and_return(true)
+      allow(::ServiceDesk).to receive(:supported?).and_return(true)
     end
 
     it { expect_disallowed(:read_label) }
@@ -1310,7 +1586,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     end
   end
 
-  describe 'update_runners_registration_token' do
+  describe 'runner registration token settings' do
     let(:allow_runner_registration_token) { true }
 
     before do
@@ -1321,16 +1597,19 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       let(:current_user) { admin }
 
       context 'when admin mode is enabled', :enable_admin_mode do
+        it { is_expected.to be_allowed(:read_runners_registration_token) }
         it { is_expected.to be_allowed(:update_runners_registration_token) }
 
         context 'with registration tokens disabled' do
           let(:allow_runner_registration_token) { false }
 
+          it { is_expected.to be_disallowed(:read_runners_registration_token) }
           it { is_expected.to be_disallowed(:update_runners_registration_token) }
         end
       end
 
       context 'when admin mode is disabled' do
+        it { is_expected.to be_disallowed(:read_runners_registration_token) }
         it { is_expected.to be_disallowed(:update_runners_registration_token) }
       end
     end
@@ -1338,11 +1617,13 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     context 'with owner' do
       let(:current_user) { owner }
 
+      it { is_expected.to be_allowed(:read_runners_registration_token) }
       it { is_expected.to be_allowed(:update_runners_registration_token) }
 
       context 'with registration tokens disabled' do
         let(:allow_runner_registration_token) { false }
 
+        it { is_expected.to be_disallowed(:read_runners_registration_token) }
         it { is_expected.to be_disallowed(:update_runners_registration_token) }
       end
     end
@@ -1350,31 +1631,63 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     context 'with maintainer' do
       let(:current_user) { maintainer }
 
+      it { is_expected.to be_disallowed(:read_runners_registration_token) }
       it { is_expected.to be_disallowed(:update_runners_registration_token) }
     end
 
     context 'with reporter' do
       let(:current_user) { reporter }
 
+      it { is_expected.to be_disallowed(:read_runners_registration_token) }
+      it { is_expected.to be_disallowed(:update_runners_registration_token) }
+    end
+
+    context 'with planner' do
+      let(:current_user) { planner }
+
+      it { is_expected.to be_disallowed(:read_runners_registration_token) }
       it { is_expected.to be_disallowed(:update_runners_registration_token) }
     end
 
     context 'with guest' do
       let(:current_user) { guest }
 
+      it { is_expected.to be_disallowed(:read_runners_registration_token) }
       it { is_expected.to be_disallowed(:update_runners_registration_token) }
     end
 
     context 'with non member' do
       let(:current_user) { create(:user) }
 
+      it { is_expected.to be_disallowed(:read_runners_registration_token) }
       it { is_expected.to be_disallowed(:update_runners_registration_token) }
     end
 
     context 'with anonymous' do
       let(:current_user) { nil }
 
+      it { is_expected.to be_disallowed(:read_runners_registration_token) }
       it { is_expected.to be_disallowed(:update_runners_registration_token) }
+    end
+  end
+
+  describe 'invite_group_members ability' do
+    context 'admin' do
+      let(:current_user) { admin }
+
+      context 'when admin mode is enabled', :enable_admin_mode do
+        it { is_expected.to be_allowed(:invite_group_members) }
+      end
+
+      context 'when admin mode is disabled' do
+        it { is_expected.to be_disallowed(:invite_group_members) }
+      end
+    end
+
+    context 'group owner' do
+      let(:current_user) { owner }
+
+      it { is_expected.to be_allowed(:invite_group_members) }
     end
   end
 
@@ -1489,6 +1802,12 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       it { is_expected.to be_disallowed(:register_group_runners) }
     end
 
+    context 'with planner' do
+      let(:current_user) { planner }
+
+      it { is_expected.to be_disallowed(:register_group_runners) }
+    end
+
     context 'with guest' do
       let(:current_user) { guest }
 
@@ -1508,7 +1827,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     end
   end
 
-  describe 'create_runner' do
+  describe 'create_runners' do
     shared_examples 'disallowed when group runner registration disabled' do
       context 'with group runner registration disabled' do
         before do
@@ -1519,13 +1838,13 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
         context 'with specific group runner registration enabled' do
           let(:runner_registration_enabled) { true }
 
-          it { is_expected.to be_disallowed(:create_runner) }
+          it { is_expected.to be_disallowed(:create_runners) }
         end
 
         context 'with specific group runner registration disabled' do
           let(:runner_registration_enabled) { false }
 
-          it { is_expected.to be_disallowed(:create_runner) }
+          it { is_expected.to be_disallowed(:create_runners) }
         end
       end
     end
@@ -1534,14 +1853,14 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       let(:current_user) { admin }
 
       context 'when admin mode is enabled', :enable_admin_mode do
-        it { is_expected.to be_allowed(:create_runner) }
+        it { is_expected.to be_allowed(:create_runners) }
 
         context 'with specific group runner registration disabled' do
           before do
             group.runner_registration_enabled = false
           end
 
-          it { is_expected.to be_allowed(:create_runner) }
+          it { is_expected.to be_allowed(:create_runners) }
         end
 
         context 'with group runner registration disabled' do
@@ -1553,26 +1872,26 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
           context 'with specific group runner registration enabled' do
             let(:runner_registration_enabled) { true }
 
-            it { is_expected.to be_allowed(:create_runner) }
+            it { is_expected.to be_allowed(:create_runners) }
           end
 
           context 'with specific group runner registration disabled' do
             let(:runner_registration_enabled) { false }
 
-            it { is_expected.to be_allowed(:create_runner) }
+            it { is_expected.to be_allowed(:create_runners) }
           end
         end
       end
 
       context 'when admin mode is disabled' do
-        it { is_expected.to be_disallowed(:create_runner) }
+        it { is_expected.to be_disallowed(:create_runners) }
       end
     end
 
     context 'with owner' do
       let(:current_user) { owner }
 
-      it { is_expected.to be_allowed(:create_runner) }
+      it { is_expected.to be_allowed(:create_runners) }
 
       it_behaves_like 'disallowed when group runner registration disabled'
     end
@@ -1580,31 +1899,37 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     context 'with maintainer' do
       let(:current_user) { maintainer }
 
-      it { is_expected.to be_disallowed(:create_runner) }
+      it { is_expected.to be_disallowed(:create_runners) }
     end
 
     context 'with reporter' do
       let(:current_user) { reporter }
 
-      it { is_expected.to be_disallowed(:create_runner) }
+      it { is_expected.to be_disallowed(:create_runners) }
+    end
+
+    context 'with planner' do
+      let(:current_user) { planner }
+
+      it { is_expected.to be_disallowed(:create_runners) }
     end
 
     context 'with guest' do
       let(:current_user) { guest }
 
-      it { is_expected.to be_disallowed(:create_runner) }
+      it { is_expected.to be_disallowed(:create_runners) }
     end
 
     context 'with developer' do
       let(:current_user) { developer }
 
-      it { is_expected.to be_disallowed(:create_runner) }
+      it { is_expected.to be_disallowed(:create_runners) }
     end
 
     context 'with anonymous' do
       let(:current_user) { nil }
 
-      it { is_expected.to be_disallowed(:create_runner) }
+      it { is_expected.to be_disallowed(:create_runners) }
     end
   end
 
@@ -1613,54 +1938,60 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
       let(:current_user) { admin }
 
       context 'when admin mode is enabled', :enable_admin_mode do
-        specify { is_expected.to be_allowed(:read_group_all_available_runners) }
+        it { is_expected.to be_allowed(:read_group_all_available_runners) }
       end
 
       context 'when admin mode is disabled' do
-        specify { is_expected.to be_disallowed(:read_group_all_available_runners) }
+        it { is_expected.to be_disallowed(:read_group_all_available_runners) }
       end
     end
 
     context 'with owner' do
       let(:current_user) { owner }
 
-      specify { is_expected.to be_allowed(:read_group_all_available_runners) }
+      it { is_expected.to be_allowed(:read_group_all_available_runners) }
     end
 
     context 'with maintainer' do
       let(:current_user) { maintainer }
 
-      specify { is_expected.to be_allowed(:read_group_all_available_runners) }
+      it { is_expected.to be_allowed(:read_group_all_available_runners) }
     end
 
     context 'with developer' do
       let(:current_user) { developer }
 
-      specify { is_expected.to be_allowed(:read_group_all_available_runners) }
+      it { is_expected.to be_allowed(:read_group_all_available_runners) }
     end
 
     context 'with reporter' do
       let(:current_user) { reporter }
 
-      specify { is_expected.to be_disallowed(:read_group_all_available_runners) }
+      it { is_expected.to be_disallowed(:read_group_all_available_runners) }
+    end
+
+    context 'with planner' do
+      let(:current_user) { planner }
+
+      it { is_expected.to be_disallowed(:read_group_all_available_runners) }
     end
 
     context 'with guest' do
       let(:current_user) { guest }
 
-      specify { is_expected.to be_disallowed(:read_group_all_available_runners) }
+      it { is_expected.to be_disallowed(:read_group_all_available_runners) }
     end
 
     context 'with non member' do
       let(:current_user) { create(:user) }
 
-      specify { is_expected.to be_disallowed(:read_group_all_available_runners) }
+      it { is_expected.to be_disallowed(:read_group_all_available_runners) }
     end
 
     context 'with anonymous' do
       let(:current_user) { nil }
 
-      specify { is_expected.to be_disallowed(:read_group_all_available_runners) }
+      it { is_expected.to be_disallowed(:read_group_all_available_runners) }
     end
   end
 
@@ -1714,6 +2045,7 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
         :maintainer | nil   | false
         :developer  | nil   | false
         :reporter   | nil   | false
+        :planner    | nil   | false
         :guest      | nil   | false
       end
 
@@ -1732,38 +2064,38 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
   describe 'achievements' do
     let(:current_user) { owner }
 
-    specify { is_expected.to be_allowed(:read_achievement) }
-    specify { is_expected.to be_allowed(:admin_achievement) }
-    specify { is_expected.to be_allowed(:award_achievement) }
-    specify { is_expected.to be_allowed(:destroy_user_achievement) }
+    it { is_expected.to be_allowed(:read_achievement) }
+    it { is_expected.to be_allowed(:admin_achievement) }
+    it { is_expected.to be_allowed(:award_achievement) }
+    it { is_expected.to be_allowed(:destroy_user_achievement) }
 
     context 'with feature flag disabled' do
       before do
         stub_feature_flags(achievements: false)
       end
 
-      specify { is_expected.to be_disallowed(:read_achievement) }
-      specify { is_expected.to be_disallowed(:admin_achievement) }
-      specify { is_expected.to be_disallowed(:award_achievement) }
-      specify { is_expected.to be_disallowed(:destroy_user_achievement) }
+      it { is_expected.to be_disallowed(:read_achievement) }
+      it { is_expected.to be_disallowed(:admin_achievement) }
+      it { is_expected.to be_disallowed(:award_achievement) }
+      it { is_expected.to be_disallowed(:destroy_user_achievement) }
     end
 
     context 'when current user is not a group member' do
       let(:current_user) { non_group_member }
 
-      specify { is_expected.to be_disallowed(:read_achievement) }
+      it { is_expected.to be_disallowed(:read_achievement) }
 
       context 'when the group is public' do
         let_it_be(:group) { create(:group, :public) }
 
-        specify { is_expected.to be_allowed(:read_achievement) }
+        it { is_expected.to be_allowed(:read_achievement) }
       end
     end
 
     context 'when current user is not an owner' do
       let(:current_user) { maintainer }
 
-      specify { is_expected.to be_disallowed(:destroy_user_achievement) }
+      it { is_expected.to be_disallowed(:destroy_user_achievement) }
     end
   end
 
@@ -1771,13 +2103,105 @@ RSpec.describe GroupPolicy, feature_category: :system_access do
     context 'with maintainer' do
       let(:current_user) { maintainer }
 
-      specify { is_expected.to be_disallowed(:admin_package) }
+      it { is_expected.to be_disallowed(:admin_package) }
     end
 
     context 'with owner' do
       let(:current_user) { owner }
 
-      specify { is_expected.to be_allowed(:admin_package) }
+      it { is_expected.to be_allowed(:admin_package) }
+    end
+  end
+
+  describe 'set_new_issue_metadata and set_new_work_item_metadata abilities' do
+    %w[guest planner reporter developer maintainer owner].each do |role|
+      context "when user is #{role}" do
+        let(:current_user) { send(role) }
+
+        it 'allows setting metadata for new issues and work items' do
+          expect_allowed :set_new_issue_metadata, :set_new_work_item_metadata
+        end
+      end
+    end
+
+    context 'when user is not a group member' do
+      let(:current_user) { non_group_member }
+
+      it 'disallows setting metadata for new issues and work items' do
+        expect_disallowed :set_new_issue_metadata, :set_new_work_item_metadata
+      end
+    end
+
+    context 'when user is admin' do
+      let(:current_user) { admin }
+
+      context 'when admin mode enabled', :enable_admin_mode do
+        it 'allows setting metadata for new issues and work items' do
+          expect_allowed :set_new_issue_metadata, :set_new_work_item_metadata
+        end
+      end
+
+      context 'when admin mode disabled' do
+        it 'disallows setting metadata for new issues and work items' do
+          expect_disallowed :set_new_issue_metadata, :set_new_work_item_metadata
+        end
+      end
+    end
+
+    context 'when current user is nil' do
+      let(:current_user) { nil }
+
+      it 'disallows setting metadata for new issues and work items' do
+        expect_disallowed :set_new_issue_metadata, :set_new_work_item_metadata
+      end
+    end
+  end
+
+  describe 'view_edit_page permission' do
+    subject(:policy) { described_class.new(current_user, group) }
+
+    context 'when user has remove_group permission' do
+      let(:current_user) { owner }
+
+      it { is_expected.to be_allowed(:view_edit_page) }
+    end
+
+    context 'when user has archive_group permission' do
+      let(:current_user) { owner }
+
+      it { is_expected.to be_allowed(:view_edit_page) }
+
+      context 'when archive_group feature flag is disabled' do
+        before do
+          stub_feature_flags(archive_group: false)
+        end
+
+        it { is_expected.to be_allowed(:view_edit_page) }
+      end
+    end
+
+    context 'when user does not have archive_group permissions' do
+      let(:current_user) { maintainer }
+
+      it { is_expected.to be_disallowed(:view_edit_page) }
+    end
+
+    context 'with archived group' do
+      before do
+        group.namespace_settings.update!(archived: true)
+      end
+
+      context 'when user is owner' do
+        let(:current_user) { owner }
+
+        it { is_expected.to be_allowed(:view_edit_page) }
+      end
+
+      context 'when user is maintainer' do
+        let(:current_user) { maintainer }
+
+        it { is_expected.to be_disallowed(:view_edit_page) }
+      end
     end
   end
 end

@@ -102,15 +102,89 @@ RSpec.describe 'Group routing', "routing" do
     end
   end
 
-  describe 'service accounts' do
-    it 'routes to the new service account' do
-      expect(get('/groups/gitlabhq/-/service_accounts/new')).to route_to('groups/service_accounts#index', group_id: 'gitlabhq', vueroute: 'new')
-    end
-  end
-
   describe Groups::Settings::RolesAndPermissionsController, 'routing' do
     it 'routes to the new member role' do
       expect(get('/groups/gitlabhq/-/settings/roles_and_permissions/new')).to route_to('groups/settings/roles_and_permissions#new', group_id: 'gitlabhq')
+    end
+  end
+
+  describe Groups::Settings::ServiceAccountsController, 'routing' do
+    it 'routes to service accounts' do
+      expect(get('/groups/gitlabhq/-/settings/service_accounts')).to route_to('groups/settings/service_accounts#index', group_id: 'gitlabhq')
+    end
+
+    it 'routes to the vue route' do
+      expect(get('/groups/gitlabhq/-/settings/service_accounts/access_tokens')).to route_to('groups/settings/service_accounts#index', group_id: 'gitlabhq', vueroute: 'access_tokens')
+    end
+  end
+
+  describe 'Compliance Dashboard routing' do
+    it 'routes JSON framework requests to the API controller' do
+      expect(get: '/groups/gitlabhq/-/security/compliance_dashboard/frameworks/123.json').to route_to(
+        controller: 'groups/security/compliance_dashboard/frameworks',
+        action: 'show',
+        group_id: 'gitlabhq',
+        id: '123',
+        format: 'json'
+      )
+    end
+
+    it 'does not route non-numeric IDs for JSON requests' do
+      expect(get: '/groups/gitlabhq/-/security/compliance_dashboard/frameworks/abc.json').to route_to(
+        controller: 'groups/security/compliance_dashboards',
+        action: 'show',
+        group_id: 'gitlabhq',
+        vueroute: 'frameworks/abc',
+        format: 'json'
+      )
+    end
+
+    it 'routes non-JSON framework requests to Vue' do
+      expect(get: '/groups/gitlabhq/-/security/compliance_dashboard/frameworks/123').to route_to(
+        controller: 'groups/security/compliance_dashboards',
+        action: 'show',
+        group_id: 'gitlabhq',
+        vueroute: 'frameworks/123'
+      )
+    end
+
+    it 'routes arbitrary Vue paths correctly' do
+      expect(get: '/groups/gitlabhq/-/security/compliance_dashboard/some/nested/path').to route_to(
+        controller: 'groups/security/compliance_dashboards',
+        action: 'show',
+        group_id: 'gitlabhq',
+        vueroute: 'some/nested/path'
+      )
+    end
+
+    describe 'exports' do
+      it 'routes compliance status report export' do
+        expect(get: '/groups/gitlabhq/-/security/compliance_dashboard/exports/compliance_status_report.csv').to route_to(
+          controller: 'groups/security/compliance_dashboard/exports',
+          action: 'compliance_status_report',
+          group_id: 'gitlabhq',
+          format: 'csv'
+        )
+      end
+
+      it 'routes violations report export' do
+        expect(get: '/groups/gitlabhq/-/security/compliance_dashboard/exports/violations_report.csv').to route_to(
+          controller: 'groups/security/compliance_dashboard/exports',
+          action: 'violations_report',
+          group_id: 'gitlabhq',
+          format: 'csv'
+        )
+      end
+    end
+  end
+
+  describe Groups::Settings::GitlabDuo::UsageController, 'routing', feature_category: :consumables_cost_management do
+    it 'routes / to #index' do
+      expect(get('/groups/gitlabhq/-/settings/gitlab_duo/usage')).to route_to(
+        controller: 'groups/settings/gitlab_duo/usage',
+        action: 'index',
+        group_id: 'gitlabhq'
+      )
     end
   end
 end

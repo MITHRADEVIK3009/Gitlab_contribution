@@ -46,7 +46,7 @@ RSpec.describe ::EE::API::Entities::UserWithAdmin do
       end
 
       it 'does not have the is_auditor param' do
-        expect(subject[:is_auditor]).to be nil
+        expect(subject[:is_auditor]).to be_nil
       end
     end
   end
@@ -58,7 +58,7 @@ RSpec.describe ::EE::API::Entities::UserWithAdmin do
       end
 
       it 'returns false when user is not provisioned by group' do
-        expect(subject[:provisioned_by_group]).to be nil
+        expect(subject[:provisioned_by_group]).to be_nil
       end
 
       context 'when user is provisioned by group' do
@@ -82,7 +82,7 @@ RSpec.describe ::EE::API::Entities::UserWithAdmin do
       end
 
       it 'does not have the provisioned_by_group_id param' do
-        expect(subject[:provisioned_by_group_id]).to be nil
+        expect(subject[:provisioned_by_group_id]).to be_nil
       end
     end
   end
@@ -94,12 +94,15 @@ RSpec.describe ::EE::API::Entities::UserWithAdmin do
       end
 
       it 'returns nil when user is not associated with an enterprise group' do
-        expect(subject[:enterprise_group_id]).to be nil
+        expect(subject[:enterprise_group_id]).to be_nil
       end
 
       context 'when user is associated with an enterprise group' do
         let(:group) { create(:group) }
-        let!(:user_detail) { create(:user_detail, user: user, enterprise_group_id: group.id) }
+
+        before do
+          user.update!(enterprise_group: group)
+        end
 
         it 'returns the id of the enterprise group' do
           expect(subject[:enterprise_group_id]).to eq(group.id)
@@ -113,7 +116,7 @@ RSpec.describe ::EE::API::Entities::UserWithAdmin do
       end
 
       it 'does not have the enterprise_group_id param' do
-        expect(subject[:enterprise_group_id]).to be nil
+        expect(subject[:enterprise_group_id]).to be_nil
       end
     end
   end
@@ -125,14 +128,15 @@ RSpec.describe ::EE::API::Entities::UserWithAdmin do
       end
 
       it 'returns nil when user is not associated with an enterprise group' do
-        expect(subject[:enterprise_group_associated_at]).to be nil
+        expect(subject[:enterprise_group_associated_at]).to be_nil
       end
 
       context 'when user is associated with an enterprise group' do
         let(:group) { create(:group) }
         let(:associated_at) { Time.current }
-        let!(:user_detail) do
-          create(:user_detail, user: user, enterprise_group_id: group.id, enterprise_group_associated_at: associated_at)
+
+        before do
+          user.user_detail.update!(enterprise_group_id: group.id, enterprise_group_associated_at: associated_at)
         end
 
         it 'returns the time when the user was associated with the enterprise group' do
@@ -147,7 +151,7 @@ RSpec.describe ::EE::API::Entities::UserWithAdmin do
       end
 
       it 'does not have the enterprise_group_associated_at param' do
-        expect(subject[:enterprise_group_associated_at]).to be nil
+        expect(subject[:enterprise_group_associated_at]).to be_nil
       end
     end
   end

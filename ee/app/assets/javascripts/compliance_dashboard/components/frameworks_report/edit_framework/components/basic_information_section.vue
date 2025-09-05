@@ -9,6 +9,8 @@ import {
   GlSprintf,
   GlButton,
   GlPopover,
+  GlAccordion,
+  GlAccordionItem,
 } from '@gitlab/ui';
 import { debounce } from 'lodash';
 import { __ } from '~/locale';
@@ -30,7 +32,6 @@ export default {
   components: {
     ColorPicker,
     EditSection,
-
     GlFormCheckbox,
     GlFormGroup,
     GlFormInput,
@@ -40,10 +41,10 @@ export default {
     GlAlert,
     GlButton,
     GlFormTextarea,
+    GlAccordion,
+    GlAccordionItem,
   },
-
   inject: [
-    'featurePipelineMaintenanceModeEnabled',
     'migratePipelineToPolicyPath',
     'pipelineConfigurationFullPathEnabled',
     'pipelineConfigurationEnabled',
@@ -60,6 +61,16 @@ export default {
       default: false,
     },
     hasMigratedPipeline: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    showValidation: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    isInherited: {
       type: Boolean,
       required: false,
       default: false,
@@ -84,13 +95,12 @@ export default {
         return this.pipelineExecutionPolicyPath;
       }
 
-      const urlSearchParams = new URLSearchParams([
-        ['path', this.formData.pipelineConfigurationFullPath],
-        ['compliance_framework_name', this.formData.name],
-        ['compliance_framework_id', getIdFromGraphQLId(this.formData.id)],
-      ]);
+      const url = new URL(this.pipelineExecutionPolicyPath, document.location.href);
+      url.searchParams.set('path', this.formData.pipelineConfigurationFullPath);
+      url.searchParams.set('compliance_framework_name', this.formData.name);
+      url.searchParams.set('compliance_framework_id', getIdFromGraphQLId(this.formData.id));
 
-      return `${this.pipelineExecutionPolicyPath}&${urlSearchParams.toString()}`;
+      return url.toString();
     },
     deprecationWarningButtonText() {
       if (this.isCreatingNewPolicy) {
@@ -112,37 +122,27 @@ export default {
       if (!this.formData.name || this.formData.name.length > maxNameLength) {
         return this.$options.i18n.titleInputInvalid;
       }
-
       if (RESERVED_NAMES.includes(this.formData.name.toLowerCase())) {
         return this.$options.i18n.nameInputReserved(this.formData.name);
       }
-
       return '';
     },
 
     compliancePipelineConfigurationHelpPath() {
-      return helpPagePath('user/group/compliance_pipelines', {
+      return helpPagePath('user/compliance/compliance_pipelines', {
         anchor: 'example-configuration',
       });
     },
 
     isValidColor() {
-      return validateHexColor(this.formData.color);
+      return Boolean(this.formData.color) && validateHexColor(this.formData.color);
     },
 
     isValidName() {
-      if (this.formData.name === null) {
-        return null;
-      }
-
-      return this.nameFeedbackMessage === '';
+      return Boolean(this.formData.name) && this.nameFeedbackMessage === '';
     },
 
     isValidDescription() {
-      if (this.formData.description === null) {
-        return null;
-      }
-
       return Boolean(this.formData.description);
     },
 
@@ -167,10 +167,45 @@ export default {
       );
     },
     showMaintenanceModeAlert() {
-      return this.featurePipelineMaintenanceModeEnabled && !this.maintenanceModeDismissed;
+      return !this.maintenanceModeDismissed;
     },
     showPostMigrationAlert() {
       return !this.isCreatingNewPolicy && this.hasMigratedPipeline;
+    },
+    expandPipelineConfig() {
+      return Boolean(this.formData.pipelineConfigurationFullPath);
+    },
+
+    isNameFeedbackVisible() {
+      return this.getValidationState(this.isValidName);
+    },
+
+    isDescriptionFeedbackVisible() {
+      return this.getValidationState(this.isValidDescription);
+    },
+
+    isPipelineConfigurationFeedbackVisible() {
+      return this.getValidationState(this.isValidPipelineConfiguration);
+    },
+
+    isColorFeedbackVisible() {
+      return this.getValidationState(this.isValidColor);
+    },
+
+    nameInputDisabled() {
+      return this.isInherited;
+    },
+
+    descriptionInputDisabled() {
+      return this.isInherited;
+    },
+
+    pipelineConfigDisabled() {
+      return this.isInherited;
+    },
+
+    setAsDefaultDisabled() {
+      return this.isInherited;
     },
   },
 
@@ -188,12 +223,6 @@ export default {
         }
       },
     },
-    isValid: {
-      handler() {
-        this.$emit('valid', this.isValid);
-      },
-      immediate: true,
-    },
   },
 
   methods: {
@@ -207,6 +236,10 @@ export default {
 
     handleOnDismissMaintenanceMode() {
       this.maintenanceModeDismissed = true;
+    },
+
+    getValidationState(state) {
+      return this.showValidation ? state : true;
     },
   },
 
@@ -222,12 +255,13 @@ export default {
     :initially-expanded="isExpanded"
     is-required
     :is-completed="isValid"
+    :is-inherited="isInherited"
   >
     <div class="gl-px-4">
       <gl-form-group
         :label="$options.i18n.titleInputLabel"
         label-for="name-input"
-        :state="isValidName"
+        :state="isNameFeedbackVisible"
         :invalid-feedback="nameFeedbackMessage"
         data-testid="name-input-group"
       >
@@ -235,7 +269,8 @@ export default {
           id="name-input"
           v-model="formData.name"
           name="name"
-          :state="isValidName"
+          :state="isNameFeedbackVisible"
+          :disabled="nameInputDisabled"
           data-testid="name-input"
         />
       </gl-form-group>
@@ -244,105 +279,143 @@ export default {
         :label="$options.i18n.descriptionInputLabel"
         label-for="description-input"
         :invalid-feedback="$options.i18n.descriptionInputInvalid"
-        :state="isValidDescription"
+        :state="isDescriptionFeedbackVisible"
         data-testid="description-input-group"
       >
         <gl-form-textarea
           id="description-input"
           v-model="formData.description"
           name="description"
-          :state="isValidDescription"
+          :state="isDescriptionFeedbackVisible"
+          :disabled="descriptionInputDisabled"
           data-testid="description-input"
           :no-resize="false"
           :rows="5"
         />
       </gl-form-group>
       <color-picker
+        v-if="!isInherited"
         v-model="formData.color"
         :label="$options.i18n.colorInputLabel"
-        :state="isValidColor"
+        :state="isColorFeedbackVisible"
       />
       <gl-form-group
-        v-if="pipelineConfigurationFullPathEnabled && pipelineConfigurationEnabled"
-        :label="$options.i18n.pipelineConfigurationInputLabel"
-        label-for="pipeline-configuration-input"
-        :invalid-feedback="pipelineConfigurationFeedbackMessage"
-        :state="isValidPipelineConfiguration"
-        data-testid="pipeline-configuration-input-group"
+        v-else
+        :label="$options.i18n.colorInputLabel"
+        data-testid="color-display-group"
       >
-        <template #description>
-          <gl-sprintf :message="$options.i18n.pipelineConfigurationInputDescription">
-            <template #code="{ content }">
-              <code>{{ content }}</code>
-            </template>
-
-            <template #link="{ content }">
-              <gl-link :href="compliancePipelineConfigurationHelpPath" target="_blank">{{
-                content
-              }}</gl-link>
-            </template>
-          </gl-sprintf>
-        </template>
-
-        <gl-alert
-          v-if="showMaintenanceModeAlert"
-          variant="warning"
-          class="gl-my-3"
-          data-testid="maintenance-mode-alert"
-          :dismissible="true"
-          :title="$options.i18n.deprecationWarning.title"
-          @dismiss="handleOnDismissMaintenanceMode"
+        <div
+          class="input-group gl-align-center gl-max-w-26 gl-rounded-none gl-rounded-br-base gl-rounded-tr-base"
         >
-          <template v-if="showPostMigrationAlert">
-            <p
-              v-for="(message, index) in $options.i18n.deprecationWarning.postMigrationMessages"
-              :key="index"
-            >
-              {{ message }}
-            </p>
-          </template>
-          <template v-else>
-            <p>
-              <gl-sprintf :message="$options.i18n.deprecationWarning.message">
+          <div class="input-group-prepend">
+            <div
+              class="gl-relative gl-w-7 gl-rounded-bl-base gl-rounded-tl-base gl-border-1 gl-border-solid gl-bg-subtle"
+              :style="{
+                backgroundColor: formData.color,
+                borderColor: 'var(--gl-control-border-color-default)',
+              }"
+            ></div>
+          </div>
+          <gl-form-input
+            :value="formData.color"
+            disabled
+            readonly
+            class="GLFormInput form-control"
+            maxlength="7"
+          />
+        </div>
+      </gl-form-group>
+      <gl-accordion :auto-collapse="false" :header-level="1">
+        <gl-accordion-item
+          :title="$options.i18n.pipelineConfigurationInputLabel"
+          :header-level="1"
+          :visible="expandPipelineConfig"
+        >
+          <gl-form-group
+            v-if="pipelineConfigurationFullPathEnabled && pipelineConfigurationEnabled"
+            label-for="pipeline-configuration-input"
+            :invalid-feedback="pipelineConfigurationFeedbackMessage"
+            :state="isPipelineConfigurationFeedbackVisible"
+            data-testid="pipeline-configuration-input-group"
+          >
+            <template #description>
+              <gl-sprintf :message="$options.i18n.pipelineConfigurationInputDescription">
+                <template #code="{ content }">
+                  <code>{{ content }}</code>
+                </template>
+
                 <template #link="{ content }">
-                  <gl-link :href="pipelineExecutionPolicyPath" target="_blank">{{
+                  <gl-link :href="compliancePipelineConfigurationHelpPath" target="_blank">{{
                     content
                   }}</gl-link>
                 </template>
               </gl-sprintf>
-            </p>
+            </template>
 
-            <gl-sprintf :message="$options.i18n.deprecationWarning.details">
-              <template #link="{ content }">
-                <gl-link :href="migratePipelineToPolicyPath" target="_blank">{{ content }}</gl-link>
-              </template>
-            </gl-sprintf>
-          </template>
-          <template v-if="!showPostMigrationAlert" #actions>
-            <gl-button
-              category="primary"
-              variant="confirm"
-              data-testid="migrate-action-button"
-              :href="dynamicMigratePipelineToPolicyPath"
-              target="_blank"
+            <gl-alert
+              v-if="showMaintenanceModeAlert"
+              variant="warning"
+              class="gl-my-3"
+              data-testid="maintenance-mode-alert"
+              :dismissible="true"
+              :title="$options.i18n.deprecationWarning.title"
+              @dismiss="handleOnDismissMaintenanceMode"
             >
-              {{ deprecationWarningButtonText }}
-            </gl-button>
+              <template v-if="showPostMigrationAlert">
+                <p
+                  v-for="(message, index) in $options.i18n.deprecationWarning.postMigrationMessages"
+                  :key="index"
+                >
+                  {{ message }}
+                </p>
+              </template>
+              <template v-else>
+                <p>
+                  <gl-sprintf :message="$options.i18n.deprecationWarning.message">
+                    <template #link="{ content }">
+                      <gl-link :href="pipelineExecutionPolicyPath" target="_blank">{{
+                        content
+                      }}</gl-link>
+                    </template>
+                  </gl-sprintf>
+                </p>
 
-            <gl-button class="gl-ml-5" @click="handleOnDismissMaintenanceMode">
-              {{ $options.i18n.deprecationWarning.dismiss }}
-            </gl-button>
-          </template>
-        </gl-alert>
+                <gl-sprintf :message="$options.i18n.deprecationWarning.details">
+                  <template #link="{ content }">
+                    <gl-link :href="migratePipelineToPolicyPath" target="_blank">{{
+                      content
+                    }}</gl-link>
+                  </template>
+                </gl-sprintf>
+              </template>
+              <template v-if="!showPostMigrationAlert" #actions>
+                <gl-button
+                  category="primary"
+                  variant="confirm"
+                  data-testid="migrate-action-button"
+                  :href="dynamicMigratePipelineToPolicyPath"
+                  target="_blank"
+                >
+                  {{ deprecationWarningButtonText }}
+                </gl-button>
 
-        <gl-form-input
-          id="pipeline-configuration-input"
-          v-model="formData.pipelineConfigurationFullPath"
-          name="pipeline_configuration_full_path"
-          :state="isValidPipelineConfiguration"
-          data-testid="pipeline-configuration-input"
-        />
-      </gl-form-group>
+                <gl-button class="gl-ml-5" @click="handleOnDismissMaintenanceMode">
+                  {{ $options.i18n.deprecationWarning.dismiss }}
+                </gl-button>
+              </template>
+            </gl-alert>
+
+            <gl-form-input
+              id="pipeline-configuration-input"
+              v-model="formData.pipelineConfigurationFullPath"
+              name="pipeline_configuration_full_path"
+              :state="isPipelineConfigurationFeedbackVisible"
+              :disabled="pipelineConfigDisabled"
+              data-testid="pipeline-configuration-input"
+            />
+          </gl-form-group>
+        </gl-accordion-item>
+      </gl-accordion>
       <template v-if="!pipelineConfigurationEnabled">
         <gl-form-group
           id="disabled-pipeline-configuration-input-group"
@@ -379,7 +452,12 @@ export default {
           </p>
         </gl-popover>
       </template>
-      <gl-form-checkbox v-model="formData.default" name="default">
+      <gl-form-checkbox
+        v-model="formData.default"
+        name="default"
+        class="gl-mt-5"
+        :disabled="setAsDefaultDisabled"
+      >
         <span class="gl-font-bold">{{ $options.i18n.setAsDefault }}</span>
         <template #help>
           <div>

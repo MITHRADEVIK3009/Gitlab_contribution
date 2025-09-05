@@ -8,7 +8,9 @@ RSpec.describe Projects::UpdateMirrorService, feature_category: :source_code_man
     create(:project, :repository, :mirror, import_url: Project::UNKNOWN_IMPORT_URL, only_mirror_protected_branches: false)
   end
 
-  subject(:service) { described_class.new(project, project.first_owner) }
+  let(:current_user) { project.first_owner }
+
+  subject(:service) { described_class.new(project, current_user) }
 
   before do
     allow(project).to receive(:lfs_enabled?).and_return(lfs_enabled)
@@ -30,6 +32,8 @@ RSpec.describe Projects::UpdateMirrorService, feature_category: :source_code_man
     end
 
     it "fetches the upstream repository" do
+      stub_fetch_mirror(project)
+
       expect(project).to receive(:fetch_mirror)
 
       service.execute
@@ -38,7 +42,7 @@ RSpec.describe Projects::UpdateMirrorService, feature_category: :source_code_man
     it 'runs project housekeeping' do
       stub_fetch_mirror(project)
 
-      expect_next_instance_of(Repositories::HousekeepingService) do |svc|
+      expect_next_instance_of(::Repositories::HousekeepingService) do |svc|
         expect(svc).to receive(:increment!)
         expect(svc).to receive(:needed?).and_return(true)
         expect(svc).to receive(:execute)
@@ -419,7 +423,7 @@ RSpec.describe Projects::UpdateMirrorService, feature_category: :source_code_man
 
       context 'when repository changes' do
         before do
-          stub_fetch_mirror(project)
+          stub_fetch_mirror(project, repo_changed: true, tags_changed: false)
         end
 
         context 'when LFS is disabled in the project' do
@@ -444,6 +448,47 @@ RSpec.describe Projects::UpdateMirrorService, feature_category: :source_code_man
             expect(Gitlab::Metrics::Lfs).to receive_message_chain(:update_objects_error_rate, :increment).with(error: false, labels: {})
 
             service.execute
+          end
+
+          context 'when mirror only protected branches option is set' do
+            let(:protected_branch_name) { "protected-branch" }
+            let(:protected_branch_sha) { 'protected_sha_123' }
+            let(:protected_branch_commit) { RepoHelpers.sample_commit }
+
+            let(:unprotected_branch_name) { "unprotected-branch" }
+            let(:unprotected_branch_sha) { 'unprotected_sha_456' }
+            let(:unprotected_branch_commit) { RepoHelpers.another_sample_commit }
+
+            let(:remote_protected_branch) do
+              Gitlab::Git::Branch.new(project.repository, protected_branch_name, protected_branch_sha, protected_branch_commit)
+            end
+
+            let(:remote_unprotected_branch) do
+              Gitlab::Git::Branch.new(project.repository, unprotected_branch_name, unprotected_branch_sha, unprotected_branch_commit)
+            end
+
+            let(:remote_branches) { [remote_protected_branch, remote_unprotected_branch] }
+
+            before do
+              project.update!(only_mirror_protected_branches: true)
+
+              allow(project.repository).to receive_messages(
+                remote_branches: remote_branches
+              )
+            end
+
+            it 'only processes LFS objects from protected branches' do
+              create(:protected_branch, project: project, name: protected_branch_name)
+              project.reload
+
+              expect(Projects::LfsPointers::LfsImportService).to receive(:new).with(
+                project,
+                current_user,
+                { updated_revisions: ["refs/remotes/upstream/#{protected_branch_name}"] }
+              ).and_call_original
+
+              service.execute
+            end
           end
 
           context 'when LFS import fails' do
@@ -484,6 +529,126 @@ RSpec.describe Projects::UpdateMirrorService, feature_category: :source_code_man
               subject.execute
             end
           end
+
+          context 'LFS selective revision processing' do
+            context 'initial mirroring (empty repository)' do
+              let_it_be(:empty_project) { create(:project_empty_repo, :mirror, import_url: Project::UNKNOWN_IMPORT_URL) }
+              let(:empty_project_current_user) { empty_project.first_owner }
+              let(:empty_service) { described_class.new(empty_project, empty_project_current_user) }
+
+              before do
+                allow(empty_project).to receive(:lfs_enabled?).and_return(true)
+                allow(empty_project).to receive(:fetch_mirror) do
+                  Gitaly::FetchRemoteResponse.new(tags_changed: false, repo_changed: true)
+                end
+              end
+
+              it 'passes ["--all"] to LfsImportService for initial mirroring' do
+                expect(Projects::LfsPointers::LfsImportService).to receive(:new).with(
+                  empty_project,
+                  empty_project_current_user,
+                  { updated_revisions: ['--all'] }
+                ).and_call_original
+
+                empty_service.execute
+              end
+            end
+
+            context 'when no branches changed' do
+              before do
+                allow(project.repository).to receive(:remote_branches).and_return(project.repository.branches)
+              end
+
+              it 'does not call LfsImportService' do
+                expect(Projects::LfsPointers::LfsImportService).not_to receive(:new)
+
+                service.execute
+              end
+            end
+
+            context 'when branches with changes' do
+              let(:old_commit_sha) { '48f365f4fef7f4f2eabac6a57e655396f527a1e1' }
+              let(:new_commit_sha) { '4c44e9f2a8b0f8c6cf90ec33034ce04c4a5a11c4' }
+              let(:old_commit) { RepoHelpers.sample_commit }
+              let(:new_commit) { RepoHelpers.another_sample_commit }
+
+              let(:local_main_branch) { Gitlab::Git::Branch.new(project.repository, 'main', old_commit_sha, old_commit) }
+              let(:remote_main_branch) { Gitlab::Git::Branch.new(project.repository, 'main', new_commit_sha, new_commit) }
+
+              let(:remote_branches) { [remote_main_branch] }
+
+              before do
+                allow(project.repository).to receive_messages(
+                  branches: [local_main_branch],
+                  remote_branches: remote_branches,
+                  upstream_branches: remote_branches,
+                  ff_merge: true
+                )
+              end
+
+              context 'when existing branches are updated' do
+                it 'passes commit SHA ranges to LfsImportService for updated branches' do
+                  expect(Projects::LfsPointers::LfsImportService).to receive(:new).with(
+                    project,
+                    current_user,
+                    { updated_revisions: ["#{old_commit_sha}..#{new_commit_sha}"] }
+                  ).and_call_original
+
+                  service.execute
+                end
+              end
+
+              context 'when mixing updated and new branches' do
+                let(:feature_commit_sha) { '0a358369b3d68f5d4e7cf2507d515364f8a1c4ec' }
+                let(:feature_commit) { RepoHelpers.sample_big_commit }
+                let(:remote_feature_branch) { Gitlab::Git::Branch.new(project.repository, 'feature', feature_commit_sha, feature_commit) }
+                let(:remote_branches) { [remote_main_branch, remote_feature_branch] }
+
+                it 'passes SHA ranges for updated branches and full refs for new branches' do
+                  expect(Projects::LfsPointers::LfsImportService).to receive(:new).with(
+                    project,
+                    current_user,
+                    { updated_revisions: [
+                      "#{old_commit_sha}..#{new_commit_sha}",
+                      "refs/remotes/upstream/feature"
+                    ] }
+                  ).and_call_original
+
+                  service.execute
+                end
+
+                context 'with threshold' do
+                  before do
+                    stub_const('Projects::UpdateMirrorService::MAX_NUMBER_TO_PROCESS_SPECIFIC_REVISIONS', 1)
+                  end
+
+                  context 'when the changes are over threshold' do
+                    it 'passes --all to LfsImportService' do
+                      expect(Projects::LfsPointers::LfsImportService).to receive(:new).with(
+                        project,
+                        current_user,
+                        { updated_revisions: ['--all'] }
+                      ).and_call_original
+
+                      service.execute
+                    end
+                  end
+                end
+              end
+            end
+          end
+
+          context 'with mirroring_lfs_optimization feature flag disabled' do
+            before do
+              stub_feature_flags(mirroring_lfs_optimization: false)
+            end
+
+            it 'uses original LFS import behavior without updated_revisions parameter' do
+              expect(Projects::LfsPointers::LfsImportService).to receive(:new).with(project).and_call_original
+
+              service.execute
+            end
+          end
         end
       end
     end
@@ -513,67 +678,35 @@ RSpec.describe Projects::UpdateMirrorService, feature_category: :source_code_man
   end
 
   describe "#update_lfs_objects_and_branches" do
-    context "when the lfs_sync_before_branch_updates FF is disabled" do
-      before do
-        stub_feature_flags(lfs_sync_before_branch_updates: false)
-      end
+    let(:fetch_result) { double('Gitaly::FetchRemoteResponse', repo_changed: repo_changed) }
 
-      it 'calls #update_lfs_objects after #update_branches' do
-        expect(service).to receive(:update_branches).ordered
+    context "and fetch_result.repo_changed is false" do
+      let(:repo_changed) { false }
+
+      it 'does not call #update_lfs_objects' do
+        expect(service).not_to receive(:update_lfs_objects)
+
+        service.update_lfs_objects_and_branches(fetch_result)
+      end
+    end
+
+    context "and fetch_result.repo_changed is true" do
+      let(:repo_changed) { true }
+
+      it 'calls #update_lfs_objects before #update_branches' do
         expect(service).to receive(:update_lfs_objects).ordered
+        expect(service).to receive(:update_branches).ordered
 
-        service.update_lfs_objects_and_branches(nil)
-      end
-    end
-
-    context "when the lfs_sync_before_branch_updates FF is enabled" do
-      before do
-        stub_feature_flags(lfs_sync_before_branch_updates: true)
-      end
-
-      context "but fetch_result does not have the repo_changed attribute" do
-        let(:fetch_result) { double('Gitaly::FetchRemoteResponse') }
-
-        it 'calls #update_lfs_objects after #update_branches' do
-          expect(service).to receive(:update_branches).ordered
-          expect(service).to receive(:update_lfs_objects).ordered
-
-          service.update_lfs_objects_and_branches(nil)
-        end
-      end
-
-      context "and fetch_result has the repo_changed attribute" do
-        let(:fetch_result) { double('Gitaly::FetchRemoteResponse', repo_changed: repo_changed) }
-
-        context "and fetch_result.repo_changed is false" do
-          let(:repo_changed) { false }
-
-          it 'does not call #update_lfs_objects' do
-            expect(service).not_to receive(:update_lfs_objects)
-
-            service.update_lfs_objects_and_branches(fetch_result)
-          end
-        end
-
-        context "and fetch_result.repo_changed is true" do
-          let(:repo_changed) { true }
-
-          it 'calls #update_lfs_objects before #update_branches' do
-            expect(service).to receive(:update_lfs_objects).ordered
-            expect(service).to receive(:update_branches).ordered
-
-            service.update_lfs_objects_and_branches(fetch_result)
-          end
-        end
+        service.update_lfs_objects_and_branches(fetch_result)
       end
     end
   end
 
-  def stub_fetch_mirror(project, repository: project.repository, tags_changed: true)
-    allow(project).to receive(:fetch_mirror) { fetch_mirror(repository, tags_changed: tags_changed) }
+  def stub_fetch_mirror(project, repository: project.repository, tags_changed: true, repo_changed: false)
+    allow(project).to receive(:fetch_mirror) { fetch_mirror(repository, tags_changed: tags_changed, repo_changed: repo_changed) }
   end
 
-  def fetch_mirror(repository, tags_changed: true)
+  def fetch_mirror(repository, tags_changed: true, repo_changed: false)
     masterrev = repository.find_branch("master").dereferenced_target.id
 
     parentrev = repository.commit(masterrev).parent_id
@@ -600,7 +733,7 @@ RSpec.describe Projects::UpdateMirrorService, feature_category: :source_code_man
     # New tag that point to a blob
     repository.write_ref('refs/tags/new-tag-on-blob', 'c74175afd117781cbc983664339a0f599b5bb34e')
 
-    Gitaly::FetchRemoteResponse.new(tags_changed: tags_changed)
+    Gitaly::FetchRemoteResponse.new(tags_changed: tags_changed, repo_changed: repo_changed)
   end
 
   def modify_tag(repository, tag_name)

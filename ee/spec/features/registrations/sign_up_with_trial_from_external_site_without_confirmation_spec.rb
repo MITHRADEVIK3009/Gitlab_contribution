@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Sign up with trial from external site without confirmation', :saas, :js, :with_default_organization,
+RSpec.describe 'Sign up with trial from external site without confirmation', :saas, :js, :with_current_organization,
   feature_category: :onboarding do
   include SaasRegistrationHelpers
 
@@ -32,7 +32,7 @@ RSpec.describe 'Sign up with trial from external site without confirmation', :sa
 
     fill_in_sign_up_form(user)
 
-    select 'Software Developer', from: 'user_role'
+    select 'Software Developer', from: 'user_onboarding_status_role'
     choose 'My company or team'
     choose 'Create a new project'
     click_button 'Continue'
@@ -43,14 +43,14 @@ RSpec.describe 'Sign up with trial from external site without confirmation', :sa
       .and_call_original
 
     fill_in 'company_name', with: 'Company name'
-    select '1 - 99', from: 'company_size'
-    select 'Australia', from: 'country'
-    click_on s_('Trial|Start free Ultimate + GitLab Duo Enterprise trial')
+    select_from_listbox 'Australia', from: 'Select a country or region'
+
+    click_on s_('Trial|Continue with trial')
 
     fill_in 'group_name', with: 'Group name'
     fill_in 'blank_project_name', with: 'Project name'
     click_button 'Create project'
 
-    expect_to_be_in_learn_gitlab
+    expect_to_be_in_get_started
   end
 end

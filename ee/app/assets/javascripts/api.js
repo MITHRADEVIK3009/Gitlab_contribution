@@ -4,10 +4,9 @@ import { contentTypeMultipartFormData } from '~/lib/utils/headers';
 
 export default {
   ...Api,
-  // geo_nodes API to be renamed geo_sites API => https://gitlab.com/gitlab-org/gitlab/-/issues/369140
-  geoSitePath: '/api/:version/geo_nodes/:id',
-  geoSitesPath: '/api/:version/geo_nodes',
-  geoSitesStatusPath: '/api/:version/geo_nodes/status',
+  geoSitePath: '/api/:version/geo_sites/:id',
+  geoSitesPath: '/api/:version/geo_sites',
+  geoSitesStatusPath: '/api/:version/geo_sites/status',
   ldapGroupsPath: '/api/:version/ldap/:provider/groups.json',
   subscriptionPath: '/api/:version/namespaces/:id/gitlab_subscription',
   childEpicPath: '/api/:version/groups/:id/epics',
@@ -18,8 +17,6 @@ export default {
   countriesPath: '/-/countries',
   countryStatesPath: '/-/country_states',
   paymentFormPath: '/-/subscriptions/payment_form',
-  paymentMethodPath: '/-/subscriptions/payment_method',
-  confirmOrderPath: '/-/subscriptions',
   filePath: '/api/:version/projects/:id/repository/files/:file_path',
   validatePaymentMethodPath: '/-/subscriptions/validate_payment_method',
   vulnerabilityPath: '/api/:version/vulnerabilities/:id',
@@ -36,6 +33,7 @@ export default {
   protectedEnvironmentsPath: '/api/:version/:entity_type/:id/protected_environments/',
   mrStatusCheckRetryPath:
     '/api/:version/projects/:id/merge_requests/:merge_request_iid/status_checks/:external_status_check_id/retry',
+  compliancePolicySettings: '/api/:version/admin/security/compliance_policy_settings',
   protectedEnvironmentPath: '/api/:version/:entity_type/:id/protected_environments/:name',
   aiCompletionsPath: '/api/:version/ai/experimentation/openai/completions',
   aiEmbeddingsPath: '/api/:version/ai/experimentation/openai/embeddings',
@@ -48,21 +46,15 @@ export default {
     return axios.get(url);
   },
 
-  ldapGroups(query, provider, callback) {
+  ldapGroups(query, provider) {
     const url = Api.buildUrl(this.ldapGroupsPath).replace(':provider', provider);
-    return axios
-      .get(url, {
-        params: {
-          search: query,
-          per_page: DEFAULT_PER_PAGE,
-          active: true,
-        },
-      })
-      .then(({ data }) => {
-        callback(data);
-
-        return data;
-      });
+    return axios.get(url, {
+      params: {
+        search: query,
+        per_page: DEFAULT_PER_PAGE,
+        active: true,
+      },
+    });
   },
 
   createChildEpic({ confidential, groupId, parentEpicId, title }) {
@@ -120,11 +112,6 @@ export default {
     return axios.get(url, { params: { id } });
   },
 
-  fetchPaymentMethodDetails(id) {
-    const url = Api.buildUrl(this.paymentMethodPath);
-    return axios.get(url, { params: { id } });
-  },
-
   getFile(id, filePath, params = {}) {
     const url = Api.buildUrl(this.filePath)
       .replace(':id', encodeURIComponent(id))
@@ -136,11 +123,6 @@ export default {
   validatePaymentMethod(id, gitlabUserId) {
     const url = Api.buildUrl(this.validatePaymentMethodPath);
     return axios.post(url, { id, gitlab_user_id: gitlabUserId });
-  },
-
-  confirmOrder(params = {}) {
-    const url = Api.buildUrl(this.confirmOrderPath);
-    return axios.post(url, params);
   },
 
   changeVulnerabilityState(id, state) {
@@ -270,6 +252,11 @@ export default {
   },
   rejectDeployment({ id, deploymentId, representedAs, comment }) {
     return this.deploymentApproval({ id, deploymentId, approve: false, representedAs, comment });
+  },
+
+  updateCompliancePolicySettings(settings) {
+    const url = Api.buildUrl(this.compliancePolicySettings);
+    return axios.put(url, settings);
   },
 
   protectedEnvironments(id, entityType, params = {}) {

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe InstanceSecurityDashboard do
+RSpec.describe InstanceSecurityDashboard, feature_category: :vulnerability_management do
   let_it_be(:project1) { create(:project, :with_duo_features_disabled) }
   let_it_be(:project2) { create(:project, :with_duo_features_disabled) }
   let_it_be(:project3) { create(:project, :with_duo_features_disabled) }
@@ -20,39 +20,6 @@ RSpec.describe InstanceSecurityDashboard do
   end
 
   subject(:instance_dashboard) { described_class.new(user, project_ids: project_ids) }
-
-  describe '#project_ids_with_security_reports' do
-    context 'when given project IDs' do
-      it "returns the project IDs that are also on the user's security dashboard" do
-        expect(subject.project_ids_with_security_reports).to contain_exactly(project1.id)
-      end
-    end
-
-    context 'when not given project IDs' do
-      let(:project_ids) { [] }
-
-      it "returns the security dashboard projects' IDs" do
-        expect(subject.project_ids_with_security_reports).to contain_exactly(project1.id)
-      end
-    end
-
-    context 'when the user cannot read all resources' do
-      let(:project_ids) { [project1.id, project2.id] }
-
-      it 'only includes projects they can read' do
-        expect(subject.project_ids_with_security_reports).to contain_exactly(project1.id)
-      end
-    end
-
-    context 'when the user can read all resources' do
-      let(:project_ids) { [project1.id, project2.id] }
-      let(:user) { create(:auditor) }
-
-      it 'includes all dashboard projects' do
-        expect(subject.project_ids_with_security_reports).to contain_exactly(project1.id, project2.id)
-      end
-    end
-  end
 
   describe '#feature_available?' do
     subject { described_class.new(user).feature_available?(:security_dashboard) }
@@ -141,6 +108,17 @@ RSpec.describe InstanceSecurityDashboard do
     end
   end
 
+  describe '#non_archived_project_ids' do
+    subject { instance_dashboard.non_archived_project_ids }
+
+    let(:user) { create(:auditor) }
+    let_it_be(:project3) { create(:project, :with_duo_features_disabled, archived: true) }
+
+    it 'returns ID of visible projects that are not archived' do
+      is_expected.to match_array([project1, project2].map(&:id))
+    end
+  end
+
   describe '#duo_features_enabled' do
     subject { instance_dashboard.duo_features_enabled }
 
@@ -180,25 +158,6 @@ RSpec.describe InstanceSecurityDashboard do
       expect do
         described_class.new(user).duo_features_enabled?
       end.to issue_same_number_of_queries_as(control)
-    end
-  end
-
-  describe '#vulnerabilities' do
-    let_it_be(:vulnerability1) { create(:vulnerability, project: project1) }
-    let_it_be(:vulnerability2) { create(:vulnerability, project: project2) }
-
-    context 'when the user cannot read all resources' do
-      it 'returns only vulnerabilities from projects on their dashboard that they can read' do
-        expect(subject.vulnerabilities).to contain_exactly(vulnerability1)
-      end
-    end
-
-    context 'when the user can read all resources' do
-      let(:user) { create(:auditor) }
-
-      it "returns vulnerabilities from all projects on the user's dashboard" do
-        expect(subject.vulnerabilities).to contain_exactly(vulnerability1, vulnerability2)
-      end
     end
   end
 
@@ -246,10 +205,7 @@ RSpec.describe InstanceSecurityDashboard do
 
     context 'when the user cannot read all resources' do
       it 'returns only vulnerability scanners from projects on their dashboard that they can read' do
-        temp_result_variable = subject.vulnerability_historical_statistics
-                                      .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/474140')
-
-        expect(temp_result_variable).to contain_exactly(vulnerability_historical_statistic_1)
+        expect(subject.vulnerability_historical_statistics).to contain_exactly(vulnerability_historical_statistic_1)
       end
     end
 
@@ -257,10 +213,7 @@ RSpec.describe InstanceSecurityDashboard do
       let(:user) { create(:auditor) }
 
       it "returns vulnerability scanners from all projects on the user's dashboard" do
-        temp_result_variable = subject.vulnerability_historical_statistics
-                                      .allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/474140')
-
-        expect(temp_result_variable).to contain_exactly(vulnerability_historical_statistic_1, vulnerability_historical_statistic_2)
+        expect(subject.vulnerability_historical_statistics).to contain_exactly(vulnerability_historical_statistic_1, vulnerability_historical_statistic_2)
       end
     end
   end

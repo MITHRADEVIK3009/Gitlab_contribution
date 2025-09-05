@@ -9,23 +9,44 @@ RSpec.describe ::Search::Elastic::ClusterReindexingService, :elastic, :clean_git
   let(:helper) { Gitlab::Elastic::Helper.new }
 
   before do
+    stub_ee_application_setting(elasticsearch_indexing: true)
     allow(Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
   end
 
   context 'for state: initial' do
     let(:task) { create(:elastic_reindexing_task, state: :initial) }
 
+    context 'when elasticsearch_indexing is false' do
+      before do
+        stub_ee_application_setting(elasticsearch_indexing: false)
+      end
+
+      it 'aborts and returns an error' do
+        expect { cluster_reindexing_service.execute }
+          .to change { task.reload.state }.from('initial').to('failure')
+          .and not_change { Gitlab::CurrentSettings.elasticsearch_pause_indexing }
+
+        expect(task.reload.error_message).to match(/Elasticsearch indexing is disabled/)
+      end
+    end
+
     it 'aborts if the main index does not use aliases' do
       allow(helper).to receive(:alias_exists?).and_return(false)
 
-      expect { cluster_reindexing_service.execute }.to change { task.reload.state }.from('initial').to('failure')
+      expect { cluster_reindexing_service.execute }
+        .to change { task.reload.state }.from('initial').to('failure')
+        .and not_change { Gitlab::CurrentSettings.elasticsearch_pause_indexing }
+
       expect(task.reload.error_message).to match(/use aliases/)
     end
 
     it 'aborts if there are pending ES migrations' do
       allow(Elastic::DataMigrationService).to receive(:pending_migrations?).and_return(true)
 
-      expect { cluster_reindexing_service.execute }.to change { task.reload.state }.from('initial').to('failure')
+      expect { cluster_reindexing_service.execute }
+        .to change { task.reload.state }.from('initial').to('failure')
+        .and not_change { Gitlab::CurrentSettings.elasticsearch_pause_indexing }
+
       expect(task.reload.error_message).to match(/unapplied advanced search migrations/)
     end
 
@@ -39,20 +60,19 @@ RSpec.describe ::Search::Elastic::ClusterReindexingService, :elastic, :clean_git
     end
 
     it 'errors when there is not enough space' do
-      allow(helper).to receive(:index_size_bytes).and_return(100.megabytes)
-      allow(helper).to receive(:cluster_free_size_bytes).and_return(30.megabytes)
+      allow(helper).to receive_messages(index_size_bytes: 100.megabytes, cluster_free_size_bytes: 30.megabytes)
 
-      expect { cluster_reindexing_service.execute }.to change { task.reload.state }.from('initial').to('failure')
+      expect { cluster_reindexing_service.execute }
+        .to change { task.reload.state }.from('initial').to('failure')
+        .and not_change { Gitlab::CurrentSettings.elasticsearch_pause_indexing }
+
       expect(task.reload.error_message).to match(/storage available/)
     end
 
     it 'pauses elasticsearch indexing' do
-      expect(Gitlab::CurrentSettings.elasticsearch_pause_indexing).to eq(false)
-
       expect { cluster_reindexing_service.execute }
         .to change { task.reload.state }.from('initial').to('indexing_paused')
-
-      expect(Gitlab::CurrentSettings.elasticsearch_pause_indexing).to eq(true)
+        .and change { Gitlab::CurrentSettings.elasticsearch_pause_indexing? }.from(false).to(true)
     end
 
     context 'when partial reindexing' do
@@ -81,11 +101,12 @@ RSpec.describe ::Search::Elastic::ClusterReindexingService, :elastic, :clean_git
       let!(:task) { create(:elastic_reindexing_task, state: :indexing_paused, targets: nil) }
 
       before do
-        allow(helper).to receive(:create_standalone_indices).and_return(issues_new_index_name => issues_alias)
         allow(helper).to receive(:target_index_names) { |options| { "#{options[:target]}-1" => true } }
-        allow(helper).to receive(:create_empty_index).and_return(main_new_index_name => main_alias)
+        allow(helper).to receive_messages(
+          create_standalone_indices: { issues_new_index_name => issues_alias },
+          create_empty_index: { main_new_index_name => main_alias }
+        )
         allow(helper).to receive(:reindex) { |options| "#{options[:to]}_task_id" }
-        allow(helper).to receive(:documents_count)
         allow(helper).to receive(:get_settings) do |options|
           number_of_shards = case options[:index_name]
                              when main_old_index_name then 10
@@ -200,21 +221,24 @@ RSpec.describe ::Search::Elastic::ClusterReindexingService, :elastic, :clean_git
     end
 
     before do
-      allow(helper).to receive(:task_status).and_return(
-        {
+      allow(helper).to receive_messages(
+        task_status: {
           'completed' => true,
           'response' => { 'total' => 20, 'created' => 20, 'updated' => 0, 'deleted' => 0 }
-        }
+        },
+        refresh_index: true
       )
-      allow(helper).to receive(:refresh_index).and_return(true)
       allow(helper).to receive(:reindex).and_return('task_1', 'task_2', 'task_3', 'task_4', 'task_5', 'task_6')
     end
 
     context 'when errors are raised' do
       context 'when documents count does not match' do
         before do
-          allow(helper).to receive(:documents_count)
-            .with(index_name: anything).and_return(subtask.reload.documents_count * 2)
+          allow(helper).to receive(:documents_count).with(index_name: subtask.index_name_from, refresh: anything)
+            .and_return(subtask.reload.documents_count)
+          allow(helper).to receive(:documents_count).with(index_name: subtask.index_name_to, refresh: anything)
+            .and_return(subtask.reload.documents_count * 2)
+          allow(helper).to receive(:get_settings).with(index_name: subtask.index_name_from)
         end
 
         it 'changes task state to failure' do
@@ -386,7 +410,9 @@ RSpec.describe ::Search::Elastic::ClusterReindexingService, :elastic, :clean_git
 
       with_them do
         before do
-          allow(helper).to receive(:documents_count).with(index_name: subtask.index_name_to)
+          allow(helper).to receive(:documents_count).with(index_name: subtask.index_name_from, refresh: anything)
+            .and_return(subtask.reload.documents_count)
+          allow(helper).to receive(:documents_count).with(index_name: subtask.index_name_to, refresh: anything)
             .and_return(subtask.reload.documents_count)
           allow(helper).to receive(:get_settings).with(index_name: subtask.index_name_from)
             .and_return(current_settings.with_indifferent_access)

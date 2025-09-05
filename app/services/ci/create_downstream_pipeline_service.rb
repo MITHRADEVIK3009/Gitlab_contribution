@@ -57,15 +57,14 @@ module Ci
     def update_bridge_status!(bridge, pipeline)
       Gitlab::OptimisticLocking.retry_lock(bridge, name: 'create_downstream_pipeline_update_bridge_status') do |subject|
         if pipeline.created_successfully?
-          # If bridge uses `strategy:depend` we leave it running
-          # and update the status when the downstream pipeline completes.
-          subject.success! unless subject.dependent?
+          subject.success! unless subject.has_strategy?
           ServiceResponse.success(payload: pipeline)
         else
-          message = pipeline.errors.full_messages
-          subject.options[:downstream_errors] = message
+          messages = pipeline.errors.full_messages
+
           subject.drop!(:downstream_pipeline_creation_failed)
-          ServiceResponse.error(payload: pipeline, message: message)
+          create_downstream_error_messages(subject, messages)
+          ServiceResponse.error(payload: pipeline, message: messages)
         end
       end
     rescue StateMachines::InvalidTransition => e
@@ -76,6 +75,13 @@ module Ci
         bridge_id: bridge.id,
         downstream_pipeline_id: pipeline.id)
       ServiceResponse.error(payload: pipeline, message: e.message)
+    end
+
+    def create_downstream_error_messages(bridge, messages)
+      messages.each do |message|
+        attributes = { content: message, project_id: bridge.project_id }
+        bridge.job_messages.error.create!(attributes)
+      end
     end
 
     def ensure_preconditions!(target_ref)

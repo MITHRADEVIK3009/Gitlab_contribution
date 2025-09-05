@@ -5,30 +5,28 @@ module Ai
     class MergeRequest < Ai::AiResource::BaseAiResource
       include Ai::AiResource::Concerns::Noteable
 
-      def serialize_for_ai(content_limit:)
+      CHAT_QUESTIONS = [
+        "What are the main points from this MR discussion?",
+        "What changes were requested by reviewers?",
+        "What concerns remain unresolved in this MR?",
+        "What changed in this diff?"
+      ].freeze
+
+      CHAT_UNIT_PRIMITIVE = :ask_merge_request
+
+      def serialize_for_ai(content_limit: default_content_limit, is_duo_code_review: false)
         ::MergeRequestSerializer.new(current_user: current_user) # rubocop: disable CodeReuse/Serializer -- existing serializer
                         .represent(resource, {
                           user: current_user,
                           notes_limit: content_limit,
                           serializer: 'ai',
-                          resource: self
+                          resource: self,
+                          is_duo_code_review: is_duo_code_review
                         })
       end
 
       def current_page_type
         "merge_request"
-      end
-
-      def current_page_sentence
-        <<~SENTENCE
-          The user is currently on a page that displays a merge request with a description, comments, etc., which the user might refer to, for example, as 'current', 'this' or 'that'. The data is provided in <resource></resource> tags, and if it is sufficient in answering the question, utilize it instead of using the 'MergeRequestReader' tool.
-        SENTENCE
-      end
-
-      def current_page_short_description
-        <<~SENTENCE
-          The user is currently on a page that displays a merge request with a description, comments, etc., which the user might refer to, for example, as 'current', 'this' or 'that'. The title of the merge request is '#{resource.title}'. Remember to use the 'MergeRequestReader' tool if they ask a question about the Merge Request.
-        SENTENCE
       end
     end
   end

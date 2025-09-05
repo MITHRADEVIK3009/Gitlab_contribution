@@ -22,16 +22,20 @@ const createMockReassignUser = (index) => {
   };
 };
 
+export const importSourceUserCreatedAt = '2024-09-17T00:41:28.000Z';
+
 const createMockSourceUser = (
   index,
-  { status, placeholderUser = true, reassignToUser = false } = {},
+  { status, placeholderUser = true, reassignToUser = false, sourceUserExists = true } = {},
 ) => {
   return {
     __typename: 'ImportSourceUser',
+    createdAt: importSourceUserCreatedAt,
     id: `gid://gitlab/Import::SourceUser/${index}`,
     sourceHostname: 'https://gitlab.com',
-    sourceName: `Old User ${index}`,
-    sourceUsername: `old_user_${index}`,
+    sourceName: sourceUserExists ? `Old User ${index}` : null,
+    sourceUsername: sourceUserExists ? `old_user_${index}` : null,
+    sourceUserIdentifier: index,
     status,
     reassignmentError: null,
     placeholderUser: placeholderUser ? createMockPlaceholderUser(index) : null,
@@ -65,6 +69,7 @@ export const mockSourceUsers = [
     status: 'COMPLETED',
     placeholderUser: false,
     reassignToUser: true,
+    sourceUserExists: false,
   }),
 ];
 
@@ -136,6 +141,15 @@ export const mockCancelReassignmentMutationResponse = {
         status: 'PENDING_REASSIGNMENT',
       },
       __typename: 'ImportSourceUserCancelReassignmentPayload',
+    },
+  },
+};
+export const mockKeepAllAsPlaceholderMutationResponse = {
+  data: {
+    importSourceUserKeepAllAsPlaceholder: {
+      errors: [],
+      updatedImportSourceUserCount: 1,
+      __typename: 'ImportSourceUserKeepAllAsPlaceholderPayload',
     },
   },
 };

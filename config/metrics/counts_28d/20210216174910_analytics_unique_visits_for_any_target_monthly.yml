@@ -67,10 +67,7 @@ events:
   unique: user.id
 - name: g_analytics_ci_cd_change_failure_rate
   unique: user.id
-distribution:
-- ce
-- ee
-tier:
+tiers:
 - free
 - premium
 - ultimate

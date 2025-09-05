@@ -14,6 +14,43 @@ RSpec.describe ApprovalRuleLike, feature_category: :source_code_management do
 
   let(:subject_traits) { [] }
 
+  let(:abstract_class) do
+    Class.new do
+      def self.table_name
+        'abstract_table'
+      end
+
+      def self.has_and_belongs_to_many(*); end
+      def self.has_many(*); end
+      def self.belongs_to(*); end
+      def self.enum(*); end
+      def self.validates(*); end
+      def self.scope(*); end
+
+      include ApprovalRuleLike
+    end
+  end
+
+  describe 'abstract methods' do
+    subject { abstract_class.new }
+
+    %i[code_owner? regular? report_approver? any_approver?].each do |method|
+      describe "##{method}" do
+        it 'raises NotImplementedError' do
+          expect { subject.public_send(method) }.to raise_error(NotImplementedError)
+        end
+      end
+    end
+
+    %i[audit_add audit_remove].each do |method|
+      describe "##{method}" do
+        it 'raises NotImplementedError' do
+          expect { subject.public_send(method, anything) }.to raise_error(NotImplementedError)
+        end
+      end
+    end
+  end
+
   shared_examples 'approval rule like' do
     let(:group1_user) { create(:user) }
     let(:group2_user) { create(:user) }
@@ -26,6 +63,19 @@ RSpec.describe ApprovalRuleLike, feature_category: :source_code_management do
 
       group1.add_guest(group1_user)
       group2.add_guest(group2_user)
+    end
+
+    it { is_expected.to respond_to(:rule_project) }
+
+    describe 'abstract method implementations' do
+      it 'implements all required abstract methods' do
+        expect { subject.audit_add(subject) }.not_to raise_error
+        expect { subject.audit_remove(subject) }.not_to raise_error
+        expect { subject.code_owner? }.not_to raise_error
+        expect { subject.regular? }.not_to raise_error
+        expect { subject.report_approver? }.not_to raise_error
+        expect { subject.any_approver? }.not_to raise_error
+      end
     end
 
     describe '#approvers_include_user?' do
@@ -60,6 +110,73 @@ RSpec.describe ApprovalRuleLike, feature_category: :source_code_management do
           rule.users.to_a
 
           expect(rule.approvers_include_user?(user3)).to be_falsey
+        end
+      end
+
+      context 'when dealing with team members and custom roles' do
+        let_it_be(:group) { create(:group) }
+        let_it_be(:group_project) { create(:project, group: group) }
+        let_it_be(:custom_role) { create(:member_role, :instance, :admin_merge_request) }
+        let_it_be(:team_member_with_role) { create(:user) }
+        let_it_be(:team_member_without_role) { create(:user) }
+        let_it_be(:scan_result_policy_read) do
+          create(:scan_result_policy_read, custom_roles: [custom_role.id])
+        end
+
+        before do
+          project = rule.project
+          project.update!(group: group)
+
+          rule.update!(scan_result_policy_read: scan_result_policy_read)
+
+          create(:group_member, member_role: custom_role, user: team_member_with_role, group: group)
+          create(:group_member, :developer, user: team_member_without_role, group: group)
+        end
+
+        context 'when scan_result_policy_read is nil' do
+          before do
+            rule.update!(scan_result_policy_read: nil)
+          end
+
+          it 'returns false' do
+            expect(rule.approvers_include_user?(team_member_with_role)).to be_falsey
+            expect(rule.approvers_include_user?(team_member_without_role)).to be_falsey
+          end
+        end
+
+        context 'for a team member with the custom role' do
+          it 'returns true when user belongs to custom role and false otherwise' do
+            expect(rule.approvers_include_user?(team_member_with_role)).to be_truthy
+            expect(rule.approvers_include_user?(team_member_without_role)).to be_falsey
+          end
+        end
+
+        it 'returns false for a team member without the custom role' do
+          expect(rule.approvers_include_user?(team_member_without_role)).to be_falsey
+        end
+
+        it 'returns false for a user who is not a team member' do
+          non_team_member = create(:user)
+          expect(rule.approvers_include_user?(non_team_member)).to be_falsey
+        end
+
+        context 'when the user relations are already loaded' do
+          context 'for a team member with the custom role' do
+            it 'returns true when user belongs to custom role and false otherwise' do
+              rule.users.to_a
+              rule.group_members.to_a
+
+              expect(rule.approvers_include_user?(team_member_with_role)).to be_truthy
+              expect(rule.approvers_include_user?(team_member_without_role)).to be_falsey
+            end
+          end
+
+          it 'returns false for a team member without the custom role' do
+            rule.users.to_a
+            rule.group_members.to_a
+
+            expect(rule.approvers_include_user?(team_member_without_role)).to be_falsey
+          end
         end
       end
     end
@@ -146,22 +263,8 @@ RSpec.describe ApprovalRuleLike, feature_category: :source_code_management do
       context 'when report_type is license_scanning' do
         let(:subject_traits) { %i[license_scanning] }
 
-        context 'when scan_result_policy_read is defined' do
-          let_it_be(:scan_result_policy_read) { create(:scan_result_policy_read) }
-
-          before do
-            subject.update!(scan_result_policy_read: scan_result_policy_read)
-          end
-
-          it 'returns true' do
-            expect(subject.from_scan_result_policy?).to eq(true)
-          end
-        end
-
-        context 'when scan_result_policy_read is not defined' do
-          it 'returns false' do
-            expect(subject.from_scan_result_policy?).to eq(false)
-          end
+        it 'returns true' do
+          expect(subject.from_scan_result_policy?).to eq(true)
         end
       end
 
@@ -185,9 +288,27 @@ RSpec.describe ApprovalRuleLike, feature_category: :source_code_management do
     end
 
     describe '#policy_name' do
-      it 'trims trailing digit coming from multiple rules belonging to the same policy' do
-        subject.update!(name: 'Policy 1')
-        expect(subject.policy_name).to eq('Policy')
+      context 'when approval_policy_rule is not present' do
+        it 'trims trailing digit coming from multiple rules belonging to the same policy' do
+          subject.update!(name: 'Policy 1')
+          expect(subject.policy_name).to eq('Policy')
+        end
+      end
+
+      context 'when approval_policy_rule is present' do
+        let_it_be(:approval_policy_rule) { create(:approval_policy_rule) }
+        let_it_be(:security_policy) { approval_policy_rule.security_policy }
+        let_it_be(:policy_configuration) { security_policy.security_orchestration_policy_configuration }
+
+        it 'gets name from security_policy' do
+          subject.update!(scan_result_policy_read: create(:scan_result_policy_read,
+            orchestration_policy_idx: security_policy.policy_index,
+            rule_idx: approval_policy_rule.rule_index,
+            security_orchestration_policy_configuration: policy_configuration))
+          subject.update!(security_orchestration_policy_configuration: policy_configuration)
+
+          expect(subject.policy_name).to eq(security_policy.name)
+        end
       end
     end
 
@@ -268,11 +389,39 @@ RSpec.describe ApprovalRuleLike, feature_category: :source_code_management do
           end
         end
 
+        context 'when report type is any_merge_request' do
+          it 'is invalid' do
+            subject.report_type = :any_merge_request
+
+            expect(subject).to be_invalid
+            expect(subject.errors).to have_key(:report_type)
+          end
+        end
+
         context 'when report type is code_coverage' do
           it 'is valid' do
             subject.report_type = :code_coverage
             subject.name = 'Coverage-Check'
 
+            expect(subject).to be_valid
+          end
+        end
+      end
+
+      context 'name attribute' do
+        it { is_expected.to validate_length_of(:name).is_at_most(described_class::NAME_LENGTH_LIMIT) }
+
+        context 'when name is above the length limit' do
+          it 'does not cause a validation error when the name is not changed' do
+            # Modify the name in the database directly to bypass validations
+            subject.class.where(id: subject.id).update_all(
+              name: 'x' * (described_class::NAME_LENGTH_LIMIT + 10)
+            )
+
+            subject.reload
+            expect(subject.name.length).to be > described_class::NAME_LENGTH_LIMIT
+
+            subject.update!(approvals_required: described_class::APPROVALS_REQUIRED_MAX)
             expect(subject).to be_valid
           end
         end
@@ -284,6 +433,53 @@ RSpec.describe ApprovalRuleLike, feature_category: :source_code_management do
     subject { create(:approval_merge_request_rule, *subject_traits, merge_request: merge_request) }
 
     it_behaves_like 'approval rule like'
+
+    describe('#approvers') do
+      context 'when role_approvers exist for codeowner rule' do
+        subject { create(:code_owner_rule, *subject_traits, merge_request: merge_request) }
+
+        let_it_be(:group) { create(:group) }
+        let_it_be(:project) { create(:project, group: group) }
+        let_it_be(:merge_request) { create(:merge_request, source_project: project) }
+        let_it_be(:user1) { create(:user) }
+        let_it_be(:user2) { create(:user) }
+        let_it_be(:user3) { create(:user) }
+
+        before_all do
+          group.add_maintainer(user3)
+          project.add_maintainer(user1)
+          project.add_owner(user2)
+        end
+
+        before do
+          subject.update!(role_approvers: [Gitlab::Access::MAINTAINER])
+        end
+
+        it 'contains role members' do
+          rule = subject.class.find(subject.id)
+
+          expect(rule.approvers).to contain_exactly(user1)
+        end
+      end
+    end
+
+    describe '#approvers_include_user?' do
+      let(:rule) { subject.class.find(subject.id) }
+
+      before do
+        rule.update!(rule_type: 'code_owner', role_approvers: [Gitlab::Access::DEVELOPER])
+        rule.project.add_developer(user1)
+        rule.project.add_maintainer(user2)
+      end
+
+      it 'returns true for user within the selected roles' do
+        expect(rule.approvers_include_user?(user1)).to be_truthy
+      end
+
+      it 'returns false for user not within the selected roles' do
+        expect(rule.approvers_include_user?(user2)).to be_falsey
+      end
+    end
 
     describe '#overridden?' do
       it 'returns false' do
@@ -395,7 +591,7 @@ RSpec.describe ApprovalRuleLike, feature_category: :source_code_management do
     let_it_be(:license_scanning_rule) { create(:approval_project_rule, :license_scanning, project: project) }
     let_it_be(:code_coverage) { create(:approval_project_rule, :code_coverage, project: project) }
     let_it_be(:scan_finding) { create(:approval_project_rule, :scan_finding, project: project) }
-    # rubocop:enable RSpec/FactoryBot/AvoidCreate
+    let_it_be(:any_merge_request) { create(:approval_project_rule, :any_merge_request, project: project) }
 
     subject { project.approval_rules.exportable }
 
@@ -403,4 +599,78 @@ RSpec.describe ApprovalRuleLike, feature_category: :source_code_management do
       is_expected.to match_array([any_approver_rule, code_coverage])
     end
   end
+
+  describe '.for_approval_policy_rules' do
+    let_it_be(:project) { create(:project) }
+    let_it_be(:security_policy) { create(:security_policy) }
+    let_it_be(:other_security_policy) { create(:security_policy) }
+    let_it_be(:policy_rule1) { create(:approval_policy_rule, security_policy: security_policy) }
+    let_it_be(:policy_rule2) { create(:approval_policy_rule, security_policy: security_policy) }
+
+    let_it_be(:approval_rule1) { create(:approval_project_rule, project: project, approval_policy_rule: policy_rule1) }
+    let_it_be(:approval_rule2) { create(:approval_project_rule, project: project, approval_policy_rule: policy_rule2) }
+    let_it_be(:approval_rule3) { create(:approval_project_rule, project: project, approval_policy_rule: nil) }
+
+    it 'returns approval rules associated with the given policy rules' do
+      result = project.approval_rules.for_approval_policy_rules(security_policy.approval_policy_rules)
+
+      expect(result).to include(approval_rule1, approval_rule2)
+      expect(result).not_to include(approval_rule3)
+    end
+
+    it 'returns empty when no matching policy rules exist' do
+      result = project.approval_rules.for_approval_policy_rules(other_security_policy.approval_policy_rules)
+
+      expect(result).to be_empty
+    end
+
+    it 'handles empty policy rules relation' do
+      result = project.approval_rules.for_approval_policy_rules(Security::ApprovalPolicyRule.none)
+
+      expect(result).to be_empty
+    end
+
+    it 'handles empty policy rules array' do
+      result = project.approval_rules.for_approval_policy_rules([])
+
+      expect(result).to be_empty
+    end
+
+    it 'returns approval rules associated with the given policy rules passed as array' do
+      result = project.approval_rules.for_approval_policy_rules([policy_rule1, policy_rule2])
+
+      expect(result).to include(approval_rule1, approval_rule2)
+      expect(result).not_to include(approval_rule3)
+    end
+  end
+
+  describe '.for_merge_requests' do
+    let_it_be(:merge_request) { create(:merge_request) }
+    let_it_be(:other_merge_request) { create(:merge_request) }
+
+    let_it_be(:rule_1) { create(:approval_merge_request_rule, merge_request: merge_request) }
+    let_it_be(:rule_2) { create(:approval_merge_request_rule, merge_request: merge_request) }
+    let_it_be(:rule_3) { create(:approval_merge_request_rule, merge_request: build(:merge_request)) }
+
+    it 'returns rules for the specified merge request' do
+      result = ApprovalMergeRequestRule.for_merge_requests(merge_request.id)
+
+      expect(result).to contain_exactly(rule_1, rule_2)
+    end
+
+    it 'returns empty when no rules match the merge request' do
+      result = ApprovalMergeRequestRule.for_merge_requests(other_merge_request.id)
+
+      expect(result).to be_empty
+    end
+
+    it 'supports multiple merge requests' do
+      rule_4 = create(:approval_merge_request_rule, merge_request: other_merge_request)
+
+      result = ApprovalMergeRequestRule.for_merge_requests([merge_request.id, other_merge_request.id])
+
+      expect(result).to contain_exactly(rule_1, rule_2, rule_4)
+    end
+  end
+  # rubocop:enable RSpec/FactoryBot/AvoidCreate
 end

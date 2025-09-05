@@ -24,11 +24,25 @@ module QA
           end
 
           def empty_state?
-            has_element?('gl-empty-state-content')
+            has_element?('gl-duo-chat-empty-state')
           end
 
-          def has_response?(expected_response)
-            has_css?('.duo-chat-message p', text: expected_response, wait: 30)
+          def latest_response
+            Support::Retrier.retry_until(retry_on_exception: true, max_duration: 60) do
+              find_all('.duo-chat-message p').last&.text.presence
+            end
+          end
+
+          def has_feedback_message?
+            has_css?('.duo-chat-message-feedback', wait: 30)
+          end
+
+          def has_error?
+            has_css?('.has-error', wait: 1)
+          end
+
+          def error_text
+            find_all('.has-error').map(&:text)
           end
 
           def number_of_messages
@@ -43,6 +57,10 @@ module QA
 
           def response
             find_element('chat-history').text
+          end
+
+          def duo_chat_open?
+            has_element?('chat-prompt-input') && has_element?('chat-component')
           end
 
           def wait_for_response

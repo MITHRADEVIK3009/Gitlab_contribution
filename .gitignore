@@ -8,6 +8,7 @@
 .bundle
 .chef
 .directory
+.history
 .eslintcache
 /.envrc
 eslint-report.html
@@ -79,6 +80,7 @@ eslint-report.html
 /.gitlab_suggested_reviewers_secret
 /.gitlab_zoekt_username
 /.gitlab_zoekt_password
+/.gitlab/duo/chat-rules.md
 /webpack-report/
 /crystalball/
 /test_results/
@@ -125,3 +127,6 @@ config/helpers/tailwind/css_in_js.js
 
 # ruby-lsp
 .index.yml
+
+# Rubocop cop documentation generation
+.yardoc

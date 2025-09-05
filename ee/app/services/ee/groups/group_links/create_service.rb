@@ -9,7 +9,7 @@ module EE
 
         override :valid_to_create?
         def valid_to_create?
-          super && !member_role_too_high?
+          super && can?(current_user, :invite_group_members, group) && !member_role_too_high?
         end
 
         override :after_successful_save
@@ -17,6 +17,8 @@ module EE
           super
 
           log_audit_event
+          create_or_update_seat_assignments
+          update_user_group_member_roles
         end
 
         private
@@ -42,8 +44,19 @@ module EE
           ::Gitlab::Audit::Auditor.audit(audit_context)
         end
 
+        def create_or_update_seat_assignments
+          return unless ::Feature.enabled?(:sam_group_links, root_ancestor)
+          return unless ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+
+          ::GitlabSubscriptions::SeatAssignments::GroupLinks::CreateOrUpdateSeatsWorker.perform_async(link.id)
+        end
+
         def member_role_too_high?
           group.assigning_role_too_high?(current_user, params[:shared_group_access])
+        end
+
+        def update_user_group_member_roles
+          ::Authz::UserGroupMemberRoles::UpdateForSharedGroupWorker.perform_async(link.id)
         end
       end
     end

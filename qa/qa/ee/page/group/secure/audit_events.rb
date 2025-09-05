@@ -14,12 +14,13 @@ module QA
 
             view 'ee/app/assets/javascripts/audit_events/components/audit_events_stream.vue' do
               element 'stream-destinations'
+              element 'all-stream-destinations'
             end
 
-            view 'ee/app/assets/javascripts/audit_events/components/stream/stream_destination_editor.vue' do
+            view 'ee/app/assets/javascripts/audit_events/components/stream/stream_http_destination_editor.vue' do
               element 'destination-name'
               element 'destination-url'
-              element 'stream-destination-add-button'
+              element 'stream-destination-submit-button'
             end
 
             view 'ee/app/assets/javascripts/audit_events/components/stream/stream_empty_state.vue' do
@@ -36,7 +37,7 @@ module QA
               click_element('add-http-destination')
               fill_element('destination-name', name)
               fill_element('destination-url', url)
-              click_element('stream-destination-add-button')
+              click_element('stream-destination-submit-button')
             end
 
             def click_streams_tab
@@ -46,8 +47,14 @@ module QA
             end
 
             def has_stream_destination?(name)
-              within_element('stream-destinations') do
-                has_element?('toggle-btn', text: name)
+              if has_element?('all-stream-destinations', wait: 1)
+                within_element('all-stream-destinations') do
+                  has_element?('toggle-btn', text: name)
+                end
+              else
+                within_element('stream-destinations') do
+                  has_element?('toggle-btn', text: name)
+                end
               end
             end
           end

@@ -1,13 +1,13 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe Gitlab::HookData::IssueBuilder do
+RSpec.describe Gitlab::HookData::IssueBuilder, feature_category: :webhooks do
   let_it_be(:issue) { create(:issue) }
 
   let(:builder) { described_class.new(issue) }
 
   describe '#build' do
-    let(:data) { builder.build }
+    subject(:data) { builder.build }
 
     it 'includes safe attribute' do
       %w[
@@ -43,7 +43,7 @@ RSpec.describe Gitlab::HookData::IssueBuilder do
       let(:builder) { described_class.new(issue_with_description) }
 
       it 'sets the image to use an absolute URL' do
-        expected_path = "#{issue_with_description.project.path_with_namespace}/uploads/abc/Issue_Image.png)"
+        expected_path = "-/project/#{issue_with_description.project.id}/uploads/abc/Issue_Image.png)"
         expect(data[:description]).to eq("test![Issue_Image](#{Settings.gitlab.url}/#{expected_path}")
       end
     end
@@ -55,8 +55,33 @@ RSpec.describe Gitlab::HookData::IssueBuilder do
         stub_licensed_features(oncall_schedules: true, escalation_policies: true)
       end
 
-      it 'includes additional attr' do
-        expect(data).to include(:escalation_policy)
+      it { is_expected.to include(:escalation_policy) }
+    end
+
+    context "when current status exists" do
+      let_it_be(:group) { create(:group) }
+      let_it_be_with_reload(:issue) { create(:work_item, namespace: group) }
+
+      context "when the licence is disabled" do
+        before do
+          stub_licensed_features(work_item_status: false)
+        end
+
+        it { is_expected.not_to include(:status) }
+      end
+
+      context "when the license exists" do
+        before do
+          stub_licensed_features(work_item_status: true)
+        end
+
+        it { is_expected.to include(:status) }
+      end
+
+      context "when status with callback is nil" do
+        let_it_be_with_reload(:issue) { create(:incident, namespace: group) }
+
+        it { is_expected.not_to include(:status) }
       end
     end
   end

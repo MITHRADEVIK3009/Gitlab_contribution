@@ -612,10 +612,6 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
         json_response
       end
 
-      before do
-        stub_feature_flags(block_seat_overages: false)
-      end
-
       context 'for regular user' do
         let(:user) { create(:user) }
 
@@ -638,8 +634,9 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
 
       context 'when block seat overages is enabled and there are no seats left in the group' do
         before do
-          stub_feature_flags(block_seat_overages: true)
           group.namespace_settings.update!(seat_control: :block_overages)
+
+          create(:gitlab_subscription, :premium, namespace: group, seats: 1)
         end
 
         it 'rejects the request' do
@@ -974,10 +971,6 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
         post api(url, owner), params: { user_id: user.id, access_level: Gitlab::Access::GUEST }
         expect(response).to have_gitlab_http_status(:created)
         json_response
-      end
-
-      before do
-        stub_feature_flags(block_seat_overages: false)
       end
 
       context 'for regular user' do
@@ -1621,53 +1614,11 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
         end
       end
 
-      shared_examples 'successful deletion' do
-        it 'deletes the member' do
-          stub_saas_features(gitlab_com_subscriptions: true)
-
-          expect(group.member?(user)).to be is_group_member
-
-          expect(GitlabSubscriptions::AddOnPurchases::CleanupUserAddOnAssignmentWorker)
-            .to receive(:perform_async).with(group.id, user.id).and_call_original
-
-          expect do
-            delete api("/groups/#{group.id}/billable_members/#{user.id}", owner)
-
-            expect(response).to have_gitlab_http_status(:no_content)
-          end.to change { source.members.count }.by(-1)
-        end
-      end
-
       context 'when authenticated as an owner' do
-        context 'with a user that is a GroupMember' do
-          let(:user) { maintainer }
-          let(:is_group_member) { true }
-          let(:source) { group }
-
-          it_behaves_like 'successful deletion'
-        end
-
-        context 'with a user that is only a ProjectMember' do
-          let(:user) { create(:user) }
-          let(:is_group_member) { false }
-          let(:source) { project }
-          let(:project) do
-            create(:project, group: group) do |project|
-              project.add_developer(user)
-            end
-          end
-
-          it_behaves_like 'successful deletion'
-        end
-
-        context 'with a user that is not a member' do
-          it 'returns a relevant error message' do
-            user = create(:user)
-            delete api("/groups/#{group.id}/billable_members/#{user.id}", owner)
-
-            expect(response).to have_gitlab_http_status(:bad_request)
-            expect(json_response['message']).to eq '400 Bad request - No member found for the given user_id'
-          end
+        it 'schedules async deletion' do
+          expect do
+            delete api("/groups/#{group.id}/billable_members/#{maintainer.id}", owner)
+          end.to change { Members::DeletionSchedule.count }.from(0).to(1)
         end
       end
     end
@@ -1734,6 +1685,22 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
             expect(json_response.any? { |member| member['id'] == maintainer.id }).to be_falsey
           end
 
+          context 'when a user has a scim identity' do
+            before do
+              create :group_scim_identity, user: owner, group: group
+            end
+
+            it 'returns a list of users with group SCIM identities info' do
+              get api("/groups/#{group.to_param}/members", owner)
+
+              expect(response).to have_gitlab_http_status(:ok)
+              expect(json_response.size).to eq(2)
+              expect(json_response.first['group_scim_identity']).to match(kind_of(Hash))
+              expect(json_response.first['group_scim_identity']).to have_key('extern_uid')
+              expect(json_response.second['group_scim_identity']).to eq(nil)
+            end
+          end
+
           context 'subgroup' do
             let(:subgroup) { create :group, parent: group }
 
@@ -1747,7 +1714,21 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
 
               expect(response).to have_gitlab_http_status(:ok)
               expect(json_response.size).to eq(2)
-              expect(json_response.map(&:keys).flatten).not_to include('group_saml_identity')
+              expect(json_response.flat_map(&:keys)).not_to include('group_saml_identity')
+            end
+
+            context 'when a user has a scim identity' do
+              before do
+                create :group_scim_identity, user: owner, group: group
+              end
+
+              it 'returns a list of users without group SCIM identities info' do
+                get api("/groups/#{subgroup.id}/members", owner)
+
+                expect(response).to have_gitlab_http_status(:ok)
+                expect(json_response.size).to eq(2)
+                expect(json_response.flat_map(&:keys)).not_to include('group_scim_identity')
+              end
             end
 
             it 'ignores filter by linked identity presence' do
@@ -1765,7 +1746,7 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
             get api("/groups/#{group.to_param}/members", maintainer)
 
             expect(response).to have_gitlab_http_status(:ok)
-            expect(json_response.map(&:keys).flatten).not_to include('group_saml_identity')
+            expect(json_response.flat_map(&:keys)).not_to include('group_saml_identity')
           end
 
           it 'ignores filter by linked identity presence' do
@@ -2056,7 +2037,14 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
         end
       end
 
-      context 'when the current user does not have the :admin_group_member ability' do
+      context 'when the current user does not have the `activate_group_member` ability' do
+        before do
+          stub_licensed_features(custom_roles: true)
+
+          member_role = create(:member_role, :guest, :admin_group_member, namespace: group)
+          create(:group_member, :guest, group: group, user: not_an_owner, member_role: member_role)
+        end
+
         it 'returns a bad request response' do
           put api(url, not_an_owner)
 
@@ -2118,10 +2106,17 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
       end
     end
 
-    describe 'PUT /groups/:id/members/approve_all' do
+    describe 'POST /groups/:id/members/approve_all' do
       let(:url) { "/groups/#{group.id}/members/approve_all" }
 
       context 'when the current user is not authorized' do
+        before do
+          stub_licensed_features(custom_roles: true)
+
+          member_role = create(:member_role, :guest, :admin_group_member, namespace: group)
+          create(:group_member, :guest, group: group, user: not_an_owner, member_role: member_role)
+        end
+
         it 'returns a bad request response' do
           post api(url, not_an_owner)
 
@@ -2236,9 +2231,9 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
 
           expect_paginated_array_response(*[
             pending_group_member.id,
-                                            pending_subgroup_member.id,
-                                            pending_project_member.id,
-                                            pending_invited_member.id
+            pending_subgroup_member.id,
+            pending_project_member.id,
+            pending_invited_member.id
           ])
         end
 
@@ -2334,6 +2329,10 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
     end
 
     RSpec.shared_examples 'creates multiple memberships' do
+      before do
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(111)
+      end
+
       it do
         expect { post_request }.to change { ::Member.count }.by(2)
 
@@ -2378,7 +2377,7 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
         it 'queues users memberships for admin approval' do
           expect { post_request }.not_to change { ::Member.count }
 
-          expect(::Members::MemberApproval.count).to eq(2)
+          expect(::GitlabSubscriptions::MemberManagement::MemberApproval.count).to eq(2)
 
           expect(response).to have_gitlab_http_status(:created)
           expect(json_response).to eq({
@@ -2417,7 +2416,7 @@ RSpec.describe API::Members, feature_category: :groups_and_projects do
         it 'queues user membership for admin approval' do
           expect { post_request }.not_to change { ::Member.count }
 
-          expect(::Members::MemberApproval.count).to eq(1)
+          expect(::GitlabSubscriptions::MemberManagement::MemberApproval.count).to eq(1)
 
           expect(response).to have_gitlab_http_status(:accepted)
           expect(json_response).to eq({

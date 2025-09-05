@@ -2,23 +2,46 @@
 stage: Package
 group: Container Registry
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+title: Troubleshooting the container registry
+description: Troubleshoot common problems with your GitLab container registry.
 ---
 
-# Troubleshooting the container registry
+Before investigating specific issues, try these troubleshooting steps:
 
-Before diving in to the following sections, here's some basic troubleshooting:
+1. Verify that the system clock on your Docker client and GitLab server are synchronized (for example, through NTP).
 
-1. Check to make sure that the system clock on your Docker client and GitLab server have
-   been synchronized (for example, via NTP).
+1. For S3-backed registries, verify your IAM permissions and S3 credentials (including region) are correct.
+   For more information, see the [sample IAM policy](https://distribution.github.io/distribution/storage-drivers/s3/).
 
-1. If you are using an S3-backed Registry, double check that the IAM
-   permissions and the S3 credentials (including region) are correct. See
-   [the sample IAM policy](https://distribution.github.io/distribution/storage-drivers/s3/)
-   for more details.
+1. Check for errors in the registry logs (for example, `/var/log/gitlab/registry/current`) and the GitLab production logs
+   (for example, `/var/log/gitlab/gitlab-rails/production.log`).
 
-1. Check the Registry logs (for example `/var/log/gitlab/registry/current`) and the GitLab production logs
-   for errors (for example `/var/log/gitlab/gitlab-rails/production.log`). You may be able to find clues
-   there.
+1. Review the NGINX configuration file for the container registry (for example, `/var/opt/gitlab/nginx/conf/gitlab-registry.conf`)
+   to confirm which port receives requests.
+
+1. Verify that requests are correctly forwarded to the container registry:
+
+   ```shell
+   curl --verbose --noproxy "*" https://<hostname>:<port>/v2/_catalog
+   ```
+
+   The response should include a line with `Www-Authenticate: Bearer` containing `service="container_registry"`. For example:
+
+   ```plaintext
+   < HTTP/1.1 401 Unauthorized
+   < Server: nginx
+   < Date: Fri, 07 Mar 2025 08:24:43 GMT
+   < Content-Type: application/json
+   < Content-Length: 162
+   < Connection: keep-alive
+   < Docker-Distribution-Api-Version: registry/2.0
+   < Www-Authenticate: Bearer realm="https://<hostname>/jwt/auth",service="container_registry",scope="registry:catalog:*"
+   < X-Content-Type-Options: nosniff
+   <
+   {"errors":[{"code":"UNAUTHORIZED","message":"authentication required","detail":
+   [{"Type":"registry","Class":"","Name":"catalog","ProjectPath":"","Action":"*"}]}]}
+   * Connection #0 to host <hostname> left intact
+   ```
 
 ## Using self-signed certificates with container registry
 
@@ -30,7 +53,7 @@ Error response from daemon: Get registry.example.com/v1/users/: x509: certificat
 ```
 
 The Docker daemon running the command expects a cert signed by a recognized CA,
-thus the error above.
+thus the previous error.
 
 While GitLab doesn't support using self-signed certificates with Container
 Registry out of the box, it is possible to make it work by
@@ -49,7 +72,7 @@ Additional information about this: [issue 18239](https://gitlab.com/gitlab-org/g
 
 ## Docker login attempt fails with: 'token signed by untrusted key'
 
-[Registry relies on GitLab to validate credentials](container_registry.md#architecture-of-gitlab-container-registry)
+[Registry relies on GitLab to validate credentials](container_registry.md#container-registry-architecture)
 If the registry fails to authenticate valid login attempts, you get the following error message:
 
 ```shell
@@ -62,9 +85,15 @@ Error response from daemon: login attempt to https://gitlab.company.com:4567/v2/
 And more specifically, this appears in the `/var/log/gitlab/registry/current` log file:
 
 ```plaintext
-level=info msg="token signed by untrusted key with ID: "TOKE:NL6Q:7PW6:EXAM:PLET:OKEN:BG27:RCIB:D2S3:EXAM:PLET:OKEN""
-level=warning msg="error authorizing context: invalid token" go.version=go1.12.7 http.request.host="gitlab.company.com:4567" http.request.id=74613829-2655-4f96-8991-1c9fe33869b8 http.request.method=GET http.request.remoteaddr=10.72.11.20 http.request.uri="/v2/" http.request.useragent="docker/19.03.2 go/go1.12.8 git-commit/6a30dfc kernel/3.10.0-693.2.2.el7.x86_64 os/linux arch/amd64 UpstreamClient(Docker-Client/19.03.2 \(linux\))"
+level=info
+msg="token signed by untrusted key with ID: "TOKE:NL6Q:7PW6:EXAM:PLET:OKEN:BG27:RCIB:D2S3:EXAM:PLET:OKEN""
+level=warning msg="error authorizing context: invalid token" go.version=go1.12.7 http.request.host="gitlab.company.com:4567"
+http.request.id=74613829-2655-4f96-8991-1c9fe33869b8 http.request.method=GET http.request.remoteaddr=10.72.11.20
+http.request.uri="/v2/" http.request.useragent="docker/19.03.2 go/go1.12.8 git-commit/6a30dfc
+kernel/3.10.0-693.2.2.el7.x86_64 os/linux arch/amd64 UpstreamClient(Docker-Client/19.03.2 \(linux\))"
 ```
+
+(Line breaks added for legibility.)
 
 GitLab uses the contents of the certificate key pair's two sides to encrypt the authentication token
 for the Registry. This message means that those contents do not align.
@@ -126,9 +155,9 @@ level=error msg="response completed with error" err.code=unknown err.detail="une
 To resolve the error specify a `chunksize` value in the Registry configuration.
 Start with a value between `25000000` (25 MB) and `50000000` (50 MB).
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle Linux package (Omnibus)
+{{< tab title="Linux package (Omnibus)" >}}
 
 1. Edit `/etc/gitlab/gitlab.rb`:
 
@@ -145,7 +174,9 @@ Start with a value between `25000000` (25 MB) and `50000000` (50 MB).
 
 1. Save the file and [reconfigure GitLab](../restart_gitlab.md#reconfigure-a-linux-package-installation) for the changes to take effect.
 
-:::TabTitle Self-compiled (source)
+{{< /tab >}}
+
+{{< tab title="Self-compiled (source)" >}}
 
 1. Edit `config/gitlab.yml`:
 
@@ -160,7 +191,9 @@ Start with a value between `25000000` (25 MB) and `50000000` (50 MB).
 
 1. Save the file and [restart GitLab](../restart_gitlab.md#self-compiled-installations) for the changes to take effect.
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 ## Supporting older Docker clients
 
@@ -171,9 +204,9 @@ experience an error pushing images. See
 
 You can add a configuration option for backwards compatibility.
 
-::Tabs
+{{< tabs >}}
 
-:::TabTitle Linux package (Omnibus)
+{{< tab title="Linux package (Omnibus)" >}}
 
 1. Edit `/etc/gitlab/gitlab.rb`:
 
@@ -183,7 +216,9 @@ You can add a configuration option for backwards compatibility.
 
 1. Save the file and [reconfigure GitLab](../restart_gitlab.md#reconfigure-a-linux-package-installation) for the changes to take effect.
 
-:::TabTitle Self-compiled (source)
+{{< /tab >}}
+
+{{< tab title="Self-compiled (source)" >}}
 
 1. Edit the YAML configuration file you created when you deployed the registry. Add the following snippet:
 
@@ -195,7 +230,9 @@ You can add a configuration option for backwards compatibility.
 
 1. Restart the registry for the changes to take affect.
 
-::EndTabs
+{{< /tab >}}
+
+{{< /tabs >}}
 
 ## Docker connection error
 
@@ -213,17 +250,18 @@ this error for the entire instance.
 
 ## Image push errors
 
-When getting errors or "retrying" loops in an attempt to push an image but `docker login` works fine,
-there is likely an issue with the headers forwarded to the registry by NGINX. The default recommended
-NGINX configurations should handle this, but it might occur in custom setups where the SSL is
-offloaded to a third party reverse proxy.
+You might get stuck in retry loops when pushing Docker images, even though `docker login` succeeds.
 
-This problem was discussed in a [Docker project issue](https://github.com/docker/distribution/issues/970)
-and a simple solution would be to enable relative URLs in the Registry.
+This issue occurs when NGINX isn't properly forwarding headers to the registry, typically in custom
+setups where SSL is offloaded to a third-party reverse proxy.
 
-::Tabs
+For more information, see [Docker push through NGINX proxy fails trying to send a 32B layer #970](https://github.com/docker/distribution/issues/970).
 
-:::TabTitle Linux package (Omnibus)
+To resolve this issue, update your NGINX configuration to enable relative URLs in the registry:
+
+{{< tabs >}}
+
+{{< tab title="Linux package (Omnibus)" >}}
 
 1. Edit `/etc/gitlab/gitlab.rb`:
 
@@ -235,7 +273,9 @@ and a simple solution would be to enable relative URLs in the Registry.
 
 1. Save the file and [reconfigure GitLab](../restart_gitlab.md#reconfigure-a-linux-package-installation) for the changes to take effect.
 
-:::TabTitle Self-compiled (source)
+{{< /tab >}}
+
+{{< tab title="Self-compiled (source)" >}}
 
 1. Edit the YAML configuration file you created when you deployed the registry. Add the following snippet:
 
@@ -246,15 +286,47 @@ and a simple solution would be to enable relative URLs in the Registry.
 
 1. Save the file and [restart GitLab](../restart_gitlab.md#self-compiled-installations) for the changes to take effect.
 
-::EndTabs
+{{< /tab >}}
+
+{{< tab title="Docker Compose" >}}
+
+1. Edit your `docker-compose.yaml` file:
+
+   ```yaml
+   GITLAB_OMNIBUS_CONFIG: |
+     registry['env'] = {
+       "REGISTRY_HTTP_RELATIVEURLS" => true
+     }
+   ```
+
+1. If the issue persists, ensure both URLs use HTTPS:
+
+   ```yaml
+   GITLAB_OMNIBUS_CONFIG: |
+     external_url 'https://git.example.com'
+     registry_external_url 'https://git.example.com:5050'
+   ```
+
+1. Save the file and restart the container:
+
+   ```shell
+   sudo docker restart gitlab
+   ```
+
+{{< /tab >}}
+
+{{< /tabs >}}
 
 ## Enable the Registry debug server
 
 You can use the container registry debug server to diagnose problems. The debug endpoint can monitor metrics and health, as well as do profiling.
 
-WARNING:
+{{< alert type="warning" >}}
+
 Sensitive information may be available from the debug endpoint.
 Access to the debug endpoint must be locked down in a production environment.
+
+{{< /alert >}}
 
 The optional debug server can be enabled by setting the registry debug address
 in your `gitlab.rb` configuration.
@@ -271,6 +343,63 @@ Use curl to request debug output from the debug server:
 curl "localhost:5001/debug/health"
 curl "localhost:5001/debug/vars"
 ```
+
+## Enable registry debug logs
+
+You can enable debug logs to help troubleshoot issues with the container registry.
+
+{{< alert type="warning" >}}
+
+Debug logs may contain sensitive information such as authentication details, tokens, or repository information.
+Enable debug logs only when necessary, and disable them when troubleshooting is complete.
+
+{{< /alert >}}
+
+{{< tabs >}}
+
+{{< tab title="Linux package (Omnibus)" >}}
+
+1. Edit `/var/opt/gitlab/registry/config.yml`:
+
+   ```yaml
+   level: debug
+   ```
+
+1. Save the file and restart the registry:
+
+   ```shell
+   sudo gitlab-ctl restart registry
+   ```
+
+This configuration is temporary and is discarded when you run `gitlab-ctl reconfigure`.
+
+{{< /tab >}}
+
+{{< tab title="Helm chart (Kubernetes)" >}}
+
+1. Export the Helm values:
+
+   ```shell
+   helm get values gitlab > gitlab_values.yaml
+   ```
+
+1. Edit `gitlab_values.yaml`:
+
+   ```yaml
+   registry:
+     log:
+       level: debug
+   ```
+
+1. Save the file and apply the new values:
+
+   ```shell
+   helm upgrade -f gitlab_values.yaml gitlab gitlab/gitlab --namespace <namespace>
+   ```
+
+{{< /tab >}}
+
+{{< /tabs >}}
 
 ### Enable Registry Prometheus Metrics
 
@@ -322,7 +451,7 @@ diagnose a problem with the S3 setup.
 ### Investigate a cleanup policy
 
 If you're unsure why your cleanup policy did or didn't delete a tag, execute the policy line by line
-by running the below script from the [Rails console](../../administration/operations/rails_console.md).
+by running the below script from the [Rails console](../operations/rails_console.md).
 This can help diagnose problems with the policy.
 
 ```ruby
@@ -379,15 +508,15 @@ a08f14ef632e: Pushing [==================================================>] 2.04
 error parsing HTTP 403 response body: unexpected end of JSON input: ""
 ```
 
-This error is ambiguous, as it's not clear whether the 403 is coming from the
+This error is ambiguous because it's not clear whether the 403 is coming from the
 GitLab Rails application, the Docker Registry, or something else. In this
-case, since we know that since the login succeeded, we probably need to look
+case, because we know that the login succeeded, we probably need to look
 at the communication between the client and the Registry.
 
 The REST API between the Docker client and Registry is described
 [in the Docker documentation](https://distribution.github.io/distribution/spec/api/). Usually, one would just
 use Wireshark or tcpdump to capture the traffic and see where things went
-wrong. However, since all communications between Docker clients and servers
+wrong. However, because all communications between Docker clients and servers
 are done over HTTPS, it's a bit difficult to decrypt the traffic quickly even
 if you know the private key. What can we do instead?
 
@@ -425,7 +554,7 @@ Running hooks in /etc/ca-certificates/update.d....done.
 To verify that the certificates are properly installed, run:
 
 ```shell
-mitmproxy --port 9000
+mitmproxy --listen-port 9000
 ```
 
 This command runs mitmproxy on port `9000`. In another window, run:
@@ -446,7 +575,7 @@ and then run Docker by hand. As root, run:
 ```shell
 export HTTP_PROXY="http://localhost:9000"
 export HTTPS_PROXY="http://localhost:9000"
-docker daemon --debug
+docker daemon --debug # or dockerd --debug
 ```
 
 This command launches the Docker daemon and proxies all connections through mitmproxy.
@@ -457,24 +586,37 @@ Now that we have mitmproxy and Docker running, we can attempt to sign in and
 push a container image. You may need to run as root to do this. For example:
 
 ```shell
-docker login s3-testing.myregistry.com:5050
-docker push s3-testing.myregistry.com:5050/root/docker-test/docker-image
+docker login example.s3.amazonaws.com:5050
+docker push example.s3.amazonaws.com:5050/root/docker-test/docker-image
 ```
 
-In the example above, we see the following trace on the mitmproxy window:
+In the previous example, we see the following trace on the mitmproxy window:
 
-![mitmproxy output from Docker](img/mitmproxy_docker_v8_11.png)
+```plaintext
+PUT https://example.s3.amazonaws.com:4567/v2/root/docker-test/blobs/uploads/(UUID)/(QUERYSTRING)
+    ← 201 text/plain [no content] 661ms
+HEAD https://example.s3.amazonaws.com:4567/v2/root/docker-test/blobs/sha256:(SHA)
+    ← 307 application/octet-stream [no content] 93ms
+HEAD https://example.s3.amazonaws.com:4567/v2/root/docker-test/blobs/sha256:(SHA)
+    ← 307 application/octet-stream [no content] 101ms
+HEAD https://example.s3.amazonaws.com:4567/v2/root/docker-test/blobs/sha256:(SHA)
+    ← 307 application/octet-stream [no content] 87ms
+HEAD https://amazonaws.example.com/docker/registry/vs/blobs/sha256/dd/(UUID)/data(QUERYSTRING)
+    ← 403 application/xml [no content] 80ms
+HEAD https://amazonaws.example.com/docker/registry/vs/blobs/sha256/dd/(UUID)/data(QUERYSTRING)
+    ← 403 application/xml [no content] 62ms
+```
 
-The above image shows:
+This output shows:
 
-- The initial PUT requests went through fine with a 201 status code.
-- The 201 redirected the client to the S3 bucket.
-- The HEAD request to the AWS bucket reported a 403 Unauthorized.
+- The initial PUT requests went through fine with a `201` status code.
+- The `201` redirected the client to the Amazon S3 bucket.
+- The HEAD request to the AWS bucket reported a `403 Unauthorized`.
 
 What does this mean? This strongly suggests that the S3 user does not have the right
 [permissions to perform a HEAD request](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html).
 The solution: check the [IAM permissions again](https://distribution.github.io/distribution/storage-drivers/s3/).
-Once the right permissions were set, the error goes away.
+After the right permissions were set, the error went away.
 
 ## Missing `gitlab-registry.key` prevents container repository deletion
 
@@ -529,3 +671,13 @@ registry['registry_http_addr'] = "127.0.0.1:5000"
 ```
 
 See [issue 5449](https://gitlab.com/gitlab-org/omnibus-gitlab/-/issues/5449) for more details.
+
+## Push failures and high CPU usage with Google Cloud Storage (GCS)
+
+You might get a `502 Bad Gateway` error when pushing container images to a registry that uses GCS as the backend. The registry might also experience CPU usage spikes when pushing large images.
+
+This issue occurs when the registry communicates with GCS using the HTTP/2 protocol.
+
+The workaround is to disable HTTP/2 in your registry deployment by setting the `GODEBUG` environment variable to `http2client=0`.
+
+For more information, see [issue 1425](https://gitlab.com/gitlab-org/container-registry/-/issues/1425).

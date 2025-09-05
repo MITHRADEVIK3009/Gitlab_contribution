@@ -7,10 +7,19 @@ module Security
   # Service for alerting revocation service of leaked security tokens
   #
   class TokenRevocationService < ::BaseService
+    include Gitlab::InternalEventsTracking
+
+    #########################################
+    ### Reasons tokens could not be revoked
+    UNSUPPORTED = 'unsupported'
+    COMM_FAILURE = 'srs_comm_failure'
+    ERROR = 'error'
+
     RevocationFailedError = Class.new(StandardError)
 
-    def initialize(revocable_keys:)
+    def initialize(revocable_keys:, project:)
       @revocable_keys = revocable_keys
+      @project = project
     end
 
     def execute
@@ -24,7 +33,17 @@ module Security
       return success if revoke_token_body.blank?
 
       response = revoke_tokens
-      response.success? ? success : error('Failed to revoke tokens')
+
+      unless response.success?
+        @revocable_keys.each do |key|
+          log_unable_to_revoke_token(key_type: key[:type], reason: COMM_FAILURE)
+        end
+        return error('Failed to revoke tokens')
+      end
+
+      @revocable_keys.each { |key| log_token_revocation(key_type: key[:type]) }
+
+      success
     rescue RevocationFailedError => exception
       error(exception.message)
     rescue StandardError => exception
@@ -33,6 +52,8 @@ module Security
     end
 
     private
+
+    attr_reader :project
 
     # Deduplicate pats before revocation regardless of file location
     def revoke_glpats(tokens)
@@ -53,7 +74,12 @@ module Security
         source: :secret_detection
       ).execute
 
-      raise RevocationFailedError, result[:message] if result[:status] == :error
+      if result[:status] == :error
+        log_unable_to_revoke_token(key_type: GLPAT_KEY_TYPE, reason: ERROR)
+        raise RevocationFailedError, result[:message]
+      end
+
+      log_token_revocation(key_type: GLPAT_KEY_TYPE)
 
       return unless token[:vulnerability].present?
 
@@ -104,9 +130,19 @@ module Security
         raise RevocationFailedError, 'Failed to get revocation token types' unless response.success?
 
         token_types = ::Gitlab::Json.parse(response.body)['types']
-        return if token_types.blank?
+        if token_types.blank?
+          @revocable_keys.each do |key|
+            log_unable_to_revoke_token(key_type: key[:type], reason: UNSUPPORTED)
+          end
+          return
+        end
 
-        @revocable_keys.filter! { |key| token_types.include?(key[:type]) }
+        @revocable_keys.filter! do |key|
+          revocable = token_types.include?(key[:type])
+          log_unable_to_revoke_token(key_type: key[:type], reason: UNSUPPORTED) unless revocable
+          revocable
+        end
+
         return if @revocable_keys.blank?
 
         @revocable_keys.to_json
@@ -125,11 +161,35 @@ module Security
       ::Gitlab::CurrentSettings.secret_detection_token_revocation_token
     end
 
-    # rubocop:disable Layout/LineLength
     def revocation_comment
       s_("TokenRevocation|This personal access token has been automatically revoked on detection. " \
          "Consider investigating and rotating before marking this vulnerability as resolved.")
     end
-    # rubocop:enable Layout/LineLength
+
+    #################################################################
+    ## Internal tracking methods
+
+    def log_token_revocation(key_type:)
+      track_internal_event(
+        'revoke_leaked_token_after_vulnerability_report_is_ingested',
+        project: project,
+        namespace: project.namespace,
+        additional_properties: {
+          label: key_type
+        }
+      )
+    end
+
+    def log_unable_to_revoke_token(key_type:, reason:)
+      track_internal_event(
+        'leaked_token_unable_to_be_revoked_after_vulnerability_report_is_ingested',
+        project: project,
+        namespace: project.namespace,
+        additional_properties: {
+          label: key_type,
+          property: reason
+        }
+      )
+    end
   end
 end

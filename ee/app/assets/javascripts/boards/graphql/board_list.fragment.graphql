@@ -1,8 +1,11 @@
 #import "~/boards/graphql/board_list_shared.fragment.graphql"
+#import "ee/work_items/graphql/work_item_status.fragment.graphql"
 
 fragment BoardListFragment on BoardList {
   ...BoardListShared
   maxIssueCount
+  maxIssueWeight
+  limitMetric
   assignee {
     id
     name
@@ -23,5 +26,8 @@ fragment BoardListFragment on BoardList {
     dueDate
     webPath
     description
+  }
+  status {
+    ...WorkItemStatusFragment
   }
 }

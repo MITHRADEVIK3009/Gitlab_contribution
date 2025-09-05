@@ -1,11 +1,14 @@
 # frozen_string_literal: true
+
 require 'spec_helper'
 
 RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management do
   subject(:presenter) { described_class.new(ci_build) }
 
   describe '#secrets_configuration' do
-    let!(:ci_build) { create(:ci_build, secrets: secrets) }
+    let!(:ci_build) { create(:ee_ci_build, secrets: secrets, id_tokens: id_tokens) }
+    let(:jwt_token) { "TESTING" }
+    let(:id_tokens) { nil }
 
     context 'build has no secrets' do
       let(:secrets) { {} }
@@ -30,29 +33,27 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
           }
         end
 
+        before do
+          create(:ci_variable, project: ci_build.project, key: 'VAULT_SERVER_URL', value: 'https://vault.example.com')
+        end
+
         context 'Vault server URL' do
           let(:vault_server) { presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'vault', 'server') }
 
           context 'VAULT_SERVER_URL CI variable is present' do
             it 'returns the URL' do
-              create(:ci_variable, project: ci_build.project, key: 'VAULT_SERVER_URL', value: 'https://vault.example.com')
-
               expect(vault_server.fetch('url')).to eq('https://vault.example.com')
-            end
-          end
-
-          context 'VAULT_SERVER_URL CI variable is not present' do
-            it 'returns nil' do
-              expect(vault_server.fetch('url')).to be_nil
             end
           end
         end
 
         context 'Vault auth role' do
-          let(:vault_auth_data) { presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'vault', 'server', 'auth', 'data') }
+          let(:vault_auth_data) do
+            presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'vault', 'server', 'auth', 'data')
+          end
 
           context 'VAULT_AUTH_ROLE CI variable is present' do
-            it 'contains the  auth role' do
+            it 'contains the auth role' do
               create(:ci_variable, project: ci_build.project, key: 'VAULT_AUTH_ROLE', value: 'production')
 
               expect(vault_auth_data.fetch('role')).to eq('production')
@@ -111,13 +112,16 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
         end
 
         context 'when there are ID tokens available' do
+          let(:id_tokens) do
+            {
+              'VAULT_ID_TOKEN_1' => { aud: 'https://gitlab.test' },
+              'VAULT_ID_TOKEN_2' => { aud: 'https://gitlab.link' }
+            }
+          end
+
           before do
             rsa_key = OpenSSL::PKey::RSA.generate(3072).to_s
             stub_application_setting(ci_jwt_signing_key: rsa_key)
-            ci_build.id_tokens = {
-              'VAULT_ID_TOKEN_1' => { id_token: { aud: 'https://gitlab.test' } },
-              'VAULT_ID_TOKEN_2' => { id_token: { aud: 'https://gitlab.link' } }
-            }
             ci_build.runner = build_stubbed(:ci_runner)
           end
 
@@ -163,7 +167,9 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
           }
         end
 
-        let(:azure_key_vault_server) { presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'azure_key_vault', 'server') }
+        let(:azure_key_vault_server) do
+          presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'azure_key_vault', 'server')
+        end
 
         context 'Vault azure key vault server url' do
           context 'AZURE_KEY_VAULT_SERVER_URL CI variable is present' do
@@ -214,19 +220,21 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
         end
 
         context 'when there are ID tokens available' do
+          let(:id_tokens) do
+            {
+              'VAULT_ID_TOKEN_1' => { aud: 'https://gitlab.test' },
+              'VAULT_ID_TOKEN_2' => { aud: 'https://gitlab.link' }
+            }
+          end
+
           before do
             rsa_key = OpenSSL::PKey::RSA.generate(3072).to_s
             stub_application_setting(ci_jwt_signing_key: rsa_key)
-            ci_build.id_tokens = {
-              'VAULT_ID_TOKEN_1' => { id_token: { aud: 'https://gitlab.test' } },
-              'VAULT_ID_TOKEN_2' => { id_token: { aud: 'https://gitlab.link' } }
-            }
             ci_build.runner = build_stubbed(:ci_runner)
           end
 
           it 'adds the first ID token to the Vault server payload' do
             jwt = presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'azure_key_vault', 'server', 'jwt')
-
             expect(jwt).to eq('$VAULT_ID_TOKEN_1')
           end
 
@@ -260,6 +268,144 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
         end
       end
 
+      context 'with AWS Secrets Manager' do
+        let(:secrets) do
+          {
+            DATABASE_PASSWORD: {
+              aws_secrets_manager: {
+                secret_id: 'key',
+                version_id: 'version'
+              }
+            }
+          }
+        end
+
+        let(:aws_secrets_manager_server) do
+          presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'aws_secrets_manager', 'server')
+        end
+
+        context 'Secrets Manager Region' do
+          context 'AWS_REGION CI variable is present' do
+            it 'returns the Region' do
+              create(:ci_variable, project: ci_build.project, key: 'AWS_REGION', value: 'test')
+
+              expect(aws_secrets_manager_server.fetch('region')).to eq('test')
+            end
+          end
+
+          context 'AWS_REGION CI variable is not present' do
+            it 'returns the nil' do
+              expect(aws_secrets_manager_server.fetch('region')).to eq(nil)
+            end
+          end
+        end
+
+        context 'AWS Role ARN' do
+          context 'AWS_ROLE_ARN CI variable is present' do
+            it 'returns the Arn' do
+              create(:ci_variable, project: ci_build.project, key: 'AWS_ROLE_ARN', value: 'test')
+
+              expect(aws_secrets_manager_server.fetch('role_arn')).to eq('test')
+            end
+          end
+
+          context 'AWS_ROLE_ARN CI variable is not present' do
+            it 'returns the nil' do
+              expect(aws_secrets_manager_server.fetch('role_arn')).to eq(nil)
+            end
+          end
+        end
+
+        context 'AWS Role Session Name' do
+          context 'AWS_ROLE_SESSION_NAME CI variable is present' do
+            it 'returns the Role Session Name' do
+              create(:ci_variable, project: ci_build.project, key: 'AWS_ROLE_SESSION_NAME', value: 'test')
+
+              expect(aws_secrets_manager_server.fetch('role_session_name')).to eq('test')
+            end
+          end
+
+          context 'AWS_ROLE_SESSION_NAME CI variable is not present' do
+            it 'returns the nil' do
+              expect(aws_secrets_manager_server.fetch('role_session_name')).to eq(nil)
+            end
+          end
+        end
+
+        context 'when there are ID tokens available' do
+          let(:id_tokens) do
+            {
+              'VAULT_ID_TOKEN_2' => { aud: 'https://gitlab.link' },
+              'AWS_ID_TOKEN' => { aud: 'https://gitlab.test' }
+            }
+          end
+
+          before do
+            rsa_key = OpenSSL::PKey::RSA.generate(3072).to_s
+            stub_application_setting(ci_jwt_signing_key: rsa_key)
+            ci_build.runner = build_stubbed(:ci_runner)
+          end
+
+          it 'adds the AWS_ID_TOKEN to the Vault server payload' do
+            jwt = presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'aws_secrets_manager', 'server', 'jwt')
+
+            expect(jwt).to eq('$AWS_ID_TOKEN')
+          end
+
+          context 'when the token variable is specified for the vault secret' do
+            let(:secrets) do
+              {
+                DATABASE_PASSWORD: {
+                  token: '$VAULT_ID_TOKEN_2',
+                  aws_secrets_manager: {
+                    secret_id: 'key',
+                    version_id: 'version'
+                  }
+                }
+              }
+            end
+
+            it 'uses the specified token variable' do
+              jwt = presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'aws_secrets_manager', 'server', 'jwt')
+
+              expect(jwt).to eq('$VAULT_ID_TOKEN_2')
+            end
+          end
+        end
+
+        context 'when there are no ID tokens available' do
+          it 'returns AWS_ID_TOKEN so runner handles the empty variable' do
+            jwt = presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'aws_secrets_manager', 'server', 'jwt')
+
+            expect(jwt).to eq('$AWS_ID_TOKEN')
+          end
+        end
+
+        context 'with all AWS configuration variables present' do
+          let(:id_tokens) { { 'AWS_ID_TOKEN' => { aud: 'https://aws.example.com' } } }
+
+          before do
+            create(:ci_variable, project: ci_build.project, key: 'AWS_REGION', value: 'us-west-2')
+            create(:ci_variable, project: ci_build.project, key: 'AWS_ROLE_ARN',
+              value: 'arn:aws:iam::123456789012:role/test-role')
+            create(:ci_variable, project: ci_build.project, key: 'AWS_ROLE_SESSION_NAME', value: 'gitlab-ci-session')
+
+            rsa_key = OpenSSL::PKey::RSA.generate(3072).to_s
+            stub_application_setting(ci_jwt_signing_key: rsa_key)
+            ci_build.runner = build_stubbed(:ci_runner)
+          end
+
+          it 'returns a complete server configuration' do
+            expect(aws_secrets_manager_server).to eq({
+              'region' => 'us-west-2',
+              'role_arn' => 'arn:aws:iam::123456789012:role/test-role',
+              'role_session_name' => 'gitlab-ci-session',
+              'jwt' => '$AWS_ID_TOKEN'
+            })
+          end
+        end
+      end
+
       context 'with GCP Secret Manager' do
         let(:secrets) do
           {
@@ -273,7 +419,9 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
           }
         end
 
-        let(:gcp_secret_manager_server) { presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'gcp_secret_manager', 'server') }
+        let(:gcp_secret_manager_server) do
+          presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'gcp_secret_manager', 'server')
+        end
 
         context 'GCP project number' do
           context 'GCP_PROJECT_NUMBER CI variable is present' do
@@ -294,7 +442,8 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
         context 'GCP workload federation pool id' do
           context 'GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID CI variable is present' do
             it 'returns the pool id' do
-              create(:ci_variable, project: ci_build.project, key: 'GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID', value: 'pool')
+              create(:ci_variable, project: ci_build.project, key: 'GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID',
+                value: 'pool')
 
               expect(gcp_secret_manager_server.fetch('workload_identity_federation_pool_id')).to eq('pool')
             end
@@ -310,7 +459,8 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
         context 'GCP workload federation provider id' do
           context 'GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID CI variable is present' do
             it 'returns the provider id' do
-              create(:ci_variable, project: ci_build.project, key: 'GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID', value: 'provider')
+              create(:ci_variable, project: ci_build.project, key: 'GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID',
+                value: 'provider')
 
               expect(gcp_secret_manager_server.fetch('workload_identity_federation_provider_id')).to eq('provider')
             end
@@ -332,36 +482,97 @@ RSpec.describe Ci::BuildRunnerPresenter, feature_category: :secrets_management d
         end
       end
 
-      context 'with akeyless secret manager' do
+      context 'with Gitlab Secrets Manager' do
         let(:secrets) do
           {
             DATABASE_PASSWORD: {
-              akeyless: {
-                name: 'key'
-              },
-              token: '$AKEYLESS_JWT'
+              gitlab_secrets_manager: {
+                name: "password"
+              }
             }
           }
         end
 
-        let(:akeyless_server) { presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'akeyless', 'server') }
-
-        context 'when feature flag ci_akeyless_secret is disabled' do
-          before do
-            stub_feature_flags(ci_akeyless_secret: false)
-          end
-
-          it { expect(akeyless_server).to be_nil }
+        let(:gitlab_secrets_manager_payload) do
+          presenter.secrets_configuration.dig('DATABASE_PASSWORD', 'gitlab_secrets_manager')
         end
 
-        context 'AKEYLESS_ACCESS_ID CI variable is present' do
-          before do
-            create(:ci_variable, project: ci_build.project, key: 'AKEYLESS_ACCESS_ID', value: 'test')
-          end
+        let(:gitlab_secrets_manager_server) do
+          gitlab_secrets_manager_payload['server']
+        end
 
-          it 'returns the ACCESS_ID' do
-            expect(akeyless_server.fetch('access_id')).to eq('test')
-          end
+        let(:project_secrets_manager) do
+          SecretsManagement::ProjectSecretsManager.find_by(project: ci_build.project)
+        end
+
+        before do
+          create(:project_secrets_manager, project: ci_build.project)
+          allow_any_instance_of(SecretsManagement::ProjectSecretsManager).to receive(:ci_jwt).and_return(jwt_token) # rubocop:disable RSpec/AnyInstanceOf -- It's not the next instance
+        end
+
+        it 'sets the correct values for inline_auth keys' do
+          expect(gitlab_secrets_manager_server.fetch('inline_auth')['jwt']).to eq(jwt_token)
+          expect(gitlab_secrets_manager_server.fetch('inline_auth')['role']).to eq("project_#{ci_build.project.id}")
+          expect(gitlab_secrets_manager_server.fetch('inline_auth')['auth_mount']).to eq(project_secrets_manager.ci_auth_mount)
+        end
+
+        it 'sets the correct value for the server URL' do
+          expect(gitlab_secrets_manager_server.fetch('url')).to eq(SecretsManagement::ProjectSecretsManager.server_url)
+        end
+
+        it 'sets the correct value for other fields in the payload' do
+          expect(gitlab_secrets_manager_payload.fetch('path')).to eq(project_secrets_manager.ci_data_path('password'))
+          expect(gitlab_secrets_manager_payload.fetch('field')).to eq('value')
+          expect(gitlab_secrets_manager_payload.fetch('engine')['name']).to eq('kv-v2')
+          expect(gitlab_secrets_manager_payload.fetch('engine')['path']).to eq(project_secrets_manager.ci_secrets_mount_path)
+        end
+      end
+    end
+  end
+
+  describe '#policy_options' do
+    subject(:policy_options) { presenter.policy_options }
+
+    let(:ci_build) { build(:ee_ci_build) }
+
+    context 'when not an execution policy job' do
+      it { is_expected.to be_nil }
+    end
+
+    context 'when an execution policy job' do
+      let(:ci_build) { build(:ee_ci_build, :execution_policy_job) }
+
+      it 'includes policy-specific options' do
+        expect(policy_options).to eq(
+          execution_policy_job: true,
+          policy_name: 'My policy'
+        )
+      end
+    end
+
+    context 'when an execution policy job with variables override' do
+      let(:ci_build) { build(:ee_ci_build, :execution_policy_job_with_variables_override) }
+
+      it 'includes policy-specific options' do
+        expect(policy_options).to eq(
+          execution_policy_job: true,
+          policy_name: 'My policy',
+          policy_variables_override_allowed: false,
+          policy_variables_override_exceptions: ['TEST_VAR']
+        )
+      end
+
+      context 'when exceptions are empty array' do
+        let(:ci_build) do
+          build(:ee_ci_build, :execution_policy_job_with_variables_override, variables_override_exceptions: [])
+        end
+
+        it 'does not include them in the response' do
+          expect(policy_options).to eq(
+            execution_policy_job: true,
+            policy_name: 'My policy',
+            policy_variables_override_allowed: false
+          )
         end
       end
     end

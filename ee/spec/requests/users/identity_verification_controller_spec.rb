@@ -2,11 +2,12 @@
 
 require 'spec_helper'
 
-RSpec.describe Users::IdentityVerificationController, :clean_gitlab_redis_sessions,
+RSpec.describe Users::IdentityVerificationController, :with_organization_url_helpers, :clean_gitlab_redis_sessions,
   :clean_gitlab_redis_rate_limiting, feature_category: :instance_resiliency do
   include SessionHelpers
 
   let_it_be(:user) { create(:user, :low_risk) }
+  let_it_be(:current_organization) { user.organization }
 
   before do
     allow(user).to receive(:verification_method_allowed?).and_return(true)
@@ -47,14 +48,6 @@ RSpec.describe Users::IdentityVerificationController, :clean_gitlab_redis_sessio
 
       it_behaves_like 'handles the request based on content type'
     end
-
-    context 'when opt_in_identity_verification feature flag is disabled' do
-      before do
-        stub_feature_flags(opt_in_identity_verification: false)
-      end
-
-      it_behaves_like 'handles the request based on content type'
-    end
   end
 
   describe 'GET show' do
@@ -62,7 +55,7 @@ RSpec.describe Users::IdentityVerificationController, :clean_gitlab_redis_sessio
 
     subject(:do_request) { get identity_verification_path, params: {}, headers: { referer: referer } }
 
-    it_behaves_like 'it requires a signed in user'
+    it_behaves_like 'it requires a signed-in verified user'
     it_behaves_like 'it redirects to root_path when user is already verified'
 
     it 'renders show template with minimal layout' do
@@ -109,7 +102,7 @@ RSpec.describe Users::IdentityVerificationController, :clean_gitlab_redis_sessio
   describe 'GET verification_state' do
     subject(:do_request) { get verification_state_identity_verification_path }
 
-    it_behaves_like 'it requires a signed in user'
+    it_behaves_like 'it requires a signed-in verified user'
     it_behaves_like 'it redirects to root_path when user is already verified'
     it_behaves_like 'it sets poll interval header'
 

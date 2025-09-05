@@ -2,26 +2,28 @@
 
 require 'spec_helper'
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Update::Updater, feature_category: :workspaces do
   include ResultMatchers
+
+  include_context "with constant modules"
 
   subject(:result) do
     described_class.update(workspace: workspace, params: params) # rubocop:disable Rails/SaveBang -- This is not an ActiveRecord method
   end
 
   let_it_be(:user) { create(:user) }
-  let_it_be(:current_user) { user }
   let(:personal_access_token) { create(:personal_access_token, user: user) }
   let(:workspace) do
     create(
       :workspace,
       user: user,
-      desired_state: RemoteDevelopment::WorkspaceOperations::States::RUNNING,
+      desired_state: states_module::RUNNING,
       personal_access_token: personal_access_token
     )
   end
 
-  let(:new_desired_state) { RemoteDevelopment::WorkspaceOperations::States::STOPPED }
+  let(:new_desired_state) { states_module::STOPPED }
   let(:params) do
     {
       desired_state: new_desired_state
@@ -61,7 +63,7 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Update::Updater, featur
     end
 
     context 'when personal access token revocation fails' do
-      let(:new_desired_state) { RemoteDevelopment::WorkspaceOperations::States::TERMINATED }
+      let(:new_desired_state) { states_module::TERMINATED }
       let(:errors) { instance_double(ActiveModel::Errors) }
       let(:exception) { ActiveRecord::ActiveRecordError.new }
       let(:mock_personal_access_token) { instance_double(PersonalAccessToken) }

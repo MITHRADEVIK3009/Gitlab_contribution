@@ -6,6 +6,7 @@ import {
   GlFormTextarea,
   GlIcon,
   GlModal,
+  GlSegmentedControl,
 } from '@gitlab/ui';
 import {
   EDITOR_MODE_YAML,
@@ -15,12 +16,15 @@ import {
   EDITOR_MODES,
 } from 'ee/security_orchestration/components/policy_editor/constants';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
-import SegmentedControlButtonGroup from '~/vue_shared/components/segmented_control_button_group.vue';
 import EditorLayout from 'ee/security_orchestration/components/policy_editor/editor_layout.vue';
 import ScopeSection from 'ee/security_orchestration/components/policy_editor/scope/scope_section.vue';
+import PanelResizer from '~/vue_shared/components/panel_resizer.vue';
+import EditorLayoutCollapseHeader from 'ee/security_orchestration/components/policy_editor/editor_layout_collapse_header.vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { mockDastScanExecutionObject } from '../../mocks/mock_scan_execution_policy_data';
 import { mockDefaultBranchesScanResultObject } from '../../mocks/mock_scan_result_policy_data';
+import { mockVulnerabilityManagementObject } from '../../mocks/mock_vulnerability_management_policy_data';
+import { mockWithoutRefPipelineExecutionObject } from '../../mocks/mock_pipeline_execution_policy_data';
 
 describe('EditorLayout component', () => {
   let wrapper;
@@ -42,34 +46,46 @@ describe('EditorLayout component', () => {
         ...propsData,
       },
       provide: {
+        assignedPolicyProject: { id: '1' },
         policiesPath,
         namespaceType,
         maxActiveScanExecutionPoliciesReached: false,
         maxScanExecutionPoliciesAllowed: 5,
         maxActiveScanResultPoliciesReached: false,
         maxScanResultPoliciesAllowed: 5,
+        maxActiveVulnerabilityManagementPoliciesReached: false,
+        maxVulnerabilityManagementPoliciesAllowed: 5,
+        maxActivePipelineExecutionPoliciesReached: false,
+        maxPipelineExecutionPoliciesAllowed: 5,
         ...provide,
       },
       stubs: { YamlEditor: true },
     });
   };
 
+  const findRootSection = () => wrapper.find('section');
   const findAlert = () => wrapper.findComponent(GlAlert);
   const findNameInput = () => wrapper.findComponent(GlFormInput);
   const findDescriptionTextArea = () => wrapper.findComponent(GlFormTextarea);
   const findEnabledRadioGroup = () => wrapper.findComponent(GlFormRadioGroup);
   const findDeletePolicyButton = () => wrapper.findByTestId('delete-policy');
   const findDeletePolicyModal = () => wrapper.findComponent(GlModal);
-  const findEditorModeToggle = () => wrapper.findComponent(SegmentedControlButtonGroup);
+  const findEditorModeToggle = () => wrapper.findComponent(GlSegmentedControl);
   const findYamlModeSection = () => wrapper.findByTestId('policy-yaml-editor');
   const findRuleModeSection = () => wrapper.findByTestId('rule-editor');
   const findRuleModePreviewSection = () => wrapper.findByTestId('rule-editor-preview');
   const findSavePolicyButton = () => wrapper.findByTestId('save-policy');
   const findScanResultPolicyRunTimeInfo = () =>
     wrapper.findByTestId('scan-result-policy-run-time-info');
+  const findNoSPPInfoText = () => wrapper.findByTestId('no-spp-info');
   const findScanResultPolicyRunTimeTooltip = () =>
     findScanResultPolicyRunTimeInfo().findComponent(GlIcon);
   const findScopeSection = () => wrapper.findComponent(ScopeSection);
+  const findPanelResizer = () => wrapper.findComponent(PanelResizer);
+  const findEditorLayoutCollapseHeaders = () =>
+    wrapper.findAllComponents(EditorLayoutCollapseHeader);
+  const findRuleSection = () => wrapper.findByTestId('rule-section');
+  const findYamlSection = () => wrapper.findByTestId('yaml-section');
 
   describe('default behavior', () => {
     beforeEach(() => {
@@ -94,12 +110,12 @@ describe('EditorLayout component', () => {
     it('does display the correct save button text when creating a new policy', () => {
       const saveButton = findSavePolicyButton();
       expect(saveButton.exists()).toBe(true);
-      expect(saveButton.text()).toBe('Create policy');
+      expect(saveButton.text()).toBe('Configure with a merge request');
     });
 
-    it('emits properly with the current mode when the save button is clicked', () => {
+    it('emits when the save button is clicked', () => {
       findSavePolicyButton().vm.$emit('click');
-      expect(wrapper.emitted('save-policy')).toStrictEqual([['rule']]);
+      expect(wrapper.emitted('save-policy')).toStrictEqual([[]]);
     });
 
     it('mode changes appropriately when new mode is selected', async () => {
@@ -111,12 +127,12 @@ describe('EditorLayout component', () => {
       expect(findYamlModeSection().exists()).toBe(true);
       expect(wrapper.emitted('update-editor-mode')).toStrictEqual([[EDITOR_MODE_YAML]]);
     });
+  });
 
-    it('does display custom save button text', () => {
-      const saveButton = findSavePolicyButton();
-      expect(saveButton.exists()).toBe(true);
-      expect(saveButton.attributes('disabled')).toBe(undefined);
-      expect(saveButton.text()).toBe('Create policy');
+  describe('without an SPP', () => {
+    it('renders the correct save button text when creating a new policy without an SPP', () => {
+      factory({ provide: { assignedPolicyProject: {} } });
+      expect(findSavePolicyButton().text()).toBe('Create new project with the new policy');
     });
   });
 
@@ -214,24 +230,6 @@ describe('EditorLayout component', () => {
     });
   });
 
-  describe('custom behavior', () => {
-    it('displays the custom save button text when it is passed in', async () => {
-      const customSaveButtonText = 'Custom Text';
-      factory({ propsData: { customSaveButtonText } });
-      await nextTick();
-      expect(findSavePolicyButton().exists()).toBe(true);
-      expect(findSavePolicyButton().text()).toBe(customSaveButtonText);
-    });
-
-    it('enables the save button tooltip when "disableTooltip" is false', async () => {
-      const customSaveTooltipText = 'Custom Test';
-      factory({ propsData: { customSaveTooltipText, disableTooltip: false } });
-      await nextTick();
-
-      expect(findSavePolicyButton().attributes('title')).toBe(customSaveTooltipText);
-    });
-  });
-
   describe('policy runtime info', () => {
     it.each`
       title                                                           | currentNamespaceType       | propsData
@@ -257,6 +255,18 @@ describe('EditorLayout component', () => {
       const policyRunTimeTooltip = findScanResultPolicyRunTimeTooltip();
       expect(policyRunTimeTooltip.exists()).toBe(true);
       expect(glTooltipDirectiveMock.mock.calls[1][1].value).toBe(POLICY_RUN_TIME_TOOLTIP);
+    });
+  });
+
+  describe('no SPP info message', () => {
+    it('displays the info when creating a new policy without an SPP', () => {
+      factory({ provide: { assignedPolicyProject: {} } });
+      expect(findNoSPPInfoText().exists()).toBe(true);
+    });
+
+    it('does not display the info message when creating a new policy with an SPP', () => {
+      factory();
+      expect(findNoSPPInfoText().exists()).toBe(false);
     });
   });
 
@@ -352,6 +362,87 @@ describe('EditorLayout component', () => {
       expect(glTooltipDirectiveMock.mock.calls[0][1].value.title).toBe(
         "You've reached the maximum limit of 5 scan execution policies allowed. Policies are disabled when added.",
       );
+    });
+
+    it('displays the correct radio button tooltip text for vulnerability management policy', () => {
+      factory({
+        propsData: { policy: mockVulnerabilityManagementObject },
+        provide: { maxActiveVulnerabilityManagementPoliciesReached: true },
+      });
+      expect(glTooltipDirectiveMock.mock.calls[0][1].value.title).toBe(
+        "You've reached the maximum limit of 5 vulnerability management policies allowed. Policies are disabled when added.",
+      );
+    });
+
+    it('displays the correct radio button tooltip text for pipeline execution policy', () => {
+      factory({
+        propsData: { policy: mockWithoutRefPipelineExecutionObject },
+        provide: { maxActivePipelineExecutionPoliciesReached: true },
+      });
+      expect(glTooltipDirectiveMock.mock.calls[0][1].value.title).toBe(
+        "You've reached the maximum limit of 5 pipeline execution policies allowed. Policies are disabled when added.",
+      );
+    });
+
+    it('falls back to scan result policy type for invalid policy type', () => {
+      const invalidPolicyTypeObject = {
+        type: 'invalid_policy_type',
+        name: 'Invalid policy',
+      };
+      factory({
+        propsData: { policy: invalidPolicyTypeObject },
+        provide: { maxActiveScanResultPoliciesReached: true },
+      });
+      expect(glTooltipDirectiveMock.mock.calls[0][1].value.title).toBe(
+        "You've reached the maximum limit of 5 scan execution policies allowed. Policies are disabled when added.",
+      );
+    });
+  });
+
+  describe('layout class', () => {
+    it('renders default layout class', () => {
+      factory();
+
+      expect(findRootSection().classes()).toContain('security-policies');
+    });
+  });
+
+  describe('new split view layout', () => {
+    beforeEach(() => {
+      factory({
+        propsData: { advancedEditorEnabled: true },
+        provide: { glFeatures: { securityPoliciesSplitView: true } },
+      });
+    });
+
+    it('renders new layout when ff is on', () => {
+      expect(findEditorLayoutCollapseHeaders()).toHaveLength(2);
+      expect(findPanelResizer().exists()).toBe(true);
+      expect(findEditorModeToggle().exists()).toBe(false);
+    });
+
+    it('changes size of panel on drag and shows reset button', async () => {
+      expect(findRuleSection().attributes('style')).toBe('width: 898px;');
+      expect(findYamlSection().attributes('style')).toBe('width: 350px;');
+      expect(findEditorLayoutCollapseHeaders().at(0).props('hasResetButton')).toBe(false);
+
+      await findPanelResizer().vm.$emit('update:size', 1000);
+
+      expect(findRuleSection().attributes('style')).toBe('width: 1000px;');
+      expect(findYamlSection().attributes('style')).toBe('width: 248px;');
+      expect(findEditorLayoutCollapseHeaders().at(0).props('hasResetButton')).toBe(true);
+    });
+
+    it('resets size of panels', async () => {
+      await findPanelResizer().vm.$emit('update:size', 1000);
+
+      expect(findRuleSection().attributes('style')).toBe('width: 1000px;');
+      expect(findYamlSection().attributes('style')).toBe('width: 248px;');
+
+      await findPanelResizer().vm.$emit('reset-size');
+
+      expect(findRuleSection().attributes('style')).toBe('width: 898px;');
+      expect(findYamlSection().attributes('style')).toBe('width: 350px;');
     });
   });
 });

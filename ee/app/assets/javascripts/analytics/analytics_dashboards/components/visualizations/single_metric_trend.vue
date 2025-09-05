@@ -1,5 +1,5 @@
 <script>
-import { GlSparklineChart, GlSingleStat } from '@gitlab/ui/dist/charts';
+import { GlSparklineChart, GlSingleStat } from '@gitlab/ui/src/charts';
 import { humanizeDisplayUnit, calculateDecimalPlaces } from './utils';
 
 export default {
@@ -60,7 +60,7 @@ export default {
         :title-icon="options.titleIcon"
         :unit="humanizedUnit"
         :animation-decimal-places="decimalPlaces"
-        variant="muted"
+        variant="neutral"
         should-animate
         use-delimiters
       />

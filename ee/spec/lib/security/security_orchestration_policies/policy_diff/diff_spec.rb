@@ -29,8 +29,14 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PolicyDiff::Diff, featur
       expect(diff.needs_refresh?).to be true
     end
 
+    it 'returns true when schedules is changed' do
+      diff.add_policy_field(:schedules, nil, true)
+
+      expect(diff.needs_refresh?).to be true
+    end
+
     it 'returns true when rules are created' do
-      diff.add_created_rules([{}])
+      diff.add_created_rule({})
 
       expect(diff.needs_refresh?).to be true
     end
@@ -76,6 +82,47 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PolicyDiff::Diff, featur
     end
   end
 
+  describe '#content_changed?' do
+    it 'returns true when content is changed' do
+      diff.add_policy_field(:content, nil, {})
+
+      expect(diff.content_changed?).to be true
+    end
+
+    it 'returns false when content is not changed' do
+      diff.add_policy_field(:field1, 'old', 'new')
+
+      expect(diff.content_changed?).to be false
+    end
+  end
+
+  describe '#content_project_changed?' do
+    it 'returns true when project in the content is changed from nil' do
+      diff.add_policy_field(:content, nil, { include: [{ project: 'new' }] })
+
+      expect(diff.content_project_changed?).to be true
+    end
+
+    it 'returns true when project in the content is changed from other project' do
+      diff.add_policy_field(:content, { include: [{ project: 'old' }] }, { include: [{ project: 'new' }] })
+
+      expect(diff.content_project_changed?).to be true
+    end
+
+    it 'returns false when other field in the content is not changed' do
+      diff.add_policy_field(:content, { include: [{ project: 'old', file: 'old' }] },
+        { include: [{ project: 'old', file: 'new' }] })
+
+      expect(diff.content_project_changed?).to be false
+    end
+
+    it 'returns false when other field is changed' do
+      diff.add_policy_field(:field1, 'old', 'new')
+
+      expect(diff.content_project_changed?).to be false
+    end
+  end
+
   describe '#any_changes?' do
     let(:diff) { described_class.new }
 
@@ -113,6 +160,125 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PolicyDiff::Diff, featur
 
       it 'returns true' do
         expect(diff.any_changes?).to be true
+      end
+    end
+  end
+
+  describe '#needs_rules_refresh?' do
+    it 'returns true when actions is changed' do
+      diff.add_policy_field(:actions,
+        [{ type: 'require_approval', approvals_required: 1, user_approvers: %w[user_approver] }],
+        [{ type: 'require_approval', approvals_required: 1, role_approvers: %w[user_approver] }]
+      )
+
+      expect(diff.needs_rules_refresh?).to be true
+    end
+
+    it 'returns true when fallback_behavior is changed' do
+      diff.add_policy_field(:fallback_behavior, {}, { fail: "open" })
+
+      expect(diff.needs_rules_refresh?).to be true
+    end
+
+    it 'returns true when rules_diff.updated is changed' do
+      diff.add_updated_rule(create(:approval_policy_rule), { branches: ['main'] }, { branches: %w[main feature] })
+
+      expect(diff.needs_rules_refresh?).to be true
+    end
+
+    it 'returns false for no changes in concerned fields' do
+      diff.add_policy_field(:field1, 'old', 'new')
+
+      expect(diff.needs_rules_refresh?).to be false
+    end
+  end
+
+  describe '#needs_complete_rules_refresh?' do
+    subject(:needs_complete_rules_refresh?) { diff.needs_complete_rules_refresh? }
+
+    context 'when actions have not changed' do
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when actions have changed' do
+      before do
+        diff.add_policy_field(:actions, from_actions, to_actions)
+      end
+
+      context 'when approval actions count remains the same' do
+        let(:from_actions) do
+          [
+            { type: 'require_approval', user_approvers: ['user1'] },
+            { type: 'send_bot_message', enabled: false }
+          ]
+        end
+
+        let(:to_actions) do
+          [
+            { type: 'require_approval', user_approvers: ['user2'] },
+            { type: 'send_bot_message', enabled: false }
+          ]
+        end
+
+        it { is_expected.to be_falsey }
+      end
+
+      context 'when approval action is added' do
+        let(:from_actions) do
+          [
+            { type: 'send_bot_message', enabled: false }
+          ]
+        end
+
+        let(:to_actions) do
+          [
+            { type: 'require_approval', user_approvers: ['user1'] },
+            { type: 'send_bot_message', enabled: false }
+          ]
+        end
+
+        it { is_expected.to be_truthy }
+      end
+
+      context 'when approval action is removed' do
+        let(:from_actions) do
+          [
+            { type: 'require_approval', user_approvers: ['user1'] },
+            { type: 'send_bot_message', enabled: false }
+          ]
+        end
+
+        let(:to_actions) do
+          [
+            { type: 'send_bot_message', enabled: false }
+          ]
+        end
+
+        it { is_expected.to be_truthy }
+      end
+
+      context 'when actions are nil' do
+        let(:from_actions) { nil }
+        let(:to_actions) { [{ type: 'require_approval', user_approvers: ['user1'] }] }
+
+        it { is_expected.to be_truthy }
+      end
+
+      context 'when multiple approval actions are changed' do
+        let(:from_actions) do
+          [
+            { type: 'require_approval', user_approvers: ['user1'] },
+            { type: 'require_approval', user_approvers: ['user2'] }
+          ]
+        end
+
+        let(:to_actions) do
+          [
+            { type: 'require_approval', user_approvers: ['user3'] }
+          ]
+        end
+
+        it { is_expected.to be_truthy }
       end
     end
   end

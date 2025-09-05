@@ -8,19 +8,17 @@
 # only stores some important meta information to
 # calculate which report artifact to download and parse.
 module Security
-  class Finding < ::Gitlab::Database::SecApplicationRecord
+  class Finding < ::SecApplicationRecord
     extend SuppressCompositePrimaryKeyWarning
 
     include EachBatch
     include Presentable
     include PartitionedTable
 
-    ignore_column :confidence, remove_with: '17.4', remove_after: '2024-09-22'
-
-    MAX_PARTITION_SIZE = 100.gigabyte
+    MAX_PARTITION_SIZE = 100.gigabytes
     ATTRIBUTES_DELEGATED_TO_FINDING_DATA = %i[name description solution location identifiers links false_positive?
-                                              assets evidence details remediation_byte_offsets
-                                              raw_source_code_extract].freeze
+      assets evidence details remediation_byte_offsets
+      raw_source_code_extract].freeze
 
     self.table_name = 'security_findings'
     self.primary_key = :id # As ActiveRecord does not support compound PKs
@@ -43,11 +41,16 @@ module Security
 
     has_one :build, through: :scan, disable_joins: true
     has_one :vulnerability, through: :vulnerability_finding
+    has_one :token_status,
+      class_name: 'Security::FindingTokenStatus',
+      foreign_key: 'security_finding_id',
+      inverse_of: :security_finding
 
     has_many :state_transitions, through: :vulnerability
     has_many :issue_links, through: :vulnerability
     has_many :external_issue_links, through: :vulnerability
     has_many :merge_request_links, through: :vulnerability
+    has_many :severity_overrides, through: :vulnerability
 
     has_many :feedbacks,
       class_name: 'Vulnerabilities::Feedback',
@@ -55,7 +58,7 @@ module Security
       primary_key: 'uuid',
       foreign_key: 'finding_uuid'
 
-    enum severity: ::Enums::Vulnerability.severity_levels, _prefix: :severity
+    enum :severity, ::Enums::Vulnerability.severity_levels, prefix: :severity
 
     validates :uuid, presence: true
     validates :finding_data, json_schema: { filename: "security_finding_data" }
@@ -73,6 +76,14 @@ module Security
     scope :by_partition_number, ->(partition_number) { where(partition_number: partition_number) }
     scope :by_project_id_and_pipeline_ids, ->(project_id, pipeline_ids) do
       joins(:scan).merge(Security::Scan.succeeded.by_project(project_id).by_pipeline_ids(pipeline_ids))
+    end
+    scope :by_project_id_and_uuid, ->(project_id, partition_numbers, uuid) do
+      relation = joins(:scan)
+        .merge(Security::Scan.by_project(project_id))
+        .by_uuid(uuid)
+      # if there is no partition number, fall back on scanning all partitions
+      partitions = Array(partition_numbers).presence
+      partitions ? relation.where(partition_number: partitions) : relation
     end
     scope :by_state, ->(states) do
       states = Array(states).map(&:to_s)
@@ -122,6 +133,7 @@ module Security
     scope :with_feedbacks, -> { includes(:feedbacks) }
     scope :with_vulnerability, -> { includes(:vulnerability) }
     scope :with_state_transitions, -> { with_vulnerability.includes(:state_transitions) }
+    scope :with_severity_overrides, -> { with_vulnerability.includes(:severity_overrides) }
     scope :with_issue_links, -> { with_vulnerability.includes(:issue_links) }
     scope :with_external_issue_links, -> { with_vulnerability.includes(:external_issue_links) }
     scope :with_merge_request_links, -> { with_vulnerability.includes(:merge_request_links) }
@@ -129,7 +141,9 @@ module Security
       with_scan.where(arel_table[:partition_number].eq(Security::Scan.arel_table[:findings_partition_number]))
     end
     scope :deduplicated, -> { where(deduplicated: true) }
+    scope :latest_scan, -> { joins(:scan).where('security_scans.latest = true') }
     scope :grouped_by_scan_type, -> { joins(:scan).group('security_scans.scan_type') }
+    scope :left_joins_vulnerability_finding, -> { left_joins(:vulnerability_finding) }
     scope :false_positives, -> do
       where("COALESCE((finding_data -> 'false_positive?')::boolean, FALSE) IS TRUE")
     end
@@ -151,8 +165,16 @@ module Security
       )
     end
 
-    delegate :scan_type, :pipeline, :remediations_proxy, to: :scan, allow_nil: true
-    delegate :project, :sha, to: :pipeline
+    scope :except_scanners, ->(scanners) do
+      where.not(scanner: scanners)
+    end
+
+    scope :with_api_scopes, -> do
+      preload(scan: { project: { namespace: :namespace_settings_with_ancestors_inherited_settings } })
+    end
+
+    delegate :scan_type, :project, :pipeline, :remediations_proxy, to: :scan, allow_nil: true
+    delegate :sha, to: :pipeline
 
     class << self
       def count_by_scan_type
@@ -174,7 +196,9 @@ module Security
       # It is possible that this logic gets called before the `security_findings` table
       # becomes partitioned, therefore, we return the default column value if there is no partition yet.
       def active_partition_number
-        active_partition&.value || column_defaults['partition_number']
+        Gitlab::Database::SharedModel.using_connection(connection) do
+          active_partition&.value || column_defaults['partition_number']
+        end
       end
 
       def distinct_uuids
@@ -192,7 +216,7 @@ module Security
 
     # Following alias attributes as used by `Vulnerabilities::FindingEntity`
     alias_attribute :raw_metadata, :finding_data
-    alias_attribute :report_type, :scan_type
+    alias_method :report_type, :scan_type
 
     def dismissal_feedback
       feedbacks.find(&:for_dismissal?)
@@ -212,6 +236,12 @@ module Security
       dismissal_feedback ? 'dismissed' : 'detected'
     end
 
+    def severity
+      return vulnerability.severity if severity_overrides.present?
+
+      super
+    end
+
     # Symbolizing the hash keys is important as Grape entity
     # works with symbolized keys only.
     # See https://github.com/ruby-grape/grape-entity/issues/223
@@ -224,6 +254,7 @@ module Security
     ensure
       @symbolized_finding_data = nil
     end
+    alias_method :raw_metadata=, :finding_data=
 
     # Defines methods for the keys exist in `finding_data` to support the same
     # interface with `Vulnerabilities::Finding` model as these methods are used
@@ -257,6 +288,10 @@ module Security
     def ai_resolution_enabled?
       ai_resolution_available? &&
         ::Vulnerabilities::Finding::HIGH_CONFIDENCE_AI_RESOLUTION_CWES.include?(cwe_name&.upcase)
+    end
+
+    def requires_manual_resolution?
+      ::Vulnerability::REPORT_TYPES_REQUIRING_MANUAL_RESOLUTION.include?(report_type)
     end
   end
 end

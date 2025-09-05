@@ -4,7 +4,7 @@ require 'spec_helper'
 
 RSpec.describe Gitlab::Analytics::CycleAnalytics::RequestParams, feature_category: :value_stream_management do
   let_it_be(:user) { create(:user) }
-  let_it_be(:root_group) { create(:group, :with_organization, owners: user) }
+  let_it_be(:root_group) { create(:group, owners: user) }
   let_it_be(:sub_group) { create(:group, parent: root_group, organization_id: root_group.organization_id) }
   let_it_be(:sub_group_project) { create(:project, namespace: sub_group) }
   let_it_be(:root_group_projects) { Array.new(2) { create(:project, namespace: root_group) } }
@@ -223,8 +223,9 @@ RSpec.describe Gitlab::Analytics::CycleAnalytics::RequestParams, feature_categor
         expect(attributes).to match(hash_including({
           namespace: {
             name: root_group.name,
-            full_path: "groups/#{root_group.full_path}",
-            type: "Group"
+            rest_api_request_path: "groups/#{root_group.full_path}",
+            type: "Group",
+            path: root_group.path
           }
         }))
       end

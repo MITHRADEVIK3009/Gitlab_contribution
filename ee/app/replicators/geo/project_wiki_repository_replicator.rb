@@ -8,17 +8,19 @@ module Geo
       ::Projects::WikiRepository
     end
 
-    def self.git_access_class
-      ::Gitlab::GitAccessWiki
+    # @return [String] human-readable title.
+    def self.replicable_title
+      s_('Geo|Project Wiki Repository')
     end
 
-    def self.no_repo_message
-      git_access_class.error_message(:no_repo)
+    # @return [String] pluralized human-readable title.
+    def self.replicable_title_plural
+      s_('Geo|Project Wiki Repositories')
     end
 
     override :housekeeping_model_record
     def housekeeping_model_record
-      # The Repositories::HousekeepingService and Wikis::GitGarbageCollectWorker
+      # The ::Repositories::HousekeepingService and Wikis::GitGarbageCollectWorker
       # still rely on an instance of Wiki being the resource. We can remove this
       # when we update both to rely on the Projects::WikiRepository model.
       model_record.wiki

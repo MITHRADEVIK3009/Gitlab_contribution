@@ -13,9 +13,7 @@ instrumentation_class: DuoSeatsMetric
 options:
   subscription_type: pro
   seats_type: purchased
-distribution:
-  - ee
-tier:
+tiers:
   - premium
   - ultimate
 performance_indicator_type: []

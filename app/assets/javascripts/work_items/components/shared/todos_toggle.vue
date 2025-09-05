@@ -15,7 +15,7 @@ import {
 
 export default {
   i18n: {
-    addATodo: s__('WorkItem|Add a to do'),
+    addATodo: s__('WorkItem|Add a to-do item'),
     markAsDone: s__('WorkItem|Mark as done'),
   },
   directives: {
@@ -103,7 +103,6 @@ export default {
 
             if (todo.state === TODO_PENDING_STATE) {
               todos.push({
-                // eslint-disable-next-line @gitlab/require-i18n-strings
                 __typename: 'Todo',
                 id: todo.id,
               });
@@ -152,7 +151,8 @@ export default {
   >
     <gl-animated-todo-icon
       :is-on="pendingTodo"
-      :class="{ '!gl-text-blue-500': pendingTodo }"
+      :class="{ '!gl-text-status-info': pendingTodo }"
+      class="gl-button-icon"
       :name="buttonIcon"
     />
   </gl-button>

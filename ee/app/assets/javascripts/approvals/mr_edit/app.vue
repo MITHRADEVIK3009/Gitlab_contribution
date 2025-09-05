@@ -27,7 +27,6 @@ export default {
   computed: {
     ...mapState({
       rules: (state) => state.approvals.rules,
-      canOverride: (state) => state.settings.canOverride,
       canUpdateApprovers: (state) => state.settings.canUpdateApprovers,
       showCodeOwnerTip: (state) => state.settings.showCodeOwnerTip,
     }),
@@ -102,7 +101,7 @@ export default {
       return null;
     },
   },
-  codeOwnerHelpPage: helpPagePath('user/project/codeowners/index'),
+  codeOwnerHelpPage: helpPagePath('user/project/codeowners/_index'),
 };
 </script>
 
@@ -110,7 +109,7 @@ export default {
   <div class="gl-mt-2">
     <p
       v-safe-html="collapsedSummary"
-      class="gl-mb-0 gl-text-gray-500"
+      class="gl-mb-0 gl-text-subtle"
       data-testid="collapsedSummaryText"
     ></p>
 
@@ -122,7 +121,7 @@ export default {
             <mr-rules-hidden-inputs />
           </template>
           <template v-if="canUpdateApprovers && showCodeOwnerTip" #footer>
-            <div class="form-text text-muted" data-testid="codeowners-tip">
+            <div class="form-text gl-text-subtle" data-testid="codeowners-tip">
               <gl-sprintf
                 :message="
                   __(

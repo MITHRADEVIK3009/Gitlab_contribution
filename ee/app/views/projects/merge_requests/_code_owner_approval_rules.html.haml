@@ -2,11 +2,11 @@
 - code_owner_rules = merge_request.code_owner_rules_with_users
 - return unless code_owner_rules.any?
 
-.prepend-top-20
+.gl-mt-5
   %strong= _('Code owner approval is required')
   %p
     = _('At least one approval from a code owner is required to change files matching the respective CODEOWNER rules.')
-    = link_to(_('Read more'), help_page_path('user/project/repository/branches/protected.md', anchor: 'require-code-owner-approval-on-a-protected-branch'))
+    = link_to(_('Read more'), help_page_path('user/project/repository/branches/protected.md', anchor: 'require-code-owner-approval'))
 
   .border-bottom
     %table.table.m-0
@@ -19,7 +19,7 @@
           %tr{ data: { testid: "approver-content" } }
             %td
               - if code_owner_approval_rule.section != Gitlab::CodeOwners::Section::DEFAULT
-                %span.text-muted.small.gl-block= code_owner_approval_rule.section
+                %span.gl-text-subtle.small.gl-block= code_owner_approval_rule.section
               %span.monospace= code_owner_approval_rule.name
             %td.gl-hidden.sm:gl-flex.gl-gap-y-2.gl-flex-wrap
               - code_owner_approval_rule.approvers.each do |approver|

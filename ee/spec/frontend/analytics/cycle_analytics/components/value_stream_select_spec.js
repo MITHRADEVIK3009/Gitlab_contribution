@@ -5,13 +5,13 @@ import Vuex from 'vuex';
 import ValueStreamSelect from 'ee/analytics/cycle_analytics/components/value_stream_select.vue';
 import { mockTracking, unmockTracking } from 'helpers/tracking_helper';
 import { shallowMountExtended, mountExtended } from 'helpers/vue_test_utils_helper';
-import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
-import {
-  valueStreams,
-  defaultStageConfig,
-  newValueStreamPath,
-  editValueStreamPath,
-} from '../mock_data';
+import { createMockDirective } from 'helpers/vue_mock_directive';
+import { dismissGlobalAlertById } from '~/lib/utils/global_alerts';
+import { valueStreams, newValueStreamPath, editValueStreamPath } from '../mock_data';
+
+jest.mock('~/lib/utils/global_alerts', () => ({
+  dismissGlobalAlertById: jest.fn(),
+}));
 
 Vue.use(Vuex);
 
@@ -30,13 +30,10 @@ describe('ValueStreamSelect', () => {
   const fakeStore = ({ initialState = {} }) =>
     new Vuex.Store({
       state: {
-        isCreatingValueStream: false,
         isDeletingValueStream: false,
-        createValueStreamErrors: {},
         deleteValueStreamError: null,
         valueStreams: [],
         selectedValueStream: {},
-        defaultStageConfig,
         ...initialState,
       },
       actions: {
@@ -66,9 +63,6 @@ describe('ValueStreamSelect', () => {
       provide: {
         newValueStreamPath,
         editValueStreamPath,
-        glFeatures: {
-          vsaStandaloneSettingsPage: true,
-        },
         ...provide,
       },
       mocks: {
@@ -81,8 +75,7 @@ describe('ValueStreamSelect', () => {
       },
     });
 
-  const findModal = (modal) => wrapper.findByTestId(`${modal}-value-stream-modal`);
-  const submitModal = (modal) => findModal(modal).vm.$emit('primary', mockEvent);
+  const findDeleteModal = () => wrapper.findByTestId('delete-value-stream-modal');
   const findSelectValueStreamDropdown = () => wrapper.findComponent(GlCollapsibleListbox);
   const findCreateValueStreamOption = () => wrapper.findByTestId('create-value-stream-option');
   const findCreateValueStreamButton = () => wrapper.findByTestId('create-value-stream-button');
@@ -150,7 +143,7 @@ describe('ValueStreamSelect', () => {
 
         it('renders a create option for custom value streams', () => {
           expect(findCreateValueStreamOption().exists()).toBe(true);
-          expect(findCreateValueStreamOption().text()).toBe('New Value Stream');
+          expect(findCreateValueStreamOption().text()).toBe('New value stream');
           expect(findCreateValueStreamOption().attributes('href')).toBe(newValueStreamPath);
         });
 
@@ -158,54 +151,6 @@ describe('ValueStreamSelect', () => {
           expect(findEditValueStreamButton().exists()).toBe(true);
           expect(findEditValueStreamButton().text()).toBe('Edit');
           expect(findEditValueStreamButton().attributes('href')).toBe(editValueStreamPathWithId);
-        });
-
-        it('does not bind modal directive to edit button', () => {
-          const binding = getBinding(findEditValueStreamButton().element, 'gl-modal-directive');
-
-          expect(binding.value).toBe(false);
-        });
-
-        it('does not bind modal directive to create option', () => {
-          const binding = getBinding(findCreateValueStreamOption().element, 'gl-modal-directive');
-
-          expect(binding.value).toBe(false);
-        });
-
-        describe('vsaStandaloneSettingsPage = false', () => {
-          beforeEach(() => {
-            wrapper = createComponent({
-              mountFn: mountExtended,
-              initialState: {
-                valueStreams,
-                selectedValueStream: {
-                  ...selectedValueStream,
-                  isCustom: true,
-                },
-              },
-              provide: { glFeatures: { vsaStandaloneSettingsPage: false } },
-            });
-          });
-
-          it('renders create option without a link', () => {
-            expect(findCreateValueStreamOption().attributes('href')).toBe(undefined);
-          });
-
-          it('binds modal directive to create option', () => {
-            const binding = getBinding(findCreateValueStreamOption().element, 'gl-modal-directive');
-
-            expect(binding.value).toBe('value-stream-form-modal');
-          });
-
-          it('renders edit button without a link', () => {
-            expect(findEditValueStreamButton().attributes('href')).toBe(undefined);
-          });
-
-          it('binds modal directive to edit button', () => {
-            const binding = getBinding(findEditValueStreamButton().element, 'gl-modal-directive');
-
-            expect(binding.value).toBe('value-stream-form-modal');
-          });
         });
       });
 
@@ -290,39 +235,12 @@ describe('ValueStreamSelect', () => {
       expect(findCreateValueStreamButton().attributes('href')).toBe(newValueStreamPath);
     });
 
-    it('does not bind modal directive to create value stream button', () => {
-      const binding = getBinding(findCreateValueStreamButton().element, 'gl-modal-directive');
-
-      expect(binding.value).toBe(false);
-    });
-
     it('does not display the select value stream dropdown', () => {
       expect(findSelectValueStreamDropdown().exists()).toBe(false);
     });
 
     it('does not render an edit button for default value streams', () => {
       expect(findEditValueStreamButton().exists()).toBe(false);
-    });
-
-    describe('vsaStandaloneSettingsPage = false', () => {
-      beforeEach(() => {
-        wrapper = createComponent({
-          initialState: {
-            valueStreams: [],
-          },
-          provide: { glFeatures: { vsaStandaloneSettingsPage: false } },
-        });
-      });
-
-      it('renders create value stream button without a link', () => {
-        expect(findCreateValueStreamButton().attributes('href')).toBe(undefined);
-      });
-
-      it('binds modal directive to create value stream button', () => {
-        const binding = getBinding(findCreateValueStreamButton().element, 'gl-modal-directive');
-
-        expect(binding.value).toBe('value-stream-form-modal');
-      });
     });
   });
 
@@ -341,7 +259,7 @@ describe('ValueStreamSelect', () => {
 
         trackingSpy = mockTracking(undefined, wrapper.element, jest.spyOn);
 
-        submitModal('delete');
+        findDeleteModal().vm.$emit('primary', mockEvent);
       });
 
       it('calls the "deleteValueStream" event when submitted', () => {
@@ -361,6 +279,11 @@ describe('ValueStreamSelect', () => {
         expect(trackingSpy).toHaveBeenCalledWith(undefined, 'delete_value_stream', {
           extra: { name: selectedValueStream.name },
         });
+      });
+
+      it('dismisses value stream created/updated success alert', () => {
+        expect(dismissGlobalAlertById).toHaveBeenCalledTimes(1);
+        expect(dismissGlobalAlertById).toHaveBeenCalledWith('vsa-settings-form-submission-success');
       });
     });
 

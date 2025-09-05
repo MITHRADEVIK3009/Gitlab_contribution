@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class Projects::PipelineSchedulesController < Projects::ApplicationController
+  include SafeFormatHelper
+
   before_action :schedule, except: [:index, :new, :create]
 
   before_action :check_play_rate_limit!, only: [:play]
@@ -9,6 +11,7 @@ class Projects::PipelineSchedulesController < Projects::ApplicationController
   before_action :authorize_create_pipeline_schedule!, only: [:new, :create]
   before_action :authorize_update_pipeline_schedule!, only: [:edit, :update]
   before_action :authorize_admin_pipeline_schedule!, only: [:take_ownership, :destroy]
+  before_action :push_realtime_schedule_feature_flag, only: [:index]
 
   feature_category :continuous_integration
   urgency :low
@@ -45,12 +48,13 @@ class Projects::PipelineSchedulesController < Projects::ApplicationController
   end
 
   def play
-    job_id = RunPipelineScheduleWorker.perform_async(schedule.id, current_user.id) # rubocop:disable CodeReuse/Worker
+    job_id = Ci::PipelineSchedules::PlayService
+              .new(schedule.project, current_user)
+              .execute(schedule)
 
     if job_id
-      pipelines_link_start = "<a href=\"#{project_pipelines_path(@project)}\">"
-      message = _("Successfully scheduled a pipeline to run. Go to the %{pipelines_link_start}Pipelines page%{pipelines_link_end} for details.") % { pipelines_link_start: pipelines_link_start, pipelines_link_end: "</a>" }
-      flash[:notice] = message.html_safe
+      pipelines_link = helpers.link_to('', project_pipelines_path(@project))
+      flash[:notice] = safe_format(_("Successfully scheduled a pipeline to run. Go to the %{pipelines_link_start}Pipelines page%{pipelines_link_end} for details."), tag_pair(pipelines_link, :pipelines_link_start, :pipelines_link_end))
     else
       flash[:alert] = _('Unable to schedule a pipeline to run immediately')
     end
@@ -116,5 +120,9 @@ class Projects::PipelineSchedulesController < Projects::ApplicationController
 
   def authorize_admin_pipeline_schedule!
     access_denied! unless can?(current_user, :admin_pipeline_schedule, schedule)
+  end
+
+  def push_realtime_schedule_feature_flag
+    push_frontend_feature_flag(:ci_pipeline_schedules_status_realtime, @project)
   end
 end

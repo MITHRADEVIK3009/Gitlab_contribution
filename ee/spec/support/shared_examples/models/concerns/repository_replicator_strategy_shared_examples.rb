@@ -24,7 +24,7 @@ RSpec.shared_examples 'a repository replicator' do
   end
 
   it_behaves_like 'a replicator' do
-    let_it_be(:event_name) { ::Geo::RepositoryReplicatorStrategy::EVENT_UPDATED }
+    let_it_be(:event_name) { ::Geo::ReplicatorEvents::EVENT_UPDATED }
   end
 
   it_behaves_like 'a verifiable replicator'
@@ -48,7 +48,13 @@ RSpec.shared_examples 'a repository replicator' do
         end.to change { ::Geo::Event.count }.by(1)
 
         expect(::Geo::Event.last.attributes).to include(
-          "replicable_name" => replicator.replicable_name, "event_name" => ::Geo::RepositoryReplicatorStrategy::EVENT_UPDATED, "payload" => { "model_record_id" => replicator.model_record.id })
+          "replicable_name" => replicator.replicable_name,
+          "event_name" => ::Geo::ReplicatorEvents::EVENT_UPDATED,
+          "payload" => {
+            "model_record_id" => replicator.model_record.id,
+            "correlation_id" => an_instance_of(String)
+          }
+        )
       end
 
       it 'calls #after_verifiable_update' do
@@ -98,9 +104,10 @@ RSpec.shared_examples 'a repository replicator' do
 
         expect(::Geo::Event.last.attributes).to include(
           "replicable_name" => replicator.replicable_name,
-          "event_name" => ::Geo::RepositoryReplicatorStrategy::EVENT_CREATED,
+          "event_name" => ::Geo::ReplicatorEvents::EVENT_CREATED,
           "payload" => {
-            "model_record_id" => replicator.model_record.id
+            "model_record_id" => replicator.model_record.id,
+            "correlation_id" => an_instance_of(String)
           }
         )
       end
@@ -145,7 +152,7 @@ RSpec.shared_examples 'a repository replicator' do
         end.to change { ::Geo::Event.count }.by(1)
 
         expect(::Geo::Event.last.attributes).to include(
-          "replicable_name" => replicator.replicable_name, "event_name" => ::Geo::RepositoryReplicatorStrategy::EVENT_DELETED)
+          "replicable_name" => replicator.replicable_name, "event_name" => ::Geo::ReplicatorEvents::EVENT_DELETED)
         expect(::Geo::Event.last.payload).to include({ "model_record_id" => replicator.model_record.id })
       end
 
@@ -190,7 +197,7 @@ RSpec.shared_examples 'a repository replicator' do
           .to receive(:new).with(replicator)
                 .and_return(sync_service)
 
-        replicator.consume(::Geo::RepositoryReplicatorStrategy::EVENT_UPDATED)
+        replicator.consume(::Geo::ReplicatorEvents::EVENT_UPDATED)
       end
     end
 
@@ -201,7 +208,7 @@ RSpec.shared_examples 'a repository replicator' do
         expect(::Geo::FrameworkRepositorySyncService)
           .not_to receive(:new)
 
-        replicator.consume(::Geo::RepositoryReplicatorStrategy::EVENT_UPDATED)
+        replicator.consume(::Geo::ReplicatorEvents::EVENT_UPDATED)
       end
     end
 
@@ -215,9 +222,8 @@ RSpec.shared_examples 'a repository replicator' do
         allow(replicator).to receive(:sync_repository)
 
         expect do
-          replicator.consume(::Geo::RepositoryReplicatorStrategy::EVENT_UPDATED)
+          replicator.consume(::Geo::ReplicatorEvents::EVENT_UPDATED)
         end.to change { registry.reload.pending? }.from(false).to(true)
-          .and change { registry.reload.last_synced_at }.to(nil)
       end
     end
   end
@@ -234,19 +240,7 @@ RSpec.shared_examples 'a repository replicator' do
         .to receive(:new).with(replicator, {})
               .and_return(sync_service)
 
-      replicator.consume(::Geo::RepositoryReplicatorStrategy::EVENT_DELETED)
-    end
-  end
-
-  describe '.git_access_class' do
-    it 'is implemented' do
-      expect(replicator.class.git_access_class).to be < Gitlab::GitAccess
-    end
-  end
-
-  describe '.no_repo_message' do
-    it 'is implemented' do
-      expect(replicator.class.no_repo_message).to be_a(String)
+      replicator.consume(::Geo::ReplicatorEvents::EVENT_DELETED)
     end
   end
 

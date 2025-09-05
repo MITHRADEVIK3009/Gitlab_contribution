@@ -23,13 +23,15 @@ RSpec.describe Gitlab::Geo::GeoTasks, feature_category: :geo_replication do
   end
 
   describe '.set_secondary_as_primary' do
-    let_it_be(:primary) { create(:geo_node, :primary) }
-
-    let(:secondary) { create(:geo_node) }
+    let!(:primary) { create(:geo_node, :primary) }
+    let!(:secondary) { create(:geo_node) }
 
     before do
-      stub_current_geo_node(secondary)
-      stub_current_node_name(secondary.name)
+      allow(GeoNode).to receive(:current_node).and_return(secondary)
+      allow_next_instance_of(Gitlab::Geo::CronManager) do |cron_manager|
+        allow(cron_manager).to receive(:enable_all_jobs!).and_return(true)
+      end
+      allow(Gitlab::SidekiqConfig::CronJobInitializer).to receive(:execute).and_return(true)
     end
 
     it 'aborts if the primary node is not set' do
@@ -40,12 +42,14 @@ RSpec.describe Gitlab::Geo::GeoTasks, feature_category: :geo_replication do
       expect { subject.set_secondary_as_primary }.to raise_error('aborted')
     end
 
-    it 'aborts if current node is not identified' do
-      secondary.destroy!
+    context 'without secondary geo node' do
+      let(:secondary) { nil }
 
-      expect(subject).to receive(:abort).with('Current node is not identified').and_raise('aborted')
+      it 'aborts if current node is not identified' do
+        expect(subject).to receive(:abort).with('Current node is not identified').and_raise('aborted')
 
-      expect { subject.set_secondary_as_primary }.to raise_error('aborted')
+        expect { subject.set_secondary_as_primary }.to raise_error('aborted')
+      end
     end
 
     it 'does nothing if run on a node that is not a secondary' do
@@ -74,6 +78,20 @@ RSpec.describe Gitlab::Geo::GeoTasks, feature_category: :geo_replication do
       expect { subject.set_secondary_as_primary }.to output(/#{secondary.url} is now the primary Geo site/).to_stdout
       expect(secondary.reload).to be_primary
       expect(secondary.reload).to be_enabled
+    end
+
+    it 'enables all cron jobs' do
+      expect_next_instance_of(Gitlab::Geo::CronManager) do |cron_manager|
+        expect(cron_manager).to receive(:enable_all_jobs!).and_return(true)
+      end
+
+      subject.set_secondary_as_primary
+    end
+
+    it 'executes Gitlab::SidekiqConfig::CronJobInitializer' do
+      expect(Gitlab::SidekiqConfig::CronJobInitializer).to receive(:execute).and_return(true)
+
+      subject.set_secondary_as_primary
     end
   end
 

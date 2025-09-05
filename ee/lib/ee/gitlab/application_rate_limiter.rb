@@ -23,12 +23,24 @@ module EE
             credit_card_verification_check_for_reuse: { threshold: 10, interval: 1.hour },
             code_suggestions_api_endpoint: { threshold: 60, interval: 1.minute },
             code_suggestions_direct_access: { threshold: 50, interval: 1.minute },
+            code_suggestions_connection_details: { threshold: 10, interval: 1.minute },
             code_suggestions_x_ray_scan: { threshold: 60, interval: 1.minute },
             code_suggestions_x_ray_dependencies: { threshold: 60, interval: 1.minute },
             duo_workflow_direct_access: { threshold: 50, interval: 1.minute },
-            soft_phone_verification_transactions_limit: { threshold: 16_000, interval: 1.day },
-            hard_phone_verification_transactions_limit: { threshold: 20_000, interval: 1.day },
-            container_scanning_for_registry_scans: { threshold: 50, interval: 1.day }
+            soft_phone_verification_transactions_limit: {
+              threshold: application_settings.soft_phone_verification_transactions_daily_limit,
+              interval: 1.day
+            },
+            hard_phone_verification_transactions_limit: {
+              threshold: application_settings.hard_phone_verification_transactions_daily_limit,
+              interval: 1.day
+            },
+            container_scanning_for_registry_scans: { threshold: 50, interval: 1.day },
+            dependency_scanning_sbom_scan_api_upload: { threshold: 50, interval: 1.hour },
+            dependency_scanning_sbom_scan_api_download: { threshold: 150, interval: 1.hour },
+            virtual_registries_endpoints_api_limit: { threshold: -> {
+              application_settings.virtual_registries_endpoints_api_limit
+            }, interval: 15.seconds }
           }).freeze
         end
       end

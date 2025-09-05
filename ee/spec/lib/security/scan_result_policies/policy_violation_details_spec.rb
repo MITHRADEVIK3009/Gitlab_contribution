@@ -26,6 +26,18 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationDetails, feature_cat
       security_orchestration_policy_configuration: security_orchestration_policy_configuration)
   end
 
+  let_it_be(:policy_warn_mode) do
+    create(:scan_result_policy_read, project: project,
+      security_orchestration_policy_configuration: security_orchestration_policy_configuration)
+  end
+
+  let(:warn_mode_db_policy) do
+    create(:security_policy, :warn_mode, policy_index: 3, name: 'Warn mode',
+      security_orchestration_policy_configuration: security_orchestration_policy_configuration)
+  end
+
+  let(:warn_mode_policy_rule) { create(:approval_policy_rule, security_policy: warn_mode_db_policy) }
+
   let_it_be(:approver_rule_policy1) do
     create(:report_approver_rule, :scan_finding, merge_request: merge_request,
       scan_result_policy_read: policy1, name: 'Policy 1')
@@ -41,6 +53,11 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationDetails, feature_cat
       scan_result_policy_read: policy3, name: 'Policy 3')
   end
 
+  let_it_be_with_reload(:approver_rule_policy_warn_mode) do
+    create(:report_approver_rule, :any_merge_request, merge_request: merge_request,
+      scan_result_policy_read: policy_warn_mode, name: 'Warn mode')
+  end
+
   let_it_be(:uuid) { SecureRandom.uuid }
   let_it_be(:uuid_previous) { SecureRandom.uuid }
   let_it_be(:scanner) { create(:vulnerabilities_scanner, project: project) }
@@ -54,8 +71,8 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationDetails, feature_cat
 
   let(:details) { described_class.new(merge_request) }
 
-  def build_violation_details(policy, data)
-    create(:scan_result_policy_violation, project: project, merge_request: merge_request,
+  def build_violation_details(policy, data, status = :failed)
+    create(:scan_result_policy_violation, status, project: project, merge_request: merge_request,
       scan_result_policy_read: policy, violation_data: data)
   end
 
@@ -74,16 +91,63 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationDetails, feature_cat
       { 'violations' => { 'any_merge_request' => { 'commits' => true } } }
     end
 
-    where(:policy, :name, :report_type, :data) do
-      ref(:policy1) | 'Policy 1' | 'scan_finding' | ref(:scan_finding_violation_data)
-      ref(:policy2) | 'Policy 2' | 'license_scanning' | ref(:license_scanning_violation_data)
-      ref(:policy3) | 'Policy 3' | 'any_merge_request' | ref(:any_merge_request_violation_data)
+    let(:normal_db_policy) do
+      create(:security_policy, policy_index: 1,
+        security_orchestration_policy_configuration: security_orchestration_policy_configuration)
+    end
+
+    let(:warn_mode_policy_rule) { create(:approval_policy_rule, security_policy: warn_mode_db_policy) }
+    let(:normal_policy_rule) { create(:approval_policy_rule, security_policy: normal_db_policy) }
+
+    where(:policy, :name, :report_type, :data, :status, :is_warning, :policy_rule, :is_warn_mode) do
+      [
+        [
+          ref(:policy1),
+          'Policy 1',
+          'scan_finding',
+          ref(:scan_finding_violation_data),
+          :failed,
+          false,
+          ref(:normal_policy_rule),
+          false
+        ],
+        [
+          ref(:policy2),
+          'Policy 2',
+          'license_scanning',
+          ref(:license_scanning_violation_data),
+          :failed,
+          false,
+          ref(:normal_policy_rule),
+          false
+        ],
+        [
+          ref(:policy3),
+          'Policy 3',
+          'any_merge_request',
+          ref(:any_merge_request_violation_data),
+          :failed,
+          false,
+          ref(:normal_policy_rule),
+          false
+        ],
+        [
+          ref(:policy1),
+          'Policy 1',
+          'scan_finding',
+          ref(:scan_finding_violation_data),
+          :warn,
+          true,
+          ref(:warn_mode_policy_rule),
+          true
+        ]
+      ]
     end
 
     with_them do
       before do
-        create(:scan_result_policy_violation, project: project, merge_request: merge_request,
-          scan_result_policy_read: policy, violation_data: data)
+        create(:scan_result_policy_violation, status, project: project, merge_request: merge_request,
+          scan_result_policy_read: policy, violation_data: data, approval_policy_rule: policy_rule)
       end
 
       it 'has correct attributes', :aggregate_failures do
@@ -94,6 +158,9 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationDetails, feature_cat
         expect(violation.report_type).to eq report_type
         expect(violation.data).to eq data
         expect(violation.scan_result_policy_id).to eq policy.id
+        expect(violation.warning).to eq is_warning
+        expect(violation.status).to eq status.to_s
+        expect(violation.warn_mode).to eq is_warn_mode
       end
     end
 
@@ -114,28 +181,143 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationDetails, feature_cat
     end
   end
 
-  describe '#unique_policy_names' do
-    subject(:unique_policy_names) { details.unique_policy_names }
+  describe '#fail_closed_policies' do
+    subject(:fail_closed_policies) { details.fail_closed_policies }
 
-    before do
+    let!(:policy1_violation) do
       create(:scan_result_policy_violation, project: project, merge_request: merge_request,
         scan_result_policy_read: policy1)
+    end
+
+    let!(:policy2_violation) do
       create(:scan_result_policy_violation, project: project, merge_request: merge_request,
         scan_result_policy_read: policy2)
+    end
+
+    let(:warn_mode_policy_rule) { create(:approval_policy_rule, security_policy: warn_mode_db_policy) }
+
+    before do
       create(:scan_result_policy_violation, project: project, merge_request: merge_request,
         scan_result_policy_read: policy3)
       create(:report_approver_rule, :scan_finding, merge_request: merge_request,
         scan_result_policy_read: policy3, name: 'Other')
       create(:report_approver_rule, :scan_finding, merge_request: merge_request,
         scan_result_policy_read: policy3, name: 'Other 2')
+      create(:scan_result_policy_violation, project: project, merge_request: merge_request,
+        scan_result_policy_read: policy_warn_mode, approval_policy_rule: warn_mode_policy_rule)
     end
 
     it { is_expected.to contain_exactly 'Policy', 'Other' }
 
+    it 'excludes warn mode policies' do
+      expect(fail_closed_policies).not_to include('Warn mode')
+    end
+
     context 'when filtered by report_type' do
-      subject(:unique_policy_names) { details.unique_policy_names(:license_scanning) }
+      subject(:fail_closed_policies) { details.fail_closed_policies(:license_scanning) }
 
       it { is_expected.to contain_exactly 'Policy' }
+    end
+
+    context 'when violation has status warn' do
+      let!(:policy1_violation) do
+        create(:scan_result_policy_violation, :warn, project: project, merge_request: merge_request,
+          scan_result_policy_read: policy1)
+      end
+
+      let!(:policy2_violation) do
+        create(:scan_result_policy_violation, :warn, project: project, merge_request: merge_request,
+          scan_result_policy_read: policy2)
+      end
+
+      it('is excluded') { is_expected.to contain_exactly 'Other' }
+    end
+
+    context 'when security_policy_approval_warn_mode feature flag is disabled' do
+      before do
+        stub_feature_flags(security_policy_approval_warn_mode: false)
+      end
+
+      it 'includes warn mode policies' do
+        expect(fail_closed_policies).to include('Warn mode')
+      end
+
+      it { is_expected.to contain_exactly 'Policy', 'Other', 'Warn mode' }
+    end
+  end
+
+  describe '#fail_open_policies' do
+    subject(:fail_open_policies) { details.fail_open_policies }
+
+    before do
+      create(:scan_result_policy_violation, :failed, project: project, merge_request: merge_request,
+        scan_result_policy_read: policy1)
+      create(:scan_result_policy_violation, :failed, project: project, merge_request: merge_request,
+        scan_result_policy_read: policy2)
+      create(:scan_result_policy_violation, :warn, project: project, merge_request: merge_request,
+        scan_result_policy_read: policy3)
+      create(:report_approver_rule, :scan_finding, merge_request: merge_request,
+        scan_result_policy_read: policy3, name: 'Other')
+      create(:report_approver_rule, :scan_finding, merge_request: merge_request,
+        scan_result_policy_read: policy3, name: 'Other 2')
+      create(:scan_result_policy_violation, :warn, project: project, merge_request: merge_request,
+        scan_result_policy_read: policy_warn_mode, approval_policy_rule: warn_mode_policy_rule)
+    end
+
+    it { is_expected.to contain_exactly 'Other' }
+
+    context 'when security_policy_approval_warn_mode feature flag is disabled' do
+      before do
+        stub_feature_flags(security_policy_approval_warn_mode: false)
+      end
+
+      it 'includes warn mode policies' do
+        expect(fail_open_policies).to contain_exactly 'Other', 'Warn mode'
+      end
+    end
+  end
+
+  describe '#warn_mode_policies' do
+    subject(:warn_mode_policies) { details.warn_mode_policies }
+
+    let(:normal_db_policy) do
+      create(:security_policy, policy_index: 1,
+        security_orchestration_policy_configuration: security_orchestration_policy_configuration)
+    end
+
+    let(:normal_policy_rule) { create(:approval_policy_rule, security_policy: normal_db_policy) }
+
+    context 'when there are a mix of policy types' do
+      before do
+        create(:scan_result_policy_violation, project: project, merge_request: merge_request,
+          scan_result_policy_read: policy1, approval_policy_rule: warn_mode_policy_rule)
+        create(:scan_result_policy_violation, project: project, merge_request: merge_request,
+          scan_result_policy_read: policy2, approval_policy_rule: normal_policy_rule)
+      end
+
+      it 'returns only warn mode policies' do
+        expect(warn_mode_policies).to contain_exactly(warn_mode_db_policy)
+      end
+    end
+
+    context 'when there are multiple warn mode policies' do
+      let(:another_warn_mode_db_policy) do
+        create(:security_policy, :warn_mode, policy_index: 2,
+          security_orchestration_policy_configuration: security_orchestration_policy_configuration)
+      end
+
+      let(:another_warn_policy_rule) { create(:approval_policy_rule, security_policy: another_warn_mode_db_policy) }
+
+      before do
+        create(:scan_result_policy_violation, project: project, merge_request: merge_request,
+          scan_result_policy_read: policy1, approval_policy_rule: warn_mode_policy_rule)
+        create(:scan_result_policy_violation, project: project, merge_request: merge_request,
+          scan_result_policy_read: policy3, approval_policy_rule: another_warn_policy_rule)
+      end
+
+      it 'returns all warn mode policies' do
+        expect(warn_mode_policies).to contain_exactly(warn_mode_db_policy, another_warn_mode_db_policy)
+      end
     end
   end
 
@@ -353,54 +535,54 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationDetails, feature_cat
   describe '#license_scanning_violations' do
     subject(:violations) { details.license_scanning_violations }
 
-    before do
-      build_violation_details(policy1, violations: { license_scanning: { 'MIT License' => %w[B C D] } })
-    end
+    context 'when a violation exists' do
+      context 'when software license matching the name does not exists' do
+        before do
+          build_violation_details(policy1, violations: { license_scanning: { 'License' => %w[B C D] } })
+        end
 
-    it 'returns list of licenses with dependencies' do
-      expect(violations.size).to eq 1
-      violation = violations.first
-      expect(violation.license).to eq 'MIT License'
-      expect(violation.dependencies).to contain_exactly('B', 'C', 'D')
-      expect(violation.url).to be_nil
-    end
-
-    context 'when software license matching the name exists' do
-      before do
-        create(:software_license, name: 'MIT License', spdx_identifier: 'MIT')
+        it 'returns list of licenses with dependencies' do
+          expect(violations.size).to eq 1
+          violation = violations.first
+          expect(violation.license).to eq 'License'
+          expect(violation.dependencies).to contain_exactly('B', 'C', 'D')
+          expect(violation.url).to be_nil
+        end
       end
 
-      it 'includes license URL' do
-        violation = violations.first
-        expect(violation.url).to eq 'https://spdx.org/licenses/MIT.html'
-      end
-    end
+      context 'when software license matching the name exists' do
+        before do
+          build_violation_details(policy1, violations: { license_scanning: { 'MIT License' => %w[B C D] } })
+        end
 
-    context 'when multiple violations exist' do
-      before do
-        build_violation_details(policy2,
-          violations: { license_scanning: { 'MIT License' => %w[A B], 'GPL 3' => %w[A] } }
-        )
-      end
+        it 'includes license URL' do
+          violation = violations.first
+          expect(violation.url).to eq 'https://spdx.org/licenses/MIT.html'
+        end
 
-      it 'merges the licenses and dependencies' do
-        expect(violations.size).to eq 2
-        expect(violations).to contain_exactly(
-          Security::ScanResultPolicies::PolicyViolationDetails::LicenseScanningViolation.new(license: 'GPL 3',
-            dependencies: %w[A]),
-          Security::ScanResultPolicies::PolicyViolationDetails::LicenseScanningViolation.new(license: 'MIT License',
-            dependencies: %w[A B C D])
-        )
+        context 'when multiple violations exist' do
+          before do
+            build_violation_details(policy2,
+              violations: { license_scanning: { 'MIT License' => %w[A B], 'w3m License' => %w[A] } }
+            )
+          end
+
+          it 'merges the licenses and dependencies' do
+            expect(violations.size).to eq 2
+            expect(violations).to contain_exactly(
+              Security::ScanResultPolicies::PolicyViolationDetails::LicenseScanningViolation.new(license: 'w3m License',
+                dependencies: %w[A], url: 'https://spdx.org/licenses/w3m.html'),
+              Security::ScanResultPolicies::PolicyViolationDetails::LicenseScanningViolation.new(license: 'MIT License',
+                dependencies: %w[A B C D], url: 'https://spdx.org/licenses/MIT.html')
+            )
+          end
+        end
       end
     end
   end
 
   describe '#errors' do
     subject(:errors) { details.errors }
-
-    def build_violation_with_error(policy, error, **extra_data)
-      build_violation_details(policy, 'errors' => [{ 'error' => error, **extra_data }])
-    end
 
     context 'with SCAN_REMOVED error' do
       let_it_be(:violation1) do
@@ -412,6 +594,19 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationDetails, feature_cat
         expect(errors.pluck(:message)).to contain_exactly(
           'There is a mismatch between the scans of the source and target pipelines. ' \
             'The following scans are missing: Secret detection'
+        )
+      end
+    end
+
+    context 'with TARGET_PIPELINE_MISSING error' do
+      let_it_be(:violation1) do
+        build_violation_with_error(policy1, Security::ScanResultPolicyViolation::ERRORS[:target_pipeline_missing])
+      end
+
+      it 'returns associated error messages' do
+        expect(errors.pluck(:message)).to contain_exactly(
+          'Pipeline configuration error: SBOM reports required by policy `Policy` ' \
+          'could not be found on the target branch.'
         )
       end
     end
@@ -455,6 +650,34 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationDetails, feature_cat
       end
     end
 
+    context 'with EVALUATION_SKIPPED error' do
+      let_it_be(:violation1) do
+        build_violation_with_error(policy1,
+          Security::ScanResultPolicyViolation::ERRORS[:evaluation_skipped])
+      end
+
+      it 'returns associated error messages' do
+        expect(errors.pluck(:message)).to contain_exactly(
+          'Policy `Policy` could not be evaluated within the specified timeframe and, as a result, ' \
+          'approvals are required for the policy. Ensure that scanners are present in the latest pipeline.'
+        )
+      end
+    end
+
+    context 'with PIPELINE_FAILED error' do
+      let_it_be(:violation1) do
+        build_violation_with_error(policy1,
+          Security::ScanResultPolicyViolation::ERRORS[:pipeline_failed])
+      end
+
+      it 'returns associated error messages' do
+        expect(errors.pluck(:message)).to contain_exactly(
+          'Policy `Policy` could not be evaluated because the latest pipeline failed. ' \
+            'Ensure that the pipeline is configured properly and the scanners are present.'
+        )
+      end
+    end
+
     context 'with unsupported error' do
       let_it_be(:violation1) { build_violation_with_error(policy2, 'unsupported') }
 
@@ -462,6 +685,54 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationDetails, feature_cat
         expect(errors.pluck(:error)).to contain_exactly('UNKNOWN')
         expect(errors.pluck(:message)).to contain_exactly('Unknown error: unsupported')
       end
+    end
+  end
+
+  describe '#fail_open_messages' do
+    subject(:fail_open_messages) { details.fail_open_messages }
+
+    context 'with a supported error' do
+      context 'when violation is warn' do
+        context 'when error maps to a string' do
+          let_it_be(:violation1) do
+            build_violation_with_error(policy1, Security::ScanResultPolicyViolation::ERRORS[:scan_removed], :warn)
+          end
+
+          it 'returns associated fail-open message' do
+            expect(fail_open_messages).to contain_exactly(
+              'Confirm that all scanners from the target branch are present on the source branch.'
+            )
+          end
+        end
+
+        context 'when error maps to a hash' do
+          let_it_be(:violation1) do
+            build_violation_with_error(policy1, Security::ScanResultPolicyViolation::ERRORS[:artifacts_missing], :warn)
+          end
+
+          it 'returns associated fail-open message for the policy report_type' do
+            expect(fail_open_messages).to contain_exactly(
+              'Confirm that scanners are properly configured and producing results. ' \
+              'Vulnerability detection depends on successful execution of security scan jobs in the ' \
+              'target and source branches.'
+            )
+          end
+        end
+      end
+
+      context 'when violation is failed' do
+        let_it_be(:violation1) do
+          build_violation_with_error(policy1, Security::ScanResultPolicyViolation::ERRORS[:scan_removed], :failed)
+        end
+
+        it { is_expected.to be_empty }
+      end
+    end
+
+    context 'with unsupported error' do
+      let_it_be(:violation1) { build_violation_with_error(policy2, 'unsupported', :failed) }
+
+      it { is_expected.to be_empty }
     end
   end
 
@@ -487,5 +758,22 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationDetails, feature_cat
         )
       )
     end
+  end
+
+  describe '#violations_count' do
+    before do
+      build_violation_details(policy3, violations: { any_merge_request: { commits: true } })
+      build_violation_details(policy1, violations: { license_scanning: { 'MIT License' => %w[B C D] } })
+    end
+
+    it 'counts all violations' do
+      expect(details.violations_count).to eq(2)
+    end
+  end
+
+  private
+
+  def build_violation_with_error(policy, error, status = :failed, **extra_data)
+    build_violation_details(policy, { 'errors' => [{ 'error' => error, **extra_data }] }, status)
   end
 end

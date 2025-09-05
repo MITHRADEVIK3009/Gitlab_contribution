@@ -7,7 +7,6 @@ module Gitlab
         module WriteTests
           class Executor < SlashCommandTool
             extend ::Gitlab::Utils::Override
-            prepend Concerns::UseAiGatewayAgentPrompt
 
             NAME = 'WriteTests'
             HUMAN_NAME = 'Write Tests'
@@ -66,7 +65,24 @@ module Gitlab
               SLASH_COMMANDS
             end
 
+            def use_ai_gateway_agent_prompt?
+              true
+            end
+
+            def unit_primitive
+              'write_tests'
+            end
+
             private
+
+            def allow_blank_message?
+              false
+            end
+
+            override :context_options
+            def context_options
+              { libraries: context.libraries }
+            end
 
             def authorize
               Utils::ChatAuthorizer.context(context: context).allowed?

@@ -19,14 +19,8 @@ import {
   ADD_ON_ERROR_DICTIONARY,
 } from 'ee/usage_quotas/error_constants';
 import SearchAndSortBar from 'ee/usage_quotas/code_suggestions/components/search_and_sort_bar.vue';
-import {
-  DUO_PRO,
-  DUO_ENTERPRISE,
-  ADD_ON_CODE_SUGGESTIONS,
-  ADD_ON_DUO_ENTERPRISE,
-  SORT_OPTIONS,
-  DEFAULT_SORT_OPTION,
-} from 'ee/usage_quotas/code_suggestions/constants';
+import { DUO_PRO, DUO_ENTERPRISE } from 'ee/constants/duo';
+import { SORT_OPTIONS, DEFAULT_SORT_OPTION } from 'ee/usage_quotas/code_suggestions/constants';
 import {
   OPERATORS_IS,
   TOKEN_TITLE_ASSIGNED_SEAT,
@@ -39,14 +33,12 @@ Vue.use(VueApollo);
 jest.mock('~/sentry/sentry_browser_wrapper');
 
 describe('Add On Eligible User List', () => {
-  let enableAddOnUsersFiltering = false;
-  let enableAddOnUsersPagesizeSelection = false;
   let wrapper;
 
   const fullPath = 'namespace/full-path';
-  const addOnPurchaseId = 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/1';
+  const duoProAddOnPurchaseId = 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/1';
   const duoEnterpriseAddOnPurchaseId = 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/2';
-  const duoTier = DUO_PRO;
+  const activeDuoTier = DUO_PRO;
   const error = new Error('Error');
 
   const defaultPaginationParams = {
@@ -57,15 +49,15 @@ describe('Add On Eligible User List', () => {
     sort: DEFAULT_SORT_OPTION,
   };
 
-  const defaultQueryVariables = {
+  const duoProDefaultQueryVariables = {
     fullPath,
-    addOnType: ADD_ON_CODE_SUGGESTIONS,
-    addOnPurchaseIds: [addOnPurchaseId],
+    addOnType: DUO_PRO,
+    addOnPurchaseIds: [duoProAddOnPurchaseId],
     ...defaultPaginationParams,
   };
   const defaultDuoEnterpriseQueryVariables = {
     fullPath,
-    addOnType: ADD_ON_DUO_ENTERPRISE,
+    addOnType: DUO_ENTERPRISE,
     addOnPurchaseIds: [duoEnterpriseAddOnPurchaseId],
     ...defaultPaginationParams,
   };
@@ -76,12 +68,25 @@ describe('Add On Eligible User List', () => {
   const addOnEligibleUsersWithMembershipTypeDataHandler = jest
     .fn()
     .mockResolvedValue(mockPaginatedAddOnEligibleUsersWithMembershipType);
-  const addOnEligibleUsersErrorHandler = jest.fn().mockRejectedValue(error);
+  const subscriptionPermissionsDataHandler = jest.fn().mockResolvedValue({
+    data: {
+      subscription: {
+        canAddSeats: false,
+        canRenew: false,
+        communityPlan: false,
+        canAddDuoProSeats: true,
+      },
+      userActionAccess: { limitedAccessReason: 'INVALID_REASON' },
+    },
+  });
 
-  const createMockApolloProvider = (handler) => {
-    const mockClient = createMockClient([[getAddOnEligibleUsers, handler]]);
+  const addOnEligibleUsersErrorHandler = jest.fn().mockRejectedValue(error);
+  const subscriptionPermissionErrorHandler = jest.fn().mockRejectedValue(error);
+
+  const createMockApolloProvider = (addOnEligibleUsersHandler, subscriptionPermissionsHandler) => {
+    const mockClient = createMockClient([[getAddOnEligibleUsers, addOnEligibleUsersHandler]]);
     const mockClientCustomersDot = createMockClient([
-      [getSubscriptionPermissionsData, jest.fn().mockResolvedValue({})],
+      [getSubscriptionPermissionsData, subscriptionPermissionsHandler],
     ]);
     return new VueApollo({
       defaultClient: mockClient,
@@ -91,22 +96,22 @@ describe('Add On Eligible User List', () => {
 
   const createComponent = ({
     props = {},
-    handler = addOnEligibleUsersDataHandler,
+    addOnEligibleUsersHandler = addOnEligibleUsersDataHandler,
+    subscriptionPermissionsHandler = subscriptionPermissionsDataHandler,
     mountFn = shallowMountExtended,
   } = {}) => {
     wrapper = mountFn(SaasAddOnEligibleUserList, {
-      apolloProvider: createMockApolloProvider(handler),
+      apolloProvider: createMockApolloProvider(
+        addOnEligibleUsersHandler,
+        subscriptionPermissionsHandler,
+      ),
       propsData: {
-        addOnPurchaseId,
-        duoTier,
+        addOnPurchaseId: duoProAddOnPurchaseId,
+        activeDuoTier,
         ...props,
       },
       provide: {
         fullPath,
-        glFeatures: {
-          enableAddOnUsersFiltering,
-          enableAddOnUsersPagesizeSelection,
-        },
         addDuoProHref: 'http://customers.gitlab.com/namespaces/0/duo_pro_seats',
         groupId: 1,
         subscriptionName: null,
@@ -130,8 +135,8 @@ describe('Add On Eligible User List', () => {
       const { pageInfo, nodes: users } =
         mockPaginatedAddOnEligibleUsers.data.namespace.addOnEligibleUsers;
       const expectedProps = {
-        addOnPurchaseId,
-        duoTier,
+        addOnPurchaseId: duoProAddOnPurchaseId,
+        activeDuoTier,
         isLoading: false,
         pageInfo,
         pageSize: DEFAULT_PER_PAGE,
@@ -143,13 +148,13 @@ describe('Add On Eligible User List', () => {
     });
 
     it('calls addOnEligibleUsers query with appropriate params', () => {
-      expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith(defaultQueryVariables);
+      expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith(duoProDefaultQueryVariables);
     });
 
     describe('with Duo Enterprise add-on tier', () => {
       beforeEach(() => {
         return createComponent({
-          props: { duoTier: DUO_ENTERPRISE, addOnPurchaseId: duoEnterpriseAddOnPurchaseId },
+          props: { activeDuoTier: DUO_ENTERPRISE, addOnPurchaseId: duoEnterpriseAddOnPurchaseId },
         });
       });
 
@@ -160,10 +165,6 @@ describe('Add On Eligible User List', () => {
       });
     });
 
-    it('passes the correct sort options to <search-and-sort-bar>', () => {
-      expect(findSearchAndSortBar().props('sortOptions')).toStrictEqual([]);
-    });
-
     it('does not the membership type badge', () => {
       expect(findMembershipTypeBadge().exists()).toBe(false);
     });
@@ -171,7 +172,7 @@ describe('Add On Eligible User List', () => {
     describe('with group invited users', () => {
       it('shows the membership type badge', async () => {
         await createComponent({
-          handler: addOnEligibleUsersWithMembershipTypeDataHandler,
+          addOnEligibleUsersHandler: addOnEligibleUsersWithMembershipTypeDataHandler,
           mountFn: mountExtended,
         });
 
@@ -179,37 +180,30 @@ describe('Add On Eligible User List', () => {
       });
     });
 
-    describe('when enableAddOnUsersFiltering is enabled', () => {
-      beforeEach(() => {
-        enableAddOnUsersFiltering = true;
-        return createComponent();
-      });
+    it('passes the correct sort options to <search-and-sort-bar>', () => {
+      expect(findSearchAndSortBar().props('sortOptions')).toStrictEqual(SORT_OPTIONS);
+    });
 
-      it('passes the correct sort options to <search-and-sort-bar>', () => {
-        expect(findSearchAndSortBar().props('sortOptions')).toStrictEqual(SORT_OPTIONS);
-      });
-
-      it('passes the correct tokens to <search-and-sort-bar>', () => {
-        expect(findSearchAndSortBar().props('tokens')).toStrictEqual([
-          {
-            options: [
-              { value: 'true', title: 'Yes' },
-              { value: 'false', title: 'No' },
-            ],
-            icon: 'user',
-            operators: OPERATORS_IS,
-            title: TOKEN_TITLE_ASSIGNED_SEAT,
-            token: BaseToken,
-            type: TOKEN_TYPE_ASSIGNED_SEAT,
-            unique: true,
-          },
-        ]);
-      });
+    it('passes the correct tokens to <search-and-sort-bar>', () => {
+      expect(findSearchAndSortBar().props('tokens')).toStrictEqual([
+        {
+          options: [
+            { value: 'true', title: 'Yes' },
+            { value: 'false', title: 'No' },
+          ],
+          icon: 'user',
+          operators: OPERATORS_IS,
+          title: TOKEN_TITLE_ASSIGNED_SEAT,
+          token: BaseToken,
+          type: TOKEN_TYPE_ASSIGNED_SEAT,
+          unique: true,
+        },
+      ]);
     });
 
     describe('when there is an error fetching add on eligible users', () => {
       beforeEach(() => {
-        return createComponent({ handler: addOnEligibleUsersErrorHandler });
+        return createComponent({ addOnEligibleUsersHandler: addOnEligibleUsersErrorHandler });
       });
 
       it('does not display loading state for add-on eligible user list', () => {
@@ -241,6 +235,33 @@ describe('Add On Eligible User List', () => {
         expect(findAddOnEligibleUsersFetchError().exists()).toBe(false);
       });
     });
+
+    describe('subscription permissions', () => {
+      beforeEach(() => {
+        return createComponent({
+          subscriptionPermissionsHandler: subscriptionPermissionErrorHandler,
+        });
+      });
+
+      describe('when user has sufficient permissions to add seats', () => {
+        it('shows Add Button seat on error messages in AddOnEligibleUserList', () => {
+          const expectedProps = {
+            hideAddButtonSeatOnErrorMessage: false,
+          };
+
+          expect(findAddOnEligibleUserList().props()).toEqual(
+            expect.objectContaining(expectedProps),
+          );
+        });
+      });
+
+      describe('when there is an error fetching subscription permissions', () => {
+        it('sends the error to Sentry', () => {
+          expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+          expect(Sentry.captureException.mock.calls[0][0]).toEqual(error);
+        });
+      });
+    });
   });
 
   describe('when loading', () => {
@@ -263,7 +284,7 @@ describe('Add On Eligible User List', () => {
       await waitForPromises();
 
       expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
-        ...defaultQueryVariables,
+        ...duoProDefaultQueryVariables,
         after: endCursor,
       });
     });
@@ -273,7 +294,7 @@ describe('Add On Eligible User List', () => {
       await waitForPromises();
 
       expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
-        ...defaultQueryVariables,
+        ...duoProDefaultQueryVariables,
         first: null,
         last: 20,
         before: startCursor,
@@ -283,13 +304,12 @@ describe('Add On Eligible User List', () => {
 
   describe('with page size selection', () => {
     beforeEach(() => {
-      enableAddOnUsersPagesizeSelection = true;
       return createComponent();
     });
 
     it('fetches changed number of user items', async () => {
       expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
-        ...defaultQueryVariables,
+        ...duoProDefaultQueryVariables,
         first: DEFAULT_PER_PAGE,
       });
 
@@ -298,7 +318,7 @@ describe('Add On Eligible User List', () => {
       await waitForPromises();
 
       expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
-        ...defaultQueryVariables,
+        ...duoProDefaultQueryVariables,
         first: newPageSize,
       });
     });
@@ -313,7 +333,7 @@ describe('Add On Eligible User List', () => {
       await waitForPromises();
 
       expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
-        ...defaultQueryVariables,
+        ...duoProDefaultQueryVariables,
         sort: DEFAULT_SORT_OPTION,
       });
     });
@@ -325,7 +345,7 @@ describe('Add On Eligible User List', () => {
       await waitForPromises();
 
       expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
-        ...defaultQueryVariables,
+        ...duoProDefaultQueryVariables,
         ...filterOptions,
       });
     });
@@ -335,7 +355,7 @@ describe('Add On Eligible User List', () => {
       await waitForPromises();
 
       expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
-        ...defaultQueryVariables,
+        ...duoProDefaultQueryVariables,
         sort: 'LAST_ACTIVITY_ON_DESC',
       });
     });
@@ -346,7 +366,7 @@ describe('Add On Eligible User List', () => {
       await waitForPromises();
 
       expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
-        ...defaultQueryVariables,
+        ...duoProDefaultQueryVariables,
         ...filterOptions,
       });
     });

@@ -45,10 +45,10 @@ export const VALIDATION_STATUS_TO_BADGE_VARIANT_MAP = {
 };
 
 const INPROGRESS_VALIDATION_PROPS = {
-  labelText: s__('DastSiteValidation|Validating...'),
+  labelText: s__('DastSiteValidation|Validating…'),
   name: 'status-running',
   class: 'gl-text-blue-500',
-  title: s__('DastSiteValidation|The validation is in progress. Please wait...'),
+  title: s__('DastSiteValidation|The validation is in progress. Please wait…'),
 };
 
 export const DAST_SITE_VALIDATION_STATUS_PROPS = {
@@ -57,7 +57,7 @@ export const DAST_SITE_VALIDATION_STATUS_PROPS = {
   [DAST_SITE_VALIDATION_STATUS.PASSED]: {
     labelText: s__('DastSiteValidation|Validated'),
     name: 'status-success',
-    class: 'gl-text-green-500',
+    class: 'gl-text-success',
     title: s__(
       'DastSiteValidation|Validation succeeded. Both active and passive scans can be run against the target site.',
     ),
@@ -65,7 +65,7 @@ export const DAST_SITE_VALIDATION_STATUS_PROPS = {
   [DAST_SITE_VALIDATION_STATUS.FAILED]: {
     labelText: s__('DastSiteValidation|Validation failed'),
     name: 'status-failed',
-    class: 'gl-text-red-500',
+    class: 'gl-text-danger',
     title: s__('DastSiteValidation|The validation has failed. Please try again.'),
   },
   [DAST_SITE_VALIDATION_STATUS.NONE]: {

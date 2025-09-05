@@ -9,7 +9,6 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
     let_it_be(:user, reload: true) { create(:user, onboarding_in_progress: true) }
     let_it_be(:group) { create(:group, owners: user) }
     let_it_be(:organization) { create(:organization) }
-    let(:glm_params) { {} }
     let(:group_params) do
       {
         name: 'Group name',
@@ -36,7 +35,7 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
 
     subject(:execute) do
       described_class
-        .new(user, glm_params: glm_params, group_params: group_params, project_params: project_params).execute
+        .new(user, group_params: group_params, project_params: project_params).execute
     end
 
     context 'when group and project can be created' do
@@ -50,7 +49,8 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
 
       it 'passes group_params with setup_for_company to the Groups::CreateService' do
         expect(Groups::CreateService)
-          .to receive(:new).with(user, group_params.merge(setup_for_company: user.setup_for_company)).and_call_original
+          .to receive(:new).with(user,
+            group_params.merge(setup_for_company: user.onboarding_status_setup_for_company)).and_call_original
 
         expect(execute).to be_success
       end
@@ -159,7 +159,7 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
       it 'does not create a project' do
         expect do
           expect(execute).to be_error
-        end.to change { Group.count }.and change { ::Onboarding::Progress.count }.and change { Project.count }.by(0)
+        end.to change { Group.count }.and change { ::Onboarding::Progress.count }.and not_change { Project.count }
         expect(execute.payload[:project].errors).not_to be_blank
       end
 
@@ -180,10 +180,10 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
       let(:group_params) { { id: group.id } }
 
       it 'creates a project and not another group' do
-        expect do
-          expect(execute).to be_success
-        end.to change { Group.count }.by(0)
-                                     .and change { ::Onboarding::Progress.count }.by(0).and change { Project.count }
+        expect { expect(execute).to be_success }
+          .to not_change { Group.count }
+          .and not_change { ::Onboarding::Progress.count }
+          .and change { Project.count }
       end
 
       it 'selectively tracks events group and project creation' do
@@ -205,19 +205,16 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
     end
 
     context 'with applying for a trial' do
-      let(:glm_params) do
-        { glm_source: 'about.gitlab.com', glm_content: 'content' }
-      end
-
+      let(:glm_content) { 'content' }
+      let(:glm_source) { 'about.gitlab.com' }
+      let(:extra_information) { { glm_content: glm_content, glm_source: glm_source } }
       let(:trial_user_information) do
         {
-          glm_source: 'about.gitlab.com',
-          glm_content: 'content',
           namespace_id: group.id,
           gitlab_com_trial: true,
           sync_to_gl: true,
           namespace: group.slice(:id, :name, :path, :kind, :trial_ends_on)
-        }
+        }.merge(extra_information)
       end
 
       before do
@@ -226,31 +223,13 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
         end
 
         stub_saas_features(onboarding: true)
-        user.update!(onboarding_status_initial_registration_type: 'trial', onboarding_status_registration_type: 'trial')
-      end
-
-      context 'with the duo_enterprise_trials feature flag off' do
-        before do
-          stub_feature_flags(duo_enterprise_trials: false)
-        end
-
-        let(:trial_user_information) do
-          {
-            glm_source: 'about.gitlab.com',
-            glm_content: 'content',
-            namespace_id: group.id,
-            gitlab_com_trial: true,
-            sync_to_gl: true,
-            namespace: group.slice(:id, :name, :path, :kind, :trial_ends_on)
-          }
-        end
-
-        it 'applies a trial without the duo_enterprise add on' do
-          expect(GitlabSubscriptions::Trials::ApplyTrialWorker)
-            .to receive(:perform_async).with(user.id, trial_user_information.stringify_keys).and_call_original
-
-          expect(execute).to be_success
-        end
+        user.update!(
+          onboarding_status_initial_registration_type: 'trial',
+          onboarding_status_registration_type: 'trial',
+          onboarding_status_registration_objective: 'ci',
+          onboarding_status_glm_source: glm_source,
+          onboarding_status_glm_content: glm_content
+        )
       end
 
       it 'applies a trial' do
@@ -260,15 +239,28 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
         expect(execute).to be_success
       end
 
+      context 'when glm params are nil' do
+        let(:glm_content) { nil }
+        let(:glm_source) { nil }
+        let(:extra_information) { {} }
+
+        it 'does not pass the glm parameters to the worker' do
+          expect(GitlabSubscriptions::Trials::ApplyTrialWorker)
+            .to receive(:perform_async).with(user.id, trial_user_information.stringify_keys).and_call_original
+
+          expect(execute).to be_success
+        end
+      end
+
       context 'when a group already exists applying a trial is not attempted' do
         let(:group_params) { { id: group.id } }
 
         it 'creates a project and not another group or trial' do
           expect(GitlabSubscriptions::Trials::ApplyTrialWorker).not_to receive(:perform_async)
 
-          expect do
-            expect(execute).to be_success
-          end.to change { Group.count }.by(0).and change { Project.count }
+          expect { expect(execute).to be_success }
+            .to not_change { Group.count }
+            .and change { Project.count }
         end
       end
     end

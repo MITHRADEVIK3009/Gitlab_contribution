@@ -297,6 +297,18 @@ module QA
         end
       end
 
+      def change_pipeline_variables_minimum_override_role(new_role)
+        response = put(request_url(api_put_path), ci_pipeline_variables_minimum_override_role: new_role)
+
+        return if response.code == HTTP_STATUS_OK
+
+        raise(
+          ResourceUpdateFailedError,
+          "Failed to update pipeline_variables_minimum_override_role to '#{new_role}'. " \
+            "Response (#{response.code}): `#{response}`."
+        )
+      end
+
       def change_repository_storage(new_storage)
         response = put(request_url(api_put_path), repository_storage: new_storage)
 
@@ -407,6 +419,10 @@ module QA
         auto_paginated_response(request_url(api_pipelines_path, per_page: '100', **kwargs), attempts: attempts)
       end
 
+      def has_pipeline_with_ref?(ref)
+        pipelines.any? { |pipeline| pipeline[:ref] == ref }
+      end
+
       def latest_pipeline
         # Observing in https://gitlab.com/gitlab-org/gitlab/-/issues/481642#note_2081214771
         # Sometimes in either canary or staging-canary,
@@ -452,6 +468,10 @@ module QA
 
       def job_by_name(job_name)
         jobs.find { |job| job[:name] == job_name }
+      end
+
+      def has_job?(job_name)
+        !!job_by_name(job_name)
       end
 
       def visit_job(job_name)
@@ -517,7 +537,7 @@ module QA
       # Uses the API to wait until a pull mirroring update is successful (pull mirroring is treated as an import)
       def wait_for_pull_mirroring
         mirror_succeeded = Support::Retrier.retry_until(
-          max_duration: 180,
+          max_duration: 360,
           raise_on_failure: false,
           sleep_interval: 1
         ) do
@@ -525,7 +545,10 @@ module QA
           api_resource[:import_status] == "finished"
         end
 
-        raise "Mirroring failed with error: #{api_resource[:import_error]}" unless mirror_succeeded
+        return if mirror_succeeded
+
+        mirror_error = api_resource[:import_error] || 'Did not complete within 360 seconds'
+        raise "Mirroring was not successful: #{mirror_error}"
       end
 
       def remove_via_api!

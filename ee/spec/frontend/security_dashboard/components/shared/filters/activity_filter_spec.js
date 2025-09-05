@@ -28,16 +28,11 @@ describe('Activity Filter component', () => {
 
   const unselectDefaultValue = () => clickItem(DEFAULT_VALUE);
 
-  const createWrapper = ({ glFeatures = {} } = {}) => {
+  const createWrapper = () => {
     wrapper = mountExtended(ActivityFilter, {
       stubs: { QuerystringSync: true, GlBadge: true },
       directives: {
         GlTooltip: createMockDirective('gl-tooltip'),
-      },
-      provide: {
-        glFeatures: {
-          ...glFeatures,
-        },
       },
     });
   };
@@ -60,7 +55,7 @@ describe('Activity Filter component', () => {
 
       expect(header.findComponent(GlBadge).attributes()).toMatchObject({
         icon,
-        variant: variant ?? 'muted',
+        variant: variant ?? 'neutral',
       });
     });
   });

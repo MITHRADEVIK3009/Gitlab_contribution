@@ -46,157 +46,7 @@ RSpec.describe Gitlab::Ci::Reports::LicenseScanning::Report, feature_category: :
     end
   end
 
-  describe '#violates?' do
-    subject { report.violates?(project.software_license_policies) }
-
-    let_it_be(:project) { create(:project) }
-
-    context "when checking for violations using v1 license scan report" do
-      let(:report) { build(:license_scan_report) }
-
-      let(:mit_license) { build(:software_license, :mit, spdx_identifier: nil) }
-      let(:apache_license) { build(:software_license, :apache_2_0, spdx_identifier: nil) }
-
-      before do
-        report
-          .add_license(id: nil, name: 'MIT')
-          .add_dependency(name: 'rails')
-      end
-
-      context 'when a denied license is found in the report' do
-        let(:denied_policy) { build(:software_license_policy, :denied, software_license: mit_license) }
-
-        before do
-          project.software_license_policies << denied_policy
-        end
-
-        it { is_expected.to be_truthy }
-      end
-
-      context 'when a denied license is discovered with a different casing for the name' do
-        let(:denied_policy) { build(:software_license_policy, :denied, software_license: mit_license) }
-
-        before do
-          mit_license.update!(name: 'mit')
-          project.software_license_policies << denied_policy
-        end
-
-        it { is_expected.to be_truthy }
-      end
-
-      context 'when none of the licenses discovered in the report violate the denied policy' do
-        let(:denied_policy) { build(:software_license_policy, :denied, software_license: apache_license) }
-
-        before do
-          project.software_license_policies << denied_policy
-        end
-
-        it { is_expected.to be_falsey }
-      end
-    end
-
-    context "when checking for violations using the v2 license scan reports" do
-      let(:report) { build(:license_scan_report) }
-
-      context "when a denied license with a SPDX identifier is also in the report" do
-        let(:mit_spdx_id) { 'MIT' }
-        let(:mit_license) { build(:software_license, :mit, spdx_identifier: mit_spdx_id) }
-        let(:mit_policy) { build(:software_license_policy, :denied, software_license: mit_license) }
-
-        before do
-          report.add_license(id: mit_spdx_id, name: 'MIT License')
-          project.software_license_policies << mit_policy
-        end
-
-        it { is_expected.to be_truthy }
-      end
-
-      context "when a denied license does not have an SPDX identifier because it was provided by an end user" do
-        let(:custom_license) { build(:software_license, name: 'custom', spdx_identifier: nil) }
-        let(:custom_policy) { build(:software_license_policy, :denied, software_license: custom_license) }
-
-        before do
-          report.add_license(id: nil, name: 'Custom')
-          project.software_license_policies << custom_policy
-        end
-
-        it { is_expected.to be_truthy }
-      end
-
-      context "when none of the licenses discovered match any of the denied software policies" do
-        let(:apache_license) { build(:software_license, :apache_2_0, spdx_identifier: 'Apache-2.0') }
-        let(:apache_policy) { build(:software_license_policy, :denied, software_license: apache_license) }
-
-        before do
-          report.add_license(id: nil, name: 'Custom')
-          report.add_license(id: 'MIT', name: 'MIT License')
-          project.software_license_policies << apache_policy
-        end
-
-        it { is_expected.to be_falsey }
-      end
-    end
-  end
-
-  describe '#violates_for_licenses?' do
-    subject { report.violates_for_licenses?(project.software_license_policies, ids, names) }
-
-    let_it_be(:project) { create(:project) }
-
-    let(:report) { build(:license_scan_report) }
-
-    context "when a denied license with a SPDX identifier is also in the report" do
-      let(:mit_spdx_id) { 'MIT' }
-      let(:mit_license) { build(:software_license, :mit, spdx_identifier: mit_spdx_id) }
-      let(:mit_policy) { build(:software_license_policy, :denied, software_license: mit_license) }
-      let(:ids) { ['MIT'] }
-      let(:names) { ['MIT'] }
-
-      before do
-        report.add_license(id: mit_spdx_id, name: 'MIT License')
-        project.software_license_policies << mit_policy
-      end
-
-      it { is_expected.to be_truthy }
-    end
-
-    context "when a denied license does not have an SPDX identifier because it was provided by an end user" do
-      let(:custom_license) { build(:software_license, name: 'custom', spdx_identifier: nil) }
-      let(:custom_policy) { build(:software_license_policy, :denied, software_license: custom_license) }
-      let(:ids) { ['Custom'] }
-      let(:names) { ['Custom'] }
-
-      before do
-        report.add_license(id: nil, name: 'Custom')
-        project.software_license_policies << custom_policy
-      end
-
-      it { is_expected.to be_truthy }
-    end
-
-    context "when none of the licenses discovered match any of the denied software policies" do
-      let(:apache_license) { build(:software_license, :apache_2_0, spdx_identifier: 'Apache-2.0') }
-      let(:apache_policy) { build(:software_license_policy, :denied, software_license: apache_license) }
-      let(:ids) { ['MIT'] }
-      let(:names) { ['Custom'] }
-
-      before do
-        report.add_license(id: nil, name: 'Custom')
-        report.add_license(id: 'MIT', name: 'MIT License')
-        project.software_license_policies << apache_policy
-      end
-
-      it { is_expected.to be_falsey }
-    end
-  end
-
-  describe '#diff_with' do
-    subject { base_report.diff_with(head_report) }
-
-    def names_from(licenses)
-      licenses.map(&:name)
-    end
-
+  shared_examples_for 'diff_with' do
     context 'when the other report is not available' do
       let(:base_report) { build(:license_scan_report, :version_2) }
       let(:head_report) { nil }
@@ -291,11 +141,87 @@ RSpec.describe Gitlab::Ci::Reports::LicenseScanning::Report, feature_category: :
     end
   end
 
+  describe '#diff_with' do
+    subject { base_report.diff_with(head_report) }
+
+    it_behaves_like 'diff_with'
+  end
+
+  describe '#diff_with_including_new_dependencies_for_unchanged_licenses' do
+    subject { base_report.diff_with_including_new_dependencies_for_unchanged_licenses(head_report) }
+
+    it_behaves_like 'diff_with'
+
+    context 'with new dependencies for unchanged licenses' do
+      context 'when a new dependency is added' do
+        let(:base_report) { build(:license_scan_report) }
+        let(:head_report) { build(:license_scan_report) }
+
+        before do
+          base_report.add_license(id: 'MIT', name: 'MIT License').add_dependency(name: 'bundler')
+
+          head_report.add_license(id: 'MIT', name: 'MIT License').add_dependency(name: 'bundler')
+          head_report.add_license(id: 'MIT', name: 'MIT License').add_dependency(name: 'rails')
+        end
+
+        it 'returns the new dependencies for unchanged licenses' do
+          expect(subject[:added]).to contain_exactly(
+            have_attributes(name: 'MIT License',
+              dependencies: contain_exactly(have_attributes(name: 'rails'))))
+        end
+      end
+
+      context 'when a dependency is replaced' do
+        let(:base_report) { build(:license_scan_report) }
+        let(:head_report) { build(:license_scan_report) }
+
+        before do
+          base_report.add_license(id: 'MIT', name: 'MIT License').add_dependency(name: 'bundler')
+
+          head_report.add_license(id: 'MIT', name: 'MIT License').add_dependency(name: 'rails')
+        end
+
+        it 'returns the new dependencies for unchanged licenses' do
+          expect(subject[:added]).to contain_exactly(
+            have_attributes(name: 'MIT License',
+              dependencies: contain_exactly(have_attributes(name: 'rails'))))
+        end
+      end
+
+      context 'when a new version of the dependency is added' do
+        let(:base_report) { build(:license_scan_report) }
+        let(:head_report) { build(:license_scan_report) }
+
+        before do
+          base_report.add_license(id: 'MIT', name: 'MIT License').add_dependency(name: 'rails',
+            purl_type: 'gem',
+            version: '8.0.0')
+
+          head_report.add_license(id: 'MIT', name: 'MIT License').add_dependency(name: 'rails',
+            purl_type: 'gem',
+            version: '8.0.1')
+        end
+
+        it 'returns the new dependencies for unchanged licenses' do
+          expect(subject[:added]).to contain_exactly(
+            have_attributes(name: 'MIT License',
+              dependencies: contain_exactly(have_attributes(name: 'rails', version: '8.0.1'))))
+        end
+      end
+    end
+  end
+
   describe '#empty?' do
     let(:completed_report) { build(:ci_reports_license_scanning_report, :report_1) }
     let(:empty_report) { build(:ci_reports_license_scanning_report) }
 
     it { expect(empty_report).to be_empty }
     it { expect(completed_report).not_to be_empty }
+  end
+
+  private
+
+  def names_from(licenses)
+    licenses.map(&:name)
   end
 end

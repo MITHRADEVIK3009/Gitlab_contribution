@@ -71,6 +71,10 @@ class WikiPage
     set_attributes if persisted?
   end
 
+  def find_or_create_meta
+    WikiPage::Meta.find_or_create(slug, self)
+  end
+
   # The escaped URL path of this page.
   def slug
     attributes[:slug].presence || ::Wiki.preview_slug(title, format)
@@ -317,6 +321,8 @@ class WikiPage
   end
 
   def version_commit_timestamp
+    return version&.committed_date if version.is_a?(Commit)
+
     version&.commit&.committed_date
   end
 

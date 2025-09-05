@@ -5,20 +5,19 @@ import { newWorkItemId } from '~/work_items/utils';
 import { getIterationPeriod, groupOptionsByIterationCadences } from 'ee/iterations/utils';
 import IterationTitle from 'ee/iterations/components/iteration_title.vue';
 import WorkItemSidebarDropdownWidget from '~/work_items/components/shared/work_item_sidebar_dropdown_widget.vue';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import projectIterationsQuery from 'ee/work_items/graphql/project_iterations.query.graphql';
 import groupIterationsQuery from 'ee/sidebar/queries/group_iterations.query.graphql';
 import { STATUS_OPEN } from '~/issues/constants';
-import { s__ } from '~/locale';
+import { s__, sprintf } from '~/locale';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import Tracking from '~/tracking';
 import {
   I18N_WORK_ITEM_ERROR_UPDATING,
-  I18N_WORK_ITEM_FETCH_ITERATIONS_ERROR,
-  sprintfWorkItem,
+  NAME_TO_TEXT_LOWERCASE_MAP,
   TRACKING_CATEGORY_SHOW,
 } from '~/work_items/constants';
 import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutation.graphql';
-import updateNewWorkItemMutation from '~/work_items/graphql/update_new_work_item.mutation.graphql';
 
 export default {
   i18n: {
@@ -72,6 +71,7 @@ export default {
     };
   },
   computed: {
+    // eslint-disable-next-line vue/no-unused-properties
     tracking() {
       return {
         category: TRACKING_CATEGORY_SHOW,
@@ -108,6 +108,9 @@ export default {
     localIterationId() {
       return this.localIteration ? this.localIteration?.id : null;
     },
+    localIterationNumericId() {
+      return this.localIterationId ? getIdFromGraphQLId(this.localIterationId) : '';
+    },
   },
   watch: {
     iteration(newVal) {
@@ -135,7 +138,10 @@ export default {
         return !this.shouldFetch;
       },
       error() {
-        this.$emit('error', I18N_WORK_ITEM_FETCH_ITERATIONS_ERROR);
+        this.$emit(
+          'error',
+          s__('WorkItem|Something went wrong when fetching iterations. Please try again.'),
+        );
       },
     },
   },
@@ -163,17 +169,7 @@ export default {
 
       try {
         if (this.workItemId === newWorkItemId(this.workItemType)) {
-          this.$apollo.mutate({
-            mutation: updateNewWorkItemMutation,
-            variables: {
-              input: {
-                workItemType: this.workItemType,
-                fullPath: this.fullPath,
-                iteration: this.localIteration,
-              },
-            },
-          });
-
+          this.$emit('updateWidgetDraft', { iteration: this.localIteration });
           this.updateInProgress = false;
           return;
         }
@@ -199,7 +195,9 @@ export default {
           throw new Error(errors.join('\n'));
         }
       } catch (error) {
-        const msg = sprintfWorkItem(I18N_WORK_ITEM_ERROR_UPDATING, this.workItemType);
+        const msg = sprintf(I18N_WORK_ITEM_ERROR_UPDATING, {
+          workItemType: NAME_TO_TEXT_LOWERCASE_MAP[this.workItemType],
+        });
         this.$emit('error', msg);
         this.localIteration = this.iteration;
         Sentry.captureException(error);
@@ -239,13 +237,19 @@ export default {
       <div v-if="item.title">{{ item.title }}</div>
     </template>
     <template #readonly>
-      <div class="gl-mr-2 gl-text-gray-500">
+      <div class="gl-mr-2 gl-text-subtle">
         {{ selectedIterationCadenceName }}
       </div>
-      <gl-link class="!gl-text-gray-900" :href="localIteration.webUrl">
-        <div>
-          {{ iterationPeriod }}
-        </div>
+      <gl-link
+        class="has-popover !gl-text-default"
+        :data-milestone="localIterationNumericId"
+        :data-namespace-path="fullPath"
+        data-reference-type="iteration"
+        data-placement="left"
+        :href="localIteration.webUrl"
+        data-testid="work-item-iteration-link"
+      >
+        {{ iterationPeriod }}
         <iteration-title v-if="localIteration.title" :title="localIteration.title" />
       </gl-link>
     </template>

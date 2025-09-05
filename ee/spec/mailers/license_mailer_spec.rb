@@ -7,7 +7,7 @@ RSpec.describe LicenseMailer do
 
   let(:recipients) { %w[admin@example.com another_admin@example.com] }
 
-  let_it_be(:license) { create_current_license({ plan: License::STARTER_PLAN, restrictions: { active_user_count: 21 } }) }
+  let_it_be(:license) { create_current_license({ plan: License::STARTER_PLAN, seats: 21 }) }
 
   describe '#approaching_active_user_count_limit' do
     let(:subject_text) { 'Your subscription is nearing its user limit' }
@@ -26,7 +26,7 @@ RSpec.describe LicenseMailer do
       it { is_expected.to bcc_to recipients }
       it { is_expected.to have_body_text "your subscription #{subscription_name}" }
       it { is_expected.to have_body_text "You have #{active_user_count} active users" }
-      it { is_expected.to have_body_text "the user limit of #{license.restricted_user_count}" }
+      it { is_expected.to have_body_text "the user limit of #{license.seats}" }
     end
 
     context 'when license is not present' do
@@ -43,7 +43,7 @@ RSpec.describe LicenseMailer do
       it { is_expected.to bcc_to recipients }
       it { is_expected.to have_body_text "your subscription #{subscription_name}" }
       it { is_expected.to have_body_text "You have #{active_user_count} active users" }
-      it { is_expected.to have_body_text "the user limit of #{license.restricted_user_count}" }
+      it { is_expected.to have_body_text "the user limit of #{license.seats}" }
     end
   end
 end

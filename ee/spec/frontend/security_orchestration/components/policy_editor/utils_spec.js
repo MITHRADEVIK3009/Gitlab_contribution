@@ -1,5 +1,4 @@
 import {
-  addIdsToPolicy,
   assignSecurityPolicyProjectAsync,
   doesFileExist,
   getPolicyLimitDetails,
@@ -7,7 +6,7 @@ import {
   modifyPolicy,
   redirectToMergeRequest,
   createHumanizedScanners,
-  findBranchesWithErrors,
+  findItemsWithErrors,
   isCauseOfError,
   isValidPolicy,
   hasInvalidCron,
@@ -19,12 +18,20 @@ import {
   createProjectWithMinimumValues,
   parseCustomFileConfiguration,
   mapExceptionsListBoxItem,
-  mapBranchesToString,
+  mapObjectsToString,
   mapBranchesToExceptions,
   parseError,
   removeIdsFromPolicy,
   validateBranchProjectFormat,
   getMergeRequestConfig,
+  policyToYaml,
+  parseAllowDenyLicenseList,
+  findItemsIntersection,
+  mapComponentLicenseFormatToYaml,
+  parseExceptionsStringToItems,
+  splitItemsByCommaOrSpace,
+  getHostname,
+  getAdvancedEditorValue,
 } from 'ee/security_orchestration/components/policy_editor/utils';
 import { DEFAULT_ASSIGNED_POLICY_PROJECT } from 'ee/security_orchestration/constants';
 import createPolicyProjectAsync from 'ee/security_orchestration/graphql/mutations/create_policy_project_async.mutation.graphql';
@@ -32,6 +39,16 @@ import createPolicy from 'ee/security_orchestration/graphql/mutations/create_pol
 import { gqClient } from 'ee/security_orchestration/utils';
 import createMergeRequestMutation from '~/graphql_shared/mutations/create_merge_request.mutation.graphql';
 import { visitUrl } from '~/lib/utils/url_utility';
+import {
+  mockDastScanExecutionManifestWithoutType,
+  mockDastScanExecutionObject,
+} from 'ee_jest/security_orchestration/mocks/mock_scan_execution_policy_data';
+import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
+import {
+  ALLOWED,
+  DENIED,
+} from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_filters/constants';
+import { ADVANCED_EDITOR_STORAGE_KEY } from 'ee/security_orchestration/components/policy_editor/constants';
 
 jest.mock('lodash/uniqueId', () => jest.fn((prefix) => `${prefix}0`));
 jest.mock('ee/security_orchestration/utils');
@@ -99,19 +116,6 @@ const mockApolloQueryResponse = (nodes = []) => {
     });
   };
 };
-
-describe('addIdsToPolicy', () => {
-  it('adds ids to a policy with actions and rules', () => {
-    expect(addIdsToPolicy({ actions: [{}], rules: [{}] })).toStrictEqual({
-      actions: [{ id: 'action_0' }],
-      rules: [{ id: 'rule_0' }],
-    });
-  });
-
-  it('does not add ids to a policy with no actions and no rules', () => {
-    expect(addIdsToPolicy({ name: 'the best' })).toStrictEqual({ name: 'the best' });
-  });
-});
 
 describe('removeIdsFromPolicy', () => {
   it('removes ids from a policy with actions and rules', () => {
@@ -399,7 +403,7 @@ describe('renderMultiSelectText', () => {
     });
   });
 
-  describe('mapBranchesToString', () => {
+  describe('mapObjectsToString', () => {
     it.each`
       branches                                 | expectedResult
       ${[{ name: 'test', fullPath: 'path' }]}  | ${'test@path'}
@@ -407,7 +411,7 @@ describe('renderMultiSelectText', () => {
       ${[{ invalid_name: 'name' }]}            | ${''}
       ${[undefined]}                           | ${''}
     `('should map branches to string format', ({ branches, expectedResult }) => {
-      expect(mapBranchesToString(branches)).toEqual(expectedResult);
+      expect(mapObjectsToString(branches)).toEqual(expectedResult);
     });
   });
 
@@ -432,7 +436,6 @@ describe('getPolicyLimitDetails', () => {
     type: 'scan',
     policyLimitReached: true,
     policyLimit: 5,
-    hasPropertyChanged: false,
     initialValue: false,
   };
   describe('radio button details', () => {
@@ -458,29 +461,6 @@ describe('getPolicyLimitDetails', () => {
       },
     );
   });
-  describe('save button details', () => {
-    it('returns the save button text', () => {
-      expect(getPolicyLimitDetails(defaultValues).saveButton.text).toBe(
-        "You've reached the maximum limit of 5 scan policies allowed. To save this policy, set enabled: false.",
-      );
-    });
-
-    it.each`
-      policyLimitReached | hasPropertyChanged | expectedOutput
-      ${true}            | ${true}            | ${true}
-      ${true}            | ${false}           | ${false}
-      ${false}           | ${true}            | ${false}
-      ${false}           | ${false}           | ${false}
-    `(
-      'returns $expectedOutput for the save button disabled status when policyLimitReached is $policyLimitReached and hasPropertyChanged is $hasPropertyChanged',
-      ({ policyLimitReached, hasPropertyChanged, expectedOutput }) => {
-        expect(
-          getPolicyLimitDetails({ ...defaultValues, policyLimitReached, hasPropertyChanged })
-            .saveButton.disabled,
-        ).toBe(expectedOutput);
-      },
-    );
-  });
 });
 
 describe('hasDuplicates', () => {
@@ -497,7 +477,7 @@ describe('hasDuplicates', () => {
   });
 });
 
-describe('findBranchesWithErrors', () => {
+describe('findItemsWithErrors', () => {
   it.each`
     branches                                                                              | output
     ${[]}                                                                                 | ${[]}
@@ -507,7 +487,7 @@ describe('findBranchesWithErrors', () => {
     ${[{ name: 'name', value: 'values' }, { name: 'name1', value: 'values1' }]}           | ${['name', 'name1']}
     ${[{ name: 'name', value: 'name@values' }, { name: 'name1', value: 'name@values1' }]} | ${[]}
   `('should check if branches has duplicates', ({ branches, output }) => {
-    expect(findBranchesWithErrors(branches)).toEqual(output);
+    expect(findItemsWithErrors(branches)).toEqual(output);
   });
 });
 
@@ -578,5 +558,146 @@ describe('mapBranchesToExceptions', () => {
 
       expect(getMergeRequestConfig(params, { namespacePath: 'foo ' })).toBe(null);
     });
+  });
+
+  describe.each([
+    POLICY_TYPE_COMPONENT_OPTIONS.scanExecution,
+    POLICY_TYPE_COMPONENT_OPTIONS.approval,
+    POLICY_TYPE_COMPONENT_OPTIONS.vulnerabilityManagement,
+    POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution,
+  ])('policyToYaml', (policyType) => {
+    const { urlParameter } = policyType;
+    it('returns policy object as yaml', () => {
+      expect(policyToYaml(mockDastScanExecutionObject, urlParameter)).toBe(
+        mockDastScanExecutionManifestWithoutType(urlParameter),
+      );
+    });
+
+    it('returns policy object as yaml with type wrapper', () => {
+      expect(policyToYaml(mockDastScanExecutionObject, urlParameter)).toBe(`${urlParameter}:
+  - name: Scheduled Dast/SAST scan
+    description: This policy enforces pipeline configuration to have a job with DAST scan
+    enabled: false
+    rules:
+      - type: pipeline
+        branches:
+          - main
+    actions:
+      - scan: dast
+        site_profile: required_site_profile
+        scanner_profile: required_scanner_profile
+`);
+    });
+  });
+
+  describe('parseAllowDenyLicenseList', () => {
+    it.each`
+      rule                                                                                                  | output
+      ${undefined}                                                                                          | ${{ isDenied: false, licenses: [] }}
+      ${null}                                                                                               | ${{ isDenied: false, licenses: [] }}
+      ${{}}                                                                                                 | ${{ isDenied: false, licenses: [] }}
+      ${{ licenses: { [ALLOWED]: [{ name: 'value' }] } }}                                                   | ${{ isDenied: false, licenses: [{ license: { text: 'value', value: 'value' }, exceptions: [] }] }}
+      ${{ licenses: { [DENIED]: [{ name: 'value', packages: { excluding: { purls: ['test@test'] } } }] } }} | ${{ isDenied: true, licenses: [{ license: { text: 'value', value: 'value' }, exceptions: ['test@test'] }] }}
+      ${{ licenses: { [DENIED]: [{ name: 'value', packages: { excluding: ['test@test'] } }] } }}            | ${{ isDenied: true, licenses: [{ license: { text: 'value', value: 'value' }, exceptions: [] }] }}
+      ${{ licenses: { invalid: [{ name: 'value' }] } }}                                                     | ${{ isDenied: false, licenses: [] }}
+    `('parse licenses from rule', ({ rule, output }) => {
+      expect(parseAllowDenyLicenseList(rule)).toEqual(output);
+    });
+  });
+
+  describe('mapComponentLicenseFormatToYaml', () => {
+    it.each`
+      licenses                                                                       | output
+      ${undefined}                                                                   | ${[]}
+      ${null}                                                                        | ${[]}
+      ${[{ license: { text: 'value', value: 'value' } }]}                            | ${[{ name: 'value' }]}
+      ${[{ license: { text: 'value', value: 'value' }, exceptions: ['test@test'] }]} | ${[{ name: 'value', packages: { excluding: { purls: ['test@test'] } } }]}
+    `('parse licenses to yaml format', ({ licenses, output }) => {
+      expect(mapComponentLicenseFormatToYaml(licenses)).toEqual(output);
+    });
+  });
+
+  describe('findItemsIntersection', () => {
+    it.each`
+      collectionOne             | collectionTwo                      | mapperFn          | type         | output
+      ${undefined}              | ${undefined}                       | ${undefined}      | ${undefined} | ${[]}
+      ${[]}                     | ${[]}                              | ${() => {}}       | ${undefined} | ${[]}
+      ${[1, 2]}                 | ${[{ id: 2 }]}                     | ${(item) => item} | ${undefined} | ${[{ id: 2 }]}
+      ${[1, 2]}                 | ${[{ id: 'gid://gitlab/User/2' }]} | ${(item) => item} | ${'User'}    | ${[{ id: 'gid://gitlab/User/2' }]}
+      ${[1, 2]}                 | ${[{ id: 'gid://gitlab/User/3' }]} | ${(item) => item} | ${'User'}    | ${[]}
+      ${[{ id: 1 }, { id: 2 }]} | ${[{ id: 2 }]}                     | ${(item) => item} | ${'User'}    | ${[{ id: 1 }, { id: 2 }]}
+    `(
+      'find common items in collections and map to result object',
+      ({ collectionOne, collectionTwo, mapperFn, type, output }) => {
+        expect(findItemsIntersection({ collectionOne, collectionTwo, mapperFn, type })).toEqual(
+          output,
+        );
+      },
+    );
+  });
+
+  describe('splitItemsByCommaOrSpace', () => {
+    it.each`
+      source              | output
+      ${'item1, item2'}   | ${['item1', 'item2']}
+      ${'item1 item2'}    | ${['item1', 'item2']}
+      ${'item1;item2'}    | ${['item1;item2']}
+      ${'item1-item2'}    | ${['item1-item2']}
+      ${'item1 \n item2'} | ${['item1', 'item2']}
+    `('split sting by space new line or comma', ({ source, output }) => {
+      expect(splitItemsByCommaOrSpace(source)).toEqual(output);
+    });
+  });
+
+  describe('parseExceptionsStringToItems', () => {
+    it.each`
+      items                          | output
+      ${undefined}                   | ${{ parsedExceptions: [], parsedWithErrorsExceptions: [] }}
+      ${null}                        | ${{ parsedExceptions: [], parsedWithErrorsExceptions: [] }}
+      ${[]}                          | ${{ parsedExceptions: [], parsedWithErrorsExceptions: [] }}
+      ${['item@test', 'item1@test']} | ${{ parsedExceptions: [{ file: 'item', fullPath: 'test', value: 'item@test' }, { file: 'item1', fullPath: 'test', value: 'item1@test' }], parsedWithErrorsExceptions: [] }}
+      ${['item@test', 'item1']}      | ${{ parsedExceptions: [{ file: 'item', fullPath: 'test', value: 'item@test' }, { file: 'item1', fullPath: '', value: 'item1' }], parsedWithErrorsExceptions: ['item1'] }}
+    `('parses array of strings into objects', ({ items, output }) => {
+      expect(parseExceptionsStringToItems(items)).toEqual(output);
+    });
+  });
+});
+
+describe('getHostname', () => {
+  const mockHostname = 'gitlab.example.com';
+  const originalHostname = window.location.host;
+
+  afterEach(() => {
+    Object.defineProperty(window, 'location', {
+      writable: true,
+      value: { host: originalHostname },
+    });
+  });
+
+  it('returns the host name', () => {
+    Object.defineProperty(window, 'location', {
+      writable: true,
+      value: { host: mockHostname },
+    });
+    expect(getHostname()).toBe(mockHostname);
+  });
+
+  it('returns the fallback value', () => {
+    Object.defineProperty(window, 'location', {
+      writable: true,
+      value: undefined,
+    });
+    expect(getHostname()).toBe('your GitLab instance');
+  });
+});
+
+describe('getAdvancedEditorValue', () => {
+  it('returns disabled state for advanced policy editor', () => {
+    expect(getAdvancedEditorValue()).toBe(false);
+  });
+
+  it('returns enabled state for advanced policy editor', () => {
+    localStorage.setItem(ADVANCED_EDITOR_STORAGE_KEY, 'true');
+    expect(getAdvancedEditorValue()).toBe(true);
   });
 });

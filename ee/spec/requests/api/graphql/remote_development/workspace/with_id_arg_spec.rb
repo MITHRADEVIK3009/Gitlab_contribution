@@ -1,28 +1,13 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
-require_relative '../shared'
+require_relative './shared'
 
+# NOTE: Even though this single-workspace spec only has one field scenario to test, we still use similar
+#       shared examples patterns and structure as the other multi-workspace query specs, for consistency.
+
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe 'Query.workspace(id: RemoteDevelopmentWorkspaceID!)', feature_category: :workspaces do
-  include GraphqlHelpers
-
-  # NOTE: Even though this single-workspace spec only has one field scenario to test, we still use the same
-  #       shared examples patterns and structure as the other multi-workspace query specs, for consistency.
-
-  RSpec.shared_context 'for a Query.workspace query' do
-    include_context "with authorized user as developer on workspace's project"
-
-    let(:fields) do
-      <<~QUERY
-        #{all_graphql_fields_for('workspace'.classify, max_depth: 1)}
-      QUERY
-    end
-
-    let(:query) { graphql_query_for('workspace', args, fields) }
-
-    subject { graphql_data['workspace'] }
-  end
-
   include_context 'with id arg'
   include_context 'for a Query.workspace query'
 

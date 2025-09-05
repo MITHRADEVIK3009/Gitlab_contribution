@@ -13,8 +13,7 @@ RSpec.describe ::Search::IndexRepairService, feature_category: :global_search do
   subject(:service) { described_class.new(project: project) }
 
   before do
-    allow(service).to receive(:logger).and_return(logger)
-    allow(service).to receive(:client).and_return(client)
+    allow(service).to receive_messages(logger: logger, client: client)
     allow(logger).to receive(:warn)
   end
 
@@ -37,10 +36,9 @@ RSpec.describe ::Search::IndexRepairService, feature_category: :global_search do
     it 'queues the blobs for indexing and logs a warning', :aggregate_failures, :freeze_time do
       expect(logger).to receive(:warn).with(a_hash_including(expected_hash)).once
 
-      expect(ElasticCommitIndexerWorker).to receive(:perform_in).with(
+      expect(Search::Elastic::CommitIndexerWorker).to receive(:perform_in).with(
         within(described_class::DELAY_INTERVAL).of(described_class::DELAY_INTERVAL),
         project.id,
-        false,
         { 'force' => true }
       )
 
@@ -76,7 +74,7 @@ RSpec.describe ::Search::IndexRepairService, feature_category: :global_search do
         expect(logger).to receive(:warn).with(a_hash_including(expected_hash)).once
       end
 
-      expect(ElasticCommitIndexerWorker).not_to receive(:perform_in)
+      expect(Search::Elastic::CommitIndexerWorker).not_to receive(:perform_in)
 
       service.execute
     end
@@ -134,7 +132,7 @@ RSpec.describe ::Search::IndexRepairService, feature_category: :global_search do
         allow(client).to receive(:count).with(
           index: Project.index_name,
           body: project_body,
-          routing: project.es_id
+          routing: project.es_parent
         ).and_return({ 'count' => 1 })
       end
 
@@ -161,7 +159,7 @@ RSpec.describe ::Search::IndexRepairService, feature_category: :global_search do
         allow(client).to receive(:count).with(
           index: Project.index_name,
           body: project_body,
-          routing: project.es_id
+          routing: project.es_parent
         ).and_return({ 'count' => 1 })
       end
 
@@ -279,7 +277,7 @@ RSpec.describe ::Search::IndexRepairService, feature_category: :global_search do
         allow(client).to receive(:count).with(
           index: Project.index_name,
           body: project_body,
-          routing: project.es_id
+          routing: project.es_parent
         ).and_return({ 'count' => 0 })
       end
 

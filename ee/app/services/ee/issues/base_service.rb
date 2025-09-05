@@ -10,6 +10,13 @@ module EE
 
       ALLOWED_ITERATION_WILDCARDS = [::Iteration::Predefined::Current.title].freeze
 
+      override :available_callbacks
+      def available_callbacks
+        super + [
+          ::WorkItems::Callbacks::Status
+        ]
+      end
+
       def filter_epic(issue)
         return unless epic_param_present?
 
@@ -24,7 +31,7 @@ module EE
 
         link_params = { target_issuable: issue, skip_epic_dates_update: true }
 
-        EpicIssues::CreateService.new(epic, current_user, link_params).execute.tap do |result|
+        ::WorkItems::LegacyEpics::EpicIssues::CreateService.new(epic, current_user, link_params).execute.tap do |result|
           next unless result[:status] == :success
 
           if had_epic
@@ -183,6 +190,16 @@ module EE
         }
 
         ::Gitlab::Audit::Auditor.audit(audit_context)
+      end
+
+      def update_status_after_state_change(issue, status)
+        status = :default if status.nil? && (issue.current_status || lifecycle_for(issue)&.custom?)
+
+        ::WorkItems::Widgets::Statuses::UpdateService.new(issue, current_user, status).execute if status
+      end
+
+      def lifecycle_for(issue)
+        issue.work_item_type.status_lifecycle_for(issue.resource_parent.root_ancestor)
       end
     end
   end

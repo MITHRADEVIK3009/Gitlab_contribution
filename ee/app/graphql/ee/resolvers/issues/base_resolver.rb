@@ -8,6 +8,10 @@ module EE
         extend ::Gitlab::Utils::Override
 
         prepended do
+          argument :custom_field, [::Types::WorkItems::Widgets::CustomFieldFilterInputType],
+            required: false,
+            experiment: { milestone: '17.10' },
+            description: 'Filter by custom fields.'
           argument :epic_id, GraphQL::Types::String,
             required: false,
             description: 'ID of an epic associated with the issues, "none" and "any" values are supported.'
@@ -38,6 +42,10 @@ module EE
           argument :health_status_filter, ::Types::HealthStatusFilterEnum,
             required: false,
             description: 'Health status of the issue, "none" and "any" values are supported.'
+          argument :status, ::Types::WorkItems::Widgets::StatusFilterInputType,
+            required: false,
+            description: 'Filter by status.',
+            experiment: { milestone: '18.0' }
 
           validates mutually_exclusive: [:weight, :weight_wildcard_id]
           validates mutually_exclusive: [:epic_id, :epic_wildcard_id]

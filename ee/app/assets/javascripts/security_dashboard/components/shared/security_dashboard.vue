@@ -1,10 +1,17 @@
 <script>
-import { s__ } from '~/locale';
-import VulnerabilitiesOverTimeChart from './vulnerabilities_over_time_chart.vue';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
+import PdfExportButton from 'ee/security_dashboard/components/shared/pdf_export_button.vue';
 import VulnerabilitySeverities from './project_security_status_chart.vue';
+import VulnerabilitiesOverTimeChart from './vulnerabilities_over_time_chart.vue';
 
 export default {
-  components: { VulnerabilitiesOverTimeChart, VulnerabilitySeverities },
+  components: {
+    VulnerabilitiesOverTimeChart,
+    VulnerabilitySeverities,
+    PageHeading,
+    PdfExportButton,
+  },
+  inject: ['groupFullPath'],
   props: {
     historyQuery: {
       type: Object,
@@ -14,20 +21,52 @@ export default {
       type: Object,
       required: true,
     },
+    showExport: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
-  i18n: {
-    title: s__('SecurityReports|Security dashboard'),
+  data() {
+    return {
+      vulnerabilitiesChartFn: null,
+      vulnerabilitySeveritiesChartFn: null,
+    };
+  },
+  computed: {
+    showExportButton() {
+      return this.showExport;
+    },
+  },
+  methods: {
+    getReportData() {
+      return {
+        group_vulnerabilities_over_time: this.vulnerabilitiesChartFn?.() || {},
+        project_security_status: this.vulnerabilitySeveritiesChartFn?.() || {},
+        full_path: this.groupFullPath,
+      };
+    },
   },
 };
 </script>
 
 <template>
-  <div>
-    <h2 class="gl-mb-6">{{ $options.i18n.title }}</h2>
+  <div data-testid="security-dashboard">
+    <page-heading :heading="s__('SecurityReports|Security dashboard')">
+      <template #actions>
+        <pdf-export-button v-if="showExportButton" :get-report-data="getReportData" />
+      </template>
+    </page-heading>
 
     <div class="security-charts gl-grid">
-      <vulnerabilities-over-time-chart :query="historyQuery" />
-      <vulnerability-severities :query="gradesQuery" />
+      <vulnerabilities-over-time-chart
+        :query="historyQuery"
+        @chart-report-data-registered="vulnerabilitiesChartFn = $event"
+      />
+      <vulnerability-severities
+        :query="gradesQuery"
+        @chart-report-data-registered="vulnerabilitySeveritiesChartFn = $event"
+      />
     </div>
   </div>
 </template>

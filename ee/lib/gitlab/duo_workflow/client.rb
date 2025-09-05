@@ -3,16 +3,70 @@
 module Gitlab
   module DuoWorkflow
     class Client
-      def self.url
-        Gitlab.config.duo_workflow.service_url
+      def self.url(user:)
+        self_hosted_url ||
+          Gitlab.config.duo_workflow.service_url ||
+          default_service_url(user: user)
+      end
+
+      def self.default_service_url(user:)
+        if Feature.enabled?(:duo_workflow_cloud_connector_url, user)
+          return "#{::CloudConnector::Config.host}:#{::CloudConnector::Config.port}"
+        end
+
+        subdomain = ::CloudConnector::Config.host.include?('staging') ? '.staging' : ''
+
+        # Cloudflare has been disabled untill
+        # gets resolved https://gitlab.com/gitlab-org/gitlab/-/issues/509586
+        # "#{::CloudConnector::Config.host}:#{::CloudConnector::Config.port}"
+        "duo-workflow-svc#{subdomain}.runway.gitlab.net:#{::CloudConnector::Config.port}"
+      end
+
+      def self.self_hosted_url
+        ::Ai::Setting.instance&.duo_agent_platform_service_url.presence
       end
 
       def self.headers(user:)
-        Gitlab::CloudConnector.ai_headers(user)
+        ::CloudConnector.ai_headers(user)
       end
 
       def self.secure?
         !!Gitlab.config.duo_workflow.secure
+      end
+
+      def self.debug_mode?
+        !!Gitlab.config.duo_workflow.debug
+      end
+
+      def self.cloud_connector_headers(user:)
+        headers = Gitlab::AiGateway
+          .public_headers(user: user, ai_feature_name: :duo_workflow,
+            unit_primitive_name: :duo_workflow_execute_workflow)
+          .transform_keys(&:downcase)
+          .merge(
+            'x-gitlab-base-url' => Gitlab.config.gitlab.url,
+            'authorization' => "Bearer #{cloud_connector_token(user: user)}",
+            'x-gitlab-authentication-type' => 'oidc'
+          )
+
+        headers.delete('x-gitlab-base-url') if Feature.enabled?(:duo_agent_platform_disable_direct_http, user)
+
+        headers
+      end
+
+      def self.cloud_connector_token(user:)
+        ::CloudConnector::Tokens.get(
+          unit_primitive: :duo_agent_platform,
+          resource: user
+        )
+      end
+
+      def self.metadata(user)
+        {
+          extended_logging: Feature.enabled?(:duo_workflow_extended_logging, user),
+          is_team_member:
+            ::Gitlab::Tracking::StandardContext.new.gitlab_team_member?(user&.id)
+        }
       end
     end
   end

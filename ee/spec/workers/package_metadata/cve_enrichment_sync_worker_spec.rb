@@ -31,14 +31,6 @@ RSpec.describe PackageMetadata::CveEnrichmentSyncWorker, type: :worker, feature_
       end
     end
 
-    context 'when the epss_ingestion feature flag is disabled' do
-      before do
-        stub_feature_flags(epss_ingestion: false)
-      end
-
-      it_behaves_like 'it does not sync'
-    end
-
     context 'when the dependency_scanning feature is disabled' do
       before do
         stub_licensed_features(dependency_scanning: false)

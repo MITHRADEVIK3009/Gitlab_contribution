@@ -44,17 +44,6 @@ $profile-grid-flex: 1fr;
   }
 }
 
-// Middle dot divider between each element in a list of items.
-.middle-dot-divider {
-  @include middle-dot-divider;
-}
-
-.middle-dot-divider-sm {
-  @include media-breakpoint-up(sm) {
-    @include middle-dot-divider;
-  }
-}
-
 .profile-readme-wrapper .read-more-trigger {
   bottom: 0;
   left: 0;
@@ -71,7 +60,7 @@ $profile-grid-flex: 1fr;
 
 .user-contrib-text {
   font-size: 11px;
-  fill: $calendar-user-contrib-text;
+  fill: var(--gl-text-color-subtle);
 }
 
 .user-profile {
@@ -158,8 +147,8 @@ $profile-grid-flex: 1fr;
   display: inline-block;
   margin-right: 10px;
   margin-bottom: 10px;
-  border: 1px solid $border-color;
   border-radius: 3px;
+  @apply gl-border;
 
   &:last-child {
     margin-right: 0;
@@ -177,7 +166,7 @@ $profile-grid-flex: 1fr;
 .provider-btn-image {
   display: inline-block;
   padding: 5px 10px;
-  border-right: 1px solid $border-color;
+  @apply gl-border-r gl-border-r-default;
 
   > img {
     width: 20px;
@@ -189,10 +178,10 @@ $profile-grid-flex: 1fr;
   padding: 5px 10px;
   margin-left: -3px;
   line-height: 22px;
-  background-color: var(--gl-gray-10);
+  @apply gl-bg-subtle;
 }
 
-.user-activity-content {
+.user-activity-content, .user-calendar-activities {
   position: relative;
 
   .system-note-image {
@@ -204,7 +193,7 @@ $profile-grid-flex: 1fr;
     height: 22px;
 
     svg {
-      fill: $gray-600 !important;
+      fill: var(--gl-status-neutral-icon-color) !important;
     }
   }
 }

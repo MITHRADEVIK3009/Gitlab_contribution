@@ -2,10 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe Admin::PushRulesController, feature_category: :source_code_management do
+RSpec.describe Admin::PushRulesController, :with_current_organization, feature_category: :source_code_management do
   include StubENV
 
-  let(:admin) { create(:admin) }
+  let_it_be(:admin) { create(:admin) }
 
   before do
     sign_in(admin)
@@ -14,8 +14,8 @@ RSpec.describe Admin::PushRulesController, feature_category: :source_code_manage
   describe '#update' do
     let(:params) do
       {
-        deny_delete_tag: "true", delete_branch_regex: "any", commit_message_regex: "any", branch_name_regex: "any",
-        force_push_regex: "any", author_email_regex: "any", member_check: "true", file_name_regex: "any",
+        deny_delete_tag: "true", commit_message_regex: "any", branch_name_regex: "any",
+        author_email_regex: "any", member_check: "true", file_name_regex: "any",
         max_file_size: "0", prevent_secrets: "true", commit_committer_check: "true", reject_unsigned_commits: "true",
         reject_non_dco_commits: "true", commit_committer_name_check: "true"
       }
@@ -30,18 +30,41 @@ RSpec.describe Admin::PushRulesController, feature_category: :source_code_manage
         commit_committer_name_check: true)
     end
 
-    it 'updates sample push rule' do
-      expect_next_instance_of(PushRule) do |instance|
-        expect(instance).to receive(:update).with(
-          ActionController::Parameters.new(
-            params.merge(organization_id: Organizations::Organization::DEFAULT_ORGANIZATION_ID)
-          ).permit!
-        ).and_call_original
+    shared_examples 'successful push rule update' do |count_change: 0|
+      it 'updates sample push rule' do
+        expect { patch :update, params: { push_rule: params } }.to change { PushRule.count }.by(count_change)
+
+        expect(response).to redirect_to(admin_push_rule_path)
       end
+    end
 
-      patch :update, params: { push_rule: params }
+    context 'when a sample rule does not exist' do
+      it_behaves_like 'successful push rule update', count_change: 1
+      it 'assigns correct organization' do
+        expect(::PushRules::CreateOrUpdateService)
+          .to receive(:new).with(hash_including(container: current_organization)).and_call_original
 
-      expect(response).to redirect_to(admin_push_rule_path)
+        patch :update, params: { push_rule: params }
+
+        expect(PushRuleFinder.new.execute.organization).to eq(current_organization)
+      end
+    end
+
+    context 'when a sample rule exists' do
+      let_it_be(:push_rule) { create(:push_rule_sample, organization: current_organization) }
+
+      it_behaves_like 'successful push rule update', count_change: 0
+    end
+
+    context 'when a sample rule exists but with a different org' do
+      let_it_be(:organization) { create(:organization) }
+      let_it_be(:push_rule) { create(:push_rule_sample, organization: organization) }
+
+      it_behaves_like 'successful push rule update', count_change: 0
+
+      it 'does not change organization' do
+        expect { patch :update, params: { push_rule: params } }.not_to change { push_rule.reload.organization }
+      end
     end
 
     it 'links push rule with application settings' do

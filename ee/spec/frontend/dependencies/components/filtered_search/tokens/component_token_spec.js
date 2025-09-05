@@ -9,6 +9,7 @@ import VueApollo from 'vue-apollo';
 import { shallowMountExtended, mountExtended } from 'helpers/vue_test_utils_helper';
 import ComponentToken from 'ee/dependencies/components/filtered_search/tokens/component_token.vue';
 import groupDependencies from 'ee/dependencies/graphql/group_components.query.graphql';
+import createStore from 'ee/dependencies/store';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { createAlert } from '~/alert';
@@ -38,11 +39,22 @@ const TEST_COMPONENTS = [
     name: 'websocket-extensions',
     __typename: 'Component',
   },
+  {
+    id: 'gid://gitlab/Sbom::Component/69',
+    name: 'Is',
+    __typename: 'Component',
+  },
 ];
 
 describe('ee/dependencies/components/filtered_search/tokens/component_token.vue', () => {
   let wrapper;
+  let store;
   let handlerMocks;
+
+  const createVuexStore = () => {
+    store = createStore();
+    jest.spyOn(store, 'dispatch').mockImplementation();
+  };
 
   const createMockApolloProvider = (handlers) => {
     const defaultHandlers = {
@@ -79,9 +91,12 @@ describe('ee/dependencies/components/filtered_search/tokens/component_token.vue'
     }
 
     wrapper = mountFn(ComponentToken, {
+      store,
       provide: {
         ...additionalInjections,
         groupFullPath: 'secure',
+        namespaceType: 'group',
+        projectFullPath: undefined,
       },
       propsData: {
         config: {
@@ -102,6 +117,11 @@ describe('ee/dependencies/components/filtered_search/tokens/component_token.vue'
       apolloProvider: createMockApolloProvider(handlers),
     });
   };
+
+  beforeEach(() => {
+    createVuexStore();
+  });
+
   const isLoadingSuggestions = () => wrapper.findComponent(GlLoadingIcon).exists();
   const findSuggestions = () => wrapper.findAllComponents(GlFilteredSearchSuggestion);
   const findFirstSearchSuggestionIcon = () => findSuggestions().at(0).findComponent(GlIcon);
@@ -223,6 +243,13 @@ describe('ee/dependencies/components/filtered_search/tokens/component_token.vue'
 
       expect(findSuggestions()).toHaveLength(1);
     });
+
+    it('allows searching for 2-character package names', async () => {
+      await searchForComponent('Is');
+
+      expect(findSuggestions()).toHaveLength(1);
+      expect(findSuggestions().at(0).text()).toBe('Is');
+    });
   });
 
   describe('when there is an error fetching the list of components', () => {
@@ -247,6 +274,39 @@ describe('ee/dependencies/components/filtered_search/tokens/component_token.vue'
 
     it('does not show any suggestions', () => {
       expect(findSuggestions().exists()).toBe(false);
+    });
+  });
+
+  describe('where there is a suggestion dropdown', () => {
+    it('displays when user types less than 2 characters', async () => {
+      createComponent({ mountFn: mountExtended });
+
+      const suggestionText = 'Enter at least 2 characters to view available components.';
+
+      await searchForComponent('w');
+      expect(wrapper.text()).toBe(suggestionText);
+
+      await searchForComponent('we');
+      expect(wrapper.text()).not.toBe(suggestionText);
+    });
+
+    it('displays when no results are found', async () => {
+      createComponent({
+        handlers: {
+          getGroupComponentsHandler: jest.fn().mockResolvedValue({
+            data: {
+              group: {
+                id: 'some-group-id',
+                components: [],
+              },
+            },
+          }),
+        },
+      });
+
+      await searchForComponent('XXXXXXXX');
+
+      expect(wrapper.text()).toBe('No components found.');
     });
   });
 });

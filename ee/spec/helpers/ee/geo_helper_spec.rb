@@ -22,51 +22,36 @@ RSpec.describe EE::GeoHelper, feature_category: :geo_replication do
   end
 
   describe '#replicable_types' do
-    subject(:names) { helper.replicable_types.map { |t| t[:name_plural] } }
+    subject(:replicable_types) { helper.replicable_types }
 
-    it 'includes replicator types' do
-      expected_names = helper.enabled_replicator_classes.map { |c| c.replicable_name_plural }
+    it 'includes all replicator_class_data' do
+      expected_replicable_types = Gitlab::Geo::REPLICATOR_CLASSES.map { |c| replicable_class_data(c) }
 
-      expect(names).to include(*expected_names)
-    end
-
-    it 'includes replicator data types' do
-      data_types = helper.replicable_types.map { |t| t[:data_type] }
-      expected_data_types = helper.enabled_replicator_classes.map { |c| c.data_type }
-
-      expect(data_types).to include(*expected_data_types)
-    end
-
-    it 'includes replicator data type titles' do
-      data_type_titles = helper.replicable_types.map { |t| t[:data_type_title] }
-      expected_data_type_titles = helper.enabled_replicator_classes.map { |c| c.data_type_title }
-
-      expect(data_type_titles).to include(*expected_data_type_titles)
-    end
-
-    it 'includes replicator data type sort order' do
-      helper.replicable_types.each { |t| expect(t[:data_type_sort_order]).to be_present }
-
-      expect(helper.replicable_types.size >= helper.enabled_replicator_classes.size).to be_truthy
+      expect(replicable_types).to include(*expected_replicable_types)
     end
   end
 
-  describe '#geo_filter_nav_options' do
-    let(:replicable_controller) { 'admin/geo/replicables' }
-    let(:replicable_name) { 'projects' }
-    let(:expected_nav_options) do
-      [
-        { value: "", text: "All projects", href: "/admin/geo/replication/projects" },
-        { value: "pending", text: "In progress", href: "/admin/geo/replication/projects?sync_status=pending" },
-        { value: "failed", text: "Failed", href: "/admin/geo/replication/projects?sync_status=failed" },
-        { value: "synced", text: "Synced", href: "/admin/geo/replication/projects?sync_status=synced" }
-      ]
-    end
+  describe '#replicable_class_data' do
+    let(:replicator) { Gitlab::Geo.replication_enabled_replicator_classes[0] }
 
-    subject(:geo_filter_nav_options) { helper.geo_filter_nav_options(replicable_controller, replicable_name) }
+    subject(:replicable_class_data) { helper.replicable_class_data(replicator) }
 
-    it 'returns correct urls' do
-      expect(geo_filter_nav_options).to eq(expected_nav_options)
+    it 'returns the correct data map' do
+      expect(replicable_class_data).to eq({
+        data_type: replicator.data_type,
+        data_type_title: replicator.data_type_title,
+        data_type_sort_order: replicator.data_type_sort_order,
+        title: replicator.replicable_title,
+        title_plural: replicator.replicable_title_plural,
+        name: replicator.replicable_name,
+        name_plural: replicator.replicable_name_plural,
+        graphql_field_name: replicator.graphql_field_name,
+        graphql_registry_class: replicator.registry_class,
+        graphql_mutation_registry_class: replicator.graphql_mutation_registry_class,
+        replication_enabled: replicator.replication_enabled?,
+        verification_enabled: replicator.verification_enabled?,
+        graphql_registry_id_type: Types::GlobalIDType[replicator.registry_class].to_s
+      })
     end
   end
 

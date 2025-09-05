@@ -11,7 +11,7 @@ module EE
       def execute_system_hooks
         super
 
-        Audit::ProjectChangesAuditor.new(current_user, project).execute
+        ::Projects::ProjectChangesAuditor.new(current_user, project).execute
       end
 
       override :transfer_missing_group_resources
@@ -19,25 +19,21 @@ module EE
         super
 
         ::Epics::TransferService.new(current_user, group, project).execute
+
+        transfer_status_data
       end
 
       override :post_update_hooks
       def post_update_hooks(project, old_group)
         super
 
-        ::Search::Elastic::DeleteWorker.perform_async(
-          task: :delete_project_associations,
-          traversal_id: project.namespace.elastic_namespace_ancestry,
-          project_id: project.id
-        )
         ::Elastic::ProjectTransferWorker.perform_async(project.id, old_namespace.id, new_namespace.id)
         ::Search::Zoekt::ProjectTransferWorker.perform_async(project.id, old_namespace.id)
 
-        delete_scan_result_policies(old_group)
-        unassign_policy_project
-        sync_new_group_policies
         delete_compliance_framework_setting(old_group)
         update_compliance_standards_adherence
+        delete_compliance_statuses
+        sync_security_policies
       end
 
       override :remove_paid_features
@@ -45,35 +41,12 @@ module EE
         ::EE::Projects::RemovePaidFeaturesService.new(project).execute(new_namespace)
       end
 
-      def unassign_policy_project
-        return unless project.security_orchestration_policy_configuration
-
-        ::Security::Orchestration::UnassignService.new(container: project, current_user: current_user).execute
-      end
-
-      def delete_scan_result_policies(old_group)
-        project.all_security_orchestration_policy_configurations.each do |configuration|
-          configuration.delete_scan_finding_rules_for_project(project.id)
-          configuration.delete_merge_request_rules_for_project(project.id)
-        end
-        return unless old_group
-
-        old_group.all_security_orchestration_policy_configurations.each do |configuration|
-          configuration.delete_scan_finding_rules_for_project(project.id)
-          configuration.delete_merge_request_rules_for_project(project.id)
-        end
-      end
-
-      def sync_new_group_policies
+      def sync_security_policies
         return unless project.licensed_feature_available?(:security_orchestration_policies)
 
-        ::Security::ScanResultPolicies::SyncProjectWorker.perform_async(project.id)
-
-        project.all_security_orchestration_policy_configurations.each do |configuration|
-          if configuration.persist_policies?
-            ::Security::SyncProjectPoliciesWorker.perform_async(project.id, configuration.id)
-          end
-        end
+        ::Security::Policies::ProjectTransferWorker.perform_async(
+          project.id, current_user.id, old_namespace.id, new_namespace.id
+        )
       end
 
       def delete_compliance_framework_setting(old_group)
@@ -82,12 +55,32 @@ module EE
         deleted_framework_settings = project.compliance_framework_settings.each(&:delete)
 
         deleted_framework_settings.each do |framework_setting|
-          Audit::ComplianceFrameworkChangesAuditor.new(current_user, framework_setting, project).execute
+          ComplianceManagement::ComplianceFrameworkChangesAuditor.new(current_user, framework_setting, project).execute
         end
       end
 
       def update_compliance_standards_adherence
         project.compliance_standards_adherence.update_all(namespace_id: new_namespace.id)
+      end
+
+      def delete_compliance_statuses
+        project.compliance_framework_settings.each do |framework_setting|
+          enqueue_project_compliance_status_removal(framework_setting.framework_id)
+        end
+      end
+
+      def enqueue_project_compliance_status_removal(framework_id)
+        ComplianceManagement::ComplianceFramework::ProjectComplianceStatusesRemovalWorker.perform_async(
+          project.id, framework_id, { "skip_framework_check" => true }
+        )
+      end
+
+      def transfer_status_data
+        ::WorkItems::Widgets::Statuses::TransferService.new(
+          old_root_namespace: old_namespace.root_ancestor,
+          new_root_namespace: new_namespace.root_ancestor,
+          project_namespace_ids: [project.project_namespace_id]
+        ).execute
       end
     end
   end

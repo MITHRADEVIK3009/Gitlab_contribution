@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  # rubocop:disable Scalability/IdempotentWorker
   class MarkDroppedAsResolvedWorker
     include ApplicationWorker
 
@@ -37,7 +36,11 @@ module Vulnerabilities
           Vulnerabilities::StateTransition.bulk_insert!(state_transitions)
         end
 
-        create_system_notes(Vulnerability.by_ids(vulnerability_ids))
+        vulnerability_relation = Vulnerability.by_ids(vulnerability_ids)
+
+        ::Vulnerabilities::BulkEsOperationService.new(vulnerability_relation).execute(&:itself)
+
+        create_system_notes(vulnerability_relation)
       end
     end
 
@@ -99,13 +102,12 @@ module Vulnerabilities
     end
 
     def resolution_comment
-      # rubocop:disable Gitlab/DocUrl
+      # rubocop:disable Gitlab/DocumentationLinks/HardcodedUrl
       _("This vulnerability was automatically resolved because its vulnerability type was disabled in this project " \
         "or removed from GitLab's default ruleset. " \
         "For details about SAST rule changes, " \
         "see https://docs.gitlab.com/ee/user/application_security/sast/rules#important-rule-changes.")
-      # rubocop:enable Gitlab/DocUrl
+      # rubocop:enable Gitlab/DocumentationLinks/HardcodedUrl
     end
   end
-  # rubocop:enable Scalability/IdempotentWorker
 end

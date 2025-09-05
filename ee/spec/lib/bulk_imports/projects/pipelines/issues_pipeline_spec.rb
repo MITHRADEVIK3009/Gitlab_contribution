@@ -25,7 +25,7 @@ RSpec.describe BulkImports::Projects::Pipelines::IssuesPipeline, feature_categor
 
   let(:issue) do
     {
-      'title' => 'Imported Issue',
+      'title' => 'title',
       'description' => 'Description',
       'state' => 'opened',
       'updated_at' => '2016-06-14T15:02:47.967Z',
@@ -38,7 +38,58 @@ RSpec.describe BulkImports::Projects::Pipelines::IssuesPipeline, feature_categor
           'state_id' => 'opened',
           'author_id' => 22
         }
-      }
+      },
+
+      'design_versions' => [
+        {
+          'sha' => 'cb1c33e9e3ece92b928c4f9b816a88e0ff28eba8',
+          'created_at' => '2024-10-28T11:49:22.451Z',
+          'author_id' => nil, # invalid author
+          'actions' => [
+            {
+              'event' => 'creation',
+              'design' => {
+                'project_id' => project.id,
+                'filename' => 'Screenshot_2024-10-24_at_17.47.27.png',
+                'relative_position' => nil,
+                'iid' => 1
+              }
+            }
+          ]
+        },
+        {
+          'sha' => '8f91cc8f88bb2b418f2cefb46e43737aa8feef19',
+          'created_at' => '2024-10-28T11:49:47.218Z',
+          'author_id' => 22,
+          'actions' => [
+            {
+              'event' => 'deletion',
+              'design' => {
+                'project_id' => project.id,
+                'filename' => 'Screenshot_2024-10-24_at_17.47.27.png',
+                'relative_position' => nil,
+                'iid' => 1
+              }
+            }
+          ]
+        },
+        {
+          'sha' => '4201e269f7edb652927f59ee44a8efe139067b4b',
+          'created_at' => '2024-10-28T11:49:59.540Z',
+          'author_id' => 22,
+          'actions' => [
+            {
+              'event' => 'creation',
+              'design' => {
+                'project_id' => project.id,
+                'filename' => 'Screenshot_2024-10-24_at_17.47.25.png',
+                'relative_position' => nil,
+                'iid' => 2
+              }
+            }
+          ]
+        }
+      ]
     }
   end
 
@@ -59,14 +110,17 @@ RSpec.describe BulkImports::Projects::Pipelines::IssuesPipeline, feature_categor
     end
 
     context 'with pre-existing epic' do
-      it 'associates existing epic with imported issue' do
+      it 'associates existing epic with imported issue even when not all issue relations are valid' do
         epic = create(:epic, title: 'An epic', group: group)
 
         expect { pipeline.run }.not_to change { Epic.count }
 
         expect(group.epics.count).to eq(1)
         expect(project.issues.first.epic).to eq(epic)
+        expect(project.issues.count).to eq(1)
         expect(project.issues.first.epic_issue.relative_position).not_to be_nil
+        expect(project.issues.first.epic_issue.work_item_parent_link_id).to eq(project.work_items.first.parent_link.id)
+        expect(project.work_items.first.parent_link.work_item_parent_id).to eq(epic.issue_id)
 
         group.epics.each do |epic|
           expect(epic.work_item).not_to be_nil
@@ -93,6 +147,60 @@ RSpec.describe BulkImports::Projects::Pipelines::IssuesPipeline, feature_categor
           diff = Gitlab::EpicWorkItemSync::Diff.new(epic, epic.work_item, strict_equal: true)
           expect(diff.attributes).to be_empty
         end
+      end
+    end
+
+    context 'when epic_issue creation fails' do
+      it 'creates issue but no epic_issue when ParentLinks::CreateService fails' do
+        allow_next_instance_of(::WorkItems::ParentLinks::CreateService) do |service|
+          allow(service).to receive(:execute).and_return({ status: :error, message: 'Service failed' })
+        end
+
+        expect { pipeline.run }.to change { Issue.count }.by(2)
+                               .and not_change { EpicIssue.count }
+
+        issue = project.issues.first
+        expect(issue.epic_issue).to be_nil
+      end
+
+      it 'creates issue but no epic_issue when parent link creation returns empty references' do
+        allow_next_instance_of(::WorkItems::ParentLinks::CreateService) do |service|
+          allow(service).to receive(:execute).and_return({ status: :success, created_references: [] })
+        end
+
+        expect { pipeline.run }.to change { Issue.count }.by(2)
+                               .and not_change { EpicIssue.count }
+
+        issue = project.issues.first
+        expect(issue.epic_issue).to be_nil
+      end
+    end
+
+    context 'without epic association' do
+      let(:issue_without_epic) do
+        {
+          'title' => 'title without epic',
+          'state' => 'opened',
+          'author_id' => 22
+          # No epic_issue
+        }
+      end
+
+      before do
+        issue_with_index = [issue_without_epic, 0]
+        allow_next_instance_of(BulkImports::Common::Extractors::NdjsonExtractor) do |extractor|
+          allow(extractor).to receive(:extract).and_return(BulkImports::Pipeline::ExtractedData.new(data: [issue_with_index]))
+        end
+      end
+
+      it 'creates issue normally using standard pipeline' do
+        expect { pipeline.run }.to change { Issue.count }.by(1)
+                               .and not_change { EpicIssue.count }
+                               .and not_change { Epic.count }
+
+        issue = project.issues.first
+        expect(issue.epic_issue).to be_nil
+        expect(issue.title).to eq('title without epic')
       end
     end
   end

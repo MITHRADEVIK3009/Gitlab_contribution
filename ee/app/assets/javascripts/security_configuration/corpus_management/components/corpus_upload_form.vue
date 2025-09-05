@@ -29,7 +29,7 @@ export default {
   i18n: {
     corpusName: s__('CorpusManagement|Corpus name'),
     corpusFile: s__('CorpusManagement|Corpus file'),
-    uploadButtonText: __('Choose File...'),
+    uploadButtonText: __('Choose File…'),
     uploadMessage: s__('CorpusManagement|Corpus files must be in *.zip format. Maximum 5 GB'),
   },
   data() {
@@ -187,9 +187,7 @@ export default {
       />
     </gl-form-group>
 
-    <span v-if="isShowingUploadText" class="gl-text-gray-500">{{
-      $options.i18n.uploadMessage
-    }}</span>
+    <span v-if="isShowingUploadText" class="gl-text-subtle">{{ $options.i18n.uploadMessage }}</span>
 
     <gl-form-group>
       <gl-button

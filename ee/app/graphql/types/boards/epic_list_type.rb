@@ -28,27 +28,18 @@ module Types
 
       field :collapsed, GraphQL::Types::Boolean,
         null: true,
-        description: 'Indicates if this list is collapsed for this user.'
+        description: 'Indicates if the list is collapsed for the user.'
 
       field :epics, Types::EpicType.connection_type,
         null: true,
         resolver: Resolvers::Boards::BoardListEpicsResolver,
         description: 'List epics.'
 
-      field :epics_count, GraphQL::Types::Int,
-        null: true,
-        description: 'Count of epics in the list.',
-        deprecated: { reason: :renamed, replacement: 'metadata', milestone: '14.9' }
-
       field :metadata, Types::Boards::EpicListMetadataType,
         null: true, extras: [:lookahead], description: 'Epic list metatada.'
 
       def collapsed
         object.collapsed?(current_user)
-      end
-
-      def epics_count
-        list_service.metadata([:epics_count])[:epics_count]
       end
 
       def metadata(lookahead: nil)
@@ -69,7 +60,7 @@ module Types
 
       def title
         BatchLoader::GraphQL.for(object).batch do |lists, callback|
-          ActiveRecord::Associations::Preloader.new(records: lists, associations: :label).call # rubocop: disable CodeReuse/ActiveRecord
+          ActiveRecord::Associations::Preloader.new(records: lists, associations: :label).call
 
           # all list titles are preloaded at this point
           lists.each { |list| callback.call(list, list.title) }

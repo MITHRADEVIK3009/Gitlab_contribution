@@ -3,19 +3,23 @@
 module EE
   module Lfs
     module UnlockFileService
-      # rubocop: disable CodeReuse/ActiveRecord
       def execute
         result = super
 
-        if (result[:status] == :success) && project.feature_available?(:file_locks)
-          if path_lock = project.path_locks.find_by(path: result[:lock].path)
-            PathLocks::UnlockService.new(project, current_user).execute(path_lock)
-          end
-        end
+        destroy_path_lock(result[:lock].path) if sync_with_file?(result[:status])
 
         result
       end
-      # rubocop: enable CodeReuse/ActiveRecord
+
+      private
+
+      def destroy_path_lock(path)
+        path_lock = project.path_locks.for_path(path)
+
+        return unless path_lock
+
+        PathLocks::UnlockService.new(project, current_user, syncing_lfs_lock: true).execute(path_lock)
+      end
     end
   end
 end

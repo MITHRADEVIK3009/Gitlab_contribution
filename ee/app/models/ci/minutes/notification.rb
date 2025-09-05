@@ -5,7 +5,7 @@ module Ci
     class Notification
       PERCENTAGES = {
         not_set: 100,
-        warning: 30,
+        warning: 25,
         danger: 5,
         exceeded: 0
       }.freeze
@@ -15,20 +15,17 @@ module Ci
         @stage = calculate_notification_stage if eligible_for_notifications?
       end
 
-      def show?(current_user, cookies = false)
-        return false unless @stage
-        return false unless @context.namespace
-        return false if alert_has_been_dismissed?(cookies)
+      attr_reader :stage
 
-        Ability.allowed?(current_user, :admin_ci_minutes, @context.namespace)
-      end
+      delegate :namespace, :total, :current_balance, to: :context
 
-      def text
-        contextual_map.dig(stage, :text)
-      end
+      def show_callout?(current_user)
+        return false unless stage
+        return false unless namespace
+        return false unless current_user
+        return false if callout_has_been_dismissed?(current_user)
 
-      def style
-        contextual_map.dig(stage, :style)
+        Ability.allowed?(current_user, :admin_ci_minutes, namespace)
       end
 
       def no_remaining_minutes?
@@ -43,27 +40,38 @@ module Ci
         PERCENTAGES[stage]
       end
 
+      def percentage
+        context.percent_total_minutes_remaining
+      end
+
       def eligible_for_notifications?
         context.shared_runners_minutes_limit_enabled?
       end
 
-      def dismiss_cookie_id
-        "ci_minutes_notification_#{stage_percentage}_stage_percentage"
+      def callout_feature_id
+        "ci_minutes_limit_alert_#{stage}_stage"
       end
 
       private
 
-      attr_reader :context, :stage
+      attr_reader :context
 
-      def alert_has_been_dismissed?(cookies)
-        return unless cookies
-
-        Gitlab::Utils.to_boolean(cookies[dismiss_cookie_id], default: false)
+      def callout_has_been_dismissed?(current_user)
+        if namespace.user_namespace?
+          current_user.dismissed_callout?(
+            feature_name: callout_feature_id,
+            ignore_dismissal_earlier_than: 30.days.ago
+          )
+        else
+          current_user.dismissed_callout_for_group?(
+            feature_name: callout_feature_id,
+            group: namespace,
+            ignore_dismissal_earlier_than: 30.days.ago
+          )
+        end
       end
 
       def calculate_notification_stage
-        percentage = context.percent_total_minutes_remaining.to_i
-
         if percentage <= PERCENTAGES[:exceeded]
           :exceeded
         elsif percentage <= PERCENTAGES[:danger]
@@ -71,40 +79,6 @@ module Ci
         elsif percentage <= PERCENTAGES[:warning]
           :warning
         end
-      end
-
-      def contextual_map
-        {
-          warning: {
-            style: :warning,
-            text: threshold_message
-          },
-          danger: {
-            style: :danger,
-            text: threshold_message
-          },
-          exceeded: {
-            style: :danger,
-            text: exceeded_message
-          }
-        }
-      end
-
-      def exceeded_message
-        s_(
-          "Pipelines|The %{namespace_name} namespace has exceeded its compute minutes quota. " \
-          "Buy additional compute minutes, or no new jobs or pipelines in its projects will run."
-        ) % { namespace_name: context.namespace_name }
-      end
-
-      def threshold_message
-        s_(
-          "Pipelines|The %{namespace_name} namespace has %{percentage}%% or less Shared Runner compute " \
-          "minutes remaining. After it runs out, no new jobs or pipelines in its projects will run."
-        ) % {
-          namespace_name: context.namespace_name,
-          percentage: PERCENTAGES[stage]
-        }
       end
     end
   end

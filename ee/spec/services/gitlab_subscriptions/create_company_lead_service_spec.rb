@@ -8,7 +8,9 @@ RSpec.describe GitlabSubscriptions::CreateCompanyLeadService, feature_category: 
       :user,
       last_name: 'Jones',
       onboarding_status_email_opt_in: true,
-      onboarding_status_initial_registration_type: 'trial'
+      onboarding_status_initial_registration_type: 'trial',
+      onboarding_status_registration_type: 'trial',
+      onboarding_status_setup_for_company: true
     )
   end
 
@@ -22,15 +24,16 @@ RSpec.describe GitlabSubscriptions::CreateCompanyLeadService, feature_category: 
         first_name: user.first_name,
         last_name: user.last_name,
         work_email: user.email,
-        setup_for_company: user.setup_for_company,
+        setup_for_company: user.onboarding_status_setup_for_company,
         opt_in: user.onboarding_status_email_opt_in,
+        role: user.onboarding_status_role_name,
         preferred_language: 'English',
         provider: 'gitlab',
         skip_email_confirmation: true,
         gitlab_com_trial: true,
         with_add_on: true,
         add_on_name: 'duo_enterprise',
-        jtbd: '_jtbd_',
+        jtbd: nil,
         comment: '_comment_'
       }
     end
@@ -38,10 +41,6 @@ RSpec.describe GitlabSubscriptions::CreateCompanyLeadService, feature_category: 
     shared_examples 'correct client attributes' do
       let(:params) do
         base_params.merge(jtbd: nil)
-      end
-
-      let(:service_params) do
-        params.merge({ glm_source: 'some_source', glm_content: 'some_content' })
       end
 
       before do
@@ -57,7 +56,7 @@ RSpec.describe GitlabSubscriptions::CreateCompanyLeadService, feature_category: 
           .with(params.merge(client_params))
           .and_call_original
 
-        described_class.new(user: user, params: service_params).execute
+        described_class.new(user: user, params: params).execute
       end
     end
 
@@ -65,7 +64,11 @@ RSpec.describe GitlabSubscriptions::CreateCompanyLeadService, feature_category: 
       let(:path) { '' }
 
       before do
-        user.update!(onboarding_status_initial_registration_type: 'free')
+        user.update!(
+          onboarding_status_initial_registration_type: 'free',
+          onboarding_status_glm_source: 'some_source',
+          onboarding_status_glm_content: 'some_content'
+        )
       end
 
       it_behaves_like 'correct client attributes' do
@@ -81,6 +84,13 @@ RSpec.describe GitlabSubscriptions::CreateCompanyLeadService, feature_category: 
 
     context 'when creating a trial' do
       let(:path) { '' }
+
+      before do
+        user.update!(
+          onboarding_status_glm_source: 'some_source',
+          onboarding_status_glm_content: 'some_content'
+        )
+      end
 
       it_behaves_like 'correct client attributes' do
         let(:client_params) do
@@ -102,7 +112,7 @@ RSpec.describe GitlabSubscriptions::CreateCompanyLeadService, feature_category: 
         first_name: user.first_name,
         last_name: user.last_name,
         jobs_to_be_done_other: '_comment_',
-        registration_objective: '_jtbd_'
+        jtbd: '_jtbd_'
       }).execute
 
       expect(result.success?).to be true

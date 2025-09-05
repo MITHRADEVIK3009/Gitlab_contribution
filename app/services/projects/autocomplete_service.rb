@@ -9,12 +9,10 @@ module Projects
 
     def issues
       relation = IssuesFinder.new(current_user, project_id: project.id, state: 'opened').execute
-
       relation = relation.gfm_autocomplete_search(params[:search]).limit(SEARCH_LIMIT) if params[:search]
-
       relation
         .with_work_item_type
-        .select([:iid, :title, 'work_item_types.icon_name'])
+        .select([:iid, :title, :namespace_id, 'work_item_types.icon_name'])
     end
 
     def milestones
@@ -71,7 +69,7 @@ module Projects
     end
 
     def labels_as_hash(target)
-      super(target, project_id: project.id, include_ancestor_groups: true)
+      super(target, project_id: project.id, include_ancestor_groups: true, archived: false)
     end
   end
 end

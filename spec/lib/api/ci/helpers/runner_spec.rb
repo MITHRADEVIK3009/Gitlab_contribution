@@ -106,21 +106,6 @@ RSpec.describe API::Ci::Helpers::Runner, feature_category: :runner do
       it 'does not update the contacted_at field' do
         expect(current_runner_manager.contacted_at).to eq 1.hour.ago
       end
-
-      context 'when a runner manager with nil runner_type and sharding_key_id already exists' do
-        before do
-          existing_runner_manager.update_columns(runner_type: nil, sharding_key_id: nil)
-        end
-
-        it 'reuses and updates existing runner manager', :aggregate_failures do
-          expect { current_runner_manager }.not_to raise_error
-
-          expect(current_runner_manager).not_to be_nil
-          expect(current_runner_manager.reload.contacted_at).to eq 1.hour.ago
-          expect(current_runner_manager.runner_type).to be_nil
-          expect(current_runner_manager.sharding_key_id).to be_nil
-        end
-      end
     end
 
     context 'when runner manager cannot be found' do
@@ -136,7 +121,6 @@ RSpec.describe API::Ci::Helpers::Runner, feature_category: :runner do
         expect(current_runner_manager.contacted_at).to be_nil
         expect(current_runner_manager.runner).to eq(runner)
         expect(current_runner_manager.runner_type).to eq(runner.runner_type)
-        expect(current_runner_manager.sharding_key_id).to eq(runner.sharding_key_id)
 
         # Verify that a second call doesn't raise an error
         expect { helper.current_runner_manager }.not_to raise_error
@@ -152,7 +136,6 @@ RSpec.describe API::Ci::Helpers::Runner, feature_category: :runner do
         expect(current_runner_manager.system_xid).to eq(::API::Ci::Helpers::Runner::LEGACY_SYSTEM_XID)
         expect(current_runner_manager.runner).to eq(runner)
         expect(current_runner_manager.runner_type).to eq(runner.runner_type)
-        expect(current_runner_manager.sharding_key_id).to eq(runner.sharding_key_id)
       end
     end
   end

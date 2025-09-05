@@ -24,10 +24,6 @@ module EE
           expose :mirror_overwrites_diverged_branches, if: ->(project, _) { project.mirror? }
           expose :external_authorization_classification_label,
             if: ->(_, _) { License.feature_available?(:external_authorization_service_api_management) }
-          expose :marked_for_deletion_at, if: ->(project, _) { project.feature_available?(:adjourned_deletion_for_projects_and_groups) }
-          expose :marked_for_deletion_on, if: ->(project, _) { project.feature_available?(:adjourned_deletion_for_projects_and_groups) } do |project, _|
-            project.marked_for_deletion_at
-          end
           # Expose old field names with the new permissions methods to keep API compatible
           # TODO: remove in API v5, replaced by *_access_level
           expose :requirements_enabled do |project, options|
@@ -38,8 +34,14 @@ module EE
           expose :security_and_compliance_enabled do |project, options|
             project.feature_available?(:security_and_compliance, options[:current_user])
           end
-          expose :pre_receive_secret_detection_enabled, documentation: { type: 'boolean' }, if: ->(project, options) { Ability.allowed?(options[:current_user], :read_pre_receive_secret_detection_info, project) } do |project|
-            project.security_setting&.pre_receive_secret_detection_enabled
+          expose :secret_push_protection_enabled, documentation: { type: 'boolean' }, if: ->(project, options) { Ability.allowed?(options[:current_user], :read_secret_push_protection_info, project) } do |project|
+            project.security_setting&.secret_push_protection_enabled
+          end
+          expose :secret_push_protection_enabled,
+            as: :pre_receive_secret_detection_enabled,
+            documentation: { type: 'boolean' },
+            if: ->(project, options) { Ability.allowed?(options[:current_user], :read_secret_push_protection_info, project) } do |project|
+            project.security_setting&.secret_push_protection_enabled
           end
           expose :compliance_frameworks do |project, _|
             project.compliance_management_frameworks_names
@@ -62,6 +64,15 @@ module EE
           expose :only_allow_merge_if_all_status_checks_passed, if: ->(project, _) { project.feature_available?(:external_status_checks) }
           expose :allow_pipeline_trigger_approve_deployment, documentation: { type: 'boolean' }, if: ->(project, _) { project.feature_available?(:protected_environments) }
           expose :prevent_merge_without_jira_issue, if: ->(project, _) { project.feature_available?(:jira_issue_association_enforcement) }
+          expose :auto_duo_code_review_enabled, if: ->(project, _) { project.namespace.has_active_add_on_purchase?(:duo_enterprise) }
+          expose :duo_remote_flows_enabled, if: ->(_, _) { ::Ai::DuoWorkflow.enabled? }
+          expose :web_based_commit_signing_enabled, if: ->(project, options) do
+            ::Gitlab::Saas.feature_available?(:repositories_web_based_commit_signing) &&
+              Ability.allowed?(options[:current_user], :admin_project, project)
+          end
+          expose :spp_repository_pipeline_access,
+            documentation: { type: 'boolean', desc: 'The spp_repository_pipeline_access setting is only visible if the security_orchestration_policies feature is available.' },
+            if: ->(project, _) { project.feature_available?(:security_orchestration_policies) }
         end
       end
     end

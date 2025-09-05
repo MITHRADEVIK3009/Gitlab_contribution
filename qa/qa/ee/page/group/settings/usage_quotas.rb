@@ -6,23 +6,23 @@ module QA
       module Group
         module Settings
           class UsageQuotas < QA::Page::Base
-            view 'app/assets/javascripts/usage_quotas/storage/tab_metadata.js' do
+            view 'app/assets/javascripts/usage_quotas/storage/utils.js' do
               element 'storage-tab'
             end
 
-            view 'ee/app/assets/javascripts/usage_quotas/storage/components/storage_usage_statistics.vue' do
+            view 'ee/app/assets/javascripts/usage_quotas/storage/namespace/components/storage_usage_statistics.vue' do
               element 'namespace-usage-total-content'
             end
 
-            view 'app/views/groups/usage_quotas/index.html.haml' do
+            view 'app/views/groups/usage_quotas/root.html.haml' do
               element 'group-usage-message-content'
             end
 
-            view 'app/assets/javascripts/usage_quotas/storage/components/dependency_proxy_usage.vue' do
+            view 'app/assets/javascripts/usage_quotas/storage/namespace/components/dependency_proxy_usage.vue' do
               element 'dependency-proxy-size-content'
             end
 
-            view 'app/assets/javascripts/usage_quotas/storage/components/project_list.vue' do
+            view 'app/assets/javascripts/usage_quotas/storage/namespace/components/project_list.vue' do
               element 'project-repository-size-content'
               element 'project-wiki-size-content'
               element 'project-snippets-size-content'

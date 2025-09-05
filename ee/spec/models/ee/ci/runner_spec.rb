@@ -5,11 +5,24 @@ require 'spec_helper'
 RSpec.describe Ci::Runner, feature_category: :hosted_runners do
   let_it_be(:namespace) { create(:group, created_at: Date.new(2021, 7, 16)) }
   let_it_be(:project) { create(:project) }
+  let_it_be(:admin_bot) { create(:user, :admin_bot) }
 
   let(:shared_runners_minutes) { 400 }
 
   before do
     allow(::Gitlab::CurrentSettings).to receive(:shared_runners_minutes) { shared_runners_minutes }
+  end
+
+  it do
+    is_expected.to have_many(:instance_runner_monthly_usages)
+    .class_name('Ci::Minutes::InstanceRunnerMonthlyUsage')
+    .inverse_of(:runner)
+  end
+
+  it do
+    is_expected.to have_many(:hosted_runner_monthly_usages)
+    .class_name('Ci::Minutes::GitlabHostedRunnerMonthlyUsage')
+    .inverse_of(:runner)
   end
 
   describe 'ci associations' do
@@ -18,6 +31,52 @@ RSpec.describe Ci::Runner, feature_category: :hosted_runners do
       .inverse_of(:runner)
       .class_name('Ci::Minutes::CostSetting')
       .with_foreign_key(:runner_id)
+    end
+
+    it { is_expected.to have_one(:hosted_registration).class_name('Ci::HostedRunner').inverse_of(:runner) }
+  end
+
+  describe '#dedicated_gitlab_hosted?' do
+    context 'when on dedicated installation' do
+      before do
+        allow(Gitlab::CurrentSettings).to receive(:gitlab_dedicated_instance?).and_return(true)
+      end
+
+      context 'with an admin bot created runner' do
+        let_it_be(:runner) { create(:ci_runner, creator: admin_bot) }
+
+        it 'returns true' do
+          expect(runner.dedicated_gitlab_hosted?).to be_truthy
+        end
+      end
+
+      context 'without an admin_bot created runner' do
+        let(:runner) { create(:ci_runner, creator: create(:user)) }
+
+        it 'returns false' do
+          expect(runner.dedicated_gitlab_hosted?).to be_falsey
+        end
+      end
+
+      context 'without a runner creator' do
+        let(:runner) { create(:ci_runner) }
+
+        it 'returns false' do
+          expect(runner.dedicated_gitlab_hosted?).to be_falsey
+        end
+      end
+    end
+
+    context 'when not on dedicated installation' do
+      let_it_be(:runner) { create(:ci_runner, creator: admin_bot) }
+
+      before do
+        allow(Gitlab::CurrentSettings).to receive(:gitlab_dedicated_instance?).and_return(false)
+      end
+
+      it 'returns false regardless of user' do
+        expect(runner.dedicated_gitlab_hosted?).to be_falsey
+      end
     end
   end
 

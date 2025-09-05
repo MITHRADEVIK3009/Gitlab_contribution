@@ -26,6 +26,17 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
           end
         end
 
+        # Read doc/development/ai_features/duo_agent_platform.md before updating the automate routes
+        scope :automate do
+          get '/(*vueroute)' => 'duo_agents_platform#show', as: :automate, format: false
+          # Additional named routes for helpers
+          # Used as hardcoded path in
+          # https://gitlab.com/gitlab-org/gitlab/-/blob/e9b59c5de32c6ce4e14665681afbf95cf001c044/ee/app/assets/javascripts/ai/components/duo_workflow_action.vue#L76.
+          get 'agent-sessions', to: 'duo_agents_platform#show', as: :automate_agent_sessions, format: false
+          get 'flow-triggers', to: 'duo_agents_platform#show', as: :automate_flow_triggers, format: false
+          get 'flows', to: 'duo_agents_platform#show', as: :automate_flows, format: false
+        end
+
         namespace :quality do
           resources :test_cases, only: [:index, :new, :show]
         end
@@ -46,6 +57,10 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
 
         resources :subscriptions, only: [:create, :destroy]
 
+        resource :get_started, only: :show, controller: :get_started, param: :project_id do
+          get :end_tutorial, on: :member
+        end
+
         resource :learn_gitlab, only: :show, controller: :learn_gitlab, param: :project_id do
           get :end_tutorial, on: :member
         end
@@ -62,6 +77,7 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
           resources :dashboard, only: [:index], controller: :dashboard
           resources :vulnerability_report, only: [:index], controller: :vulnerability_report
           resource :compliance_dashboard, path: 'compliance_dashboard(/*vueroute)', only: [:show]
+          resources :compliance_violations, only: [:show], constraints: { id: /\d+/ }
           resources :policies, only: [:index, :new, :edit], constraints: { id: %r{[^/]+} } do
             collection do
               get :schema
@@ -114,7 +130,11 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
         namespace :vulnerability_feedback do
           get :count
         end
-        resources :dependencies, only: [:index]
+        resources :dependencies, only: [:index] do
+          collection do
+            get :licenses, format: :json
+          end
+        end
 
         resources :feature_flags, param: :iid do
           resources :feature_flag_issues, only: [:index, :create, :destroy], as: 'issues', path: 'issues'
@@ -172,8 +192,6 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
           post :toggle
         end
       end
-
-      post '/restore' => '/projects#restore', as: :restore
 
       resource :insights, only: [:show], defaults: { trailing_slash: true } do
         collection do

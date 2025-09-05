@@ -44,6 +44,13 @@ export default {
     };
   },
   computed: {
+    shouldShowLoading() {
+      if (this.mr.isPipelineActive) {
+        return 'collapsed';
+      }
+
+      return undefined;
+    },
     failedTestNames() {
       const { data: { suites = [] } = {} } = this.collapsedData;
 
@@ -102,11 +109,14 @@ export default {
       }
 
       actionButtons.push({
-        text: this.$options.i18n.fullReport,
+        text: this.shouldShowLoading
+          ? this.$options.i18n.partialReport
+          : this.$options.i18n.fullReport,
         href: `${this.mr.pipeline.path}/test_report`,
         target: '_blank',
         trackFullReportClicked: true,
         testId: 'full-report-link',
+        tooltipText: this.shouldShowLoading ? this.$options.i18n.partialReportTooltipText : '',
       });
 
       return actionButtons;
@@ -137,6 +147,7 @@ export default {
           },
         };
         this.suites = this.prepareSuites(this.collapsedData);
+        this.$emit('loaded', summary.failed || 0);
 
         return response;
       });
@@ -239,6 +250,7 @@ export default {
     <mr-widget
       :error-text="$options.i18n.error"
       :status-icon-name="statusIcon"
+      :loading-state="shouldShowLoading"
       :loading-text="$options.i18n.loading"
       :action-buttons="tertiaryButtons"
       :help-popover="$options.helpPopover"
@@ -246,6 +258,8 @@ export default {
       :summary="summary"
       :fetch-collapsed-data="fetchCollapsedData"
       :is-collapsible="hasSuites"
+      :label="$options.i18n.label"
+      path="test-summary"
     >
       <template #content>
         <mr-widget-row
@@ -262,7 +276,7 @@ export default {
               <div
                 v-for="(subtext, i) in suite.subtext"
                 :key="`${suite.id}-subtext-${i}`"
-                class="gl-text-sm gl-text-gray-700"
+                class="gl-text-sm gl-text-subtle"
               >
                 {{ subtext }}
               </div>

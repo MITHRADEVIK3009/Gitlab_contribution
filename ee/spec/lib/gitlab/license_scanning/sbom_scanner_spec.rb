@@ -61,21 +61,23 @@ RSpec.describe ::Gitlab::LicenseScanning::SbomScanner, feature_category: :softwa
 
           components_to_create_in_db.each do |component|
             create(:pm_package, name: component.name, purl_type: component.purl_type,
-              other_licenses: [{ license_names: ["OLDAP-2.1", "BSD"], versions: component.versions }])
+              default_license_names: ['OLDAP-1.1'],
+              other_licenses: [{ license_names: %w[OLDAP-2.1 BSD-4-Clause],
+                                 versions: component.versions }])
           end
         end
 
         it 'returns the expected licenses' do
           expect(report.licenses).to match_array([
-            have_attributes(id: "BSD", name: "BSD-4-Clause"),
-            have_attributes(id: "DEFAULT-2.1", name: "Default License 2.1"),
+            have_attributes(id: "BSD-4-Clause", name: 'BSD 4-Clause "Original" or "Old" License'),
+            have_attributes(id: "OLDAP-1.1", name: "Open LDAP Public License v1.1"),
             have_attributes(id: "OLDAP-2.1", name: "Open LDAP Public License v2.1"),
             have_attributes(id: nil, name: "unknown")
           ])
         end
 
         it 'returns the expected dependencies for known licenses' do
-          bsd_license = report.licenses.find { |license| license.name == "BSD-4-Clause" }
+          bsd_license = report.licenses.find { |license| license.name == 'BSD 4-Clause "Original" or "Old" License' }
 
           expect(bsd_license.dependencies).to match_array([
             have_attributes(name: "github.com/astaxie/beego", version: "v1.10.0"),
@@ -99,7 +101,7 @@ RSpec.describe ::Gitlab::LicenseScanning::SbomScanner, feature_category: :softwa
         end
 
         it 'returns the expected dependencies for the default license' do
-          default_license = report.licenses.find { |license| license.name == "Default License 2.1" }
+          default_license = report.licenses.find { |license| license.name == "Open LDAP Public License v1.1" }
 
           expect(default_license.dependencies).to contain_exactly(
             have_attributes(name: "yargs-parser", version: "8.1.0")
@@ -131,40 +133,6 @@ RSpec.describe ::Gitlab::LicenseScanning::SbomScanner, feature_category: :softwa
 
             allow_next_instance_of(Gitlab::Ci::Reports::Sbom::Report) do |instance|
               allow(instance).to receive(:components).and_return(report.components)
-            end
-          end
-
-          context "when the feature flag `license_scanning_with_sbom_licenses` is disabled" do
-            before do
-              stub_feature_flags(license_scanning_with_sbom_licenses: false)
-            end
-
-            context 'when the component is not present in the database' do
-              it 'gives the component the unknown license' do
-                license = report.licenses.find { |license| license.name == "unknown" }
-
-                expect(license.dependencies).to include(
-                  have_attributes(name: component_name, version: component_version)
-                )
-              end
-            end
-
-            context 'when the component is present in the database' do
-              before do
-                component = Hashie::Mash.new(name: component_name, purl_type: purl.type,
-                  versions: [purl.version])
-
-                create(:pm_package, name: component.name, purl_type: component.purl_type,
-                  other_licenses: [{ license_names: [database_license], versions: component.versions }])
-              end
-
-              it 'gives the component the licenses fetched from the database' do
-                bsd_license = report.licenses.find { |license| license.id == database_license }
-
-                expect(bsd_license.dependencies).to include(
-                  have_attributes(name: component_name, version: component_version)
-                )
-              end
             end
           end
 
@@ -221,25 +189,13 @@ RSpec.describe ::Gitlab::LicenseScanning::SbomScanner, feature_category: :softwa
       context "and the pipeline has an sbom report" do
         let_it_be(:pipeline) { create(:ee_ci_pipeline, :with_cyclonedx_report, project: project) }
 
-        it { is_expected.to be_truthy }
-
         context "and the pipeline is running" do
           let_it_be(:pipeline) { create(:ee_ci_pipeline, :running, project: project) }
           let_it_be(:build) do
             create(:ci_build, job_artifacts: [create(:ee_ci_job_artifact, :cyclonedx)], pipeline: pipeline)
           end
 
-          context "and the mr_show_reports_immediately feature flag is false" do
-            before do
-              stub_feature_flags(mr_show_reports_immediately: false)
-            end
-
-            it { is_expected.to be_falsy }
-          end
-
-          context "and the mr_show_reports_immediately feature flag is true" do
-            it { is_expected.to be_truthy }
-          end
+          it { is_expected.to be_falsy }
         end
 
         context "and the pipeline is blocked by manual jobs" do
@@ -376,13 +332,14 @@ RSpec.describe ::Gitlab::LicenseScanning::SbomScanner, feature_category: :softwa
             { name: "Open LDAP Public License v2.2", url: "https://spdx.org/licenses/OLDAP-2.2.html" }
           ]) },
         { name: "Django", package_manager: "pip", version: "1.11.4", id: 4,
-          licenses: [{ name: "MIT", url: "https://spdx.org/licenses/MIT.html" }] },
+          licenses: [{ name: "MIT License", url: "https://spdx.org/licenses/MIT.html" }] },
         { name: "activesupport", package_manager: "bundler", version: "5.1.4", id: 5,
           licenses: [{ name: "Open LDAP Public License v2.3", url: "https://spdx.org/licenses/OLDAP-2.3.html" }] },
         { name: "jquery-ui", package_manager: "", version: "1.10.2", id: 6,
           licenses: [{ name: "unknown", url: nil }] },
         { name: "pytz", package_manager: "Python (python-pkg)", version: "2023.3", id: 7,
-          licenses: [{ name: "BSD-4-Clause", url: "https://spdx.org/licenses/BSD-4-Clause.html" }] },
+          licenses: [{ name: "BSD 4-Clause \"Original\" or \"Old\" License",
+                       url: "https://spdx.org/licenses/BSD-4-Clause.html" }] },
         { name: "github.com/google/UUID", package_manager: "analyzer (gobinary)", version: "v1.3.0", id: 8,
           licenses: [{ name: "Open LDAP Public License v2.4", url: "https://spdx.org/licenses/OLDAP-2.4.html" }] },
         { name: "adduser", package_manager: "debian:12.1 (apt)", version: "3.134", id: 9,

@@ -1,12 +1,17 @@
 <script>
 import { parseCustomFileConfiguration } from 'ee/security_orchestration/components/policy_editor/utils';
 import getProjectId from 'ee/security_orchestration/graphql/queries/get_project_id.query.graphql';
-import { SUFFIX_ON_CONFLICT } from 'ee/security_orchestration/components/policy_editor/pipeline_execution/constants';
+import {
+  SCHEDULE,
+  SUFFIX_ON_CONFLICT,
+} from 'ee/security_orchestration/components/policy_editor/pipeline_execution/constants';
 import CodeBlockFilePath from './code_block_file_path.vue';
+import VariablesOverrideList from './variables_override_list.vue';
 
 export default {
   components: {
     CodeBlockFilePath,
+    VariablesOverrideList,
   },
   props: {
     action: {
@@ -27,6 +32,11 @@ export default {
       required: false,
       default: SUFFIX_ON_CONFLICT,
     },
+    variablesOverride: {
+      type: Object,
+      required: false,
+      default: () => {},
+    },
   },
   data() {
     return {
@@ -42,6 +52,9 @@ export default {
     },
     selectedRef() {
       return this.ciConfigurationPath.ref;
+    },
+    isScheduledPolicy() {
+      return this.strategy === SCHEDULE;
     },
   },
   async mounted() {
@@ -68,7 +81,7 @@ export default {
       }
     },
     setStrategy(strategy) {
-      this.$emit('changed', 'pipeline_config_strategy', strategy);
+      this.$emit('update-strategy', strategy);
     },
     setSelectedRef(ref) {
       this.setCiConfigurationPath({ ...this.ciConfigurationPath, ref });
@@ -92,30 +105,41 @@ export default {
       });
     },
     updatedFilePath(path) {
-      this.setCiConfigurationPath({ ...this.ciConfigurationPath, file: path });
-    },
-    updateSuffix(suffix) {
-      this.$emit('changed', 'suffix', suffix);
+      const { file, ...configuration } = this.ciConfigurationPath;
+
+      this.setCiConfigurationPath({ ...configuration, ...(path ? { file: path } : {}) });
     },
     setCiConfigurationPath(pathConfig) {
-      this.$emit('changed', 'content', { include: [pathConfig] });
+      this.updateProperty('content', { include: [pathConfig] });
+    },
+    updateProperty(property, value) {
+      this.$emit('changed', property, value);
     },
   },
 };
 </script>
 
 <template>
-  <code-block-file-path
-    :file-path="filePath"
-    :strategy="strategy"
-    :selected-ref="selectedRef"
-    :selected-project="selectedProject"
-    :does-file-exist="doesFileExist"
-    :suffix="suffix"
-    @select-strategy="setStrategy"
-    @select-ref="setSelectedRef"
-    @select-project="setSelectedProject"
-    @update-file-path="updatedFilePath"
-    @update-suffix="updateSuffix"
-  />
+  <div>
+    <code-block-file-path
+      :file-path="filePath"
+      :strategy="strategy"
+      :selected-ref="selectedRef"
+      :selected-project="selectedProject"
+      :does-file-exist="doesFileExist"
+      :suffix="suffix"
+      @select-strategy="setStrategy"
+      @select-ref="setSelectedRef"
+      @select-project="setSelectedProject"
+      @update-file-path="updatedFilePath"
+      @update-suffix="updateProperty('suffix', $event)"
+    />
+
+    <variables-override-list
+      v-if="!isScheduledPolicy"
+      class="gl-mt-4"
+      :variables-override="variablesOverride"
+      @select="updateProperty('variables_override', $event)"
+    />
+  </div>
 </template>

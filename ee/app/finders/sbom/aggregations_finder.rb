@@ -55,14 +55,20 @@ module Sbom
 
     def keyset_order(column_expression_evaluator:, order_expression_evaluator:)
       order_definitions = orderings.map do |column, direction|
+        nullable = nullable(column, direction)
         column_expression = column_expression_evaluator.call(column)
+
+        # rubocop:disable GitlabSecurity/PublicSend -- Only values are :not_nullable, :nulls_last, :nulls_first
         order_expression = order_expression_evaluator.call(column)
+                             .then { |oe| direction == :desc ? oe.desc : oe.asc }
+                             .then { |oe| nullable == :not_nullable ? oe : oe.send(nullable) }
+        # rubocop:enable GitlabSecurity/PublicSend
 
         Gitlab::Pagination::Keyset::ColumnOrderDefinition.new(
           attribute_name: column.to_s,
           column_expression: column_expression,
-          order_expression: direction == :desc ? order_expression.desc : order_expression.asc,
-          nullable: nullable(column, direction),
+          order_expression: order_expression,
+          nullable: nullable,
           order_direction: direction
         )
       end
@@ -89,6 +95,8 @@ module Sbom
       relation = filter_by_licences(relation)
       relation = filter_by_component_ids(relation)
       relation = filter_by_component_names(relation)
+      relation = filter_by_package_managers(relation)
+      relation = filter_by_component_versions(relation)
 
       relation
         .order(inner_order)
@@ -103,17 +111,34 @@ module Sbom
     end
 
     def filter_by_component_ids(relation)
-      return relation if Feature.disabled?(:group_level_dependencies_filtering_by_component, namespace)
       return relation unless params[:component_ids].present?
 
       relation.filter_by_component_ids(params[:component_ids])
     end
 
     def filter_by_component_names(relation)
-      return relation if Feature.disabled?(:group_level_dependencies_filtering_by_component, namespace)
       return relation unless params[:component_names].present?
 
       relation.filter_by_component_names(params[:component_names])
+    end
+
+    def filter_by_package_managers(relation)
+      return relation if Feature.disabled?(:dependencies_page_filter_by_package_manager, namespace)
+      return relation unless params[:package_managers].present?
+
+      relation.filter_by_package_managers(params[:package_managers])
+    end
+
+    def filter_by_component_versions(relation)
+      negated_filter = params[:not]
+
+      return relation if params[:component_versions].blank? && negated_filter.nil?
+
+      if params[:component_versions]
+        relation.filter_by_component_versions(params[:component_versions])
+      elsif negated_filter && negated_filter[:component_versions]
+        relation.filter_by_non_component_versions(negated_filter[:component_versions])
+      end
     end
 
     def inner_order
@@ -128,7 +153,13 @@ module Sbom
     def outer_occurrences
       order = orderings.map do |column, direction|
         column_expression = column_expression(column, 'inner_occurrences')
-        direction == :desc ? column_expression.desc : column_expression.asc
+        nullable = nullable(column, direction)
+
+        # rubocop:disable GitlabSecurity/PublicSend -- Only values are :not_nullable, :nulls_last, :nulls_first
+        column_expression
+          .then { |oe| direction == :desc ? oe.desc : oe.asc }
+          .then { |oe| nullable == :not_nullable ? oe : oe.send(nullable) }
+        # rubocop:enable GitlabSecurity/PublicSend
       end
 
       Sbom::Occurrence.select(distinct(on: distinct_columns, table_name: 'inner_occurrences'))
@@ -188,6 +219,7 @@ module Sbom
       column = Sbom::Occurrence.columns_hash[column_name.to_s]
 
       return :not_nullable unless column.null
+      return direction == :desc ? :nulls_last : :nulls_first if column_name == :highest_severity
 
       # The default behavior for postgres is to have nulls first
       # when in descending order, and nulls last otherwise.
@@ -206,7 +238,8 @@ module Sbom
     strong_memoize_attr :orderings
 
     def sort_by
-      sort_by = params[:sort_by]
+      sort_by = params[:sort_by]&.to_sym
+      sort_by = :primary_license_spdx_identifier if sort_by == :license
 
       return unless sort_by && SUPPORTED_SORT_COLUMNS.include?(sort_by)
 

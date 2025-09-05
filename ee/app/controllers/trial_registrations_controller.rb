@@ -22,7 +22,10 @@ class TrialRegistrationsController < RegistrationsController
 
   override :new
   def new
-    @resource = Users::AuthorizedBuildService.new(nil, {}).execute
+    @resource =
+      Users::AuthorizedBuildService.new(nil, { email: email_param }).execute
+
+    @trial_duration = GitlabSubscriptions::TrialDurationService.new.execute
 
     ::Gitlab::Tracking.event(
       self.class.name,
@@ -32,6 +35,10 @@ class TrialRegistrationsController < RegistrationsController
   end
 
   private
+
+  def email_param
+    ActionController::Base.helpers.sanitize(params.permit(:email)[:email])
+  end
 
   def redirect_to_trial
     redirect_to new_trial_path(request.query_parameters)
@@ -49,14 +56,37 @@ class TrialRegistrationsController < RegistrationsController
 
   override :resource
   def resource
-    @resource ||= Users::AuthorizedBuildService.new(
-      current_user, sign_up_params.merge(organization_id: Current.organization_id)
-    ).execute
+    return @resource if @resource
+
+    params_for_build = sign_up_params.merge(organization_id: Current.organization.id, trial_registration: true)
+
+    experiment(:lightweight_trial_registration_redesign, actor: current_user) do |e|
+      e.candidate do
+        params_for_build[:name] = params_for_build[:username] if params_for_build[:username].present?
+      end
+    end
+
+    @resource = Users::AuthorizedBuildService.new(current_user, params_for_build).execute
   end
 
   override :preregistration_tracking_label
   def preregistration_tracking_label
     ::Onboarding::TrialRegistration.tracking_label
+  end
+
+  override :ensure_first_name_and_last_name_not_empty
+  def ensure_first_name_and_last_name_not_empty
+    experiment(:lightweight_trial_registration_redesign, actor: nil) do |e|
+      e.control { super }
+      e.candidate { next }
+    end
+  end
+
+  override :after_successful_create_hook
+  def after_successful_create_hook(user)
+    super
+
+    experiment(:lightweight_trial_registration_redesign, actor: user).track(:completed_trial_registration_form)
   end
 end
 

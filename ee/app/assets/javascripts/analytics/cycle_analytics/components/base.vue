@@ -1,10 +1,14 @@
 <script>
 // eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState, mapGetters } from 'vuex';
-import { GlEmptyState } from '@gitlab/ui';
+import { GlEmptyState, GlLoadingIcon } from '@gitlab/ui';
+import glLicensedFeaturesMixin from '~/vue_shared/mixins/gl_licensed_features_mixin';
 import { refreshCurrentPage } from '~/lib/utils/url_utility';
-import { VSA_METRICS_GROUPS } from '~/analytics/shared/constants';
-import { generateValueStreamsDashboardLink } from '~/analytics/shared/utils';
+import { VSA_METRICS_GROUPS, FLOW_METRICS_QUERY_TYPE } from '~/analytics/shared/constants';
+import {
+  generateValueStreamsDashboardLink,
+  overviewMetricsRequestParams,
+} from '~/analytics/shared/utils';
 import ValueStreamMetrics from '~/analytics/shared/components/value_stream_metrics.vue';
 import PathNavigation from '~/analytics/cycle_analytics/components/path_navigation.vue';
 import StageTable from '~/analytics/cycle_analytics/components/stage_table.vue';
@@ -12,21 +16,20 @@ import ValueStreamFilters from '~/analytics/cycle_analytics/components/value_str
 import { OVERVIEW_STAGE_ID } from '~/analytics/cycle_analytics/constants';
 import UrlSync from '~/vue_shared/components/url_sync.vue';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
-import { METRICS_REQUESTS } from '../constants';
-import DurationChart from './duration_chart.vue';
-import TypeOfWorkChartsLoader from './type_of_work_charts_loader.vue';
+import DurationChartLoader from './duration_charts/duration_chart_loader.vue';
+import TypeOfWorkChartsLoader from './tasks_by_type/type_of_work_charts_loader.vue';
 import ValueStreamAggregationStatus from './value_stream_aggregation_status.vue';
 import ValueStreamAggregatingWarning from './value_stream_aggregating_warning.vue';
 import ValueStreamEmptyState from './value_stream_empty_state.vue';
 import ValueStreamSelect from './value_stream_select.vue';
-import DurationOverviewChart from './duration_overview_chart.vue';
 
 export default {
   name: 'CycleAnalytics',
   components: {
     PageHeading,
-    DurationChart,
+    DurationChartLoader,
     GlEmptyState,
+    GlLoadingIcon,
     TypeOfWorkChartsLoader,
     StageTable,
     PathNavigation,
@@ -37,8 +40,8 @@ export default {
     ValueStreamMetrics,
     ValueStreamSelect,
     UrlSync,
-    DurationOverviewChart,
   },
+  mixins: [glLicensedFeaturesMixin()],
   props: {
     emptyStateSvgPath: {
       type: String,
@@ -62,9 +65,9 @@ export default {
     ...mapState([
       'isLoading',
       'isLoadingStage',
+      'isFetchingGroupStages',
       'selectedProjects',
       'selectedStage',
-      'stages',
       'selectedStageEvents',
       'createdAfter',
       'createdBefore',
@@ -73,48 +76,37 @@ export default {
       'selectedValueStream',
       'pagination',
       'aggregation',
-      'isCreatingAggregation',
       'groupPath',
-      'features',
       'canEdit',
       'enableProjectsFilter',
       'enableCustomizableStages',
       'predefinedDateRange',
       'enableVsdLink',
+      'namespace',
+      'canReadCycleAnalytics',
     ]),
     ...mapGetters([
       'hasNoAccessError',
-      'namespacePath',
+      'namespaceRestApiRequestPath',
       'activeStages',
-      'selectedProjectIds',
       'cycleAnalyticsRequestParams',
       'pathNavigationData',
       'isOverviewStageSelected',
       'selectedStageCount',
       'hasValueStreams',
+      'isProjectNamespace',
     ]),
     isWaitingForNextAggregation() {
       return Boolean(this.selectedValueStream && !this.aggregation.lastRunAt);
     },
-    shouldRenderEmptyState() {
-      return this.isLoadingValueStreams || (!this.isCreatingAggregation && !this.hasValueStreams);
-    },
     shouldRenderAggregationWarning() {
-      return this.isCreatingAggregation || this.isWaitingForNextAggregation;
+      return this.isWaitingForNextAggregation;
     },
     shouldRenderStageTable() {
       return !this.isOverviewStageSelected && this.selectedStageEvents.length;
     },
     selectedStageReady() {
       return !this.hasNoAccessError && this.selectedStage;
-    },
-    shouldDisplayCreateMultipleValueStreams() {
-      return Boolean(
-        this.enableCustomizableStages &&
-          !this.shouldRenderEmptyState &&
-          !this.isLoadingValueStreams &&
-          !this.isCreatingAggregation,
-      );
     },
     hasDateRangeSet() {
       return this.createdAfter && this.createdBefore;
@@ -148,20 +140,23 @@ export default {
         ...paginationUrlParams,
       };
     },
-    stageCount() {
-      return this.activeStages.length;
-    },
     showDashboardsLink() {
-      return this.enableVsdLink && Boolean(this.features?.groupLevelAnalyticsDashboard);
+      return Boolean(this.enableVsdLink && this.glLicensedFeatures.groupLevelAnalyticsDashboard);
     },
     dashboardsPath() {
-      return this.showDashboardsLink ? generateValueStreamsDashboardLink(this.namespacePath) : null;
+      return this.showDashboardsLink
+        ? generateValueStreamsDashboardLink(this.namespace?.path, this.isProjectNamespace)
+        : null;
+    },
+    isAllowed() {
+      return this.canReadCycleAnalytics;
+    },
+    overviewRequestParams() {
+      return overviewMetricsRequestParams(this.cycleAnalyticsRequestParams);
     },
   },
   methods: {
     ...mapActions([
-      'fetchCycleAnalyticsData',
-      'fetchStageData',
       'setSelectedProjects',
       'setSelectedStage',
       'setDefaultSelectedStage',
@@ -193,19 +188,21 @@ export default {
       refreshCurrentPage();
     },
   },
-  METRICS_REQUESTS,
   VSA_METRICS_GROUPS,
   aggregationPopoverOptions: {
     triggers: 'hover',
     placement: 'left',
   },
+  FLOW_METRICS_QUERY_TYPE,
 };
 </script>
 <template>
   <div>
+    <div v-if="isLoadingValueStreams" class="gl-p-7 gl-text-center">
+      <gl-loading-icon size="lg" />
+    </div>
     <value-stream-empty-state
-      v-if="shouldRenderEmptyState"
-      :is-loading="isLoadingValueStreams"
+      v-else-if="!hasValueStreams"
       :empty-state-svg-path="emptyStateSvgPath"
       :has-date-range-error="!hasDateRangeSet"
       :can-edit="canEdit"
@@ -215,13 +212,13 @@ export default {
       <div
         class="gl-mb-6 gl-flex gl-flex-col gl-justify-between gl-gap-3 sm:gl-flex-row sm:gl-items-center"
       >
-        <value-stream-select v-if="shouldDisplayCreateMultipleValueStreams" :can-edit="canEdit" />
+        <value-stream-select v-if="enableCustomizableStages" :can-edit="canEdit" />
         <value-stream-aggregation-status v-if="isAggregationStatusAvailable" :data="aggregation" />
       </div>
       <value-stream-filters
         v-if="!shouldRenderAggregationWarning"
         class="gl-mb-6"
-        :namespace-path="namespacePath"
+        :namespace-path="namespaceRestApiRequestPath"
         :group-path="groupPath"
         :selected-projects="selectedProjects"
         :start-date="createdAfter"
@@ -236,7 +233,7 @@ export default {
         v-if="selectedStageReady"
         data-testid="vsa-path-navigation"
         class="gl-mt-4 gl-w-full"
-        :loading="isLoading"
+        :loading="isLoading || isFetchingGroupStages"
         :stages="pathNavigationData"
         :selected-stage="selectedStage"
         @selected="onStageSelect"
@@ -262,15 +259,16 @@ export default {
       <template v-else>
         <value-stream-metrics
           v-if="isOverviewStageSelected"
-          :request-path="namespacePath"
-          :request-params="cycleAnalyticsRequestParams"
-          :requests="$options.METRICS_REQUESTS"
+          :request-path="namespace.path"
+          :request-params="overviewRequestParams"
           :group-by="$options.VSA_METRICS_GROUPS"
           :dashboards-path="dashboardsPath"
+          :query-type="$options.FLOW_METRICS_QUERY_TYPE"
+          :is-project-namespace="isProjectNamespace"
+          :is-licensed="isAllowed"
         />
         <div :class="[isOverviewStageSelected ? 'gl-mt-2' : 'gl-mt-6']">
-          <duration-overview-chart v-if="isOverviewStageSelected" class="gl-mb-6" />
-          <duration-chart v-else class="gl-mb-6" />
+          <duration-chart-loader v-if="activeStages.length" class="gl-mb-6" />
           <type-of-work-charts-loader
             v-if="enableTasksByTypeChart"
             v-show="isOverviewStageSelected"

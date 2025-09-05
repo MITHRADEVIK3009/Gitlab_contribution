@@ -228,7 +228,7 @@ export default {
       v-if="isLoading"
       :label="s__('Pipelines|Loading pipelines')"
       size="lg"
-      class="prepend-top-20"
+      class="gl-mt-5"
     />
 
     <gl-empty-state
@@ -287,7 +287,7 @@ export default {
       <gl-button
         v-if="canRenderPipelineButton"
         block
-        class="gl-mb-3 gl-mt-3 lg:gl-hidden"
+        class="gl-mb-3 gl-mt-3 @lg/panel:gl-hidden"
         variant="confirm"
         data-testid="run_pipeline_button_mobile"
         :loading="state.isRunningMergeRequestPipeline"
@@ -300,7 +300,6 @@ export default {
         :is-creating-pipeline="state.isRunningMergeRequestPipeline"
         :pipeline-id-type="$options.pipelineIdKey"
         :pipelines="state.pipelines"
-        :update-graph-dropdown="updateGraphDropdown"
         :view-type="viewType"
         @cancel-pipeline="onCancelPipeline"
         @refresh-pipelines-table="onRefreshPipelinesTable"

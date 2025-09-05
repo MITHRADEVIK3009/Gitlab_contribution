@@ -3,6 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_category: :shared do
+  using RSpec::Parameterized::TableSyntax
   include StubENV
 
   let(:user) { create(:user) }
@@ -106,6 +107,35 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
       end
     end
 
+    context 'allow enforce_pipl_compliance in application settings' do
+      let(:params) { { enforce_pipl_compliance: true } }
+
+      it_behaves_like 'PUT request permissions for admin mode'
+
+      subject(:api_request) do
+        put api(path, admin, admin_mode: true), params: params
+      end
+
+      it 'sets setting when licensed feature is available' do
+        stub_saas_features(pipl_compliance: true)
+
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['enforce_pipl_compliance']).to eq(true)
+      end
+
+      it 'does not set the value when licensed feature is not available' do
+        params[:enforce_pipl_compliance] = false
+        stub_saas_features(pipl_compliance: false)
+
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['enforce_pipl_compliance']).to eq(true)
+      end
+    end
+
     context 'with duo_features_enabled settings' do
       let(:params) { { duo_features_enabled: false, lock_duo_features_enabled: true } }
 
@@ -146,8 +176,10 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
       end
 
       it 'sets setting when code suggestions are available' do
-        allow(CloudConnector::AvailableServices)
-          .to receive_message_chain(:find_by_name, :purchased?).and_return(true)
+        allow(GitlabSubscriptions::AddOnPurchase)
+          .to receive(:exists_for_unit_primitive?)
+          .with(:complete_code, :instance)
+          .and_return(true)
 
         api_request
 
@@ -156,9 +188,6 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
       end
 
       it 'does not set the value when code suggestions are not available' do
-        allow(CloudConnector::AvailableServices)
-          .to receive_message_chain(:find_by_name, :purchased?).and_return(false)
-
         api_request
 
         expect(response).to have_gitlab_http_status(:ok)
@@ -238,6 +267,57 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
         end
       end
     end
+
+    context 'with billable member management' do
+      context 'when the feature is not available' do
+        it 'does not change enable_member_promotion_management to true' do
+          put api('/application/settings', admin, admin_mode: true),
+            params: { enable_member_promotion_management: true }
+
+          expect(json_response['enable_member_promotion_management']).to eq(false)
+        end
+      end
+
+      context 'when the feature is available' do
+        before do
+          allow_next_instance_of(::ApplicationSettings::UpdateService) do |instance|
+            allow(instance).to receive(:member_promotion_management_feature_available?).and_return(true)
+          end
+        end
+
+        where(param_value: [true, false])
+
+        with_them do
+          it 'changes enable_member_promotion_management' do
+            ::Gitlab::CurrentSettings.update!(enable_member_promotion_management: !param_value)
+
+            put api('/application/settings', admin, admin_mode: true),
+              params: { enable_member_promotion_management: param_value }
+
+            expect(json_response['enable_member_promotion_management']).to eq(param_value)
+          end
+        end
+
+        context 'when there are pending promotions' do
+          before do
+            allow_next_instance_of(
+              ::GitlabSubscriptions::MemberManagement::SelfManaged::MaxAccessLevelMemberApprovalsFinder
+            ) do |instance|
+              allow(instance).to receive(:execute).and_return(['mock_non_empty_return'])
+            end
+          end
+
+          it 'does not change enable_member_promotion_management to false' do
+            ::Gitlab::CurrentSettings.update!(enable_member_promotion_management: true)
+
+            put api('/application/settings', admin, admin_mode: true),
+              params: { enable_member_promotion_management: false }
+
+            expect(json_response['enable_member_promotion_management']).to eq(true)
+          end
+        end
+      end
+    end
   end
 
   shared_examples 'settings for licensed features' do
@@ -304,9 +384,9 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
     it_behaves_like 'settings for licensed features'
   end
 
-  context 'pre_receive_secret_detection_enabled' do
-    let(:settings) { { pre_receive_secret_detection_enabled: true } }
-    let(:feature) { :pre_receive_secret_detection }
+  context 'secret_push_protection_enabled' do
+    let(:settings) { { secret_push_protection_available: true } }
+    let(:feature) { :secret_push_protection }
 
     it_behaves_like 'settings for licensed features'
   end
@@ -343,13 +423,6 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
     it_behaves_like 'settings for licensed features'
   end
 
-  context 'delayed deletion period' do
-    let(:settings) { { deletion_adjourned_period: 5 } }
-    let(:feature) { :adjourned_deletion_for_projects_and_groups }
-
-    it_behaves_like 'settings for licensed features'
-  end
-
   context 'custom file template project' do
     let(:settings) { { file_template_project_id: project.id } }
     let(:feature) { :custom_file_templates }
@@ -381,6 +454,13 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
   context 'updating npm packages request forwarding' do
     let(:settings) { { npm_package_requests_forwarding: true } }
     let(:feature) { :package_forwarding }
+
+    it_behaves_like 'settings for licensed features'
+  end
+
+  context 'updating virtual registries endpoints api limit' do
+    let(:settings) { { virtual_registries_endpoints_api_limit: 500 } }
+    let(:feature) { :packages_virtual_registry }
 
     it_behaves_like 'settings for licensed features'
   end
@@ -505,5 +585,45 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
     end
 
     it_behaves_like 'settings for licensed features'
+  end
+
+  describe 'auto_duo_code_review_enabled' do
+    using RSpec::Parameterized::TableSyntax
+
+    let!(:duo_enterprise_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+    let(:application_setting) { create(:application_setting) }
+
+    where(:feature_enabled, :duo_features_enabled, :has_add_on, :param, :value, :result) do
+      false | false | false | 'auto_duo_code_review_enabled' | false | nil
+      false | true  | true  | 'auto_duo_code_review_enabled' | false | nil
+      true  | false | false | 'auto_duo_code_review_enabled' | false | nil
+      true  | false | true  | 'auto_duo_code_review_enabled' | false | nil
+      true  | true  | false | 'auto_duo_code_review_enabled' | false | nil
+      true  | true  | true  | 'auto_duo_code_review_enabled' | false | false
+      true  | true  | true  | 'auto_duo_code_review_enabled' | true  | true
+    end
+
+    with_them do
+      let(:params) { { param => value } }
+
+      before do
+        if feature_enabled
+          stub_feature_flags(cascading_auto_duo_code_review_settings: true)
+        else
+          stub_feature_flags(cascading_auto_duo_code_review_settings: false)
+        end
+
+        application_setting.update!(duo_features_enabled: duo_features_enabled)
+
+        create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: duo_enterprise_add_on) if has_add_on
+      end
+
+      it 'updates the attribute as expected' do
+        put api('/application/settings', admin, admin_mode: true), params: params
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response[param]).to eq(result)
+      end
+    end
   end
 end

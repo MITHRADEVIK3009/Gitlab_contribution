@@ -8,7 +8,7 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::CleanupUserAddOnAssignmentWo
     let_it_be(:remove_user) { create(:user) }
 
     let_it_be(:add_on_purchase) do
-      create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, namespace: namespace)
+      create(:gitlab_subscription_add_on_purchase, :duo_pro, namespace: namespace)
     end
 
     let(:root_namespace_id) { namespace.id }
@@ -82,7 +82,7 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::CleanupUserAddOnAssignmentWo
         end
 
         it 'expires the cache key for the user', :use_clean_rails_redis_caching do
-          cache_key = format(User::DUO_PRO_ADD_ON_CACHE_KEY, user_id: user_id)
+          cache_key = User.duo_pro_cache_key_formatted(user_id)
           Rails.cache.write(cache_key, true, expires_in: 1.hour)
 
           expect { subject }.to change { Rails.cache.read(cache_key) }.from(true).to(nil)
@@ -104,9 +104,11 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::CleanupUserAddOnAssignmentWo
 
     it 'logs an info about user assignment destroyed' do
       expect(Gitlab::AppLogger).to receive(:info).with(
-        message: 'AddOnPurchase user assignment destroyed',
+        message: 'CleanupUserAddOnAssignmentWorker destroyed UserAddOnAssignment',
         user: remove_user.username.to_s,
+        user_id: remove_user.id,
         add_on: add_on_purchase.add_on.name,
+        add_on_purchase: add_on_purchase.id,
         namespace: namespace.path
       )
 

@@ -12,13 +12,13 @@ RSpec.describe Gitlab::Ci::Config::External::File::Project, feature_category: :p
   let(:context_user) { user }
   let(:context) { Gitlab::Ci::Config::External::Context.new(**context_params) }
   let(:project_file) { described_class.new(params, context) }
-  let(:pipeline_config) { nil }
+  let(:pipeline_policy_context) { nil }
   let(:context_params) do
     {
       project: context_project,
       sha: project.commit.sha,
       user: context_user,
-      pipeline_config: pipeline_config
+      pipeline_policy_context: pipeline_policy_context
     }
   end
 
@@ -38,12 +38,7 @@ RSpec.describe Gitlab::Ci::Config::External::File::Project, feature_category: :p
       include_context 'with pipeline policy context'
 
       let(:params) { { file: 'pipeline-execution-policy.yml', project: project.full_path } }
-      let(:execution_policy_dry_run) { true }
-      let(:pipeline_config) do
-        instance_double(Gitlab::Ci::ProjectConfig,
-          internal_include_prepended?: true,
-          pipeline_policy_context: pipeline_policy_context)
-      end
+      let(:creating_policy_pipeline) { true }
 
       around do |example|
         create_and_delete_files(project,
@@ -59,6 +54,12 @@ RSpec.describe Gitlab::Ci::Config::External::File::Project, feature_category: :p
         end
       end
 
+      shared_examples_for 'user has access to the project' do
+        it 'returns true' do
+          expect(valid?).to be(true)
+        end
+      end
+
       context 'when user does not have permission to access file' do
         let(:context_user) { create(:user) }
 
@@ -70,29 +71,38 @@ RSpec.describe Gitlab::Ci::Config::External::File::Project, feature_category: :p
               project: context_project)
           end
 
-          it_behaves_like 'user has no access to the project'
+          it_behaves_like 'user has access to the project'
 
           context 'and project is linked to the context project as a security policy project' do
             before_all do
               security_orchestration_policy_configuration.update!(project: context_project)
             end
 
-            it_behaves_like 'user has no access to the project'
+            it_behaves_like 'user has access to the project'
 
-            context 'and project allows SPP repository access via project settings' do
+            context 'when user is authenticated via CI_JOB_TOKEN', :request_store do
+              let(:parent_project) { build_stubbed(:project) }
+              let(:job) { build_stubbed(:ci_build, project: parent_project, user: context_user) }
+
               before do
-                project.project_setting.update!(spp_repository_pipeline_access: true)
+                context_user.set_ci_job_token_scope!(job)
               end
 
-              it 'returns true' do
-                expect(valid?).to be(true)
+              it_behaves_like 'user has access to the project'
+            end
+
+            context 'when creating_policy_pipeline? is false' do
+              let(:creating_policy_pipeline) { false }
+
+              it_behaves_like 'user has no access to the project'
+            end
+
+            context 'when project forbids SPP repository access via project settings' do
+              before do
+                project.project_setting.update!(spp_repository_pipeline_access: false)
               end
 
-              context 'when not running in execution_policy_mode' do
-                let(:execution_policy_dry_run) { false }
-
-                it_behaves_like 'user has no access to the project'
-              end
+              it_behaves_like 'user has no access to the project'
             end
           end
         end

@@ -1,10 +1,12 @@
+@use "sass:map";
+
 .timeline {
   margin: 0;
   padding: 0;
   list-style: none;
 
   &::before {
-    @include notes-media('max', map-get($grid-breakpoints, sm)) {
+    @include notes-media('max', map.get($grid-breakpoints, sm)) {
       background: none;
     }
   }
@@ -25,11 +27,19 @@
   }
 }
 
+.internal-note-bg {
+  background-color: var(--timeline-entry-internal-note-background-color) !important;
+}
+
+.note-footer:has(.internal-note) .reply-placeholder-input-field {
+  @apply gl-mt-4;
+}
+
 .timeline-entry {
   @apply gl-text-default;
 
   &:not(.note-form).internal-note .timeline-content {
-    @apply gl-bg-orange-50 #{!important};
+    background-color: var(--timeline-entry-internal-note-background-color) !important;
   }
 
   .timeline-entry-inner {
@@ -39,7 +49,7 @@
   &:target,
   &.target {
     .timeline-content {
-      @apply gl-bg-blue-50 #{!important};
+      background-color: var(--timeline-entry-target-background-color) !important;
     }
 
     + .discussion-reply-holder {
@@ -47,7 +57,7 @@
     }
 
     &.system-note .note-body .note-text.system-note-commit-list::after {
-      background: linear-gradient(rgba(var(--blue-50), 0.1) -100px, var(--blue-50) 100%);
+      background: linear-gradient(rgba(var(--timeline-entry-target-background-color), 0.1) -100px, var(--timeline-entry-target-background-color) 100%);
     }
   }
 
@@ -60,7 +70,7 @@
 .discussion .timeline-entry {
   margin: 0;
   border-right: 0;
-  border-radius: $gl-border-radius-base $gl-border-radius-base 0 0;
+  @apply gl-rounded-t-lg gl-rounded-r-lg gl-rounded-l-none gl-rounded-b-none;
 }
 
 .issuable-discussion:not(.incident-timeline-events),
@@ -77,7 +87,7 @@
   .timeline-entry:not(.draft-note):last-child::before {
     @apply gl-bg-default;
 
-    .modal-body & {
+    .modal-body, .work-item-drawer & {
       @apply gl-bg-overlap;
     }
   }

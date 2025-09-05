@@ -44,7 +44,15 @@ module GitlabSubscriptions
       raise NoMethodError, 'This method must be implemented in a subclass'
     end
 
+    def hero_tagline_text
+      nil
+    end
+
     def buy_now_link
+      raise NoMethodError, 'This method must be implemented in a subclass'
+    end
+
+    def cta_button_text
       raise NoMethodError, 'This method must be implemented in a subclass'
     end
 
@@ -58,6 +66,10 @@ module GitlabSubscriptions
 
     def core_feature_one_header_text
       raise NoMethodError, 'This method must be implemented in a subclass'
+    end
+
+    def core_feature_two_header_text
+      nil
     end
 
     def hero_thumbnail
@@ -95,9 +107,10 @@ module GitlabSubscriptions
           label: trial_status_cta_label
         }.to_json,
         button_attributes: {
-          category: 'secondary',
+          category: buy_now_link ? 'secondary' : 'primary',
           variant: 'confirm',
-          class: 'gl-w-full sm:gl-w-auto'
+          class: 'gl-w-full sm:gl-w-auto',
+          'data-testid': 'trial-discover-hand-raise-lead-button'
         }.to_json
       }
     end

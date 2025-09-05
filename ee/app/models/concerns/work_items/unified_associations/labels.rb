@@ -8,6 +8,36 @@ module WorkItems
       included do
         has_many :own_label_links, class_name: 'LabelLink', as: :target, inverse_of: :target
         has_many :own_labels, through: :own_label_links
+
+        has_many :label_links, as: :target do
+          def load_target
+            return super unless proxy_association.owner.unified_associations?
+
+            proxy_association.target = scope.to_a unless proxy_association.loaded?
+
+            proxy_association.loaded!
+            proxy_association.target
+          end
+
+          def find(*args)
+            return super unless proxy_association.owner.unified_associations?
+            return super if block_given?
+
+            scope.find(*args)
+          end
+
+          # important to have this method overwritten as most collection proxy method methods are delegated to the scope
+          def scope
+            LabelLink.from_union(
+              [
+                proxy_association.owner.sync_object&.own_label_links || LabelLink.none,
+                proxy_association.owner.own_label_links
+              ],
+              remove_duplicates: true
+            )
+          end
+        end
+
         has_many :labels, through: :label_links do
           def load_target
             return super unless proxy_association.owner.unified_associations?
@@ -38,7 +68,7 @@ module WorkItems
               ]
             ).where(label_id: to_be_removed)
 
-            LabelLink.where(id: links_scope.select(:id)).delete_all unless to_be_removed.blank?
+            LabelLink.id_in(links_scope.select(:id)).delete_all unless to_be_removed.blank?
 
             proxy_association.target -= to_be_removed
             proxy_association.concat(to_be_added)

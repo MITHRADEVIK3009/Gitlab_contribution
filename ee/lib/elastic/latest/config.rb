@@ -7,7 +7,9 @@ module Elastic
       extend Elasticsearch::Model::Indexing::ClassMethods
       extend Elasticsearch::Model::Naming::ClassMethods
 
-      self.index_name = [Rails.application.class.module_parent_name.downcase, Rails.env].join('-')
+      def self.index_name
+        [Gitlab::CurrentSettings.elasticsearch_prefix, Rails.env].join('-')
+      end
 
       settings \
         index: {
@@ -28,6 +30,10 @@ module Elastic
           analysis: {
             analyzer: {
               title_analyzer: {
+                tokenizer: 'standard',
+                filter: %w[word_delimiter_graph_filter asciifolding lowercase stemmer flatten_graph remove_duplicates]
+              },
+              text_analyzer: {
                 tokenizer: 'standard',
                 filter: %w[word_delimiter_graph_filter asciifolding lowercase stemmer flatten_graph remove_duplicates]
               },
@@ -80,6 +86,10 @@ module Elastic
             },
             normalizer: {
               sha_normalizer: {
+                type: "custom",
+                filter: ["lowercase"]
+              },
+              lower_case_normalizer: {
                 type: "custom",
                 filter: ["lowercase"]
               }

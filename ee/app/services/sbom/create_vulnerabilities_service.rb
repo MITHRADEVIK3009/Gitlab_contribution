@@ -19,6 +19,7 @@ module Sbom
 
     def execute
       start_time = Time.current.iso8601
+      ingested_ids_by_report_type = Hash.new([])
 
       valid_sbom_reports.each do |sbom_report|
         next unless sbom_report.source.present?
@@ -51,13 +52,16 @@ module Sbom
                 source: sbom_report.source,
                 pipeline: pipeline,
                 project: project,
-                purl_type: affected_occurrence.purl.type)
+                purl_type: affected_occurrence.purl.type,
+                scanner: scanner)
             end
 
-            create_vulnerabilities(finding_maps)
+            ingested_ids_by_report_type[sbom_report.source.source_type] += create_vulnerabilities(finding_maps)
           end
         end
       end
+
+      mark_resolved_vulnerabilities(ingested_ids_by_report_type)
 
       track_internal_event(
         'cvs_on_sbom_change',
@@ -119,5 +123,22 @@ module Sbom
       pipeline.project
     end
     strong_memoize_attr :project
+
+    def scanner
+      ::Gitlab::VulnerabilityScanning::SecurityScanner.fabricate
+    end
+    strong_memoize_attr :scanner
+
+    def mark_resolved_vulnerabilities(ingested_ids_by_report_type)
+      # MarkAsResolvedService expects a persisted scanner record.
+      scanner = Vulnerabilities::Scanner.sbom_scanner(project_id: project.id)
+
+      ingested_ids_by_report_type.each do |report_type, ingested_ids|
+        # TODO: The ingested ids can be duplicated when returned from create_vulnerabilities, so we
+        # remove duplicates here to avoid iterating through the same ids.
+        # See https://gitlab.com/gitlab-org/gitlab/-/issues/519156 for more details.
+        ::Security::Ingestion::MarkAsResolvedService.execute(pipeline, scanner, ingested_ids.uniq, report_type)
+      end
+    end
   end
 end

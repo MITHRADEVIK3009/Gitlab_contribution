@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 module Groups
   module Registry
     class RepositoriesController < Groups::ApplicationController
@@ -10,10 +11,6 @@ module Groups
 
       before_action only: [:index, :show] do
         push_frontend_feature_flag(:show_container_registry_tag_signatures, group)
-      end
-
-      before_action only: [:index, :show] do
-        push_frontend_feature_flag(:container_registry_protected_containers, group.root_ancestor)
       end
 
       feature_category :container_registry

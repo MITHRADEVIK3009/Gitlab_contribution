@@ -8,7 +8,6 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Limit::RateLimit, :freeze_time, :c
   let_it_be(:project, reload: true) { create(:project, namespace: namespace) }
 
   let(:save_incompleted) { false }
-  let(:execution_policy_dry_run) { nil }
   let(:throttle_message) do
     'Too many pipelines created in the last minute. Try again later.'
   end
@@ -18,7 +17,7 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Limit::RateLimit, :freeze_time, :c
       project: project,
       current_user: user,
       save_incompleted: save_incompleted,
-      execution_policy_dry_run: execution_policy_dry_run
+      origin_ref: project.default_branch_or_main
     )
   end
 
@@ -90,8 +89,11 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Limit::RateLimit, :freeze_time, :c
       it_behaves_like 'excluded from rate limits'
     end
 
-    context 'with pipeline execution policy dry run', feature_category: :security_policy_management do
-      let(:execution_policy_dry_run) { true }
+    context 'with creating_policy_pipeline? is true', feature_category: :security_policy_management do
+      before do
+        allow(command).to receive_message_chain(:pipeline_policy_context, :pipeline_execution_context,
+          :creating_policy_pipeline?).and_return(true)
+      end
 
       it_behaves_like 'excluded from rate limits'
     end
@@ -110,39 +112,6 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Limit::RateLimit, :freeze_time, :c
         perform
 
         expect(step.break?).to be_truthy
-      end
-    end
-
-    context 'when ci_enforce_throttle_pipelines_creation is disabled' do
-      before do
-        stub_feature_flags(ci_enforce_throttle_pipelines_creation: false)
-      end
-
-      it 'does not break the chain' do
-        perform
-
-        expect(step.break?).to be_falsey
-      end
-
-      it 'does not invalidate the pipeline' do
-        perform
-
-        expect(pipeline.errors).to be_empty
-      end
-
-      it 'creates a log entry' do
-        expect(Gitlab::AppJsonLogger).to receive(:info).with(
-          a_hash_including(
-            class: described_class.name,
-            project_id: project.id,
-            subscription_plan: project.actual_plan_name,
-            commit_sha: command.sha,
-            throttled: false,
-            throttle_override: false
-          )
-        )
-
-        perform
       end
     end
 

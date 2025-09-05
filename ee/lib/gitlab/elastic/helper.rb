@@ -12,10 +12,13 @@ module Gitlab
         User,
         Wiki,
         Project,
-        WorkItem
+        WorkItem,
+        Vulnerability
       ].freeze
 
       INDEXED_CLASSES = (ES_SEPARATE_CLASSES + [Repository]).freeze
+
+      SERVER_INFO_EXPIRES_IN = 5.minutes
 
       attr_reader :version, :client
       attr_accessor :target_name
@@ -23,11 +26,11 @@ module Gitlab
       def initialize(
         version: ::Elastic::MultiVersionUtil::TARGET_VERSION,
         client: nil,
+        operation: nil,
         target_name: nil)
-
         proxy = self.class.create_proxy(version)
 
-        @client = client || proxy.client
+        @client = client || proxy.client(operation)
         @target_name = target_name || proxy.index_name
         @version = version
       end
@@ -38,7 +41,7 @@ module Gitlab
         end
 
         def default
-          self.new
+          new
         end
 
         def connection_settings(uri:, user: nil, password: nil)
@@ -69,6 +72,10 @@ module Gitlab
 
         def type_class(class_name)
           [::Search::Elastic::Types, class_name].join('::').safe_constantize
+        end
+
+        def ref_class(class_name)
+          [::Search::Elastic::References, class_name].join('::').safe_constantize
         end
       end
 
@@ -159,7 +166,7 @@ module Gitlab
 
       def create_standalone_indices(with_alias: true, options: {}, target_classes: nil)
         proxies = standalone_indices_proxies(target_classes: target_classes)
-        proxies.each_with_object({}) do |proxy, indices|
+        indices = proxies.each_with_object({}) do |proxy, indices|
           alias_name = proxy.index_name
           new_index_name = index_name_with_timestamp(alias_name, suffix: options[:name_suffix])
 
@@ -173,6 +180,9 @@ module Gitlab
           )
           indices[new_index_name] = alias_name
         end
+
+        ::Search::ClusterHealthCheck::IndexValidationService.execute(target_classes: target_classes)
+        indices
       end
 
       def delete_standalone_indices
@@ -204,6 +214,7 @@ module Gitlab
           options: options
         )
 
+        ::Search::ClusterHealthCheck::IndexValidationService.execute(target_classes: [Repository])
         {
           new_index_name => target_name
         }
@@ -365,17 +376,14 @@ module Gitlab
         false
       end
 
-      def server_info
-        info = client.info.fetch('version', {})
+      def server_info(skip_cache: false)
+        return server_info_uncached if skip_cache
 
-        {
-          distribution: info.fetch('distribution', 'elasticsearch'),
-          version: info['number'],
-          build_type: info['build_type'],
-          lucene_version: info['lucene_version']
-        }
-      rescue StandardError
-        {}
+        cache_key = [self.class.name, :server_info,
+          OpenSSL::Digest::SHA256.hexdigest(::Gitlab::CurrentSettings.elasticsearch_url.join(','))]
+        Rails.cache.fetch(cache_key, expires_in: SERVER_INFO_EXPIRES_IN) do
+          server_info_uncached
+        end
       end
 
       # Tested and supported version/distributions of Elasticsearch/Opensearch
@@ -404,13 +412,16 @@ module Gitlab
       # Examples:
       #   matching_distribution?(:opensearch)
       #   matching_distribution?(:elasticsearch, min_version: '7.10.0')
-      def matching_distribution?(distribution, min_version: nil)
+      def matching_distribution?(distribution, min_version: nil, inclusive: true)
         info = server_info
         return false if info.empty?
         return false unless info[:distribution] == distribution.to_s
         return true unless min_version
 
-        Gitlab::VersionInfo.parse(info[:version]) >= Gitlab::VersionInfo.parse(min_version)
+        parsed_version = Gitlab::VersionInfo.parse(info[:version])
+        parsed_min_version = Gitlab::VersionInfo.parse(min_version)
+
+        inclusive ? parsed_version >= parsed_min_version : parsed_version > parsed_min_version
       end
 
       def vectors_supported?(distribution)
@@ -470,6 +481,21 @@ module Gitlab
           routing: route,
           body: { query: { bool: { filter: { term: { rid: "wiki_#{container_type.downcase}_#{container_id}" } } } } }
         }.compact)
+      end
+
+      private
+
+      def server_info_uncached
+        info = client.info.fetch('version', {})
+
+        {
+          distribution: info.fetch('distribution', 'elasticsearch'),
+          version: info['number'],
+          build_type: info['build_type'],
+          lucene_version: info['lucene_version']
+        }
+      rescue StandardError
+        {}
       end
     end
   end

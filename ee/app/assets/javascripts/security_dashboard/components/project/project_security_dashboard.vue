@@ -1,15 +1,20 @@
 <script>
 import { GlLoadingIcon, GlSprintf, GlLink } from '@gitlab/ui';
-import { GlLineChart } from '@gitlab/ui/dist/charts';
+import { GlLineChart } from '@gitlab/ui/src/charts';
 import projectsHistoryQuery from 'ee/security_dashboard/graphql/queries/project_vulnerabilities_by_day_and_count.query.graphql';
 import severitiesCountQuery from 'ee/security_dashboard/graphql/queries/vulnerability_severities_count.query.graphql';
 import SecurityTrainingPromoBanner from 'ee/security_dashboard/components/project/security_training_promo_banner.vue';
-import { PROJECT_LOADING_ERROR_MESSAGE } from 'ee/security_dashboard/helpers';
-import { DOC_PATH_PROJECT_SECURITY_DASHBOARD } from 'ee/security_dashboard/constants';
+import { PROJECT_LOADING_ERROR_MESSAGE, PdfExportError } from 'ee/security_dashboard/helpers';
+import {
+  DOC_PATH_PROJECT_SECURITY_DASHBOARD,
+  EXPORT_ERROR_MESSAGE_CHART_LOADING,
+  EXPORT_ERROR_MESSAGE_CHART_FAILURE,
+} from 'ee/security_dashboard/constants';
 import { createAlert } from '~/alert';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
 import { formatDate, getDateInPast } from '~/lib/utils/datetime_utility';
 import { s__, __ } from '~/locale';
+import PdfExportButton from 'ee/security_dashboard/components/shared/pdf_export_button.vue';
 
 const CHART_DEFAULT_DAYS = 30;
 const MAX_DAYS = 100;
@@ -31,6 +36,7 @@ export default {
     GlSprintf,
     GlLink,
     PageHeading,
+    PdfExportButton,
   },
   props: {
     projectFullPath: {
@@ -83,8 +89,8 @@ export default {
   },
   data() {
     return {
-      chartWidth: 0,
       trendsByDay: [],
+      chart: null,
     };
   },
   computed: {
@@ -141,8 +147,8 @@ export default {
     chartOptions() {
       return {
         xAxis: {
-          name: __('Time'),
-          key: 'time',
+          name: __('Date'),
+          key: 'date',
           type: 'category',
         },
         yAxis: {
@@ -163,6 +169,30 @@ export default {
       };
     },
   },
+  methods: {
+    onChartCreated(chart) {
+      this.chart = chart;
+    },
+    getReportData() {
+      if (this.isLoading) {
+        throw new PdfExportError(EXPORT_ERROR_MESSAGE_CHART_LOADING);
+      }
+
+      if (!this.chart) {
+        throw new PdfExportError(EXPORT_ERROR_MESSAGE_CHART_FAILURE);
+      }
+
+      return {
+        project_vulnerabilities_history: {
+          svg: this.chart.getDataURL({
+            type: 'svg',
+            excludeComponents: ['toolbox', 'dataZoom'],
+          }),
+        },
+        full_path: this.projectFullPath,
+      };
+    },
+  },
   i18n: {
     title: s__('SecurityReports|Security dashboard'),
     subtitle: s__(
@@ -174,18 +204,27 @@ export default {
 </script>
 
 <template>
-  <div>
+  <div data-testid="project-security-dashboard">
     <security-training-promo-banner v-if="shouldShowPromoBanner" />
 
-    <page-heading :heading="$options.i18n.title">
+    <page-heading :heading="s__('SecurityReports|Security dashboard')">
       <template #description>
-        <gl-sprintf :message="$options.i18n.subtitle">
+        <gl-sprintf
+          :message="
+            s__(
+              'SecurityReports|Historical view of open vulnerabilities in the default branch. Excludes vulnerabilities that were resolved or dismissed. %{linkStart}Learn more.%{linkEnd}',
+            )
+          "
+        >
           <template #link="{ content }">
             <gl-link :href="$options.DOC_PATH_PROJECT_SECURITY_DASHBOARD" target="_blank">{{
               content
             }}</gl-link>
           </template>
         </gl-sprintf>
+      </template>
+      <template #actions>
+        <pdf-export-button :get-report-data="getReportData" />
       </template>
     </page-heading>
 
@@ -198,6 +237,7 @@ export default {
         :option="chartOptions"
         responsive
         :include-legend-avg-max="false"
+        @created="onChartCreated"
       />
     </div>
   </div>

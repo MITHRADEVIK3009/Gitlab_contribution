@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe UserPolicy do
+RSpec.describe UserPolicy, feature_category: :user_management do
   let(:current_user) { create(:user) }
   let(:user) { create(:user) }
 
@@ -137,17 +137,99 @@ RSpec.describe UserPolicy do
         end
       end
     end
+
+    context 'when deleting an enterprise user', :saas do
+      let(:enterprise_group) { create(:group) }
+      let(:enterprise_user) { create(:user, enterprise_group: enterprise_group) }
+
+      let(:current_user) { create(:user) }
+      let(:user) { enterprise_user }
+
+      before do
+        stub_licensed_features(domain_verification: true)
+      end
+
+      context 'when current user is Owner of the enterprise group' do
+        before do
+          enterprise_group.add_owner(current_user)
+        end
+
+        it { is_expected.to be_allowed(:destroy_user) }
+
+        context 'when the GitLab instance is not GitLab.com' do
+          before do
+            allow(::Gitlab).to receive(:com?).and_return(false)
+          end
+
+          it { is_expected.not_to be_allowed(:destroy_user) }
+        end
+
+        context 'when the domain verification feature is not available' do
+          before do
+            stub_licensed_features(domain_verification: false)
+          end
+
+          it { is_expected.not_to be_allowed(:destroy_user) }
+        end
+
+        context 'when the user is not an enterprise user' do
+          let(:user) { create(:user) }
+
+          it { is_expected.not_to be_allowed(:destroy_user) }
+        end
+
+        context 'when the user is an enterprise user of another enterprise group' do
+          let(:user) { create(:enterprise_user) }
+
+          it { is_expected.not_to be_allowed(:destroy_user) }
+        end
+      end
+
+      context 'when current user is not Owner of the enterprise group' do
+        before do
+          enterprise_group.add_maintainer(current_user)
+        end
+
+        it { is_expected.not_to be_allowed(:destroy_user) }
+      end
+    end
   end
 
   describe ':create_user_personal_access_token' do
     subject { described_class.new(current_user, current_user) }
 
-    context 'when personal access tokens are disabled' do
+    context 'when personal access tokens are disabled on instance level' do
       before do
         stub_ee_application_setting(personal_access_tokens_disabled?: true)
       end
 
       it { is_expected.to be_disallowed(:create_user_personal_access_token) }
+    end
+
+    context 'when personal access tokens are disabled by enterprise group' do
+      let_it_be(:enterprise_group) do
+        create(:group, namespace_settings: create(:namespace_settings, disable_personal_access_tokens: true))
+      end
+
+      let_it_be(:enterprise_user_of_the_group) { create(:enterprise_user, enterprise_group: enterprise_group) }
+      let_it_be(:enterprise_user_of_another_group) { create(:enterprise_user) }
+
+      before do
+        stub_saas_features(disable_personal_access_tokens: true)
+        stub_licensed_features(disable_personal_access_tokens: true)
+      end
+
+      context 'for non-enterprise users of the group' do
+        let(:current_user) { enterprise_user_of_another_group }
+
+        it { is_expected.to be_allowed(:create_user_personal_access_token) }
+      end
+
+      context 'for enterprise users of the group' do
+        let(:current_user) { enterprise_user_of_the_group }
+
+        it { is_expected.to be_disallowed(:create_user_personal_access_token) }
+      end
     end
   end
 
@@ -194,6 +276,117 @@ RSpec.describe UserPolicy do
       end
 
       it_behaves_like 'changing a user', :make_profile_private
+    end
+  end
+
+  describe ':read_user_profile' do
+    using RSpec::Parameterized::TableSyntax
+
+    let_it_be(:user_public_profile) { create(:user, private_profile: false) }
+    let_it_be(:user_private_profile) { create(:user, private_profile: true) }
+
+    where(:user, :disable_private_profiles?, :make_profile_private?, :allowed?) do
+      ref(:user_private_profile) | true  | true  | false
+      ref(:user_private_profile) | true  | false | true
+      ref(:user_private_profile) | false | true  | false
+      ref(:user_private_profile) | false | false | false
+
+      ref(:user_public_profile)  | true  | true  | true
+      ref(:user_public_profile)  | true  | false | true
+      ref(:user_public_profile)  | false | true  | true
+      ref(:user_public_profile)  | false | false | true
+    end
+
+    with_them do
+      before do
+        stub_licensed_features(disable_private_profiles: disable_private_profiles?)
+        stub_application_setting(make_profile_private: make_profile_private?)
+      end
+
+      it { is_expected.to(allowed? ? be_allowed(:read_user_profile) : be_disallowed(:read_user_profile)) }
+    end
+  end
+
+  describe ':assign_default_duo_group' do
+    context 'with no user assignments' do
+      before do
+        stub_feature_flags(ai_model_switching: true)
+        stub_feature_flags(ai_user_default_duo_namespace: true)
+        stub_application_setting(duo_features_enabled: true)
+      end
+
+      it { is_expected.to be_disallowed(:assign_default_duo_group) }
+    end
+
+    context 'with duo user assignments' do
+      let!(:groups) { create_list(:group, 2) }
+
+      let!(:duo_pro_add_on) { create(:gitlab_subscription_add_on, :duo_pro) }
+
+      let!(:add_on_purchases) do
+        [
+          create(:gitlab_subscription_add_on_purchase, namespace: groups[0], add_on: duo_pro_add_on),
+          create(:gitlab_subscription_add_on_purchase, namespace: groups[1], add_on: duo_pro_add_on),
+          create(:gitlab_subscription_add_on_purchase, :duo_enterprise, namespace: groups[0])
+        ]
+      end
+
+      let!(:user_assignments) do
+        add_on_purchases.map do |purchase|
+          create(:gitlab_subscription_user_add_on_assignment, add_on_purchase: purchase, user: current_user)
+        end
+      end
+
+      let(:default_duo_namespace_enabled) { true }
+      let(:duo_features_enabled) { true }
+      let(:group_index) { 0 }
+
+      before do
+        enabled_namespace = group_index ? groups.at(group_index) : false
+        default_duo_namespace = default_duo_namespace_enabled ? current_user : false
+
+        stub_feature_flags(ai_model_switching: enabled_namespace)
+        stub_feature_flags(ai_user_default_duo_namespace: default_duo_namespace)
+
+        stub_application_setting(duo_features_enabled: duo_features_enabled)
+      end
+
+      describe 'When the instance is not SAAS' do
+        using RSpec::Parameterized::TableSyntax
+
+        where(:group_index, :disallowed_policy) do
+          0 |  be_disallowed(:assign_default_duo_group)
+          1 |  be_disallowed(:assign_default_duo_group)
+        end
+        with_them do
+          it { is_expected.to disallowed_policy }
+        end
+      end
+
+      describe 'When the instance is SAAS', :saas do
+        using RSpec::Parameterized::TableSyntax
+
+        # Since this policy work with logical AND operator
+        # We only need to test when one variable is false and the rest is true to validate it works correctly
+        # This make this test more intelligible
+        where(:group_index, :default_duo_namespace_enabled, :duo_features_enabled, :allowed?) do
+          0   | false | true  | false
+          0   | true  | false | false
+          0   | false | false | false
+          0   | true  | true  | true
+          1   | false | true  | false
+          1   | true  | false | false
+          1   | false | false | false
+          1   | true  | true  | true
+          nil | true  | true  | false
+        end
+
+        with_them do
+          it 'allows the user accordingly' do
+            is_expected.to(allowed? ? be_allowed(:assign_default_duo_group) : be_disallowed(:assign_default_duo_group))
+          end
+        end
+      end
     end
   end
 end

@@ -12,6 +12,7 @@ jest.mock('~/lib/utils/url_utility');
 describe('ee_component/vue_shared/components/web_ide_link', () => {
   const projectId = 1;
   const newWorkspacePath = 'workspaces/new';
+  const organizationId = '1';
   const projectPath = 'bar/foo';
   let wrapper;
 
@@ -85,9 +86,10 @@ describe('ee_component/vue_shared/components/web_ide_link', () => {
     describe('when workspaces dropdown group is visible', () => {
       beforeEach(async () => {
         createComponent({
-          props: { projectId, projectPath },
+          props: { projectId, projectPath, gitRef: 'v1.0.0' },
           provide: {
             newWorkspacePath,
+            organizationId,
             glFeatures: {
               remoteDevelopment: true,
             },
@@ -129,11 +131,11 @@ describe('ee_component/vue_shared/components/web_ide_link', () => {
             newWorkspacePath,
             borderPosition: 'top',
             supportsWorkspaces: true,
+            gitRef: 'v1.0.0',
           });
         });
       });
 
-      // TODO: This doesn't need to be a describe.each anymore...
       describe('when does not have cluster agents', () => {
         beforeEach(async () => {
           findGetProjectDetailsQuery().vm.$emit('result', { clusterAgents: [] });
@@ -152,6 +154,7 @@ describe('ee_component/vue_shared/components/web_ide_link', () => {
             newWorkspacePath,
             borderPosition: 'top',
             supportsWorkspaces: false,
+            gitRef: 'v1.0.0',
           });
         });
       });

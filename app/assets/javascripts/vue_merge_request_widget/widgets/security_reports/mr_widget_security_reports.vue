@@ -13,6 +13,7 @@ export default {
     GlDisclosureDropdown,
   },
   i18n: {
+    label: s__('ciReport|Security scanning'),
     apiError: s__(
       'SecurityReports|Failed to get security report information. Please reload the page or try again later.',
     ),
@@ -51,10 +52,13 @@ export default {
                 name: reportType.name,
                 id: reportType.id,
                 path: artifact.downloadPath,
+                fileType: artifact.fileType,
               });
             }
           });
         });
+
+        this.$emit('loaded', 0);
 
         return artifacts;
       },
@@ -74,16 +78,27 @@ export default {
       return { title: this.$options.i18n.scansHaveRun };
     },
     listboxOptions() {
-      return this.artifacts.map(({ name, path }) => ({
-        text: sprintf(s__('SecurityReports|Download %{artifactName}'), {
-          artifactName: name,
-        }),
-        href: path,
-        extraAttrs: {
-          download: '',
-          rel: 'nofollow',
-        },
-      }));
+      return this.artifacts
+        .filter(({ name, path }) => name && path)
+        .map(({ name, path, fileType }) => {
+          const text = fileType
+            ? sprintf(s__('SecurityReports|Download %{artifactName} (%{fileType})'), {
+                artifactName: name,
+                fileType: fileType.toLowerCase(),
+              })
+            : sprintf(s__('SecurityReports|Download %{artifactName}'), {
+                artifactName: name,
+              });
+
+          return {
+            text,
+            href: path,
+            extraAttrs: {
+              download: '',
+              rel: 'nofollow',
+            },
+          };
+        });
     },
   },
   methods: {
@@ -97,8 +112,8 @@ export default {
       text: s__(
         'ciReport|New vulnerabilities are vulnerabilities that the security scan detects in the merge request that are different to existing vulnerabilities in the default branch.',
       ),
-      learnMorePath: helpPagePath('user/application_security/index', {
-        anchor: 'merge-request',
+      learnMorePath: helpPagePath('user/application_security/detect/security_scanning_results', {
+        anchor: 'merge-request-security-widget',
       }),
     },
   },
@@ -116,6 +131,8 @@ export default {
     :is-collapsible="false"
     :help-popover="$options.widgetHelpPopover"
     :summary="summary"
+    :label="$options.i18n.label"
+    path="security-reports"
     @is-loading="handleIsLoading"
   >
     <template #action-buttons>
@@ -124,6 +141,7 @@ export default {
         size="small"
         icon="download"
         :items="listboxOptions"
+        :fluid-width="true"
       />
     </template>
   </mr-widget>

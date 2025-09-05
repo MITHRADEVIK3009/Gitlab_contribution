@@ -10,22 +10,12 @@ export default {
   props: {
     // Search
     namespace: {
-      type: String,
+      type: [Number, String],
       required: true,
     },
     searchInputPlaceholder: {
       type: String,
       required: true,
-    },
-    recentSearchesStorageKey: {
-      type: String,
-      required: false,
-      default: '',
-    },
-    initialFilterValue: {
-      type: Array,
-      required: false,
-      default: () => [],
     },
     // Sort
     initialSortBy: {

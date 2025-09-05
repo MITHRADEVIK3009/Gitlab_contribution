@@ -5,8 +5,6 @@ module CloudConnector
     class AvailableServiceData < BaseAvailableServiceData
       extend ::Gitlab::Utils::Override
 
-      IGNORE_CUT_OFF_DATE_EXPIRED_LIST = %i[self_hosted_models sast duo_workflow].freeze
-
       attr_reader :backend
 
       def initialize(name, cut_off_date, bundled_with, backend)
@@ -14,30 +12,35 @@ module CloudConnector
 
         @bundled_with = bundled_with
         @backend = backend
-      end
-
-      override :free_access?
-      def free_access?
-        cut_off_date_expired_enabled? ? false : super
+        @key_loader = ::CloudConnector::CachingKeyLoader.new
       end
 
       override :access_token
       def access_token(resource = nil, extra_claims: {})
-        ::Gitlab::CloudConnector::SelfIssuedToken.new(
-          audience: backend,
-          subject: Gitlab::CurrentSettings.uuid,
-          scopes: scopes_for(resource),
-          extra_claims: extra_claims
-        ).encoded
+        jwk = @key_loader.private_jwk
+
+        CloudConnector::TokenInstrumentation.instrument(jwk: jwk, operation_type: 'legacy', service_name: name.to_s) do
+          ::Gitlab::CloudConnector::JsonWebToken.new(
+            issuer: Doorkeeper::OpenidConnect.configuration.issuer,
+            audience: backend,
+            subject: Gitlab::CurrentSettings.uuid,
+            realm: ::CloudConnector.gitlab_realm,
+            scopes: scopes_for(resource),
+            ttl: 1.hour,
+            extra_claims: extra_claims
+          ).encode(jwk)
+        end
       end
 
       private
 
-      def cut_off_date_expired_enabled?
-        return false unless ::Gitlab.dev_or_test_env? || ::Gitlab.staging?
-        return false if IGNORE_CUT_OFF_DATE_EXPIRED_LIST.include?(name)
+      def gitlab_org_group
+        @gitlab_org_group ||= Group.find_by_path_or_name('gitlab-org')
+      end
 
-        Feature.enabled?(:cloud_connector_cut_off_date_expired, :instance, type: :ops)
+      # Returns whether the service is free to access (no addon purchases is required)
+      def free_access?
+        cut_off_date.nil? || cut_off_date&.future?
       end
 
       def scopes_for(resource)
@@ -55,7 +58,7 @@ module CloudConnector
       end
 
       def add_on_purchases_for(resource = nil)
-        resource.is_a?(User) ? add_on_purchases_assigned_to(resource) : add_on_purchases(resource)
+        GitlabSubscriptions::AddOnPurchase.for_active_add_ons(add_on_names, resource)
       end
 
       def allowed_scopes_during_free_access

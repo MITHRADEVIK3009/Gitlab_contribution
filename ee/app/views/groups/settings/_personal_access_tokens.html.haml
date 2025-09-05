@@ -1,10 +1,6 @@
-- return unless group.root? && group.licensed_feature_available?(:disable_personal_access_tokens)
+- return unless group.disable_personal_access_tokens_available? || (group.root? && ::Gitlab::Saas.enabled? && License.feature_available?(:service_accounts))
 
-%h5= _('Personal access tokens')
+%h5= s_('AccessTokens|Personal access tokens')
 
 .form-group.gl-mb-3
-  = f.gitlab_ui_checkbox_component :disable_personal_access_tokens, checkbox_options: { checked: group.disable_personal_access_tokens? } do |c|
-    - c.with_label do
-      = s_('GroupSettings|Disable personal access tokens')
-    - c.with_help_text do
-      = s_("GroupSettings|If enabled, enterprise user accounts will not be able to use personal access tokens.")
+  = render_if_exists 'groups/settings/service_accounts_pats_expiration_enforced', f: f, group: @group

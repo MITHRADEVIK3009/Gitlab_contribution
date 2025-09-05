@@ -4,17 +4,31 @@ module EE
   module MergeRequests
     module BaseService
       extend ::Gitlab::Utils::Override
+      include ::Gitlab::InternalEventsTracking
 
       private
 
-      attr_accessor :blocking_merge_requests_params, :suggested_reviewer_ids
+      attr_accessor :blocking_merge_requests_params
+
+      def assign_duo_as_reviewer(merge_request)
+        project = merge_request.project
+        return unless project.auto_duo_code_review_enabled
+        return unless project.duo_enterprise_features_available?
+
+        if merge_request.ai_review_merge_request_allowed?(current_user)
+          duo_bot = ::Users::Internal.duo_code_review_bot
+          merge_request.reviewers << duo_bot unless merge_request.reviewer_ids.include?(duo_bot.id)
+        else
+          merge_request.duo_code_review_attempted = true
+        end
+      end
 
       override :handle_reviewers_change
       def handle_reviewers_change(merge_request, old_reviewers)
         super
         new_reviewers = merge_request.reviewers - old_reviewers
-        capture_suggested_reviewers_accepted(merge_request)
         set_requested_changes(merge_request, new_reviewers) if new_reviewers.any?
+        request_duo_code_review(merge_request) if new_reviewers.any?(&:duo_code_review_bot?)
       end
 
       override :execute_external_hooks
@@ -41,19 +55,23 @@ module EE
         super
       end
 
-      override :filter_suggested_reviewers
-      def filter_suggested_reviewers
-        suggested_reviewer_ids_from_params = params.delete(:suggested_reviewer_ids)
-        return if suggested_reviewer_ids_from_params.blank?
-
-        self.suggested_reviewer_ids = suggested_reviewer_ids_from_params & params[:reviewer_ids]
-      end
-
       def set_requested_changes(merge_request, new_reviewers)
         requested_changes_users = merge_request.requested_changes_for_users(new_reviewers.map(&:id))
 
         merge_request.merge_request_reviewers_with(requested_changes_users.select(:user_id))
           .update_all(state: :requested_changes)
+      end
+
+      override :request_duo_code_review
+      def request_duo_code_review(merge_request)
+        # NOTE: Skip if the merge_request has just been created and its diffs are not yet ready since
+        #   they are generated asynchronously.
+        #   Duo code review will then be triggered in AfterCreateService after diffs are created.
+        return unless merge_request.merge_request_diff.persisted?
+        return if merge_request.merge_request_diff.empty?
+        return unless merge_request.ai_review_merge_request_allowed?(current_user)
+
+        ::Llm::ReviewMergeRequestService.new(current_user, merge_request).execute
       end
 
       def reset_approvals?(merge_request, _newrev)
@@ -106,11 +124,44 @@ module EE
         )
       end
 
-      def capture_suggested_reviewers_accepted(merge_request)
-        return if suggested_reviewer_ids.blank?
+      def audit_security_policy_branch_bypass(merge_request)
+        matching_policies = merge_request.security_policies_with_branch_exceptions
 
-        ::MergeRequests::CaptureSuggestedReviewersAcceptedWorker
-          .perform_async(merge_request.id, suggested_reviewer_ids)
+        return if matching_policies.empty?
+
+        track_internal_event('check_merge_request_branch_exceptions_bypass', project: merge_request.project,
+          additional_properties: {
+            value: merge_request.id
+          }
+        )
+
+        matching_policies.each do |policy|
+          log_audit_event_for_policy_bypass(merge_request, policy)
+        end
+      end
+
+      def log_audit_event_for_policy_bypass(merge_request, policy)
+        project = merge_request.project
+        message = <<~MSG.squish
+          Approvals in merge request (#{project.full_path}!#{merge_request.iid}) with source branch
+          '#{merge_request.source_branch}' and target branch '#{merge_request.target_branch}'
+          was bypassed by security policy
+        MSG
+
+        ::Gitlab::Audit::Auditor.audit({
+          name: 'merge_request_branch_bypassed_by_security_policy',
+          author: current_user,
+          scope: policy.security_policy_management_project,
+          target: policy,
+          message: message,
+          additional_details: {
+            merge_request_id: merge_request.id,
+            merge_request_iid: merge_request.iid,
+            source_branch: merge_request.source_branch,
+            target_branch: merge_request.target_branch,
+            project_id: project.id
+          }
+        })
       end
 
       def log_audit_event(merge_request, event_name, message)

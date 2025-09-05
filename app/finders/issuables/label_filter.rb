@@ -5,13 +5,6 @@ module Issuables
     include Gitlab::Utils::StrongMemoize
     extend Gitlab::Cache::RequestCache
 
-    def initialize(project:, group:, **kwargs)
-      @project = project
-      @group = group
-
-      super(**kwargs)
-    end
-
     def filter(issuables)
       filtered = by_label(issuables)
       filtered = by_label_union(filtered)
@@ -39,8 +32,6 @@ module Issuables
     # rubocop: enable CodeReuse/ActiveRecord
 
     private
-
-    attr_reader :project, :group
 
     # rubocop: disable CodeReuse/ActiveRecord
     def by_label(issuables)
@@ -139,7 +130,7 @@ module Issuables
 
       Label
         .from_union([group_labels, project_labels], remove_duplicates: false)
-        .reorder(nil)
+        .without_order
         .pluck(:title, :id)
         .group_by(&:first)
         .values
@@ -155,7 +146,8 @@ module Issuables
 
     # rubocop: disable CodeReuse/ActiveRecord
     def project_labels_for_root_namespace
-      Label.where(group_id: nil).where(project_id: Project.select(:id).where(namespace_id: root_namespace.self_and_descendant_ids))
+      Label.where(group_id: nil)
+           .where(project_id: Project.select(:id).where(namespace_id: root_namespace.self_and_descendant_ids))
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
@@ -194,7 +186,7 @@ module Issuables
 
     def root_namespace
       strong_memoize(:root_namespace) do
-        (@project || @group)&.root_ancestor
+        parent&.root_ancestor
       end
     end
   end

@@ -1,13 +1,10 @@
 {
   "definitions": {
-    "scannerVersion": {
-      "type": "string"
-    },
-    "fileName": {
-      "type": "string"
-    },
-    "checksum": {
-      "type": "string"
+    "file_paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     },
     "libs": {
       "type": "array",

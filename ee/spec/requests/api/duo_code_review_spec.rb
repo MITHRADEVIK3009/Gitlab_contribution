@@ -18,53 +18,66 @@ RSpec.describe API::DuoCodeReview, feature_category: :code_review_workflow do
     let(:dev_or_test_env?) { true }
     let(:license_feature_available) { true }
     let(:global_feature_flag_enabled) { true }
-    let(:feature_flag_enabled) { true }
     let(:current_user) { authorized_user }
-    let(:new_path) { 'path.md' }
-    let(:diff) { 'Diff' }
-    let(:hunk) { 'Hunk' }
+    let(:raw_diffs) do
+      <<~DIFFS
+        diff --git a/path.md b/path.md
+        index 1234567..abcdefg 100644
+        --- a/path.md
+        +++ b/path.md
+        @@ -1,1 +1,1 @@
+        -Old content
+        +New content
+      DIFFS
+    end
+
+    let(:mr_title) { 'Test MR Title' }
+    let(:mr_description) { 'Test MR Description' }
+    let(:files_content) { "# Title\n\nNew content\n\nMore content" }
     let(:headers) { {} }
 
     let(:body) do
       {
-        new_path: new_path,
-        diff: diff,
-        hunk: hunk
+        diffs: raw_diffs,
+        mr_title: mr_title,
+        mr_description: mr_description,
+        files_content: { 'path.md' => files_content }
       }
     end
 
     let(:review_prompt) { { messages: ['prompt'] } }
-    let(:review_response) { { content: [{ text: 'Review response' }] } }
+    let(:review_response) do
+      instance_double(
+        HTTParty::Response,
+        body: { content: 'Review response' }.to_json,
+        success?: true
+      )
+    end
+
+    let(:expected_diffs_and_paths) do
+      {
+        'path.md' => raw_diffs
+      }
+    end
+
+    let(:expected_files_content) do
+      {
+        'path.md' => files_content
+      }
+    end
 
     subject(:post_api) do
       post api('/duo_code_review/evaluations', current_user), headers: headers, params: body
     end
 
     before do
-      stub_licensed_features(ai_review_mr: license_feature_available)
+      stub_licensed_features(review_merge_request: license_feature_available)
       stub_feature_flags(ai_global_switch: global_feature_flag_enabled)
-      stub_feature_flags(ai_review_merge_request: feature_flag_enabled)
 
       allow(Gitlab).to receive(:dev_or_test_env?).and_return(dev_or_test_env?)
 
-      allow_next_instance_of(
-        ::Gitlab::Llm::Templates::ReviewMergeRequest,
-        new_path,
-        diff,
-        hunk
-      ) do |prompt|
-        allow(prompt).to receive(:to_prompt).and_return(review_prompt)
-      end
-
-      allow_next_instance_of(
-        ::Gitlab::Llm::Anthropic::Client,
-        authorized_user,
-        unit_primitive: 'review_merge_request'
-      ) do |client|
-        allow(client)
-          .to receive(:messages_complete)
-          .with(review_prompt)
-          .and_return(review_response)
+      allow_next_instance_of(Gitlab::Llm::AiGateway::Client) do |client|
+        allow(client).to receive(:complete_prompt).and_return(review_response)
       end
 
       post_api
@@ -93,18 +106,6 @@ RSpec.describe API::DuoCodeReview, feature_category: :code_review_workflow do
       it { expect(response).to have_gitlab_http_status(:not_found) }
     end
 
-    context 'when ai_global_switch is disabled' do
-      let(:global_feature_flag_enabled) { false }
-
-      it { expect(response).to have_gitlab_http_status(:not_found) }
-    end
-
-    context 'when ai_review_merge_request is disabled' do
-      let(:feature_flag_enabled) { false }
-
-      it { expect(response).to have_gitlab_http_status(:not_found) }
-    end
-
     context 'when token is used' do
       let(:current_user) { nil }
       let(:access_token) { tokens[:api] }
@@ -122,6 +123,166 @@ RSpec.describe API::DuoCodeReview, feature_category: :code_review_workflow do
         let(:access_token) { tokens[:read_api] }
 
         it { expect(response).to have_gitlab_http_status(:forbidden) }
+      end
+    end
+
+    context 'when required parameters are missing' do
+      context 'when mr_title parameter is missing' do
+        let(:body) do
+          {
+            diffs: raw_diffs,
+            mr_description: mr_description,
+            files_content: { 'path.md' => files_content }
+          }
+        end
+
+        it { expect(response).to have_gitlab_http_status(:bad_request) }
+      end
+
+      context 'when mr_description parameter is missing' do
+        let(:body) do
+          {
+            diffs: raw_diffs,
+            mr_title: mr_title,
+            files_content: { 'path.md' => files_content }
+          }
+        end
+
+        it { expect(response).to have_gitlab_http_status(:bad_request) }
+      end
+
+      context 'when diffs parameter is missing' do
+        let(:body) do
+          {
+            mr_title: mr_title,
+            mr_description: mr_description,
+            files_content: { 'path.md' => files_content }
+          }
+        end
+
+        it { expect(response).to have_gitlab_http_status(:bad_request) }
+      end
+
+      context 'when files_content parameter is missing' do
+        let(:body) do
+          {
+            diffs: raw_diffs,
+            mr_title: mr_title,
+            mr_description: mr_description
+          }
+        end
+
+        it { expect(response).to have_gitlab_http_status(:bad_request) }
+      end
+    end
+
+    context 'with more complex diff content' do
+      let(:raw_diffs) do
+        <<~DIFFS
+        diff --git a/file1.rb b/file1.rb
+        index 123..456 100644
+        --- a/file1.rb
+        +++ b/file1.rb
+        @@ -1,3 +1,3 @@
+        -old line
+        +new line
+        unchanged
+        diff --git a/file2.rb b/file2.rb
+        index 789..012 100644
+        --- a/file2.rb
+        +++ b/file2.rb
+        @@ -5,2 +5,2 @@
+        -another old line
+        +another new line
+        DIFFS
+      end
+
+      let(:file1_content) { "# File 1\nnew line\nunchanged\nmore content" }
+      let(:file2_content) { "# File 2\nsome content\nanother new line" }
+      let(:body) do
+        {
+          diffs: raw_diffs,
+          mr_title: mr_title,
+          mr_description: mr_description,
+          files_content: {
+            'file1.rb' => file1_content,
+            'file2.rb' => file2_content
+          }
+        }
+      end
+
+      let(:expected_diffs_and_paths) do
+        {
+          'file1.rb' => %r{diff --git a/file1\.rb b/file1\.rb.+}m,
+          'file2.rb' => %r{diff --git a/file2\.rb b/file2\.rb.+}m
+        }
+      end
+
+      let(:expected_files_content) do
+        {
+          'file1.rb' => file1_content,
+          'file2.rb' => file2_content
+        }
+      end
+
+      it 'correctly processes multiple files' do
+        expect(response).to have_gitlab_http_status(:created)
+      end
+    end
+
+    context 'when extracting review from response' do
+      let(:evaluation_response_with_steps) do
+        <<~RESPONSE
+        <step1>
+        Understanding the context: This MR implements an order orchestration service
+        </step1>
+
+        <step2>
+        Analyzing the diff thoroughly: The code adds a complete OrderOrchestrator struct
+        </step2>
+
+        <review>
+        <comment file="internal/services/order_orchestrator.go" old_line="" new_line="26">
+        The HTTP client lacks timeout configuration
+        </comment>
+        </review>
+        RESPONSE
+      end
+
+      it 'extracts only the review section from the response' do
+        evaluator_double = instance_double(Gitlab::Llm::Evaluators::ReviewMergeRequest)
+        allow(Gitlab::Llm::Evaluators::ReviewMergeRequest).to receive(:new).and_return(evaluator_double)
+        allow(evaluator_double).to receive(:execute).and_return(evaluation_response_with_steps)
+
+        post api('/duo_code_review/evaluations', current_user), headers: headers, params: body
+
+        expect(response).to have_gitlab_http_status(:created)
+
+        response_body = ::Gitlab::Json.parse(response.body)
+        extracted_review =
+          <<~REVIEW.strip
+          <review>
+          <comment file="internal/services/order_orchestrator.go" old_line="" new_line="26">
+          The HTTP client lacks timeout configuration
+          </comment>
+          </review>
+          REVIEW
+
+        expect(response_body['review']).to eq(extracted_review)
+        expect(response_body['review']).not_to include('<step')
+      end
+    end
+
+    context 'when response has no review tags' do
+      it 'returns the original response' do
+        evaluator_double = instance_double(Gitlab::Llm::Evaluators::ReviewMergeRequest)
+        allow(Gitlab::Llm::Evaluators::ReviewMergeRequest).to receive(:new).and_return(evaluator_double)
+        allow(evaluator_double).to receive(:execute).and_return('Response without review tags')
+
+        post api('/duo_code_review/evaluations', current_user), headers: headers, params: body
+
+        expect(response).to have_gitlab_http_status(:created)
+        expect(::Gitlab::Json.parse(response.body)['review']).to eq('Response without review tags')
       end
     end
   end

@@ -79,7 +79,8 @@ export default {
       this.filters = value === NEWLY_DETECTED ? DEFAULT_VULNERABILITY_STATES : [];
       this.$emit('change-group', value);
     },
-    emitVulnerabilityStates() {
+    emitVulnerabilityStates(value) {
+      this.filters = value;
       const selectedStates = Object.values(this.filters).flatMap((states) => states);
       this.$emit('input', selectedStates);
     },
@@ -90,7 +91,7 @@ export default {
 <template>
   <section-layout
     :key="filter"
-    class="gl-w-full gl-bg-white gl-pr-2"
+    class="gl-w-full gl-bg-default gl-pr-2"
     :rule-label="label"
     :label-classes="labelClasses"
     :show-remove-button="showRemoveButton"
@@ -106,7 +107,7 @@ export default {
           @select="selectVulnerabilityStateGroup"
         />
         <rule-multi-select
-          v-model="filters"
+          :value="filters"
           :item-type-name="$options.i18n.vulnerabilityStates"
           :items="$options.APPROVAL_VULNERABILITY_STATES[selectedFilter]"
           data-testid="vulnerability-states-select"

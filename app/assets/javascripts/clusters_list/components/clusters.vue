@@ -76,6 +76,7 @@ export default {
         {
           key: 'name',
           label: __('Kubernetes cluster'),
+          isRowHeader: true,
           tdClass,
         },
         {
@@ -252,7 +253,7 @@ export default {
             class="gl-flex gl-h-6 gl-w-6 gl-items-center"
           />
 
-          <gl-link :href="item.path" class="gl-px-3">
+          <gl-link :href="item.path" class="gl-px-3 gl-font-normal">
             {{ item.name }}
           </gl-link>
 
@@ -268,7 +269,7 @@ export default {
       <template #cell(node_size)="{ item }">
         <span v-if="item.nodes">{{ item.nodes.length }}</span>
 
-        <gl-skeleton-loader v-else-if="loadingNodes" :lines="1" :class="contentAlignClasses" />
+        <gl-skeleton-loader v-else-if="loadingNodes" :lines="1" />
 
         <node-error-help-text
           v-else-if="item.kubernetes_errors"
@@ -289,7 +290,7 @@ export default {
           </gl-sprintf>
         </span>
 
-        <gl-skeleton-loader v-else-if="loadingNodes" :lines="1" :class="contentAlignClasses" />
+        <gl-skeleton-loader v-else-if="loadingNodes" :lines="1" />
 
         <node-error-help-text
           v-else-if="item.kubernetes_errors"
@@ -310,7 +311,7 @@ export default {
           </gl-sprintf>
         </span>
 
-        <gl-skeleton-loader v-else-if="loadingNodes" :lines="1" :class="contentAlignClasses" />
+        <gl-skeleton-loader v-else-if="loadingNodes" :lines="1" />
 
         <node-error-help-text
           v-else-if="item.kubernetes_errors"
@@ -321,7 +322,7 @@ export default {
       </template>
 
       <template #cell(cluster_type)="{ value }">
-        <gl-badge variant="muted">
+        <gl-badge variant="neutral">
           {{ value }}
         </gl-badge>
       </template>

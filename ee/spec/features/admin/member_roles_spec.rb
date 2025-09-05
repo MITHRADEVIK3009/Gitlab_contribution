@@ -10,7 +10,7 @@ RSpec.describe 'Instance-level Member Roles', feature_category: :permissions do
 
   let(:name) { 'My custom role' }
   let(:description) { 'My role description' }
-  let(:permissions) { ['Read vulnerability'] }
+  let(:permissions) { ['Manage vulnerabilities'] }
   let(:access_level) { 'Developer' }
 
   before do
@@ -18,7 +18,8 @@ RSpec.describe 'Instance-level Member Roles', feature_category: :permissions do
   end
 
   def create_role(access_level, name, description, permissions)
-    click_link s_('MemberRole|New role')
+    click_button s_('MemberRole|New role')
+    click_link s_('MemberRole|Member role')
     wait_for_requests
 
     fill_in 'Name', with: name
@@ -40,7 +41,7 @@ RSpec.describe 'Instance-level Member Roles', feature_category: :permissions do
 
       expect(created_member_role).not_to be_nil
 
-      expect(page).to have_content("#{created_member_role.name} Custom role #{created_member_role.description}")
+      expect(page).to have_content("#{created_member_role.name} Custom member role #{created_member_role.description}")
     end
   end
 
@@ -95,10 +96,10 @@ RSpec.describe 'Instance-level Member Roles', feature_category: :permissions do
         stub_saas_features(gitlab_com_subscriptions: true)
       end
 
-      it 'renders 404' do
+      it 'renders the page' do
         visit admin_application_settings_roles_and_permissions_path
 
-        expect(page).to have_gitlab_http_status(:not_found)
+        expect(page).to have_gitlab_http_status(:ok)
       end
     end
   end

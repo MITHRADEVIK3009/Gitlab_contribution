@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# rubocop:disable Gitlab/DocUrl -- Development purpose
+# rubocop:disable Gitlab/DocumentationLinks/HardcodedUrl -- Development purpose
 module Gitlab
   module ProductAnalytics
     module Developments
@@ -71,7 +71,10 @@ module Gitlab
         def ensure_application_settings
           puts "Enabling application settings...."
 
-          Gitlab::CurrentSettings.current_application_settings.update!(check_namespace_plan: true)
+          Gitlab::CurrentSettings.current_application_settings.update!(
+            check_namespace_plan: true,
+            allow_local_requests_from_web_hooks_and_services: true
+          )
         end
 
         # rubocop:disable CodeReuse/ActiveRecord -- Development purpose
@@ -116,4 +119,4 @@ module Gitlab
     end
   end
 end
-# rubocop:enable Gitlab/DocUrl
+# rubocop:enable Gitlab/DocumentationLinks/HardcodedUrl

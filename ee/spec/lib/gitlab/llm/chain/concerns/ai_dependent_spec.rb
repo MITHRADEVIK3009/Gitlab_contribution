@@ -78,7 +78,10 @@ RSpec.describe Gitlab::Llm::Chain::Concerns::AiDependent, feature_category: :duo
 
   describe '#request' do
     let(:tool) { ::Gitlab::Llm::Chain::Tools::IssueReader::Executor.new(context: context, options: options) }
-    let(:prompt_options) { tool.prompt.deep_merge({ options: { inputs: options, use_ai_gateway_agent_prompt: true } }) }
+    let(:prompt_options) do
+      tool.prompt.deep_merge({ options: { inputs: options, use_ai_gateway_agent_prompt: true,
+                                          prompt_version: '^1.0.0' } })
+    end
 
     before do
       allow(Gitlab::Llm::Logger).to receive(:build).and_return(logger)
@@ -126,7 +129,8 @@ RSpec.describe Gitlab::Llm::Chain::Concerns::AiDependent, feature_category: :duo
             inputs: {
               field: :test_field
             },
-            use_ai_gateway_agent_prompt: true
+            use_ai_gateway_agent_prompt: true,
+            prompt_version: '^1.0.0'
           }
         ),
         unit_primitive: :test
@@ -135,25 +139,15 @@ RSpec.describe Gitlab::Llm::Chain::Concerns::AiDependent, feature_category: :duo
       tool.request
     end
 
-    it 'logs the request', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/463465' do
+    it 'logs the request' do
+      allow(ai_request).to receive(:request)
       expected_prompt = tool.prompt[:prompt]
 
       tool.request
 
       expect(logger).to have_received(:conditional_info).with(context.current_user, a_hash_including(
-        message: "Content of the prompt from chat request", klass: tool.class.to_s, prompt: expected_prompt))
-    end
-
-    context 'when prompt_migration_issue_reader feature flag is disabled' do
-      before do
-        stub_feature_flags(prompt_migration_issue_reader: false)
-      end
-
-      it 'does not send params to use ai gateway prompt' do
-        expect(ai_request).to receive(:request).with(tool.prompt, unit_primitive: nil)
-
-        tool.request
-      end
+        message: "Content of the prompt from chat request", event_name: "prompt_content", ai_component: "duo_chat",
+        prompt: expected_prompt))
     end
   end
 end

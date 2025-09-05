@@ -2,13 +2,8 @@
 
 namespace :gitlab do
   namespace :duo do
-    desc 'GitLab | Duo | Enable GitLab Duo features on the specified group'
-    task :setup, [:root_group_path, :add_on] => :environment do |_, args|
-      Gitlab::Duo::Developments::Setup.new(args).execute
-    end
-
-    desc 'GitLab | Duo | Enable GitLab Duo features for the instance'
-    task :setup_instance, [:add_on] => :environment do |_, args|
+    desc 'GitLab | Duo | Enable GitLab Duo features'
+    task :setup, [:add_on] => :environment do |_, args|
       Gitlab::Duo::Developments::Setup.new(args).execute
     end
 
@@ -17,15 +12,29 @@ namespace :gitlab do
       Gitlab::Duo::Developments::FeatureFlagEnabler.execute
     end
 
+    desc 'GitLab | Duo | Seed development self-hosted models'
+    task seed_self_hosted_models: :gitlab_environment do
+      Gitlab::Duo::Developments::DevSelfHostedModelsManager.seed_models
+    end
+
+    desc 'GitLab | Duo | Cleans up seeded self-hosted models and configurations'
+    task clean_up_duo_self_hosted: :gitlab_environment do
+      Gitlab::Duo::Developments::DevSelfHostedModelsManager.clean_up_duo_self_hosted
+    end
+
+    desc 'GitLab | Duo | List self-hosted models'
+    task list_self_hosted_models: :gitlab_environment do
+      Gitlab::Duo::Developments::DevSelfHostedModelsManager.list_models
+    end
+
     desc 'GitLab | Duo | Create evaluation-ready group'
     task :setup_evaluation, [:root_group_path] => :environment do |_, args|
-      group = Gitlab::Duo::Developments::Setup.new(args).execute
-      Gitlab::Duo::Developments::SetupGroupsForModelEvaluation.new(group).execute
+      Gitlab::Duo::Developments::SetupGroupsForModelEvaluation.new(args).execute
     end
 
     desc 'GitLab | Duo | Verify self-hosted Duo setup'
-    task verify_self_hosted_setup: :gitlab_environment do
-      Gitlab::Duo::Administration::VerifySelfHostedSetup.new.execute
+    task :verify_self_hosted_setup, [:username] => :gitlab_environment do |_, args|
+      Gitlab::Duo::Administration::VerifySelfHostedSetup.new(args[:username]).execute
     end
   end
 end

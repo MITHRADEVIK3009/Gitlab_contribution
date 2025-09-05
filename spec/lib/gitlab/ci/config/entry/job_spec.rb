@@ -244,12 +244,27 @@ RSpec.describe Gitlab::Ci::Config::Entry::Job, feature_category: :pipeline_compo
         end
       end
 
-      context 'when script and run are used together' do
-        let(:config) { { script: 'rspec', run: [{ name: 'step1', step: 'some reference' }] } }
+      context 'when mutually exclusive keys are used with run' do
+        using RSpec::Parameterized::TableSyntax
 
-        it 'returns error about using script and run' do
-          expect(entry).not_to be_valid
-          expect(entry.errors).to include 'job config these keys cannot be used together: script, run'
+        where(:conflicting_key, :error_message) do
+          :script        | 'job config these keys cannot be used together: script, run'
+          :before_script | 'job config these keys cannot be used together: before_script, run'
+          :after_script  | 'job config these keys cannot be used together: after_script, run'
+        end
+
+        with_them do
+          let(:config) do
+            {
+              conflicting_key => 'rspec',
+              run: [{ name: 'step1', step: 'some reference' }]
+            }
+          end
+
+          it 'returns error about mutually exclusive keys' do
+            expect(entry).not_to be_valid
+            expect(entry.errors).to include error_message
+          end
         end
       end
 
@@ -274,7 +289,7 @@ RSpec.describe Gitlab::Ci::Config::Entry::Job, feature_category: :pipeline_compo
               step: 'some reference',
               script: 'echo'
             }]
-          } | 'job run value at /0 should use only one of: step, script'
+          } | 'job run object property at `/0/script` is a disallowed additional property'
 
           'when a required subkey is missing' | {
             stage: 'build',
@@ -778,12 +793,42 @@ RSpec.describe Gitlab::Ci::Config::Entry::Job, feature_category: :pipeline_compo
       :'something-else' | {} | false
       :'something-else' | { pages: true } | true
       :'something-else' | { pages: { path_prefix: 'foo' } } | true
+      :'something-else' | { pages: { publish: '/some-folder' } } | true
       :'something-else' | { pages: false } | false
       :'something-else' | { pages: nil } | false
     end
 
     with_them do
       subject { described_class.new(config, name: name).pages_job? }
+
+      it { is_expected.to eq(result) }
+    end
+  end
+
+  describe '#artifacts_with_pages_publish_path', :aggregate_failures, feature_category: :pages do
+    where(:name, :config, :result) do
+      :pages | {} | { paths: ["public"] }
+      :pages | { pages: { publish: 'foo' } } | { paths: ["foo"] }
+      :pages | { pages: { publish: 'foo' }, artifacts: { paths: ['foo'] } } | { paths: ["foo"] }
+      :pages | { artifacts: { paths: ['foo'] } } | { paths: %w[foo public] }
+      :pages | { pages: { publish: 'foo' }, artifacts: { paths: ['bar'] } } | { paths: %w[bar foo] }
+      :pages | { pages: { publish: 'public' }, artifacts: { paths: ['public'] } } | { paths: ["public"] }
+      :pages | { artifacts: {} } | { paths: ["public"] }
+      :pages | { artifacts: { paths: [] } } | { paths: ["public"] }
+      :pages | { pages: false } | nil
+      :'non-pages' | {} | nil
+      :custom | { pages: { publish: 'foo' } } | { paths: ["foo"] }
+      :custom | { pages: true, publish: 'foo', artifacts: { paths: ['bar'] } } | { paths: %w[bar foo] }
+    end
+
+    before do
+      allow_next_instance_of(described_class) do |job|
+        allow(job).to receive(:artifacts_value).and_return(config[:artifacts])
+      end
+    end
+
+    with_them do
+      subject { described_class.new(config, name: name).artifacts_with_pages_publish_path }
 
       it { is_expected.to eq(result) }
     end
@@ -954,8 +999,8 @@ RSpec.describe Gitlab::Ci::Config::Entry::Job, feature_category: :pipeline_compo
               run: [
                 {
                   name: 'step1',
-                  script: 'echo $MY_INPUT',
-                  inputs: { MY_INPUT: 'some value' }
+                  script: 'echo ${{env.MY_ENV}}',
+                  env: { MY_ENV: 'some value' }
                 }
               ]
             }

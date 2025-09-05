@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Admin views Subscription', :js, feature_category: :subscription_management do
+RSpec.describe 'Admin views Subscription', :js, feature_category: :plan_provisioning do
   include Spec::Support::Helpers::ModalHelpers
 
   let_it_be(:admin) { create(:admin) }
@@ -301,6 +301,29 @@ RSpec.describe 'Admin views Subscription', :js, feature_category: :subscription_
           expect(page).not_to have_link('Activate a license', href: general_admin_application_settings_path)
         end
       end
+    end
+  end
+
+  context 'for duo_amazon_q_alert dismissal' do
+    it 'dismisses the banner when clicking the close button' do
+      create(:gitlab_subscription_add_on_purchase, :self_managed, :duo_amazon_q)
+      alert_content = s_('AmazonQ|GitLab Duo with Amazon Q')
+
+      visit(admin_subscription_path)
+
+      expect(page).to have_content(alert_content)
+
+      within_testid('duo-amazon-q-alert') do
+        find('.gl-dismiss-btn').click
+
+        wait_for_all_requests
+      end
+
+      expect(page).not_to have_content(alert_content)
+
+      page.refresh
+
+      expect(page).not_to have_content(alert_content)
     end
   end
 

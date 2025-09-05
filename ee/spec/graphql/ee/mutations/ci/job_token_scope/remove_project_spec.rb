@@ -17,7 +17,7 @@ RSpec.describe Mutations::Ci::JobTokenScope::RemoveProject, feature_category: :c
         direction: :inbound,
         source_project: project,
         target_project: target_project,
-        job_token_policies: %w[read_project read_package]
+        job_token_policies: %w[read_deployments read_packages]
       )
     end
 
@@ -59,7 +59,7 @@ RSpec.describe Mutations::Ci::JobTokenScope::RemoveProject, feature_category: :c
 
       let(:expected_audit_message) do
         "Project #{target_project_path} was removed from inbound list of allowed projects for #{project_path}, " \
-          "with job token permissions: read_project, read_package"
+          "with job token policies: read_deployments, read_packages"
       end
 
       let(:event_name) { 'secure_ci_job_token_project_removed' }
@@ -70,27 +70,11 @@ RSpec.describe Mutations::Ci::JobTokenScope::RemoveProject, feature_category: :c
         resolver
       end
 
-      context 'when feature-flag `add_policies_to_ci_job_token` is disabled' do
-        let(:expected_audit_message) do
-          "Project #{target_project_path} was removed from inbound list of allowed projects for #{project_path}"
-        end
-
-        before do
-          stub_feature_flags(add_policies_to_ci_job_token: false)
-        end
-
-        it 'logs an audit event without job token policies' do
-          expect(::Gitlab::Audit::Auditor).to receive(:audit).with(hash_including(expected_audit_context))
-
-          resolver
-        end
-      end
-
       context 'when service returns an error' do
         it 'does not log an audit event' do
           expect_next_instance_of(::Ci::JobTokenScope::RemoveProjectService) do |service|
             expect(service)
-             .to receive(:validate_edit!)
+             .to receive(:validate_source_project_and_target_project_access!)
             .and_raise(::Ci::JobTokenScope::EditScopeValidations::ValidationError)
           end
 
@@ -101,7 +85,15 @@ RSpec.describe Mutations::Ci::JobTokenScope::RemoveProject, feature_category: :c
       end
     end
 
-    context 'when user removes target project to the default outbound job token scope' do
+    context 'when user removes target project from the outbound job token scope' do
+      let(:mutation_args) do
+        {
+          project_path: project_path,
+          target_project_path: target_project_path,
+          direction: :outbound
+        }
+      end
+
       it 'does not log an audit event' do
         expect(::Gitlab::Audit::Auditor).not_to receive(:audit)
 

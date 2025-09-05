@@ -7,272 +7,160 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
   let_it_be(:group) { create(:group, parent: parent_group) }
   let_it_be(:label) { create(:group_label, group: group) }
   let_it_be(:project) { create(:project, group: group) }
-  let_it_be(:work_item) { create(:work_item, :opened, labels: [label], namespace: group) }
-  let_it_be(:user_work_item) { create(:work_item, :opened, labels: [label], namespace: create(:namespace)) }
-  let_it_be(:project_work_item) { create(:work_item, :opened, labels: [label], project: project) }
+  let_it_be(:user_project) { create(:project, namespace: create(:namespace)) }
+  let_it_be(:work_item) do
+    group_milestone = create(:milestone, group: group, start_date: Date.tomorrow, due_date: 1.week.from_now)
+    create(:work_item, :opened, labels: [label], namespace: group, milestone: group_milestone,
+      health_status: :on_track, weight: 3)
+  end
+
+  let_it_be_with_reload(:user_work_item) do
+    user_project_milestone = create(:milestone, project: user_project, start_date: Date.tomorrow,
+      due_date: 1.week.from_now)
+    create(:work_item, :opened, labels: [label], milestone: user_project_milestone,
+      project: user_project, health_status: :on_track, weight: 3)
+  end
+
+  let_it_be(:project_work_item) do
+    project_milestone = create(:milestone, project: project, start_date: Date.tomorrow, due_date: 1.week.from_now)
+    create(:work_item, :opened, labels: [label], project: project, milestone: project_milestone,
+      health_status: :on_track, weight: 3)
+  end
+
+  before do
+    allow(Elastic::DataMigrationService).to receive(:migration_has_finished?).and_return(true)
+  end
 
   describe '#as_indexed_json' do
-    subject { described_class.new(work_item.id, work_item.es_parent) }
+    let(:base_work_item_hash) do
+      {
+        project_id: object.reload.project_id,
+        id: object.id,
+        iid: object.iid,
+        root_namespace_id: object.namespace.root_ancestor.id,
+        hashed_root_namespace_id: object.namespace.hashed_root_namespace_id,
+        created_at: object.created_at,
+        updated_at: object.updated_at,
+        title: object.title,
+        description: object.description,
+        state: object.state,
+        upvotes: object.upvotes_count,
+        hidden: object.hidden?,
+        work_item_type_id: object.work_item_type_id,
+        confidential: object.confidential,
+        author_id: object.author_id,
+        label_ids: [label.id.to_s],
+        assignee_id: object.issue_assignee_user_ids,
+        due_date: object.due_date,
+        traversal_ids: "#{object.namespace.id}-",
+        schema_version: schema_version,
+        routing: object.es_parent,
+        type: 'work_item',
+        milestone_title: object.milestone&.title,
+        milestone_id: object.milestone_id,
+        health_status: object.health_status_for_database,
+        weight: object.weight,
+        milestone_start_date: object.milestone&.start_date,
+        milestone_due_date: object.milestone&.due_date,
+        milestone_state: object.milestone&.state,
+        label_names: object.label_names,
+        closed_at: object.closed_at
+      }
+    end
 
-    let(:result) { subject.as_indexed_json.with_indifferent_access }
+    let(:work_item_reference) { described_class.new(object.id, object.es_parent) }
+    let(:schema_version) { work_item_reference.schema_version }
 
-    context 'when add_issues_access_level_in_work_item_index migration is not complete' do
-      before do
-        set_elasticsearch_migration_to :add_issues_access_level_in_work_item_index, including: false
+    subject(:indexed_json) { work_item_reference.as_indexed_json.with_indifferent_access }
+
+    describe 'user namespace work item' do
+      let(:object) { user_work_item }
+      let(:expected_hash) do
+        base_work_item_hash.merge(
+          archived: object.project.archived?,
+          traversal_ids: object.namespace.elastic_namespace_ancestry,
+          project_visibility_level: object.project.visibility_level,
+          issues_access_level: object.project.issues_access_level
+        )
       end
 
-      it 'serializes the project_namespace work_item as a hash' do
-        result = described_class.new(project_work_item.id,
-          project_work_item.es_parent).as_indexed_json.with_indifferent_access
-        expect(result).to match(
-          project_id: project_work_item.reload.project_id,
-          id: project_work_item.id,
-          iid: project_work_item.iid,
-          created_at: project_work_item.created_at,
-          updated_at: project_work_item.updated_at,
-          title: project_work_item.title,
-          description: project_work_item.description,
-          state: project_work_item.state,
-          upvotes: project_work_item.upvotes_count,
-          hidden: project_work_item.hidden?,
-          work_item_type_id: project_work_item.work_item_type_id,
-          confidential: project_work_item.confidential,
-          author_id: project_work_item.author_id,
-          label_ids: [label.id.to_s],
-          assignee_id: project_work_item.issue_assignee_user_ids,
-          due_date: project_work_item.due_date,
-          traversal_ids: project_work_item.namespace.elastic_namespace_ancestry,
-          hashed_root_namespace_id: project_work_item.namespace.hashed_root_namespace_id,
-          namespace_visibility_level: project_work_item.namespace.visibility_level,
-          schema_version: described_class::SCHEMA_VERSION,
-          archived: project.archived?,
-          project_visibility_level: project.visibility_level,
-          root_namespace_id: project_work_item.namespace.root_ancestor.id,
-          type: 'work_item'
-        )
+      it 'serializes work_item as a hash' do
+        expect(indexed_json).to match(expected_hash)
       end
     end
 
-    context 'when add_issues_access_level_in_work_item_index migration is complete' do
-      before do
-        set_elasticsearch_migration_to :add_issues_access_level_in_work_item_index, including: true
-      end
-
-      it 'serializes the project_namespace work_item as a hash' do
-        result = described_class.new(project_work_item.id,
-          project_work_item.es_parent).as_indexed_json.with_indifferent_access
-        expect(result).to match(
-          project_id: project_work_item.reload.project_id,
-          id: project_work_item.id,
-          iid: project_work_item.iid,
-          created_at: project_work_item.created_at,
-          updated_at: project_work_item.updated_at,
-          title: project_work_item.title,
-          description: project_work_item.description,
-          state: project_work_item.state,
-          upvotes: project_work_item.upvotes_count,
-          hidden: project_work_item.hidden?,
-          work_item_type_id: project_work_item.work_item_type_id,
-          confidential: project_work_item.confidential,
-          author_id: project_work_item.author_id,
-          label_ids: [label.id.to_s],
-          assignee_id: project_work_item.issue_assignee_user_ids,
-          due_date: project_work_item.due_date,
-          traversal_ids: project_work_item.namespace.elastic_namespace_ancestry,
-          hashed_root_namespace_id: project_work_item.namespace.hashed_root_namespace_id,
-          namespace_visibility_level: project_work_item.namespace.visibility_level,
-          schema_version: described_class::SCHEMA_VERSION,
-          archived: project.archived?,
-          project_visibility_level: project.visibility_level,
-          root_namespace_id: project_work_item.namespace.root_ancestor.id,
-          issues_access_level: project.issues_access_level,
-          type: 'work_item'
-        )
-      end
-    end
-
-    context 'when add_root_namespace_id_to_work_item migration is not complete' do
-      before do
-        set_elasticsearch_migration_to :add_root_namespace_id_to_work_item, including: false
-      end
-
-      it 'serializes the project_namespace work_item as a hash' do
-        result = described_class.new(project_work_item.id,
-          project_work_item.es_parent).as_indexed_json.with_indifferent_access
-        expect(result).to match(
-          project_id: project_work_item.reload.project_id,
-          id: project_work_item.id,
-          iid: project_work_item.iid,
-          created_at: project_work_item.created_at,
-          updated_at: project_work_item.updated_at,
-          title: project_work_item.title,
-          description: project_work_item.description,
-          state: project_work_item.state,
-          upvotes: project_work_item.upvotes_count,
-          hidden: project_work_item.hidden?,
-          work_item_type_id: project_work_item.work_item_type_id,
-          confidential: project_work_item.confidential,
-          author_id: project_work_item.author_id,
-          label_ids: [label.id.to_s],
-          assignee_id: project_work_item.issue_assignee_user_ids,
-          due_date: project_work_item.due_date,
-          traversal_ids: project_work_item.namespace.elastic_namespace_ancestry,
-          hashed_root_namespace_id: project_work_item.namespace.hashed_root_namespace_id,
-          namespace_visibility_level: project_work_item.namespace.visibility_level,
-          schema_version: described_class::SCHEMA_VERSION,
-          archived: project.archived?,
-          project_visibility_level: project.visibility_level,
-          type: 'work_item'
-        )
-      end
-
-      it 'serializes the user_namespace work_item as a hash' do
-        result = described_class.new(user_work_item.id, user_work_item.es_parent)
-                   .as_indexed_json.with_indifferent_access
-        expect(result).to match(
-          project_id: user_work_item.reload.project_id,
-          id: user_work_item.id,
-          iid: user_work_item.iid,
-          created_at: user_work_item.created_at,
-          updated_at: user_work_item.updated_at,
-          title: user_work_item.title,
-          description: user_work_item.description,
-          state: user_work_item.state,
-          upvotes: user_work_item.upvotes_count,
-          hidden: user_work_item.hidden?,
-          work_item_type_id: user_work_item.work_item_type_id,
-          confidential: user_work_item.confidential,
-          author_id: user_work_item.author_id,
-          label_ids: [label.id.to_s],
-          assignee_id: user_work_item.issue_assignee_user_ids,
-          due_date: user_work_item.due_date,
-          traversal_ids: "#{user_work_item.namespace.id}-",
-          hashed_root_namespace_id: user_work_item.namespace.hashed_root_namespace_id,
-          namespace_visibility_level: user_work_item.namespace.visibility_level,
-          schema_version: described_class::SCHEMA_VERSION,
-          type: 'work_item'
-        )
-      end
-
-      it 'serializes the object as a hash' do
-        expect(result).to match(
-          project_id: work_item.reload.project_id,
-          id: work_item.id,
-          iid: work_item.iid,
-          namespace_id: group.id,
-          created_at: work_item.created_at,
-          updated_at: work_item.updated_at,
-          title: work_item.title,
-          description: work_item.description,
-          state: work_item.state,
-          upvotes: work_item.upvotes_count,
-          hidden: work_item.hidden?,
-          work_item_type_id: work_item.work_item_type_id,
-          confidential: work_item.confidential,
-          author_id: work_item.author_id,
-          label_ids: [label.id.to_s],
-          assignee_id: work_item.issue_assignee_user_ids,
-          due_date: work_item.due_date,
-          traversal_ids: "#{parent_group.id}-#{group.id}-",
-          hashed_root_namespace_id: ::Search.hash_namespace_id(parent_group.id),
-          namespace_visibility_level: group.visibility_level,
-          schema_version: described_class::SCHEMA_VERSION,
-          type: 'work_item'
-        )
-      end
-    end
-
-    context 'when add_root_namespace_id_to_work_item migration is complete' do
-      before do
-        set_elasticsearch_migration_to :add_root_namespace_id_to_work_item, including: true
-      end
-
-      it 'serializes the project_namespace work_item as a hash' do
-        result = described_class.new(project_work_item.id,
-          project_work_item.es_parent).as_indexed_json.with_indifferent_access
-        expect(result).to match(
-          project_id: project_work_item.reload.project_id,
-          id: project_work_item.id,
-          iid: project_work_item.iid,
-          root_namespace_id: project_work_item.namespace.root_ancestor.id,
-          created_at: project_work_item.created_at,
-          updated_at: project_work_item.updated_at,
-          title: project_work_item.title,
-          description: project_work_item.description,
-          state: project_work_item.state,
-          upvotes: project_work_item.upvotes_count,
-          hidden: project_work_item.hidden?,
-          work_item_type_id: project_work_item.work_item_type_id,
-          confidential: project_work_item.confidential,
-          author_id: project_work_item.author_id,
-          label_ids: [label.id.to_s],
-          assignee_id: project_work_item.issue_assignee_user_ids,
-          due_date: project_work_item.due_date,
-          traversal_ids: project_work_item.namespace.elastic_namespace_ancestry,
-          hashed_root_namespace_id: project_work_item.namespace.hashed_root_namespace_id,
-          namespace_visibility_level: project_work_item.namespace.visibility_level,
-          schema_version: described_class::SCHEMA_VERSION,
-          archived: project.archived?,
-          project_visibility_level: project.visibility_level,
-          type: 'work_item'
-        )
-      end
-
-      it 'serializes the object as a hash' do
-        expect(result).to match(
-          project_id: work_item.reload.project_id,
-          id: work_item.id,
-          iid: work_item.iid,
-          namespace_id: group.id,
+    describe 'group namespace work item' do
+      let(:object) { work_item }
+      let(:expected_hash) do
+        base_work_item_hash.merge(
           root_namespace_id: parent_group.id,
-          created_at: work_item.created_at,
-          updated_at: work_item.updated_at,
-          title: work_item.title,
-          description: work_item.description,
-          state: work_item.state,
-          upvotes: work_item.upvotes_count,
-          hidden: work_item.hidden?,
-          work_item_type_id: work_item.work_item_type_id,
-          confidential: work_item.confidential,
-          author_id: work_item.author_id,
-          label_ids: [label.id.to_s],
-          assignee_id: work_item.issue_assignee_user_ids,
-          due_date: work_item.due_date,
           traversal_ids: "#{parent_group.id}-#{group.id}-",
-          hashed_root_namespace_id: ::Search.hash_namespace_id(parent_group.id),
           namespace_visibility_level: group.visibility_level,
-          schema_version: described_class::SCHEMA_VERSION,
-          type: 'work_item'
+          namespace_id: group.id
         )
       end
 
-      it 'serializes the user_namespace work_item as a hash' do
-        result = described_class.new(user_work_item.id,
-          user_work_item.es_parent).as_indexed_json.with_indifferent_access
-        expect(result).to match(
-          project_id: user_work_item.reload.project_id,
-          id: user_work_item.id,
-          iid: user_work_item.iid,
-          root_namespace_id: user_work_item.namespace_id,
-          created_at: user_work_item.created_at,
-          updated_at: user_work_item.updated_at,
-          title: user_work_item.title,
-          description: user_work_item.description,
-          state: user_work_item.state,
-          upvotes: user_work_item.upvotes_count,
-          hidden: user_work_item.hidden?,
-          work_item_type_id: user_work_item.work_item_type_id,
-          confidential: user_work_item.confidential,
-          author_id: user_work_item.author_id,
-          label_ids: [label.id.to_s],
-          assignee_id: user_work_item.issue_assignee_user_ids,
-          due_date: user_work_item.due_date,
-          traversal_ids: "#{user_work_item.namespace.id}-",
-          hashed_root_namespace_id: user_work_item.namespace.hashed_root_namespace_id,
-          namespace_visibility_level: user_work_item.namespace.visibility_level,
-          schema_version: described_class::SCHEMA_VERSION,
-          type: 'work_item'
+      it 'serializes work_item as a hash' do
+        expect(indexed_json).to match(expected_hash)
+      end
+
+      context 'when add_extra_fields_to_work_items migration is not finished' do
+        before do
+          set_elasticsearch_migration_to(:add_extra_fields_to_work_items, including: false)
+        end
+
+        it 'does not contain the gated fields' do
+          expect(indexed_json.keys).not_to include('milestone_start_date', 'milestone_due_date', 'closed_at',
+            'weight', 'health_status', 'label_names')
+        end
+      end
+
+      context 'when index_work_items_milestone_state migration is not finished' do
+        before do
+          set_elasticsearch_migration_to(:index_work_items_milestone_state, including: false)
+        end
+
+        it 'does not contain the milestone_state field' do
+          expect(indexed_json.keys).not_to include('milestone_state')
+        end
+      end
+    end
+
+    describe 'project namespace work item' do
+      let(:object) { project_work_item }
+      let(:expected_hash) do
+        base_work_item_hash.merge(
+          root_namespace_id: project_work_item.namespace.root_ancestor.id,
+          traversal_ids: project_work_item.namespace.elastic_namespace_ancestry,
+          archived: project.archived?,
+          project_visibility_level: project.visibility_level,
+          issues_access_level: project.issues_access_level
         )
+      end
+
+      it 'serializes work_item as a hash' do
+        expect(indexed_json).to match(expected_hash)
+      end
+
+      context 'when add_extra_fields_to_work_items migration is not finished' do
+        before do
+          set_elasticsearch_migration_to(:add_extra_fields_to_work_items, including: false)
+        end
+
+        it 'does not contain the gated fields' do
+          expect(indexed_json.keys).not_to include('milestone_start_date', 'milestone_due_date', 'closed_at',
+            'weight', 'health_status', 'label_names')
+        end
+      end
+
+      context 'when index_work_items_milestone_state migration is not finished' do
+        before do
+          set_elasticsearch_migration_to(:index_work_items_milestone_state, including: false)
+        end
+
+        it 'does not contain the milestone_state field' do
+          expect(indexed_json.keys).not_to include('milestone_state')
+        end
       end
     end
   end
@@ -280,26 +168,10 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
   describe '#instantiate' do
     let(:work_item_ref) { described_class.new(work_item.id, work_item.es_parent) }
 
-    context 'when work_item index is available' do
-      before do
-        set_elasticsearch_migration_to :create_work_items_index, including: true
-      end
-
-      it 'instantiates work item' do
-        new_work_item = described_class.instantiate(work_item_ref.serialize)
-        expect(new_work_item.routing).to eq(work_item.es_parent)
-        expect(new_work_item.identifier).to eq(work_item.id)
-      end
-    end
-
-    context 'when migration is not completed' do
-      before do
-        set_elasticsearch_migration_to :create_work_items_index, including: false
-      end
-
-      it 'does not instantiate work item' do
-        expect(described_class.instantiate(work_item_ref.serialize)).to be_nil
-      end
+    it 'instantiates work item' do
+      new_work_item = described_class.instantiate(work_item_ref.serialize)
+      expect(new_work_item.routing).to eq(work_item.es_parent)
+      expect(new_work_item.identifier).to eq(work_item.id)
     end
   end
 
@@ -327,6 +199,33 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
 
     it 'returns correct environment based index name from instance method' do
       expect(described_class.new(work_item.id, work_item.es_parent).index_name).to eq('gitlab-test-work_items')
+    end
+
+    it 'uses custom elasticsearch_prefix setting' do
+      allow(Gitlab::CurrentSettings).to receive(:elasticsearch_prefix).and_return('custom-prefix')
+
+      expect(described_class.index).to eq('custom-prefix-test-work_items')
+      expect(described_class.new(work_item.id, work_item.es_parent).index_name).to eq('custom-prefix-test-work_items')
+    end
+  end
+
+  describe '#schema_version' do
+    subject(:work_item_reference) { described_class.new(work_item.id, work_item.es_parent) }
+
+    context 'when there are no finished migrations' do
+      before do
+        set_elasticsearch_migration_to(:add_extra_fields_to_work_items, including: false)
+      end
+
+      it 'returns the current schema version' do
+        expect(work_item_reference.schema_version).to eq(2522)
+      end
+    end
+
+    context 'when there are finished migrations' do
+      it 'returns the new schema version for that migration' do
+        expect(work_item_reference.schema_version).to eq(described_class::SCHEMA_VERSION)
+      end
     end
   end
 end

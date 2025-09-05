@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Todos, feature_category: :team_planning do
+RSpec.describe API::Todos, feature_category: :notifications do
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, group: group) }
 
@@ -56,10 +56,30 @@ RSpec.describe API::Todos, feature_category: :team_planning do
         )
       end
     end
+
+    context 'when there is a duo todo' do
+      let!(:todo) { create(:todo, :pending, :duo_enterprise_access, user: user) }
+
+      before do
+        get api('/todos', personal_access_token: pat)
+      end
+
+      specify do
+        expect(response).to have_gitlab_http_status(:ok)
+      end
+
+      it 'includes the todo message in the body' do
+        expect(json_response).to include(a_hash_including('body' => ::GitlabSubscriptions::Duo.todo_message))
+      end
+    end
   end
 
   describe 'POST :id/epics/:epic_iid/todo' do
-    subject { post api("/groups/#{group.id}/epics/#{epic.iid}/todo", user) }
+    def create_todo
+      post api("/groups/#{group.id}/epics/#{epic.iid}/todo", user)
+    end
+
+    subject { create_todo }
 
     context 'when epics feature is disabled' do
       it 'returns 403 forbidden error' do
@@ -91,11 +111,9 @@ RSpec.describe API::Todos, feature_category: :team_planning do
       end
 
       it 'returns 304 there already exist a todo on that epic' do
-        stub_feature_flags(multiple_todos: false)
+        create_todo
 
-        create(:todo, project: nil, group: group, user: user, target: epic)
-
-        subject
+        expect { subject }.not_to change { Todo.count }
 
         expect(response).to have_gitlab_http_status(:not_modified)
       end

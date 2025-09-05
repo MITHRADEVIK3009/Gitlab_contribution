@@ -4,9 +4,9 @@ require 'spec_helper'
 
 RSpec.describe Gitlab::Duo::Developments::SetupGroupsForModelEvaluation, :saas, :gitlab_duo, :silence_stdout, feature_category: :duo_chat do
   let_it_be(:user) { create(:user, username: 'root') }
-  let(:group) { create(:group) }
-  let(:setup_evaluation) { described_class.new(group) }
-  let(:http_response) { instance_double(HTTParty::Response, body: 'File content') }
+  let_it_be(:group) { create(:group, path: 'gitlab_duo') }
+  let(:setup_evaluation) { described_class.new(group: group, root_group_path: group.path) }
+  let(:http_response) { instance_double(HTTParty::Response) }
   let(:file_double) { instance_double(File) }
 
   before do
@@ -17,7 +17,7 @@ RSpec.describe Gitlab::Duo::Developments::SetupGroupsForModelEvaluation, :saas, 
     context 'when the server is running' do
       before do
         allow(http_response).to receive(:success?).and_return(true)
-        allow(http_response).to receive(:parsed_response).and_return({})
+        allow(http_response).to receive(:parsed_response).and_return({ 'id' => 1 })
         allow(Gitlab::HTTP).to receive(:get).and_return(http_response)
         allow(Gitlab::HTTP).to receive(:get).with("https://gitlab.com/gitlab-org/ai-powered/datasets/-/package_files/135727282/download")
           .and_return(http_response)
@@ -26,9 +26,11 @@ RSpec.describe Gitlab::Duo::Developments::SetupGroupsForModelEvaluation, :saas, 
       it 'goes through the process' do
         expect(setup_evaluation).to receive(:set_token!)
         expect(setup_evaluation).to receive(:ensure_server_running!)
+        expect(setup_evaluation).to receive(:ensure_instance_setting!)
         expect(setup_evaluation).to receive(:download_and_unpack_file)
         expect(setup_evaluation).to receive(:create_subgroups)
         expect(setup_evaluation).to receive(:create_subprojects)
+        expect(setup_evaluation).to receive(:check_import_status)
         expect(setup_evaluation).to receive(:delete_temporary_directory!)
         expect(setup_evaluation).to receive(:clean_up_token!)
         expect(setup_evaluation).to receive(:print_output)
@@ -47,6 +49,14 @@ RSpec.describe Gitlab::Duo::Developments::SetupGroupsForModelEvaluation, :saas, 
           setup_evaluation.send(:set_token!)
 
           expect { setup_evaluation.send(:clean_up_token!) }.to change { PersonalAccessToken.count }.by(-1)
+        end
+      end
+
+      describe '#ensure_instance_setting!' do
+        it 'sets Gitlab::CurrentSettings import_sources' do
+          setup_evaluation.send(:ensure_instance_setting!)
+
+          expect(Gitlab::CurrentSettings.import_sources.include?('gitlab_project')).to be_truthy
         end
       end
 
@@ -141,6 +151,66 @@ RSpec.describe Gitlab::Duo::Developments::SetupGroupsForModelEvaluation, :saas, 
         end
       end
 
+      describe '#check_import_status' do
+        before do
+          allow(http_response).to receive(:parsed_response).and_return({ 'import_status' => 'finished' })
+          allow(setup_evaluation).to receive(:token_value).and_return('token-string-1')
+        end
+
+        it 'checks import status for projects' do
+          setup_evaluation.instance_variable_set(:@project_ids, [1])
+
+          expect(Gitlab::HTTP).to receive(:get)
+                                    .with("#{setup_evaluation.send(:instance_url)}/api/v4/projects/1/import",
+                                      headers: { 'PRIVATE-TOKEN' => 'token-string-1' })
+                                    .and_return(http_response)
+
+          setup_evaluation.send(:check_import_status)
+          expect(setup_evaluation.send(:errors)).to be_empty
+        end
+
+        context 'with import not finished' do
+          before do
+            allow(http_response).to receive(:parsed_response).and_return({ 'import_status' => 'scheduled' },
+              { 'import_status' => 'finished' })
+            allow(http_response).to receive(:success?).and_return(true).twice
+          end
+
+          it 'waits for the import to finish' do
+            setup_evaluation.instance_variable_set(:@project_ids, [1])
+
+            expect(Gitlab::HTTP).to receive(:get)
+                                      .with("#{setup_evaluation.send(:instance_url)}/api/v4/projects/1/import",
+                                        headers: { 'PRIVATE-TOKEN' => 'token-string-1' })
+                                      .and_return(http_response)
+
+            expect(setup_evaluation).to receive(:sleep).with(5).twice
+            setup_evaluation.send(:check_import_status)
+            expect(setup_evaluation.send(:errors)).to be_empty
+          end
+        end
+
+        context 'when time limit is exceeded' do
+          before do
+            stub_const("#{described_class}::TIME_LIMIT", 1)
+            allow(http_response).to receive(:parsed_response).and_return({ 'import_status' => 'scheduled' })
+            allow(http_response).to receive(:success?).and_return(true)
+          end
+
+          it 'waits for the import to finish' do
+            setup_evaluation.instance_variable_set(:@project_ids, [1])
+
+            expect(Gitlab::HTTP).to receive(:get)
+                                      .with("#{setup_evaluation.send(:instance_url)}/api/v4/projects/1/import",
+                                        headers: { 'PRIVATE-TOKEN' => 'token-string-1' })
+                                      .and_return(http_response)
+
+            setup_evaluation.send(:check_import_status)
+            expect(setup_evaluation.send(:errors)).to include(time_limit: 'exceeded')
+          end
+        end
+      end
+
       context 'when running not in dev or test mode' do
         before do
           stub_env('RAILS_ENV', 'production')
@@ -156,7 +226,16 @@ RSpec.describe Gitlab::Duo::Developments::SetupGroupsForModelEvaluation, :saas, 
         it 'shows a message' do
           expect do
             setup_evaluation.send(:print_output)
-          end.to output(a_string_including('Setup for evaluation Complete!')).to_stdout
+          end.to output(a_string_including('Setup for evaluation Performed!')).to_stdout
+        end
+
+        context 'when there are errors' do
+          it 'shows a message' do
+            setup_evaluation.instance_variable_set(:@errors, [{ group: 'gitlab-com' }, { project: 'www-gitlab-com' }])
+            expect do
+              setup_evaluation.send(:print_output)
+            end.to output(a_string_including('The import has finished with errors for those resources')).to_stdout
+          end
         end
       end
     end
@@ -169,6 +248,78 @@ RSpec.describe Gitlab::Duo::Developments::SetupGroupsForModelEvaluation, :saas, 
 
       it 'raises an error' do
         expect { setup_evaluation.execute }.to raise_error('Server is not running, please start your GitLab server')
+      end
+    end
+  end
+
+  describe '#initialize / #ensure_group' do
+    let!(:root_user) { user }
+    let(:root_group_path) { 'test-eval-group' }
+    let(:args) { { root_group_path: root_group_path } }
+
+    context 'when the root group does not exist' do
+      let(:created_org) { build_stubbed(:organization) }
+      let(:created_group) { build_stubbed(:group, path: root_group_path, organization: created_org) }
+      let(:org_create_service_instance) do
+        instance_double(::Organizations::CreateService,
+          execute: ServiceResponse.success(payload: { organization: created_org }))
+      end
+
+      let(:group_create_service_instance) do
+        instance_double(::Groups::CreateService, execute: ServiceResponse.success(payload: { group: created_group }))
+      end
+
+      before do
+        allow(::Organizations::CreateService).to receive(:new)
+          .with(current_user: user, params: hash_including(name: root_group_path, path: root_group_path))
+          .and_return(org_create_service_instance)
+        allow(org_create_service_instance).to receive(:execute)
+          .and_return(ServiceResponse.success(payload: { organization: created_org }))
+
+        allow(::Groups::CreateService).to receive(:new)
+          .with(user, hash_including(name: root_group_path, path: root_group_path, organization: created_org))
+          .and_return(group_create_service_instance)
+        allow(group_create_service_instance).to receive(:execute)
+          .and_return(ServiceResponse.success(payload: { group: created_group }))
+      end
+
+      it 'attempts to create the organization and the group' do
+        expect(::Organizations::CreateService).to receive(:new).and_return(org_create_service_instance)
+        expect(org_create_service_instance).to receive(:execute)
+        expect(::Groups::CreateService).to receive(:new).and_return(group_create_service_instance)
+        expect(group_create_service_instance).to receive(:execute)
+
+        described_class.new(args)
+      end
+    end
+
+    context 'with invalid input for root_group_path' do
+      context 'when root_group_path is blank' do
+        let(:root_group_path) { '' }
+
+        it 'raises an error' do
+          expect { described_class.new(args) }.to raise_error(RuntimeError, 'You must specify :root_group_path')
+        end
+      end
+
+      context 'when root_group_path contains a slash' do
+        let(:root_group_path) { 'parent/child' }
+
+        it 'raises an error' do
+          expect { described_class.new(args) }.to raise_error(RuntimeError, 'Provided group name must be a root group')
+        end
+      end
+    end
+
+    context 'when the root group already exists' do
+      let(:existing_group) { create(:group, path: root_group_path) }
+      let(:args) { { root_group_path: existing_group.path } }
+
+      it 'finds and uses the existing group without calling create service' do
+        expect(::Organizations::CreateService).not_to receive(:new)
+        expect(::Groups::CreateService).not_to receive(:new)
+
+        described_class.new(args)
       end
     end
   end

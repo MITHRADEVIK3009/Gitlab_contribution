@@ -3,6 +3,8 @@
 module Security
   module SecurityOrchestrationPolicies
     class CreatePipelineService < ::BaseProjectService
+      include ::Gitlab::Utils::StrongMemoize
+
       def execute
         return error(s_('SecurityPolicies|Invalid or empty policy')) if ci_configs.values.all?(&:blank?)
 
@@ -67,7 +69,9 @@ module Security
       def scan_variables(actions)
         return {} unless actions.detect { |a| a[:scan] == 'secret_detection' }
 
-        return { secret_detection: { 'SECRET_DETECTION_HISTORIC_SCAN' => 'true' } } unless last_scan_commit_sha.present?
+        unless last_scan_commit_sha.present? && most_recent_commit_sha.present?
+          return { secret_detection: { 'SECRET_DETECTION_HISTORIC_SCAN' => 'true' } }
+        end
 
         { secret_detection: { 'SECRET_DETECTION_LOG_OPTIONS' => commit_range } }
       end
@@ -81,21 +85,24 @@ module Security
       end
 
       def last_scan_commit_sha
-        @last_scan_commit_sha ||= Ci::Pipeline.order_id_desc
-                                              .for_project(project).for_ref(params[:branch])
-                                              .with_pipeline_source(:security_orchestration_policy)
-                                              .find_by_id(pipeline_ids)&.sha
+        Ci::Pipeline.order_id_desc
+          .for_project(project).for_ref(params[:branch])
+          .with_pipeline_source(:security_orchestration_policy)
+          .find_by_id(pipeline_ids)&.sha
       end
+      strong_memoize_attr :last_scan_commit_sha
 
       def most_recent_commit_sha
-        @most_recent_commit_sha ||= project.repository.commit(params[:branch]).sha
+        project.repository.commit(params[:branch])&.sha
       end
+      strong_memoize_attr :most_recent_commit_sha
 
       def execute_pipeline_scans(ci_config)
         return if ci_config.blank?
 
         service = Ci::CreatePipelineService.new(project, current_user, ref: params[:branch])
-        service.execute(:security_orchestration_policy, content: ci_config.to_yaml, variables_attributes: [])
+        service.execute(:security_orchestration_policy,
+          content: ci_config.to_yaml, variables_attributes: [], ignore_skip_ci: true)
       end
 
       def execute_on_demand_scans(ci_config)
@@ -109,7 +116,7 @@ module Security
 
       def on_demand_stages
         [*Gitlab::Ci::Config::Entry::Stages.default,
-         AppSec::Dast::ScanConfigs::BuildService::STAGE_NAME]
+          AppSec::Dast::ScanConfigs::BuildService::STAGE_NAME]
       end
     end
   end

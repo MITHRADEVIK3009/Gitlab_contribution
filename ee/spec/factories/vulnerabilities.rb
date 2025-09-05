@@ -8,11 +8,11 @@ FactoryBot.define do
     title { generate(:title) }
     title_html { "<h2>#{title}</h2>" }
     severity { :high }
-    confidence { :medium }
     report_type { :sast }
     description { "Description of #{title}" }
     present_on_default_branch { true }
     cvss { [{ vendor: "GitLab", vector: "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:L/I:L/A:N" }] }
+    detected_at { Time.current }
 
     trait :detected do
       state { :detected }
@@ -103,6 +103,26 @@ FactoryBot.define do
           to_state: evaluator.to_state,
           created_at: evaluator.created_at
         )
+      end
+    end
+
+    trait :with_scanner do
+      transient do
+        scanner { nil }
+      end
+
+      after(:build) do |vulnerability, evaluator|
+        finding = build(
+          :vulnerabilities_finding,
+          :identifier,
+          description: vulnerability.description,
+          vulnerability: vulnerability,
+          report_type: vulnerability.report_type,
+          project: vulnerability.project,
+          scanner: evaluator.scanner
+        )
+
+        vulnerability.findings = [finding]
       end
     end
 
@@ -214,11 +234,34 @@ FactoryBot.define do
       end
     end
 
+    trait :with_representation_information do
+      after(:create) do |vulnerability|
+        create(
+          :vulnerability_representation_information,
+          vulnerability: vulnerability,
+          project: vulnerability.project,
+          resolved_in_commit_sha: 'a692c30b357d792384734f44415448e0'
+        )
+      end
+    end
+
     trait :with_merge_request_links do
       after(:create) do |vulnerability|
         merge_request = create(:merge_request, source_project: vulnerability.project)
         create(:vulnerabilities_merge_request_link, vulnerability: vulnerability, merge_request: merge_request)
       end
+    end
+  end
+
+  trait :with_severity_override do
+    after(:create) do |vulnerability|
+      create(
+        :vulnerability_severity_override,
+        vulnerability: vulnerability,
+        project: vulnerability.project,
+        original_severity: vulnerability.severity,
+        new_severity: :medium
+      )
     end
   end
 end

@@ -3,39 +3,38 @@
 require 'spec_helper'
 
 RSpec.describe CodeSuggestions::Tasks::Base, feature_category: :code_suggestions do
-  let(:klass) do
-    Class.new(described_class) do
-      def feature_setting_name
-        :code_generations
+  let(:klass) { ChildTaskClass }
+  let(:user) { create(:user) }
+
+  before do
+    stub_const('ChildTaskClass',
+      Class.new(described_class) do
+        def model_details
+          @model_details ||= CodeSuggestions::ModelDetails::Base.new(
+            current_user: current_user,
+            feature_setting_name: :code_generations,
+            unit_primitive_name: :generate_code
+          )
+        end
       end
-    end
+    )
   end
 
-  describe '#base_url' do
-    it 'returns correct URL', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/484679' do
-      expect(klass.new.base_url).to eql('https://cloud.gitlab.com/ai')
-    end
-
-    context 'when the feature is customized' do
-      let_it_be(:feature_setting) { create(:ai_feature_setting, provider: :vendored) }
-
-      it 'takes the base url from feature settings' do
-        url = "http://localhost:5000"
-        expect(::Gitlab::AiGateway).to receive(:cloud_connector_url).and_return(url)
-
-        expect(klass.new.base_url).to eq(url)
-      end
+  describe '#initialization' do
+    it 'raises Argument error' do
+      # current user is a mandatory param
+      expect { klass.new }.to raise_error(ArgumentError, 'missing keyword: :current_user')
     end
   end
 
   describe '#endpoint' do
     it 'raies NotImplementedError' do
-      expect { klass.new.endpoint }.to raise_error(NotImplementedError)
+      expect { klass.new(current_user: user).endpoint }.to raise_error(NotImplementedError)
     end
   end
 
   describe '#feature_disabled?' do
-    subject(:feature_disabled?) { klass.new.feature_disabled? }
+    subject(:feature_disabled?) { klass.new(current_user: user).feature_disabled? }
 
     it 'returns false' do
       expect(feature_disabled?).to eq(false)
@@ -57,6 +56,34 @@ RSpec.describe CodeSuggestions::Tasks::Base, feature_category: :code_suggestions
 
         it 'returns the expected result' do
           expect(feature_disabled?).to eq(expected_result)
+        end
+      end
+    end
+  end
+
+  describe '#vendored?' do
+    subject(:vendored?) { klass.new(current_user: user).vendored? }
+
+    it 'returns false' do
+      expect(vendored?).to eq(false)
+    end
+
+    context 'when the feature is self-hosted' do
+      include RSpec::Parameterized::TableSyntax
+
+      where(:provider, :expected_result) do
+        [
+          [:self_hosted, false],
+          [:vendored, true],
+          [:disabled, false]
+        ]
+      end
+
+      with_them do
+        let!(:feature_setting) { create(:ai_feature_setting, provider: provider) }
+
+        it 'returns the expected result' do
+          expect(vendored?).to eq(expected_result)
         end
       end
     end

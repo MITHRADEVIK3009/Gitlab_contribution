@@ -3,8 +3,8 @@ import * as urlUtils from '~/lib/utils/url_utility';
 import App from 'ee/security_orchestration/components/policy_editor/app.vue';
 import ApproverAction from 'ee/security_orchestration/components/policy_editor/scan_result/action/approver_action.vue';
 import GroupSelect from 'ee/security_orchestration/components/policy_editor/scan_result/action/group_select.vue';
-import RoleSelect from 'ee/security_orchestration/components/policy_editor/scan_result/action/role_select.vue';
-import UserSelect from 'ee/security_orchestration/components/policy_editor/scan_result/action/user_select.vue';
+import RoleSelect from 'ee/security_orchestration/components/shared/role_select.vue';
+import UserSelect from 'ee/security_orchestration/components/shared/user_select.vue';
 import {
   GROUP_TYPE,
   ROLE_TYPE,
@@ -20,6 +20,7 @@ import {
   mockUserApproversApprovalManifest,
   USER,
   GROUP,
+  mockDefaultApprovalManifest,
 } from './mocks';
 
 describe('Scan result policy actions', () => {
@@ -33,7 +34,6 @@ describe('Scan result policy actions', () => {
       },
       provide: {
         ...DEFAULT_PROVIDE,
-        scanResultPolicyApprovers: {},
         ...provide,
       },
       stubs: {
@@ -47,10 +47,6 @@ describe('Scan result policy actions', () => {
     jest
       .spyOn(urlUtils, 'getParameterByName')
       .mockReturnValue(POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter);
-  });
-
-  afterEach(() => {
-    window.gon = {};
   });
 
   const findApprovalsInput = () => wrapper.findByTestId('approvals-required-input');
@@ -67,9 +63,7 @@ describe('Scan result policy actions', () => {
 
     it('should render action section', () => {
       expect(findApproverAction().exists()).toBe(true);
-      expect(findYamlPreview(wrapper).text()).toContain(
-        'actions:\n  - type: require_approval\n    approvals_required: 1\n  - type: send_bot_message\n    enabled: true',
-      );
+      expect(findYamlPreview(wrapper).text()).toBe(mockDefaultApprovalManifest);
     });
   });
 
@@ -92,7 +86,7 @@ describe('Scan result policy actions', () => {
       };
 
       await findAvailableTypeListBox().vm.$emit('select', ROLE_TYPE);
-      await findRoleSelect().vm.$emit('updateSelectedApprovers', [DEVELOPER]);
+      await findRoleSelect().vm.$emit('select-items', { role_approvers: [DEVELOPER] });
       await findApprovalsInput().vm.$emit('update', 2);
 
       await verify({ manifest: mockRoleApproversApprovalManifest, verifyRuleMode, wrapper });
@@ -112,7 +106,7 @@ describe('Scan result policy actions', () => {
       };
 
       await findAvailableTypeListBox().vm.$emit('select', USER_TYPE);
-      await findUserSelect().vm.$emit('updateSelectedApprovers', [USER]);
+      await findUserSelect().vm.$emit('select-items', { user_approvers_ids: [USER.id] });
       await findApprovalsInput().vm.$emit('update', 2);
 
       await verify({ manifest: mockUserApproversApprovalManifest, verifyRuleMode, wrapper });
@@ -121,7 +115,7 @@ describe('Scan result policy actions', () => {
 
   describe('groups', () => {
     beforeEach(() => {
-      createWrapper({ provide: { existingPolicy: null, namespaceType: 'group' } });
+      createWrapper({ provide: { namespaceType: 'group' } });
     });
 
     it('selects group approvers', async () => {
@@ -132,7 +126,7 @@ describe('Scan result policy actions', () => {
       };
 
       await findAvailableTypeListBox().vm.$emit('select', GROUP_TYPE);
-      await findGroupSelect().vm.$emit('updateSelectedApprovers', [GROUP]);
+      await findGroupSelect().vm.$emit('select-items', { group_approvers_ids: [GROUP.id] });
       await findApprovalsInput().vm.$emit('update', 2);
 
       await verify({ manifest: mockGroupApproversApprovalManifest, verifyRuleMode, wrapper });

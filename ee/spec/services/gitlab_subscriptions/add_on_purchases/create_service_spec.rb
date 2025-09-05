@@ -68,7 +68,7 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::CreateService, :aggregate_fa
 
           it 'returns an error' do
             expect(result[:status]).to eq(:error)
-            expect(result[:message]).to eq('Add-on purchase could not be saved')
+            expect(result[:message]).to eq('Quantity must be greater than or equal to 1.')
             expect(result[:add_on_purchase]).to be_an_instance_of(GitlabSubscriptions::AddOnPurchase)
             expect(result[:add_on_purchase]).not_to be_persisted
             expect(GitlabSubscriptions::AddOnPurchase.count).to eq(0)
@@ -78,7 +78,7 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::CreateService, :aggregate_fa
     end
 
     context 'when on .com', :saas do
-      let_it_be(:namespace) { create(:group, :with_organization) }
+      let_it_be(:namespace) { create(:group) }
 
       before do
         stub_ee_application_setting(should_check_namespace_plan: true)
@@ -132,7 +132,7 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::CreateService, :aggregate_fa
     end
 
     context 'when not on .com' do
-      let_it_be(:default_organization) { create(:organization, :default) }
+      let_it_be(:organization) { create(:organization) }
 
       let(:namespace) { nil }
 
@@ -164,8 +164,10 @@ RSpec.describe GitlabSubscriptions::AddOnPurchases::CreateService, :aggregate_fa
 
       include_examples 'no record exists'
 
-      it 'creates record with default organization id' do
-        expect { result }.to change { GitlabSubscriptions::AddOnPurchase.where(organization_id: 1).count }.by(1)
+      it 'creates record with first organization id' do
+        expect { result }.to change {
+          GitlabSubscriptions::AddOnPurchase.where(organization_id: organization.id).count
+        }.by(1)
       end
     end
   end

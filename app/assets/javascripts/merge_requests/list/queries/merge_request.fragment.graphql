@@ -1,5 +1,4 @@
 #import "~/graphql_shared/fragments/user.fragment.graphql"
-#import "ee_else_ce/merge_request_dashboard/queries/merge_request_approval.fragment.graphql"
 
 fragment MergeRequestFragment on MergeRequest {
   id
@@ -9,9 +8,12 @@ fragment MergeRequestFragment on MergeRequest {
   state
   title
   updatedAt
+  mergedAt
   upvotes
-  userDiscussionsCount @include(if: $isSignedIn)
-  webUrl
+  resolvedDiscussionsCount @include(if: $isSignedIn)
+  resolvableDiscussionsCount @include(if: $isSignedIn)
+  webPath
+  draft
   assignees @skip(if: $hideUsers) {
     nodes {
       ...User
@@ -60,5 +62,4 @@ fragment MergeRequestFragment on MergeRequest {
     count
   }
   hidden
-  ...MergeRequestApprovalFragment
 }

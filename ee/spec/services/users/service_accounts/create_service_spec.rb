@@ -47,7 +47,7 @@ RSpec.describe Users::ServiceAccounts::CreateService, feature_category: :user_ma
         end
 
         it 'correctly returns active model errors' do
-          service = described_class.new(current_user)
+          service = described_class.new(current_user, params)
           service.execute
 
           result = service.execute
@@ -66,7 +66,7 @@ RSpec.describe Users::ServiceAccounts::CreateService, feature_category: :user_ma
 
         context 'when premium seats are not available' do
           before do
-            allow(license).to receive(:restricted_user_count).and_return(1)
+            allow(license).to receive(:seats).and_return(1)
           end
 
           it 'raises error' do
@@ -79,7 +79,7 @@ RSpec.describe Users::ServiceAccounts::CreateService, feature_category: :user_ma
 
         context 'when premium seats are available' do
           before do
-            allow(license).to receive(:restricted_user_count).and_return(User.service_account.count + 2)
+            allow(license).to receive(:seats).and_return(User.service_account.count + 2)
           end
 
           it_behaves_like 'service account creation success' do
@@ -89,7 +89,6 @@ RSpec.describe Users::ServiceAccounts::CreateService, feature_category: :user_ma
           it_behaves_like 'service account creation with customized params'
 
           it 'correctly returns active model errors' do
-            service = described_class.new(current_user)
             service.execute
 
             result = service.execute

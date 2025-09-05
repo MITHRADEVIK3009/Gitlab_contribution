@@ -257,6 +257,10 @@ RSpec.describe ApplicationHelper do
   end
 
   describe '#autocomplete_data_sources', feature_category: :team_planning do
+    before do
+      stub_feature_flags(extensible_reference_filters: false)
+    end
+
     def expect_autocomplete_data_sources(object, noteable_type, source_keys)
       sources = helper.autocomplete_data_sources(object, noteable_type)
       expect(sources.keys).to match_array(source_keys)
@@ -266,7 +270,7 @@ RSpec.describe ApplicationHelper do
     end
 
     context 'group' do
-      let(:autocomplete_data_sources) { [:members, :issues, :mergeRequests, :labels, :commands, :milestones, :epics, :wikis] }
+      let(:autocomplete_data_sources) { [:members, :issues, :mergeRequests, :labels, :commands, :milestones, :epics, :epicsAlternative, :wikis] }
       let(:object) { create(:group) }
       let(:noteable_type) { Epic }
 
@@ -308,7 +312,7 @@ RSpec.describe ApplicationHelper do
         it 'returns paths for autocomplete_sources_controller including epics, iterations and vulnerabilities for group projects' do
           object.update!(group: create(:group))
 
-          expect_autocomplete_data_sources(object, noteable_type, autocomplete_data_sources + [:epics, :iterations, :vulnerabilities])
+          expect_autocomplete_data_sources(object, noteable_type, autocomplete_data_sources + [:epics, :epicsAlternative, :iterations, :vulnerabilities])
         end
       end
 
@@ -325,7 +329,7 @@ RSpec.describe ApplicationHelper do
   end
 
   context 'when both CE and EE has partials with the same name' do
-    let(:partial) { 'projects/settings/archive' }
+    let(:partial) { 'admin/users/stats_cards' }
     let(:view) { 'projects/merge_requests/show' }
     let(:project) { build_stubbed(:project) }
 
@@ -333,13 +337,13 @@ RSpec.describe ApplicationHelper do
       before do
         helper.instance_variable_set(:@project, project)
 
-        allow(project).to receive(:marked_for_deletion?)
+        allow(project).to receive(:self_deletion_scheduled?)
       end
 
       it 'renders the CE partial' do
         helper.render_ce(partial)
 
-        expect(project).not_to receive(:marked_for_deletion?)
+        expect(project).not_to receive(:self_deletion_scheduled?)
       end
     end
 

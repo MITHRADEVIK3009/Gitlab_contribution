@@ -1,16 +1,20 @@
 {
-  "$schema": "http://json-schema.org/draft-06/schema#",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://gitlab.com/gitlab-org/gitlab/-/blob/master/ee/config/custom_abilities/type_schema.json",
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "title": {
+      "type": "string",
+      "description": "Human readable title for the custom ability"
+    },
     "name": {
       "type": "string",
-      "description": "Unique identifying name for this custom ability"
+      "description": "Unique name for the custom ability"
     },
     "description": {
       "type": "string",
-      "description": "A human-readable description of this custom ability"
+      "description": "Human readable description of this custom ability"
     },
     "introduced_by_issue": {
       "type": "string",
@@ -35,15 +39,43 @@
     "milestone": {
       "type": "string",
       "description": "Milestone that introduced this custom ability. For example, 15.8",
-      "pattern": "^[0-9]+\\.[0-9]+$"
+      "pattern": "\\A[0-9]+\\.[0-9]+\\z"
     },
     "group_ability": {
       "type": "boolean",
       "description": "Indicate whether this ability is checked on group level."
     },
+    "enabled_for_group_access_levels": {
+      "type": "array",
+      "description": "Specifies group access levels where the custom ability is enabled by default",
+      "items": {
+        "enum": [
+          10,
+          15,
+          20,
+          30,
+          40,
+          50
+        ]
+      }
+    },
     "project_ability": {
       "type": "boolean",
       "description": "Indicate whether this ability is checked on project level."
+    },
+    "enabled_for_project_access_levels": {
+      "type": "array",
+      "description": "Specifies project access levels where the custom ability is enabled by default",
+      "items": {
+        "enum": [
+          10,
+          15,
+          20,
+          30,
+          40,
+          50
+        ]
+      }
     },
     "requirements": {
       "type": "array",
@@ -58,6 +90,7 @@
       "description": "The access level from which this ability is available.",
       "enum": [
         10,
+        15,
         20,
         30,
         40,
@@ -66,14 +99,46 @@
       ]
     }
   },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "project_ability": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "enabled_for_project_access_levels"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "group_ability": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "enabled_for_group_access_levels"
+        ]
+      }
+    }
+  ],
   "required": [
     "description",
     "feature_category",
+    "group_ability",
     "introduced_by_issue",
+    "introduced_by_mr",
     "milestone",
     "name",
-    "group_ability",
-    "project_ability"
+    "project_ability",
+    "title"
   ],
   "not": {
     "properties": {

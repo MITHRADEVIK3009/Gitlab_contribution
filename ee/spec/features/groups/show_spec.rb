@@ -6,15 +6,13 @@ RSpec.describe 'Group show page', :js, :saas, feature_category: :groups_and_proj
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group, :private, owners: user) }
 
-  let(:path) { group_path(group) }
-
   context "with free tier badge" do
     let(:tier_badge_element) { find_by_testid('tier-badge') }
     let(:popover_element) { page.find('.gl-popover') }
 
     before do
       sign_in(user)
-      visit path
+      visit group_path(group)
     end
 
     it 'renders the tier badge and popover when clicked' do
@@ -24,6 +22,14 @@ RSpec.describe 'Group show page', :js, :saas, feature_category: :groups_and_proj
 
       expect(popover_element.text).to include('Enhance team productivity')
       expect(popover_element.text).to include('This group and all its related projects use the Free GitLab tier.')
+    end
+  end
+
+  context 'with targeted messages' do
+    let_it_be(:non_owner) { create(:user) }
+
+    it_behaves_like 'targeted message interactions' do
+      let(:path) { group_path(group) }
     end
   end
 end

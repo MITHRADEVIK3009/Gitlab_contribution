@@ -6,7 +6,6 @@ import ProductAnalyticsOnboardingView from 'ee/product_analytics/onboarding/onbo
 import ProductAnalyticsOnboardingSetup from 'ee/product_analytics/onboarding/onboarding_setup.vue';
 import DashboardsList from './components/dashboards_list.vue';
 import AnalyticsDashboard from './components/analytics_dashboard.vue';
-import AnalyticsVisualizationDesigner from './components/analytics_visualization_designer.vue';
 
 Vue.use(VueRouter);
 
@@ -22,14 +21,6 @@ export default (base, breadcrumbState, permissions = {}) => {
         meta: {
           getName: () => s__('Analytics|Analytics dashboards'),
           root: true,
-        },
-      },
-      {
-        name: 'visualization-designer',
-        path: '/visualization-designer',
-        component: AnalyticsVisualizationDesigner,
-        meta: {
-          getName: () => s__('Analytics|Visualization designer'),
         },
       },
       ...(permissions.canConfigureProjectSettings
@@ -52,17 +43,6 @@ export default (base, breadcrumbState, permissions = {}) => {
             },
           ]
         : []),
-      {
-        name: 'dashboard-new',
-        path: '/new',
-        component: AnalyticsDashboard,
-        props: {
-          isNewDashboard: true,
-        },
-        meta: {
-          getName: () => s__('Analytics|New dashboard'),
-        },
-      },
       {
         name: 'dashboard-detail',
         path: '/:slug',

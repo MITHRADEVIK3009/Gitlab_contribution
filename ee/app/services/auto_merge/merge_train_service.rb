@@ -61,18 +61,26 @@ module AutoMerge
       end
     end
 
-    override :available_for?
-    def available_for?(merge_request)
+    # availability_details are responsible for validating whether the service is available_for a merge request and sets
+    # an unavailable_reason if it is not
+    override :availability_details
+    def availability_details(merge_request)
       super do
-        next false unless merge_request.project.merge_trains_enabled?
+        unless merge_request.project.merge_trains_enabled?
+          next AutoMerge::AvailabilityCheck.error(unavailable_reason: :merge_trains_disabled)
+        end
 
         pipeline = merge_request.diff_head_pipeline
-        next false unless pipeline
+        next AutoMerge::AvailabilityCheck.error(unavailable_reason: :missing_diff_head_pipeline) unless pipeline
 
         # When pipelines are not required to succeed, we also allow blocked and
         # canceling pipelines, because otherwise the only merge action would be an immediate merge.
-        pipeline.complete? ||
-          (!merge_request.only_allow_merge_if_pipeline_succeeds? && (pipeline.canceling? || pipeline.blocked?))
+        if pipeline.complete? ||
+            (!merge_request.only_allow_merge_if_pipeline_succeeds? && (pipeline.canceling? || pipeline.blocked?))
+          next AutoMerge::AvailabilityCheck.success
+        end
+
+        AvailabilityCheck.error(unavailable_reason: :incomplete_diff_head_pipeline)
       end
     end
 
@@ -89,8 +97,7 @@ module AutoMerge
       # to build the train ref instead, and the MR will be removed from the train
       # with a more informative message.
       skip_conflict_check = merge_request.auto_merge_strategy ==
-        AutoMergeService::STRATEGY_ADD_TO_MERGE_TRAIN_WHEN_PIPELINE_SUCCEEDS || merge_request.auto_merge_strategy ==
-          AutoMergeService::STRATEGY_ADD_TO_MERGE_TRAIN_WHEN_CHECKS_PASS
+        AutoMergeService::STRATEGY_ADD_TO_MERGE_TRAIN_WHEN_CHECKS_PASS
 
       super.merge(
         skip_conflict_check: skip_conflict_check

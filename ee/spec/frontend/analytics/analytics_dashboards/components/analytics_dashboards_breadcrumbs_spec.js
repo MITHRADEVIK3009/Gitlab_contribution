@@ -24,10 +24,25 @@ describe('AnalyticsDashboardsBreadcrumbs', () => {
 
   const findBreadcrumbs = () => wrapper.findComponent(GlBreadcrumb);
 
-  const createWrapper = () => {
+  const mockRoute = {
+    meta: {
+      getName: jest.fn(),
+    },
+  };
+
+  const createWrapper = ({ props = {}, mocks = {} } = {}) => {
     router = createRouter(base, breadcrumbState);
 
-    wrapper = shallowMount(AnalyticsDashboardsBreadcrumbs, { router });
+    wrapper = shallowMount(AnalyticsDashboardsBreadcrumbs, {
+      router,
+      propsData: { staticBreadcrumbs: [], ...props },
+      global: {
+        mocks: {
+          $route: mockRoute,
+          ...mocks,
+        },
+      },
+    });
   };
 
   describe('when mounted', () => {
@@ -70,6 +85,16 @@ describe('AnalyticsDashboardsBreadcrumbs', () => {
     });
 
     it('should render the root and dashboard breadcrumbs when on a dashboard', async () => {
+      createWrapper({
+        mocks: {
+          $route: {
+            meta: {
+              getName: jest.fn().mockReturnValue('Test dashboard 1'),
+            },
+            name: 'dashboards',
+          },
+        },
+      });
       breadcrumbState.name = 'Test dashboard 1';
 
       await router.push('/test-dashboard-1');
@@ -78,18 +103,6 @@ describe('AnalyticsDashboardsBreadcrumbs', () => {
         rootBreadcrumb,
         {
           text: 'Test dashboard 1',
-          to: undefined,
-        },
-      ]);
-    });
-
-    it('should render the root and the static route when the user visits', async () => {
-      await router.push('/visualization-designer');
-
-      expect(findBreadcrumbs().props('items')).toStrictEqual([
-        rootBreadcrumb,
-        {
-          text: 'Visualization designer',
           to: undefined,
         },
       ]);

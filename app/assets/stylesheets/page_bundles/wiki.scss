@@ -27,12 +27,9 @@
   }
 
   li > .wiki-list {
-    min-height: 30px;
-    padding: 0 $gl-padding-8;
-
     &:hover,
     &.active {
-      background: var(--gray-50, $gray-50);
+      @apply gl-bg-neutral-50 dark:gl-bg-neutral-900;
     }
 
     &:hover {
@@ -43,7 +40,7 @@
 
     &:hover, &:focus, &:focus-within {
       .wiki-list-create-child-button {
-        display: block;
+        display: inline-flex;
       }
     }
   }
@@ -57,6 +54,48 @@
 
   ul.wiki-pages ul {
     padding-left: 20px;
+  }
+
+  .wiki-sidebar-custom-content {
+    h1 {
+      @apply gl-heading-3;
+    }
+
+    h2 {
+      @apply gl-heading-4;
+    }
+
+    h3 {
+      @apply gl-heading-5;
+    }
+
+    h1, h2, h3 {
+      @apply gl-mb-4;
+    }
+
+    h4, h5, h6 {
+      @apply gl-text-base gl-mt-0 gl-mb-2;
+    }
+
+    h5 {
+      @apply gl-font-semibold;
+    }
+
+    h6 {
+      @apply gl-font-normal;
+    }
+
+    ul, ol {
+      @apply gl-p-0 gl-mb-5;
+
+      ul, ol {
+        @apply gl-mb-0;
+      }
+
+      li {
+        @apply gl-ml-6 gl-leading-20;
+      }
+    }
   }
 }
 
@@ -110,7 +149,7 @@ ul.wiki-pages-list.content-list {
     }
   }
 
-  &.collapsed + ul {
+  &.collapsed + .wiki-pages-list-container {
     display: none;
   }
 }
@@ -139,9 +178,34 @@ ul.wiki-pages-list.content-list {
   .container-limited.limit-container-width {
     max-width: 100%;
   }
+}
 
-  // stylelint-disable-next-line gitlab/no-gl-class
-  .gl-disclosure-dropdown {
-    display: none !important;
+.discussion {
+  .toggle-replies-widget {
+    border: 0;
+  }
+}
+
+.page-with-panels .paneled-view .wiki-overview {
+  @include media-breakpoint-up(lg) {
+    $overview-gap-width: 2rem;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: $overview-gap-width;
+
+    .right-sidebar {
+      height: calc(100vh - #{$header-height} - #{$top-bar-height} - 0.5rem - 1px);
+    }
+  }
+}
+
+.paneled-view.content-wrapper:has(.wiki-page-header),
+.paneled-view.content-wrapper:has(.wiki-page-details) {
+  .container-limited.project-highlight-puc {
+    max-width: 100%;
+  }
+
+  @include media-breakpoint-up(lg) {
+    padding-right: 0 !important;
   }
 }

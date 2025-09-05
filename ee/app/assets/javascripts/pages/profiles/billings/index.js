@@ -1,5 +1,6 @@
 import initSubscriptions from 'ee/billings/subscriptions';
-import PersistentUserCallout from '~/persistent_user_callout';
+import { initSimpleApp } from '~/helpers/init_simple_app_helper';
+import PricingInformationApp from 'ee/billings/pricing_information/components/app.vue';
 
-PersistentUserCallout.factory(document.querySelector('.js-gold-trial-callout'));
 initSubscriptions();
+initSimpleApp('#js-pricing-information', PricingInformationApp);

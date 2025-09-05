@@ -1,23 +1,34 @@
 <script>
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { GlIntersectionObserver } from '@gitlab/ui';
 import TokenPermissions from './token_permissions.vue';
-import OutboundTokenAccess from './outbound_token_access.vue';
 import InboundTokenAccess from './inbound_token_access.vue';
+import AuthLog from './auth_log.vue';
 
 export default {
-  name: 'TokenAccessApp',
   components: {
+    GlIntersectionObserver,
+    AuthLog,
     InboundTokenAccess,
-    OutboundTokenAccess,
     TokenPermissions,
   },
-  mixins: [glFeatureFlagsMixin()],
+  data() {
+    return {
+      isVisible: false,
+    };
+  },
+  methods: {
+    updateVisible({ isIntersecting }) {
+      this.isVisible = isIntersecting;
+    },
+  },
 };
 </script>
 <template>
-  <div>
-    <token-permissions v-if="glFeatures.allowPushRepositoryForJobToken" />
-    <inbound-token-access />
-    <outbound-token-access />
-  </div>
+  <gl-intersection-observer @update="updateVisible">
+    <template v-if="isVisible">
+      <inbound-token-access />
+      <auth-log />
+      <token-permissions class="gl-mt-5" />
+    </template>
+  </gl-intersection-observer>
 </template>

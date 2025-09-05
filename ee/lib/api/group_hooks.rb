@@ -7,6 +7,7 @@ module API
     group_hooks_tags = %w[group_hooks]
 
     feature_category :webhooks
+    urgency :low
 
     before { authenticate! }
     before do
@@ -34,14 +35,17 @@ module API
         optional :confidential_note_events, type: Boolean, desc: "Trigger hook on confidential note(comment) events"
         optional :job_events, type: Boolean, desc: "Trigger hook on job events"
         optional :pipeline_events, type: Boolean, desc: "Trigger hook on pipeline events"
+        optional :project_events, type: Boolean, desc: "Trigger hook on project events"
         optional :wiki_page_events, type: Boolean, desc: "Trigger hook on wiki events"
         optional :deployment_events, type: Boolean, desc: "Trigger hook on deployment events"
         optional :feature_flag_events, type: Boolean, desc: "Trigger hook on feature flag events"
         optional :releases_events, type: Boolean, desc: "Trigger hook on release events"
+        optional :milestone_events, type: Boolean, desc: "Trigger hook on milestone events"
         optional :subgroup_events, type: Boolean, desc: "Trigger hook on subgroup events"
         optional :emoji_events, type: Boolean, desc: "Trigger hook on emoji events"
         optional :resource_access_token_events, type: Boolean, desc: "Trigger hook on group access token expiry events"
         optional :member_events, type: Boolean, desc: "Trigger hook on member events"
+        optional :vulnerability_events, type: Boolean, desc: "Trigger hook on vulnerability events"
         optional :enable_ssl_verification, type: Boolean, desc: "Do SSL verification when triggering the hook"
         optional :token, type: String, desc: "Secret token to validate received payloads; this will not be returned in the response"
         optional :custom_webhook_template, type: String, desc: "Custom template for the request payload"

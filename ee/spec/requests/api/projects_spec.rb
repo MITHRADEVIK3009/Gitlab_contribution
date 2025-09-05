@@ -6,7 +6,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
   include ExternalAuthorizationServiceHelpers
   include StubRequests
 
-  let(:user) { create(:user) }
+  let_it_be(:user) { create(:user) }
   let_it_be(:another_user) { create(:user) }
 
   let(:project) { create(:project, namespace: user.namespace) }
@@ -121,6 +121,28 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
             expect(json_response.map { |p| p['id'] }).not_to include(hidden.id)
           end
         end
+      end
+    end
+
+    context 'when custom roles are enabled' do
+      let_it_be(:admin) { create(:admin) }
+
+      before do
+        stub_licensed_features(custom_roles: true)
+      end
+
+      it 'avoids N+1 queries', :use_sql_query_cache do
+        create(:project, :public, namespace: create(:group))
+
+        control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
+          get api('/projects', admin)
+        end
+
+        create_list(:project, 2, :public, namespace: create(:group))
+
+        expect do
+          get api('/projects', admin)
+        end.not_to exceed_all_query_limit(control)
       end
     end
   end
@@ -280,81 +302,6 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response).to have_key 'ci_restrict_pipeline_cancellation_role'
         end
-      end
-    end
-
-    context 'project soft-deletion' do
-      let(:project) do
-        create(:project, :public, archived: true, marked_for_deletion_at: 1.day.ago, deleting_user: user)
-      end
-
-      describe 'marked_for_deletion_at attribute' do
-        it 'exposed when the feature is available' do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-
-          subject
-
-          expect(json_response).to have_key 'marked_for_deletion_at'
-          expect(Date.parse(json_response['marked_for_deletion_at'])).to eq(project.marked_for_deletion_at)
-        end
-
-        it 'not exposed when the feature is not available' do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-
-          subject
-
-          expect(json_response).not_to have_key 'marked_for_deletion_at'
-        end
-      end
-
-      describe 'marked_for_deletion_on attribute' do
-        it 'exposed when the feature is available' do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-
-          subject
-
-          expect(json_response).to have_key 'marked_for_deletion_on'
-          expect(Date.parse(json_response['marked_for_deletion_on'])).to eq(project.marked_for_deletion_at)
-        end
-
-        it 'not exposed when the feature is not available' do
-          stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-
-          subject
-
-          expect(json_response).not_to have_key 'marked_for_deletion_on'
-        end
-      end
-    end
-
-    context 'when using the marked_for_deletion_on filter' do
-      let_it_be(:user) { create(:user) }
-      let_it_be(:project) { create(:project, owners: user) }
-      let_it_be(:marked_for_deletion_project) do
-        create(:project, marked_for_deletion_at: Date.parse('2024-01-01'), owners: user)
-      end
-
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      it 'returns groups marked for deletion on the specified date' do
-        get api("/projects", user), params: { marked_for_deletion_on: Date.parse('2024-01-01') }
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to include_pagination_headers
-        expect(json_response).to be_an Array
-        expect(json_response.map { |project| project["id"] }).to contain_exactly(marked_for_deletion_project.id)
-        expect(json_response.map { |project| project["marked_for_deletion_on"] }).to contain_exactly(Date.parse('2024-01-01').iso8601)
-      end
-
-      it 'returns all projects when marked_for_deletion_on is not specified' do
-        get api("/projects", user)
-
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(response).to include_pagination_headers
-        expect(json_response).to be_an Array
-        expect(json_response.map { |project| project["id"] }).to contain_exactly(project.id, marked_for_deletion_project.id)
       end
     end
 
@@ -591,6 +538,16 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
       expect(response).to have_gitlab_http_status(:bad_request)
       expect(json_response['message']['template_project_id']).to eq(["#{new_project.id} is unknown or invalid"])
     end
+
+    context 'When template_name and template_project_id both are missing while use_custom_template is true' do
+      let(:project_params) { super().merge(use_custom_template: true).except(:template_name, :template_project_id) }
+
+      it 'return 400 error with missing template_name and template_project_id error' do
+        expect { api_call }.not_to change { Project.count }
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(json_response['message']['use_custom_template']).to eq(["must be used with template_name or template_project_id"])
+      end
+    end
   end
 
   shared_context 'base instance template models' do
@@ -755,12 +712,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
       end
 
       before do
-        git_response = {
-          status: 200,
-          body: '001e# service=git-upload-pack',
-          headers: { 'Content-Type': 'application/x-git-upload-pack-advertisement' }
-        }
-        stub_full_request("#{import_url}/info/refs?service=git-upload-pack", method: :get).to_return(git_response)
+        allow(Gitlab::GitalyClient::RemoteService).to receive(:exists?).with(import_url).and_return(true)
         stub_application_setting(import_sources: ['git'])
       end
 
@@ -851,13 +803,34 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
         project.add_developer(developer)
       end
 
-      it 'returns only events authored by current user' do
-        project_audit_event_1 = create(:project_audit_event, entity_id: project.id, author_id: developer.id)
-        create(:project_audit_event, entity_id: project.id, author_id: 666)
+      context 'when read_audit_events_from_new_tables is disabled' do
+        before do
+          stub_feature_flags(read_audit_events_from_new_tables: false)
+        end
 
-        get api(path, developer)
+        it 'returns only events authored by current user' do
+          project_audit_event_1 = create(:project_audit_event, entity_id: project.id, author_id: developer.id)
+          create(:project_audit_event, entity_id: project.id, author_id: 666)
 
-        expect_response_contain_exactly(project_audit_event_1.id)
+          get api(path, developer)
+
+          expect_response_contain_exactly(project_audit_event_1.id)
+        end
+      end
+
+      context 'when read_audit_events_from_new_tables is enabled' do
+        before do
+          stub_feature_flags(read_audit_events_from_new_tables: true)
+        end
+
+        it 'returns only events authored by current user' do
+          project_audit_event_1 = create(:audit_events_project_audit_event, project_id: project.id, author_id: developer.id)
+          create(:audit_events_project_audit_event, project_id: project.id, author_id: 666)
+
+          get api(path, developer)
+
+          expect_response_contain_exactly(project_audit_event_1.id.to_i)
+        end
       end
     end
 
@@ -877,94 +850,193 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
       end
 
       context 'audit events feature is available' do
-        let_it_be(:project_audit_event_1) { create(:project_audit_event, created_at: Date.new(2000, 1, 10), entity_id: project.id) }
-        let_it_be(:project_audit_event_2) { create(:project_audit_event, created_at: Date.new(2000, 1, 15), entity_id: project.id) }
-        let_it_be(:project_audit_event_3) { create(:project_audit_event, created_at: Date.new(2000, 1, 20), entity_id: project.id) }
-
         before do
           stub_licensed_features(audit_events: true)
         end
 
-        it 'returns 200 response' do
-          get api(path, user)
-
-          expect(response).to have_gitlab_http_status(:ok)
-        end
-
-        it 'includes the correct pagination headers' do
-          audit_events_counts = 3
-
-          get api(path, user)
-
-          expect(response).to include_pagination_headers
-          expect(response.headers['X-Total']).to eq(audit_events_counts.to_s)
-          expect(response.headers['X-Page']).to eq('1')
-        end
-
-        it 'does not include audit events of a different project' do
-          project = create(:project)
-          audit_event = create(:project_audit_event, created_at: Date.new(2000, 1, 20), entity_id: project.id)
-
-          get api(path, user)
-
-          audit_event_ids = json_response.map { |audit_event| audit_event['id'] }
-
-          expect(audit_event_ids).not_to include(audit_event.id)
-        end
-
-        context 'parameters' do
-          it_behaves_like 'an endpoint with keyset pagination' do
-            let_it_be(:admin) { create(:admin) }
-            let!(:audit_event_1) { create(:project_audit_event, entity_id: project.id) }
-            let!(:audit_event_2) { create(:project_audit_event, entity_id: project.id) }
-
-            let(:first_record) { audit_event_2 }
-            let(:second_record) { audit_event_1 }
-            let(:url) { "/projects/#{project.id}/audit_events" }
-            let(:api_call) { api(url, admin, admin_mode: true) }
+        context 'when read_audit_events_from_new_tables is disabled' do
+          before do
+            stub_feature_flags(read_audit_events_from_new_tables: false)
           end
 
-          context 'created_before parameter' do
-            it "returns audit events created before the given parameter" do
-              created_before = '2000-01-20T00:00:00.060Z'
+          let_it_be(:project_audit_event_1) { create(:project_audit_event, created_at: Date.new(2000, 1, 10), entity_id: project.id) }
+          let_it_be(:project_audit_event_2) { create(:project_audit_event, created_at: Date.new(2000, 1, 15), entity_id: project.id) }
+          let_it_be(:project_audit_event_3) { create(:project_audit_event, created_at: Date.new(2000, 1, 20), entity_id: project.id) }
 
-              get api(path, user), params: { created_before: created_before }
-
-              expect(json_response.size).to eq 3
-              expect(json_response.first["id"]).to eq(project_audit_event_3.id)
-              expect(json_response.last["id"]).to eq(project_audit_event_1.id)
-            end
-          end
-
-          context 'created_after parameter' do
-            it "returns audit events created after the given parameter" do
-              created_after = '2000-01-12T00:00:00.060Z'
-
-              get api(path, user), params: { created_after: created_after }
-
-              expect(json_response.size).to eq 2
-              expect(json_response.first["id"]).to eq(project_audit_event_3.id)
-              expect(json_response.last["id"]).to eq(project_audit_event_2.id)
-            end
-          end
-        end
-
-        context 'response schema' do
-          it 'matches the response schema' do
+          it 'returns 200 response' do
             get api(path, user)
 
-            expect(response).to match_response_schema('public_api/v4/audit_events', dir: 'ee')
+            expect(response).to have_gitlab_http_status(:ok)
+          end
+
+          it 'includes the correct pagination headers' do
+            audit_events_counts = 3
+
+            get api(path, user)
+
+            expect(response).to include_pagination_headers
+            expect(response.headers['X-Total']).to eq(audit_events_counts.to_s)
+            expect(response.headers['X-Page']).to eq('1')
+          end
+
+          it 'does not include audit events of a different project' do
+            project = create(:project)
+            audit_event = create(:project_audit_event, created_at: Date.new(2000, 1, 20), entity_id: project.id)
+
+            get api(path, user)
+
+            audit_event_ids = json_response.map { |audit_event| audit_event['id'] }
+
+            expect(audit_event_ids).not_to include(audit_event.id)
+          end
+
+          context 'parameters' do
+            it_behaves_like 'an endpoint with keyset pagination' do
+              let_it_be(:admin) { create(:admin) }
+              let!(:audit_event_1) { create(:project_audit_event, entity_id: project.id) }
+              let!(:audit_event_2) { create(:project_audit_event, entity_id: project.id) }
+
+              let(:first_record) { audit_event_2 }
+              let(:second_record) { audit_event_1 }
+              let(:url) { "/projects/#{project.id}/audit_events" }
+              let(:api_call) { api(url, admin, admin_mode: true) }
+            end
+
+            context 'created_before parameter' do
+              it "returns audit events created before the given parameter" do
+                created_before = '2000-01-20T00:00:00.060Z'
+
+                get api(path, user), params: { created_before: created_before }
+
+                expect(json_response.size).to eq 3
+                expect(json_response.first["id"]).to eq(project_audit_event_3.id)
+                expect(json_response.last["id"]).to eq(project_audit_event_1.id)
+              end
+            end
+
+            context 'created_after parameter' do
+              it "returns audit events created after the given parameter" do
+                created_after = '2000-01-12T00:00:00.060Z'
+
+                get api(path, user), params: { created_after: created_after }
+
+                expect(json_response.size).to eq 2
+                expect(json_response.first["id"]).to eq(project_audit_event_3.id)
+                expect(json_response.last["id"]).to eq(project_audit_event_2.id)
+              end
+            end
+          end
+
+          context 'response schema' do
+            it 'matches the response schema' do
+              get api(path, user)
+
+              expect(response).to match_response_schema('public_api/v4/audit_events', dir: 'ee')
+            end
+          end
+
+          context 'Snowplow event tracking' do
+            it_behaves_like 'Snowplow event tracking with RedisHLL context' do
+              subject(:api_request) { get api(path, user) }
+
+              let(:category) { 'EE::API::Projects' }
+              let(:action) { 'project_audit_event_request' }
+              let(:namespace) { project.namespace }
+              let(:context) { [::Gitlab::Tracking::ServicePingContext.new(data_source: :redis_hll, event: 'a_compliance_audit_events_api').to_context] }
+            end
           end
         end
 
-        context 'Snowplow event tracking' do
-          it_behaves_like 'Snowplow event tracking with RedisHLL context' do
-            subject(:api_request) { get api(path, user) }
+        context 'when read_audit_events_from_new_tables is enabled' do
+          before do
+            stub_feature_flags(read_audit_events_from_new_tables: true)
+          end
 
-            let(:category) { 'EE::API::Projects' }
-            let(:action) { 'project_audit_event_request' }
-            let(:namespace) { project.namespace }
-            let(:context) { [::Gitlab::Tracking::ServicePingContext.new(data_source: :redis_hll, event: 'a_compliance_audit_events_api').to_context] }
+          let_it_be(:project_audit_event_1) { create(:audit_events_project_audit_event, created_at: Date.new(2000, 1, 10), project_id: project.id) }
+          let_it_be(:project_audit_event_2) { create(:audit_events_project_audit_event, created_at: Date.new(2000, 1, 15), project_id: project.id) }
+          let_it_be(:project_audit_event_3) { create(:audit_events_project_audit_event, created_at: Date.new(2000, 1, 20), project_id: project.id) }
+
+          it 'returns 200 response' do
+            get api(path, user)
+
+            expect(response).to have_gitlab_http_status(:ok)
+          end
+
+          it 'includes the correct pagination headers' do
+            audit_events_counts = 3
+
+            get api(path, user)
+
+            expect(response).to include_pagination_headers
+            expect(response.headers['X-Total']).to eq(audit_events_counts.to_s)
+            expect(response.headers['X-Page']).to eq('1')
+          end
+
+          it 'does not include audit events of a different project' do
+            project = create(:project)
+            audit_event = create(:audit_events_project_audit_event, created_at: Date.new(2000, 1, 20), project_id: project.id)
+
+            get api(path, user)
+
+            audit_event_ids = json_response.map { |audit_event| audit_event['id'] }
+
+            expect(audit_event_ids).not_to include(audit_event.id)
+          end
+
+          context 'parameters' do
+            it_behaves_like 'an endpoint with keyset pagination' do
+              let_it_be(:admin) { create(:admin) }
+              let!(:audit_event_1) { create(:audit_events_project_audit_event, project_id: project.id) }
+              let!(:audit_event_2) { create(:audit_events_project_audit_event, project_id: project.id) }
+
+              let(:first_record) { audit_event_2 }
+              let(:second_record) { audit_event_1 }
+              let(:url) { "/projects/#{project.id}/audit_events" }
+              let(:api_call) { api(url, admin, admin_mode: true) }
+            end
+
+            context 'created_before parameter' do
+              it "returns audit events created before the given parameter" do
+                created_before = '2000-01-20T00:00:00.060Z'
+
+                get api(path, user), params: { created_before: created_before }
+
+                expect(json_response.size).to eq 3
+                expect(json_response.first["id"]).to eq(project_audit_event_3.id)
+                expect(json_response.last["id"]).to eq(project_audit_event_1.id)
+              end
+            end
+
+            context 'created_after parameter' do
+              it "returns audit events created after the given parameter" do
+                created_after = '2000-01-12T00:00:00.060Z'
+
+                get api(path, user), params: { created_after: created_after }
+
+                expect(json_response.size).to eq 2
+                expect(json_response.first["id"]).to eq(project_audit_event_3.id)
+                expect(json_response.last["id"]).to eq(project_audit_event_2.id)
+              end
+            end
+          end
+
+          context 'response schema' do
+            it 'matches the response schema' do
+              get api(path, user)
+
+              expect(response).to match_response_schema('public_api/v4/audit_events', dir: 'ee')
+            end
+          end
+
+          context 'Snowplow event tracking' do
+            it_behaves_like 'Snowplow event tracking with RedisHLL context' do
+              subject(:api_request) { get api(path, user) }
+
+              let(:category) { 'EE::API::Projects' }
+              let(:action) { 'project_audit_event_request' }
+              let(:namespace) { project.namespace }
+              let(:context) { [::Gitlab::Tracking::ServicePingContext.new(data_source: :redis_hll, event: 'a_compliance_audit_events_api').to_context] }
+            end
           end
         end
       end
@@ -976,107 +1048,227 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
     let_it_be(:project) { create(:project, :public, namespace: user.namespace) }
     let(:path) { "/projects/#{project.id}/audit_events/#{project_audit_event.id}" }
 
-    let_it_be(:project_audit_event) { create(:project_audit_event, created_at: Date.new(2000, 1, 10), entity_id: project.id) }
-
-    it_behaves_like 'inaccessable by reporter role and lower'
-
-    context 'when authenticated, as a guest' do
-      let_it_be(:guest) { create(:user) }
-
+    context 'when read_audit_events_from_new_tables is disabled' do
       before do
-        stub_licensed_features(audit_events: true)
-        project.add_guest(guest)
+        stub_feature_flags(read_audit_events_from_new_tables: false)
       end
 
-      it_behaves_like '403 response' do
-        let(:request) { get api(path, guest) }
-      end
-    end
+      let_it_be(:project_audit_event) { create(:project_audit_event, created_at: Date.new(2000, 1, 10), entity_id: project.id) }
 
-    context 'when authenticated, as a member' do
-      let_it_be(:developer) { create(:user) }
+      it_behaves_like 'inaccessable by reporter role and lower'
 
-      before do
-        stub_licensed_features(audit_events: true)
-        project.add_developer(developer)
-      end
+      context 'when authenticated, as a guest' do
+        let_it_be(:guest) { create(:user) }
 
-      it 'returns 200 response' do
-        audit_event = create(:project_audit_event, entity_id: project.id, author_id: developer.id)
-        path = "/projects/#{project.id}/audit_events/#{audit_event.id}"
-
-        get api(path, developer)
-
-        expect(response).to have_gitlab_http_status(:ok)
-      end
-
-      context 'existing audit event of a different user' do
-        let_it_be(:audit_event) { create(:project_audit_event, entity_id: project.id, author_id: another_user.id) }
-
-        let(:path) { "/projects/#{project.id}/audit_events/#{audit_event.id}" }
-
-        it_behaves_like '404 response' do
-          let(:request) { get api(path, developer) }
-        end
-      end
-    end
-
-    context 'when authenticated, as a project owner' do
-      context 'audit events feature is not available' do
         before do
-          stub_licensed_features(audit_events: false)
+          stub_licensed_features(audit_events: true)
+          project.add_guest(guest)
         end
 
         it_behaves_like '403 response' do
-          let(:request) { get api(path, user) }
+          let(:request) { get api(path, guest) }
         end
       end
 
-      context 'audit events feature is available' do
+      context 'when authenticated, as a member' do
+        let_it_be(:developer) { create(:user) }
+
         before do
           stub_licensed_features(audit_events: true)
+          project.add_developer(developer)
         end
 
-        context 'existent audit event' do
-          it 'returns 200 response' do
-            get api(path, user)
+        it 'returns 200 response' do
+          audit_event = create(:project_audit_event, entity_id: project.id, author_id: developer.id)
+          path = "/projects/#{project.id}/audit_events/#{audit_event.id}"
 
-            expect(response).to have_gitlab_http_status(:ok)
+          get api(path, developer)
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        context 'existing audit event of a different user' do
+          let_it_be(:audit_event) { create(:project_audit_event, entity_id: project.id, author_id: another_user.id) }
+
+          let(:path) { "/projects/#{project.id}/audit_events/#{audit_event.id}" }
+
+          it_behaves_like '404 response' do
+            let(:request) { get api(path, developer) }
+          end
+        end
+      end
+
+      context 'when authenticated, as a project owner' do
+        context 'audit events feature is not available' do
+          before do
+            stub_licensed_features(audit_events: false)
           end
 
-          context 'response schema' do
-            it 'matches the response schema' do
+          it_behaves_like '403 response' do
+            let(:request) { get api(path, user) }
+          end
+        end
+
+        context 'audit events feature is available' do
+          before do
+            stub_licensed_features(audit_events: true)
+          end
+
+          context 'existent audit event' do
+            it 'returns 200 response' do
               get api(path, user)
 
-              expect(response).to match_response_schema('public_api/v4/audit_event', dir: 'ee')
+              expect(response).to have_gitlab_http_status(:ok)
             end
-          end
 
-          context 'invalid audit_event_id' do
-            let(:path) { "/projects/#{project.id}/audit_events/an-invalid-id" }
+            context 'response schema' do
+              it 'matches the response schema' do
+                get api(path, user)
 
-            it_behaves_like '400 response' do
-              let(:request) { get api(path, user) }
+                expect(response).to match_response_schema('public_api/v4/audit_event', dir: 'ee')
+              end
             end
-          end
 
-          context 'non existent audit event' do
-            context 'non existent audit event of a project' do
-              let(:path) { "/projects/#{project.id}/audit_events/666777" }
+            context 'invalid audit_event_id' do
+              let(:path) { "/projects/#{project.id}/audit_events/an-invalid-id" }
 
-              it_behaves_like '404 response' do
+              it_behaves_like '400 response' do
                 let(:request) { get api(path, user) }
               end
             end
 
-            context 'existing audit event of a different project' do
-              let(:new_project) { create(:project) }
-              let(:audit_event) { create(:project_audit_event, created_at: Date.new(2000, 1, 10), entity_id: new_project.id) }
+            context 'non existent audit event' do
+              context 'non existent audit event of a project' do
+                let(:path) { "/projects/#{project.id}/audit_events/666777" }
 
-              let(:path) { "/projects/#{project.id}/audit_events/#{audit_event.id}" }
+                it_behaves_like '404 response' do
+                  let(:request) { get api(path, user) }
+                end
+              end
 
-              it_behaves_like '404 response' do
+              context 'existing audit event of a different project' do
+                let(:new_project) { create(:project) }
+                let(:audit_event) { create(:project_audit_event, created_at: Date.new(2000, 1, 10), entity_id: new_project.id) }
+
+                let(:path) { "/projects/#{project.id}/audit_events/#{audit_event.id}" }
+
+                it_behaves_like '404 response' do
+                  let(:request) { get api(path, user) }
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+
+    context 'when read_audit_events_from_new_tables is enabled' do
+      before do
+        stub_feature_flags(read_audit_events_from_new_tables: true)
+      end
+
+      let_it_be(:project_audit_event) { create(:audit_events_project_audit_event, created_at: Date.new(2000, 1, 10), project_id: project.id) }
+
+      it_behaves_like 'inaccessable by reporter role and lower'
+
+      context 'when authenticated, as a guest' do
+        let_it_be(:guest) { create(:user) }
+
+        before do
+          stub_licensed_features(audit_events: true)
+          project.add_guest(guest)
+        end
+
+        it_behaves_like '403 response' do
+          let(:request) { get api(path, guest) }
+        end
+      end
+
+      context 'when authenticated, as a member' do
+        let_it_be(:developer) { create(:user) }
+
+        before do
+          stub_licensed_features(audit_events: true)
+          project.add_developer(developer)
+        end
+
+        it 'returns 200 response' do
+          audit_event = create(:audit_events_project_audit_event, project_id: project.id, author_id: developer.id)
+          path = "/projects/#{project.id}/audit_events/#{audit_event.id}"
+
+          get api(path, developer)
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        context 'existing audit event of a different user' do
+          let_it_be(:audit_event) { create(:audit_events_project_audit_event, project_id: project.id, author_id: another_user.id) }
+
+          let(:path) { "/projects/#{project.id}/audit_events/#{audit_event.id}" }
+
+          it_behaves_like '404 response' do
+            let(:request) { get api(path, developer) }
+          end
+        end
+      end
+
+      context 'when authenticated, as a project owner' do
+        context 'audit events feature is not available' do
+          before do
+            stub_licensed_features(audit_events: false)
+          end
+
+          it_behaves_like '403 response' do
+            let(:request) { get api(path, user) }
+          end
+        end
+
+        context 'audit events feature is available' do
+          before do
+            stub_licensed_features(audit_events: true)
+          end
+
+          context 'existent audit event' do
+            it 'returns 200 response' do
+              get api(path, user)
+
+              expect(response).to have_gitlab_http_status(:ok)
+            end
+
+            context 'response schema' do
+              it 'matches the response schema' do
+                get api(path, user)
+
+                expect(response).to match_response_schema('public_api/v4/audit_event', dir: 'ee')
+              end
+            end
+
+            context 'invalid audit_event_id' do
+              let(:path) { "/projects/#{project.id}/audit_events/an-invalid-id" }
+
+              it_behaves_like '400 response' do
                 let(:request) { get api(path, user) }
+              end
+            end
+
+            context 'non existent audit event' do
+              context 'non existent audit event of a project' do
+                let(:path) { "/projects/#{project.id}/audit_events/666777" }
+
+                it_behaves_like '404 response' do
+                  let(:request) { get api(path, user) }
+                end
+              end
+
+              context 'existing audit event of a different project' do
+                let(:new_project) { create(:project) }
+                let(:audit_event) { create(:audit_events_project_audit_event, created_at: Date.new(2000, 1, 10), project_id: new_project.id) }
+
+                let(:path) { "/projects/#{project.id}/audit_events/#{audit_event.id}" }
+
+                it_behaves_like '404 response' do
+                  let(:request) { get api(path, user) }
+                end
               end
             end
           end
@@ -1313,7 +1505,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
       let(:new_role) { 'maintainer' }
       let(:project_params) { { ci_restrict_pipeline_cancellation_role: new_role } }
 
-      context 'when licence is availible' do
+      context 'when licence is available' do
         before do
           stub_licensed_features(ci_pipeline_cancellation_restrictions: true)
         end
@@ -1326,12 +1518,38 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
         end
       end
 
-      context 'when licence is not availible' do
+      context 'when licence is not available' do
         it 'does not update the value' do
           expect { subject }.not_to change { project.reload.ci_cancellation_restriction.role }
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response).not_to have_key 'ci_restrict_pipeline_cancellation_role'
+        end
+      end
+    end
+
+    context 'when updating ci_id_token_sub_claim_components' do
+      let(:project_params) { { ci_id_token_sub_claim_components: sub_claim_components } }
+      let(:sub_claim_components) { ['project_path'] }
+
+      it 'updates the project setting and returns its new value' do
+        subject
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['ci_id_token_sub_claim_components']).to eq(sub_claim_components)
+        expect(project.reload.ci_id_token_sub_claim_components).to eq(sub_claim_components)
+      end
+
+      context 'when value is invalid' do
+        let(:sub_claim_components) { ['invalid-component'] }
+
+        it 'fails with errors' do
+          subject
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(json_response['message']['ci_cd_settings.id_token_sub_claim_components']).to include(
+            "invalid-component is not an allowed sub claim component",
+            "project_path must be the first element of the sub claim")
         end
       end
     end
@@ -1364,17 +1582,8 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
         }
       end
 
-      let(:git_response) do
-        {
-          status: 200,
-          body: '001e# service=git-upload-pack',
-          headers: { 'Content-Type': 'application/x-git-upload-pack-advertisement' }
-        }
-      end
-
       before do
-        endpoint_url = "#{import_url}/info/refs?service=git-upload-pack"
-        stub_full_request(endpoint_url, method: :get).to_return(git_response)
+        allow(Gitlab::GitalyClient::RemoteService).to receive(:exists?).with(import_url).and_return(true)
       end
 
       context 'when pull mirroring is not available' do
@@ -1413,19 +1622,13 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
       end
 
       context 'when import_url is not a valid git endpoint' do
-        let(:git_response) do
-          {
-            status: 301,
-            body: '',
-            headers: nil
-          }
-        end
-
         it 'disallows creating a project with an import_url that is not reachable' do
+          allow(Gitlab::GitalyClient::RemoteService).to receive(:exists?).with(import_url).and_return(false)
+
           subject
 
           expect(response).to have_gitlab_http_status(:unprocessable_entity)
-          expect(json_response['message']).to eq("#{import_url} endpoint error: 301")
+          expect(json_response['message']).to eq('Unable to access repository with the URL and credentials provided')
         end
       end
 
@@ -1705,167 +1908,158 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
         expect(json_response['prevent_merge_without_jira_issue']).to eq(nil)
       end
     end
-  end
 
-  describe 'POST /projects/:id/restore' do
-    context 'feature is available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
+    describe 'updating of spp_repository_pipeline_access' do
+      let(:project_params) { { spp_repository_pipeline_access: false } }
+
+      context 'when security_orchestration_policies is available' do
+        before do
+          stub_licensed_features(security_orchestration_policies: true)
+        end
+
+        it 'updates spp_repository_pipeline_access' do
+          expect { subject }.to change { project.reload.spp_repository_pipeline_access }.from(true).to(false)
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['spp_repository_pipeline_access']).to eq(project_params[:spp_repository_pipeline_access])
+        end
       end
 
-      it 'restores project' do
-        project.update!(archived: true, marked_for_deletion_at: 1.day.ago, deleting_user: user)
+      context 'when security_orchestration_policies is not available' do
+        before do
+          stub_licensed_features(security_orchestration_policies: false)
+        end
 
-        post api("/projects/#{project.id}/restore", user)
-
-        expect(response).to have_gitlab_http_status(:created)
-        expect(json_response['archived']).to be_falsey
-        expect(json_response['marked_for_deletion_at']).to be_falsey
-        expect(json_response['marked_for_deletion_on']).to be_falsey
-      end
-
-      it 'returns error if project is already being deleted' do
-        message = 'Error'
-        expect(::Projects::RestoreService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: message })
-
-        post api("/projects/#{project.id}/restore", user)
-
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response["message"]).to eq(message)
+        it 'does not update spp_repository_pipeline_access' do
+          expect { subject }.to not_change { project.reload.spp_repository_pipeline_access }.from(true)
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['spp_repository_pipeline_access']).to be_nil
+        end
       end
     end
 
-    context 'feature is not available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
+    context 'when setting auto_duo_code_review_enabled' do
+      let(:project_params) { { auto_duo_code_review_enabled: true } }
+
+      context 'when licence is available' do
+        before do
+          stub_licensed_features(review_merge_request: true)
+          allow_next_found_instance_of(Namespace) do |ns|
+            allow(ns).to receive(:has_active_add_on_purchase?).and_return(true)
+          end
+        end
+
+        it 'updates the value' do
+          expect { subject }.to change { project.reload.auto_duo_code_review_enabled }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['auto_duo_code_review_enabled']).to eq true
+        end
       end
 
-      it 'returns error' do
-        post api("/projects/#{project.id}/restore", user)
+      context 'when licence is not available' do
+        it 'does not update the value' do
+          expect { subject }.not_to change { project.reload.auto_duo_code_review_enabled }
 
-        expect(response).to have_gitlab_http_status(:not_found)
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['auto_duo_code_review_enabled']).to be_nil
+        end
+      end
+    end
+
+    context 'when setting duo_remote_flows_enabled' do
+      let(:project_params) { { duo_remote_flows_enabled: true } }
+
+      context 'when licence is available' do
+        before do
+          stub_licensed_features(ai_workflows: true)
+        end
+
+        it 'updates the value' do
+          expect { subject }.to change { project.reload.duo_remote_flows_enabled }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['duo_remote_flows_enabled']).to eq true
+        end
+      end
+
+      context 'when licence is not available' do
+        it 'does not update the value' do
+          expect { subject }.not_to change { project.reload.duo_remote_flows_enabled }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['duo_remote_flows_enabled']).to be_nil
+        end
+      end
+    end
+
+    context 'updating web_based_commit_signing_enabled' do
+      using RSpec::Parameterized::TableSyntax
+
+      let(:project_params) { { web_based_commit_signing_enabled: true } }
+
+      shared_examples_for 'does not update the value' do
+        it { expect { subject }.not_to change { project.reload.web_based_commit_signing_enabled }.from(false) }
+      end
+
+      context 'when authenticated as maintainer' do
+        before do
+          project.add_maintainer(user)
+        end
+
+        context 'and the feature is not available' do
+          it 'does not render the value' do
+            subject
+
+            expect(response).to have_gitlab_http_status(:ok)
+            expect(json_response.keys).not_to include('web_based_commit_signing_enabled')
+          end
+
+          it_behaves_like 'does not update the value'
+        end
+
+        context 'and the feature is available' do
+          before do
+            stub_saas_features(repositories_web_based_commit_signing: true)
+          end
+
+          context 'and the feature is not enabled' do
+            before do
+              stub_feature_flags(configure_web_based_commit_signing: false)
+            end
+
+            it_behaves_like 'does not update the value'
+          end
+
+          context 'and the feature is enabled' do
+            it 'updates the attribute as expected' do
+              expect { subject }.to change { project.reload.web_based_commit_signing_enabled }.from(false).to(true)
+              expect(response).to have_gitlab_http_status(:ok)
+              expect(json_response['web_based_commit_signing_enabled']).to eq(true)
+            end
+          end
+        end
       end
     end
   end
 
   describe 'DELETE /projects/:id' do
-    let(:group) { create(:group) }
+    let(:group) { create(:group, owners: user) }
     let(:project) { create(:project, group: group) }
     let(:params) { {} }
 
-    before do
-      group.add_member(user, Gitlab::Access::OWNER)
-    end
+    context 'when attempting to delete security policy project' do
+      before do
+        stub_licensed_features(security_orchestration_policies: true)
 
-    shared_examples 'deletes project immediately' do
-      it :aggregate_failures do
-        expect { delete api("/projects/#{project.id}", user), params: params }
-          .to change { ProjectDestroyWorker.jobs.size }.by(1)
-        expect(response).to have_gitlab_http_status(:accepted)
+        create(:security_orchestration_policy_configuration, security_policy_management_project: project)
       end
-    end
 
-    shared_examples 'immediately delete project error' do
-      it :aggregate_failures do
-        expect { delete api("/projects/#{project.id}", user), params: params }
-          .not_to change { ProjectDestroyWorker.jobs.size }
-
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(Gitlab::Json.parse(response.body)['message']).to eq(error_message)
-      end
-    end
-
-    shared_examples 'marks project for deletion' do
-      it :aggregate_failures do
+      it 'returns error' do
         delete api("/projects/#{project.id}", user)
 
-        expect(response).to have_gitlab_http_status(:accepted)
-        expect(project.reload.marked_for_deletion?).to be_truthy
+        expect(response).to have_gitlab_http_status(:bad_request)
+        expect(json_response["message"]).to eq('Project cannot be deleted because it is linked as a security policy project')
       end
-    end
-
-    context 'when feature is available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-      end
-
-      context 'delayed project deletion is enabled for group' do
-        let(:group) { create(:group) }
-
-        it_behaves_like 'marks project for deletion'
-
-        context 'when permanently_remove param is true' do
-          before do
-            params.merge!(permanently_remove: true)
-          end
-
-          context 'when project is already marked for deletion' do
-            before do
-              project.update!(archived: true, marked_for_deletion_at: 1.day.ago, deleting_user: user)
-            end
-
-            context 'with correct project full path' do
-              before do
-                params.merge!(full_path: project.full_path)
-              end
-
-              it_behaves_like 'deletes project immediately'
-            end
-
-            context 'with incorrect project full path' do
-              let(:error_message) { '`full_path` is incorrect. You must enter the complete path for the project.' }
-
-              before do
-                params.merge!(full_path: "#{project.full_path}-wrong-path")
-              end
-
-              it_behaves_like 'immediately delete project error'
-            end
-          end
-
-          context 'when project is not marked for deletion' do
-            let(:error_message) { 'Project must be marked for deletion first.' }
-
-            it_behaves_like 'immediately delete project error'
-          end
-        end
-
-        it 'returns error if project cannot be marked for deletion' do
-          message = 'Error'
-          expect(::Projects::MarkForDeletionService).to receive_message_chain(:new, :execute).and_return({ status: :error, message: message })
-
-          delete api("/projects/#{project.id}", user)
-
-          expect(response).to have_gitlab_http_status(:bad_request)
-          expect(json_response["message"]).to eq(message)
-        end
-
-        context 'when deletion adjourned period is 0' do
-          before do
-            stub_application_setting(deletion_adjourned_period: 0)
-          end
-
-          it_behaves_like 'deletes project immediately'
-        end
-      end
-
-      context 'delayed project deletion is disabled for group' do
-        it_behaves_like 'marks project for deletion'
-      end
-
-      context 'for projects in user namespace' do
-        let(:project) { create(:project, namespace: user.namespace) }
-
-        it_behaves_like 'deletes project immediately'
-      end
-    end
-
-    context 'when feature is not available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-      end
-
-      it_behaves_like 'deletes project immediately'
     end
   end
 
@@ -1942,7 +2136,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
     shared_context 'same namespace' do
       let_it_be_with_reload(:target_namespace) do
-        create(:group, parent: source_group, project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS)
+        create(:group, parent: source_group, project_creation_level: ::Gitlab::Access::DEVELOPER_PROJECT_ACCESS)
       end
 
       let_it_be_with_reload(:project_fork_target) { create(:project, :public, namespace: target_namespace) }
@@ -1950,7 +2144,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
     shared_context 'different namespace' do
       let_it_be_with_reload(:target_namespace) do
-        create(:group, project_creation_level: ::Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS)
+        create(:group, project_creation_level: ::Gitlab::Access::DEVELOPER_PROJECT_ACCESS)
       end
 
       let_it_be_with_reload(:project_fork_target) { create(:project, :public, namespace: target_namespace) }
@@ -2059,7 +2253,7 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
       context 'when block seat overages is disabled' do
         before do
-          stub_feature_flags(block_seat_overages: false)
+          group.namespace_settings.update!(seat_control: :off)
         end
 
         it 'accepts adding more members than there are available seats' do
@@ -2068,6 +2262,93 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
           expect(response).to have_gitlab_http_status(:created)
           expect(json_response).to eq({ 'status' => 'success' })
         end
+      end
+    end
+  end
+
+  describe 'POST /projects/:id/share', :saas do
+    let_it_be(:group) { create(:group, :private) }
+    let_it_be(:project) { create(:project) }
+    let_it_be(:member_role) { create(:member_role, namespace: project.namespace, base_access_level: Gitlab::Access::DEVELOPER) }
+    let(:path) { "/projects/#{project.id}/share" }
+
+    let(:params) do
+      { group_id: group.id, group_access: member_role.base_access_level, member_role_id: member_role.id }
+    end
+
+    subject(:request) { post api(path, user), params: params }
+
+    before do
+      group.add_developer(user)
+      project.add_maintainer(user)
+    end
+
+    context 'feature is available' do
+      before do
+        stub_licensed_features(custom_roles: true)
+      end
+
+      it 'shares the project with the group with member role' do
+        expect { request }.to change { ProjectGroupLink.count }.by(1)
+
+        expect(response).to have_gitlab_http_status(:created)
+        expect(json_response['member_role_id']).to eq(member_role.id)
+      end
+
+      context 'but assign_custom_roles_to_project_links_saas feature flag is disabled' do
+        before do
+          stub_feature_flags(assign_custom_roles_to_project_links_saas: false)
+        end
+
+        it 'shares the project with the group without member role' do
+          expect { request }.to change { ProjectGroupLink.count }.by(1)
+          expect(response).to have_gitlab_http_status(:created)
+          expect(json_response['member_role_id']).to be_nil
+        end
+      end
+    end
+
+    context 'feature is not available' do
+      before do
+        stub_licensed_features(custom_roles: false)
+      end
+
+      it 'shares the project with the group without member role' do
+        expect { request }.to change { ProjectGroupLink.count }.by(1)
+        expect(response).to have_gitlab_http_status(:created)
+        expect(json_response['member_role_id']).to be_nil
+      end
+    end
+  end
+
+  describe 'POST /projects/:id/archive' do
+    let(:path) { "/projects/#{project.id}/archive" }
+
+    context 'when project archiving fails' do
+      it 'does not log an audit event' do
+        expect { post api(path, another_user) }.not_to change { AuditEvent.count }
+      end
+    end
+
+    context 'when project archiving succeeds' do
+      it 'logs an audit event' do
+        expect { post api(path, user) }.to change { AuditEvent.count }.by(1)
+      end
+    end
+  end
+
+  describe 'POST /projects/:id/unarchive' do
+    let(:path) { "/projects/#{project.id}/unarchive" }
+
+    context 'when project unarchiving fails' do
+      it 'does not log an audit event' do
+        expect { post api(path, another_user) }.not_to change { AuditEvent.count }
+      end
+    end
+
+    context 'when project unarchiving succeeds' do
+      it 'logs an audit event' do
+        expect { post api(path, user) }.to change { AuditEvent.count }.by(1)
       end
     end
   end

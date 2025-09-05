@@ -8,15 +8,14 @@ RSpec.describe 'Setting the epic of an issue', feature_category: :team_planning 
   let(:new_epic_group) { nil }
 
   let_it_be(:current_user) { create(:user) }
-  let_it_be(:organization) { create(:organization) }
-  let_it_be(:group) { create(:group, developers: current_user, organization: organization) }
-  let_it_be(:project) { create(:project, group: group, developers: current_user, organization: organization) }
+  let_it_be(:group) { create(:group, developers: current_user) }
+  let_it_be(:project) { create(:project, group: group, developers: current_user) }
   let_it_be(:issue) { create(:issue, project: project) }
   let_it_be(:user) { create(:user) }
 
   # TODO: restore threshold after epic-work item sync
   # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
-  let(:queries_count_threshold) { 123 }
+  let(:queries_count_threshold) { 140 }
   let(:input) { { group_path: new_epic_group&.full_path } }
 
   let(:mutation) do
@@ -64,10 +63,10 @@ RSpec.describe 'Setting the epic of an issue', feature_category: :team_planning 
   end
 
   it 'returns an error if issue can not be updated' do
-    issue.update_column(:author_id, nil)
+    issue.update!(promoted_to_epic: create(:epic, group: group))
     post_graphql_mutation(mutation, current_user: current_user)
 
-    expect(mutation_response["errors"]).to eq(["Author can't be blank"])
+    expect(mutation_response["errors"]).to eq(["Issue already promoted to epic."])
   end
 
   it 'promotes the issue to epic' do
@@ -82,7 +81,7 @@ RSpec.describe 'Setting the epic of an issue', feature_category: :team_planning 
   end
 
   context 'when epic has to be in a different group' do
-    let(:new_epic_group) { create(:group, organization: organization) }
+    let(:new_epic_group) { create(:group) }
 
     context 'when user cannot create epic in new group' do
       it 'does not promote the issue to epic' do
@@ -95,7 +94,9 @@ RSpec.describe 'Setting the epic of an issue', feature_category: :team_planning 
     end
 
     context 'when user can create epic in new group' do
-      let(:queries_count_threshold) { 131 }
+      # TODO: restore threshold after epic-work item sync
+      # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
+      let(:queries_count_threshold) { 141 }
 
       before do
         new_epic_group.add_developer(current_user)

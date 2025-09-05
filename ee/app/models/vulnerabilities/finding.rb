@@ -1,18 +1,16 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class Finding < Gitlab::Database::SecApplicationRecord
+  class Finding < ::SecApplicationRecord
     include ShaAttribute
     include ::Gitlab::Utils::StrongMemoize
     include Presentable
     include ::VulnerabilityFindingHelpers
     include EachBatch
 
-    ignore_columns :confidence, remove_with: '17.4', remove_after: '2024-09-22'
-
     # https://gitlab.com/groups/gitlab-org/-/epics/3148
     # https://gitlab.com/gitlab-org/gitlab/-/issues/214563#note_370782508 is why the table names are not renamed
-    self.table_name = "vulnerability_occurrences"
+    self.table_name = 'vulnerability_occurrences'
 
     FINDINGS_PER_PAGE = 20
     MAX_NUMBER_OF_IDENTIFIERS = 20
@@ -25,7 +23,9 @@ module Vulnerabilities
     HIGH_CONFIDENCE_AI_RESOLUTION_CWES = %w[
       CWE-23
       CWE-73
+      CWE-78
       CWE-80
+      CWE-89
       CWE-116
       CWE-118
       CWE-119
@@ -70,7 +70,6 @@ module Vulnerabilities
 
     paginates_per FINDINGS_PER_PAGE
 
-    sha_attribute :project_fingerprint
     sha_attribute :location_fingerprint
 
     attr_readonly :initial_pipeline_id
@@ -87,6 +86,8 @@ module Vulnerabilities
 
     has_many :finding_identifiers, class_name: 'Vulnerabilities::FindingIdentifier', inverse_of: :finding, foreign_key: 'occurrence_id'
     has_many :identifiers, through: :finding_identifiers, class_name: 'Vulnerabilities::Identifier'
+
+    has_one :finding_token_status, class_name: 'Vulnerabilities::FindingTokenStatus', foreign_key: 'vulnerability_occurrence_id', inverse_of: :finding
 
     has_many :finding_links, class_name: 'Vulnerabilities::FindingLink', inverse_of: :finding, foreign_key: 'vulnerability_occurrence_id'
 
@@ -112,21 +113,20 @@ module Vulnerabilities
       foreign_key: :uuid,
       inverse_of: :vulnerability_finding
 
-    attribute :config_options, :ind_jsonb
+    attribute :config_options, ::Gitlab::Database::Type::IndifferentJsonb.new
 
     attr_writer :sha
     attr_accessor :scan, :found_by_pipeline
 
-    enum report_type: ::Enums::Vulnerability.report_types
-    enum severity: ::Enums::Vulnerability.severity_levels, _prefix: :severity
-    enum detection_method: ::Enums::Vulnerability.detection_methods
+    enum :report_type, ::Enums::Vulnerability.report_types
+    enum :severity, ::Enums::Vulnerability.severity_levels, prefix: :severity
+    enum :detection_method, ::Enums::Vulnerability.detection_methods
 
     validates :scanner, presence: true
     validates :project, presence: true
     validates :uuid, presence: true
 
     validates :primary_identifier, presence: true
-    validates :project_fingerprint, presence: true
     validates :location_fingerprint, presence: true
     # Uniqueness validation doesn't work with binary columns, so save this useless query. It is enforce by DB constraint anyway.
     # TODO: find out why it fails
@@ -138,7 +138,7 @@ module Vulnerabilities
 
     validates :metadata_version, presence: true
     validates :raw_metadata, presence: true
-    validates :details, json_schema: { filename: 'vulnerability_finding_details', draft: 7 }
+    validates :details, json_schema: { filename: 'vulnerability_finding_details' }
 
     COLUMN_LENGTH_LIMITS = {
       description: 15_000,
@@ -165,6 +165,8 @@ module Vulnerabilities
     scope :excluding_uuids, ->(uuids) { where.not(uuid: uuids) }
     scope :eager_load_comparison_entities, -> { includes(:scanner, :primary_identifier) }
     scope :by_primary_identifiers, ->(identifier_ids) { where(primary_identifier: identifier_ids) }
+    scope :by_latest_pipeline, ->(pipeline_id) { where(latest_pipeline_id: pipeline_id) }
+    scope :with_project, -> { includes(:project) }
 
     scope :all_preloaded, -> do
       preload(:scanner, :identifiers, :feedbacks, project: [:namespace, :project_feature])
@@ -224,12 +226,10 @@ module Vulnerabilities
       # which is defined in the `secrets` analyzer:
       # https://gitlab.com/gitlab-org/security-products/analyzers/secrets/-/blob/7e1e03209495a209308f3e9e96c5a4a0d32e1d55/secret.go#L13-13
       commit_sha = location.dig("commit", "sha")
-      # rubocop:disable Style/IfUnlessModifier
       if !commit_sha || commit_sha == SECRET_DETECTION_DEFAULT_COMMIT_SHA
         # Two layers of fallbacks.
         commit_sha = @sha || pipeline_branch
       end
-      # rubocop:enable Style/IfUnlessModifier
 
       commit_sha
     end
@@ -293,7 +293,7 @@ module Vulnerabilities
 
     def issue_feedback
       related_issues = vulnerability&.related_issues
-      related_issues.blank? ? feedback(feedback_type: 'issue') : Vulnerabilities::Feedback.find_by(issue: related_issues)
+      related_issues.blank? ? feedback(feedback_type: 'issue') : Vulnerabilities::Feedback.find_by(issue: related_issues.first.id)
     end
 
     def merge_request_feedback
@@ -343,6 +343,23 @@ module Vulnerabilities
 
       super.as_json(only: [:summary], methods: [:diff])
     end
+
+    def token_type
+      return unless metadata['identifiers']
+
+      metadata['identifiers'].find { |hash| hash['type'] == 'gitleaks_rule_id' }&.dig('value')
+    end
+
+    def token_value
+      metadata['raw_source_code_extract']
+    end
+
+    def cve_enrichment
+      return unless cve_value
+
+      PackageMetadata::CveEnrichment.find_by(cve: cve_value)
+    end
+    strong_memoize_attr :cve_enrichment
 
     def build_evidence_request(data)
       return if data.nil?
@@ -545,7 +562,15 @@ module Vulnerabilities
     end
 
     def ai_resolution_enabled?
-      ai_resolution_available? && HIGH_CONFIDENCE_AI_RESOLUTION_CWES.include?(cwe_value&.upcase)
+      ai_resolution_available? && ai_resolution_supported_cwe?
+    end
+
+    def ai_resolution_supported_cwe?
+      if ::Feature.enabled?(:ignore_supported_cwe_list_check, project)
+        true
+      else
+        HIGH_CONFIDENCE_AI_RESOLUTION_CWES.include?(cwe_value&.upcase)
+      end
     end
 
     protected

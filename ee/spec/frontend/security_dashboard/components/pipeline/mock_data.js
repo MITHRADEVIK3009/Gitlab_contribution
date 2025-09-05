@@ -411,8 +411,8 @@ export const vulnerabilityDetails = {
     type: 'VulnerabilityDetailFileLocation',
     name: 'A vulnerable file',
     fileName: 'vulnerable.js',
-    lineStart: '3',
-    lineEnd: '5',
+    lineStart: 3,
+    lineEnd: 5,
   },
   text: {
     type: 'VulnerabilityDetailText',
@@ -491,6 +491,7 @@ export const pipelineSecurityReportFinding = {
     nameWithNamespace: 'Secure Ex / Security Reports',
     fullPath: 'project fullPath',
     hasJiraVulnerabilityIssueCreationEnabled: false,
+    visibility: 'private',
   },
   scanner: {
     id: '1',

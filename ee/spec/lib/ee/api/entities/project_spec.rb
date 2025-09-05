@@ -8,6 +8,7 @@ RSpec.describe ::EE::API::Entities::Project, feature_category: :shared do
   let(:options) { {} }
   let(:developer) { create(:user, developer_of: project) }
   let(:guest) { create(:user, guest_of: project) }
+  let(:maintainer) { create(:user, maintainer_of: project) }
 
   let(:entity) do
     ::API::Entities::Project.new(project, options)
@@ -56,7 +57,7 @@ RSpec.describe ::EE::API::Entities::Project, feature_category: :shared do
       end
 
       context 'when not available' do
-        it { expect(subject[:ci_restrict_pipeline_cancellation_role]).to be nil }
+        it { expect(subject[:ci_restrict_pipeline_cancellation_role]).to be_nil }
       end
     end
 
@@ -68,11 +69,11 @@ RSpec.describe ::EE::API::Entities::Project, feature_category: :shared do
           mock_available
         end
 
-        it { expect(subject[:ci_restrict_pipeline_cancellation_role]).to be nil }
+        it { expect(subject[:ci_restrict_pipeline_cancellation_role]).to be_nil }
       end
 
       context 'when not available' do
-        it { expect(subject[:ci_restrict_pipeline_cancellation_role]).to be nil }
+        it { expect(subject[:ci_restrict_pipeline_cancellation_role]).to be_nil }
       end
     end
 
@@ -83,17 +84,17 @@ RSpec.describe ::EE::API::Entities::Project, feature_category: :shared do
     end
   end
 
-  describe 'pre_receive_secret_detection_enabled' do
+  describe 'secret_push_protection_enabled' do
     let_it_be(:project) { create(:project) }
     let(:options) { { current_user: current_user } }
 
     before do
-      stub_licensed_features(pre_receive_secret_detection: true)
+      stub_licensed_features(secret_push_protection: true)
     end
 
     shared_examples 'returning nil' do
       it 'returns nil' do
-        expect(subject[:pre_receive_secret_detection_enabled]).to be(nil)
+        expect(subject[:secret_push_protection_enabled]).to be_nil
       end
     end
 
@@ -102,7 +103,7 @@ RSpec.describe ::EE::API::Entities::Project, feature_category: :shared do
         let(:current_user) { developer }
 
         before do
-          stub_licensed_features(pre_receive_secret_detection: false)
+          stub_licensed_features(secret_push_protection: false)
         end
 
         it_behaves_like 'returning nil'
@@ -119,7 +120,136 @@ RSpec.describe ::EE::API::Entities::Project, feature_category: :shared do
       let(:current_user) { developer }
 
       it 'returns a boolean' do
-        expect(subject[:pre_receive_secret_detection_enabled]).to be_in([true, false])
+        expect(subject[:secret_push_protection_enabled]).to be_in([true, false])
+      end
+    end
+  end
+
+  describe 'auto_duo_code_review_enabled' do
+    let(:duo_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+
+    context 'when project is licensed to use review_merge_request' do
+      before do
+        stub_licensed_features(review_merge_request: true)
+
+        allow(project.namespace)
+          .to receive(:has_active_add_on_purchase?)
+          .with(:duo_enterprise)
+          .and_return(true)
+      end
+
+      it 'returns a boolean value' do
+        expect(subject[:auto_duo_code_review_enabled]).to be_in([true, false])
+      end
+    end
+
+    context 'when project is not licensed to use review_merge_request' do
+      let(:current_user) { developer }
+
+      before do
+        stub_licensed_features(review_merge_request: false)
+      end
+
+      it 'returns nil' do
+        expect(subject[:auto_duo_code_review_enabled]).to be_nil
+      end
+    end
+  end
+
+  describe 'duo_remote_flows_enabled' do
+    context 'when project is licensed to use duo_agent_platform' do
+      before do
+        stub_licensed_features(ai_workflows: true)
+      end
+
+      it 'returns a boolean value' do
+        expect(subject[:duo_remote_flows_enabled]).to be_in([true, false])
+      end
+    end
+
+    context 'when project is not licensed to use duo_agent_platform' do
+      let(:current_user) { developer }
+
+      before do
+        stub_licensed_features(ai_workflows: false)
+      end
+
+      it 'returns nil' do
+        expect(subject[:duo_remote_flows_enabled]).to be_nil
+      end
+    end
+  end
+
+  describe 'web_based_commit_signing_enabled' do
+    before do
+      stub_saas_features(repositories_web_based_commit_signing: repositories_web_based_commit_signing)
+    end
+
+    context 'and the repositories_web_based_commit_signing feature is not available' do
+      let(:repositories_web_based_commit_signing) { false }
+
+      it 'does not serialize web_based_commit_signing_enabled' do
+        expect(subject.keys).not_to include(
+          :web_based_commit_signing_enabled
+        )
+      end
+    end
+
+    context 'and the repositories_web_based_commit_signing feature is available' do
+      let(:repositories_web_based_commit_signing) { true }
+
+      context 'and user does not have permission for the attribute' do
+        let(:options) { { current_user: developer } }
+
+        it 'does not serialize web_based_commit_signing_enabled' do
+          expect(subject.keys).not_to include(
+            :web_based_commit_signing_enabled
+          )
+        end
+      end
+
+      context 'and user is a maintainer' do
+        let(:options) { { current_user: maintainer } }
+
+        it 'returns expected data' do
+          expect(subject.keys).to include(
+            :web_based_commit_signing_enabled
+          )
+        end
+      end
+    end
+  end
+
+  describe 'spp_repository_pipeline_access' do
+    let_it_be(:project) { create(:project) }
+
+    context 'when feature is available' do
+      before do
+        stub_licensed_features(security_orchestration_policies: true)
+      end
+
+      it 'returns true by default' do
+        expect(subject[:spp_repository_pipeline_access]).to be(true)
+      end
+
+      context 'when the setting is disabled' do
+        before do
+          project.project_setting.update!(spp_repository_pipeline_access: false)
+        end
+
+        it 'returns false' do
+          expect(subject[:spp_repository_pipeline_access]).to be(false)
+        end
+      end
+    end
+
+    context 'when feature is not available' do
+      before do
+        stub_licensed_features(security_orchestration_policies: false)
+      end
+
+      it 'returns nil' do
+        expect(subject[:spp_repository_pipeline_access]).to be_nil
       end
     end
   end

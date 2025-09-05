@@ -24,6 +24,13 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PolicyScopeChecker, feat
         }
       end
 
+      it "triggers an internal event" do
+        expect { policy_applicable }.to trigger_internal_events('check_policy_scope_for_security_policy').with(
+          project: project,
+          additional_properties: { label: 'compliance_framework' }
+        )
+      end
+
       context 'when project does not have compliance framework set' do
         it { is_expected.to eq false }
       end
@@ -91,6 +98,13 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PolicyScopeChecker, feat
           end
 
           it { is_expected.to eq false }
+
+          it "triggers an internal event" do
+            expect { policy_applicable }.to trigger_internal_events('check_policy_scope_for_security_policy').with(
+              project: project,
+              additional_properties: { label: 'project' }
+            )
+          end
         end
 
         context 'when included project scope is matching project id' do
@@ -158,6 +172,13 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PolicyScopeChecker, feat
           end
 
           it { is_expected.to eq false }
+
+          it "triggers an internal event" do
+            expect { policy_applicable }.to trigger_internal_events('check_policy_scope_for_security_policy').with(
+              project: project,
+              additional_properties: { label: 'group' }
+            )
+          end
         end
 
         context 'when included group scope is matching project distant ancestor group id' do

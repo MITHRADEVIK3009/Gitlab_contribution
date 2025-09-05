@@ -1,15 +1,21 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class Export < Gitlab::Database::SecApplicationRecord
+  class Export < ::SecApplicationRecord
     include Gitlab::Utils::StrongMemoize
     include FileStoreMounter
     include SafelyChangeColumnDefault
+    include EachBatch
 
     columns_changing_default :organization_id
 
-    EXPORTER_CLASS = VulnerabilityExports::ExportService
+    EXPORTER_CLASS = {
+      csv: VulnerabilityExports::ExportService,
+      pdf: VulnerabilityExports::PdfExportService
+    }.freeze
     MAX_EXPORT_DURATION = 24.hours
+    EXPIRES_AFTER = 7.days
+    RECENT_WINDOW = 1.hour
 
     self.table_name = "vulnerability_exports"
 
@@ -19,18 +25,32 @@ module Vulnerabilities
     belongs_to :organization, class_name: 'Organizations::Organization'
 
     has_many :export_parts, class_name: 'Vulnerabilities::Export::Part', foreign_key: 'vulnerability_export_id',
-      dependent: :destroy, inverse_of: :vulnerability_export
+      dependent: :destroy, inverse_of: :vulnerability_export # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
 
     mount_file_store_uploader AttachmentUploader
 
-    enum format: {
-      csv: 0
+    enum :format, {
+      csv: 0,
+      pdf: 1
     }
 
+    attribute :report_data, ::Gitlab::Database::Type::IndifferentJsonb.new, default: -> { {} }
+
+    # rubocop:disable Database/JsonbSizeLimit -- exports are ephemeral
+    validates :report_data, json_schema: { filename: 'vulnerabilities_export' }
+    # rubocop:enable Database/JsonbSizeLimit
     validates :status, presence: true
     validates :format, presence: true
     validates :file, presence: true, if: :finished?
     validate :only_one_exportable
+
+    scope :expired, -> { where(expires_at: ..Time.zone.now) }
+    scope :recent, -> { where(created_at: RECENT_WINDOW.ago..) }
+    scope :in_progress, -> { where(status: [:created, :running]) }
+    scope :for_author, ->(author) { where(author: author) }
+    scope :for_group, ->(group) { where(group: group) }
+    scope :for_project, ->(project) { where(project: project) }
+    scope :instance, -> { where(group: nil, project: nil) }
 
     state_machine :status, initial: :created do
       event :start do
@@ -89,15 +109,25 @@ module Vulnerabilities
     end
 
     def export_service
-      EXPORTER_CLASS.new(self)
+      EXPORTER_CLASS[self.format.to_sym].new(self)
     end
 
     def schedule_export_deletion
-      VulnerabilityExports::ExportDeletionWorker.perform_in(1.hour, id)
+      update!(expires_at: EXPIRES_AFTER.from_now)
     end
 
     def timed_out?
       created_at < MAX_EXPORT_DURATION.ago
+    end
+
+    def uploads_sharding_key
+      { organization_id: organization_id }
+    end
+
+    def send_completion_email!
+      return unless send_email?
+
+      Vulnerabilities::ExportMailer.completion_email(self).deliver_now
     end
 
     private
@@ -120,7 +150,7 @@ module Vulnerabilities
     end
 
     def set_organization(namespace)
-      namespace&.organization_id || Organizations::Organization::DEFAULT_ORGANIZATION_ID
+      namespace.organization_id
     end
 
     def only_one_exportable

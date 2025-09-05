@@ -3,17 +3,24 @@ import dateFormat from '~/lib/dateformat';
 import { s__, n__, sprintf } from '~/locale';
 import { dateFormats } from '~/analytics/shared/constants';
 import { toYmd } from '~/analytics/shared/utils';
-import { OVERVIEW_STAGE_ID } from '~/analytics/cycle_analytics/constants';
 import { medianTimeToParsedSeconds } from '~/analytics/cycle_analytics/utils';
 import { createAlert } from '~/alert';
 import { convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
-import { cloneDate, dayAfter, getDatesInRange } from '~/lib/utils/datetime_utility';
+import {
+  cloneDate,
+  dayAfter,
+  getDatesInRange,
+  localeDateFormat,
+  toISODateFormat,
+  newDate,
+} from '~/lib/utils/datetime_utility';
 import { isNumeric } from '~/lib/utils/number_utils';
 import {
   HTTP_STATUS_FORBIDDEN,
   HTTP_STATUS_INTERNAL_SERVER_ERROR,
   HTTP_STATUS_OK,
 } from '~/lib/utils/http_status';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 
 const EVENT_TYPE_LABEL = 'label';
 
@@ -63,19 +70,6 @@ export const transformRawTasksByTypeData = (data = []) => {
   if (!data.length) return [];
   return data.map((d) => convertObjectPropsToCamelCase(d, { deep: true }));
 };
-
-/**
- * Prepares the stage errors for use in the create value stream form
- *
- * The JSON error response returns a key value pair, the key corresponds to the
- * index of the stage with errors and the value is the returned error(s)
- *
- * @param {Array} stages - Array of value stream stages
- * @param {Object} errors - Key value pair of stage errors
- * @returns {Array} Returns and array of stage error objects
- */
-export const prepareStageErrors = (stages, errors) =>
-  stages.length ? stages.map((_, index) => convertObjectPropsToCamelCase(errors[index]) || {}) : [];
 
 /**
  * Takes the duration data for selected stages, transforms the date values and returns
@@ -455,25 +449,14 @@ export const throwIfUserForbidden = (error) => {
  * @param {Array} Medians - Array of stage median objects, each contains a `id`, `value` and `error`
  * @returns {Object} Returns key value pair with the stage name and its display median value
  */
-export const formatMedianValuesWithOverview = (medians = []) => {
-  const calculatedMedians = medians.reduce(
-    (acc, { id, value = 0 }) => {
-      return {
-        ...acc,
-        [id]: value ? medianTimeToParsedSeconds(value) : '-',
-        [OVERVIEW_STAGE_ID]: acc[OVERVIEW_STAGE_ID] + value,
-      };
-    },
-    {
-      [OVERVIEW_STAGE_ID]: 0,
-    },
+export const formatMedianValues = (medians = []) =>
+  medians.reduce(
+    (acc, { id, value = 0 }) => ({
+      ...acc,
+      [id]: value ? medianTimeToParsedSeconds(value) : '-',
+    }),
+    {},
   );
-  const overviewMedian = calculatedMedians[OVERVIEW_STAGE_ID];
-  return {
-    ...calculatedMedians,
-    [OVERVIEW_STAGE_ID]: overviewMedian ? medianTimeToParsedSeconds(overviewMedian) : '-',
-  };
-};
 
 /**
  * Takes an array of objects with potential duplicates and returns the deduplicated array
@@ -553,3 +536,88 @@ export const generateFilterTextDescription = ({
     groupName,
   });
 };
+
+/**
+ * Given the data for all stages in a value stream, returns a Set of dates
+ * which contain stage data. As long as a single stage contains data for a day,
+ * that day will be returned in the result.
+ *
+ * @param {Object} data The raw value stream stages data from the GraphQL response
+ * @returns {Set} Set of isoDate strings that have some stage data.
+ */
+const getDaysWithStageData = (data) =>
+  new Set(
+    data
+      .map(
+        ({
+          metrics: {
+            series: { averageDurations },
+          },
+        }) => averageDurations.map(({ date }) => date),
+      )
+      .flat(),
+  );
+
+/**
+ * Prepares the average durations data returned via GraphQL to be rendered in
+ * the overview and stage charts.
+ *
+ * The data returned from the API may not have data for every day in the date range,
+ * but for rendering purposes we want to ensure that we define a default value for
+ * each day in the range. This default value will be zero if any other stage has data
+ * on the same day, or `null` if all stages have no data for the day.
+ *
+ * @param {Object}  params
+ * @param {Date}    params.from
+ * @param {Date}    params.to
+ * @param {Array}   params.averageDurations Array of data points in the format `{ date, value }`
+ * @param {Set}     params.daysWithStageData Set of isoDate strings that have some stage data.
+ * This determines whether the default value for a day with blank data will be `null` or `0`.
+ * @returns {Array} The original data from `averageDurations`,
+ * but with data points for every day in the time period.
+ */
+const fillAverageDurationsData = ({ from, to, averageDurations, daysWithStageData }) => {
+  // For faster lookups, convert from array of data points:
+  // `[{ date: '10-10-2000', value: 1234 }, { date: '11-10-2000', value: 2345 }, ...]`
+  // to a keyed object by day:
+  // `{ '200-10-10': 1234, '2000-10-11': 2345, ... }`
+  const dataByDay = Object.fromEntries(averageDurations.map(({ date, value }) => [date, value]));
+
+  return getDatesInRange(from, to, toISODateFormat).map((day) => {
+    const defaultValue = daysWithStageData.has(day) ? 0 : null;
+    return [day, dataByDay[day] ?? defaultValue];
+  });
+};
+
+/**
+ * Takes the raw average durations data from the GraphQL request, and formats them
+ * to be rendered in the overview and stage charts.
+ *
+ * @param {Date}    from
+ * @param {Date}    to
+ * @param {Object}  stageData The raw average durations GraphQL response for all stages.
+ * @returns {Array} The average durations data formatted for the overview and stage charts.
+ */
+export const parseAverageDurationsQueryResponse = (from, to, stageData) => {
+  const daysWithStageData = getDaysWithStageData(stageData);
+  return stageData.map(
+    ({
+      id,
+      name,
+      metrics: {
+        series: { averageDurations },
+      },
+    }) => ({
+      id: getIdFromGraphQLId(id),
+      name,
+      data: fillAverageDurationsData({ from, to, averageDurations, daysWithStageData }),
+    }),
+  );
+};
+
+/**
+ * Formats date for display in Value Stream Analytics duration charts
+ * @param {Date|string|number} date - The date to format
+ * @returns {string} The formatted date string
+ */
+export const formatDurationChartDate = (date) => localeDateFormat.asDate.format(newDate(date));

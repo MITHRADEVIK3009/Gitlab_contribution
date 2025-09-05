@@ -10,6 +10,7 @@ RSpec.describe Sidebars::Admin::Panel, :enable_admin_mode, feature_category: :na
   before do
     stub_licensed_features(
       custom_roles: true,
+      service_accounts: true,
       admin_audit_log: true,
       custom_file_templates: true,
       elastic_search: true,
@@ -25,27 +26,15 @@ RSpec.describe Sidebars::Admin::Panel, :enable_admin_mode, feature_category: :na
   it_behaves_like 'a panel without placeholders'
   it_behaves_like 'a panel instantiable by the anonymous user'
 
-  shared_examples 'hides code suggestions menu' do
-    it 'does not render code suggestions menu' do
-      expect(menus).not_to include(instance_of(::Sidebars::Admin::Menus::CodeSuggestionsMenu))
+  shared_examples 'hides duo settings menu' do
+    it 'does not render duo settings menu' do
+      expect(menus).not_to include(instance_of(::Sidebars::Admin::Menus::DuoSettingsMenu))
     end
   end
 
-  shared_examples 'shows code suggestions menu' do
-    it 'renders code suggestions menu' do
-      expect(menus).to include(instance_of(::Sidebars::Admin::Menus::CodeSuggestionsMenu))
-    end
-  end
-
-  shared_examples 'hides self-hosted models menu' do
-    it 'does not render self-hosted models menu' do
-      expect(menus).not_to include(instance_of(::Sidebars::Admin::Menus::SelfHostedModelsMenu))
-    end
-  end
-
-  shared_examples 'shows self-hosted models menu' do
-    it 'renders self-hosted models menu' do
-      expect(menus).to include(instance_of(::Sidebars::Admin::Menus::SelfHostedModelsMenu))
+  shared_examples 'shows duo settings menu' do
+    it 'renders duo settings menu' do
+      expect(menus).to include(instance_of(::Sidebars::Admin::Menus::DuoSettingsMenu))
     end
   end
 
@@ -63,30 +52,13 @@ RSpec.describe Sidebars::Admin::Panel, :enable_admin_mode, feature_category: :na
       end
 
       context 'when instance has a paid license' do
-        context 'when ai_custom_model feature is disabled' do
-          before do
-            stub_feature_flags(ai_custom_model: false)
-          end
-
-          it_behaves_like 'shows code suggestions menu'
-          it_behaves_like 'hides self-hosted models menu'
-        end
-
-        context 'when ai_custom_model feature is enabled' do
-          before do
-            stub_feature_flags(ai_custom_model: true)
-          end
-
-          it_behaves_like 'shows code suggestions menu'
-          it_behaves_like 'shows self-hosted models menu'
-        end
+        it_behaves_like 'shows duo settings menu'
       end
 
       context 'when instance has no paid license' do
         let(:license) { nil }
 
-        it_behaves_like 'hides code suggestions menu'
-        it_behaves_like 'hides self-hosted models menu'
+        it_behaves_like 'hides duo settings menu'
       end
     end
 
@@ -95,8 +67,15 @@ RSpec.describe Sidebars::Admin::Panel, :enable_admin_mode, feature_category: :na
         stub_saas_features(gitlab_com_subscriptions: true)
       end
 
-      it_behaves_like 'hides code suggestions menu'
-      it_behaves_like 'hides self-hosted models menu'
+      context 'when instance has a paid license' do
+        it_behaves_like 'shows duo settings menu'
+      end
+
+      context 'when instance has no paid license' do
+        let(:license) { nil }
+
+        it_behaves_like 'hides duo settings menu'
+      end
     end
   end
 end

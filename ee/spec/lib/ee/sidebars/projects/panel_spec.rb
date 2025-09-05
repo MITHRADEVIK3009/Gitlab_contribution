@@ -3,9 +3,9 @@
 require 'spec_helper'
 
 RSpec.describe Sidebars::Projects::Panel, feature_category: :navigation do
-  let_it_be(:project) { create(:project) }
+  let_it_be(:project, reload: true) { create(:project) }
 
-  let(:context) { Sidebars::Projects::Context.new(current_user: nil, container: project) }
+  let(:context) { Sidebars::Projects::Context.new(current_user: nil, container: project, show_get_started_menu: false) }
 
   subject(:panel) { described_class.new(context) }
 
@@ -36,6 +36,33 @@ RSpec.describe Sidebars::Projects::Panel, feature_category: :navigation do
   context 'with learn gitlab menu' do
     it 'contains the menu' do
       expect(panel).to include_menu(Sidebars::Projects::Menus::LearnGitlabMenu)
+    end
+
+    context 'when the project namespace is on a trial', :saas do
+      before_all do
+        group = create(
+          :group_with_plan,
+          plan: :ultimate_trial_plan,
+          trial_starts_on: Date.current,
+          trial_ends_on: Date.current.advance(days: 60),
+          trial: true
+        )
+        project.update!(namespace: group)
+      end
+
+      it 'contains the menu' do
+        expect(panel).to include_menu(Sidebars::Projects::Menus::GetStartedMenu)
+      end
+    end
+
+    context 'when show_get_started_menu is true' do
+      before do
+        allow(context).to receive(:show_get_started_menu).and_return(true)
+      end
+
+      it 'contains the getting started menu' do
+        expect(panel).to include_menu(Sidebars::Projects::Menus::GetStartedMenu)
+      end
     end
   end
 end

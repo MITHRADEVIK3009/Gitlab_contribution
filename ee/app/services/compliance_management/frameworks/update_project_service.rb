@@ -35,7 +35,7 @@ module ComplianceManagement
       attr_reader :project, :current_user, :frameworks
 
       def add_framework_setting(framework)
-        return unless project.root_namespace.self_and_descendants_ids.include?(framework.namespace_id)
+        return unless project_is_in_root_or_csp_namespace(framework)
 
         framework_project_setting = ComplianceManagement::ComplianceFramework::ProjectSettings.new(project: project,
           compliance_management_framework: framework)
@@ -47,7 +47,16 @@ module ComplianceManagement
           return error(error_message)
         end
 
+        ComplianceManagement::ProjectComplianceEvaluatorWorker.schedule_compliance_evaluation(
+          framework.id, [project.id]
+        )
+
         track_event(::Projects::ComplianceFrameworkChangedEvent::EVENT_TYPES[:added], framework)
+      end
+
+      def project_is_in_root_or_csp_namespace(framework)
+        project.root_namespace.self_and_descendants_ids.include?(framework.namespace_id) ||
+          (project.csp_namespace && project.csp_namespace.self_and_descendants_ids.include?(framework.namespace_id))
       end
 
       def remove_framework_setting(framework)
@@ -60,7 +69,16 @@ module ComplianceManagement
           return error(error_message)
         end
 
+        enqueue_project_compliance_status_removal(framework)
+
         track_event(::Projects::ComplianceFrameworkChangedEvent::EVENT_TYPES[:removed], framework)
+      end
+
+      def enqueue_project_compliance_status_removal(framework)
+        ComplianceManagement::ComplianceFramework::ProjectComplianceStatusesRemovalWorker.perform_in(
+          ComplianceManagement::ComplianceFramework::ProjectSettings::PROJECT_EVALUATOR_WORKER_DELAY,
+          project.id, framework.id
+        )
       end
 
       def permitted?
@@ -86,7 +104,7 @@ module ComplianceManagement
           author: current_user,
           scope: project,
           target: framework,
-          message: "#{event_type.capitalize} framework label #{framework.name}",
+          message: %(#{event_type.capitalize} 'framework label': "#{framework.name}"),
           additional_details: {
             framework: {
               id: framework.id,

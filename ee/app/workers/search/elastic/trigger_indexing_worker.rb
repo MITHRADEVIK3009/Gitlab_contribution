@@ -8,13 +8,15 @@ module Search
       prepend ::Geo::SkipSecondary
 
       INITIAL_TASK = :initiate
-      TASKS = %i[namespaces projects snippets users].freeze
+      TASKS = %i[namespaces projects snippets users vulnerabilities].freeze
+      DEFAULT_DELAY = 2.minutes
 
       data_consistency :delayed
 
       worker_resource_boundary :cpu
       idempotent!
       urgency :throttled
+      loggable_arguments 0
 
       def perform(task = INITIAL_TASK, options = {})
         return false if ::Gitlab::Saas.feature_available?(:advanced_search)
@@ -35,6 +37,8 @@ module Search
           task_executor_service.execute(:index_snippets)
         when :users
           task_executor_service.execute(:index_users)
+        when :vulnerabilities
+          task_executor_service.execute(:index_vulnerabilities)
         end
       end
 
@@ -55,21 +59,21 @@ module Search
           ).execute
 
           logger.info('Setting `elasticsearch_indexing` has been enabled.')
-          self.class.perform_in(2.minutes, INITIAL_TASK, options)
+          reenqueue_initial_task
 
           return false
         end
 
         unless ::Gitlab::CurrentSettings.elasticsearch_pause_indexing?
           task_executor_service.execute(:pause_indexing)
-
-          self.class.perform_in(2.minutes, INITIAL_TASK, options)
+          reenqueue_initial_task
 
           return false
         end
 
         task_executor_service.execute(:recreate_index)
         task_executor_service.execute(:clear_index_status)
+        task_executor_service.execute(:clear_reindex_status)
         task_executor_service.execute(:resume_indexing)
 
         skip_tasks = Array.wrap(options[:skip]).map(&:to_sym)
@@ -86,6 +90,14 @@ module Search
 
       def logger
         @logger ||= ::Gitlab::Elasticsearch::Logger.build
+      end
+
+      def reenqueue_initial_task
+        if Rails.env.development?
+          self.class.perform_async(INITIAL_TASK, options)
+        else
+          self.class.perform_in(DEFAULT_DELAY, INITIAL_TASK, options)
+        end
       end
     end
   end

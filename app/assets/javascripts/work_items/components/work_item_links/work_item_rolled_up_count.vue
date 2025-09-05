@@ -53,11 +53,6 @@ export default {
     },
   },
   methods: {
-    workItemTypeCount(workItemTypeName) {
-      return this.rolledUpCountsByType.find(
-        (rollUpCount) => rollUpCount?.workItemType?.name === workItemTypeName,
-      );
-    },
     rolledUpCountExists(rolledUpCount) {
       return rolledUpCount?.countsByState?.all > 0;
     },
@@ -70,14 +65,14 @@ export default {
       v-if="showDetailedCount"
       ref="info"
       tabindex="0"
-      class="gl-flex gl-gap-3 gl-text-sm"
+      class="gl-flex gl-gap-3 gl-text-nowrap gl-text-sm"
       data-testid="work-item-rolled-up-detailed-count"
     >
       <span
         v-for="rolledUpCount in filteredRollUpCountsByType"
         :key="rolledUpCount.workItemType.name"
       >
-        <work-item-type-icon :work-item-icon-name="rolledUpCount.workItemType.iconName" />
+        <work-item-type-icon :work-item-type="rolledUpCount.workItemType.name" />
         {{ rolledUpCount.countsByState.all }}
       </span>
     </span>
@@ -89,7 +84,7 @@ export default {
       class="gl-inline-block"
       data-testid="work-item-rolled-up-badge-count"
     >
-      <gl-badge variant="muted">{{ totalCountAllByType }}</gl-badge>
+      <gl-badge variant="neutral">{{ totalCountAllByType }}</gl-badge>
     </span>
 
     <gl-popover
@@ -113,11 +108,17 @@ export default {
         :filtered-roll-up-counts-by-type="filteredRollUpCountsByType"
       />
       <div
-        class="gl-text-secondary"
+        class="gl-text-subtle"
         :class="{ 'gl-mt-3': totalCountAllByType > 0 }"
         data-testid="badge-warning"
       >
-        <gl-icon v-if="totalCountAllByType > 0" name="information-o" class="gl-mr-2" :size="16" />{{
+        <gl-icon
+          v-if="totalCountAllByType > 0"
+          name="information-o"
+          class="gl-mr-2"
+          :size="16"
+          variant="subtle"
+        />{{
           totalCountAllByType > 0
             ? $options.i18n.countPermissionText
             : $options.i18n.noChildItemsText

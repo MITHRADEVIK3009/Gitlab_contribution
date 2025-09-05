@@ -7,15 +7,15 @@ module MergeRequests
       description 'Checks whether the security policies are satisfied'
 
       def execute
-        if ::Feature.disabled?(:policy_mergability_check,
-          merge_request.project) ||
-            !merge_request.project.licensed_feature_available?(:security_orchestration_policies) ||
+        if !merge_request.project.licensed_feature_available?(:security_orchestration_policies) ||
             merge_request.scan_result_policy_reads_through_approval_rules.none?
           return inactive
         end
 
+        return checking if merge_request.running_scan_result_policy_violations.any?
+
         # When the MR is approved, it is considered to 'override' the violations
-        if merge_request.completed_scan_result_policy_violations.any? && !merge_request.approved?
+        if merge_request.failed_scan_result_policy_violations.any? && !merge_request.approved?
           failure
         else
           success

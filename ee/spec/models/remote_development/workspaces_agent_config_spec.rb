@@ -9,23 +9,54 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
   let(:default_network_policy_egress) do
     [
       {
-        allow: "0.0.0.0/0",
-        except: [
-          - "10.0.0.0/8",
-          - "172.16.0.0/12",
-          - "192.168.0.0/16"
+        "allow" => "0.0.0.0/0",
+        "except" => [
+          -"10.0.0.0/8",
+          -"172.16.0.0/12",
+          -"192.168.0.0/16"
         ]
-      }.deep_stringify_keys
+      }
     ]
   end
 
-  let(:default_max_hours_before_termination_default_value) { 24 }
-  let(:max_hours_before_termination_limit_default_value) { 120 }
   let(:allow_privilege_escalation) { false }
   let(:use_kubernetes_user_namespaces) { false }
   let(:default_runtime_class) { "" }
+  let(:shared_namespace) { "" }
 
   subject(:config) { agent.unversioned_latest_workspaces_agent_config }
+
+  describe "database defaults" do
+    let_it_be(:agent_config_with_defaults) { described_class.new }
+
+    where(:field) do
+      %i[
+        allow_privilege_escalation
+        annotations
+        default_resources_per_workspace_container
+        default_runtime_class
+        gitlab_workspaces_proxy_namespace
+        labels
+        max_active_hours_before_stop
+        max_resources_per_workspace
+        max_stopped_hours_before_termination
+        network_policy_egress
+        network_policy_enabled
+        use_kubernetes_user_namespaces
+        workspaces_per_user_quota
+        workspaces_quota
+        shared_namespace
+      ].map { |field| [field] }
+    end
+
+    with_them do
+      it "have same defaults as the Settings defaults" do
+        default_value_from_db = agent_config_with_defaults.send(field)
+        default_value_from_db.each(&:deep_symbolize_keys!) if [:network_policy_egress].include?(field)
+        expect(default_value_from_db).to eq(RemoteDevelopment::Settings.get_single_setting(field))
+      end
+    end
+  end
 
   describe 'associations' do
     it { is_expected.to belong_to(:agent) }
@@ -43,14 +74,23 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
   end
 
   describe 'validations' do
-    context 'when config has an invalid dns_zone' do
-      subject(:config) { build(:workspaces_agent_config, dns_zone: "invalid dns zone") }
+    context 'for dns_zone' do
+      using RSpec::Parameterized::TableSyntax
 
-      it 'prevents config from being created' do
-        expect { config.save! }.to raise_error(
-          ActiveRecord::RecordInvalid,
-          "Validation failed: Dns zone contains invalid characters (valid characters: [a-z0-9\\-])"
-        )
+      where(:dns_zone, :validity, :errors) do
+        "1.domain.com"          | be_valid   | []
+        "example.1.domain.com"  | be_valid   | []
+        # noinspection RubyResolve -- RubyMine cannot find matchers that works general predicate matcher system
+        "invalid dns"           | be_invalid | ["contains invalid characters (valid characters: [a-z0-9\\-])"]
+      end
+
+      with_them do
+        subject(:config) { build(:workspaces_agent_config, dns_zone: dns_zone) }
+
+        it 'validates' do
+          expect(config).to validity
+          expect(config.errors[:dns_zone]).to eq(errors)
+        end
       end
     end
 
@@ -79,6 +119,32 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
 
         it { expect(config.valid?).to eq(validity) }
         it { expect(config.errors[:image_pull_secrets]).to eq(errors) }
+      end
+    end
+
+    context 'when image_pull_secrets and shared_namespace are specified' do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:shared_namespace, :image_pull_secrets, :validity, :error_field, :errors) do
+        # rubocop:disable Layout/LineLength -- The RSpec table syntax often requires long lines for errors
+        ''               | []                                                         | true  | :image_pull_secrets | []
+        ''               | [{ name: 'secret-a', namespace: 'my-namespace' }]          | true  | :image_pull_secrets | []
+        'my-namespace'   | []                                                         | true  | :image_pull_secrets | []
+        'my-namespace'   | [{ name: 'secret-a', namespace: 'my-namespace' }]          | true  | :image_pull_secrets | []
+        'my-namespace'   | [{ name: 'secret-a', namespace: 'different-namespace' }]   | false | :image_pull_secrets | ["image_pull_secrets.namespace and shared_namespace must match if shared_namespace is specified"]
+        'my-namespace'   | [{ name: 'secret-a', namespace: 'my-namespace' }, { name: 'secret-b', namespace: 'different-namespace' }] | false | :image_pull_secrets | ["image_pull_secrets.namespace and shared_namespace must match if shared_namespace is specified"]
+        # rubocop:enable Layout/LineLength
+      end
+
+      with_them do
+        before do
+          config.shared_namespace = shared_namespace
+          config.image_pull_secrets = image_pull_secrets
+          config.validate
+        end
+
+        it { expect(config.valid?).to eq(validity) }
+        it { expect(config.errors[error_field]).to eq(errors) }
       end
     end
 
@@ -130,6 +196,48 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
           expect(config.default_runtime_class).to eq(default_runtime_class)
         end
       end
+
+      context 'when shared_namespace is set to non-empty value' do
+        let(:shared_namespace) { "test" }
+
+        subject(:config) do
+          build(
+            :workspaces_agent_config,
+            shared_namespace: shared_namespace
+          )
+        end
+
+        it 'allows the config to be created' do
+          expect(config).to be_valid
+          expect(config.shared_namespace).to eq(shared_namespace)
+        end
+      end
+    end
+
+    context 'when max_resources_per_workspace and shared_namespace are specified' do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:shared_namespace, :max_resources_per_workspace, :validity, :error_field, :errors) do
+        # rubocop:disable Layout/LineLength -- The RSpec table syntax often requires long lines for errors
+        ''               | {}                                                                              | true  | :max_resources_per_workspace | []
+        ''               | { requests: { cpu: "1", memory: "1Gi" }, limits: { cpu: "2", memory: "2Gi" } }  | true  | :max_resources_per_workspace | []
+        ''               | nil                                                                             | false | :max_resources_per_workspace | ["must be a valid json schema", "must be a hash"]
+        'my-namespace'   | {}                                                                              | true  | :max_resources_per_workspace | []
+        'my-namespace'   | nil                                                                             | false | :max_resources_per_workspace | ["must be a valid json schema", "must be a hash"]
+        'my-namespace'   | { requests: { cpu: "1", memory: "1Gi" }, limits: { cpu: "2", memory: "2Gi" } }  | false | :max_resources_per_workspace | ["max_resources_per_workspace must be an empty hash if shared_namespace is specified"]
+        # rubocop:enable Layout/LineLength
+      end
+
+      with_them do
+        before do
+          config.shared_namespace = shared_namespace
+          config.max_resources_per_workspace = max_resources_per_workspace
+          config.validate
+        end
+
+        it { expect(config.valid?).to eq(validity) }
+        it { expect(config.errors[error_field]).to eq(errors) }
+      end
     end
 
     it 'when network_policy_egress is not specified explicitly' do
@@ -167,16 +275,6 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
       expect(config.max_resources_per_workspace).to eq(default_max_resources_per_workspace)
     end
 
-    it 'when default_max_hours_before_termination is not specified explicitly' do
-      expect(config).to be_valid
-      expect(config.default_max_hours_before_termination).to eq(default_max_hours_before_termination_default_value)
-    end
-
-    it 'when max_hours_before_termination_limit is not specified explicitly' do
-      expect(config).to be_valid
-      expect(config.max_hours_before_termination_limit).to eq(max_hours_before_termination_limit_default_value)
-    end
-
     it 'when default_resources_per_workspace_container is nil' do
       # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
       config.max_resources_per_workspace = nil
@@ -195,100 +293,73 @@ RSpec.describe RemoteDevelopment::WorkspacesAgentConfig, feature_category: :work
       is_expected.to validate_numericality_of(:workspaces_per_user_quota).only_integer.is_greater_than_or_equal_to(-1)
     end
 
-    it 'allows numerical values for max_hours_before_termination_limit greater or equal to' \
-      'default_max_hours_before_termination and less than or equal to 8760' do
-      is_expected.to validate_numericality_of(:max_hours_before_termination_limit)
-        .only_integer
-        .is_less_than_or_equal_to(8760)
-        .is_greater_than_or_equal_to(default_max_hours_before_termination_default_value)
+    it 'allows numerical values for max_active_hours_before_stop greater or equal to 1' do
+      is_expected.to validate_numericality_of(:max_active_hours_before_stop)
+                       .only_integer.is_greater_than_or_equal_to(1)
     end
 
-    it 'allows numerical values for default_max_hours_before_termination greater or equal to 1' \
-      'and less than or equal to max_hours_before_termination_limit' do
-      is_expected.to validate_numericality_of(:default_max_hours_before_termination)
-        .only_integer.is_less_than_or_equal_to(max_hours_before_termination_limit_default_value)
-        .is_greater_than_or_equal_to(1)
+    it 'allows numerical values for max_stopped_hours_before_termination greater or equal to 1' do
+      is_expected.to validate_numericality_of(:max_stopped_hours_before_termination)
+                       .only_integer.is_greater_than_or_equal_to(1)
+    end
+
+    it 'prevents max_active_hours_before_stop + max_stopped_hours_before_termination > 1 year' do
+      # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
+      config.max_active_hours_before_stop = 8760
+      # noinspection RubyResolve - https://handbook.gitlab.com/handbook/tools-and-tips/editors-and-ides/jetbrains-ides/tracked-jetbrains-issues/#ruby-31542
+      config.max_stopped_hours_before_termination = 1
+      expect(config).not_to be_valid
+      expect(config.errors[:base]).to include(
+        "Sum of max_active_hours_before_stop and max_stopped_hours_before_termination must not exceed 8760 hours"
+      )
     end
   end
 
-  describe 'paper_trail' do
-    subject(:new_config) { create(:workspaces_agent_config) }
+  describe "when using 'with_overrides_for_all_possible_config_values' factory trait" do
+    it "ensures that all possible config values are set", :unlimited_max_formatted_output_length do
+      # NOTE: If this spec fails while adding a new field or attribute to
+      #       the WorkspacesAgentConfig model, and it is a value that comes from
+      #       the agent config file then you need to update
+      #       `ee/spec/fixtures/remote_development/example.agent_config.yaml`
+      #       to include the new field or attribute with a non-default value,
+      #       then update the list below to include the attribute.
+      #
+      #       If it is a value that does not come from the agent config file, then you can just update the list.
+      #
+      #       And don't forget to update the example at `doc/user/workspace/settings.md` too!
 
-    # making duplication of new_config, and it does not reload when new_config updated
-    let(:new_config_before_change) { new_config }
-
-    context 'on creation' do
-      it 'contains version with 1' do
-        expect(new_config.versions.length).to be 1
-      end
-
-      it 'create version has nil object' do
-        expect(new_config.versions[0].reify).to be_nil
-      end
+      known_attributes = %w[
+        allow_privilege_escalation
+        annotations
+        cluster_agent_id
+        created_at
+        default_resources_per_workspace_container
+        default_runtime_class
+        dns_zone
+        enabled
+        gitlab_workspaces_proxy_namespace
+        id
+        image_pull_secrets
+        labels
+        max_active_hours_before_stop
+        max_resources_per_workspace
+        max_stopped_hours_before_termination
+        network_policy_egress
+        network_policy_enabled
+        project_id
+        shared_namespace
+        updated_at
+        use_kubernetes_user_namespaces
+        workspaces_per_user_quota
+        workspaces_quota
+      ]
+      expect(config.attributes.keys.sort).to eq(known_attributes)
     end
+  end
 
-    context 'on update' do
-      before do
-        new_config.update!(enabled: false)
-      end
-
-      it 'contains version with 2' do
-        expect(new_config.versions.length).to be 2
-      end
-
-      it 'contains version before update' do
-        reified_object = new_config.versions.last.reify
-
-        expect(reified_object).to eql(new_config_before_change)
-      end
-    end
-
-    context 'on destroy' do
-      before do
-        new_config.destroy!
-      end
-
-      it 'contains version with 2' do
-        expect(new_config.versions.length).to be 2
-      end
-
-      it 'contains version before destroy' do
-        reified_object = new_config.versions.last.reify
-
-        expect(reified_object).to eql(new_config_before_change)
-      end
-    end
-
-    context 'on delete' do
-      before do
-        new_config.delete
-      end
-
-      it 'contains version with 1' do
-        expect(new_config.versions.length).to be 1
-      end
-
-      it 'does not contain version before delete' do
-        reified_object = new_config.versions.last.reify
-
-        expect(reified_object).to be_nil
-      end
-    end
-
-    context 'on touch' do
-      before do
-        new_config.touch
-      end
-
-      it 'contains version with 2' do
-        expect(new_config.versions.length).to be 2
-      end
-
-      it 'contains version before touch' do
-        reified_object = new_config.versions.last.reify
-
-        expect(reified_object).to eql(new_config_before_change)
-      end
-    end
+  it_behaves_like 'a model with paper trail configured' do
+    let(:factory) { :workspaces_agent_config }
+    let(:attributes_to_update) { { enabled: false } }
+    let(:additional_properties) { {} }
   end
 end

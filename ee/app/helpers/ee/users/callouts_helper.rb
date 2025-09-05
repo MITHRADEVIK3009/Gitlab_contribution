@@ -14,7 +14,17 @@ module EE
       PERSONAL_ACCESS_TOKEN_EXPIRY = 'personal_access_token_expiry'
       PROFILE_PERSONAL_ACCESS_TOKEN_EXPIRY = 'profile_personal_access_token_expiry'
       JOINING_A_PROJECT_ALERT = 'joining_a_project_alert'
-      DUO_FREE_ACCESS_ENDING_BANNER = 'duo_free_access_ending_banner'
+      PIPL_COMPLIANCE_ALERT = 'pipl_compliance_alert'
+      DUO_CORE_RELEASE_DATE = Date.new(2025, 5, 15)
+      EXPLORE_DUO_CORE_BANNER = 'explore_duo_core_banner'
+
+      override :render_product_usage_data_collection_changes
+      def render_product_usage_data_collection_changes(current_user)
+        # Do not show the product usage data banner if the license is offline
+        return if ::License.current&.offline_cloud_license?
+
+        super
+      end
 
       override :render_dashboard_ultimate_trial
       def render_dashboard_ultimate_trial(user)
@@ -23,11 +33,7 @@ module EE
           !user.owns_paid_namespace? &&
           user.owns_group_without_trial?
 
-        if ::Feature.enabled?(:duo_enterprise_trials, user)
-          render 'shared/ultimate_with_enterprise_trial_callout_content'
-        else
-          render 'shared/ultimate_trial_callout_content'
-        end
+        render 'shared/ultimate_with_enterprise_trial_callout_content'
       end
 
       def render_two_factor_auth_recovery_settings_check
@@ -39,12 +45,26 @@ module EE
         render 'shared/two_factor_auth_recovery_settings_check'
       end
 
+      def show_pipl_compliance_alert?
+        ::Gitlab::Saas.feature_available?(:pipl_compliance) &&
+          !user_dismissed?(PIPL_COMPLIANCE_ALERT) &&
+          ::ComplianceManagement::Pipl.user_subject_to_pipl?(current_user) &&
+          ::Gitlab::CurrentSettings.enforce_pipl_compliance? &&
+          current_user.pipl_user.initial_email_sent_at.present?
+      end
+
+      def show_compromised_password_detection_alert?
+        return false unless ::Gitlab::Saas.feature_available?(:notify_compromised_passwords)
+
+        current_user&.compromised_password_detections&.unresolved&.exists?
+      end
+
       def show_new_user_signups_cap_reached?
         return false unless current_user&.can_admin_all_resources?
         return false if user_dismissed?(NEW_USER_SIGNUPS_CAP_REACHED)
+        return false unless ::Gitlab::CurrentSettings.seat_control_user_cap?
 
-        new_user_signups_cap = ::Gitlab::CurrentSettings.current_application_settings.new_user_signups_cap
-        return false if new_user_signups_cap.nil?
+        new_user_signups_cap = ::Gitlab::CurrentSettings.new_user_signups_cap
 
         new_user_signups_cap.to_i <= ::User.billable.count
       end
@@ -63,18 +83,21 @@ module EE
         !user_dismissed?(JOINING_A_PROJECT_ALERT)
       end
 
-      def show_duo_free_access_ending_banner?(group)
-        return false unless ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
-        return false unless ::Feature.enabled?(:duo_free_access_ending_banner, group)
-        return false unless can?(current_user, :owner_access, group)
-        return false unless group.paid? && GitlabSubscriptions::Duo.no_add_on_purchase_for_namespace?(group)
-
-        !user_dismissed?(DUO_FREE_ACCESS_ENDING_BANNER)
-      end
-
       override :show_transition_to_jihu_callout?
       def show_transition_to_jihu_callout?
         !gitlab_com_subscription? && !has_active_license? && super
+      end
+
+      def show_explore_duo_core_banner?(merge_request)
+        merge_request.assignees.include?(current_user) &&
+          current_user.allowed_to_use(:duo_chat).authorized_by_duo_core &&
+          !user_dismissed?(EXPLORE_DUO_CORE_BANNER)
+      end
+
+      def render_default_duo_namespace_required_alert?
+        return false unless current_user
+
+        Ai::ModelSelection::DefaultDuoNamespaceService.new(current_user).default_duo_namespace_required?
       end
 
       private

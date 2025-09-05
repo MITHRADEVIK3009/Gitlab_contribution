@@ -6,8 +6,8 @@ module EE
       extend ActiveSupport::Concern
 
       prepended do
-        before_action do
-          push_frontend_feature_flag(:gke_runners_ff, project)
+        before_action(only: [:new, :show, :edit]) do
+          push_licensed_feature(:runner_maintenance_note_for_namespace, project)
         end
       end
     end

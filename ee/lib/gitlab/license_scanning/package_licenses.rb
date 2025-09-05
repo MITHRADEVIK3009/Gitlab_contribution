@@ -3,6 +3,9 @@
 module Gitlab
   module LicenseScanning
     class PackageLicenses
+      include Gitlab::InternalEventsTracking
+      include Gitlab::Utils::StrongMemoize
+
       BATCH_SIZE = 700
       UNKNOWN_LICENSE = {
         spdx_identifier: "unknown",
@@ -17,6 +20,17 @@ module Gitlab
         @component_data = Hash.new { |h, k| h[k] = [] }
         @all_records = {}
         @project = project
+
+        # collect PURL types and initialize counters for event tracking
+        @purl_types = components.map(&:purl_type).uniq
+        @count_of_components = @purl_types.index_with do
+          {
+            all: 0,
+            with_licenses_from_sbom: 0,
+            with_scan_results: 0,
+            without_scan_results: 0
+          }
+        end
       end
 
       def self.url_for(spdx_id)
@@ -28,7 +42,8 @@ module Gitlab
       # obtains licenses by using data from the `licenses` jsonb column in the pm_packages table to query
       # data from the pm_licenses table
       def fetch
-        use_replica_if_available do
+        sessions = [::ApplicationRecord, ::Ci::ApplicationRecord]
+        ::Gitlab::Database::LoadBalancing::SessionMap.use_replica_if_available(sessions) do
           init_all_records_to_unknown_licenses do |component|
             # build cache for faster lookups of licenses and component_version data
             build_component_data_cache(component)
@@ -41,17 +56,15 @@ module Gitlab
           #    lookup the corresponding licenses. This query is executed by the
           #    `package.licenses_for` method.
           components.each_slice(BATCH_SIZE).each do |components_batch|
-            if project && Feature.enabled?(:license_scanning_with_sbom_licenses, project)
-              components_with_licenses, components_without_licenses = components_batch.partition do |c|
-                c.licenses.present?
-              end
-
-              add_components_with_license(components_with_licenses)
-              add_components_without_licenses(components_without_licenses)
-            else
-              add_components_without_licenses(components_batch)
+            components_with_licenses, components_without_licenses = components_batch.partition do |c|
+              license_configuration_source_sbom? && c.licenses.present?
             end
+
+            add_components_with_license(components_with_licenses)
+            add_components_without_licenses(components_without_licenses)
           end
+
+          track_events
 
           all_records.values
         end
@@ -61,15 +74,12 @@ module Gitlab
 
       attr_reader :components, :component_data, :all_records, :project
 
-      def use_replica_if_available(&block)
-        ::Gitlab::Database::LoadBalancing::SessionMap
-          .with_sessions([::ApplicationRecord, ::Ci::ApplicationRecord])
-          .use_replicas_for_read_queries(&block)
-      end
-
-      # set the default license of all components to an unknown license.
+      # set the default license of all components to an unknown license,
+      # and increment the count of components with unknown licenses.
       # If a license is eventually found for the component, we'll overwrite
-      # the unknown entry with the valid license.
+      # the unknown entry with the valid license, decrement the count
+      # of components with unknown licenses, and increment the count of
+      # components with known licenses.
       # Initializing all records with an unknown license allows us to ensure
       # that the packages and licenses we return from the fetch method are the
       # same order as the components that were initially passed to the fetch
@@ -78,7 +88,12 @@ module Gitlab
       def init_all_records_to_unknown_licenses
         components.each do |component|
           add_record_with_unknown_license(component)
+
           yield component if block_given?
+
+          counts = @count_of_components[component.purl_type]
+          counts[:all] += 1
+          counts[:without_scan_results] += 1
         end
       end
 
@@ -113,11 +128,23 @@ module Gitlab
 
         packages_for_batch.each do |package|
           requested_data_for_package(package).each do |component|
-            license_ids = package.license_ids_for(version: component[:version])
+            license_ids = license_ids_for(package, component[:version])
+
+            next if license_ids.empty?
 
             add_record_with_known_licenses(purl_type: package.purl_type, name: package.name,
               version: component[:version], license_ids: license_ids, path: component[:path])
+
+            counts = @count_of_components[package.purl_type]
+            counts[:with_scan_results] += 1
+            counts[:without_scan_results] -= 1
           end
+        end
+      end
+
+      def license_ids_for(package, version)
+        strong_memoize_with(:license_ids_for, package, version) do
+          package.license_ids_for(version: version)
         end
       end
 
@@ -158,17 +185,27 @@ module Gitlab
         @pm_licenses[license_id]
       end
 
-      # there's only about 500 _valid_ licenses in the software_licenses table, and the data doesn't change often,
+      # there's only about 650 _valid_ licenses in the software_licenses table, and the data doesn't change often,
       # so we use a cache to avoid a separate sql query every time we need to convert from spdx_identifier to
       # license name.
       def license_name_for(spdx_id:)
-        @software_licenses ||= SoftwareLicense.spdx.to_h { |license| [license.spdx_identifier, license.name] }
-        @software_licenses[spdx_id] || spdx_id
+        catalogue_licenses_map[spdx_id] || spdx_id
       end
+
+      def catalogue_licenses_map
+        Gitlab::SPDX::Catalogue.latest_active_licenses.to_h do |license|
+          [license.id, license.name]
+        end
+      end
+      strong_memoize_attr :catalogue_licenses_map
 
       def add_components_with_license(components_with_licenses)
         components_with_licenses.each do |component|
           add_record_with_ingested_licenses(component) if supported_for_license_scanning?(component.purl_type)
+
+          counts = @count_of_components[component.purl_type]
+          counts[:with_licenses_from_sbom] += 1
+          counts[:without_scan_results] -= 1
         end
       end
 
@@ -193,8 +230,48 @@ module Gitlab
       end
 
       def supported_for_license_scanning?(purl_type)
-        ::Enums::Sbom.dependency_scanning_purl_type?(purl_type)
+        ::Enums::Sbom.dependency_scanning_purl_type?(purl_type) ||
+          ::Enums::Sbom.container_scanning_purl_type?(purl_type)
       end
+
+      def track_events
+        @purl_types.each do |purl_type|
+          counts = @count_of_components[purl_type]
+
+          additional_properties = {
+            label: purl_type,
+            property: scan_type_for_purl_type(purl_type),
+            value: counts[:all],
+            components_with_licenses_from_sbom: counts[:with_licenses_from_sbom],
+            components_with_scan_results: counts[:with_scan_results],
+            components_without_scan_results: counts[:without_scan_results]
+          }
+
+          track_internal_event(
+            'license_scanning_scan',
+            project: project,
+            additional_properties: additional_properties
+          )
+        end
+      end
+
+      def scan_type_for_purl_type(purl_type)
+        case purl_type
+        when *Enums::Sbom::CONTAINER_SCANNING_PURL_TYPES
+          'container_scanning'
+        when *Enums::Sbom::DEPENDENCY_SCANNING_PURL_TYPES
+          'dependency_scanning'
+        else
+          'unknown'
+        end
+      end
+
+      def license_configuration_source_sbom?
+        return true unless project
+
+        project.security_setting&.sbom_license_configuration_source?
+      end
+      strong_memoize_attr :license_configuration_source_sbom?
     end
   end
 end

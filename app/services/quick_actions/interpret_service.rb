@@ -9,7 +9,6 @@ module QuickActions
     include Gitlab::QuickActions::IssueAndMergeRequestActions
     include Gitlab::QuickActions::MergeRequestActions
     include Gitlab::QuickActions::CommitActions
-    include Gitlab::QuickActions::CommonActions
     include Gitlab::QuickActions::RelateActions
     include Gitlab::QuickActions::WorkItemActions
 
@@ -122,10 +121,19 @@ module QuickActions
       end
     end
 
-    def find_milestones(project, params = {})
-      group_ids = project.group.self_and_ancestors.select(:id) if project.group
+    def find_milestones(container, params = {})
+      return [] unless container
 
-      MilestonesFinder.new(params.merge(project_ids: [project.id], group_ids: group_ids)).execute
+      group_ids =
+        if container.is_a?(Group)
+          group.self_and_ancestors.select(:id)
+        elsif container.is_a?(Project) && container.group
+          container.group.self_and_ancestors.select(:id)
+        else
+          []
+        end
+
+      MilestonesFinder.new(params.merge(project_ids: [project&.id], group_ids: group_ids)).execute
     end
 
     def parent
@@ -133,7 +141,9 @@ module QuickActions
     end
 
     def find_labels(labels_params = nil)
-      extract_references(labels_params, :label) | find_labels_by_name_no_tilde(labels_params)
+      extracted_references = extract_references(labels_params, :label)
+      extracted_references = extracted_references.reject(&:archived?) if Feature.enabled?(:labels_archive, :instance)
+      extracted_references | find_labels_by_name_no_tilde(labels_params)
     end
 
     def find_labels_by_name_no_tilde(labels_params)
@@ -143,6 +153,7 @@ module QuickActions
       finder_params[:project_id] = project.id if project
       finder_params[:group_id] = group.id if group
       finder_params[:name] = extract_label_names(labels_params) if labels_params
+      finder_params[:archived] = false if Feature.enabled?(:labels_archive, :instance)
 
       LabelsFinder.new(current_user, finder_params).execute
     end
@@ -231,7 +242,8 @@ module QuickActions
       Gitlab::UsageDataCounters::QuickActionActivityUniqueCounter.track_unique_action(
         quick_action_name.to_s,
         args: arg&.strip,
-        user: current_user
+        user: current_user,
+        project: project
       )
     end
 

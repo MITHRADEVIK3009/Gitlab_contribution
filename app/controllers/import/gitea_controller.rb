@@ -3,6 +3,7 @@
 class Import::GiteaController < Import::GithubController
   extend ::Gitlab::Utils::Override
 
+  before_action -> { check_rate_limit!(:gitea_import, scope: current_user, redirect_back: true) }, only: :status
   before_action :verify_blocked_uri, only: :status
 
   def new
@@ -86,7 +87,11 @@ class Import::GiteaController < Import::GithubController
   def client_options
     verified_url, provider_hostname = verify_blocked_uri
 
-    { host: verified_url.scheme == 'https' ? provider_url : verified_url.to_s, api_version: 'v1', hostname: provider_hostname }
+    {
+      host: verified_url.scheme == 'https' ? provider_url : verified_url.to_s,
+      api_version: 'v1',
+      hostname: provider_hostname
+    }
   end
 
   def verify_blocked_uri
@@ -101,7 +106,7 @@ class Import::GiteaController < Import::GithubController
   rescue Gitlab::HTTP_V2::UrlBlocker::BlockedUrlError => e
     session[access_token_key] = nil
 
-    redirect_to new_import_url, alert: _('Specified URL cannot be used: "%{reason}"') % { reason: e.message }
+    redirect_to new_import_url, alert: safe_format(_('Specified URL cannot be used: "%{reason}"'), reason: e.message)
   end
 
   def allow_local_requests?

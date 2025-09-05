@@ -35,6 +35,9 @@ module Security
 
       def store_reports
         latest_security_scans.flat_map do |scan|
+          # Can be removed after https://gitlab.com/gitlab-com/content-sites/handbook/-/merge_requests/10365
+          next unless valid_scanner?(scan)
+
           ingest(scan).then { |ingested_ids| collect_ingested_ids_for(scan, ingested_ids) }
         end
       end
@@ -56,7 +59,11 @@ module Security
       end
 
       def mark_project_as_vulnerable!
-        project.mark_as_vulnerable!
+        project.mark_as_vulnerable! if ingested_vulnerabilities?
+      end
+
+      def ingested_vulnerabilities?
+        ingested_ids_by_scanner.values.any?(&:present?)
       end
 
       def set_latest_pipeline!
@@ -65,7 +72,7 @@ module Security
 
       def mark_resolved_vulnerabilities
         ingested_ids_by_scanner.each do |scanner, ingested_ids|
-          MarkAsResolvedService.execute(scanner, ingested_ids)
+          MarkAsResolvedService.execute(pipeline, scanner, ingested_ids)
         end
       end
 
@@ -112,6 +119,10 @@ module Security
 
       def reloaded_project
         @reloaded_project ||= project.reset
+      end
+
+      def valid_scanner?(scan)
+        scan.scanner.present?
       end
     end
   end

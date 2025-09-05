@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::GroupPushRule, 'GroupPushRule', :aggregate_failures, api: true, feature_category: :source_code_management do
+RSpec.describe API::GroupPushRule, 'GroupPushRule', :aggregate_failures, :api, feature_category: :source_code_management do
   include ApiHelpers
 
   let_it_be(:group) { create(:group) }
@@ -420,7 +420,7 @@ RSpec.describe API::GroupPushRule, 'GroupPushRule', :aggregate_failures, api: tr
           delete_push_rule
 
           expect(response).to have_gitlab_http_status(:no_content)
-          expect(group.reload.push_rule).to be nil
+          expect(group.reload.push_rule).to be_nil
         end
       end
 

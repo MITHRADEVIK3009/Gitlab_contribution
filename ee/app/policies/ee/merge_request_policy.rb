@@ -11,21 +11,13 @@ module EE
         @subject.target_project&.can_override_approvers?
       end
 
-      condition(:summarize_draft_code_review_enabled) do
-        ::Feature.enabled?(:summarize_my_code_review, @user) &&
-          ::Gitlab::Llm::FeatureAuthorizer.new(
-            container: @subject.project,
-            feature_name: :summarize_review
-          ).allowed?
-      end
-
       condition(:external_status_checks_enabled) do
         @subject.target_project&.licensed_feature_available?(:external_status_checks)
       end
 
       condition(:read_only, scope: :subject) { read_only? }
-      condition(:merge_request_discussion_locked) { @subject.discussion_locked? }
-      condition(:merge_request_project_archived) { @subject.project.archived? }
+      condition(:approval_rules_editable) { approval_rules_editable? }
+      condition(:new_editing_rules) { new_editing_rules? }
 
       condition(:merge_request_group_approver, score: 140) do
         project = @subject.target_project
@@ -53,18 +45,31 @@ module EE
         can?(:reporter_access, @subject.target_project)
       end
 
-      with_scope :subject
-      condition(:custom_roles_allowed) do
-        subject&.project&.custom_roles_enabled?
+      condition(:target_project_internal) do
+        @subject.target_project&.internal?
+      end
+
+      condition(:user_allowed_to_read_target_project_merge_requests) do
+        can?(:read_merge_request, @subject.target_project)
       end
 
       condition(:generate_commit_message_enabled) do
-        ::Feature.enabled?(:generate_commit_message_flag, @user) &&
-          subject.project.project_setting.duo_features_enabled?
+        subject.project.project_setting.duo_features_enabled?
       end
 
       condition(:user_allowed_to_use_generate_commit_message) do
         @user.allowed_to_use?(:generate_commit_message, licensed_feature: :generate_commit_message)
+      end
+
+      condition(:summarize_review_enabled) do
+        subject.project.project_setting.duo_features_enabled? &&
+          ::Feature.enabled?(:summarize_my_code_review, @user) &&
+          ::Gitlab::Llm::FeatureAuthorizer.new(
+            container: @subject.project,
+            feature_name: :summarize_review,
+            user: @user,
+            licensed_feature: :summarize_review
+          ).allowed?
       end
 
       def read_only?
@@ -72,13 +77,32 @@ module EE
       end
 
       def group_access?(protected_branch)
-        protected_branch.approval_project_rules.for_groups(@user.group_members.reporters.select(:source_id)).exists?
+        protected_branch.approval_project_rules.for_groups(
+          @user.group_members.with_at_least_access_level(::Gitlab::Access::PLANNER).select(:source_id)
+        ).exists?
       end
 
-      rule { ~can_override_approvers }.prevent :update_approvers
+      def new_editing_rules?
+        ::Feature.enabled?(:ensure_consistent_editing_rule, @subject.project)
+      end
 
-      rule { can?(:update_merge_request) }.policy do
+      def approval_rules_editable?
+        can?(:update_merge_request) && @subject.approval_rules_editable_by?(@user)
+      end
+
+      # Note: Handled in the approval_rules_editable_by method
+      rule { ~new_editing_rules & ~can_override_approvers }.prevent :update_approvers
+
+      rule { new_editing_rules & approval_rules_editable }.policy do
         enable :update_approvers
+      end
+
+      rule { ~new_editing_rules & can?(:update_merge_request) }.policy do
+        enable :update_approvers
+      end
+
+      rule { new_editing_rules & ~approval_rules_editable }.policy do
+        prevent :update_approvers
       end
 
       rule { merge_request_group_approver }.policy do
@@ -88,6 +112,13 @@ module EE
       rule { external_status_checks_enabled & target_project_reporter }.policy do
         enable :read_external_status_check_response
       end
+
+      rule do
+        external_status_checks_enabled &
+          target_project_internal &
+          ~external_user &
+          user_allowed_to_read_target_project_merge_requests
+      end.enable :read_external_status_check_response
 
       rule { external_status_checks_enabled & target_project_developer }.policy do
         enable :provide_status_check_response
@@ -100,18 +131,18 @@ module EE
 
       rule { approval_rules_licence_enabled }.enable :create_merge_request_approval_rules
 
-      rule { custom_roles_allowed & role_enables_admin_merge_request }.policy do
+      rule { role_enables_admin_merge_request }.policy do
         enable :approve_merge_request
       end
-
-      rule do
-        summarize_draft_code_review_enabled & can?(:read_merge_request)
-      end.enable :summarize_draft_code_review
 
       rule do
         generate_commit_message_enabled &
           user_allowed_to_use_generate_commit_message
       end.enable :access_generate_commit_message
+
+      rule do
+        summarize_review_enabled & can?(:read_merge_request)
+      end.enable :access_summarize_review
     end
 
     private
@@ -121,10 +152,6 @@ module EE
       return can?(:developer_access) if read_only?
 
       super
-    end
-
-    def generate_commit_message_data
-      CloudConnector::AvailableServices.find_by_name(:generate_commit_message)
     end
   end
 end

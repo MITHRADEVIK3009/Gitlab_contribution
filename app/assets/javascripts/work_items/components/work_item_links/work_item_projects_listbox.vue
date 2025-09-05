@@ -1,6 +1,7 @@
 <script>
 import { GlCollapsibleListbox } from '@gitlab/ui';
 import fuzzaldrinPlus from 'fuzzaldrin-plus';
+import { debounce } from 'lodash';
 import ProjectAvatar from '~/vue_shared/components/project_avatar.vue';
 import { __, s__ } from '~/locale';
 import { STORAGE_KEY } from '~/super_sidebar/constants';
@@ -38,6 +39,16 @@ export default {
       type: String,
       default: null,
     },
+    toggleId: {
+      type: String,
+      required: false,
+      default: undefined,
+    },
+    projectNamespaceFullPath: {
+      required: false,
+      type: String,
+      default: '',
+    },
   },
   data() {
     return {
@@ -54,7 +65,9 @@ export default {
       },
       variables() {
         return {
-          fullPath: this.fullPath,
+          // The `projectNamespaceFullPath` is available in case
+          // project belongs to user's personal namespace.
+          fullPath: this.projectNamespaceFullPath || this.fullPath,
           projectSearch: this.searchKey,
         };
       },
@@ -62,9 +75,12 @@ export default {
         return data.namespace?.projects?.nodes;
       },
       result() {
-        this.selectedProject = this.findSelectedProject(this.selectedProjectFullPath);
+        this.selectedProject =
+          this.frequentProjects?.at(0) ||
+          this.findSelectedProject(this.selectedProjectFullPath) ||
+          this.projects?.at(0);
+        this.$emit('selectProject', this.selectedProject?.fullPath);
       },
-      debounce: SEARCH_DEBOUNCE,
     },
   },
   computed: {
@@ -77,7 +93,7 @@ export default {
          * name_with_namespace doesn't exist. Therefore we rely on
          * namespace directly.
          * */
-        return this.selectedProject.nameWithNamespace || this.selectedProject.namespace;
+        return this.selectedProject.name || this.selectedProject.namespace;
       }
       return this.selectedProjectFullPath && this.currentProjectName
         ? this.currentProjectName
@@ -129,6 +145,13 @@ export default {
 
       return items;
     },
+  },
+  created() {
+    this.debouncedSearch = debounce(this.handleSearch, SEARCH_DEBOUNCE);
+    this.setFrequentProjects();
+  },
+  beforeDestroy() {
+    this.debouncedSearch?.cancel();
   },
   methods: {
     handleSearch(keyword) {
@@ -195,11 +218,6 @@ export default {
         return { ...item, avatar_url: item.avatarUrl, web_url: item.webUrl };
       });
     },
-    handleFrequentProjectSelection(selectedProject) {
-      this.project = this.projects.find((proj) => {
-        return `/${proj.fullPath}` === selectedProject.webUrl;
-      });
-    },
   },
 };
 </script>
@@ -211,11 +229,12 @@ export default {
     is-check-centered
     :items="listItems"
     :selected="selectedProjectFullPath"
+    :toggle-id="toggleId"
     :toggle-text="dropdownToggleText"
     :searching="projectsLoading"
     fluid-width
     class="gl-relative"
-    @search="handleSearch"
+    @search="debouncedSearch"
     @select="handleSelect"
     @shown="handleDropdownShow"
   >
@@ -229,7 +248,7 @@ export default {
         />
         <span>
           <span class="gl-mr-2 gl-block"> {{ item.text }} </span>
-          <span class="gl-block gl-text-secondary"> {{ item.namespace }} </span>
+          <span class="gl-block gl-text-subtle"> {{ item.namespace }} </span>
         </span>
       </div>
     </template>

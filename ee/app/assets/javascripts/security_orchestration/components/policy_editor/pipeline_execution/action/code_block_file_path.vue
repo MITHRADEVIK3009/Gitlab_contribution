@@ -12,11 +12,10 @@ import {
 import { s__, __ } from '~/locale';
 import { BV_SHOW_TOOLTIP, BV_HIDE_TOOLTIP } from '~/lib/utils/constants';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
-import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import RefSelector from '~/ref/components/ref_selector.vue';
 import GroupProjectsDropdown from 'ee/security_orchestration/components/shared/group_projects_dropdown.vue';
 import { isGroup } from 'ee/security_orchestration/components/utils';
-import { INJECT, OVERRIDE, SUFFIX_ON_CONFLICT } from '../constants';
+import { DEPRECATED_INJECT, INJECT, OVERRIDE, SCHEDULE, SUFFIX_ON_CONFLICT } from '../constants';
 import SuffixSelector from '../suffix_selector.vue';
 import { validateStrategyValues } from './utils';
 import CodeBlockStrategySelector from './code_block_strategy_selector.vue';
@@ -25,11 +24,17 @@ export default {
   i18n: {
     filePathInputCopy: s__('ScanExecutionPolicy|%{labelStart}File path:%{labelEnd} %{filePath}'),
     pipelineFilePathCopy: {
+      [DEPRECATED_INJECT]: s__(
+        'ScanExecutionPolicy|%{strategySelector}into the %{boldStart}.gitlab-ci.yml%{boldEnd} with the following %{boldStart}pipeline execution file%{boldEnd} from %{projectSelector}',
+      ),
       [INJECT]: s__(
         'ScanExecutionPolicy|%{strategySelector}into the %{boldStart}.gitlab-ci.yml%{boldEnd} with the following %{boldStart}pipeline execution file%{boldEnd} from %{projectSelector}',
       ),
       [OVERRIDE]: s__(
         'ScanExecutionPolicy|%{strategySelector}the %{boldStart}.gitlab-ci.yml%{boldEnd} with the following %{boldStart}pipeline execution file%{boldEnd} from %{projectSelector}',
+      ),
+      [SCHEDULE]: s__(
+        'ScanExecutionPolicy|%{strategySelector} pipeline file to run from %{projectSelector}',
       ),
     },
     filePathPrependLabel: __('No project selected'),
@@ -45,8 +50,14 @@ export default {
       [INJECT]: s__(
         'ScanExecutionPolicy|The content of this pipeline execution YAML file is injected into the .gitlab-ci.yml file of the target project. All GitLab CI/CD features are supported.',
       ),
+      [DEPRECATED_INJECT]: s__(
+        'ScanExecutionPolicy|The content of this pipeline execution YAML file is injected into the .gitlab-ci.yml file of the target project. Custom stages used in the pipeline execution YAML are ignored, unless they are defined in the `.gitlab-ci.yml` file of the target project. All GitLab CI/CD features are supported.',
+      ),
       [OVERRIDE]: s__(
         'ScanExecutionPolicy|The content of this pipeline execution YAML file overrides the .gitlab-ci.yml file of the target project. All GitLab CI/CD features are supported.',
+      ),
+      [SCHEDULE]: s__(
+        'ScanExecutionPolicy|The content of this pipeline execution YAML file of the target project is run at the scheduled time. All GitLab CI/CD features are supported.',
       ),
     },
     tooltipText: s__('ScanExecutionPolicy|Select project first, and then insert a file path'),
@@ -70,13 +81,11 @@ export default {
     SuffixSelector,
   },
   directives: { GlTooltip: GlTooltipDirective },
-  mixins: [glFeatureFlagMixin()],
   inject: ['namespacePath', 'rootNamespacePath', 'namespaceType'],
   props: {
     strategy: {
       type: String,
-      required: false,
-      default: INJECT,
+      required: true,
       validator: validateStrategyValues,
     },
     filePath: {
@@ -105,6 +114,11 @@ export default {
       default: SUFFIX_ON_CONFLICT,
     },
   },
+  data() {
+    return {
+      dirty: false,
+    };
+  },
   computed: {
     fileBlockMessage() {
       return this.$options.i18n.pipelineFilePathCopy[this.strategy];
@@ -120,7 +134,10 @@ export default {
       return !this.isValidFilePath || this.doesFileExist;
     },
     filePathState() {
-      return this.isValidFilePath && this.doesFileExist;
+      if (this.isValidFilePath) {
+        return this.doesFileExist;
+      }
+      return !this.dirty;
     },
     filePathValidationError() {
       if (!this.isValidFilePath) {
@@ -155,6 +172,7 @@ export default {
   },
   methods: {
     updatedFilePath(value) {
+      this.dirty = true;
       this.$emit('update-file-path', value);
     },
     setStrategy(strategy) {
@@ -193,13 +211,19 @@ export default {
         <template #projectSelector>
           <group-projects-dropdown
             class="gl-max-w-20"
+            data-testid="pipeline-execution-project-dropdown"
             :group-full-path="groupProjectsPath"
             :selected="selectedProjectId"
             :multiple="false"
             :state="projectAndRefState"
             @select="setSelectedProject"
           />
-          <gl-icon v-gl-tooltip name="information-o" :title="selectedProjectInformationText" />
+          <gl-icon
+            v-if="selectedProjectInformationText"
+            v-gl-tooltip
+            name="information-o"
+            :title="selectedProjectInformationText"
+          />
         </template>
 
         <template #refSelector>
@@ -235,6 +259,7 @@ export default {
           <gl-form-group
             class="gl-mb-0 gl-w-full"
             label-sr-only
+            data-testid="ci-file-path-text"
             :label="$options.i18n.formGroupLabel"
             :optional="false"
             :invalid-feedback="filePathValidationError"
@@ -256,7 +281,7 @@ export default {
                     id: $options.SELECTED_PROJECT_TOOLTIP,
                     title: selectedProjectTooltip,
                   }"
-                  :class="{ 'gl-border-gray-100': !selectedProjectId }"
+                  :class="{ 'gl-border-default': !selectedProjectId }"
                   class="!gl-max-h-full gl-max-w-26"
                 >
                   <gl-truncate :text="selectedProjectFullPath" position="start" />

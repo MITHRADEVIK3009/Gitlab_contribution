@@ -7,36 +7,36 @@ module CodeSuggestions
     # https://cloud.google.com/vertex-ai/docs/generative-ai/code/code-models-overview
     SUPPORTED_LANGUAGES = {
       "C" => %w[c],
-      "C++" => %w[cc cpp],
-      "C#" => %w[cs],
-      "Clojure" => %w[clj cljs cljc],
+      "C++" => %w[cc cpp cxx hpp hh],
+      "C#" => %w[cs csx],
+      "Clojure" => %w[clj cljs cljc edn],
       "Dart" => %w[dart],
-      "Elixir" => %w[ex],
-      "Erlang" => %w[erl],
-      "Fortran" => %w[f],
+      "Elixir" => %w[ex exs],
+      "Erlang" => %w[erl hrl],
+      "Fortran" => %w[f f90 f95 f03 f08],
       "Go" => %w[go],
-      "SQL" => %w[sql],
-      "Groovy" => %w[groovy],
-      "Haskell" => %w[hs],
-      "HTML" => %w[html],
+      "SQL" => %w[sql ddl dml],
+      "Groovy" => %w[groovy gvy gy gsh],
+      "Haskell" => %w[hs lhs],
+      "HTML" => %w[html htm xhtml],
       "Java" => %w[java],
-      "JavaScript" => %w[js],
-      "Kotlin" => %w[kt kts],
-      "Lean" => %w[lean],
-      "Objective-C" => %w[m],
-      "OCaml" => %w[ml],
-      "Perl" => %w[pl],
-      "PHP" => %w[php],
-      "Python" => %w[py],
-      "Ruby" => %w[rb],
-      "Rust" => %w[rs],
-      "Scala" => %w[scala],
-      "Shell" => %w[sh],
+      "JavaScript" => %w[js mjs cjs jsx vue],
+      "Kotlin" => %w[kt kts ktm],
+      "Lean" => %w[lean hlean],
+      "Objective-C" => %w[m mm],
+      "OCaml" => %w[ml mli],
+      "Perl" => %w[pl pm pod t],
+      "PHP" => %w[php phtml php3 php4 php5 php7 phps],
+      "Python" => %w[py ipynb pyw pyc pyo],
+      "Ruby" => %w[rb erb rake],
+      "Rust" => %w[rs toml],
+      "Scala" => %w[scala sc sbt],
+      "Shell" => %w[sh bash zsh ksh fish],
       "Solidity" => %w[sol],
       "Swift" => %w[swift],
-      "TypeScript" => %w[ts],
+      "TypeScript" => %w[ts tsx],
       "VBScript" => %w[vb vbs],
-      "Verilog" => %w[v]
+      "Verilog" => %w[v sv svh]
     }.freeze
 
     LANGUAGE_COMMENT_FORMATS = {
@@ -136,12 +136,7 @@ module CodeSuggestions
       }
     }.freeze
 
-    # This constant needs to be in sync with
-    # https://gitlab.com/gitlab-org/code-creation/repository-x-ray/
-    # -/blob/6634564818dffdeac938014a190b0c604b1da6e0/cmd/scan/main.go#L46
-    # TODO: This constant is used in Ai::Context::Dependencies::LockFiles. We won't need
-    # to keep this in sync with Repository X-Ray after we migrate its functionality to
-    # the monolith (see https://gitlab.com/gitlab-org/gitlab/-/issues/476177.)
+    # These values are used for the `xray_reports.lang` field
     LANGUAGE_XRAY_NAMING = {
       'C' => 'c',
       'C++' => 'cpp',

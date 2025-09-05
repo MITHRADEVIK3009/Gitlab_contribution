@@ -1,14 +1,16 @@
 ---
-stage: Monitor
+stage: Analytics
 group: Platform Insights
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+title: Integrated error tracking
 ---
 
-# Integrated error tracking
+{{< details >}}
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com
+
+{{< /details >}}
 
 This guide provides basic information on how to set up integrated error tracking for
 your project, using examples from different languages.
@@ -26,7 +28,7 @@ for your GitLab project. This guide uses the `GitLab.com` instance.
 Prerequisites:
 
 - You must have a project for which you want to enable error tracking.
-  See how to [create a project](../user/project/index.md).
+  See how to [create a project](../user/project/_index.md).
 
 To enable error tracking with GitLab as the backend:
 
@@ -50,7 +52,7 @@ For example, if you use
 you can identify a user by email:
 
 ```python
-Sentry.setUser({ email: "john.doe@example.com" });
+sentry_sdk.set_user({ email: "john.doe@example.com" });
 ```
 
 For more information about user identification, see the [Sentry documentation](https://docs.sentry.io/).
@@ -73,7 +75,7 @@ those errors are available in the GitLab UI. To view them:
 
    - Total number of occurrences.
    - Total users affected.
-   - First seen: the date and commit (**{commit}**).
+   - First seen: the date and commit ({{< icon name="commit" >}}).
    - Last seen date, shown as a relative date. To view the timestamp, hover over the date.
    - A bar graph of error frequency per hour. To view the total number of errors in a specific hour, hover over a bar.
    - A stack trace.
@@ -94,12 +96,12 @@ To view the full timestamp of an error:
 
 In the following example, the error happened at 11:41 CEST:
 
-![MonitorDetailErrors](img/last_seen_v16.10.png)
+![MonitorDetailErrors](img/last_seen_v16_10.png)
 
 The **Last 24 hours** graph measures how many times this error occurred per hour.
 By pointing at the `11 am` bar, the dialog shows the error was seen 239 times:
 
-![MonitorDetailErrors](img/error_bucket_v16.10.png)
+![MonitorDetailErrors](img/error_bucket_v16_10.png)
 
 The **Last seen** field does not update until the full hour is complete, due to
 the library used for the call
@@ -129,13 +131,15 @@ For more information, see the [Sentry SDK documentation](https://docs.sentry.io/
 
 ## Rotate generated DSN
 
-WARNING:
-The Sentry DSN, also known as a client key, is a secret.
-Don't expose it to the public. If it is leaked or exposed, rotate the Sentry DSN.
+{{< alert type="warning" >}}
+
+According to Sentry [it is safe to keep a DSN public](https://docs.sentry.io/concepts/key-terms/dsn-explainer/#dsn-utilization), but this opens up the possibility of junk events being sent to Sentry by malicious users. Therefore if possible you should keep the DSN secret. This doesn't apply to client-side applications where the DSN will be loaded and therefore stored on the user's device.
+
+{{< /alert >}}
 
 Prerequisites:
 
-- You need the numeric [project ID](../user/project/working_with_projects.md#access-a-project-by-using-the-project-id)
+- You need the numeric [project ID](../user/project/working_with_projects.md#find-the-project-id)
   for your project.
 
 To rotate the Sentry DSN:

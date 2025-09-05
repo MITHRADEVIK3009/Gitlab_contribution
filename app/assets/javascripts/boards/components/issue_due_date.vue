@@ -1,18 +1,20 @@
 <script>
-import { GlTooltip, GlIcon } from '@gitlab/ui';
+import { GlIcon } from '@gitlab/ui';
 import dateFormat from '~/lib/dateformat';
 import {
   getDayDifference,
   getTimeago,
+  humanTimeframe,
   localeDateFormat,
   newDate,
 } from '~/lib/utils/datetime_utility';
 import { __ } from '~/locale';
+import WorkItemAttribute from '~/vue_shared/components/work_item_attribute.vue';
 
 export default {
   components: {
+    WorkItemAttribute,
     GlIcon,
-    GlTooltip,
   },
   props: {
     closed: {
@@ -24,46 +26,45 @@ export default {
       type: String,
       required: true,
     },
+    startDate: {
+      type: String,
+      required: false,
+      default: undefined,
+    },
     cssClass: {
       type: String,
       required: false,
       default: '',
     },
-    tooltipPlacement: {
-      type: String,
-      required: false,
-      default: 'bottom',
-    },
   },
   computed: {
     title() {
       const timeago = getTimeago();
-      const { timeDifference, standardDateFormat } = this;
-      const formattedDate = standardDateFormat;
 
-      if (timeDifference >= -1 && timeDifference < 7) {
-        return `${timeago.format(this.issueDueDate)} (${formattedDate})`;
+      if (this.timeDifference >= -1 && this.timeDifference < 7) {
+        return `${timeago.format(this.issueDueDate)} (${this.standardDateFormat})`;
       }
 
       return timeago.format(this.issueDueDate);
     },
     body() {
-      const { timeDifference, issueDueDate, standardDateFormat } = this;
-
-      if (timeDifference === 0) {
+      if (this.timeDifference === 0) {
         return __('Today');
       }
-      if (timeDifference === 1) {
+      if (this.timeDifference === 1) {
         return __('Tomorrow');
       }
-      if (timeDifference === -1) {
+      if (this.timeDifference === -1) {
         return __('Yesterday');
       }
-      if (timeDifference > 0 && timeDifference < 7) {
-        return dateFormat(issueDueDate, 'dddd');
+      if (this.timeDifference > 0 && this.timeDifference < 7) {
+        return dateFormat(this.issueDueDate, 'dddd');
       }
 
-      return standardDateFormat;
+      return this.standardDateFormat;
+    },
+    iconName() {
+      return this.isOverdue ? 'calendar-overdue' : 'calendar';
     },
     issueDueDate() {
       return newDate(this.date);
@@ -72,11 +73,14 @@ export default {
       const today = new Date();
       return getDayDifference(today, this.issueDueDate);
     },
-    isPastDue() {
-      if (this.timeDifference >= 0 || this.closed) return false;
-      return true;
+    isOverdue() {
+      return !this.closed && this.timeDifference < 0;
     },
     standardDateFormat() {
+      if (this.startDate) {
+        return humanTimeframe(newDate(this.startDate), this.issueDueDate);
+      }
+
       const today = new Date();
       return today.getFullYear() === this.issueDueDate.getFullYear()
         ? localeDateFormat.asDateWithoutYear.format(this.issueDueDate)
@@ -87,28 +91,26 @@ export default {
 </script>
 
 <template>
-  <span>
-    <span
-      ref="issueDueDate"
-      :class="cssClass"
-      class="board-card-info gl-mr-3 gl-cursor-help gl-text-secondary"
-    >
+  <work-item-attribute
+    anchor-id="board-card-due-date"
+    wrapper-component="button"
+    :wrapper-component-class="`${cssClass} board-card-info gl-mr-3 !gl-cursor-help gl-text-subtle gl-bg-transparent gl-border-0 gl-p-0 focus-visible:gl-focus-inset`"
+  >
+    <template #icon>
       <gl-icon
-        :class="{ 'gl-text-danger': isPastDue }"
-        class="board-card-info-icon gl-mr-2"
-        name="calendar"
+        :variant="isOverdue ? 'danger' : 'subtle'"
+        class="board-card-info-icon"
+        :name="iconName"
       />
-      <time
-        :class="{ 'gl-text-danger': isPastDue }"
-        datetime="date"
-        class="board-card-info-text gl-text-sm"
-        >{{ body }}</time
-      >
-    </span>
-    <gl-tooltip :target="() => $refs.issueDueDate" :placement="tooltipPlacement">
+    </template>
+    <template #title>
+      <time datetime="date" class="board-card-info-text gl-text-sm">{{ body }}</time>
+    </template>
+    <template #tooltip-text>
       <span class="gl-font-bold">{{ __('Due date') }}</span>
       <br />
-      <span :class="{ 'gl-text-red-300': isPastDue }">{{ title }}</span>
-    </gl-tooltip>
-  </span>
+      <span>{{ title }}</span>
+      <div v-if="isOverdue">({{ __('overdue') }})</div>
+    </template>
+  </work-item-attribute>
 </template>

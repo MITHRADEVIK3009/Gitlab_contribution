@@ -168,7 +168,7 @@ RSpec.describe SearchController, :elastic, feature_category: :global_search do
 
       before do
         stub_ee_application_setting(zoekt_search_enabled: true)
-        allow(user).to receive(:has_zoekt_indexed_namespace?).and_return(true)
+        allow(user).to receive(:has_exact_code_search?).and_return(true)
       end
 
       context 'when multi match should be returned' do
@@ -184,16 +184,36 @@ RSpec.describe SearchController, :elastic, feature_category: :global_search do
           expect(controller).not_to receive(:haml_search_results)
           get :show, params: { scope: 'blobs', search: 'test', group_id: group.id }
         end
+      end
+    end
 
-        context 'when the feature flag is disabled' do
-          before do
-            stub_feature_flags(zoekt_multimatch_frontend: false)
-          end
+    context 'for tab feature flags' do
+      using RSpec::Parameterized::TableSyntax
 
-          it 'calls haml_search_results' do
-            expect(controller).to receive(:haml_search_results)
-            get :show, params: { scope: 'blobs', search: 'test', group_id: group.id }
-          end
+      subject(:show) { get :show, params: { scope: scope, search: 'term' }, format: :html }
+
+      where(:admin_setting, :scope) do
+        :global_search_code_enabled    | 'blobs'
+        :global_search_commits_enabled | 'commits'
+        :global_search_wiki_enabled    | 'wiki_blobs'
+      end
+
+      with_them do
+        it 'returns 200 if flag is enabled' do
+          stub_application_setting(admin_setting => true)
+
+          show
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+
+        it 'redirects with alert if flag is disabled' do
+          stub_application_setting(admin_setting => false)
+
+          show
+
+          expect(response).to redirect_to search_path
+          expect(controller).to set_flash[:alert].to(/Global Search is disabled for this scope/)
         end
       end
     end
@@ -431,34 +451,15 @@ RSpec.describe SearchController, :elastic, feature_category: :global_search do
       allow(controller_instance).to receive(:current_user).and_return(current_user)
     end
 
-    context 'when the feature flag is enabled, scope is "blobs", and search_type is "zoekt"' do
-      before do
-        allow(Feature).to receive(:enabled?).with(:zoekt_multimatch_frontend, current_user).and_return(true)
-      end
-
+    context 'when scope is "blobs", and search_type is "zoekt"' do
       it 'returns true' do
         result = controller_instance.send(:multi_match?, search_type: search_type, scope: scope)
         expect(result).to be(true)
       end
     end
 
-    context 'when the feature flag is disabled' do
-      before do
-        allow(Feature).to receive(:enabled?).with(:zoekt_multimatch_frontend, current_user).and_return(false)
-      end
-
-      it 'returns false' do
-        result = controller_instance.send(:multi_match?, search_type: search_type, scope: scope)
-        expect(result).to be(false)
-      end
-    end
-
     context 'when scope is not "blobs"' do
       let(:scope) { 'other_scope' }
-
-      before do
-        allow(Feature).to receive(:enabled?).with(:zoekt_multimatch_frontend, current_user).and_return(true)
-      end
 
       it 'returns false' do
         result = controller_instance.send(:multi_match?, search_type: search_type, scope: scope)
@@ -468,10 +469,6 @@ RSpec.describe SearchController, :elastic, feature_category: :global_search do
 
     context 'when search_type is not "zoekt"' do
       let(:search_type) { 'other_search' }
-
-      before do
-        allow(Feature).to receive(:enabled?).with(:zoekt_multimatch_frontend, current_user).and_return(true)
-      end
 
       it 'returns false' do
         result = controller_instance.send(:multi_match?, search_type: search_type, scope: scope)

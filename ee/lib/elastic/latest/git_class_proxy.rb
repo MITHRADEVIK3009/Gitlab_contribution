@@ -41,10 +41,10 @@ module Elastic
 
       private
 
-      def abilities_for(projects, user)
+      def abilities_for(project_ids, user)
         return {} if user.blank?
 
-        ::Authz::Project.new(user, scope: projects).permitted
+        ::Authz::Project.new(user, scope: project_ids).permitted
       end
 
       def filter_ids_by_ability(project_ids, user, abilities)
@@ -221,7 +221,7 @@ module Elastic
         items = response.map do |result|
           container = get_container_from_containers_hash(type, result, containers)
 
-          if container.nil? || container.pending_delete?
+          if container.nil? || container.deletion_in_progress_or_scheduled_in_hierarchy_chain?
             total_count -= 1
             next
           end
@@ -264,7 +264,6 @@ module Elastic
         result.dig('_source', 'group_id')
       end
 
-      # rubocop:disable Metrics/AbcSize
       # rubocop:disable Metrics/PerceivedComplexity
       # rubocop:disable Metrics/CyclomaticComplexity
       def blob_query(query, type: 'blob', page: 1, per: 20, options: {})
@@ -305,18 +304,7 @@ module Elastic
           count_only: options[:count_only]
         )
 
-        if Feature.enabled?(:search_query_authorization_refactor, options[:current_user])
-          query_hash = ::Search::Elastic::Filters.by_search_level_and_membership(query_hash: query_hash,
-            options: options)
-        elsif options.key?(:current_user)
-          # If there is a :current_user set in the `options`, we can assume
-          # we need to do a project visibility check.
-          #
-          # Note that `:current_user` might be `nil` for a anonymous user
-          query_hash = context.name(:blob, :authorized) do
-            authorization_filter(query_hash, options.merge(traversal_ids_prefix: :traversal_ids))
-          end
-        end
+        query_hash = ::Search::Elastic::Filters.by_search_level_and_membership(query_hash: query_hash, options: options)
 
         # add the document type filter
         bool_expr[:filter] << {

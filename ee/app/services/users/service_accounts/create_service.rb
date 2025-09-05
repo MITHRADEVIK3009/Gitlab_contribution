@@ -17,11 +17,7 @@ module Users
 
         return error(error_messages[:no_seats], :forbidden) unless ultimate? || seats_available?
 
-        user = create_user
-
-        return error(user.errors.full_messages.to_sentence, :bad_request) unless user.persisted?
-
-        success(user)
+        create_user
       end
 
       private
@@ -29,13 +25,13 @@ module Users
       def username_and_email_generator
         Gitlab::Utils::UsernameAndEmailGenerator.new(
           username_prefix: username_prefix,
-          email_domain: "noreply.#{Gitlab.config.gitlab.host}"
+          email_domain: User::NOREPLY_EMAIL_DOMAIN
         )
       end
       strong_memoize_attr :username_and_email_generator
 
       def username_prefix
-        'service_account'
+        User::SERVICE_ACCOUNT_PREFIX
       end
 
       def can_create_service_account?
@@ -53,8 +49,11 @@ module Users
           username: username,
           user_type: :service_account,
           external: true,
-          skip_confirmation: true, # Bot users should always have their emails confirmed.
-          organization_id: params[:organization_id]
+          skip_confirmation: skip_confirmation,
+          organization_id: params[:organization_id],
+          avatar: params[:avatar].presence,
+          composite_identity_enforced: !!params[:composite_identity_enforced],
+          private_profile: private_profile
         }
       end
 
@@ -66,7 +65,7 @@ module Users
       end
 
       def email
-        username_and_email_generator.email
+        params[:email] || username_and_email_generator.email
       end
 
       def username
@@ -77,12 +76,25 @@ module Users
         params[:name] || 'Service account user'
       end
 
-      def error(message, reason)
-        ServiceResponse.error(message: message, reason: reason)
+      def private_profile
+        params[:private_profile] || false
       end
 
-      def success(user)
-        ServiceResponse.success(payload: user)
+      # Skip confirmation only for auto-generated email address.
+      # Custom addresses should go through confirmation if
+      # enabled for the instance.
+      def skip_confirmation
+        return true if auto_generated_email_address?
+
+        Gitlab::CurrentSettings.email_confirmation_setting_off?
+      end
+
+      def auto_generated_email_address?
+        email == username_and_email_generator.email
+      end
+
+      def error(message, reason)
+        ServiceResponse.error(message: message, reason: reason)
       end
 
       def ultimate?
@@ -92,7 +104,7 @@ module Users
       def seats_available?
         return true if ultimate?
 
-        User.service_account.count < License.current.restricted_user_count.to_i
+        User.service_account.count < License.current.seats.to_i
       end
     end
   end

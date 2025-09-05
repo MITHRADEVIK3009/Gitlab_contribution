@@ -3,10 +3,10 @@
 # TODO: this needs to be migrated to using 2 gitlab instances
 # however currently it's not possible to add license to the second source instance
 module QA
-  RSpec.describe "Manage", product_group: :import_and_integrate do
+  RSpec.describe "Manage", feature_category: :importers do
     include_context "with gitlab group migration"
 
-    describe "Gitlab migration" do
+    describe "Gitlab migration", :import, :orchestrated, requires_admin: 'creates a user via API' do
       context "with EE features" do
         let(:source_iteration) do
           create(:group_iteration,
@@ -15,8 +15,16 @@ module QA
             description: "Import test iteration for group #{source_group.name}")
         end
 
-        let(:source_epics) { source_group.epics }
-        let(:imported_epics) { imported_group.epics }
+        let(:source_epics) { source_group.work_item_epics }
+        let(:imported_epics) { imported_group.work_item_epics }
+
+        let(:label_one) do
+          create(:group_label, api_client: source_admin_api_client, group: source_group, title: 'label one')
+        end
+
+        let(:label_two) do
+          create(:group_label, api_client: source_admin_api_client, group: source_group, title: 'label two')
+        end
 
         # Find epic by title
         #
@@ -30,13 +38,16 @@ module QA
         before do
           create(:license, license: Runtime::Env.ee_license, api_client: source_admin_api_client)
 
-          parent_epic = create(:epic, api_client: source_admin_api_client, group: source_group, title: 'Parent epic')
-          child_epic = create(:epic,
+          parent_epic = create(:work_item_epic,
+            api_client: source_admin_api_client,
+            group: source_group,
+            title: 'Parent epic')
+          child_epic = create(:work_item_epic,
             :confidential,
             api_client: source_admin_api_client,
             group: source_group,
             title: 'Child epic',
-            labels: 'label1,label2',
+            label_ids: [label_one.id, label_two.id],
             parent_id: parent_epic.id)
 
           child_epic.award_emoji("thumbsup")
@@ -46,7 +57,7 @@ module QA
         end
 
         it(
-          'imports group epics and iterations', :blocking,
+          'imports group epics and iterations',
           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347639'
         ) do
           expect_group_import_finished_successfully

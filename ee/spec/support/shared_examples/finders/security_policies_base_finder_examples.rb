@@ -5,6 +5,8 @@ require 'spec_helper'
 RSpec.shared_examples 'security policies finder' do
   subject { described_class.new(actor, object, params).execute }
 
+  let(:expected_extra_attrs) { {} }
+
   shared_examples 'when user does not have developer role in project/group' do
     it 'returns empty collection' do
       is_expected.to be_empty
@@ -45,7 +47,9 @@ RSpec.shared_examples 'security policies finder' do
                 config: policy_configuration,
                 project: object,
                 namespace: nil,
-                inherited: false
+                inherited: false,
+                csp: false,
+                **expected_extra_attrs
               })])
           end
 
@@ -58,7 +62,9 @@ RSpec.shared_examples 'security policies finder' do
                   config: policy_configuration,
                   project: object,
                   namespace: nil,
-                  inherited: false
+                  inherited: false,
+                  csp: false,
+                  **expected_extra_attrs
                 })])
             end
           end
@@ -103,7 +109,9 @@ RSpec.shared_examples 'security policies finder' do
                     config: policy_configuration,
                     project: object,
                     namespace: nil,
-                    inherited: false
+                    inherited: false,
+                    csp: false,
+                    **expected_extra_attrs
                   })])
               end
             end
@@ -121,7 +129,8 @@ RSpec.shared_examples 'security policies finder' do
             :security_orchestration_policy_configuration,
             :namespace,
             security_policy_management_project: policy_management_project,
-            namespace: group
+            namespace: group,
+            experiments: { pipeline_execution_schedule_policy: { enabled: true } }
           )
         end
 
@@ -147,8 +156,48 @@ RSpec.shared_examples 'security policies finder' do
                   config: group_policy_configuration,
                   project: nil,
                   namespace: group,
-                  inherited: true
+                  inherited: true,
+                  csp: false,
+                  **expected_extra_attrs
                 })])
+            end
+
+            context 'when group is designated as CSP' do
+              include Security::PolicyCspHelpers
+
+              before do
+                stub_csp_group(group)
+              end
+
+              it 'returns scan policies for groups only' do
+                is_expected.to match_array([policy.merge(
+                  {
+                    config: group_policy_configuration,
+                    project: nil,
+                    namespace: group,
+                    inherited: true,
+                    csp: true,
+                    **expected_extra_attrs
+                  })])
+              end
+
+              context 'when feature flag "security_policies_csp" is disabled' do
+                before do
+                  stub_feature_flags(security_policies_csp: false)
+                end
+
+                it 'returns policies with csp as false' do
+                  is_expected.to match_array([policy.merge(
+                    {
+                      config: group_policy_configuration,
+                      project: nil,
+                      namespace: group,
+                      inherited: true,
+                      csp: false,
+                      **expected_extra_attrs
+                    })])
+                end
+              end
             end
           end
 
@@ -161,7 +210,8 @@ RSpec.shared_examples 'security policies finder' do
                 :security_orchestration_policy_configuration,
                 :namespace,
                 security_policy_management_project: policy_management_project,
-                namespace: sub_group
+                namespace: sub_group,
+                experiments: { pipeline_execution_schedule_policy: { enabled: true } }
               )
             end
 
@@ -175,14 +225,18 @@ RSpec.shared_examples 'security policies finder' do
                       config: group_policy_configuration,
                       project: nil,
                       namespace: object,
-                      inherited: false
+                      inherited: false,
+                      csp: false,
+                      **expected_extra_attrs
                     }),
                   policy.merge(
                     {
                       config: sub_group_policy_configuration,
                       project: nil,
                       namespace: sub_group,
-                      inherited: true
+                      inherited: true,
+                      csp: false,
+                      **expected_extra_attrs
                     })
                 ])
             end
@@ -196,7 +250,8 @@ RSpec.shared_examples 'security policies finder' do
             :security_orchestration_policy_configuration,
             :namespace,
             security_policy_management_project: policy_management_project,
-            namespace: group
+            namespace: group,
+            experiments: { pipeline_execution_schedule_policy: { enabled: true } }
           )
         end
 
@@ -214,7 +269,9 @@ RSpec.shared_examples 'security policies finder' do
                   config: policy_configuration,
                   project: object,
                   namespace: nil,
-                  inherited: false
+                  inherited: false,
+                  csp: false,
+                  **expected_extra_attrs
                 })])
             end
           end
@@ -230,14 +287,18 @@ RSpec.shared_examples 'security policies finder' do
                       config: policy_configuration,
                       project: object,
                       namespace: nil,
-                      inherited: false
+                      inherited: false,
+                      csp: false,
+                      **expected_extra_attrs
                     }),
                   policy.merge(
                     {
                       config: group_policy_configuration,
                       project: nil,
                       namespace: group,
-                      inherited: true
+                      inherited: true,
+                      csp: false,
+                      **expected_extra_attrs
                     })
                 ])
             end
@@ -252,7 +313,9 @@ RSpec.shared_examples 'security policies finder' do
                   config: group_policy_configuration,
                   project: nil,
                   namespace: group,
-                  inherited: true
+                  inherited: true,
+                  csp: false,
+                  **expected_extra_attrs
                 })])
             end
           end
@@ -268,10 +331,89 @@ RSpec.shared_examples 'security policies finder' do
                       config: policy_configuration,
                       project: object,
                       namespace: nil,
-                      inherited: false
+                      inherited: false,
+                      csp: false,
+                      **expected_extra_attrs
                     })
                 ])
             end
+          end
+        end
+      end
+
+      context 'for policy deduplication' do
+        let_it_be(:dedup_management_project) { create(:project) }
+        let_it_be(:dedup_group) { create(:group) }
+        let_it_be(:dedup_project_1) { create(:project, group: dedup_group) }
+        let_it_be(:dedup_project_2) { create(:project, group: dedup_group) }
+        let_it_be(:dedup_actor) { create(:user) }
+
+        let!(:dedup_config_1) do
+          create(
+            :security_orchestration_policy_configuration,
+            security_policy_management_project: dedup_management_project,
+            project: dedup_project_1,
+            experiments: { pipeline_execution_schedule_policy: { enabled: true } }
+          )
+        end
+
+        let!(:dedup_config_2) do
+          create(
+            :security_orchestration_policy_configuration,
+            security_policy_management_project: dedup_management_project,
+            project: dedup_project_2,
+            experiments: { pipeline_execution_schedule_policy: { enabled: true } }
+          )
+        end
+
+        before_all do
+          dedup_group.add_developer(dedup_actor)
+          dedup_project_1.add_developer(dedup_actor)
+          dedup_project_2.add_developer(dedup_actor)
+        end
+
+        before do
+          stub_licensed_features(security_orchestration_policies: true)
+
+          allow_next_instances_of(Repository, 2) do |repository|
+            allow(repository).to receive(:blob_data_at).and_return(policy_yaml)
+          end
+        end
+
+        context 'when deduplicate_policies is true' do
+          it 'deduplicates policies with same security_policy_management_project_id' do
+            result = described_class.new(
+              dedup_actor,
+              dedup_group,
+              { relationship: :descendant, deduplicate_policies: true }
+            ).execute
+
+            expect(result.count).to eq(1)
+            expect(result.first[:name]).to eq(policy[:name])
+          end
+        end
+
+        context 'when deduplicate_policies is false' do
+          it 'returns all policies without deduplication' do
+            result = described_class.new(
+              dedup_actor,
+              dedup_group,
+              { relationship: :descendant, deduplicate_policies: false }
+            ).execute
+
+            expect(result.count).to eq(2)
+            expect(result.pluck(:name)).to all(eq(policy[:name]))
+
+            config_ids = result.map { |policy| policy[:config].id }
+            expect(config_ids).to contain_exactly(dedup_config_1.id, dedup_config_2.id)
+          end
+        end
+
+        context 'when deduplicate_policies is not provided' do
+          it 'defaults to no deduplication' do
+            result = described_class.new(dedup_actor, dedup_group, { relationship: :descendant }).execute
+
+            expect(result.count).to eq(2)
           end
         end
       end

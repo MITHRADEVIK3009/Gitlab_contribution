@@ -33,6 +33,12 @@ describe('AdminRunnersApp', () => {
   let cacheConfig;
   let localMutations;
 
+  const defaultProps = {
+    registrationToken: mockRegistrationToken,
+    newRunnerPath,
+    canAdminRunners: true,
+  };
+
   const findRunnerDashboardLink = () => wrapper.findComponent(RunnerDashboardLink);
   const findRunnerRows = () => wrapper.findComponent(RunnerList).findAll('tr');
 
@@ -48,13 +54,15 @@ describe('AdminRunnersApp', () => {
     wrapper = mountExtended(AdminRunnersApp, {
       apolloProvider: createMockApollo(handlers, {}, cacheConfig),
       propsData: {
-        registrationToken: mockRegistrationToken,
-        newRunnerPath,
+        ...defaultProps,
         ...props,
       },
       provide: {
         localMutations,
         ...provide,
+      },
+      stubs: {
+        RunnerFilteredSearchBar: true,
       },
       ...options,
     });
@@ -92,18 +100,18 @@ describe('AdminRunnersApp', () => {
     });
 
     it.each`
-      version     | description                                | colorClass              | index
-      ${'15.1.1'} | ${'displays no upgrade icon (up to date)'} | ${null}                 | ${1}
-      ${'15.1.0'} | ${'displays upgrade recommended'}          | ${'gl-text-orange-500'} | ${2}
-      ${'15.0.0'} | ${'displays upgrade available'}            | ${'gl-text-blue-500'}   | ${3}
+      version     | description                                | colorClass            | index
+      ${'15.1.1'} | ${'displays no upgrade icon (up to date)'} | ${null}               | ${1}
+      ${'15.1.0'} | ${'displays upgrade recommended'}          | ${'gl-text-warning'}  | ${2}
+      ${'15.0.0'} | ${'displays upgrade available'}            | ${'gl-text-blue-500'} | ${3}
     `('with $version $description', ({ version, index, colorClass }) => {
       const row = findRunnerRows().wrappers.map(extendedWrapper)[index];
-      const upgradeIcon = row.findComponent(RunnerUpgradeStatusIcon);
+      const upgradeIcon = row.findComponent(RunnerUpgradeStatusIcon).find('svg');
 
       if (colorClass) {
         expect(upgradeIcon.classes()).toContain(colorClass);
       } else {
-        expect(upgradeIcon.html()).toBe('');
+        expect(upgradeIcon.exists()).toBe(false);
       }
 
       expect(row.text()).toContain(version);

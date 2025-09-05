@@ -10,6 +10,14 @@ RSpec.describe ::Search::Zoekt::Task, feature_category: :global_search do
     it { is_expected.to belong_to(:zoekt_repository).inverse_of(:tasks) }
   end
 
+  describe 'attribute :retries_left' do
+    subject(:task) { build(:zoekt_task) }
+
+    it 'has a default value of 3' do
+      expect(task.retries_left).to eq(3)
+    end
+  end
+
   describe 'scopes' do
     describe '.with_project' do
       let_it_be(:task) { create(:zoekt_task) }
@@ -67,9 +75,9 @@ RSpec.describe ::Search::Zoekt::Task, feature_category: :global_search do
       end
 
       it 'sets project_identifier' do
-        expect(task.project_identifier).to be nil
+        expect(task.project_identifier).to be_nil
         task.validate!
-        expect(task.project_identifier).not_to be nil
+        expect(task.project_identifier).not_to be_nil
         expect(task.project_identifier).to eq(task.zoekt_repository.project_identifier)
       end
     end
@@ -87,20 +95,22 @@ RSpec.describe ::Search::Zoekt::Task, feature_category: :global_search do
   end
 
   describe '.each_task_for_processing' do
+    let_it_be(:project_with_repo_1) { create(:project, :repository) }
+    let_it_be(:project_with_repo_2) { create(:project, :repository) }
+    let_it_be(:project_with_repo_3) { create(:project, :repository) }
+
     it 'returns tasks sorted by performed_at and unique by project and moves the task to processing' do
-      task_1 = create(:zoekt_task, perform_at: 1.minute.ago)
-      task_2 = create(:zoekt_task, perform_at: 3.minutes.ago)
-      task_3 = create(:zoekt_task, perform_at: 2.minutes.ago)
-      task_with_same_project = create(:zoekt_task, perform_at: 5.minutes.ago,
-        zoekt_repository_id: task_2.zoekt_repository_id, project_identifier: task_2.project_identifier)
-      task_in_future = create(:zoekt_task, perform_at: 3.minutes.from_now)
+      task_1 = create(:zoekt_task, project: project_with_repo_1, perform_at: 1.minute.ago)
+      task_2 = create(:zoekt_task, project: project_with_repo_2, perform_at: 3.minutes.ago)
+      task_with_same_project = create(:zoekt_task, project: project_with_repo_2, perform_at: 5.minutes.ago)
+      task_in_future = create(:zoekt_task, project: project_with_repo_3, perform_at: 3.minutes.from_now)
 
       tasks = []
       described_class.each_task_for_processing(limit: 10) { |task| tasks << task }
 
       expect(tasks.all? { |task| task.reload.processing? }).to be true
       expect(tasks).not_to include(task_2, task_in_future)
-      expect(tasks).to eq([task_with_same_project, task_3, task_1])
+      expect(tasks).to contain_exactly(task_with_same_project, task_1)
     end
 
     context 'with orphaned task' do
@@ -117,6 +127,203 @@ RSpec.describe ::Search::Zoekt::Task, feature_category: :global_search do
           described_class.each_task_for_processing(limit: 10) { |t| t }
         end.to change { orphaned_indexing_task.reload.state }.from('pending').to('orphaned')
         expect(orphaned_delete_task.reload.state).to eq('processing')
+      end
+    end
+
+    context 'with failed repo task' do
+      let_it_be(:failed_repo_indexing_task) { create(:zoekt_task, project: project_with_repo_1) }
+      let_it_be(:failed_repo_delete_task) { create(:zoekt_task, task_type: :delete_repo, project: project_with_repo_2) }
+
+      before do
+        failed_repo_indexing_task.zoekt_repository.failed!
+        failed_repo_delete_task.zoekt_repository.failed!
+      end
+
+      it 'marks indexing tasks as skipped' do
+        expect do
+          described_class.each_task_for_processing(limit: 10) { |t| t }
+        end.to change { failed_repo_indexing_task.reload.state }.from('pending').to('skipped')
+        expect(failed_repo_delete_task.reload).to be_processing
+      end
+    end
+
+    context 'with pending_deletion repo task' do
+      let_it_be(:pending_deletion_repo_indexing_task) { create(:zoekt_task, project: project_with_repo_1) }
+      let_it_be(:pending_deletion_repo_delete_task) do
+        create(:zoekt_task, task_type: :delete_repo, project: project_with_repo_2)
+      end
+
+      before do
+        pending_deletion_repo_indexing_task.zoekt_repository.pending_deletion!
+        pending_deletion_repo_delete_task.zoekt_repository.pending_deletion!
+      end
+
+      it 'marks indexing tasks as skipped and processes delete tasks' do
+        expect do
+          described_class.each_task_for_processing(limit: 10) { |t| t }
+        end.to change { pending_deletion_repo_indexing_task.reload.state }.from('pending').to('skipped')
+        expect(pending_deletion_repo_delete_task.reload).to be_processing
+      end
+
+      it 'updates repository states correctly' do
+        # Repository state should remain pending_deletion for indexing task since it's skipped
+        # Delete task repository state should not be changed here since it's processed normally
+        expect do
+          described_class.each_task_for_processing(limit: 10) { |t| t }
+        end.not_to change { pending_deletion_repo_indexing_task.zoekt_repository.reload.state }
+
+        expect(pending_deletion_repo_indexing_task.zoekt_repository.reload).to be_pending_deletion
+      end
+    end
+
+    context 'with failed zoekt task' do
+      it 'does not mark tasks as processing even with retries left' do
+        # Create a failed task that still has retries left
+        failed_task = create(:zoekt_task,
+          project: project_with_repo_1,
+          perform_at: 1.minute.ago,
+          state: :failed,
+          retries_left: 2)
+
+        # Run the task processing
+        expect do
+          described_class.each_task_for_processing(limit: 10) { |t| t }
+        end.not_to change { failed_task.reload.state }.from('failed')
+      end
+
+      it 'does not mark tasks as processing with no retries left' do
+        # Create a failed task with no retries left
+        failed_task = create(:zoekt_task,
+          project: project_with_repo_1,
+          perform_at: 1.minute.ago,
+          state: :failed,
+          retries_left: 0)
+
+        # Run the task processing
+        expect do
+          described_class.each_task_for_processing(limit: 10) { |t| t }
+        end.not_to change { failed_task.reload.state }.from('failed')
+      end
+    end
+
+    context 'with missing gitaly repo' do
+      let_it_be(:project_without_repo) { create(:project) }
+      let_it_be(:task_with_empty_repo) { create(:zoekt_task, project: project_without_repo) }
+      let_it_be(:delete_task_with_empty_repo) do
+        create(:zoekt_task, task_type: :delete_repo, project: project_without_repo)
+      end
+
+      it 'processes the tasks as normal' do
+        expect do
+          described_class.each_task_for_processing(limit: 10) { |t| t }
+        end.to change { task_with_empty_repo.reload.state }.from('pending').to('processing')
+        expect(delete_task_with_empty_repo.reload).to be_pending
+        expect(task_with_empty_repo.zoekt_repository.reload).not_to be_ready
+      end
+    end
+  end
+
+  describe '.update_task_states' do
+    let_it_be(:skipped_tasks) { create_list(:zoekt_task, 3, :pending) }
+    let_it_be(:orphaned_tasks) { create_list(:zoekt_task, 2, :pending) }
+    let_it_be(:valid_tasks) { create_list(:zoekt_task, 4, :pending) }
+    let_it_be(:done_tasks) { create_list(:zoekt_task, 2, :pending) }
+
+    let(:states) do
+      {
+        skipped: skipped_tasks.map(&:id),
+        orphaned: orphaned_tasks.map(&:id),
+        valid: valid_tasks.map(&:id),
+        done: done_tasks.map(&:id)
+      }
+    end
+
+    it 'updates tasks to their appropriate states' do
+      freeze_time do
+        expect do
+          described_class.update_task_states(states: states)
+        end.to change { skipped_tasks.map { |t| t.reload.skipped? }.all? }.from(false).to(true)
+          .and change { orphaned_tasks.map { |t| t.reload.orphaned? }.all? }.from(false).to(true)
+          .and change { valid_tasks.map { |t| t.reload.processing? }.all? }.from(false).to(true)
+          .and change { done_tasks.map { |t| t.reload.done? }.all? }.from(false).to(true)
+
+        # Check that updated_at was set for all tasks
+        skipped_tasks.each { |t| expect(t.reload.updated_at).to eq(Time.current) }
+        orphaned_tasks.each { |t| expect(t.reload.updated_at).to eq(Time.current) }
+        valid_tasks.each { |t| expect(t.reload.updated_at).to eq(Time.current) }
+        done_tasks.each { |t| expect(t.reload.updated_at).to eq(Time.current) }
+
+        # Only done tasks should cause their repositories to be marked as ready
+        done_repo_ids = done_tasks.map { |t| t.zoekt_repository.id }
+        expect(Search::Zoekt::Repository.id_in(done_repo_ids).all?(&:ready?)).to be true
+      end
+    end
+  end
+
+  describe '.determine_task_state' do
+    let_it_be(:project) { create(:project, :repository) }
+
+    context 'for delete_repo task' do
+      let(:task) { create(:zoekt_task, task_type: :delete_repo, project: project) }
+
+      it 'returns :valid regardless of repository state' do
+        task.zoekt_repository.pending_deletion!
+        expect(described_class.determine_task_state(task)).to eq(:valid)
+      end
+    end
+
+    context 'for index_repo task' do
+      let(:task) { create(:zoekt_task, project: project) }
+
+      context 'when repository is pending_deletion' do
+        before do
+          task.zoekt_repository.pending_deletion!
+        end
+
+        it 'returns :skipped' do
+          expect(described_class.determine_task_state(task)).to eq(:skipped)
+        end
+      end
+
+      context 'when repository is failed' do
+        before do
+          task.zoekt_repository.failed!
+        end
+
+        it 'returns :skipped' do
+          expect(described_class.determine_task_state(task)).to eq(:skipped)
+        end
+      end
+
+      context 'when project does not exist' do
+        before do
+          allow(task.zoekt_repository).to receive(:project).and_return(nil)
+        end
+
+        it 'returns :orphaned' do
+          expect(described_class.determine_task_state(task)).to eq(:orphaned)
+        end
+      end
+
+      context 'when project repo does not exist' do
+        before do
+          allow(project).to receive(:repo_exists?).and_return(false)
+        end
+
+        it 'returns :valid' do
+          expect(described_class.determine_task_state(task)).to eq(:valid)
+        end
+      end
+
+      context 'when project repo exists and repository is ready' do
+        before do
+          task.zoekt_repository.ready!
+          allow(project).to receive(:repo_exists?).and_return(true)
+        end
+
+        it 'returns :valid' do
+          expect(described_class.determine_task_state(task)).to eq(:valid)
+        end
       end
     end
   end

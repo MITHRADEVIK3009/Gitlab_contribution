@@ -5,8 +5,9 @@ module Security
     class PolicyViolationDetails
       include Gitlab::Utils::StrongMemoize
 
-      Violation = Struct.new(:report_type, :name, :scan_result_policy_id, :data, keyword_init: true)
-      ViolationError = Struct.new(:report_type, :error, :data, :message, keyword_init: true)
+      Violation = Struct.new(:report_type, :name, :scan_result_policy_id, :data, :warning, :status, :warn_mode,
+        :security_policy, keyword_init: true)
+      ViolationError = Struct.new(:report_type, :error, :data, :message, :warning, keyword_init: true)
       ScanFindingViolation = Struct.new(:name, :report_type, :severity, :location, :path, keyword_init: true)
       AnyMergeRequestViolation = Struct.new(:name, :commits, keyword_init: true)
       LicenseScanningViolation = Struct.new(:license, :dependencies, :url, keyword_init: true)
@@ -19,6 +20,8 @@ module Security
         'UNKNOWN' => 'Unknown error: %{error}',
         'SCAN_REMOVED' => 'There is a mismatch between the scans of the source and target pipelines. ' \
                           'The following scans are missing: %{scans}',
+        'TARGET_PIPELINE_MISSING' => 'Pipeline configuration error: SBOM reports required by policy `%{policy}` ' \
+          'could not be found on the target branch.',
         'ARTIFACTS_MISSING' => {
           'scan_finding' => 'Pipeline configuration error: Security reports required by policy `%{policy}` ' \
                             'could not be found.',
@@ -26,6 +29,26 @@ module Security
                                 'could not be found.',
           ERROR_UNKNOWN => 'Pipeline configuration error: Artifacts required by policy `%{policy}` ' \
                                  'could not be found (%{report_type}).'
+        },
+        'EVALUATION_SKIPPED' => 'Policy `%{policy}` could not be evaluated within the specified timeframe ' \
+          'and, as a result, approvals are required for the policy. ' \
+          'Ensure that scanners are present in the latest pipeline.',
+        'PIPELINE_FAILED' => 'Policy `%{policy}` could not be evaluated because the latest pipeline failed. ' \
+          'Ensure that the pipeline is configured properly and the scanners are present.'
+      }.freeze
+
+      # These messages correspond to the possible errors above and are shown when a policy is configured to fail open
+      FAIL_OPEN_MESSAGES = {
+        'SCAN_REMOVED' => 'Confirm that all scanners from the target branch are present on the source branch.',
+        'TARGET_PIPELINE_MISSING' => 'Confirm that dependency scanning is properly configured on the target branch ' \
+          'pipeline and is producing results. License scanning depends on SBOM reports.',
+        'ARTIFACTS_MISSING' => {
+          'scan_finding' => 'Confirm that scanners are properly configured and producing results. ' \
+            'Vulnerability detection depends on successful execution of security scan jobs in the ' \
+            'target and source branches.',
+          'license_scanning' => 'Confirm that dependency scanning is properly configured and is producing results. ' \
+            'License detection depends on SBOM reports produced by the dependency scanning job ' \
+            'in the target and source branches.'
         }
       }.freeze
 
@@ -42,20 +65,50 @@ module Security
             report_type: rule.report_type,
             name: rule.policy_name,
             scan_result_policy_id: rule.scan_result_policy_id,
-            data: violation.violation_data
+            data: violation.violation_data,
+            warning: violation.warn?,
+            status: violation.status,
+            security_policy: violation.security_policy,
+            warn_mode: violation.security_policy&.warn_mode?
           )
         end
       end
       strong_memoize_attr :violations
 
-      def unique_policy_names(report_type = nil)
-        filtered_violations = violations
+      def violations_count
+        new_scan_finding_violations.count +
+          previous_scan_finding_violations.count +
+          license_scanning_violations.count +
+          any_merge_request_violations.count
+      end
+
+      def fail_closed_policies(report_type = nil)
+        filtered_violations = violations.reject(&:warning)
+
+        if Feature.enabled?(:security_policy_approval_warn_mode, project)
+          filtered_violations = filtered_violations.reject(&:warn_mode)
+        end
 
         if report_type
           filtered_violations = filtered_violations.select { |violation| violation.report_type == report_type.to_s }
         end
 
         filtered_violations.pluck(:name).compact.uniq.sort # rubocop:disable CodeReuse/ActiveRecord -- Pluck used on hashes
+      end
+
+      def fail_open_policies
+        filtered_violations = violations.select(&:warning)
+
+        if Feature.enabled?(:security_policy_approval_warn_mode, project)
+          filtered_violations = filtered_violations.reject(&:warn_mode)
+        end
+
+        filtered_violations.pluck(:name).compact.uniq.sort # rubocop:disable CodeReuse/ActiveRecord -- Pluck used on hashes
+      end
+      strong_memoize_attr :fail_open_policies
+
+      def warn_mode_policies
+        violations.select(&:warn_mode).filter_map(&:security_policy)
       end
 
       def new_scan_finding_violations
@@ -107,12 +160,21 @@ module Security
               report_type: violation.report_type,
               error: ERROR_MESSAGES.key?(error['error']) ? error['error'] : ERROR_UNKNOWN,
               data: error.except('error'),
-              message: error_message(violation, error)
+              message: error_message(violation, error),
+              warning: violation.warning
             )
           end
         end
       end
       strong_memoize_attr :errors
+
+      def fail_open_messages
+        errors.select(&:warning).filter_map do |error|
+          message = FAIL_OPEN_MESSAGES[error.error]
+          message.is_a?(Hash) ? message[error.report_type] : message
+        end
+      end
+      strong_memoize_attr :fail_open_messages
 
       def comparison_pipelines
         violations.group_by(&:report_type).filter_map do |report_type, report_violations|
@@ -182,8 +244,12 @@ module Security
       end
 
       def license_spdx(licenses)
-        SoftwareLicense.spdx.by_name(licenses).select(:name, :spdx_identifier).to_h do |license|
-          [license.name, license.spdx_identifier]
+        licenses = ::Gitlab::SPDX::Catalogue.latest_active_licenses.select do |spdx_license|
+          licenses.include?(spdx_license.name)
+        end
+
+        licenses.to_h do |license|
+          [license.name, license.id]
         end
       end
 
@@ -195,7 +261,7 @@ module Security
                  when 'ARTIFACTS_MISSING'
                    { policy: violation.name, report_type: violation.report_type }
                  else
-                   { error: error_key }
+                   { error: error_key, policy: violation.name }
                  end
 
         message_for_key = ERROR_MESSAGES[error_key] || ERROR_MESSAGES[ERROR_UNKNOWN]

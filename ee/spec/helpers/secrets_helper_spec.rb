@@ -12,7 +12,8 @@ RSpec.describe SecretsHelper, feature_category: :secrets_management do
     it 'returns expected data' do
       expect(subject).to include({
         project_path: project.full_path,
-        project_id: project.id
+        project_id: project.id,
+        base_path: project_secrets_path(project)
       })
     end
   end

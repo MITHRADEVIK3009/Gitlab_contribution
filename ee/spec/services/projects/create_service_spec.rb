@@ -78,7 +78,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
     end
 
     context 'when the user is allowed to create projects within the namespace' do
-      let(:project_creation_level) { Gitlab::Access::DEVELOPER_MAINTAINER_PROJECT_ACCESS }
+      let(:project_creation_level) { Gitlab::Access::DEVELOPER_PROJECT_ACCESS }
 
       it 'creates a project' do
         expect(created_project).to be_persisted
@@ -289,9 +289,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
       it 'creates push rule from sample' do
         expect(created_project.push_rule).to(
           have_attributes(
-            force_push_regex: sample.force_push_regex,
             deny_delete_tag: sample.deny_delete_tag,
-            delete_branch_regex: sample.delete_branch_regex,
             commit_message_regex: sample.commit_message_regex
           )
         )
@@ -339,7 +337,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
       end
 
       context 'when group has push rule defined' do
-        let(:group_push_rule) { create(:push_rule_without_project, force_push_regex: 'testing me') }
+        let(:group_push_rule) { create(:push_rule_without_project, commit_message_regex: 'testing me') }
 
         before do
           group.update!(push_rule: group_push_rule)
@@ -356,9 +354,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
 
           expect(project_push_rule).to(
             have_attributes(
-              force_push_regex: group_push_rule.force_push_regex,
               deny_delete_tag: group_push_rule.deny_delete_tag,
-              delete_branch_regex: group_push_rule.delete_branch_regex,
               commit_message_regex: group_push_rule.commit_message_regex,
               is_sample: false
             )
@@ -376,9 +372,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
 
             expect(project_push_rule).to(
               have_attributes(
-                force_push_regex: group_push_rule.force_push_regex,
                 deny_delete_tag: group_push_rule.deny_delete_tag,
-                delete_branch_regex: group_push_rule.delete_branch_regex,
                 commit_message_regex: group_push_rule.commit_message_regex,
                 is_sample: false
               )
@@ -394,9 +388,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
         it 'creates push rule from sample' do
           expect(created_project.push_rule).to(
             have_attributes(
-              force_push_regex: sample.force_push_regex,
               deny_delete_tag: sample.deny_delete_tag,
-              delete_branch_regex: sample.delete_branch_regex,
               commit_message_regex: sample.commit_message_regex
             )
           )
@@ -410,9 +402,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
           it 'creates push rule from sample in sub-group' do
             expect(created_project.push_rule).to(
               have_attributes(
-                force_push_regex: sample.force_push_regex,
                 deny_delete_tag: sample.deny_delete_tag,
-                delete_branch_regex: sample.delete_branch_regex,
                 commit_message_regex: sample.commit_message_regex
               )
             )
@@ -508,6 +498,113 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
   end
 
   context 'for after create actions' do
+    describe 'duo_features_enabled inheritance' do
+      let_it_be_with_reload(:group) { create(:group) }
+
+      before_all do
+        group.add_owner(user)
+      end
+
+      context 'when project is created in a group with duo_features_enabled set to false' do
+        let(:extra_params) { { namespace_id: group.id } }
+
+        before_all do
+          group.namespace_settings.update!(duo_features_enabled: false)
+        end
+
+        it 'sets the project duo_features_enabled to false' do
+          expect(created_project.project_setting.duo_features_enabled).to be false
+        end
+      end
+
+      context 'when project is created in a group with duo_features_enabled set to true' do
+        let(:extra_params) { { namespace_id: group.id } }
+
+        before_all do
+          group.namespace_settings.update!(duo_features_enabled: true)
+        end
+
+        it 'sets the project duo_features_enabled to true' do
+          expect(created_project.project_setting.duo_features_enabled).to be true
+        end
+      end
+
+      context 'when project is created in a group with duo_features_enabled set to nil' do
+        let(:extra_params) { { namespace_id: group.id } }
+
+        before_all do
+          group.namespace_settings.update!(duo_features_enabled: nil)
+          ::Gitlab::CurrentSettings.current_application_settings.update!(duo_features_enabled: false)
+        end
+
+        it 'sets the project duo_features_enabled to the group inherited value from application settings' do
+          expect(created_project.project_setting.duo_features_enabled).to be false
+        end
+      end
+
+      context 'when project is created in a user namespace (no parent group)' do
+        it 'keeps the default value for duo_features_enabled (true)' do
+          expect(created_project.project_setting.duo_features_enabled).to be true
+        end
+      end
+
+      context 'when project is created in a group with duo_features_enabled locked by ancestor' do
+        let(:extra_params) { { namespace_id: group.id } }
+
+        before_all do
+          group.namespace_settings.update!(duo_features_enabled: false, lock_duo_features_enabled: true)
+        end
+
+        it 'has the correct settings values through the cascading framework' do
+          # The project setting should inherit the locked value through cascading
+          expect(created_project.project_setting.duo_features_enabled).to be false
+          expect(created_project.project_setting.duo_features_enabled_locked_by_ancestor?).to be true
+        end
+
+        it 'does not raise validation errors during project creation' do
+          expect { response }.not_to raise_error
+          expect(created_project).to be_persisted
+        end
+
+        it 'creates compliance standards adherence records when licensed', :sidekiq_inline do
+          stub_licensed_features(group_level_compliance_dashboard: true)
+
+          expect(created_project.compliance_standards_adherence.count).to eq(4)
+        end
+
+        context 'when group has security orchestration policy configuration' do
+          let(:policy) { build(:approval_policy, branches: []) }
+          let_it_be(:group_configuration, reload: true) do
+            create(:security_orchestration_policy_configuration, project: nil, namespace: group)
+          end
+
+          before do
+            create(:security_policy, :approval_policy,
+              security_orchestration_policy_configuration: group_configuration)
+
+            allow_next_found_instance_of(Security::OrchestrationPolicyConfiguration) do |configuration|
+              allow(configuration).to receive(:policy_last_updated_by).and_return(user)
+            end
+
+            allow_next_instance_of(Repository) do |repository|
+              allow(repository).to receive(:blob_data_at).and_return({ approval_policy: [policy] }.to_yaml)
+            end
+          end
+
+          it 'creates approval rules from group scan result policies', :sidekiq_inline do
+            expect(created_project.approval_rules.count).to eq(1)
+            expect(created_project.approval_rules.first.security_orchestration_policy_configuration_id).to eq(
+              group_configuration.id
+            )
+          end
+
+          it 'creates security policy project bot', :sidekiq_inline do
+            expect(created_project.security_policy_bot).to be_present
+          end
+        end
+      end
+    end
+
     context 'with set_default_compliance_framework' do
       let_it_be(:admin_bot) { create(:user, :admin_bot, :admin) }
       let_it_be(:group, reload: true) { create(:group) }
@@ -625,7 +722,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
       end
 
       context 'when group has security_orchestration_policy_configuration' do
-        let(:policy) { build(:scan_result_policy, branches: []) }
+        let(:policy) { build(:approval_policy, branches: []) }
         let_it_be(:group_configuration, reload: true) do
           create(:security_orchestration_policy_configuration, project: nil, namespace: group)
         end
@@ -635,29 +732,21 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
         end
 
         before do
+          create(:security_policy, :approval_policy,
+            security_orchestration_policy_configuration: group_configuration)
+          create(:security_policy, :approval_policy,
+            security_orchestration_policy_configuration: sub_group_configuration)
+
           allow_next_found_instance_of(Security::OrchestrationPolicyConfiguration) do |configuration|
             allow(configuration).to receive(:policy_last_updated_by).and_return(user)
           end
 
           allow_next_instance_of(Repository) do |repository|
-            allow(repository).to receive(:blob_data_at).and_return({ scan_result_policy: [policy] }.to_yaml)
-          end
-        end
-
-        context 'when security_policies_sync is disabled' do
-          before do
-            stub_feature_flags(security_policies_sync_group: false)
-          end
-
-          it 'does not invoke SyncProjectPoliciesWorker' do
-            expect(::Security::SyncProjectPoliciesWorker).not_to receive(:perform_async)
-
-            response
+            allow(repository).to receive(:blob_data_at).and_return({ approval_policy: [policy] }.to_yaml)
           end
         end
 
         it 'invokes workers', :sidekiq_inline do
-          expect(::Security::ProcessScanResultPolicyWorker).to receive(:perform_async).twice.and_call_original
           expect(::Security::SyncProjectPoliciesWorker).to receive(:perform_async).twice.and_call_original
 
           expect(created_project.approval_rules.count).to eq(2)
@@ -669,7 +758,6 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
 
       context 'when group does not have security_orchestration_policy_configuration' do
         it 'does not invoke workers' do
-          expect(::Security::ProcessScanResultPolicyWorker).not_to receive(:perform_async)
           expect(::Security::SyncProjectPoliciesWorker).not_to receive(:perform_async)
 
           response
@@ -687,7 +775,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
       end
 
       context 'when group has security_orchestration_policy_configuration' do
-        let(:policy) { build(:scan_result_policy, branches: []) }
+        let(:policy) { build(:approval_policy, branches: []) }
         let_it_be(:group_configuration, reload: true) do
           create(:security_orchestration_policy_configuration, project: nil, namespace: group)
         end
@@ -698,7 +786,7 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
           end
 
           allow_next_instance_of(Repository) do |repository|
-            allow(repository).to receive(:blob_data_at).and_return({ scan_result_policy: [policy] }.to_yaml)
+            allow(repository).to receive(:blob_data_at).and_return({ approval_policy: [policy] }.to_yaml)
           end
         end
 
@@ -724,6 +812,46 @@ RSpec.describe Projects::CreateService, '#execute', feature_category: :groups_an
 
         it 'does not invoke OrchestrationConfigurationCreateBotWorker' do
           expect(::Security::OrchestrationConfigurationCreateBotWorker).not_to receive(:perform_async)
+
+          response
+        end
+      end
+    end
+
+    context 'with execute hooks' do
+      let_it_be(:group, reload: true) { create(:group) }
+      let(:extra_params) { { namespace_id: group.id } }
+
+      before_all do
+        group.add_owner(user)
+      end
+
+      before do
+        stub_licensed_features(group_webhooks: true)
+      end
+
+      context 'with no active group hooks configured' do
+        it 'does not call the hooks' do
+          expect(WebHookService).not_to receive(:new)
+
+          response
+        end
+      end
+
+      context 'with active group hooks configured' do
+        let!(:hook) { create(:group_hook, group: group, project_events: true) }
+        let(:hook_data) { { mock_data: true } }
+
+        before do
+          allow_next_instance_of(::Gitlab::HookData::ProjectBuilder) do |builder|
+            allow(builder).to receive(:build).and_return(hook_data)
+          end
+        end
+
+        it 'calls the hooks' do
+          expect_next_instance_of(WebHookService, hook, hook_data, 'project_hooks', anything) do |service|
+            expect(service).to receive(:async_execute)
+          end
 
           response
         end

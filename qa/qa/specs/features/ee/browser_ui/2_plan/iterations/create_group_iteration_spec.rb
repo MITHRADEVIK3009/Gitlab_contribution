@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Plan' do
-    describe 'Group Iterations', product_group: :project_management do
+  RSpec.describe 'Plan', feature_category: :team_planning do
+    describe 'Group Iterations' do
       include Support::Dates
       include ActiveSupport::Testing::TimeHelpers
 
@@ -17,12 +17,12 @@ module QA
         let(:start_date) { current_date_yyyy_mm_dd }
         let(:due_date) { thirteen_days_from_now_yyyy_mm_dd }
         let(:description) { "This is a group to test automatic iterations." }
-        let(:iteration_period) { "Feb 1 - Feb 14, #{future_year}" }
+        let(:iteration_period) { "Feb 1 – 14, #{future_year}" }
         let!(:iteration_group) do
           create(:group, path: "group-to-test-creating-automatic-iterations-#{SecureRandom.hex(8)}")
         end
 
-        it 'creates a group iteration automatically through an iteration cadence', :blocking, testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347943' do
+        it 'creates a group iteration automatically through an iteration cadence', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347943' do
           # use an arbitrary fixed current date to make sure the iteration period formatting is always correct
           travel_to Time.utc(Time.now.year + 1, 2, 1) do
             EE::Resource::GroupCadence.fabricate_via_browser_ui! do |cadence|
@@ -42,7 +42,7 @@ module QA
 
             EE::Page::Group::Iteration::Show.perform do |iteration|
               aggregate_failures "automatic iteration created successfully" do
-                expect(iteration).to have_content(iteration_period)
+                expect(iteration).to have_content("Feb 1 – 14, #{future_year}")
                 expect(iteration).to have_burndown_chart
                 expect(iteration).to have_burnup_chart
               end
@@ -56,13 +56,13 @@ module QA
         let(:start_date) { current_date_yyyy_mm_dd }
         let(:due_date) { next_month_yyyy_mm_dd }
         let(:description) { "This is a group to test manual iterations." }
-        let(:iteration_period) { "Feb 1 - Mar 1, #{future_year}" }
+        let(:iteration_period) { "Feb 1 – Mar 1, #{future_year}" }
 
         let!(:iteration_group) do
           create(:group, path: "group-to-test-creating-manual-iterations-#{SecureRandom.hex(8)}")
         end
 
-        it 'creates a group iteration manually through an iteration cadence', :blocking, testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/426809' do
+        it 'creates a group iteration manually through an iteration cadence', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/426809' do
           travel_to Time.utc(Time.now.year + 1, 2, 1) do
             EE::Resource::GroupIteration.fabricate_via_browser_ui! do |iteration|
               iteration.group = iteration_group
@@ -74,7 +74,7 @@ module QA
 
             EE::Page::Group::Iteration::Show.perform do |iteration|
               aggregate_failures "manual iteration created successfully" do
-                expect(iteration).to have_content(iteration_period)
+                expect(iteration).to have_content("Feb 1 – Mar 1, #{future_year}")
                 expect(iteration).to have_burndown_chart
                 expect(iteration).to have_burnup_chart
               end

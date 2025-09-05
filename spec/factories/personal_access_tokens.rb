@@ -3,14 +3,17 @@
 FactoryBot.define do
   factory :personal_access_token do
     user
-    organization
+    organization { user&.organization || association(:common_organization) }
     sequence(:name) { |n| "PAT #{n}" }
+    description { "Token description" }
     revoked { false }
     expires_at { 30.days.from_now }
     scopes { ['api'] }
     impersonation { false }
 
-    after(:build) { |personal_access_token| personal_access_token.ensure_token }
+    after(:build) do |token|
+      token.user_type = token.user.user_type
+    end
 
     trait :impersonation do
       impersonation { true }
@@ -45,6 +48,19 @@ FactoryBot.define do
     end
   end
 
+  factory :granular_pat, parent: :personal_access_token do
+    transient do
+      namespace { nil }
+      permissions { nil }
+    end
+
+    granular { true }
+
+    after(:create) do |token, evaluator|
+      token.granular_scopes.create!(namespace: evaluator.namespace, permissions: Array(evaluator.permissions))
+    end
+  end
+
   factory :resource_access_token, parent: :personal_access_token do
     user { association :user, :project_bot }
 
@@ -55,11 +71,7 @@ FactoryBot.define do
     end
 
     after(:create) do |token, evaluator|
-      if Feature.enabled?(:retain_resource_access_token_user_after_revoke, evaluator.resource.root_ancestor)
-        evaluator.resource.add_member(token.user, evaluator.access_level)
-      else
-        evaluator.resource.add_member(token.user, evaluator.access_level, expires_at: token.expires_at)
-      end
+      evaluator.resource.add_member(token.user, evaluator.access_level)
     end
 
     trait :with_rotated_token do

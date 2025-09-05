@@ -1,8 +1,8 @@
 <script>
 import { GlAlert, GlForm } from '@gitlab/ui';
-import axios from 'axios';
 // eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions, mapGetters } from 'vuex';
+import axios from '~/lib/utils/axios_utils';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { s__ } from '~/locale';
 import SafeHtml from '~/vue_shared/directives/safe_html';
@@ -196,7 +196,7 @@ export default {
   <gl-form
     ref="integrationForm"
     method="post"
-    class="gl-show-field-errors gl-mb-3 gl-mt-6"
+    class="gl-show-field-errors"
     data-testid="integration-settings-form"
     :action="propsSource.formPath"
     :novalidate="!integrationActive"
@@ -251,11 +251,10 @@ export default {
 
     <template v-if="hasSections">
       <integration-form-section
-        v-for="(section, index) in customState.sections"
+        v-for="section in customState.sections"
         :key="section.type"
         :section="section"
         :is-validated="isValidated"
-        :class="{ 'gl-border-b gl-mb-6 gl-pb-3': index !== customState.sections.length - 1 }"
         @toggle-integration-active="onToggleIntegrationState"
         @request-jira-issue-types="onRequestJiraIssueTypes"
       />
@@ -273,7 +272,6 @@ export default {
 
     <integration-form-actions
       v-if="isEditable"
-      :has-sections="hasSections"
       :is-saving="isSaving"
       :is-testing="isTesting"
       :is-resetting="isResetting"

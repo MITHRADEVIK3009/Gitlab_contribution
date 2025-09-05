@@ -1,4 +1,4 @@
-import { __, s__, sprintf } from '~/locale';
+import { __, sprintf } from '~/locale';
 import AiMetricsQuery from 'ee/analytics/dashboards/ai_impact/graphql/ai_metrics.query.graphql';
 import {
   AI_IMPACT_OVER_TIME_METRICS,
@@ -6,16 +6,13 @@ import {
 } from 'ee/analytics/dashboards/ai_impact/constants';
 import { calculateRate } from 'ee/analytics/dashboards/ai_impact/utils';
 import {
-  extractQueryResponseFromNamespace,
-  scaledValueForDisplay,
-} from 'ee/analytics/dashboards/api';
-import {
   LAST_30_DAYS,
   LAST_180_DAYS,
   DORA_METRIC_QUERY_RANGES,
   startOfTomorrow,
-} from 'ee/dora/components/static_data/shared';
+} from 'ee/analytics/dora/components/static_data/shared';
 import { AI_METRICS } from '~/analytics/shared/constants';
+import { scaledValueForDisplay, extractQueryResponseFromNamespace } from '~/analytics/shared/utils';
 import { defaultClient } from '../graphql/client';
 
 const DATE_RANGE_TITLES = { [LAST_30_DAYS]: sprintf(__('Last %{days} days'), { days: 30 }) };
@@ -27,7 +24,6 @@ const extractMetricData = ({ metric, rawQueryResult: result }) => {
   });
 
   const tooltip = AI_IMPACT_OVER_TIME_METRICS_TOOLTIPS[metric];
-  const { description: tooltipDescription } = tooltip || {};
 
   switch (metric) {
     case AI_METRICS.CODE_SUGGESTIONS_USAGE_RATE: {
@@ -48,30 +44,29 @@ const extractMetricData = ({ metric, rawQueryResult: result }) => {
           numerator: codeSuggestionsAcceptedCount,
           denominator: codeSuggestionsShownCount,
         }),
-        tooltip: {
-          ...tooltip,
-          description: sprintf(tooltipDescription, {
-            codeSuggestionsAcceptedCount,
-            codeSuggestionsShownCount,
-          }),
-        },
+        tooltip,
       };
     }
 
     case AI_METRICS.DUO_CHAT_USAGE_RATE: {
-      const { duoChatContributorsCount, duoProAssignedUsersCount } = resp;
+      const { duoChatContributorsCount, duoAssignedUsersCount } = resp;
       return {
         rate: calculateRate({
           numerator: duoChatContributorsCount,
-          denominator: duoProAssignedUsersCount,
+          denominator: duoAssignedUsersCount,
         }),
-        tooltip: {
-          ...tooltip,
-          description: sprintf(tooltipDescription, {
-            duoChatContributorsCount,
-            duoProAssignedUsersCount,
-          }),
-        },
+        tooltip,
+      };
+    }
+
+    case AI_METRICS.DUO_USAGE_RATE: {
+      const { duoUsedCount, duoAssignedUsersCount } = resp;
+      return {
+        rate: calculateRate({
+          numerator: duoUsedCount,
+          denominator: duoAssignedUsersCount,
+        }),
+        tooltip,
       };
     }
 
@@ -95,7 +90,7 @@ const fetchAiImpactQuery = async ({ metric, namespace, startDate, endDate }) => 
   if (rate === null)
     return {
       rate: '-',
-      tooltip: { description: s__('AiImpactAnalytics|No usage data for the selected time range.') },
+      tooltip,
     };
 
   const { units } = AI_IMPACT_OVER_TIME_METRICS[metric];
@@ -132,7 +127,6 @@ export default async function fetch({
 
   const visualizationOptionOverrides = {
     ...(DATE_RANGE_TITLES[dateRangeKey] && {
-      titleIcon: 'clock',
       title: DATE_RANGE_TITLES[dateRangeKey],
     }),
     tooltip,

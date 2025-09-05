@@ -12,8 +12,8 @@ module GitlabSubscriptions
 
       def initialize(step:, lead_params:, trial_params:, user:)
         @step = step
-        @lead_params = lead_params
-        @trial_params = trial_params
+        @lead_params = lead_params.to_h.symbolize_keys
+        @trial_params = trial_params.to_h.symbolize_keys
         @user = user
       end
 
@@ -46,6 +46,8 @@ module GitlabSubscriptions
       end
 
       def after_lead_success_hook
+        track_event('lead_creation_success')
+
         if GitlabSubscriptions::Trials.single_eligible_namespace?(namespaces_eligible_for_trial)
           @namespace = namespaces_eligible_for_trial.first
           apply_trial_flow
@@ -53,7 +55,7 @@ module GitlabSubscriptions
           # trigger new creation for next step...
           trial_selection_params = {
             step: TRIAL
-          }.merge(lead_params.slice(*::Onboarding::Status::GLM_PARAMS))
+          }.merge(lead_params.slice(*::Onboarding::StatusPresenter::GLM_PARAMS))
            .merge(trial_params.slice(:namespace_id))
 
           ServiceResponse.error(
@@ -65,6 +67,7 @@ module GitlabSubscriptions
       end
 
       def after_lead_error_hook(result)
+        track_event('lead_creation_failure')
         ServiceResponse.error(message: result.message, reason: LEAD_FAILED)
       end
 
@@ -80,7 +83,7 @@ module GitlabSubscriptions
         attrs = {
           work_email: user.email,
           uid: user.id,
-          setup_for_company: user.setup_for_company,
+          setup_for_company: user.onboarding_status_setup_for_company,
           skip_email_confirmation: true,
           gitlab_com_trial: true,
           provider: PROVIDER
@@ -92,30 +95,31 @@ module GitlabSubscriptions
       def apply_trial_flow
         trial_params[:namespace_id] = namespace.id
 
-        result = apply_trial_service_class.new(**apply_trial_params).execute
+        result = apply_trial_service_class.new(
+          uid: user.id,
+          trial_user_information: trial_user_information_params
+        ).execute
 
         if result.success?
-          after_trial_success_hook
+          after_trial_success_hook(result)
         else
           after_trial_error_hook(result)
         end
       end
 
-      # TODO: revert to call directly with duo_enterprise_trials cleanup
-      def apply_trial_params
-        {
-          uid: user.id,
-          trial_user_information: trial_user_information_params
-        }
-      end
-
-      def after_trial_success_hook
+      def after_trial_success_hook(result)
+        track_event('trial_registration_success')
         Gitlab::Tracking.event(self.class.name, 'create_trial', namespace: namespace, user: user)
 
-        ServiceResponse.success(message: 'Trial applied', payload: { namespace: namespace })
+        ServiceResponse.success(
+          message: 'Trial applied',
+          payload: { namespace: namespace, add_on_purchase: result.payload[:add_on_purchase] }
+        )
       end
 
       def after_trial_error_hook(result)
+        track_event('trial_registration_failure')
+
         ServiceResponse.error(
           message: result.message,
           payload: { namespace_id: trial_params[:namespace_id] },
@@ -129,6 +133,10 @@ module GitlabSubscriptions
 
       def trial_flow
         raise NoMethodError, 'Subclasses must implement the trial_flow method'
+      end
+
+      def tracking_prefix
+        raise NoMethodError, "Subclasses must implement the #{__method__} method"
       end
 
       def existing_namespace_flow
@@ -147,11 +155,17 @@ module GitlabSubscriptions
           namespace: namespace.slice(:id, :name, :path, :kind, :trial_ends_on).merge(plan: namespace.actual_plan.name)
         }
 
-        trial_params.except(:new_group_name).merge(gl_com_params).merge(namespace_params)
+        trial_params.except(:new_group_name, :organization_id).merge(gl_com_params).merge(namespace_params)
       end
 
       def not_found
         ServiceResponse.error(message: 'Not found', reason: NOT_FOUND)
+      end
+
+      def track_event(action)
+        action_name = "#{tracking_prefix}#{action}"
+
+        Gitlab::InternalEvents.track_event(action_name, user: user, namespace: namespace)
       end
     end
   end

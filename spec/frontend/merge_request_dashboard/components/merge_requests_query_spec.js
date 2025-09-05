@@ -3,6 +3,7 @@ import VueApollo from 'vue-apollo';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
+import eventHub from '~/merge_request_dashboard/event_hub';
 import MergeRequestQuery from '~/merge_request_dashboard/components/merge_requests_query.vue';
 import reviewerQuery from '~/merge_request_dashboard/queries/reviewer.query.graphql';
 import reviewerCountQuery from '~/merge_request_dashboard/queries/reviewer_count.query.graphql';
@@ -16,9 +17,11 @@ describe('Merge requests query component', () => {
   let slotSpy;
   let reviewerQueryMock;
   let assigneeQueryMock;
+  let assigneeCountQueryMock;
 
   function createComponent(
     props = { query: 'reviewRequestedMergeRequests', variables: { state: 'opened' } },
+    mergeRequests = [createMockMergeRequest({ title: 'reviewer' })],
   ) {
     reviewerQueryMock = jest.fn().mockResolvedValue({
       data: {
@@ -32,7 +35,7 @@ describe('Merge requests query component', () => {
               startCursor: null,
               endCursor: null,
             },
-            nodes: [createMockMergeRequest({ title: 'reviewer' })],
+            nodes: mergeRequests,
           },
         },
       },
@@ -54,6 +57,9 @@ describe('Merge requests query component', () => {
         },
       },
     });
+    assigneeCountQueryMock = jest
+      .fn()
+      .mockResolvedValue({ data: { currentUser: { id: 1, mergeRequests: { count: 1 } } } });
     const apolloProvider = createMockApollo(
       [
         [reviewerQuery, reviewerQueryMock],
@@ -64,12 +70,7 @@ describe('Merge requests query component', () => {
             .fn()
             .mockResolvedValue({ data: { currentUser: { id: 1, mergeRequests: { count: 1 } } } }),
         ],
-        [
-          assigneeCountQuery,
-          jest
-            .fn()
-            .mockResolvedValue({ data: { currentUser: { id: 1, mergeRequests: { count: 1 } } } }),
-        ],
+        [assigneeCountQuery, assigneeCountQueryMock],
       ],
       {},
       { typePolicies: { Query: { fields: { currentUser: { merge: false } } } } },
@@ -112,6 +113,18 @@ describe('Merge requests query component', () => {
     });
   });
 
+  it('does not call count query if hideCount is true', async () => {
+    createComponent({
+      query: 'assignedMergeRequests',
+      variables: { state: 'opened' },
+      hideCount: true,
+    });
+
+    await waitForPromises();
+
+    expect(assigneeCountQueryMock).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['reviewRequestedMergeRequests', 'reviewer'],
     ['assignedMergeRequests', 'assignee'],
@@ -129,5 +142,35 @@ describe('Merge requests query component', () => {
         ]),
       }),
     );
+  });
+
+  describe('when refetching', () => {
+    it('refetches merge requests with eventHub emit event and query type matches', async () => {
+      createComponent(
+        { query: 'reviewRequestedMergeRequests', variables: { state: 'opened' } },
+        [],
+      );
+
+      await waitForPromises();
+
+      eventHub.$emit('refetch.mergeRequests', 'reviewRequestedMergeRequests');
+
+      await waitForPromises();
+
+      expect(reviewerQueryMock.mock.calls).toHaveLength(2);
+      expect(reviewerQueryMock.mock.calls[1][0]).toEqual(expect.objectContaining({ perPage: 20 }));
+    });
+
+    it('does not refetch merge requests with eventHub emit event and query type does not matches', async () => {
+      createComponent();
+
+      await waitForPromises();
+
+      eventHub.$emit('refetch.mergeRequests', 'assignedMergeRequests');
+
+      await waitForPromises();
+
+      expect(reviewerQueryMock.mock.calls).toHaveLength(1);
+    });
   });
 });

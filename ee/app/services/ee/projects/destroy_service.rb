@@ -37,6 +37,8 @@ module EE
 
       override :destroy_project_related_records
       def destroy_project_related_records(project)
+        destroy_compliance_requirement_statuses!
+
         with_scheduling_epic_cache_update do
           super && log_destroy_events
         end
@@ -60,6 +62,15 @@ module EE
         log_audit_event(project)
       end
 
+      override :execute_hooks
+      def execute_hooks(project)
+        super
+        return unless project.has_active_hooks?(:project_hooks)
+
+        hook_data = ::Gitlab::HookData::ProjectBuilder.new(project).build(:destroy)
+        project.execute_hooks(hook_data, :project_hooks)
+      end
+
       def mirror_cleanup(project)
         return unless project.mirror?
 
@@ -73,21 +84,36 @@ module EE
       end
 
       def log_audit_event(project)
-        audit_scope = project.parent.instance_of?(::Namespaces::UserNamespace) ? project.parent.owner : project.parent
+        audit_scope = if project.parent.instance_of?(::Namespaces::UserNamespace)
+                        ::Gitlab::Audit::InstanceScope.new
+                      else
+                        project.parent
+                      end
 
         audit_context = {
           name: 'project_destroyed',
           author: current_user,
           scope: audit_scope,
           target: project,
-          message: 'Project destroyed',
+          message: "Project '#{project.full_path}' was deleted",
           target_details: project.full_path,
           additional_details: {
-            remove: 'project'
+            remove: 'project',
+            project_id: project.id,
+            project_name: project.name,
+            project_full_path: project.full_path,
+            namespace_id: project.namespace_id,
+            namespace_name: project.namespace&.name,
+            namespace_path: project.namespace&.path
           }
         }
 
         ::Gitlab::Audit::Auditor.audit(audit_context)
+      end
+
+      def destroy_compliance_requirement_statuses!
+        ::ComplianceManagement::ComplianceFramework::ProjectRequirementComplianceStatus
+          .delete_all_project_statuses(project.id)
       end
     end
   end

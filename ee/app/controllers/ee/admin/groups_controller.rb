@@ -9,6 +9,12 @@ module EE
 
       prepended do
         feature_category :continuous_integration, [:reset_runners_minutes]
+
+        authorize! :read_admin_groups, only: %i[index show]
+
+        before_action do
+          push_saas_feature(:gitlab_com_subscriptions)
+        end
       end
 
       def reset_runners_minutes
@@ -24,6 +30,10 @@ module EE
         super + [
           :repository_size_limit,
           :shared_runners_minutes_limit,
+          :pipeline_execution_policies_per_configuration_limit,
+          :scan_execution_policies_per_configuration_limit,
+          :approval_policies_per_configuration_limit,
+          :vulnerability_management_policies_per_configuration_limit,
           { gitlab_subscription_attributes: [:hosted_plan_id] }
         ]
       end
@@ -37,17 +47,6 @@ module EE
 
       def groups
         super.with_deletion_schedule
-      end
-
-      override :group_params
-      def group_params
-        modify_group_params(super)
-      end
-
-      def modify_group_params(params)
-        limit = params.delete(:repository_size_limit)
-        params[:repository_size_limit] = ::Gitlab::Utils.try_megabytes_to_bytes(limit) if limit
-        params
       end
     end
   end

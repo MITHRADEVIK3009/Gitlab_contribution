@@ -1,11 +1,4 @@
-import listModule from './modules/list';
-
-export const addListType = (store, listType) => {
-  const { initialState, namespace } = listType;
-  store.registerModule(namespace, listModule());
-  store.dispatch('addListType', listType);
-  store.dispatch(`${namespace}/setInitialState`, initialState);
-};
+import createGraphQLClient from '~/lib/graphql';
 
 export const extractGroupNamespace = (endpoint) => {
   const match = endpoint.match(/groups\/(.*)\/-\/dependencies.json/);
@@ -17,3 +10,8 @@ export const filterPathBySearchTerm = (data = [], searchTerm = '') => {
 
   return data.filter((item) => item.location.path.toLowerCase().includes(searchTerm.toLowerCase()));
 };
+
+export const hasDependencyList = ({ dependencies }) => Array.isArray(dependencies);
+export const isValidResponse = ({ data }) => Boolean(data && hasDependencyList(data));
+
+export const graphQLClient = createGraphQLClient();

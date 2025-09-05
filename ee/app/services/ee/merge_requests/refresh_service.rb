@@ -13,25 +13,17 @@ module EE
 
         super
 
+        remove_requested_changes
+
         update_approvers_for_source_branch_merge_requests
+
         update_approvers_for_target_branch_merge_requests
 
         reset_approvals_for_merge_requests(push.ref, push.newrev)
 
-        trigger_suggested_reviewers_fetch
         sync_any_merge_request_approval_rules
         sync_preexisting_states_approval_rules
         sync_unenforceable_approval_rules
-      end
-
-      def trigger_suggested_reviewers_fetch
-        return unless project.can_suggest_reviewers?
-
-        merge_requests_for_source_branch.each do |mr|
-          next unless mr.can_suggest_reviewers?
-
-          ::MergeRequests::FetchSuggestedReviewersWorker.perform_async(mr.id)
-        end
       end
 
       def reset_approvals_for_merge_requests(ref, newrev)
@@ -67,10 +59,10 @@ module EE
       end
 
       def sync_any_merge_request_approval_rules
+        return if project.scan_result_policy_reads.targeting_commits.none?
+
         merge_requests_for_source_branch.each do |merge_request|
-          if merge_request.approval_rules.any_merge_request.any?
-            ::Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker.perform_async(merge_request.id)
-          end
+          ::Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker.perform_async(merge_request.id)
         end
       end
 
@@ -101,7 +93,7 @@ module EE
       end
 
       def reset_approvals?(merge_request, newrev)
-        merge_request.rebase_commit_is_different?(newrev) && !merge_request.merge_train_car && super
+        !merge_request.merge_train_car && super
       end
 
       override :abort_auto_merges?
@@ -127,6 +119,33 @@ module EE
           .including_merge_train
       end
       # rubocop:enable Gitlab/ModuleWithInstanceVariables
+
+      def remove_requested_changes
+        return unless project.feature_available?(:requested_changes_block_merge_request)
+
+        update_reviewer_service = ::MergeRequests::UpdateReviewerStateService
+          .new(project: project, current_user: current_user)
+
+        merge_requests_for_source_branch
+          .select(&:merge_requests_disable_committers_approval?)
+          .each do |merge_request|
+            merge_request.destroy_requested_changes(current_user)
+            update_reviewer_service.execute(merge_request, 'unreviewed')
+          end
+      end
+
+      override :schedule_duo_code_review
+      def schedule_duo_code_review(merge_request)
+        return unless merge_request.project.auto_duo_code_review_enabled
+        return if merge_request.draft?
+
+        previous_diff = merge_request.previous_diff
+
+        return unless previous_diff && previous_diff.empty?
+        return unless merge_request.reviewers.duo_code_review_bot.any?
+
+        request_duo_code_review(merge_request)
+      end
     end
   end
 end

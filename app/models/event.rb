@@ -49,11 +49,11 @@ class Event < ApplicationRecord
 
   RESET_PROJECT_ACTIVITY_INTERVAL = 1.hour
   REPOSITORY_UPDATED_AT_INTERVAL = 5.minutes
-  CONTRIBUTABLE_TARGET_TYPES = %w[MergeRequest Issue WorkItem].freeze
+  CONTRIBUTABLE_TARGET_TYPES = %w[MergeRequest Issue WorkItem DesignManagement::Design].freeze
 
   sha_attribute :fingerprint
 
-  enum action: ACTIONS, _suffix: true
+  enum :action, ACTIONS, suffix: true
 
   delegate :name, :email, :public_email, :username, to: :author, prefix: true, allow_nil: true
   delegate :title, to: :issue, prefix: true, allow_nil: true
@@ -98,7 +98,9 @@ class Event < ApplicationRecord
 
   scope :contributions, -> do
     contribution_actions = [actions[:pushed], actions[:commented]]
-    target_contribution_actions = [actions[:created], actions[:closed], actions[:merged], actions[:approved]]
+    target_contribution_actions = [
+      actions[:created], actions[:closed], actions[:merged], actions[:approved], actions[:updated], actions[:destroyed]
+    ]
 
     where(
       'action IN (?) OR (target_type IN (?) AND action IN (?))',
@@ -185,7 +187,10 @@ class Event < ApplicationRecord
   end
 
   def created_project_action?
-    created_action? && !target && target_type.nil?
+    # TODO: Remove once https://gitlab.com/gitlab-org/gitlab/-/issues/565789 is complete
+    no_target_type = !target && target_type.nil?
+
+    (project? || no_target_type) && created_action?
   end
 
   def created_wiki_page?
@@ -228,6 +233,10 @@ class Event < ApplicationRecord
     target_type == 'WorkItem'
   end
 
+  def project?
+    target_type == 'Project'
+  end
+
   def milestone
     target if milestone?
   end
@@ -248,7 +257,7 @@ class Event < ApplicationRecord
     strong_memoize(:wiki_page) do
       next unless wiki_page?
 
-      ProjectWiki.new(project, author).find_page(target.canonical_slug)
+      Wiki.for_container(project || group, author).find_page(target.canonical_slug)
     end
   end
 
@@ -325,6 +334,10 @@ class Event < ApplicationRecord
     note? && note.for_design?
   end
 
+  def wiki_page_note?
+    note? && note.for_wiki_page?
+  end
+
   def note_target
     target.noteable
   end
@@ -367,45 +380,8 @@ class Event < ApplicationRecord
   def update_project
     return unless project_id.present?
 
-    if Feature.enabled?(:combined_project_update_on_event_creation, project)
-      update_project_activity
-    else
-      reset_project_activity
-      set_last_repository_updated_at if push_action?
-    end
-  end
-
-  # Combine last_activity_at and last_repository_updated_at updates
-  # into a single statement in oredr to reduce generated WAL
-  def update_project_activity
-    return unless project_id.present?
-
-    columns_to_update = { updated_at: created_at }
-
-    # At this point it's possible for multiple threads/processes to try to
-    # update the project. Only one query should actually perform the update,
-    # hence we add the extra WHERE clause for the columns we aim to update.
-    recently_updated_filters = []
-
-    unless recent_update?
-      columns_to_update[:last_activity_at] = created_at
-      recently_updated_filters << Project.where('last_activity_at <= ?', RESET_PROJECT_ACTIVITY_INTERVAL.ago)
-
-      Gitlab::InactiveProjectsDeletionWarningTracker.new(project_id).reset
-    end
-
-    if push_action? && !recent_repository_update?
-      columns_to_update[:last_repository_updated_at] = created_at
-      recently_updated_filters << Project.where(
-        "last_repository_updated_at < ? OR last_repository_updated_at IS NULL", REPOSITORY_UPDATED_AT_INTERVAL.ago
-      )
-    end
-
-    return if recently_updated_filters.empty?
-
-    Project.unscoped.where(id: project_id)
-      .and(recently_updated_filters.inject { |agg, s| agg.or(s) })
-      .update_all(columns_to_update)
+    reset_project_activity
+    set_last_repository_updated_at if push_action?
   end
 
   def reset_project_activity
@@ -421,7 +397,7 @@ class Event < ApplicationRecord
       .where('last_activity_at <= ?', RESET_PROJECT_ACTIVITY_INTERVAL.ago)
       .touch_all(:last_activity_at, time: created_at)
 
-    Gitlab::InactiveProjectsDeletionWarningTracker.new(project_id).reset
+    Gitlab::DormantProjectsDeletionWarningTracker.new(project_id).reset
   end
 
   def authored_by?(user)

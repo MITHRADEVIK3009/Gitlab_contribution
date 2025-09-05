@@ -101,6 +101,11 @@ export default {
       required: false,
       default: false,
     },
+    sectionSelector: {
+      type: String,
+      required: false,
+      default: '',
+    },
   },
   data() {
     return {
@@ -177,7 +182,7 @@ export default {
     },
     dropdownToggleClass() {
       return {
-        '!gl-text-gray-500': this.toggleLabel === this.label,
+        '!gl-text-subtle': this.toggleLabel === this.label,
         [this.toggleClass]: true,
       };
     },
@@ -202,7 +207,12 @@ export default {
     },
   },
   created() {
-    this.getData({ initial: true });
+    const sectionEl = this.sectionSelector && document.querySelector(this.sectionSelector);
+    if (!sectionEl || sectionEl.classList.contains('expanded')) {
+      this.getData({ initial: true });
+      return;
+    }
+    this.observeSectionExpansion(sectionEl);
   },
   methods: {
     setDataForSave(items) {
@@ -258,7 +268,10 @@ export default {
               this.initialLoading = false;
               this.loading = false;
             });
-        } else if (this.glAbilities.adminProtectedBranch) {
+        } else if (
+          this.glAbilities.adminProtectedBranch ||
+          this.glAbilities.adminProtectedEnvironments
+        ) {
           Promise.all([getUsers(this.query), this.getGroups()])
             .then(([usersResponse, groupsResponse]) => {
               this.consolidateData(null, usersResponse.data, groupsResponse.data);
@@ -450,6 +463,16 @@ export default {
       this.$emit('shown');
       this.focusInput();
     },
+    observeSectionExpansion(sectionEl) {
+      const observer = new MutationObserver(() => {
+        if (sectionEl.classList.contains('expanded')) {
+          this.getData({ initial: true });
+          observer.disconnect();
+        }
+      });
+
+      observer.observe(sectionEl, { attributes: true, attributeFilter: ['class'] });
+    },
   },
 };
 </script>
@@ -537,7 +560,7 @@ export default {
         @click.capture.native.stop="onItemClick(key)"
       >
         <div class="gl-truncate gl-font-bold">{{ key.title }}</div>
-        <div class="gl-truncate gl-text-gray-700">
+        <div class="gl-truncate gl-text-subtle">
           <gl-sprintf :message="$options.i18n.ownedBy">
             <template #image_tag>
               <gl-avatar :src="key.avatar_url" :size="24" />

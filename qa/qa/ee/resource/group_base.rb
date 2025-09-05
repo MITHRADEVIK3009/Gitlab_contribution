@@ -5,6 +5,7 @@ module QA
     module Resource
       module GroupBase
         include DoraMetrics
+        include QA::Resource::Errors
 
         # Get group epics
         #
@@ -37,6 +38,9 @@ module QA
                     workItems {
                       nodes {
                         id
+                        iid
+                        title
+                        description
                         workItemType {
                           name
                         }
@@ -50,10 +54,14 @@ module QA
           nodes = response.dig(:work_items, :nodes)
           nodes.map do |node|
             WorkItemEpic.init do |resource|
+              resource.api_client = api_client
               resource.group = self
               # `id` field format: "gid://gitlab/WorkItem/:id"
               resource.id = node[:id].rpartition('/')[2]
-            end.reload!
+              resource.iid = node[:iid]
+              resource.title = node[:title]
+              resource.description = node[:description]
+            end
           end
         end
 
@@ -82,8 +90,8 @@ module QA
         end
 
         def api_delete_path
-          if marked_for_deletion?
-            "#{super}?permanently_remove=true&full_path=#{CGI.escape(full_path)}"
+          if self_deletion_scheduled?
+            "#{super}?permanently_remove=true&full_path=#{CGI.escape(updated_full_path)}"
           else
             super
           end
@@ -92,13 +100,20 @@ module QA
         # Check if the group has already been scheduled to be deleted
         #
         # @return [Boolean]
-        def marked_for_deletion?
-          reload!.api_response[:marked_for_deletion_on].present?
+        def self_deletion_scheduled?
+          reload_with_fallback![:marked_for_deletion_on].present?
+        end
+
+        # Get updated full_path after deletion scheduled
+        #
+        # @return [String]
+        def updated_full_path
+          reload_with_fallback![:full_path]
         end
 
         # Remove the group unless it's already scheduled for deletion.
         def remove_via_api!(force: false)
-          if marked_for_deletion? && !force
+          if self_deletion_scheduled? && !force
             QA::Runtime::Logger.debug("#{self.class.name} #{identifier} is already scheduled to be removed.")
 
             return
@@ -152,6 +167,16 @@ module QA
               framework.pipeline_configuration_full_path = node[:pipelineConfigurationFullPath]
             end.reload!
           end
+        end
+
+        private
+
+        def reload_with_fallback!
+          reload!.api_response
+        rescue ResourceNotFoundError => e
+          raise e unless respond_to?(:id) && id
+
+          parse_body(api_get_from("/groups/#{id}"))
         end
       end
     end

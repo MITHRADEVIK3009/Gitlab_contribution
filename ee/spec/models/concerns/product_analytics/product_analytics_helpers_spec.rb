@@ -95,15 +95,73 @@ RSpec.describe ProductAnalyticsHelpers, feature_category: :product_analytics do
     end
   end
 
+  describe '#merge_request_analytics_enabled?' do
+    subject { project.merge_request_analytics_enabled?(user) }
+
+    where(:enabled, :outcome) do
+      false | false
+      true  | true
+    end
+
+    with_them do
+      before do
+        allow(Ability).to receive(:allowed?)
+                      .with(user, :read_project_merge_request_analytics, anything)
+                      .and_return(enabled)
+      end
+
+      it { is_expected.to eq(outcome) }
+    end
+
+    context 'when the consolidate_mr_analytics_in_shared_dashboards flag is disabled' do
+      before do
+        stub_feature_flags(consolidate_mr_analytics_in_shared_dashboards: false)
+      end
+
+      it { is_expected.to be_falsey }
+    end
+  end
+
+  describe '#duo_usage_dashboard_enabled?' do
+    subject { project.duo_usage_dashboard_enabled?(user) }
+
+    where(:enabled, :outcome) do
+      false | false
+      true  | true
+    end
+
+    with_them do
+      before do
+        allow(Ability).to receive(:allowed?)
+                            .with(user, :read_duo_usage_analytics, anything)
+                            .and_return(enabled)
+      end
+
+      it { is_expected.to eq(outcome) }
+    end
+
+    context 'when the duo_usage_dashboard feature flag is disabled' do
+      before do
+        stub_feature_flags(duo_usage_dashboard: false)
+      end
+
+      it { is_expected.to be_falsey }
+    end
+  end
+
   describe '#product_analytics_dashboards' do
     it 'returns nothing if product analytics disabled' do
       stub_licensed_features(product_analytics: false)
+      stub_feature_flags(dora_metrics_dashboard: false)
       expect(project.product_analytics_dashboards(user)).to be_empty
     end
 
     it 'returns nothing if feature flag is disabled' do
       stub_licensed_features(product_analytics: false)
+      stub_feature_flags(dora_metrics_dashboard: false)
       stub_feature_flags(product_analytics_features: false)
+      stub_feature_flags(consolidate_mr_analytics_in_shared_dashboards: false)
+      stub_feature_flags(duo_usage_dashboard: false)
       expect(project.product_analytics_dashboards(user)).to be_empty
     end
 
@@ -121,10 +179,38 @@ RSpec.describe ProductAnalyticsHelpers, feature_category: :product_analytics do
       end
     end
 
+    describe '#contributions_dashboard_available?' do
+      subject { entity.contributions_dashboard_available? }
+
+      context 'when entity is a group' do
+        let(:entity) { group }
+
+        it { is_expected.to be_truthy }
+
+        context 'when contributions_analytics_dashboard feature is disabled' do
+          before do
+            stub_feature_flags(contributions_analytics_dashboard: false)
+          end
+
+          it { is_expected.to be_falsey }
+        end
+      end
+
+      context 'when entity is not a group' do
+        let(:entity) { project }
+
+        before do
+          stub_feature_flags(contributions_analytics_dashboard: true)
+        end
+
+        it { is_expected.to be_falsey }
+      end
+    end
+
     context 'without configuration project' do
       before do
         allow(::Gitlab::CurrentSettings).to receive(:product_analytics_enabled?).and_return true
-        stub_licensed_features(product_analytics: true)
+        stub_licensed_features(product_analytics: true, dora4_analytics: true)
         stub_feature_flags(product_analytics_features: true)
         project.project_setting.update!(product_analytics_instrumentation_key: "key")
         allow_next_instance_of(::ProductAnalytics::CubeDataQueryService) do |instance|

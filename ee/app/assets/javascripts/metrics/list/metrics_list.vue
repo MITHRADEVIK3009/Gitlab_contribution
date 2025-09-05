@@ -48,14 +48,14 @@ export default {
   },
   mixins: [InternalEvents.mixin()],
   i18n: {
-    searchInputPlaceholder: s__('ObservabilityMetrics|Search metrics...'),
+    searchInputPlaceholder: s__('ObservabilityMetrics|Search metrics…'),
     pageTitle: s__(`ObservabilityMetrics|Metrics`),
     description: s__(
       `ObservabilityMetrics|Track health data from your systems. Send metric data to this project using OpenTelemetry. %{docsLink}`,
     ),
     docsLinkText: s__(`ObservabilityMetrics|Learn more.`),
   },
-  docsLink: `${DOCS_URL_IN_EE_DIR}/operations/metrics`,
+  docsLink: `${DOCS_URL_IN_EE_DIR}/development/metrics`,
   props: {
     observabilityClient: {
       required: true,
@@ -190,7 +190,7 @@ export default {
     </header>
 
     <div
-      class="gl-mt-3 gl-border-b-1 gl-border-t-1 gl-border-gray-100 gl-bg-gray-10 gl-px-3 gl-py-5 gl-border-b-solid gl-border-t-solid"
+      class="gl-mt-3 gl-border-b-1 gl-border-t-1 gl-border-default gl-bg-subtle gl-px-3 gl-py-5 gl-border-b-solid gl-border-t-solid"
     >
       <filtered-search
         :initial-filter-value="initialFilterValue"

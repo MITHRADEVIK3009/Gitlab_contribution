@@ -49,9 +49,9 @@ module Epics
     def create_issuable_links(parent)
       service, issuable = case moving_object
                           when Epic
-                            [Epics::EpicLinks::CreateService, moving_object]
+                            [::WorkItems::LegacyEpics::EpicLinks::CreateService, moving_object]
                           when EpicIssue
-                            [EpicIssues::CreateService, moving_object.issue]
+                            [::WorkItems::LegacyEpics::EpicIssues::CreateService, moving_object.issue]
                           end
 
       return unless service.present?
@@ -95,7 +95,7 @@ module Epics
       return 'Relative position is not valid.' unless valid_relative_position?
 
       if different_epic_parent?
-        "The sibling object's parent must match the #{new_parent ? "new" : "current"} parent epic."
+        "The sibling object's parent must match the #{new_parent ? 'new' : 'current'} parent epic."
       end
     end
 

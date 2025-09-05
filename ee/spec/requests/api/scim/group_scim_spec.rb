@@ -4,7 +4,6 @@ require 'spec_helper'
 
 RSpec.describe API::Scim::GroupScim, feature_category: :system_access do
   let(:user) { create(:user) }
-  let(:scim_token) { create(:scim_oauth_access_token, group: group) }
   let(:group) { identity.group }
 
   let_it_be(:password) { User.random_password }
@@ -63,7 +62,7 @@ RSpec.describe API::Scim::GroupScim, feature_category: :system_access do
 
         expect(response).to have_gitlab_http_status(:ok)
         expect(json_response['Resources']).not_to be_empty
-        expect(json_response['totalResults']).to eq(ScimIdentity.count)
+        expect(json_response['totalResults']).to eq(GroupScimIdentity.count + ScimIdentity.count)
       end
 
       it 'responds with an error for unsupported filters' do
@@ -167,9 +166,9 @@ RSpec.describe API::Scim::GroupScim, feature_category: :system_access do
 
       context 'when a provisioning error occurs' do
         before do
-          allow_next_instance_of(::EE::Gitlab::Scim::Group::ProvisioningService) do |instance|
+          allow_next_instance_of(::Gitlab::Scim::Group::ProvisioningService) do |instance|
             allow(instance).to receive(:execute).and_return(
-              ::EE::Gitlab::Scim::ProvisioningResponse.new(status: :error)
+              ::Gitlab::Scim::ProvisioningResponse.new(status: :error)
             )
           end
 
@@ -220,7 +219,7 @@ RSpec.describe API::Scim::GroupScim, feature_category: :system_access do
         let(:old_user) { create(:user, email: 'work@example.com') }
 
         before do
-          create(:scim_identity, user: old_user, group: group, extern_uid: 'test_uid')
+          create(:group_scim_identity, user: old_user, group: group, extern_uid: 'test_uid')
           group.add_guest(old_user)
 
           post scim_api("scim/v2/groups/#{group.full_path}/Users?params=#{post_params}")
@@ -372,7 +371,7 @@ RSpec.describe API::Scim::GroupScim, feature_category: :system_access do
         end
 
         it 'does not call reprovision service when identity is already active' do
-          expect(::EE::Gitlab::Scim::Group::ReprovisioningService).not_to receive(:new)
+          expect(::Gitlab::Scim::Group::ReprovisioningService).not_to receive(:new)
 
           call_patch_api(params)
         end
@@ -538,13 +537,15 @@ RSpec.describe API::Scim::GroupScim, feature_category: :system_access do
   end
 
   context 'when user with an alphanumeric extern_uid' do
-    let(:identity) { create(:scim_identity, user: user, extern_uid: generate(:username)) }
+    let(:identity) { create(:group_scim_identity, user: user, extern_uid: generate(:username)) }
+    let(:scim_token) { create(:group_scim_auth_access_token, group: group) }
 
     it_behaves_like 'SCIM API endpoints'
   end
 
   context 'when user with an email extern_uid' do
-    let(:identity) { create(:scim_identity, user: user, extern_uid: user.email) }
+    let(:identity) { create(:group_scim_identity, user: user, extern_uid: user.email) }
+    let(:scim_token) { create(:group_scim_auth_access_token, group: group) }
 
     it_behaves_like 'SCIM API endpoints'
   end

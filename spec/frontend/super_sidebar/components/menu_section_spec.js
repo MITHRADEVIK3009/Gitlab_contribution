@@ -1,4 +1,5 @@
-import { GlCollapse } from '@gitlab/ui';
+import Vue, { computed, nextTick } from 'vue';
+import { GlCollapse, GlAnimatedChevronRightDownIcon } from '@gitlab/ui';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import MenuSection from '~/super_sidebar/components/menu_section.vue';
 import NavItem from '~/super_sidebar/components/nav_item.vue';
@@ -7,14 +8,25 @@ import { stubComponent } from 'helpers/stub_component';
 
 describe('MenuSection component', () => {
   let wrapper;
+  const provideState = Vue.observable({ isIconOnly: false });
 
   const findButton = () => wrapper.find('button');
-  const findCollapse = () => wrapper.getComponent(GlCollapse);
+  const findCollapse = () => wrapper.findComponent(GlCollapse);
   const findFlyout = () => wrapper.findComponent(FlyoutMenu);
   const findNavItems = () => wrapper.findAllComponents(NavItem);
-  const createWrapper = (item, otherProps) => {
+  const findChevron = () => wrapper.findComponent(GlAnimatedChevronRightDownIcon);
+  const findChevronRightDownIsOn = () =>
+    // In Vue3 this is kebabbed, in Vue2 it is not :(
+    findChevron().attributes('is-on') || findChevron().attributes('ison');
+
+  const createWrapper = (item, otherProps, provide = {}) => {
+    provideState.isIconOnly = provide.isIconOnly ?? false;
+
     wrapper = shallowMountExtended(MenuSection, {
       propsData: { item: { items: [], ...item }, ...otherProps },
+      provide: {
+        isIconOnly: computed(() => provideState.isIconOnly),
+      },
       stubs: {
         GlCollapse: stubComponent(GlCollapse, {
           props: ['visible'],
@@ -36,7 +48,7 @@ describe('MenuSection component', () => {
         { title: 'Item2', href: '/item2' },
       ],
     });
-    expect(findNavItems().length).toBe(2);
+    expect(findNavItems()).toHaveLength(2);
   });
 
   it('associates button with list with aria-controls', () => {
@@ -50,6 +62,7 @@ describe('MenuSection component', () => {
       it('is expanded', () => {
         createWrapper({ title: 'Asdf', is_active: true });
         expect(findCollapse().props('visible')).toBe(true);
+        expect(findChevronRightDownIsOn()).toBe('true');
       });
     });
 
@@ -58,14 +71,36 @@ describe('MenuSection component', () => {
         createWrapper({ title: 'Asdf' }, { expanded: true });
         expect(findButton().attributes('aria-expanded')).toBe('true');
         expect(findCollapse().props('visible')).toBe(true);
+        expect(findChevronRightDownIsOn()).toBe('true');
       });
     });
 
     describe('when not active nor set to expanded', () => {
       it('is not expanded', () => {
-        createWrapper({ title: 'Asdf' });
+        createWrapper({ title: 'Asdf' }, { expanded: false });
         expect(findButton().attributes('aria-expanded')).toBe('false');
         expect(findCollapse().props('visible')).toBe(false);
+        expect(findChevronRightDownIsOn()).toBeUndefined();
+      });
+    });
+
+    describe('when in icon-only mode', () => {
+      it('does not show as expanded nor is expandable', () => {
+        createWrapper({ title: 'Asdf' }, { expanded: true }, { isIconOnly: true });
+        expect(findChevron().exists()).toBe(false);
+        expect(findCollapse().exists()).toBe(false);
+      });
+    });
+
+    describe('when coming out of icon-only mode', () => {
+      it('shows expanded as expanded again', async () => {
+        createWrapper({ title: 'Asdf' }, { expanded: true }, { isIconOnly: true });
+        expect(findCollapse().exists()).toBe(false);
+
+        provideState.isIconOnly = false;
+        await nextTick();
+
+        expect(findCollapse().exists()).toBe(true);
       });
     });
   });
@@ -125,6 +160,30 @@ describe('MenuSection component', () => {
         });
       });
 
+      describe('on mouse click (or mobile touch) while in icon-only mode', () => {
+        beforeEach(() => {
+          createWrapper(
+            { title: 'Asdf', items: [{ title: 'Item1', href: '/item1' }] },
+            { 'has-flyout': true, expanded: false },
+            { isIconOnly: true },
+          );
+        });
+
+        it('opens the flyout menu', async () => {
+          expect(findFlyout().exists()).toBe(false);
+          await findButton().trigger('click');
+          expect(findFlyout().exists()).toBe(true);
+        });
+
+        it('closes the flyout menu on outside click', async () => {
+          await findButton().trigger('click');
+          expect(findFlyout().exists()).toBe(true);
+
+          await document.body.click();
+          expect(findFlyout().exists()).toBe(false);
+        });
+      });
+
       describe('when section gets closed', () => {
         beforeEach(async () => {
           createWrapper(
@@ -145,22 +204,6 @@ describe('MenuSection component', () => {
           expect(findCollapse().props('visible')).toBe(false);
           expect(findFlyout().isVisible()).toBe(true);
         });
-      });
-    });
-  });
-
-  describe('`separated` prop', () => {
-    describe('by default (false)', () => {
-      it('does not render a separator', () => {
-        createWrapper({ title: 'Asdf' });
-        expect(wrapper.find('hr').exists()).toBe(false);
-      });
-    });
-
-    describe('when set to true', () => {
-      it('does render a separator', () => {
-        createWrapper({ title: 'Asdf' }, { separated: true });
-        expect(wrapper.find('hr').exists()).toBe(true);
       });
     });
   });

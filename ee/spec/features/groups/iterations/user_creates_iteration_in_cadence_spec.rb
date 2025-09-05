@@ -25,8 +25,11 @@ RSpec.describe 'User creates iteration in a cadence', :js, feature_category: :te
 
     fill_in('Title', with: title)
     fill_in('Description', with: desc)
-    fill_in('Start date', with: start_date.to_date.iso8601)
-    fill_in('Due date', with: due_date.to_date.iso8601)
+
+    # use `clear: nil` to prevent events that open datepicker
+    fill_in('Start date', with: start_date.to_date.iso8601, fill_options: { clear: nil })
+    fill_in('Due date', with: due_date.to_date.iso8601, fill_options: { clear: nil })
+
     click_button('Create iteration')
 
     wait_for_requests
@@ -36,7 +39,7 @@ RSpec.describe 'User creates iteration in a cadence', :js, feature_category: :te
     aggregate_failures do
       expect(page).to have_content(title)
       expect(page).to have_content(desc)
-      expect(page).to have_content(iteration_period_display(iteration))
+      expect(page).to have_content(iteration_period(iteration, use_thin_space: false))
       expect(page).to have_current_path(group_iteration_cadence_iteration_path(group, iteration_cadence_id: cadence.id, id: iteration.id))
     end
   end

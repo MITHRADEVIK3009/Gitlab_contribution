@@ -1,26 +1,25 @@
 import Vue from 'vue';
-import { GlIcon } from '@gitlab/ui';
+import { GlIcon, GlTooltip } from '@gitlab/ui';
 import VueApollo from 'vue-apollo';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import WorkItemRolledUpData from '~/work_items/components/work_item_links/work_item_rolled_up_data.vue';
-import WorkItemRolledUpCount from '~/work_items/components/work_item_links/work_item_rolled_up_count.vue';
+import { WORK_ITEM_TYPE_NAME_EPIC } from '~/work_items/constants';
 import WorkItemRolledUpHealthStatus from 'ee/work_items/components/work_item_links/work_item_rolled_up_health_status.vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.graphql';
-import { workItemByIidResponseFactory } from 'jest/work_items/mock_data';
-import { mockRolledUpHealthStatus } from '../../mock_data';
+import { workItemByIidResponseFactory, mockRolledUpHealthStatus } from '../../mock_data';
 
 Vue.use(VueApollo);
 
-describe('WorkItemRollUpData', () => {
+describe('WorkItemRolledUpData', () => {
   let wrapper;
 
   const findRolledUpWeight = () => wrapper.findByTestId('work-item-rollup-weight');
   const findRolledUpWeightValue = () => wrapper.findByTestId('work-item-weight-value');
+  const findRolledUpWeightCompletedLabel = () => wrapper.findByTestId('weight-completed-label');
   const findRolledUpProgress = () => wrapper.findByTestId('work-item-rollup-progress');
   const findRolledUpProgressValue = () => wrapper.findByTestId('work-item-progress-value');
-  const findRolledUpCount = () => wrapper.findComponent(WorkItemRolledUpCount);
   const findWorkItemRolledUpHealthStatus = () =>
     wrapper.findComponent(WorkItemRolledUpHealthStatus);
 
@@ -35,6 +34,7 @@ describe('WorkItemRollUpData', () => {
     workItemIid = '2',
     workItemQueryHandler = workItemSuccessQueryHandler,
     rolledUpHealthStatus = mockRolledUpHealthStatus,
+    useCachedRolledUpWeights = false,
   } = {}) => {
     wrapper = shallowMountExtended(WorkItemRolledUpData, {
       propsData: {
@@ -42,34 +42,27 @@ describe('WorkItemRollUpData', () => {
         fullPath: 'test/project',
         workItemType,
         workItemIid,
-        workItemId: 'gid://gitlab/WorkItem/2',
         rolledUpHealthStatus,
       },
       apolloProvider: createMockApollo([[workItemByIidQuery, workItemQueryHandler]]),
+      provide: {
+        glFeatures: { useCachedRolledUpWeights },
+      },
     });
   };
 
-  it('renders rolled up count component', () => {
-    createComponent();
-
-    expect(findRolledUpCount().exists()).toBe(true);
-  });
-
   describe('rolled up weight', () => {
     it.each`
-      isRollUp | rolledUpWeight | rollUpWeightVisible | expected
-      ${false} | ${0}           | ${false}            | ${'rollup weight is not displayed'}
-      ${false} | ${10}          | ${false}            | ${'rollup weight is not displayed'}
-      ${true}  | ${0}           | ${true}             | ${'rollup weight is displayed'}
-      ${true}  | ${null}        | ${false}            | ${'rollup weight is not displayed'}
-      ${true}  | ${10}          | ${true}             | ${'rollup weight is displayed'}
+      rolledUpWeight | rollUpWeightVisible | expected
+      ${0}           | ${true}             | ${'rollup weight is displayed'}
+      ${null}        | ${false}            | ${'rollup weight is not displayed'}
+      ${10}          | ${true}             | ${'rollup weight is displayed'}
     `(
       'When the roll up weight is $isRollUp and rolledUpWeight is $rolledUpWeight, $expected',
-      async ({ isRollUp, rollUpWeightVisible, rolledUpWeight }) => {
+      async ({ rollUpWeightVisible, rolledUpWeight }) => {
         const workItemResponse = workItemByIidResponseFactory({
           canUpdate: true,
           rolledUpWeight,
-          editableWeightWidget: !isRollUp,
         });
         createComponent({
           workItemQueryHandler: jest.fn().mockResolvedValue(workItemResponse),
@@ -94,6 +87,44 @@ describe('WorkItemRollUpData', () => {
       expect(findRolledUpWeight().exists()).toBe(true);
       expect(findRolledUpWeight().findComponent(GlIcon).props('name')).toBe('weight');
       expect(findRolledUpWeightValue().text()).toBe('10');
+    });
+
+    describe('tooltip text', () => {
+      const workItemResponse = workItemByIidResponseFactory({
+        canUpdate: true,
+        rolledUpWeight: 10,
+        editableWeightWidget: false,
+      });
+
+      describe('when work item type is an epic', () => {
+        it('mentions issue weight when useCachedRolledUpWeights is false', async () => {
+          createComponent({
+            workItemType: WORK_ITEM_TYPE_NAME_EPIC,
+            useCachedRolledUpWeights: false,
+            workItemQueryHandler: jest.fn().mockResolvedValue(workItemResponse),
+          });
+
+          await waitForPromises();
+
+          expect(findRolledUpWeight().exists()).toBe(true);
+          expect(findRolledUpWeight().findComponent(GlTooltip).text()).toBe('Issue weight');
+          expect(findRolledUpWeightCompletedLabel().text()).toBe('issue weight completed');
+        });
+
+        it('does not mention issue weight when useCachedRolledUpWeights is true', async () => {
+          createComponent({
+            workItemType: WORK_ITEM_TYPE_NAME_EPIC,
+            useCachedRolledUpWeights: true,
+            workItemQueryHandler: jest.fn().mockResolvedValue(workItemResponse),
+          });
+
+          await waitForPromises();
+
+          expect(findRolledUpWeight().exists()).toBe(true);
+          expect(findRolledUpWeight().findComponent(GlTooltip).text()).toBe('Weight');
+          expect(findRolledUpWeightCompletedLabel().text()).toBe('weight completed');
+        });
+      });
     });
   });
 

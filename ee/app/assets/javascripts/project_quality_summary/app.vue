@@ -1,25 +1,25 @@
 <script>
-import { GlSkeletonLoader, GlCard, GlLink, GlIcon, GlPopover } from '@gitlab/ui';
-import { GlSingleStat } from '@gitlab/ui/dist/charts';
+import { GlSkeletonLoader, GlCard, GlLink, GlPopover } from '@gitlab/ui';
+import { GlSingleStat } from '@gitlab/ui/src/charts';
 import { createAlert } from '~/alert';
 import { percent, percentHundred } from '~/lib/utils/unit_format';
 import { helpPagePath } from '~/helpers/help_page_helper';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 import TestRunsEmptyState from './components/test_runs_empty_state.vue';
-import FeedbackBanner from './components/feedback_banner.vue';
 import getProjectQuality from './graphql/queries/get_project_quality.query.graphql';
 import { formatStat } from './utils';
 import { i18n } from './constants';
 
 export default {
+  name: 'ProjectQualitySummaryApp',
   components: {
     GlSkeletonLoader,
     GlCard,
     GlLink,
-    GlIcon,
     GlPopover,
     GlSingleStat,
-    FeedbackBanner,
     TestRunsEmptyState,
+    HelpIcon,
   },
   inject: {
     projectPath: {
@@ -104,21 +104,16 @@ export default {
   i18n,
   testRunsHelpPath: helpPagePath('ci/testing/unit_test_reports'),
   codeQualityHelpPath: helpPagePath('ci/testing/code_quality'),
-  coverageHelpPath: helpPagePath('ci/testing/test_coverage_visualization'),
+  coverageHelpPath: helpPagePath('ci/testing/code_coverage/_index.md'),
 };
 </script>
 <template>
   <div>
-    <feedback-banner />
     <gl-card v-if="$apollo.queries.projectQuality.loading || hasTestRunsData" class="gl-mt-6">
       <template #header>
         <div class="gl-flex gl-items-center gl-justify-between">
           <h5 class="gl-m-2 gl-text-lg">{{ $options.i18n.testRuns.title }}</h5>
-          <gl-icon
-            id="test-runs-question-icon"
-            name="question-o"
-            class="gl-mx-2 gl-cursor-pointer gl-text-blue-600"
-          />
+          <help-icon id="test-runs-question-icon" class="gl-mx-2" />
           <gl-popover
             target="test-runs-question-icon"
             :title="$options.i18n.testRuns.title"
@@ -131,7 +126,7 @@ export default {
               {{ $options.i18n.testRuns.learnMoreLink }}
             </gl-link>
           </gl-popover>
-          <strong class="gl-mx-2 gl-text-gray-500">{{ $options.i18n.subHeader }}</strong>
+          <strong class="gl-mx-2 gl-text-subtle">{{ $options.i18n.subHeader }}</strong>
           <gl-link
             :href="pipelineTestReportPath"
             class="gl-mx-2 gl-grow gl-text-right"
@@ -183,11 +178,7 @@ export default {
       <template #header>
         <div class="gl-flex gl-items-center gl-justify-between">
           <h5 class="gl-m-2 gl-text-lg">{{ $options.i18n.codeQuality.title }}</h5>
-          <gl-icon
-            id="code-quality-icon"
-            name="question-o"
-            class="gl-mx-2 gl-cursor-pointer gl-text-blue-600"
-          />
+          <help-icon id="code-quality-icon" class="gl-mx-2" />
           <gl-popover
             target="code-quality-icon"
             :title="$options.i18n.codeQuality.title"
@@ -200,7 +191,7 @@ export default {
               {{ $options.i18n.codeQuality.learnMoreLink }}
             </gl-link>
           </gl-popover>
-          <strong class="gl-mx-2 gl-text-gray-500">{{ $options.i18n.subHeader }}</strong>
+          <strong class="gl-mx-2 gl-text-subtle">{{ $options.i18n.subHeader }}</strong>
           <gl-link
             :href="pipelineCodeQualityReportPath"
             class="gl-mx-2 gl-grow gl-text-right"
@@ -245,11 +236,7 @@ export default {
       <template #header>
         <div class="gl-flex gl-items-center gl-justify-between">
           <h5 class="gl-m-2 gl-text-lg">{{ $options.i18n.coverage.title }}</h5>
-          <gl-icon
-            id="coverage-question-icon"
-            name="question-o"
-            class="gl-mx-2 gl-cursor-pointer gl-text-blue-600"
-          />
+          <help-icon id="coverage-question-icon" class="gl-mx-2" />
           <gl-popover
             target="coverage-question-icon"
             :title="$options.i18n.coverage.title"
@@ -262,7 +249,7 @@ export default {
               {{ $options.i18n.coverage.learnMoreLink }}
             </gl-link>
           </gl-popover>
-          <strong class="gl-mx-2 gl-text-gray-500">{{ $options.i18n.subHeader }}</strong>
+          <strong class="gl-mx-2 gl-text-subtle">{{ $options.i18n.subHeader }}</strong>
           <gl-link
             :href="coverageChartPath"
             class="gl-mx-2 gl-grow gl-text-right"

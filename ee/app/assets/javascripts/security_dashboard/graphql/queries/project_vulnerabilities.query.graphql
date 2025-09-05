@@ -19,11 +19,15 @@ query projectVulnerabilities(
   $hasMergeRequest: Boolean
   $hasRemediations: Boolean
   $hasAiResolution: Boolean
+  $identifierName: String
   $includeExternalIssueLinks: Boolean = false
   $vetEnabled: Boolean = false
   $clusterAgentId: [ClustersAgentID!]
   $image: [String!]
   $owaspTopTen: [VulnerabilityOwaspTop10!]
+  $owaspTopTen2021: [VulnerabilityOwasp2021Top10!]
+  $includeSeverityOverrides: Boolean = false
+  $reachability: ReachabilityType
 ) {
   project(fullPath: $fullPath) {
     id
@@ -47,6 +51,9 @@ query projectVulnerabilities(
       clusterAgentId: $clusterAgentId
       owaspTopTen: $owaspTopTen
       image: $image
+      identifierName: $identifierName
+      owaspTopTen2021: $owaspTopTen2021
+      reachability: $reachability
     ) {
       nodes {
         ...VulnerabilityFragment

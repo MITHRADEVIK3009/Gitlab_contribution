@@ -103,19 +103,7 @@ RSpec.describe Gitlab::EpicWorkItemSync::Diff, feature_category: :team_planning 
       let_it_be_with_reload(:epic) { create(:epic, :with_synced_work_item, group: group, parent: parent_epic) }
 
       context 'when epic and work item hierarchy are equal' do
-        before do
-          create(:parent_link, work_item_parent: parent_epic.work_item, work_item: epic.work_item)
-        end
-
         it { is_expected.to be_empty }
-      end
-
-      context 'when epic and work item hierarchy are not equal' do
-        before do
-          create(:parent_link, work_item_parent: create(:work_item, :epic), work_item: epic.work_item)
-        end
-
-        it { is_expected.to include("parent_id") }
       end
 
       context 'with relative position check' do
@@ -124,26 +112,15 @@ RSpec.describe Gitlab::EpicWorkItemSync::Diff, feature_category: :team_planning 
         end
 
         context 'when relative_position is equal' do
-          before do
-            create(:parent_link, work_item_parent: parent_epic.work_item, work_item: epic.work_item,
-              relative_position: 10)
-          end
-
           it { is_expected.to be_empty }
         end
 
         context 'when relative_position is not equal' do
           before do
-            create(:parent_link, work_item_parent: parent_epic.work_item, work_item: epic.work_item,
-              relative_position: 11)
+            epic.work_item_parent_link.update!(relative_position: 11)
           end
 
           it { is_expected.to include("relative_position") }
-        end
-
-        context 'when work_item_parent_link record is missing' do
-          it { is_expected.not_to include("relative_position") }
-          it { is_expected.to include("parent_id") }
         end
       end
     end
@@ -202,18 +179,9 @@ RSpec.describe Gitlab::EpicWorkItemSync::Diff, feature_category: :team_planning 
       context 'when epic and work item related epic links are equal' do
         before do
           create(:related_epic_link, source: source, target: target)
-          create(:work_item_link, source: source.work_item, target: target.work_item)
         end
 
         it { is_expected.to be_empty }
-      end
-
-      context 'when work item has no related link but epic has' do
-        before do
-          create(:related_epic_link, source: source, target: target)
-        end
-
-        it { is_expected.to include("related_links") }
       end
 
       context 'when epic has no related link but the work item has' do

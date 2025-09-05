@@ -45,30 +45,51 @@ namespace :admin do
   resource :subscription, only: [:show]
   resources :role_promotion_requests, only: :index
 
+  resource :gitlab_duo, only: [:show], controller: 'gitlab_duo'
   namespace :gitlab_duo do
     resources :seat_utilization, only: [:index]
+    resources :configuration, only: [:index]
+    resources :self_hosted, only: [:index]
+
+    scope :usage do
+      get '/', action: :index, controller: 'usage', as: :usage
+    end
+
+    get 'self_hosted(/*vueroute)', to: 'self_hosted#index'
   end
   get '/code_suggestions', to: redirect('admin/gitlab_duo/seat_utilization')
 
   namespace :ai do
-    resources :self_hosted_models, only: [:index, :new, :create, :edit, :update, :destroy] do
+    ## Support redirection until next major release https://docs.gitlab.com/development/routing/#changing-existing-routes
+    get 'duo_self_hosted(/*vueroute)', to: redirect('admin/gitlab_duo/self_hosted', status: 301)
+    post 'duo_self_hosted/toggle_beta_models', to: 'terms_and_conditions#toggle_beta_models'
+
+    resources :duo_workflow_settings, only: [:create] do
       collection do
-        resources :terms_and_conditions, only: [:index, :create]
+        post :disconnect
       end
     end
-    resources :feature_settings, only: [:index, :edit, :update, :create]
+
+    resources :amazon_q_settings, only: [:index, :create] do
+      collection do
+        post :disconnect
+      end
+    end
   end
 
   # using `only: []` to keep duplicate routes from being created
   resource :application_settings, only: [] do
     get :seat_link_payload
-    match :templates, :advanced_search, :security_and_compliance, :namespace_storage, :analytics, via: [:get, :patch]
+    match :templates, :search, :security_and_compliance, :namespace_storage, :analytics, via: [:get, :patch]
+    get :advanced_search, to: redirect('admin/application_settings/search')
     get :geo, to: "geo/settings#show"
     put :update_microsoft_application
+    put :update_duo_agent_platform
 
     resource :scim_oauth, only: [:create], controller: :scim_oauth, module: 'application_settings'
 
     resources :roles_and_permissions, only: [:index, :new, :edit, :show], module: 'application_settings'
+    resources :service_accounts, path: 'service_accounts(/*vueroute)', only: [:index], module: 'application_settings'
   end
 
   namespace :geo do
@@ -79,6 +100,7 @@ namespace :admin do
         scope '/replication' do
           get '/', to: 'nodes#index'
           get '/:replicable_name_plural', to: 'replicables#index', as: 'site_replicables'
+          get '/:replicable_name_plural/:replicable_id', to: 'replicables#show', as: 'replicable_details'
         end
       end
     end
@@ -105,5 +127,13 @@ namespace :admin do
     collection do
       get :dashboard
     end
+  end
+
+  resources :targeted_messages, only: [:index, :new, :create, :edit, :update]
+
+  resource :data_management do
+    get '/', to: 'data_management#index'
+    get '/:model_name', to: 'data_management#index'
+    get '/:model_name/:id', to: 'data_management#show'
   end
 end

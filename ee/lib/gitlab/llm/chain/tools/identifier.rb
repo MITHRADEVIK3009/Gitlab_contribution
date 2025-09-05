@@ -6,10 +6,12 @@ module Gitlab
       module Tools
         class Identifier < Tool
           include Concerns::AiDependent
+          extend ::Gitlab::Utils::Override
 
           attr_accessor :retries
 
           MAX_RETRIES = 3
+          PROMPT_VERSION = '^1.0.0'
 
           def initialize(context:, options:, stream_response_handler: nil)
             super
@@ -31,7 +33,7 @@ module Gitlab
                   event_name: 'incorrect_response_received',
                   ai_component: 'duo_chat',
                   error_message: authorizer.message)
-                return error_with_message(authorizer.message, error_code: "M3003")
+                return error_with_message(authorizer.message, error_code: "M3003", source: "identifier")
               end
 
               # now the resource in context is being referenced in user input.
@@ -102,9 +104,12 @@ module Gitlab
           traceable :identify_resource, name: 'Identify resource', run_type: 'parser'
 
           def extract_json(response)
-            response = "```json
-                  \{
-                    \"ResourceIdentifierType\": \"" + response
+            unless response.include?("ResourceIdentifierType")
+              response = "```json
+                    \{
+                      \"ResourceIdentifierType\": \"" + response
+            end
+
             response = (Utils::TextProcessing.text_before_stop_word(response, /Question:/) || response).to_s.strip
             content_after_ticks = response.split(/```json/, 2).last
             content_between_ticks = content_after_ticks&.split(/```/, 2)&.first
@@ -142,6 +147,11 @@ module Gitlab
 
             project_path = text.match(reference_pattern_by_type[type])&.values_at(:namespace, :project)
             context.current_user.authorized_projects.find_by_full_path(project_path.join('/')) if project_path
+          end
+
+          override :prompt_version
+          def prompt_version
+            PROMPT_VERSION
           end
         end
       end

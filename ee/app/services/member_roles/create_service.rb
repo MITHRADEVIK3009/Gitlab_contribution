@@ -1,58 +1,38 @@
 # frozen_string_literal: true
 
 module MemberRoles
-  class CreateService < BaseService
-    include ::GitlabSubscriptions::SubscriptionHelper
-
+  class CreateService < ::Authz::CustomRoles::BaseService
     def execute
       return authorized_error unless allowed?
-      return root_group_error if subgroup?
 
-      create_member_role
+      @role = build_role
+      if role.save
+        log_audit_event(action: :created)
+        collect_metrics
+
+        success
+      else
+
+        error
+      end
     end
 
     private
 
+    def build_role
+      MemberRole.new(params.merge(namespace: namespace))
+    end
+
     def allowed?
-      return allowed_for_group? if group
-
-      allowed_for_instance?
+      subject = namespace || :global
+      can?(current_user, :admin_member_role, subject)
     end
 
-    def allowed_for_group?
-      return false unless gitlab_com_subscription?
-      return false unless can?(current_user, :admin_member_role, group)
+    def event_name
+      # TODO: Remove this as part of https://gitlab.com/gitlab-org/gitlab/-/issues/555681
+      return 'create_admin_custom_role' if role.admin_related_role?
 
-      group.custom_roles_enabled?
-    end
-
-    def allowed_for_instance?
-      return false if gitlab_com_subscription?
-
-      can?(current_user, :admin_member_role)
-    end
-
-    def root_group_error
-      ::ServiceResponse.error(message: _('Creation of member role is allowed only for root groups'),
-        reason: :unauthorized)
-    end
-
-    def subgroup?
-      return false unless gitlab_com_subscription?
-
-      !group.root?
-    end
-
-    def create_member_role
-      member_role = MemberRole.new(params.merge(namespace: group))
-
-      if member_role.save
-        log_audit_event(member_role, action: :created)
-
-        ::ServiceResponse.success(payload: { member_role: member_role })
-      else
-        ::ServiceResponse.error(message: member_role.errors.full_messages.join(', '))
-      end
+      'create_custom_role'
     end
   end
 end

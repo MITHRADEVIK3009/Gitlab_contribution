@@ -20,7 +20,7 @@ RSpec.describe 'Group navbar', :js, feature_category: :groups_and_projects do
       sign_in(user)
 
       create_package_nav(_('Operate'))
-      insert_after_nav_item(_('Analyze'), new_nav_item: settings_for_maintainer_nav_item)
+      insert_after_nav_item(_('Observability'), new_nav_item: settings_for_maintainer_nav_item)
       insert_infrastructure_registry_nav(_('Kubernetes'))
     end
 
@@ -28,10 +28,12 @@ RSpec.describe 'Group navbar', :js, feature_category: :groups_and_projects do
       before do
         stub_licensed_features(group_level_devops_adoption: true)
 
-        insert_after_sub_nav_item(
-          _('Contribution analytics'),
-          within: _('Analyze'),
-          new_sub_nav_item_name: _('DevOps adoption')
+        insert_after_nav_item(
+          _('Operate'),
+          new_nav_item: {
+            nav_item: _("Analyze"),
+            nav_sub_items: [_('DevOps adoption')]
+          }
         )
 
         visit group_path(group)
@@ -44,10 +46,12 @@ RSpec.describe 'Group navbar', :js, feature_category: :groups_and_projects do
       before do
         stub_licensed_features(productivity_analytics: true)
 
-        insert_after_sub_nav_item(
-          _('Contribution analytics'),
-          within: _('Analyze'),
-          new_sub_nav_item_name: _('Productivity analytics')
+        insert_after_nav_item(
+          _('Operate'),
+          new_nav_item: {
+            nav_item: _("Analyze"),
+            nav_sub_items: [_('Productivity analytics')]
+          }
         )
 
         visit group_path(group)
@@ -60,10 +64,12 @@ RSpec.describe 'Group navbar', :js, feature_category: :groups_and_projects do
       before do
         stub_licensed_features(cycle_analytics_for_groups: true)
 
-        insert_before_sub_nav_item(
-          _('Contribution analytics'),
-          within: _('Analyze'),
-          new_sub_nav_item_name: _('Value stream analytics')
+        insert_after_nav_item(
+          _('Operate'),
+          new_nav_item: {
+            nav_item: _("Analyze"),
+            nav_sub_items: [_('Value stream analytics')]
+          }
         )
 
         visit group_path(group)
@@ -72,15 +78,66 @@ RSpec.describe 'Group navbar', :js, feature_category: :groups_and_projects do
       it_behaves_like 'verified navigation bar'
     end
 
+    context 'when contributions_analytics_dashboard feature flag is disabled' do
+      before do
+        stub_feature_flags(contributions_analytics_dashboard: false)
+
+        insert_contribution_analytics_nav
+      end
+
+      context 'when devops adoption analytics is available' do
+        before do
+          stub_licensed_features(group_level_devops_adoption: true)
+
+          insert_after_sub_nav_item(
+            _('Contribution analytics'),
+            within: _('Analyze'),
+            new_sub_nav_item_name: _('DevOps adoption')
+          )
+
+          visit group_path(group)
+        end
+
+        it_behaves_like 'verified navigation bar'
+      end
+
+      context 'when productivity analytics is available' do
+        before do
+          stub_licensed_features(productivity_analytics: true)
+
+          insert_after_sub_nav_item(
+            _('Contribution analytics'),
+            within: _('Analyze'),
+            new_sub_nav_item_name: _('Productivity analytics')
+          )
+
+          visit group_path(group)
+        end
+
+        it_behaves_like 'verified navigation bar'
+      end
+
+      context 'when value stream analytics is available' do
+        before do
+          stub_licensed_features(cycle_analytics_for_groups: true)
+
+          insert_before_sub_nav_item(
+            _('Contribution analytics'),
+            within: _('Analyze'),
+            new_sub_nav_item_name: _('Value stream analytics')
+          )
+
+          visit group_path(group)
+        end
+
+        it_behaves_like 'verified navigation bar'
+      end
+    end
+
     context 'when epics are available' do
       before do
         stub_licensed_features(epics: true)
 
-        insert_after_sub_nav_item(
-          _('Issues'),
-          within: _('Plan'),
-          new_sub_nav_item_name: _('Epics')
-        )
         insert_after_sub_nav_item(
           _('Issue board'),
           within: _('Plan'),
@@ -96,6 +153,27 @@ RSpec.describe 'Group navbar', :js, feature_category: :groups_and_projects do
       end
 
       it_behaves_like 'verified navigation bar'
+
+      context 'when work_item_planning_view feature flag is disabled' do
+        let(:plan_nav_items) do
+          [_("Issues"), _("Issue board"), _("Milestones"), (_('Iterations') if Gitlab.ee?)]
+        end
+
+        before do
+          stub_licensed_features(epics: true)
+          stub_feature_flags(work_item_planning_view: false)
+
+          insert_after_sub_nav_item(
+            _('Issues'),
+            within: _('Plan'),
+            new_sub_nav_item_name: _('Epics')
+          )
+
+          visit group_path(group)
+        end
+
+        it_behaves_like 'verified navigation bar'
+      end
     end
 
     context 'when packages are available' do
@@ -110,9 +188,9 @@ RSpec.describe 'Group navbar', :js, feature_category: :groups_and_projects do
           stub_config(registry: { enabled: true })
 
           insert_after_sub_nav_item(
-            _('Package Registry'),
+            _('Package registry'),
             within: _('Deploy'),
-            new_sub_nav_item_name: _('Container Registry')
+            new_sub_nav_item_name: _('Container registry')
           )
 
           visit group_path(group)
@@ -182,6 +260,20 @@ RSpec.describe 'Group navbar', :js, feature_category: :groups_and_projects do
 
       it_behaves_like 'verified navigation bar'
     end
+
+    context 'when virtual registry is available' do
+      before do
+        stub_config(dependency_proxy: { enabled: true })
+        stub_licensed_features(packages_virtual_registry: true)
+
+        insert_virtual_registry_nav
+        insert_dependency_proxy_nav
+
+        visit group_path(group)
+      end
+
+      it_behaves_like 'verified navigation bar'
+    end
   end
 
   context 'for owners', :saas do
@@ -197,7 +289,7 @@ RSpec.describe 'Group navbar', :js, feature_category: :groups_and_projects do
 
     describe 'structure' do
       before do
-        insert_after_nav_item(_('Analyze'), new_nav_item: settings_nav_item)
+        insert_after_nav_item(_('Observability'), new_nav_item: settings_nav_item)
 
         visit group_path(group)
       end
@@ -209,9 +301,9 @@ RSpec.describe 'Group navbar', :js, feature_category: :groups_and_projects do
       before do
         stub_licensed_features(group_saml: true, domain_verification: true)
 
-        insert_after_nav_item(_('Analyze'), new_nav_item: settings_nav_item)
+        insert_after_nav_item(_('Observability'), new_nav_item: settings_nav_item)
         insert_after_sub_nav_item(
-          s_('UsageQuota|Usage Quotas'),
+          s_('UsageQuota|Usage quotas'),
           within: _('Settings'),
           new_sub_nav_item_name: _('SAML SSO')
         )
@@ -229,6 +321,7 @@ RSpec.describe 'Group navbar', :js, feature_category: :groups_and_projects do
           nav_sub_items: [
             _('Security dashboard'),
             _('Vulnerability report'),
+            _('Security inventory'),
             _('Dependency list'),
             _('Audit events'),
             _('Compliance center')
@@ -240,10 +333,12 @@ RSpec.describe 'Group navbar', :js, feature_category: :groups_and_projects do
         stub_licensed_features(
           security_dashboard: true,
           group_level_compliance_dashboard: true,
-          domain_verification: true
+          domain_verification: true,
+          security_inventory: true,
+          dependency_scanning: true
         )
 
-        insert_after_nav_item(_('Analyze'), new_nav_item: settings_nav_item)
+        insert_after_nav_item(_('Observability'), new_nav_item: settings_nav_item)
 
         visit group_path(group)
       end

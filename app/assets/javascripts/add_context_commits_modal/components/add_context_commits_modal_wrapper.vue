@@ -5,6 +5,7 @@ import { mapState, mapActions } from 'vuex';
 import ReviewTabContainer from '~/add_context_commits_modal/components/review_tab_container.vue';
 import { createAlert } from '~/alert';
 import { BV_SHOW_MODAL } from '~/lib/utils/constants';
+import { markRaw } from '~/lib/utils/vue3compat/mark_raw';
 import { __, s__ } from '~/locale';
 import {
   OPERATORS_IS,
@@ -51,7 +52,7 @@ export default {
   },
   data() {
     return {
-      availableTokens: [
+      availableTokens: markRaw([
         {
           icon: 'pencil',
           title: __('Author'),
@@ -91,7 +92,7 @@ export default {
           unique: true,
           optionComponent: DateOption,
         },
-      ],
+      ]),
     };
   },
   computed: {
@@ -104,6 +105,7 @@ export default {
       'contextCommits',
       'contextCommitsLoadingError',
       'selectedCommits',
+      // eslint-disable-next-line vue/no-unused-properties -- searchText is mapped from Vuex and used in handleSearchCommits(),
       'searchText',
       'toRemoveCommits',
     ]),
@@ -280,9 +282,6 @@ export default {
     handleModalHide() {
       this.resetModalState();
     },
-    shouldShowInputDateFormat(value) {
-      return ['Committed-before', 'Committed-after'].indexOf(value) !== -1;
-    },
   },
 };
 </script>
@@ -294,7 +293,7 @@ export default {
     size="md"
     no-focus-on-show
     modal-class="add-review-item-modal"
-    body-class="add-review-item pt-0"
+    body-class="add-review-item !gl-pt-0"
     :scrollable="true"
     :ok-title="__('Save changes')"
     modal-id="add-review-item"
@@ -305,7 +304,7 @@ export default {
     @close="handleModalClose"
     @hide="handleModalHide"
   >
-    <gl-tabs v-model="currentTabIndex" content-class="pt-0">
+    <gl-tabs v-model="currentTabIndex" content-class="!gl-pt-0">
       <gl-tab>
         <template #title>
           <gl-sprintf :message="__('Commits in %{branchName}')">
@@ -317,7 +316,7 @@ export default {
         <div class="gl-mt-3">
           <gl-filtered-search
             ref="filteredSearchInput"
-            class="flex-grow-1"
+            class="!gl-grow"
             :placeholder="__(`Search or filter commits`)"
             :available-tokens="availableTokens"
             @clear="handleSearchCommits"

@@ -33,11 +33,7 @@ input[type='search'] {
 /* stylelint-enable property-no-vendor-prefix */
 
 .form-actions {
-  margin-top: 0;
-  margin-bottom: -$gl-padding;
-  padding: $gl-padding;
-  background-color: $gray-10;
-  border-top: 1px solid $border-color;
+  @apply gl-mt-0 -gl-mb-5 gl-p-5 gl-bg-subtle gl-border-t;
 }
 
 label {
@@ -144,11 +140,6 @@ label {
 }
 
 .input-group {
-  .input-group-prepend,
-  .input-group-append {
-    background-color: $input-group-addon-bg;
-  }
-
   .input-group-prepend:not(:first-child):not(:last-child),
   .input-group-append:not(:first-child):not(:last-child) {
     border-left: 0;
@@ -156,9 +147,9 @@ label {
   }
 }
 
-.form-text.text-muted {
+.form-text {
   margin-bottom: 0;
-  margin-top: #{$grid-size / 2};
+  margin-top: #{$grid-size * 0.5};
   font-size: $gl-font-size;
 
   .invisible {
@@ -168,7 +159,7 @@ label {
 
 .gl-field-error,
 .invalid-feedback {
-  color: $red-500;
+  @apply gl-text-danger;
   font-size: $gl-font-size;
 }
 
@@ -198,15 +189,11 @@ label {
   }
 
   .gl-field-success-message {
-    color: $green-600;
+    @apply gl-text-success;
   }
 
   .gl-field-error-message {
-    color: $red-500;
-  }
-
-  .gl-field-hint {
-    color: $gl-text-color;
+    @apply gl-text-danger;
   }
 }
 
@@ -226,17 +213,8 @@ label {
   }
 }
 
-.input-icon-wrapper,
 .select-wrapper {
   position: relative;
-}
-
-.input-icon-wrapper > .input-icon-right {
-  position: absolute;
-  right: 0.8em;
-  top: 50%;
-  transform: translateY(-50%);
-  color: $gray-400;
 }
 
 .input-lg {
@@ -250,11 +228,7 @@ label {
 
 .add-issuable-form-input-wrapper {
   &.focus {
-    border-color: var(--gray-700, $gray-700);
-
-    input {
-      box-shadow: none;
-    }
+    border-color: var(--gl-control-border-color-focus);
   }
 
   .gl-show-field-errors &.form-control:not(textarea) {

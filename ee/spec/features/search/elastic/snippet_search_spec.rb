@@ -2,16 +2,18 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Snippet elastic search', :js, :clean_gitlab_redis_rate_limiting, :elastic_delete_by_query, :aggregate_failures, feature_category: :global_search do
+RSpec.describe 'Snippet elastic search', :js, :elastic_delete_by_query, :aggregate_failures, feature_category: :global_search do
   let_it_be(:public_project) { create(:project, :public) }
   let_it_be(:regular_user) { create(:user) }
   let_it_be(:authorized_user) { create(:user) }
   let_it_be(:admin_user) { create(:admin) }
-  let_it_be(:authorized_project) { create(:project, namespace: authorized_user.namespace, maintainers: authorized_user) }
+  let_it_be(:authorized_project) do
+    create(:project, namespace: authorized_user.namespace, maintainers: authorized_user)
+  end
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
-
+    stub_ee_application_setting(global_search_limited_indexing_enabled: true)
     create_snippets
 
     sign_in(current_user) if current_user
@@ -25,15 +27,20 @@ RSpec.describe 'Snippet elastic search', :js, :clean_gitlab_redis_rate_limiting,
     context 'as anonymous user' do
       let(:current_user) { nil }
 
-      context 'when block_anonymous_global_searches is enabled' do
+      context 'when global_search_block_anonymous_searches_enabled is enabled' do
+        before do
+          stub_application_setting(global_search_block_anonymous_searches_enabled: true)
+        end
+
         it 'redirects to login page' do
-          expect(page).to have_content('You must be logged in to search across all of GitLab')
+          visit(page)
+          expect(page).to have_current_path("/users/sign_in")
         end
       end
 
-      context 'when block_anonymous_global_searches is disabled' do
-        before(:context) do
-          stub_feature_flags(block_anonymous_global_searches: false)
+      context 'when global_search_block_anonymous_searches_enabled is disabled' do
+        before do
+          stub_application_setting(global_search_block_anonymous_searches_enabled: false)
         end
 
         it 'finds only public snippets' do
@@ -157,17 +164,25 @@ RSpec.describe 'Snippet elastic search', :js, :clean_gitlab_redis_rate_limiting,
 
   def create_snippets
     Sidekiq::Testing.inline! do
-      create(:personal_snippet, :public, title: 'public personal snippet', description: 'a public personal snippet description')
-      create(:project_snippet, :public, title: 'public project snippet', description: 'a public project snippet description', project: public_project)
+      create(:personal_snippet, :public, title: 'public personal snippet',
+        description: 'a public personal snippet description')
+      create(:project_snippet, :public, title: 'public project snippet',
+        description: 'a public project snippet description', project: public_project)
 
-      create(:personal_snippet, :internal, title: 'internal personal snippet', description: 'a internal personal snippet description')
-      create(:project_snippet, :internal, title: 'internal project snippet', description: 'a internal project snippet description', project: public_project)
+      create(:personal_snippet, :internal, title: 'internal personal snippet',
+        description: 'a internal personal snippet description')
+      create(:project_snippet, :internal, title: 'internal project snippet',
+        description: 'a internal project snippet description', project: public_project)
 
-      create(:personal_snippet, :private, title: 'private personal snippet', description: 'a private personal snippet description')
-      create(:project_snippet, :private, title: 'private project snippet', description: 'a private project snippet description', project: public_project)
+      create(:personal_snippet, :private, title: 'private personal snippet',
+        description: 'a private personal snippet description')
+      create(:project_snippet, :private, title: 'private project snippet',
+        description: 'a private project snippet description', project: public_project)
 
-      create(:personal_snippet, :private, title: 'authorized personal snippet', description: 'an authorized personal snippet description', author: authorized_user)
-      create(:project_snippet, :private, title: 'authorized project snippet', description: 'an authorized project snippet description', project: authorized_project)
+      create(:personal_snippet, :private, title: 'authorized personal snippet',
+        description: 'an authorized personal snippet description', author: authorized_user)
+      create(:project_snippet, :private, title: 'authorized project snippet',
+        description: 'an authorized project snippet description', project: authorized_project)
 
       ensure_elasticsearch_index!
     end

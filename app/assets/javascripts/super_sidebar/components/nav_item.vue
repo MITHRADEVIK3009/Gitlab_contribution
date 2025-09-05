@@ -1,5 +1,5 @@
 <script>
-import { GlAvatar, GlButton, GlIcon, GlBadge, GlTooltipDirective } from '@gitlab/ui';
+import { GlAvatar, GlButton, GlIcon, GlBadge, GlTooltip, GlTooltipDirective } from '@gitlab/ui';
 import { s__, sprintf } from '~/locale';
 import {
   CLICK_MENU_ITEM_ACTION,
@@ -26,6 +26,7 @@ export default {
     GlBadge,
     NavItemLink,
     NavItemRouterLink,
+    GlTooltip,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -34,6 +35,7 @@ export default {
     pinnedItemIds: { default: { ids: [] } },
     panelSupportsPins: { default: false },
     panelType: { default: '' },
+    isIconOnly: { default: false },
   },
   props: {
     isInPinnedSection: {
@@ -65,15 +67,29 @@ export default {
       required: false,
       default: false,
     },
+    asyncCount: {
+      type: Object,
+      required: false,
+      default: () => ({}),
+    },
   },
   data() {
     return {
       isMouseIn: false,
       canClickPinButton: false,
+      localPillCount: this.item.pill_count,
     };
   },
   computed: {
     pillData() {
+      if (this.item.pill_count_field) {
+        return this.asyncCount[this.item.pill_count_field];
+      }
+
+      if (this.item.pill_count_dynamic) {
+        return this.localPillCount;
+      }
+
       return this.item.pill_count;
     },
     hasPill() {
@@ -205,11 +221,7 @@ export default {
     },
     updatePillValue({ value, itemId }) {
       if (this.item.id === itemId) {
-        // https://gitlab.com/gitlab-org/gitlab/-/issues/428246
-        // fixing this linting issue is causing the pills not to async update
-        //
-        // eslint-disable-next-line vue/no-mutating-props
-        this.item.pill_count = value;
+        this.localPillCount = value;
       }
     },
   },
@@ -218,6 +230,7 @@ export default {
 
 <template>
   <li
+    v-gl-tooltip.right.viewport="isIconOnly && !isFlyout && item.title"
     class="show-on-focus-or-hover--context hide-on-focus-or-hover--context transition-opacity-on-hover--context gl-relative"
     data-testid="nav-item"
     @mouseenter="isMouseIn = true"
@@ -227,19 +240,25 @@ export default {
       :is="navItemLinkComponent"
       #default="{ isActive }"
       v-bind="linkProps"
-      class="super-sidebar-nav-item show-on-focus-or-hover--control hide-on-focus-or-hover--control gl-relative gl-mb-1 gl-flex gl-min-h-7 gl-items-center gl-gap-3 gl-py-2 !gl-text-default !gl-no-underline focus:gl-focus"
+      class="super-sidebar-nav-item show-on-focus-or-hover--control hide-on-focus-or-hover--control gl-relative gl-mb-1 gl-flex gl-items-center gl-gap-3 gl-py-2 gl-font-semibold gl-text-default !gl-no-underline focus:gl-focus"
       :class="computedLinkClasses"
       data-testid="nav-item-link"
+      :aria-label="item.title"
       @nav-link-click="$emit('nav-link-click')"
     >
       <div
+        v-if="!isFlyout"
         :class="[isActive ? 'gl-opacity-10' : 'gl-opacity-0']"
         class="active-indicator gl-absolute gl-bottom-2 gl-left-2 gl-top-2 gl-transition-all gl-duration-slow"
         aria-hidden="true"
         :style="activeIndicatorStyle"
         data-testid="active-indicator"
       ></div>
-      <div v-if="!isFlyout" class="gl-flex gl-w-6 gl-shrink-0">
+      <div
+        v-if="!isFlyout"
+        class="gl-flex gl-h-6 gl-w-6 gl-shrink-0"
+        :class="{ 'gl-self-start': hasAvatar }"
+      >
         <slot name="icon">
           <gl-icon
             v-if="item.icon"
@@ -249,7 +268,8 @@ export default {
           <gl-icon
             v-else-if="isInPinnedSection"
             name="grip"
-            class="js-draggable-icon show-on-focus-or-hover--target super-sidebar-mix-blend-mode gl-m-auto gl-cursor-grab gl-text-gray-400"
+            class="js-draggable-icon show-on-focus-or-hover--target super-sidebar-mix-blend-mode gl-m-auto gl-cursor-grab"
+            variant="subtle"
           />
           <gl-avatar
             v-else-if="hasAvatar"
@@ -261,14 +281,22 @@ export default {
           />
         </slot>
       </div>
-      <div class="gl-grow gl-text-gray-900" :class="{ 'gl-w-max': isFlyout }">
+      <div
+        v-show="!isIconOnly || isFlyout"
+        class="gl-grow gl-text-default gl-break-anywhere"
+        :class="{ 'gl-w-max': isFlyout }"
+        data-testid="nav-item-link-label"
+      >
         {{ item.title }}
-        <div v-if="item.subtitle" class="gl-truncate-end gl-text-sm gl-text-gray-500">
+        <div v-if="item.subtitle" class="gl-truncate-end gl-text-sm gl-text-subtle">
           {{ item.subtitle }}
         </div>
       </div>
       <slot name="actions"></slot>
-      <span v-if="hasEndSpace" class="gl-flex gl-min-w-6 gl-items-start gl-justify-end">
+      <span
+        v-if="hasEndSpace && !isIconOnly"
+        class="gl-flex gl-min-w-6 gl-items-start gl-justify-end"
+      >
         <gl-badge
           v-if="hasPill"
           variant="neutral"

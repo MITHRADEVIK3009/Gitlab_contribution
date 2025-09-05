@@ -7,10 +7,17 @@ module EE
 
       override :execute
       def execute
+        return if groups.blank?
+
         super
 
-        ::Preloaders::GroupRootAncestorPreloader.new(groups, root_ancestor_preloads).execute
-        ::Gitlab::GroupPlansPreloader.new.preload(groups) if ::Gitlab::CurrentSettings.should_check_namespace_plan?
+        ::Namespaces::Preloaders::GroupRootAncestorPreloader.new(groups, root_ancestor_preloads).execute
+
+        if ::Feature.enabled?(:preload_member_roles, current_user)
+          ::Preloaders::UserMemberRolesInGroupsPreloader.new(groups: groups, user: current_user).execute
+        end
+
+        ::Gitlab::GroupPlansPreloader.new.preload(groups)
       end
 
       private

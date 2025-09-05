@@ -8,7 +8,8 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   include EE::GeoHelpers
   include NamespaceStorageHelpers
 
-  let(:namespace) { create(:namespace) }
+  let_it_be(:organization) { create(:organization) }
+  let(:namespace) { create(:namespace, organization: organization) }
   let!(:ultimate_plan) { create(:ultimate_plan) }
 
   it { is_expected.to have_one(:namespace_limit) }
@@ -17,6 +18,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to have_one :upcoming_reconciliation }
   it { is_expected.to have_one(:storage_limit_exclusion) }
   it { is_expected.to have_one(:system_access_microsoft_application) }
+  it { is_expected.to have_one(:group_system_access_microsoft_application) }
   it { is_expected.to have_many(:ci_minutes_additional_packs) }
   it { is_expected.to have_many(:member_roles) }
   it { is_expected.to have_many(:subscription_add_on_purchases).class_name('GitlabSubscriptions::AddOnPurchase') }
@@ -24,9 +26,13 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to have_one(:audit_event_http_namespace_filter) }
   it { is_expected.to have_one(:audit_event_http_instance_namespace_filter) }
   it { is_expected.to have_one(:zoekt_enabled_namespace) }
+  it { is_expected.to have_one(:knowledge_graph_enabled_namespace) }
   it { is_expected.to have_many(:work_items_colors) }
   it { is_expected.to have_many(:audit_events_streaming_group_namespace_filters).class_name('AuditEvents::Group::NamespaceFilter') }
   it { is_expected.to have_many(:audit_events_streaming_instance_namespace_filters).class_name('AuditEvents::Instance::NamespaceFilter') }
+  it { is_expected.to have_many(:custom_lifecycles).class_name('WorkItems::Statuses::Custom::Lifecycle') }
+  it { is_expected.to have_one(:ai_settings).class_name('Ai::NamespaceSetting') }
+  it { is_expected.to have_many(:custom_statuses).class_name('WorkItems::Statuses::Custom::Status') }
 
   it { is_expected.to delegate_method(:trial?).to(:gitlab_subscription) }
   it { is_expected.to delegate_method(:trial_ends_on).to(:gitlab_subscription) }
@@ -39,10 +45,18 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to delegate_method(:additional_purchased_storage_ends_on=).to(:namespace_limit).with_arguments(:args) }
   it { is_expected.to delegate_method(:experiment_features_enabled).to(:namespace_settings).allow_nil }
   it { is_expected.to delegate_method(:experiment_features_enabled=).to(:namespace_settings).with_arguments(:args).allow_nil }
+  it { is_expected.to delegate_method(:duo_core_features_enabled).to(:namespace_settings).allow_nil }
   it { is_expected.to delegate_method(:duo_features_enabled).to(:namespace_settings) }
   it { is_expected.to delegate_method(:lock_duo_features_enabled).to(:namespace_settings) }
   it { is_expected.to delegate_method(:duo_availability).to(:namespace_settings) }
   it { is_expected.to delegate_method(:security_policy_management_project).to(:security_orchestration_policy_configuration) }
+  it { is_expected.to delegate_method(:allow_enterprise_bypass_placeholder_confirmation).to(:namespace_settings).allow_nil }
+  it { is_expected.to delegate_method(:allow_enterprise_bypass_placeholder_confirmation=).to(:namespace_settings).with_arguments(:args) }
+  it { is_expected.to delegate_method(:enterprise_bypass_expires_at).to(:namespace_settings).allow_nil }
+  it { is_expected.to delegate_method(:enterprise_bypass_expires_at=).to(:namespace_settings).with_arguments(:args) }
+  it { is_expected.to delegate_method(:duo_workflow_mcp_enabled).to(:ai_settings).allow_nil }
+  it { is_expected.to delegate_method(:duo_workflow_mcp_enabled=).to(:ai_settings).with_arguments(:args).allow_nil }
+  it { is_expected.to accept_nested_attributes_for(:ai_settings).update_only(true) }
 
   shared_examples 'plan helper' do |namespace_plan|
     let(:namespace) { create(:namespace_with_plan, plan: "#{plan_name}_plan") }
@@ -337,7 +351,12 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         [
           create(:namespace),
           create(:namespace_with_plan),
-          create(:namespace_with_plan, trial_ends_on: Date.yesterday)
+          create(
+            :namespace_with_plan,
+            trial: true,
+            trial_starts_on: 1.month.ago,
+            trial_ends_on: Date.yesterday
+          )
         ]
       end
 
@@ -350,38 +369,10 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
     end
 
-    describe '.not_in_default_plan', :saas do
-      subject { described_class.not_in_default_plan.ids }
-
-      where(:plan_name, :expect_in_default_plan) do
-        ::Plan::FREE     | true
-        ::Plan::DEFAULT  | true
-        ::Plan::BRONZE   | false
-        ::Plan::SILVER   | false
-        ::Plan::PREMIUM  | false
-        ::Plan::GOLD     | false
-        ::Plan::ULTIMATE | false
-      end
-
-      with_them do
-        it 'returns expected result' do
-          namespace = create(:namespace_with_plan, plan: "#{plan_name}_plan")
-
-          is_expected.to eq(expect_in_default_plan ? [] : [namespace.id])
-        end
-      end
-
-      it 'does not include namespace without subscription' do
-        create(:namespace)
-
-        is_expected.to eq([])
-      end
-    end
-
     describe '.in_specific_plans', :saas do
-      let_it_be(:free_namespace) { create(:namespace_with_plan, plan: :free_plan) }
-      let_it_be(:premium_namespace) { create(:namespace_with_plan, plan: :premium_plan) }
-      let_it_be(:ultimate_namespace) { create(:namespace_with_plan, plan: :ultimate_plan) }
+      let_it_be(:free_namespace) { create(:group_with_plan, plan: :free_plan) }
+      let_it_be(:premium_namespace) { create(:group_with_plan, plan: :premium_plan) }
+      let_it_be(:ultimate_namespace) { create(:group_with_plan, plan: :ultimate_plan) }
 
       it 'returns namespaces with the specified plan names' do
         result = described_class.in_specific_plans(%w[ultimate premium])
@@ -414,6 +405,14 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
         expect(result).to contain_exactly(ultimate_namespace)
       end
+
+      it 'does not return subgroups' do
+        subgroup = create(:group, parent: ultimate_namespace)
+
+        result = described_class.id_in(subgroup).in_specific_plans([nil])
+
+        expect(result).to be_empty
+      end
     end
 
     describe '.not_duo_pro_or_no_add_on', :saas do
@@ -423,7 +422,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       let_it_be(:regular_namespace) { create(:group) }
 
       before_all do
-        create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, namespace: namespace_with_duo_pro)
+        create(:gitlab_subscription_add_on_purchase, :duo_pro, namespace: namespace_with_duo_pro)
         create(:gitlab_subscription_add_on_purchase, :product_analytics, namespace: namespace_with_other_addon)
       end
 
@@ -450,78 +449,6 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
     end
 
-    describe '.eligible_for_trial', :saas do
-      let_it_be(:namespace) { create :namespace }
-
-      subject { described_class.eligible_for_trial.first }
-
-      context 'when there is no subscription' do
-        it { is_expected.to eq(namespace) }
-      end
-
-      context 'when there is a subscription' do
-        context 'with a plan that is eligible for a trial' do
-          where(plan: ::Plan::PLANS_ELIGIBLE_FOR_TRIAL)
-
-          with_them do
-            context 'and has not yet been trialed' do
-              before do
-                create :gitlab_subscription, plan, namespace: namespace
-              end
-
-              it { is_expected.to eq(namespace) }
-            end
-
-            context 'but has already had a trial' do
-              before do
-                create :gitlab_subscription, plan, :expired_trial, namespace: namespace
-              end
-
-              it { is_expected.to be_nil }
-            end
-
-            context 'but is currently being trialed' do
-              before do
-                create :gitlab_subscription, plan, :active_trial, namespace: namespace
-              end
-
-              it { is_expected.to be_nil }
-            end
-          end
-        end
-
-        context 'with a plan that is ineligible for a trial' do
-          where(plan: ::Plan::PAID_HOSTED_PLANS.without(::Plan::PREMIUM))
-
-          with_them do
-            before do
-              create :gitlab_subscription, plan, namespace: namespace
-            end
-
-            it { is_expected.to be_nil }
-          end
-        end
-
-        context 'with duo_enterprise_trials disabled' do
-          before do
-            stub_feature_flags(duo_enterprise_trials_registration: false)
-          end
-
-          context 'with a plan that is ineligible for a trial' do
-            where(plan: ::Plan::PAID_HOSTED_PLANS)
-
-            with_them do
-              before do
-                create :gitlab_subscription, plan, namespace: namespace
-              end
-
-              it { is_expected.to be_nil }
-            end
-          end
-        end
-      end
-    end
-
     describe '.namespace_settings_with_ai_features_enabled' do
       subject { described_class.namespace_settings_with_ai_features_enabled }
 
@@ -542,6 +469,36 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
       context 'when experimental features are disabled' do
         let(:experiment_features_enabled) { false }
+
+        it { is_expected.to be_empty }
+      end
+    end
+
+    describe '.namespace_settings_with_duo_core_features_enabled' do
+      subject { described_class.namespace_settings_with_duo_core_features_enabled }
+
+      let_it_be_with_reload(:group) { create(:group) }
+
+      before do
+        group.namespace_settings.update!(
+          duo_core_features_enabled: duo_core_features_enabled
+        )
+      end
+
+      context 'when duo_core_features_enabled is true' do
+        let(:duo_core_features_enabled) { true }
+
+        it { is_expected.to contain_exactly(group) }
+      end
+
+      context 'when duo_core_features_enabled is false' do
+        let(:duo_core_features_enabled) { false }
+
+        it { is_expected.to be_empty }
+      end
+
+      context 'when duo_core_features_enabled is null' do
+        let(:duo_core_features_enabled) { nil }
 
         it { is_expected.to be_empty }
       end
@@ -590,6 +547,69 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         expect(results).not_to include(top_namespace2)
       end
     end
+
+    describe '.in_active_trial', :saas do
+      let_it_be(:namespace_with_active_trial) do
+        create(:namespace_with_plan, plan: :ultimate_trial_plan,
+          trial: true,
+          trial_starts_on: 1.month.ago,
+          trial_ends_on: 1.month.from_now)
+      end
+
+      let_it_be(:namespace_with_expired_trial) do
+        create(:namespace_with_plan, plan: :ultimate_trial_plan,
+          trial: true,
+          trial_starts_on: 2.months.ago,
+          trial_ends_on: 1.day.ago)
+      end
+
+      let_it_be(:namespace_without_trial) do
+        create(:namespace_with_plan, plan: :ultimate_plan)
+      end
+
+      it 'returns only namespaces with active trials' do
+        expect(described_class.in_active_trial).to contain_exactly(namespace_with_active_trial)
+      end
+
+      it 'excludes namespaces with expired trials' do
+        expect(described_class.in_active_trial).not_to include(namespace_with_expired_trial)
+      end
+
+      it 'excludes namespaces without trials' do
+        expect(described_class.in_active_trial).not_to include(namespace_without_trial)
+      end
+    end
+
+    describe '.free_or_trial', :saas do
+      let_it_be(:namespace_with_active_trial) do
+        create(:namespace_with_plan, plan: :ultimate_trial_plan,
+          trial: true,
+          trial_starts_on: 1.month.ago,
+          trial_ends_on: 1.month.from_now)
+      end
+
+      let_it_be(:namespace_with_free_plan) do
+        create(:namespace_with_plan, plan: :free_plan)
+      end
+
+      let_it_be(:namespace_with_ultimate_plan) do
+        create(:namespace_with_plan, plan: :ultimate_plan)
+      end
+
+      let_it_be(:namespace_without_subscription) { create(:namespace) }
+
+      it 'returns namespaces with active trials' do
+        expect(described_class.free_or_trial).to include(namespace_with_active_trial)
+      end
+
+      it 'returns namespaces with free plan' do
+        expect(described_class.free_or_trial).to include(namespace_with_free_plan)
+      end
+
+      it 'excludes namespaces with paid plans' do
+        expect(described_class.free_or_trial).not_to include(namespace_with_ultimate_plan)
+      end
+    end
   end
 
   context 'validation' do
@@ -634,7 +654,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
   describe 'after_commit :sync_name_with_customers_dot', :request_store do
     let(:owner) { create(:user) }
-    let(:namespace) { create(:group) }
+    let(:namespace) { create(:group, organization: organization) }
     let(:privatized_by_abuse_automation) { false }
     let(:block_namespace_name_update) { false }
 
@@ -713,7 +733,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
         context 'when the namespace is not root' do
           before do
-            namespace.parent = build(:group)
+            namespace.parent = build(:group, organization: organization)
           end
 
           include_examples 'no sync'
@@ -980,11 +1000,11 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     shared_examples 'uses an implied configuration' do
       it 'is a non persisted PlanLimits' do
         expect(subject.id).to be_nil
-        expect(subject).to be_kind_of(PlanLimits)
+        expect(subject).to be_a(PlanLimits)
       end
 
       it 'has all limits defined' do
-        limits = subject.attributes.except('id', 'plan_id', 'dashboard_limit_enabled_at', 'updated_at')
+        limits = subject.attributes.except('id', 'plan_id', 'repository_size', 'dashboard_limit_enabled_at', 'updated_at')
         limits.each do |_attribute, limit|
           expect(limit).not_to be_nil
         end
@@ -1221,6 +1241,161 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#has_active_add_on_purchase?' do
+    let!(:duo_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+
+    context 'when current gitlab instance is saas', :saas do
+      let_it_be(:parent) { create(:group) }
+      let_it_be(:namespace) { create(:group, parent: parent) }
+
+      context 'when current namespace has no duo enterprise add_on' do
+        it 'has no active duo enterprise add_on' do
+          expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_falsey
+        end
+      end
+
+      context 'when root parent namespace has expired duo enterprise add_on' do
+        it 'has no active duo enterprise add_on' do
+          create(:gitlab_subscription_add_on_purchase, :expired, namespace: parent, add_on: duo_add_on)
+
+          expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_falsey
+        end
+      end
+
+      context 'when root namespace has active duo enterprise add_on' do
+        let!(:purchase) do
+          create(:gitlab_subscription_add_on_purchase,
+            namespace: parent,
+            add_on: duo_add_on)
+        end
+
+        it 'has active duo enterprise add_on' do
+          expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_truthy
+        end
+      end
+    end
+
+    context 'when current gitlab instance is self managed' do
+      context 'when current self managed instance has duo enterprise add_on' do
+        let!(:purchase) do
+          create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: duo_add_on)
+        end
+
+        it 'has active duo enterprise add_on' do
+          expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_truthy
+        end
+      end
+
+      context 'when the instance has expired duo enterprise add_on' do
+        let!(:purchase) do
+          create(:gitlab_subscription_add_on_purchase, :expired, :self_managed, add_on: duo_add_on)
+        end
+
+        it 'has no active duo enterprise add_on' do
+          expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_falsey
+        end
+      end
+    end
+  end
+
+  describe '#auto_duo_code_review_settings_available?' do
+    let_it_be(:namespace) { create(:group) }
+    let!(:duo_enterprise_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+
+    subject { namespace.auto_duo_code_review_settings_available? }
+
+    context 'when feature flag is disabled' do
+      before do
+        stub_feature_flags(cascading_auto_duo_code_review_settings: false)
+      end
+
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when feature flag is enabled' do
+      before do
+        stub_feature_flags(cascading_auto_duo_code_review_settings: namespace)
+      end
+
+      context 'when duo_features_enabled is false' do
+        before do
+          allow(namespace.namespace_settings).to receive(:duo_features_enabled?).and_return(false)
+        end
+
+        it { is_expected.to be_falsey }
+      end
+
+      context 'when duo_features_enabled is true' do
+        before do
+          allow(namespace.namespace_settings).to receive(:duo_features_enabled?).and_return(true)
+        end
+
+        context 'when namespace does not have duo_enterprise add-on' do
+          it { is_expected.to be_falsey }
+        end
+
+        context 'when namespace has duo_enterprise add-on' do
+          context 'on SaaS', :saas do
+            before do
+              stub_ee_application_setting(should_check_namespace_plan: true)
+            end
+
+            context 'when add-on is expired' do
+              before do
+                create(:gitlab_subscription_add_on_purchase, :expired, namespace: namespace, add_on: duo_enterprise_add_on)
+              end
+
+              it { is_expected.to be_falsey }
+            end
+
+            context 'when add-on is active' do
+              before do
+                create(:gitlab_subscription_add_on_purchase, namespace: namespace, add_on: duo_enterprise_add_on)
+              end
+
+              it { is_expected.to be_truthy }
+            end
+
+            context 'for a subgroup' do
+              let_it_be(:parent) { create(:group) }
+              let_it_be(:subgroup) { create(:group, parent: parent) }
+
+              subject { subgroup.auto_duo_code_review_settings_available? }
+
+              before do
+                stub_feature_flags(cascading_auto_duo_code_review_settings: subgroup)
+                allow(subgroup.namespace_settings).to receive(:duo_features_enabled?).and_return(true)
+                create(:gitlab_subscription_add_on_purchase, namespace: parent, add_on: duo_enterprise_add_on)
+              end
+
+              it 'inherits from parent namespace' do
+                expect(subject).to be_truthy
+              end
+            end
+          end
+
+          context 'on self-managed' do
+            context 'when instance has duo_enterprise add-on' do
+              before do
+                create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: duo_enterprise_add_on)
+              end
+
+              it { is_expected.to be_truthy }
+            end
+
+            context 'when instance has expired duo_enterprise add-on' do
+              before do
+                create(:gitlab_subscription_add_on_purchase, :expired, :self_managed, add_on: duo_enterprise_add_on)
+              end
+
+              it { is_expected.to be_falsey }
+            end
+          end
+        end
+      end
+    end
+  end
+
   describe '#billable_members_count' do
     let(:user) { create(:user) }
 
@@ -1275,30 +1450,49 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
-  context 'When duo_enterprise_trials are disabled' do
-    before do
-      stub_feature_flags(duo_enterprise_trials_registration: false)
+  describe '#trial_active?', :saas do
+    let(:namespace) do
+      build(:namespace,
+        gitlab_subscription: build(:gitlab_subscription,
+          trial: trial,
+          trial_starts_on: trial_starts_on,
+          trial_ends_on: trial_ends_on
+        )
+      )
     end
 
-    describe '#plan_eligible_for_trial?', :saas do
-      let(:namespace) { create(:namespace_with_plan, plan: plan) }
+    where(:trial, :trial_starts_on, :trial_ends_on, :result) do
+      false  | 60.days.ago  | Date.tomorrow | false
+      true   | nil          | Date.tomorrow | false
+      true   | 60.days.ago  | nil           | false
+      true   | 60.days.ago  | Date.current  | false
+      true   | 60.days.ago  | Date.tomorrow | true
+    end
 
-      subject { namespace.eligible_for_trial? }
+    subject { namespace.trial_active? }
 
-      where(:plan, :eligible) do
-        [
-          [:ultimate_plan, false],
-          [:premium_plan, false],
-          [:free_plan, true],
-          [:default_plan, true]
-        ]
-      end
+    with_them do
+      it { is_expected.to eq(result) }
+    end
+  end
 
-      with_them do
-        it "#{params[:plan]} is #{params[:eligible] && 'not'} eligible for trial" do
-          expect(subject).to eq(eligible)
-        end
-      end
+  describe '#trial_expired?', :saas do
+    let(:namespace) do
+      build(:namespace,
+        gitlab_subscription: build(:gitlab_subscription, trial_ends_on: trial_ends_on)
+      )
+    end
+
+    where(:trial_ends_on, :result) do
+      nil           | false
+      Date.tomorrow | false
+      Date.current  | true
+    end
+
+    subject { namespace.trial_expired? }
+
+    with_them do
+      it { is_expected.to eq(result) }
     end
   end
 
@@ -1543,6 +1737,70 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#projects_with_repository_size_limit_usage_ratio_greater_than' do
+    let(:instance_limit) { 10.gigabytes }
+    let_it_be_with_refind(:namespace) { create(:namespace) }
+    let_it_be_with_refind(:project_1) { create_project(repository_size: 18.gigabytes) }
+    let_it_be_with_refind(:project_2) { create_project(repository_size: 12.gigabytes) }
+
+    before do
+      stub_ee_application_setting(repository_size_limit: instance_limit)
+    end
+
+    it 'returns both projects for ratio: 1' do
+      expect(namespace.projects_with_repository_size_limit_usage_ratio_greater_than(ratio: 1))
+        .to match_array([project_1, project_2])
+    end
+
+    context 'when one of the projects has a bigger limit' do
+      before do
+        project_1.update!(repository_size_limit: 20.gigabytes)
+      end
+
+      it 'returns only one project for ratio: 1' do
+        expect(namespace.projects_with_repository_size_limit_usage_ratio_greater_than(ratio: 1))
+          .to match_array([project_2])
+      end
+
+      it 'returns both projects for ratio: 0.8' do
+        expect(namespace.projects_with_repository_size_limit_usage_ratio_greater_than(ratio: 0.8))
+        .to match_array([project_1, project_2])
+      end
+    end
+
+    context 'when one of the projects has no limit' do
+      before do
+        project_1.update!(repository_size_limit: 0)
+      end
+
+      it 'returns only one project for ratio: 1' do
+        expect(namespace.projects_with_repository_size_limit_usage_ratio_greater_than(ratio: 1))
+          .to match_array([project_2])
+      end
+
+      it 'returns only one project for ratio: 0.8' do
+        expect(namespace.projects_with_repository_size_limit_usage_ratio_greater_than(ratio: 0.8))
+        .to match_array([project_2])
+      end
+    end
+
+    context 'when namespace has a limit bigger than the instance' do
+      before do
+        namespace.update!(repository_size_limit: 15.gigabytes)
+      end
+
+      it 'returns only one project for ratio: 1' do
+        expect(namespace.projects_with_repository_size_limit_usage_ratio_greater_than(ratio: 1))
+        .to match_array([project_1])
+      end
+
+      it 'returns both projects for ratio: 0.1' do
+        expect(namespace.projects_with_repository_size_limit_usage_ratio_greater_than(ratio: 0.1))
+        .to match_array([project_1, project_2])
+      end
+    end
+  end
+
   describe '#total_repository_size', feature_category: :consumables_cost_management do
     let(:namespace) { create(:namespace) }
 
@@ -1565,8 +1823,6 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   end
 
   describe '#contains_locked_projects?', feature_category: :consumables_cost_management do
-    using RSpec::Parameterized::TableSyntax
-
     let_it_be(:namespace) { create(:namespace) }
 
     before_all do
@@ -1611,6 +1867,30 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         expect(namespace.actual_repository_size_limit).to eq(repository_size_limit)
       end
     end
+
+    context 'with repository_size_limit set in plans_limits' do
+      before do
+        namespace.actual_plan.actual_limits.update!(repository_size: 500)
+      end
+
+      context 'when not in gitlab.com' do
+        it 'returns the global repository_size_limit' do
+          expect(namespace.actual_repository_size_limit).to eq(1000)
+        end
+      end
+
+      context 'when in gitlab.com', :saas do
+        it 'returns plan limit' do
+          expect(namespace.actual_repository_size_limit).to eq(500)
+        end
+
+        it 'returns the value set locally, overriding the plan limit' do
+          namespace.update_attribute(:repository_size_limit, 75)
+
+          expect(namespace.actual_size_limit).to eq(75)
+        end
+      end
+    end
   end
 
   describe '#actual_size_limit', feature_category: :consumables_cost_management do
@@ -1622,8 +1902,38 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         stub_ee_application_setting(repository_size_limit: repository_size_limit)
       end
 
-      it 'returns the value set globally' do
+      it 'returns the global repository_size_limit' do
         expect(namespace.actual_size_limit).to eq(repository_size_limit)
+      end
+
+      context 'with repository_size_limit set in plans_limits' do
+        before do
+          namespace.actual_plan.actual_limits.update!(repository_size: 500)
+        end
+
+        context 'when not in gitlab.com' do
+          it 'returns the global repository_size_limit' do
+            expect(namespace.actual_size_limit).to eq(repository_size_limit)
+          end
+
+          it 'returns the value set locally, overriding the global limit' do
+            namespace.update_attribute(:repository_size_limit, 75)
+
+            expect(namespace.actual_size_limit).to eq(75)
+          end
+        end
+
+        context 'when in gitlab.com', :saas do
+          it 'returns plan limit' do
+            expect(namespace.actual_size_limit).to eq(500)
+          end
+
+          it 'returns the value set locally, overriding the plan limit' do
+            namespace.update_attribute(:repository_size_limit, 75)
+
+            expect(namespace.actual_size_limit).to eq(75)
+          end
+        end
       end
 
       it 'returns the value set locally' do
@@ -1707,10 +2017,10 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     # Note: Group transfers are not yet implemented
     context 'when a group is transferred into a root group' do
       context 'when the root group "Membership lock" is enabled' do
-        let(:root_group) { create(:group, membership_lock: true) }
+        let(:root_group) { create(:group, membership_lock: true, organization: organization) }
 
         context 'when the subgroup "Membership lock" is enabled' do
-          let(:subgroup) { create(:group, membership_lock: true) }
+          let(:subgroup) { create(:group, membership_lock: true, organization: organization) }
 
           it 'the subgroup "Membership lock" does not change' do
             subgroup.parent = root_group
@@ -1721,7 +2031,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         end
 
         context 'when the subgroup "Membership lock" is disabled' do
-          let(:subgroup) { create(:group) }
+          let(:subgroup) { create(:group, organization: organization) }
 
           it 'the subgroup "Membership lock" not changed' do
             subgroup.parent = root_group
@@ -1733,10 +2043,10 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
 
       context 'when the root group "Membership lock" is disabled' do
-        let(:root_group) { create(:group) }
+        let(:root_group) { create(:group, organization: organization) }
 
         context 'when the subgroup "Membership lock" is enabled' do
-          let(:subgroup) { create(:group, membership_lock: true) }
+          let(:subgroup) { create(:group, membership_lock: true, organization: organization) }
 
           it 'the subgroup "Membership lock" does not change' do
             subgroup.parent = root_group
@@ -1747,7 +2057,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         end
 
         context 'when the subgroup "Membership lock" is disabled' do
-          let(:subgroup) { create(:group) }
+          let(:subgroup) { create(:group, organization: organization) }
 
           it 'the subgroup "Membership lock" does not change' do
             subgroup.parent = root_group
@@ -1857,8 +2167,8 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         stub_feature_flags(namespace_storage_limit: false)
       end
 
-      it 'returns an instance of RootExcessSize' do
-        expect(root_storage_size).to be_an_instance_of(::Namespaces::Storage::RootExcessSize)
+      it 'returns an instance of Namespaces::Storage::RepositoryLimit::Enforcement' do
+        expect(root_storage_size).to be_an_instance_of(::Namespaces::Storage::RepositoryLimit::Enforcement)
       end
     end
 
@@ -1869,8 +2179,8 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         stub_feature_flags(namespace_storage_limit: false)
       end
 
-      it 'returns an instance of RootExcessSize' do
-        expect(root_storage_size).to be_an_instance_of(::Namespaces::Storage::RootExcessSize)
+      it 'returns an instance of Namespaces::Storage::RepositoryLimit::Enforcement' do
+        expect(root_storage_size).to be_an_instance_of(::Namespaces::Storage::RepositoryLimit::Enforcement)
       end
     end
 
@@ -1884,11 +2194,33 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         expect(root_storage_size).to be_an_instance_of(::Namespaces::Storage::RootSize)
       end
 
-      it 'returns an instance of RootExcessSize for a paid namespace' do
+      it 'returns an instance of Namespaces::Storage::RepositoryLimit::Enforcement for a paid namespace' do
         paid_namespace = create(:namespace_with_plan, plan: :ultimate_plan)
 
-        expect(paid_namespace.root_storage_size).to be_an_instance_of(::Namespaces::Storage::RootExcessSize)
+        expect(paid_namespace.root_storage_size).to be_an_instance_of(::Namespaces::Storage::RepositoryLimit::Enforcement)
       end
+    end
+  end
+
+  describe 'seat_control_available?' do
+    let_it_be(:namespace) { create(:group) }
+
+    subject(:seat_control_available?) { namespace.seat_control_available? }
+
+    where(:user_cap, :block_overages, :expected) do
+      true  | true  | true
+      true  | false | true
+      false | true  | true
+      false | false | false
+    end
+
+    with_them do
+      before do
+        allow(namespace).to receive(:user_cap_available?).and_return(user_cap)
+        allow(namespace).to receive(:block_overages_available?).and_return(block_overages)
+      end
+
+      it { is_expected.to be expected }
     end
   end
 
@@ -1918,6 +2250,59 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#block_overages_available?', :saas do
+    let_it_be(:namespace) { create(:group) }
+
+    let(:end_date) { 5.days.from_now }
+
+    subject(:block_overages_available?) { namespace.block_overages_available? }
+
+    before do
+      stub_saas_features(gitlab_com_subscriptions: true)
+
+      create(:gitlab_subscription, namespace: namespace, hosted_plan: create(:ultimate_plan), end_date: end_date)
+    end
+
+    context 'when not on Gitlab.com' do
+      before do
+        stub_saas_features(gitlab_com_subscriptions: false)
+      end
+
+      it { is_expected.to be false }
+    end
+
+    context 'when the namespace is not a group' do
+      let(:user) { create(:user) }
+      let(:namespace) { user.namespace }
+
+      it { is_expected.to be false }
+    end
+
+    context 'with no subscription' do
+      before do
+        allow(namespace).to receive(:gitlab_subscription).and_return(nil)
+      end
+
+      it { is_expected.to be false }
+    end
+
+    context 'without a paid plan' do
+      before do
+        allow(namespace.gitlab_subscription).to receive(:has_a_paid_hosted_plan?).and_return(false)
+      end
+
+      it { is_expected.to be false }
+    end
+
+    context 'with an expired subscription' do
+      let(:end_date) { 1.day.ago }
+
+      it { is_expected.to be false }
+    end
+
+    it { is_expected.to be true }
+  end
+
   describe '#capacity_left_for_user?' do
     let(:namespace) { build(:namespace) }
 
@@ -1934,15 +2319,208 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#designated_as_csp?' do
+    include Security::PolicyCspHelpers
+
+    subject { group.designated_as_csp? }
+
+    let(:group) { create(:group) }
+
+    it { is_expected.to be(false) }
+
+    context 'when the group is designated as a CSP group' do
+      before do
+        stub_csp_group(group)
+      end
+
+      it { is_expected.to be(true) }
+
+      context 'when feature flag "security_policies_csp" is disabled' do
+        before do
+          stub_feature_flags(security_policies_csp: false)
+        end
+
+        it { is_expected.to be(false) }
+      end
+    end
+  end
+
+  describe '#all_projects_with_csp_in_batches' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:subgroup) { create(:group, parent: group) }
+    let_it_be(:group_project) { create(:project, group: group) }
+    let_it_be(:subgroup_project) { create(:project, group: subgroup) }
+    let_it_be(:other_project) { create(:project) }
+    let_it_be(:archived_project) { create(:project, :archived, group: group) }
+    let_it_be(:project_marked_for_deletion) { create(:project, group: group, marked_for_deletion_at: Time.zone.now) }
+
+    def yielded_projects(group, **args)
+      results = []
+      group.all_projects_with_csp_in_batches(**args) { |projects| results += projects }
+
+      results
+    end
+
+    it 'yields all projects' do
+      expect(yielded_projects(group))
+        .to contain_exactly(group_project, subgroup_project, archived_project, project_marked_for_deletion)
+    end
+
+    context 'with only_active: true' do
+      it 'yields only active projects' do
+        expect(yielded_projects(group, only_active: true)).to contain_exactly(group_project, subgroup_project)
+      end
+    end
+
+    context 'when used for a CSP group' do
+      include_context 'with csp group configuration'
+
+      it 'yields all projects' do
+        expect(yielded_projects(csp_group))
+          .to contain_exactly(group_project, subgroup_project, other_project, csp_policy_project,
+            archived_project, project_marked_for_deletion)
+      end
+
+      context 'with only_active: true' do
+        it 'yields only active projects' do
+          expect(yielded_projects(csp_group, only_active: true))
+            .to contain_exactly(group_project, subgroup_project, other_project, csp_policy_project)
+        end
+      end
+
+      context 'with feature flag "security_policies_csp" disabled' do
+        before do
+          stub_feature_flags(security_policies_csp: false)
+        end
+
+        it 'yields only the group projects' do
+          expect(yielded_projects(csp_group)).to contain_exactly(csp_policy_project)
+        end
+      end
+    end
+  end
+
+  describe '#organization_csp_namespace' do
+    include Security::PolicyCspHelpers
+
+    subject { group.organization_csp_namespace }
+
+    let(:group) { create(:group) }
+
+    it { is_expected.to be_nil }
+
+    context 'when the group is designated as a CSP group' do
+      before do
+        stub_csp_group(group)
+      end
+
+      it { is_expected.to eq(group) }
+
+      context 'when feature flag "security_policies_csp" is disabled' do
+        before do
+          stub_feature_flags(security_policies_csp: false)
+        end
+
+        it { is_expected.to be_nil }
+      end
+    end
+  end
+
+  describe '#all_project_ids_with_csp_in_batches' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:subgroup) { create(:group, parent: group) }
+    let_it_be(:group_project) { create(:project, group: group) }
+    let_it_be(:subgroup_project) { create(:project, group: subgroup) }
+    let_it_be(:other_project) { create(:project) }
+
+    def yielded_projects(group)
+      results = []
+      group.all_project_ids_with_csp_in_batches { |projects| results += projects }
+
+      results
+    end
+
+    it 'yields projects' do
+      expect(yielded_projects(group)).to contain_exactly(group_project, subgroup_project)
+    end
+
+    context 'when used for a CSP group' do
+      include_context 'with csp group configuration'
+
+      it 'yields projects' do
+        expect(yielded_projects(csp_group))
+          .to contain_exactly(group_project, subgroup_project, other_project, csp_policy_project)
+      end
+
+      context 'with feature flag "security_policies_csp" disabled' do
+        before do
+          stub_feature_flags(security_policies_csp: false)
+        end
+
+        it 'yields only the group projects' do
+          expect(yielded_projects(csp_group)).to contain_exactly(csp_policy_project)
+        end
+      end
+    end
+  end
+
+  describe '#self_ancestor_ids_with_csp' do
+    subject { subgroup.self_and_ancestor_ids_with_csp }
+
+    let_it_be(:group) { create(:group) }
+    let_it_be_with_refind(:subgroup) { create(:group, parent: group) }
+    let_it_be(:sub_subgroup) { create(:group, parent: subgroup) }
+
+    it { is_expected.to match([subgroup.id, group.id]) }
+
+    context 'with a CSP group' do
+      include_context 'with csp group configuration'
+
+      it { is_expected.to match([subgroup.id, group.id, csp_group.id]) }
+
+      context 'with feature flag "security_policies_csp" disabled' do
+        before do
+          stub_feature_flags(security_policies_csp: false)
+        end
+
+        it { is_expected.to match([subgroup.id, group.id]) }
+      end
+    end
+  end
+
+  describe '#ancestor_ids_with_csp' do
+    subject { subgroup.ancestor_ids_with_csp }
+
+    let_it_be(:group) { create(:group) }
+    let_it_be_with_refind(:subgroup) { create(:group, parent: group) }
+    let_it_be(:sub_subgroup) { create(:group, parent: subgroup) }
+
+    it { is_expected.to contain_exactly(group.id) }
+
+    context 'with a CSP group' do
+      include_context 'with csp group configuration'
+
+      it { is_expected.to match([group.id, csp_group.id]) }
+
+      context 'with feature flag "security_policies_csp" disabled' do
+        before do
+          stub_feature_flags(security_policies_csp: false)
+        end
+
+        it { is_expected.to contain_exactly(group.id) }
+      end
+    end
+  end
+
   describe '#all_security_orchestration_policy_configurations' do
-    subject { child_group_2.all_security_orchestration_policy_configurations }
+    subject(:configurations) { child_group_2.all_security_orchestration_policy_configurations }
 
-    let!(:parent_group) { create(:group) }
-    let!(:child_group) { create(:group, parent: parent_group) }
-    let!(:child_group_2) { create(:group, parent: child_group) }
+    let_it_be(:parent_group) { create(:group) }
+    let_it_be(:child_group) { create(:group, parent: parent_group) }
+    let_it_be_with_refind(:child_group_2) { create(:group, parent: child_group) }
 
-    let!(:parent_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group) }
-    let!(:child_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group_2) }
+    let_it_be(:parent_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group) }
+    let_it_be(:child_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group_2) }
 
     context 'when configuration is invalid' do
       before do
@@ -1952,7 +2530,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
 
       it 'returns empty list' do
-        expect(subject).to be_empty
+        expect(configurations).to be_empty
       end
 
       context 'when including invalid configurations' do
@@ -1964,37 +2542,66 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
     context 'when configuration is valid' do
       before do
-        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 2) do |configuration|
+        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 3) do |configuration|
           allow(configuration).to receive(:policy_configuration_valid?).and_return(true)
         end
       end
 
       it 'returns security policy configurations for all valid parent groups' do
-        expect(subject).to match_array(
+        expect(configurations).to match_array(
           [
             parent_security_orchestration_policy_configuration,
             child_security_orchestration_policy_configuration
           ]
         )
       end
+
+      context 'with a designated CSP group' do
+        include_context 'with csp group configuration'
+
+        it 'returns security policy configurations including the CSP configuration' do
+          expect(configurations).to match_array(
+            [
+              csp_security_orchestration_policy_configuration,
+              parent_security_orchestration_policy_configuration,
+              child_security_orchestration_policy_configuration
+            ]
+          )
+        end
+
+        context 'when feature flag "security_policies_csp" is disabled' do
+          before do
+            stub_feature_flags(security_policies_csp: false)
+          end
+
+          it 'does not include the CSP configuration' do
+            expect(configurations).to match_array(
+              [
+                parent_security_orchestration_policy_configuration,
+                child_security_orchestration_policy_configuration
+              ]
+            )
+          end
+        end
+      end
     end
   end
 
   describe '#all_inherited_security_orchestration_policy_configurations' do
-    subject { child_group_2.all_inherited_security_orchestration_policy_configurations }
+    subject(:configurations) { child_group_2.all_inherited_security_orchestration_policy_configurations }
 
     let_it_be(:parent_group) { create(:group) }
     let_it_be(:child_group) { create(:group, parent: parent_group) }
-    let_it_be(:child_group_2) { create(:group, parent: child_group) }
+    let_it_be_with_refind(:child_group_2) { create(:group, parent: child_group) }
 
     let_it_be(:parent_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group) }
     let_it_be(:child_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group_2) }
 
     context 'when there is no configuration for group ancestors' do
-      subject { parent_group.all_inherited_security_orchestration_policy_configurations }
+      subject(:configurations) { parent_group.all_inherited_security_orchestration_policy_configurations }
 
       it 'returns empty list' do
-        expect(subject).to be_empty
+        expect(configurations).to be_empty
       end
     end
 
@@ -2006,23 +2613,50 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       end
 
       it 'returns empty list' do
-        expect(subject).to be_empty
+        expect(configurations).to be_empty
       end
     end
 
     context 'when configuration is valid' do
       before do
-        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 2) do |configuration|
+        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 3) do |configuration|
           allow(configuration).to receive(:policy_configuration_valid?).and_return(true)
         end
       end
 
       it 'returns security policy configurations for all valid parent groups' do
-        expect(subject).to match_array(
+        expect(configurations).to match_array(
           [
             parent_security_orchestration_policy_configuration
           ]
         )
+      end
+
+      context 'with a designated CSP group' do
+        include_context 'with csp group configuration'
+
+        it 'returns security policy configurations including the CSP configuration' do
+          expect(configurations).to match_array(
+            [
+              csp_security_orchestration_policy_configuration,
+              parent_security_orchestration_policy_configuration
+            ]
+          )
+        end
+
+        context 'when feature flag "security_policies_csp" is disabled' do
+          before do
+            stub_feature_flags(security_policies_csp: false)
+          end
+
+          it 'does not include the CSP configuration' do
+            expect(configurations).to match_array(
+              [
+                parent_security_orchestration_policy_configuration
+              ]
+            )
+          end
+        end
       end
     end
   end
@@ -2031,15 +2665,18 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     let_it_be(:parent_group) { create(:group) }
     let_it_be(:child_group) { create(:group, parent: parent_group) }
     let_it_be(:child_group_2) { create(:group, parent: child_group) }
+    let_it_be(:child_group_project) { create(:project, group: child_group) }
 
     let_it_be(:parent_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: parent_group) }
     let_it_be(:child_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: child_group_2) }
+    let_it_be(:child_project_security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, project: child_group_project) }
+    let_it_be(:include_invalid) { false }
 
-    subject { parent_group.all_descendant_security_orchestration_policy_configurations }
+    subject { parent_group.all_descendant_security_orchestration_policy_configurations(include_invalid: include_invalid) }
 
     context 'when configuration is invalid' do
       before do
-        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 2) do |configuration|
+        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 3) do |configuration|
           allow(configuration).to receive(:policy_configuration_valid?).and_return(false)
         end
       end
@@ -2047,18 +2684,24 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       it 'returns empty list' do
         expect(subject).to be_empty
       end
+
+      context 'when including invalid configurations' do
+        let_it_be(:include_invalid) { true }
+
+        it { is_expected.to contain_exactly(parent_security_orchestration_policy_configuration, child_security_orchestration_policy_configuration, child_project_security_orchestration_policy_configuration) }
+      end
     end
 
     context 'when configuration is valid' do
       before do
-        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 2) do |configuration|
+        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 3) do |configuration|
           allow(configuration).to receive(:policy_configuration_valid?).and_return(true)
         end
       end
 
       it 'returns valid security policy configurations for all parent groups' do
         expect(subject).to match_array(
-          [parent_security_orchestration_policy_configuration, child_security_orchestration_policy_configuration]
+          [parent_security_orchestration_policy_configuration, child_security_orchestration_policy_configuration, child_project_security_orchestration_policy_configuration]
         )
       end
     end
@@ -2135,6 +2778,42 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
           end
         end
       end
+    end
+  end
+
+  describe '#any_enterprise_users?' do
+    let_it_be(:group) { create(:group) }
+
+    subject { group.any_enterprise_users? }
+
+    before do
+      stub_licensed_features(domain_verification: true)
+      allow(::Gitlab).to receive(:com?).and_return(true)
+    end
+
+    context 'when there are enterprise users for the group' do
+      let_it_be(:enterprise_user) { create(:user, enterprise_group: group) }
+
+      it { is_expected.to be(true) }
+
+      context 'when domain_verification_available? is false' do
+        before do
+          stub_licensed_features(domain_verification: false)
+        end
+
+        it { is_expected.to be(false) }
+      end
+    end
+
+    context 'when there are enterprise users for another group' do
+      let_it_be(:other_group) { create(:group) }
+      let_it_be(:enterprise_user) { create(:user, enterprise_group: other_group) }
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when there are no enterprise users' do
+      it { is_expected.to be(false) }
     end
   end
 
@@ -2220,6 +2899,48 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#should_process_custom_roles?', feature_category: :system_access do
+    let_it_be(:namespace, refind: true) { create(:group) }
+
+    before do
+      stub_licensed_features(custom_roles: true)
+    end
+
+    subject { namespace.should_process_custom_roles? }
+
+    it { is_expected.to be true }
+
+    context 'when licensed feature is not available' do
+      before do
+        stub_licensed_features(custom_roles: false)
+      end
+
+      it { is_expected.to be false }
+    end
+
+    context 'when on SaaS', :saas do
+      context 'when namespace does not have a custom role' do
+        it { is_expected.to be false }
+      end
+
+      context 'when namespace has a custom role' do
+        before_all do
+          create(:member_role, namespace: namespace)
+        end
+
+        it { is_expected.to be true }
+
+        context 'when namespace is a sub-group' do
+          let(:subgroup) { create(:group, parent: namespace) }
+
+          it 'returns true' do
+            expect(subgroup.should_process_custom_roles?).to be true
+          end
+        end
+      end
+    end
+  end
+
   describe '#allow_stale_runner_pruning?' do
     subject { namespace.allow_stale_runner_pruning? }
 
@@ -2294,7 +3015,150 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
-  def create_project(repository_size:, lfs_objects_size:, repository_size_limit:)
+  describe '#duo_core_features_enabled?' do
+    let(:group) { create(:group) }
+    let(:sub_group) { create(:group, parent: group) }
+
+    subject(:result) { group.duo_core_features_enabled? }
+
+    it { is_expected.to eq(false) }
+
+    context 'when namespace_settings has duo_core_features enabled' do
+      before do
+        group.namespace_settings.update!(
+          duo_core_features_enabled: true
+        )
+      end
+
+      it { is_expected.to eq(true) }
+
+      context 'with sub-group' do
+        it 'checks the namespace_settings of root_namespace' do
+          expect(sub_group.duo_core_features_enabled?).to eq(true)
+        end
+      end
+    end
+
+    context 'when namespace_settings has duo_core_features disabled' do
+      before do
+        group.namespace_settings.update!(
+          duo_core_features_enabled: false
+        )
+      end
+
+      it { is_expected.to eq(false) }
+
+      context 'with sub-group' do
+        it 'checks the namespace_settings of root_namespace' do
+          expect(sub_group.duo_core_features_enabled?).to eq(false)
+        end
+      end
+    end
+
+    context 'when namespace_settings has duo_core_features as null' do
+      before do
+        group.namespace_settings.update!(
+          duo_core_features_enabled: nil
+        )
+      end
+
+      it { is_expected.to eq(false) }
+
+      context 'with sub-group' do
+        it 'checks the namespace_settings of root_namespace' do
+          expect(sub_group.duo_core_features_enabled?).to eq(false)
+        end
+      end
+    end
+  end
+
+  describe '#lifecycles' do
+    context 'with system-defined lifecycles' do
+      let_it_be(:system_defined_lifecycles_names) do
+        ::WorkItems::Statuses::SystemDefined::Lifecycle.all.map(&:name)
+      end
+
+      it 'returns system-defined lifecycles' do
+        expect(namespace.lifecycles.map(&:name)).to eq(system_defined_lifecycles_names)
+      end
+    end
+
+    context 'with custom lifecycles' do
+      let!(:custom_lifecycle) { create(:work_item_custom_lifecycle, namespace: namespace) }
+
+      it 'returns custom lifecycles' do
+        expect(namespace.lifecycles).to contain_exactly(custom_lifecycle)
+      end
+    end
+  end
+
+  describe '#statuses' do
+    context 'with system-defined statuses' do
+      let_it_be(:system_defined_statuses_names) do
+        ::WorkItems::Statuses::SystemDefined::Status.all.map(&:name)
+      end
+
+      it 'returns system-defined statuses' do
+        expect(namespace.statuses.map(&:name)).to eq(system_defined_statuses_names)
+      end
+    end
+
+    context 'with custom statuses' do
+      let!(:custom_status_1) { create(:work_item_custom_status, namespace: namespace) }
+      let!(:custom_status_2) { create(:work_item_custom_status, :closed, namespace: namespace) }
+
+      it 'returns custom statuses' do
+        expect(namespace.statuses).to contain_exactly(custom_status_1, custom_status_2)
+      end
+    end
+  end
+
+  describe '#compliance_framework_ids_with_csp' do
+    include Security::PolicyCspHelpers
+
+    let_it_be(:namespace) { create(:group) }
+    let_it_be(:csp_group) { create(:group) }
+
+    let_it_be(:direct_framework) { create(:compliance_framework, namespace: namespace) }
+
+    subject(:framework_ids_with_csp) { namespace.compliance_framework_ids_with_csp }
+
+    before do
+      stub_csp_group(csp_group)
+    end
+
+    context 'when include_csp_frameworks feature flag is disabled' do
+      before do
+        stub_feature_flags(include_csp_frameworks: false)
+      end
+
+      it 'returns only direct compliance framework IDs' do
+        expect(framework_ids_with_csp).to contain_exactly(direct_framework.id)
+      end
+    end
+
+    context 'when CSP namespace has frameworks along with the current group' do
+      it 'returns combined compliance framework IDs from both namespaces' do
+        csp_framework = create(:compliance_framework, namespace: csp_group)
+
+        expect(framework_ids_with_csp).to contain_exactly(direct_framework.id, csp_framework.id)
+      end
+    end
+
+    context 'when CSP namespace has no frameworks' do
+      let(:empty_csp_group) { create(:group) }
+
+      before do
+        stub_csp_group(empty_csp_group)
+      end
+
+      it 'returns only direct compliance framework IDs' do
+        expect(framework_ids_with_csp).to contain_exactly(direct_framework.id)
+      end
+    end
+  end
+
+  def create_project(repository_size:, lfs_objects_size: 0, repository_size_limit: nil)
     create(:project, namespace: namespace, repository_size_limit: repository_size_limit).tap do |project|
       create(:project_statistics, project: project, repository_size: repository_size, lfs_objects_size: lfs_objects_size)
     end

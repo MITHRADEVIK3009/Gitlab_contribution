@@ -36,47 +36,11 @@ RSpec.describe DependencyEntity, feature_category: :dependency_management do
       })
     end
 
-    context "when there are no known licenses" do
+    context "when there are no licenses" do
       let_it_be(:sbom_occurrence) { create(:sbom_occurrence, project: project) }
 
-      it 'injects an unknown license' do
-        expect(subject.as_json['licenses']).to match_array([
-          "spdx_identifier" => "unknown",
-          "name" => "unknown",
-          "url" => nil
-        ])
-      end
-    end
-
-    context 'with an organization' do
-      let_it_be(:organization) { create(:organization, :default) }
-      let_it_be(:project) { create(:project, organization: organization) }
-      let_it_be(:sbom_occurrence) { create(:sbom_occurrence, :mit, :bundler, project: project) }
-      let(:request_params) { { project: nil, group: nil, user: user, organization: organization } }
-
-      it 'renders the proper representation' do
-        expect(subject.keys).to match_array([
-          :name, :packager, :version, :licenses, :location, :occurrence_id, :vulnerability_count
-        ])
-
-        expect(subject[:name]).to eq(sbom_occurrence.name)
-        expect(subject[:packager]).to eq(sbom_occurrence.packager)
-        expect(subject[:version]).to eq(sbom_occurrence.version)
-      end
-
-      it 'renders location' do
-        expect(subject.dig(:location, :blob_path)).to eq(sbom_occurrence.location[:blob_path])
-        expect(subject.dig(:location, :path)).to eq(sbom_occurrence.location[:path])
-      end
-
-      it 'renders each license' do
-        sbom_occurrence.licenses.each_with_index do |_license, index|
-          expect(subject.dig(:licenses, index, :name)).to eq(sbom_occurrence.licenses[index]['name'])
-          expect(subject.dig(:licenses, index, :spdx_identifier)).to eq(
-            sbom_occurrence.licenses[index]['spdx_identifier']
-          )
-          expect(subject.dig(:licenses, index, :url)).to eq(sbom_occurrence.licenses[index]['url'])
-        end
+      it 'returns an empty array' do
+        expect(subject.as_json['licenses']).to eq([])
       end
     end
 

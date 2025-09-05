@@ -1,7 +1,6 @@
 <script>
 import { debounce, uniq } from 'lodash';
 import { GlDropdownDivider, GlDropdownItem, GlCollapsibleListbox } from '@gitlab/ui';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { __, s__, sprintf } from '~/locale';
 import { convertEnvironmentScope } from './utils';
 import {
@@ -30,7 +29,6 @@ export default {
     GlDropdownDivider,
     GlDropdownItem,
   },
-  mixins: [glFeatureFlagsMixin()],
   props: {
     areEnvironmentsLoading: {
       type: Boolean,
@@ -60,6 +58,11 @@ export default {
       required: false,
       default: '',
     },
+    ariaLabelledBy: {
+      type: String,
+      required: false,
+      default: '',
+    },
   },
   data() {
     return {
@@ -70,8 +73,12 @@ export default {
     };
   },
   computed: {
-    composedCreateButtonLabel() {
-      return sprintf(__('Create wildcard: %{searchTerm}'), { searchTerm: this.searchTerm });
+    composedCreateScopeButtonLabel() {
+      const label = this.searchTerm?.includes('*')
+        ? __('Create wildcard: %{searchTerm}')
+        : s__('CiVariable|Create environment scope: %{searchTerm}');
+
+      return sprintf(label, { searchTerm: this.searchTerm });
     },
     environmentScopeLabel() {
       return convertEnvironmentScope(this.selectedEnvironmentScope);
@@ -105,15 +112,12 @@ export default {
         text: environment,
       }));
     },
-    shouldRenderCreateButton() {
-      if (!this.canCreateWildcard) {
+    shouldRenderCreateScopeButton() {
+      if (!this.canCreateWildcard || !this.searchTerm) {
         return false;
       }
 
-      return (
-        this.searchTerm?.includes('*') &&
-        ![...this.environments, this.customEnvScope].includes(this.searchTerm)
-      );
+      return ![...this.environments, this.customEnvScope].includes(this.searchTerm);
     },
     shouldRenderDivider() {
       return !this.areEnvironmentsLoading;
@@ -123,6 +127,13 @@ export default {
     },
     toggleText() {
       return this.environmentScopeLabel || this.placeholderText;
+    },
+  },
+  watch: {
+    selectedEnvironmentScope: {
+      handler(scope) {
+        this.selectedEnvironment = scope;
+      },
     },
   },
   methods: {
@@ -160,6 +171,7 @@ export default {
     :loading="isDropdownLoading"
     :searching="isDropdownSearching"
     :toggle-text="toggleText"
+    :toggle-aria-labelled-by="ariaLabelledBy"
     @search="debouncedSearch"
     @select="selectEnvironment"
     @shown="toggleDropdownShown(true)"
@@ -170,14 +182,14 @@ export default {
       <gl-dropdown-item class="gl-list-none" disabled data-testid="search-query-note">
         {{ $options.i18n.searchQueryNote }}
       </gl-dropdown-item>
-      <div v-if="shouldRenderCreateButton">
+      <div v-if="shouldRenderCreateScopeButton">
         <!-- TODO: Rethink create wildcard button. https://gitlab.com/gitlab-org/gitlab/-/issues/396928 -->
         <gl-dropdown-item
           class="gl-list-none"
-          data-testid="create-wildcard-button"
+          data-testid="create-scope-button"
           @click="createEnvironmentScope"
         >
-          {{ composedCreateButtonLabel }}
+          {{ composedCreateScopeButtonLabel }}
         </gl-dropdown-item>
       </div>
     </template>

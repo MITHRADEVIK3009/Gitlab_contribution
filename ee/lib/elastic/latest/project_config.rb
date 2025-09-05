@@ -7,15 +7,16 @@ module Elastic
       extend Elasticsearch::Model::Indexing::ClassMethods
       extend Elasticsearch::Model::Naming::ClassMethods
 
-      self.index_name = [Rails.application.class.module_parent_name.downcase, Rails.env,
-        'projects'].join('-')
+      def self.index_name
+        [Gitlab::CurrentSettings.elasticsearch_prefix, Rails.env, 'projects'].join('-')
+      end
 
       settings Elastic::Latest::Config.settings.to_hash.deep_merge(
         index: Elastic::Latest::Config.separate_index_specific_settings(index_name)
       )
 
       mappings dynamic: 'strict' do
-        indexes :id, type: :integer
+        indexes :id, type: :long
         indexes :created_at, type: :date
         indexes :updated_at, type: :date
 
@@ -40,7 +41,7 @@ module Elastic
 
         indexes :mirror, type: :boolean
         indexes :forked, type: :boolean
-        indexes :owner_id, type: :integer
+        indexes :owner_id, type: :long
         indexes :repository_languages, type: :keyword
 
         indexes :star_count, type: :integer

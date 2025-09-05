@@ -7,13 +7,10 @@ module Types
 
       value 'IDLE',
         description: "Runner is idle.",
-        value: :idle,
-        alpha: { milestone: '15.7' }
-
+        value: :idle
       value 'ACTIVE',
         description: 'Runner is busy.',
-        value: :active,
-        alpha: { milestone: '17.2' }
+        value: :active
     end
   end
 end

@@ -1,11 +1,14 @@
 # frozen_string_literal: true
 
 class EpicPolicy < BasePolicy
-  include CrudPolicyHelpers
-
   delegate { @subject.group }
 
   condition(:is_group_member) { @subject.group.member?(@user) }
+
+  desc "User has planner or reporter access"
+  condition(:planner_or_reporter_access) do
+    can?(:reporter_access) || can?(:planner_access)
+  end
 
   condition(:service_desk_enabled) do
     @subject.group.has_project_with_service_desk_enabled?
@@ -24,16 +27,13 @@ class EpicPolicy < BasePolicy
     @subject.group.licensed_feature_available?(:subepics)
   end
 
-  condition(:summarize_notes_enabled, scope: :subject) do
+  condition(:summarize_notes_allowed) do
     next false unless @user
 
-    @user.allowed_to_use?(:summarize_comments)
-  end
-
-  condition(:summarize_notes_allowed) do
     ::Gitlab::Llm::FeatureAuthorizer.new(
       container: subject.group,
-      feature_name: :summarize_comments
+      feature_name: :summarize_comments,
+      user: @user
     ).allowed?
   end
 
@@ -45,6 +45,10 @@ class EpicPolicy < BasePolicy
 
   condition(:can_resolve_discussion) do
     can?(:resolve_note, @subject.work_item)
+  end
+
+  condition(:user_allowed_to_measure_comment_temperature) do
+    can?(:measure_comment_temperature, @subject.work_item)
   end
 
   rule { can_resolve_discussion }.policy do
@@ -72,7 +76,7 @@ class EpicPolicy < BasePolicy
   rule { can?(:owner_access) | can?(:maintainer_access) }.enable :admin_note
 
   desc 'User cannot read confidential epics'
-  rule { confidential & ~can?(:reporter_access) }.policy do
+  rule { confidential & ~planner_or_reporter_access }.policy do
     prevent :create_epic
     prevent :update_epic
     prevent :admin_epic
@@ -112,7 +116,7 @@ class EpicPolicy < BasePolicy
   # Special case to not prevent support bot
   # assigning issues to confidential epics using quick actions
   # when group has projects with service desk enabled.
-  rule { confidential & ~can?(:reporter_access) & ~(support_bot & service_desk_enabled) }.policy do
+  rule { confidential & ~planner_or_reporter_access & ~(support_bot & service_desk_enabled) }.policy do
     prevent :read_epic
     prevent :read_epic_iid
   end
@@ -126,11 +130,11 @@ class EpicPolicy < BasePolicy
     enable :set_confidentiality
   end
 
-  rule { can?(:reporter_access) }.policy do
+  rule { planner_or_reporter_access }.policy do
     enable :mark_note_as_internal
   end
 
-  rule { summarize_notes_enabled & summarize_notes_allowed & can?(:read_epic) }.policy do
+  rule { summarize_notes_allowed & can?(:read_epic) }.policy do
     enable :summarize_comments
   end
 
@@ -147,5 +151,9 @@ class EpicPolicy < BasePolicy
     prevent :create_note
     prevent :admin_note
     prevent :award_emoji
+  end
+
+  rule { user_allowed_to_measure_comment_temperature }.policy do
+    enable :measure_comment_temperature
   end
 end

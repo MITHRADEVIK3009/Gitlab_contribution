@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Plan' do
-    describe 'Editing scoped labels on issues', product_group: :project_management do
+  RSpec.describe 'Plan', feature_category: :team_planning do
+    describe 'Editing scoped labels on issues' do
       let(:initial_label) { 'animal::fox' }
       let(:new_label_same_scope) { 'animal::dolphin' }
       let(:new_label_different_scope) { 'plant::orchid' }
@@ -29,10 +29,13 @@ module QA
       end
 
       it(
-        'correctly applies simple and multiple colon scoped pairs labels', :blocking,
+        'correctly applies simple and multiple colon scoped pairs labels',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347993'
       ) do
-        Page::Project::Issue::Show.perform do |show|
+        work_item_enabled = Page::Project::Issue::Show.perform(&:work_item_enabled?)
+        page_type = work_item_enabled ? Page::Project::WorkItem::Show : Page::Project::Issue::Show
+
+        page_type.perform do |show|
           show.select_labels(
             [
               new_label_same_scope,

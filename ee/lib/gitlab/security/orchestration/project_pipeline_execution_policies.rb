@@ -4,8 +4,6 @@ module Gitlab
   module Security
     module Orchestration
       class ProjectPipelineExecutionPolicies
-        POLICY_LIMIT_PER_PIPELINE = 5
-
         def initialize(project)
           @project = project
         end
@@ -21,11 +19,11 @@ module Gitlab
         #   Result: [policy5, policy4, policy3, policy2, policy1]
         def configs
           applicable_execution_policies_by_hierarchy
-            .first(POLICY_LIMIT_PER_PIPELINE)
+            .first(policy_limit)
             .reverse # reverse the order to apply the policy highest in the hierarchy as last
-            .map do |(policy, policy_project_id, index)|
+            .map do |(policy, config, index)|
               ::Security::PipelineExecutionPolicy::Config.new(
-                policy: policy, policy_project_id: policy_project_id, policy_index: index)
+                policy: policy, policy_config: config, policy_index: index)
             end
         end
 
@@ -38,7 +36,7 @@ module Gitlab
             config.active_pipeline_execution_policies.filter_map.with_index do |policy, index|
               next unless policy_scope_checker.policy_applicable?(policy)
 
-              [policy, config.security_policy_management_project_id, index]
+              [policy, config, index]
             end
           end
         end
@@ -49,7 +47,13 @@ module Gitlab
         def configs_ordered_by_hierarchy
           configs = ::Gitlab::Security::Orchestration::ProjectPolicyConfigurations.new(@project)
                                                                                   .all.index_by(&:namespace_id)
-          [nil, *@project.group&.self_and_ancestor_ids].filter_map { |id| configs[id] }.reverse
+          [nil, *@project.group&.self_and_ancestor_ids_with_csp].filter_map { |id| configs[id] }.reverse
+        end
+
+        def policy_limit
+          ::Security::SecurityOrchestrationPolicies::LimitService
+            .new(container: @project)
+            .pipeline_execution_policies_per_pipeline_limit
         end
       end
     end

@@ -1,8 +1,4 @@
-#import "./rolledup_dates.fragment.graphql"
-
 fragment WorkItemMetadataWidgetsExtras on WorkItemWidget {
-  ...RolledupDatesFragment
-
   ... on WorkItemWidgetIteration {
     iteration {
       description
@@ -12,16 +8,13 @@ fragment WorkItemMetadataWidgetsExtras on WorkItemWidget {
       startDate
       dueDate
       updatedAt
+      webUrl
       iterationCadence {
+        id
         title
       }
     }
   }
-
-  ... on WorkItemWidgetNotifications {
-    subscribed
-  }
-
   ... on WorkItemWidgetCurrentUserTodos {
     currentUserTodos(state: pending) {
       nodes {

@@ -13,8 +13,6 @@ import {
 // eslint-disable-next-line no-restricted-imports
 import { mapGetters, mapState } from 'vuex';
 import { s__ } from '~/locale';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
-import { billingPlans, billingPlanNames } from '~/integrations/constants';
 import { defaultJiraIssueTypeId } from '../constants';
 
 export const i18n = {
@@ -58,7 +56,6 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  mixins: [glFeatureFlagsMixin()],
   props: {
     showFullFeature: {
       type: Boolean,
@@ -131,9 +128,6 @@ export default {
         return projectKeyWarnings.changed;
       }
       return '';
-    },
-    ultimateBadgeText() {
-      return billingPlanNames[billingPlans.ULTIMATE];
     },
     initialJiraIssueType() {
       return this.jiraIssueTypes?.find(({ id }) => {
@@ -276,7 +270,7 @@ export default {
             />
           </gl-button-group>
           <p v-if="projectKeyWarning" class="gl-my-0">
-            <gl-icon name="warning" class="gl-text-orange-500" />
+            <gl-icon name="warning" variant="warning" />
             {{ projectKeyWarning }}
           </p>
         </div>

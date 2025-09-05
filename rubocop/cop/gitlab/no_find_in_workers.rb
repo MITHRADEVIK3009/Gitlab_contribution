@@ -30,12 +30,13 @@ module RuboCop
           Refrain from using `find`, use `find_by` instead. See #{DOC_LINK}.
         MSG
 
+        # @!method find_method?(node)
         def_node_matcher :find_method?, <<~PATTERN
           (send _ :find ...)
         PATTERN
 
         def on_send(node)
-          add_offense(node, message: MSG)
+          add_offense(node)
         end
       end
     end

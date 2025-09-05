@@ -55,6 +55,18 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
     end
   end
 
+  shared_examples 'ai_workflows scope' do
+    context 'when authenticated with a token that has the ai_workflows scope' do
+      let(:oauth_token) { create(:oauth_access_token, user: user, scopes: [:ai_workflows]) }
+
+      it 'is successful' do
+        epic_action
+
+        expect(response).to have_gitlab_http_status(expected_status)
+      end
+    end
+  end
+
   shared_context 'with labels' do
     before do
       create(:label_link, label: label, target: epic)
@@ -94,7 +106,7 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
         subgroup_1 = create(:group, parent: group)
         subgroup_2 = create(:group, parent: subgroup_1)
         epic1 = create(:epic, group: subgroup_1)
-        epic2 = create(:epic, group: subgroup_2, parent_id: epic.id)
+        epic2 = create(:epic, group: subgroup_2, parent: epic)
 
         control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
           get api(url, personal_access_token: pat), params: params
@@ -102,8 +114,8 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
 
         label_2 = create(:group_label)
         create_list(:labeled_epic, 2, group: group, labels: [label_2])
-        create_list(:epic, 2, group: subgroup_1, parent_id: epic1.id)
-        create_list(:epic, 2, group: subgroup_2, parent_id: epic2.id)
+        create_list(:epic, 2, group: subgroup_1, parent: epic1)
+        create_list(:epic, 2, group: subgroup_2, parent: epic2)
 
         expect { get api(url, personal_access_token: pat), params: params }.not_to exceed_all_query_limit(control)
         expect(response).to have_gitlab_http_status(:ok)
@@ -153,11 +165,17 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
           expect(json_response.last['labels'].first).to match_schema('/public_api/v4/label_basic')
         end
       end
+
+      it_behaves_like 'ai_workflows scope' do
+        subject(:epic_action) { get api(url, oauth_access_token: oauth_token) }
+
+        let(:expected_status) { :ok }
+      end
     end
 
     context 'with a parent epic' do
       let_it_be(:epic) { create(:epic, group: group) }
-      let_it_be(:epic2) { create(:epic, group: group, parent_id: epic.id) }
+      let_it_be(:epic2) { create(:epic, group: group, parent: epic) }
 
       before do
         stub_licensed_features(epics: true)
@@ -625,7 +643,7 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
       end
 
       context 'with a parent epic' do
-        let!(:epic2) { create(:epic, group: group, parent_id: epic.id) }
+        let!(:epic2) { create(:epic, group: group, parent: epic) }
         let(:url) { "/groups/#{group.path}/epics/#{epic2.iid}" }
 
         it 'exposes parent link' do
@@ -638,6 +656,12 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
       end
 
       it_behaves_like 'response with extra date fields'
+
+      it_behaves_like 'ai_workflows scope' do
+        subject(:epic_action) { get api(url, oauth_access_token: oauth_token) }
+
+        let(:expected_status) { :ok }
+      end
     end
   end
 
@@ -662,8 +686,8 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
       before do
         # TODO: remove threshold after epic-work item sync
         # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
-        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(116)
-        stub_licensed_features(epics: true, subepics: true)
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(142)
+        stub_licensed_features(epics: true, subepics: true, epic_colors: true)
         group.add_developer(user)
       end
 
@@ -705,8 +729,8 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
 
           new_epic = Epic.last
 
-          expect(parent_epic.notes.last&.note).to eq("added epic #{new_epic.to_reference} as child epic")
-          expect(new_epic.notes.last&.note).to eq("added epic #{parent_epic.to_reference} as parent epic")
+          expect(new_epic.notes.where(note: "added #{parent_epic.work_item.to_reference} as parent epic").count).to eq(1)
+          expect(parent_epic.notes.where(note: "added #{new_epic.work_item.to_reference} as child epic").count).to eq(1)
         end
 
         it 'creates a new epic' do
@@ -715,7 +739,7 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
           expect(epic.title).to eq('new epic')
           expect(epic.description).to eq('epic description')
           expect(epic.start_date_fixed).to eq(nil)
-          expect(epic.start_date_is_fixed).to be_falsey
+          expect(epic.start_date_is_fixed).to eq(true)
           expect(epic.due_date).to eq(Date.new(2018, 7, 17))
           expect(epic.due_date_fixed).to eq(Date.new(2018, 7, 17))
           expect(epic.due_date_is_fixed).to eq(true)
@@ -727,15 +751,10 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
           expect(epic.text_color).to be_color(::EE::Epic::DEFAULT_COLOR.contrast)
         end
 
-        it 'calls EpicLinks service' do
-          allow_next_instance_of(::Epics::EpicLinks::CreateService) do |service|
-            allow(service).to receive(:execute).and_return({ status: :success })
-          end
-
-          post api(url, user), params: params
-
-          expect(::Epics::EpicLinks::CreateService)
-            .to have_received(:new).with(parent_epic, user, { target_issuable: Epic.last })
+        it 'creates a parent link' do
+          expect do
+            post api(url, user), params: params
+          end.to change { ::WorkItems::ParentLink.count }.by(1)
         end
 
         context 'when we specify a color by hex code' do
@@ -785,10 +804,10 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
         context 'when deprecated start_date and end_date params are present' do
           let(:start_date) { Date.new(2001, 1, 1) }
           let(:due_date) { Date.new(2001, 1, 2) }
-          let(:params) { { title: 'new epic', start_date: start_date, end_date: due_date } }
+          let(:params) { { title: 'new epic', start_date: start_date, end_date: due_date, start_date_is_fixed: true } }
 
           it 'updates start_date_fixed and due_date_fixed' do
-            result = Epic.last
+            result = Epic.find(json_response["id"])
 
             expect(result.start_date_fixed).to eq(start_date)
             expect(result.due_date_fixed).to eq(due_date)
@@ -808,9 +827,10 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
           end
 
           it 'returns 400' do
+            expect { response }.to not_change { Epic.count }
             expect(response).to have_gitlab_http_status(:bad_request)
-            expect(json_response['message']['confidential'])
-              .to include('A non-confidential epic cannot be assigned to a confidential parent epic')
+            expect(json_response['message']['base'].first)
+              .to include('cannot assign a non-confidential epic to a confidential parent.')
           end
 
           context 'when user has no access to parent epic' do
@@ -818,19 +838,25 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
 
             let(:params) { { title: 'new epic', parent_id: external_epic.id } }
 
-            it 'creates epic without parent' do
-              expect(response).to have_gitlab_http_status(:success)
-              new_epic = Epic.last
-
-              expect(new_epic.parent).to be_nil
+            it 'does not create an epic' do
+              expect { response }.to not_change { Epic.count }
+              expect(response).to have_gitlab_http_status(:bad_request)
+              expect(json_response['message']['base'].first)
+                .to include('No matching epic found. Make sure that you are adding a valid epic URL.')
             end
           end
+        end
+
+        it_behaves_like 'ai_workflows scope' do
+          subject(:epic_action) { post api(url, oauth_access_token: oauth_token), params: { title: 'new epic' } }
+
+          let(:expected_status) { :created }
         end
       end
 
       context 'with rate limiter', :freeze_time, :clean_gitlab_redis_rate_limiting do
         before do
-          allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(115)
+          allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(150)
           stub_application_setting(issues_create_limit: 1)
         end
 
@@ -882,7 +908,7 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
       it 'creates a new epic with labels param as array' do
         # TODO: remove threshold after epic-work item sync
         # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
-        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(150)
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(161)
         params[:labels] = ['label1', 'label2', 'foo, bar', '&,?']
 
         post api(url, user), params: params
@@ -930,10 +956,10 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
 
     context 'when epics feature is enabled' do
       before do
-        stub_licensed_features(epics: true, subepics: true)
+        stub_licensed_features(epics: true, subepics: true, epic_colors: true)
         # TODO: reduce threshold after epic-work item sync
         # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
-        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(162)
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(175)
       end
 
       it_behaves_like 'PUT request permissions for admin mode' do
@@ -976,7 +1002,7 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
         before do
           # TODO: reduce threshold after epic-work item sync
           # issue: https://gitlab.com/gitlab-org/gitlab/-/issues/438295
-          allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(189)
+          allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(195)
 
           group.add_developer(user)
         end
@@ -1004,7 +1030,7 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
             expect(result.start_date_fixed).to eq(Date.new(2018, 7, 17))
             expect(result.start_date_is_fixed).to eq(true)
             expect(result.due_date_fixed).to eq(nil)
-            expect(result.due_date_is_fixed).to be_falsey
+            expect(result.due_date_is_fixed).to eq(true)
             expect(result.confidential).to be_truthy
             expect(result.parent_id).to eq(epic2.id)
           end
@@ -1081,6 +1107,7 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
         context 'when state_event is reopen' do
           it 'allows epic to be reopend' do
             epic.update!(state: 'closed')
+            epic.issue.update!(state: 'closed')
 
             put api(url, user), params: { state_event: 'reopen' }
 
@@ -1159,6 +1186,12 @@ RSpec.describe API::Epics, :aggregate_failures, feature_category: :portfolio_man
 
             expect(result.start_date_is_fixed).to eq(false)
           end
+        end
+
+        it_behaves_like 'ai_workflows scope' do
+          subject(:epic_action) { put api(url, oauth_access_token: oauth_token), params: { title: 'updated epic' } }
+
+          let(:expected_status) { :ok }
         end
       end
     end

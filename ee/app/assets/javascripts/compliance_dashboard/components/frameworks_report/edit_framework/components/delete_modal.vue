@@ -16,16 +16,16 @@ export default {
   },
   computed: {
     title() {
-      return sprintf(i18n.deleteModalTitle, { framework: this.name });
+      return sprintf(i18n.deleteModalTitle, { framework: this.name }, false);
     },
   },
   methods: {
+    // eslint-disable-next-line vue/no-unused-properties -- show() is part of the component's public API.
     show() {
       this.$refs.modal.show();
     },
   },
   i18n,
-
   buttonProps: {
     primary: {
       text: i18n.deleteButtonText,

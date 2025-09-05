@@ -9,6 +9,8 @@ RSpec.describe GitlabSchema.types['Pipeline'], feature_category: :vulnerability_
     expected_fields = %w[
       security_report_summary
       security_report_findings
+      enabled_security_scans
+      enabled_partial_security_scans
       code_quality_reports
       dast_profile
     ]
@@ -61,9 +63,20 @@ RSpec.describe GitlabSchema.types['Pipeline'], feature_category: :vulnerability_
 
     context 'when security findings exist for the pipeline' do
       before_all do
+        artifact.security_report.scan = Gitlab::Ci::Reports::Security::Scan.new(
+          {
+            "type" => :sast,
+            "start_time" => "20241022T11:56:41",
+            "end_time" => "20241022T11:57:39",
+            "status" => "success"
+          }
+        )
+
         Gitlab::ExclusiveLease.skipping_transaction_check do
           Security::StoreGroupedScansService.new(
-            [artifact]
+            [artifact],
+            pipeline,
+            'sast'
           ).execute
         end
       end

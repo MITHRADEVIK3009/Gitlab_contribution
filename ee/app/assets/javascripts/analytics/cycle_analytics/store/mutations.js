@@ -3,13 +3,10 @@ import {
   PAGINATION_SORT_DIRECTION_DESC,
 } from '~/analytics/cycle_analytics/constants';
 import { convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
-import { transformRawStages, prepareStageErrors, formatMedianValuesWithOverview } from '../utils';
+import { transformRawStages, formatMedianValues } from '../utils';
 import * as types from './mutation_types';
 
 export default {
-  [types.SET_FEATURES](state, features) {
-    state.features = features;
-  },
   [types.SET_SELECTED_PROJECTS](state, projects) {
     state.selectedProjects = projects;
   },
@@ -22,9 +19,6 @@ export default {
   },
   [types.SET_PREDEFINED_DATE_RANGE](state, predefinedDateRange) {
     state.predefinedDateRange = predefinedDateRange;
-  },
-  [types.SET_STAGE_EVENTS](state, data = []) {
-    state.formEvents = data.map((ev) => convertObjectPropsToCamelCase(ev, { deep: true }));
   },
   [types.REQUEST_VALUE_STREAM_DATA](state) {
     state.isLoading = true;
@@ -60,7 +54,7 @@ export default {
     state.medians = {};
   },
   [types.RECEIVE_STAGE_MEDIANS_SUCCESS](state, medians = []) {
-    state.medians = formatMedianValuesWithOverview(medians);
+    state.medians = formatMedianValues(medians);
   },
   [types.RECEIVE_STAGE_MEDIANS_ERROR](state) {
     state.medians = {};
@@ -81,28 +75,16 @@ export default {
     state.stageCounts = {};
   },
   [types.REQUEST_GROUP_STAGES](state) {
-    state.isFetchingGroupStagesAndEvents = true;
+    state.isFetchingGroupStages = true;
     state.stages = [];
   },
   [types.RECEIVE_GROUP_STAGES_ERROR](state) {
-    state.isFetchingGroupStagesAndEvents = false;
+    state.isFetchingGroupStages = false;
     state.stages = [];
   },
   [types.RECEIVE_GROUP_STAGES_SUCCESS](state, stages) {
-    state.isFetchingGroupStagesAndEvents = false;
+    state.isFetchingGroupStages = false;
     state.stages = transformRawStages(stages);
-  },
-  [types.REQUEST_GROUP_LABELS](state) {
-    state.isFetchingGroupLabels = true;
-    state.defaultGroupLabels = [];
-  },
-  [types.RECEIVE_GROUP_LABELS_ERROR](state) {
-    state.isFetchingGroupLabels = false;
-    state.defaultGroupLabels = [];
-  },
-  [types.RECEIVE_GROUP_LABELS_SUCCESS](state, groupLabels = []) {
-    state.isFetchingGroupLabels = false;
-    state.defaultGroupLabels = groupLabels.map(convertObjectPropsToCamelCase);
   },
   [types.INITIALIZE_VSA](
     state,
@@ -112,11 +94,11 @@ export default {
       createdBefore = null,
       selectedProjects = [],
       selectedValueStream = {},
-      defaultStageConfig = [],
       pagination = {},
       aggregation = {},
       namespace = {},
       canEdit = false,
+      canReadCycleAnalytics = false,
       enableVsdLink = false,
       enableCustomizableStages = false,
       enableProjectsFilter = false,
@@ -130,9 +112,9 @@ export default {
     state.selectedValueStream = selectedValueStream;
     state.createdBefore = createdBefore;
     state.createdAfter = createdAfter;
-    state.defaultStageConfig = defaultStageConfig;
     state.namespace = namespace;
     state.canEdit = canEdit;
+    state.canReadCycleAnalytics = canReadCycleAnalytics;
     state.enableVsdLink = enableVsdLink;
     state.enableCustomizableStages = enableCustomizableStages;
     state.enableProjectsFilter = enableProjectsFilter;
@@ -147,37 +129,6 @@ export default {
   [types.INITIALIZE_VALUE_STREAM_SUCCESS](state) {
     state.isLoading = false;
   },
-  [types.REQUEST_CREATE_VALUE_STREAM](state) {
-    state.isCreatingValueStream = true;
-    state.createValueStreamErrors = {};
-  },
-  [types.RECEIVE_CREATE_VALUE_STREAM_ERROR](state, { data: { stages = [] }, errors = {} }) {
-    const { stages: stageErrors = {}, ...rest } = errors;
-    state.createValueStreamErrors = { ...rest, stages: prepareStageErrors(stages, stageErrors) };
-    state.isCreatingValueStream = false;
-  },
-  [types.RECEIVE_CREATE_VALUE_STREAM_SUCCESS](state, valueStream = {}) {
-    state.isCreatingValueStream = false;
-    state.createValueStreamErrors = {};
-    state.selectedValueStream = convertObjectPropsToCamelCase(valueStream, { deep: true });
-
-    const { stages = [] } = valueStream;
-    state.stages = transformRawStages(stages);
-  },
-  [types.REQUEST_UPDATE_VALUE_STREAM](state) {
-    state.isEditingValueStream = true;
-    state.createValueStreamErrors = {};
-  },
-  [types.RECEIVE_UPDATE_VALUE_STREAM_ERROR](state, { data: { stages = [] }, errors = {} }) {
-    const { stages: stageErrors = {}, ...rest } = errors;
-    state.createValueStreamErrors = { ...rest, stages: prepareStageErrors(stages, stageErrors) };
-    state.isEditingValueStream = false;
-  },
-  [types.RECEIVE_UPDATE_VALUE_STREAM_SUCCESS](state, valueStream) {
-    state.isEditingValueStream = false;
-    state.createValueStreamErrors = {};
-    state.selectedValueStream = convertObjectPropsToCamelCase(valueStream, { deep: true });
-  },
   [types.REQUEST_DELETE_VALUE_STREAM](state) {
     state.isDeletingValueStream = true;
     state.deleteValueStreamError = null;
@@ -190,6 +141,7 @@ export default {
     state.isDeletingValueStream = false;
     state.deleteValueStreamError = null;
     state.selectedValueStream = null;
+    state.stages = [];
   },
   [types.SET_SELECTED_VALUE_STREAM](state, valueStream) {
     state.selectedValueStream = convertObjectPropsToCamelCase(valueStream, { deep: true });
@@ -218,8 +170,5 @@ export default {
       sort: sort || PAGINATION_SORT_FIELD_DURATION,
       direction: direction || PAGINATION_SORT_DIRECTION_DESC,
     };
-  },
-  [types.SET_CREATING_AGGREGATION](state, value) {
-    state.isCreatingAggregation = value;
   },
 };

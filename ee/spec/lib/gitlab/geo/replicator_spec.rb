@@ -117,6 +117,17 @@ RSpec.describe Gitlab::Geo::Replicator, feature_category: :geo_replication do
     end
   end
 
+  describe '.model_name' do
+    where(:replicators) { described_class.subclasses }
+    with_them do
+      let(:name) { Gitlab::Geo::ModelMapper.convert_to_name(replicators.model) }
+
+      it 'returns the corresponding model name' do
+        expect(replicators.model_name).to eq(name)
+      end
+    end
+  end
+
   describe '.for_replicable_params' do
     it 'returns the corresponding Replicator instance' do
       replicator = described_class.for_replicable_params(replicable_name: 'dummy', replicable_id: 123456)
@@ -131,6 +142,18 @@ RSpec.describe Gitlab::Geo::Replicator, feature_category: :geo_replication do
       replicator = Geo::DummyReplicator.new(model_record_id: 123456)
 
       expect(replicator.replicable_params).to eq(replicable_name: 'dummy', replicable_id: 123456)
+    end
+  end
+
+  describe '.graphql_registry_id_type' do
+    before do
+      stub_const('Geo::DummyRegistry', Class.new)
+
+      allow(Geo::DummyReplicator).to receive(:registry_class).and_return(Geo::DummyRegistry)
+    end
+
+    it 'returns the GobalID GraphQL Type matching this replicator' do
+      expect(Geo::DummyReplicator.graphql_registry_id_type.inspect).to eq("GeoDummyRegistryID")
     end
   end
 

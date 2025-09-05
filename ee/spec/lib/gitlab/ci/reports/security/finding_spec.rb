@@ -63,7 +63,6 @@ RSpec.describe Gitlab::Ci::Reports::Security::Finding, feature_category: :vulner
 
         expect(subject).to have_attributes(
           confidence: :medium,
-          project_fingerprint: 'a0f79a47f5b5ab03cd1126486fdbfe14bae26c77',
           identifiers: [primary_identifier, other_identifier],
           links: [link],
           flags: [flag_1, flag_2],
@@ -100,7 +99,7 @@ RSpec.describe Gitlab::Ci::Reports::Security::Finding, feature_category: :vulner
       end
     end
 
-    %i[identifiers location metadata_version name original_data report_type scanner uuid].each do |attribute|
+    %i[identifiers location metadata_version name original_data report_type scanner scan uuid].each do |attribute|
       context "when attribute #{attribute} is missing" do
         before do
           params.delete(attribute)
@@ -138,7 +137,6 @@ RSpec.describe Gitlab::Ci::Reports::Security::Finding, feature_category: :vulner
         evidence: occurrence.evidence,
         metadata_version: occurrence.metadata_version,
         name: occurrence.name,
-        project_fingerprint: occurrence.project_fingerprint,
         raw_metadata: occurrence.raw_metadata,
         report_type: occurrence.report_type,
         scanner: occurrence.scanner,
@@ -482,8 +480,18 @@ RSpec.describe Gitlab::Ci::Reports::Security::Finding, feature_category: :vulner
   end
 
   describe '#location_fingerprint' do
-    let(:signature_1) { ::Gitlab::Ci::Reports::Security::FindingSignature.new(algorithm_type: 'location', signature_value: 'value1') }
-    let(:signature_2) { ::Gitlab::Ci::Reports::Security::FindingSignature.new(algorithm_type: 'scope_offset', signature_value: 'value2') }
+    let(:signature_1) do
+      ::Gitlab::Ci::Reports::Security::FindingSignature.new(algorithm_type: 'location',
+        signature_value: 'value1',
+        qualified_signature: true)
+    end
+
+    let(:signature_2) do
+      ::Gitlab::Ci::Reports::Security::FindingSignature.new(algorithm_type: 'scope_offset',
+        signature_value: 'value2',
+        qualified_signature: true)
+    end
+
     let(:location) { build(:ci_reports_security_locations_sast) }
     let(:finding) { build(:ci_reports_security_finding, vulnerability_finding_signatures_enabled: signatures_enabled, signatures: signatures, location: location) }
 
@@ -491,6 +499,12 @@ RSpec.describe Gitlab::Ci::Reports::Security::Finding, feature_category: :vulner
     let(:fingerprint_from_signature) { signature_2.signature_hex }
 
     subject { finding.location_fingerprint }
+
+    describe 'signature_tuple format' do
+      it 'formats signature_tuple as algorithm_type:signature_value' do
+        expect(signature_2.signature_hex).to eq("#{signature_2.algorithm_type}:#{signature_2.signature_sha.unpack1('H*')}")
+      end
+    end
 
     context 'when the signatures feature is enabled' do
       let(:signatures_enabled) { true }

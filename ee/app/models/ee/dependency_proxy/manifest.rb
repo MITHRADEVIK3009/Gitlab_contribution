@@ -19,8 +19,6 @@ module EE
           class_name: 'Geo::DependencyProxyManifestState',
           foreign_key: :dependency_proxy_manifest_id
 
-        after_save :save_verification_details
-
         scope :with_verification_state, ->(state) do
           joins(:dependency_proxy_manifest_state)
             .where(dependency_proxy_manifest_states: { verification_state: verification_state_value(state) })
@@ -48,42 +46,19 @@ module EE
       class_methods do
         extend ::Gitlab::Utils::Override
 
-        def replicables_for_current_secondary(primary_key_in)
-          node = ::Gitlab::Geo.current_node
-
-          primary_key_in(primary_key_in)
-            .merge(selective_sync_scope(node))
-            .merge(object_storage_scope(node))
-        end
-
         override :verification_state_table_class
         def verification_state_table_class
           Geo::DependencyProxyManifestState
         end
 
-        private
-
-        def selective_sync_scope(node)
+        override :selective_sync_scope
+        def selective_sync_scope(node, **_params)
           return all unless node.selective_sync?
+          return group_id_in(node.namespace_ids) if node.selective_sync_by_namespaces?
+          return group_id_in(node.namespaces_for_group_owned_replicables.select(:id)) if node.selective_sync_by_shards?
 
-          case node.selective_sync_type
-          when 'namespaces'
-            group_id_in(node.namespace_ids)
-          when 'shards'
-            group_id_in(node.namespaces_for_group_owned_replicables.select(:id))
-          end
+          none
         end
-
-        def object_storage_scope(node)
-          return all if node.sync_object_storage?
-
-          with_files_stored_locally
-        end
-      end
-
-      def log_geo_deleted_event
-        # Keep empty for now. Should be addressed in future
-        # by https://gitlab.com/gitlab-org/gitlab/-/issues/259694
       end
 
       def dependency_proxy_manifest_state

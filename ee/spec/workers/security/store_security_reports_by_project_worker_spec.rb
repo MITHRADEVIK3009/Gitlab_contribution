@@ -16,6 +16,16 @@ RSpec.describe Security::StoreSecurityReportsByProjectWorker, feature_category: 
     )
   end
 
+  let(:scan_object) do
+    ::Gitlab::Ci::Reports::Security::Scan.new(
+      {
+        "type" => :sast,
+        "start_time" => "20241022T11:56:41",
+        "end_time" => "20241022T11:57:39",
+        "status" => "success"
+      })
+  end
+
   describe '.cache_key' do
     subject { described_class.cache_key(project_id: project.id) }
 
@@ -138,7 +148,8 @@ RSpec.describe Security::StoreSecurityReportsByProjectWorker, feature_category: 
 
           it 'does not duplicate vulnerabilities' do
             # seeding a scan that should be ingested as a vulnerability
-            Security::StoreGroupedScansService.execute([artifact_bandit1])
+            allow(artifact_bandit1.security_report).to receive(:scan).and_return(scan_object)
+            Security::StoreGroupedScansService.execute([artifact_bandit1], pipeline, 'sast')
             expect(Security::Finding.count).to eq 1
             expect(Security::Scan.count).to eq 1
 
@@ -150,7 +161,9 @@ RSpec.describe Security::StoreSecurityReportsByProjectWorker, feature_category: 
 
             # seeding a scan that is indicating the same vulnerability
             # we just ingested
-            Security::StoreGroupedScansService.execute([artifact_bandit2, artifact_semgrep])
+            allow(artifact_bandit2.security_report).to receive(:scan).and_return(scan_object)
+            allow(artifact_semgrep.security_report).to receive(:scan).and_return(scan_object)
+            Security::StoreGroupedScansService.execute([artifact_bandit2, artifact_semgrep], pipeline2, 'sast')
             expect(Security::Finding.count).to eq 3
             expect(Security::Scan.count).to eq 3
 
@@ -159,9 +172,9 @@ RSpec.describe Security::StoreSecurityReportsByProjectWorker, feature_category: 
 
             # After running the worker again, we do not create
             # additional vulnerabiities (since they would be duplicates)
-            expect { worker.perform(project.id) }.to change {
-              Vulnerabilities::Finding.count
-            }.by(0).and change { Vulnerability.count }.by(0)
+            expect { worker.perform(project.id) }
+              .to not_change { Vulnerabilities::Finding.count }
+              .and not_change { Vulnerability.count }
           end
         end
 
@@ -189,7 +202,8 @@ RSpec.describe Security::StoreSecurityReportsByProjectWorker, feature_category: 
 
           it 'does not duplicate vulnerabilities' do
             # seeding a scan that should be ingested as a vulnerability
-            Security::StoreGroupedScansService.execute([artifact_gosec1])
+            allow(artifact_gosec1.security_report).to receive(:scan).and_return(scan_object)
+            Security::StoreGroupedScansService.execute([artifact_gosec1], pipeline, 'sast')
             expect(Security::Finding.count).to eq 1
             expect(Security::Scan.count).to eq 1
 
@@ -201,7 +215,9 @@ RSpec.describe Security::StoreSecurityReportsByProjectWorker, feature_category: 
 
             # seeding a scan that is indicating the same vulnerability
             # we just ingested
-            Security::StoreGroupedScansService.execute([artifact_gosec2, artifact_semgrep])
+            allow(artifact_gosec2.security_report).to receive(:scan).and_return(scan_object)
+            allow(artifact_semgrep.security_report).to receive(:scan).and_return(scan_object)
+            Security::StoreGroupedScansService.execute([artifact_gosec2, artifact_semgrep], pipeline2, 'sast')
             expect(Security::Finding.count).to eq 3
             expect(Security::Scan.count).to eq 3
 
@@ -210,9 +226,9 @@ RSpec.describe Security::StoreSecurityReportsByProjectWorker, feature_category: 
 
             # After running the worker again, we do not create
             # additional vulnerabiities (since they would be duplicates)
-            expect { worker.perform(project.id) }.to change {
-              Vulnerabilities::Finding.count
-            }.by(0).and change { Vulnerability.count }.by(0)
+            expect { worker.perform(project.id) }
+              .to not_change { Vulnerabilities::Finding.count }
+              .and not_change { Vulnerability.count }
           end
         end
       end
@@ -220,6 +236,7 @@ RSpec.describe Security::StoreSecurityReportsByProjectWorker, feature_category: 
 
     context 'when resolving dropped identifiers', :sidekiq_inline do
       let(:artifact_semgrep1) { create(:ee_ci_job_artifact, :sast_semgrep_for_multiple_findings, job: semgrep1_build) }
+
       let(:semgrep1_build) do
         create(:ci_build, :sast, :success, user: project.creator, pipeline: pipeline, project: project)
       end
@@ -246,8 +263,9 @@ RSpec.describe Security::StoreSecurityReportsByProjectWorker, feature_category: 
       end
 
       it 'resolves vulnerabilities' do
+        allow(artifact_semgrep1.security_report).to receive(:scan).and_return(scan_object)
         expect do
-          Security::StoreGroupedScansService.execute([artifact_semgrep1])
+          Security::StoreGroupedScansService.execute([artifact_semgrep1], pipeline, 'sast')
         end.to change { Security::Finding.count }.by(2)
            .and change { Security::Scan.count }.by(1)
 
@@ -258,8 +276,9 @@ RSpec.describe Security::StoreSecurityReportsByProjectWorker, feature_category: 
            .and change { project.vulnerabilities.with_resolution(false).count }.by(2)
            .and change { project.vulnerabilities.with_states(%w[detected]).count }.by(2)
 
+        allow(artifact_semgrep2.security_report).to receive(:scan).and_return(scan_object)
         expect do
-          Security::StoreGroupedScansService.execute([artifact_semgrep2])
+          Security::StoreGroupedScansService.execute([artifact_semgrep2], pipeline2, 'sast')
         end.to change { Security::Finding.count }.by(1)
            .and change { Security::Scan.count }.by(1)
 
@@ -268,8 +287,8 @@ RSpec.describe Security::StoreSecurityReportsByProjectWorker, feature_category: 
 
         expect do
           worker.perform(project.id)
-        end.to change { Vulnerabilities::Finding.count }.by(0)
-           .and change { Vulnerability.count }.by(0)
+        end.to not_change { Vulnerabilities::Finding.count }
+           .and not_change { Vulnerability.count }
            .and change { project.vulnerabilities.with_resolution(true).count }.by(1)
            .and change { project.vulnerabilities.with_states(%w[detected]).count }.by(-1)
            .and change { project.vulnerabilities.with_states(%w[resolved]).count }.by(1)
@@ -298,16 +317,76 @@ RSpec.describe Security::StoreSecurityReportsByProjectWorker, feature_category: 
 
       it "does not mark any of the detected vulnerabilities as resolved",
         :aggregate_failures do
-        Security::StoreGroupedScansService.execute([artifact_sast2])
+        allow(artifact_sast2.security_report).to receive(:scan).and_return(scan_object)
+        Security::StoreGroupedScansService.execute([artifact_sast2], pipeline, 'sast')
         expect(Security::Finding.count).to eq 1
         expect(Security::Scan.count).to eq 1
 
-        Security::StoreGroupedScansService.execute([artifact_sast1])
+        allow(artifact_sast1.security_report).to receive(:scan).and_return(scan_object)
+        Security::StoreGroupedScansService.execute([artifact_sast1], pipeline, 'sast')
         expect(Security::Finding.count).to eq 2
         expect(Security::Scan.count).to eq 2
 
         expect { worker.perform(project.id) }.to change { Vulnerability.count }.by(2)
         expect(project.vulnerabilities.map(&:resolved_on_default_branch)).not_to include(true)
+      end
+    end
+
+    context 'with report related findings matching all security findings' do
+      let(:sast_scanner) { create(:vulnerabilities_scanner, project: project) }
+      let(:sbom_scanner) { create(:vulnerabilities_scanner, :sbom_scanner, project: project) }
+      let(:scan_sast) do
+        create(:security_scan, :latest_successful, scan_type: :sast,
+          project: project, build: build_sast)
+      end
+
+      let(:build_sast) do
+        create(
+          :ci_build, :sast, :success,
+          user: project.creator, pipeline: pipeline, project: project)
+      end
+
+      let(:artifact_sast1) do
+        create(:ee_ci_job_artifact, :semgrep_api_vulnerabilities, job: build_sast)
+      end
+
+      before do
+        allow_next_instance_of(Security::Scan) do |instance|
+          allow(instance).to receive(:scanner).and_return(sast_scanner)
+        end
+        stub_licensed_features(
+          sast: true,
+          vulnerability_finding_signatures: true
+        )
+        update_cache(pipeline)
+        scan_sast.reload.report_findings.each do |finding|
+          create(:security_finding, deduplicated: true,
+            scan: scan_sast, scanner: sast_scanner, uuid: finding.uuid)
+        end
+      end
+
+      it 'does not generate errors' do
+        expect { worker.perform(project.id) }.not_to change {
+          scan_sast.reload.info
+        }
+      end
+
+      context 'with an additional cyclonedx related security finding' do
+        let!(:cyclonedx_finding) do
+          create(
+            :security_finding,
+            :with_finding_data,
+            deduplicated: true,
+            scan: scan_sast,
+            scanner: sbom_scanner
+          )
+        end
+
+        it 'does not generate errors' do
+          expect { worker.perform(project.id) }.not_to change {
+            scan_sast.reload.info
+          }
+        end
       end
     end
   end

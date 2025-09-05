@@ -375,6 +375,45 @@ RSpec.describe DastSiteProfile, :dynamic_analysis,
         end
       end
 
+      context 'with optional_variables' do
+        subject { create(:dast_site_profile, :with_dast_site_validation, project: project, optional_variables: [{ "value" => "true", "variable" => "DAST_AUTH_CLEAR_INPUT_FIELDS" }, { "value" => "2", "variable" => "DAST_ACTIVE_SCAN_WORKER_COUNT" }]) }
+
+        it 'appends the optional variables' do
+          expected_variables = [
+            { key: 'DAST_WEBSITE', value: subject.dast_site.url, public: true, masked: false },
+            { key: 'DAST_EXCLUDE_URLS', value: excluded_urls, public: true, masked: false },
+            { key: 'DAST_AUTH_URL', value: subject.auth_url, public: true, masked: false },
+            { key: 'DAST_USERNAME', value: subject.auth_username, public: true, masked: false },
+            { key: 'DAST_USERNAME_FIELD', value: subject.auth_username_field, public: true, masked: false },
+            { key: 'DAST_PASSWORD_FIELD', value: subject.auth_password_field, public: true, masked: false },
+            { key: 'DAST_API_HTTP_USERNAME', value: subject.auth_username, public: true, masked: false },
+            { key: 'DAST_AUTH_CLEAR_INPUT_FIELDS', value: "true", public: true, masked: false },
+            { key: 'DAST_ACTIVE_SCAN_WORKER_COUNT', value: "2", public: true, masked: false }
+          ]
+
+          expect(collection.to_runner_variables).to eq(expected_variables)
+        end
+
+        context 'with optional_variables that are duplicates of other variables' do
+          subject { create(:dast_site_profile, :with_dast_site_validation, project: project, optional_variables: [{ "value" => "https://gitlab.com", "variable" => "DAST_WEBSITE" }, { "value" => "2", "variable" => "DAST_ACTIVE_SCAN_WORKER_COUNT" }]) }
+
+          it 'ignores the duplicate optional variables' do
+            expected_variables = [
+              { key: 'DAST_WEBSITE', value: subject.dast_site.url, public: true, masked: false },
+              { key: 'DAST_EXCLUDE_URLS', value: excluded_urls, public: true, masked: false },
+              { key: 'DAST_AUTH_URL', value: subject.auth_url, public: true, masked: false },
+              { key: 'DAST_USERNAME', value: subject.auth_username, public: true, masked: false },
+              { key: 'DAST_USERNAME_FIELD', value: subject.auth_username_field, public: true, masked: false },
+              { key: 'DAST_PASSWORD_FIELD', value: subject.auth_password_field, public: true, masked: false },
+              { key: 'DAST_API_HTTP_USERNAME', value: subject.auth_username, public: true, masked: false },
+              { key: 'DAST_ACTIVE_SCAN_WORKER_COUNT', value: "2", public: true, masked: false }
+            ]
+
+            expect(collection.to_runner_variables).to eq(expected_variables)
+          end
+        end
+      end
+
       context 'when target_type=api' do
         let_it_be(:dast_site) { create(:dast_site, project: project) }
 
@@ -575,21 +614,29 @@ RSpec.describe DastSiteProfile, :dynamic_analysis,
 
           context 'when password is configured' do
             let(:api_password) { Dast::SiteProfileSecretVariable::API_PASSWORD }
+            let(:password) { Dast::SiteProfileSecretVariable::PASSWORD }
 
-            it 'returns a collection containing api password' do
+            it 'returns a collection containing the password and api password' do
               variable = create(:dast_site_profile_secret_variable, :password, dast_site_profile: subject)
 
-              expect(subject.secret_ci_variables(user).to_runner_variables).to include(key: api_password, value: variable.value, public: false, masked: true)
+              secret_ci_variables = subject.secret_ci_variables(user).to_runner_variables
+
+              expect(secret_ci_variables).to include(key: api_password, value: variable.value, public: false, masked: true)
+              expect(secret_ci_variables).to include(key: password, value: variable.value, public: false, masked: true)
             end
           end
 
           context 'when request headers are configured' do
             let(:api_request_header) { Dast::SiteProfileSecretVariable::API_REQUEST_HEADERS }
+            let(:request_header) { Dast::SiteProfileSecretVariable::REQUEST_HEADERS }
 
             it 'returns a collection containing the api request headers' do
               variable = create(:dast_site_profile_secret_variable, :request_headers, dast_site_profile: subject)
 
-              expect(subject.secret_ci_variables(user).to_runner_variables).to include(key: api_request_header, value: variable.value, public: false, masked: true)
+              secret_ci_variables = subject.secret_ci_variables(user).to_runner_variables
+
+              expect(secret_ci_variables).to include(key: api_request_header, value: variable.value, public: false, masked: true)
+              expect(secret_ci_variables).to include(key: request_header, value: variable.value, public: false, masked: true)
             end
           end
         end

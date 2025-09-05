@@ -49,22 +49,25 @@ module EE
       end
 
       override :after_execute
-      def after_execute(action:, old_access_level:, old_expiry:, member:)
+      def after_execute(action:, old_values_map:, member:)
         super
 
+        old_access_level = old_values_map[:human_access]
+        old_expiry = old_values_map[:expires_at]
+
+        member.update_user_group_member_roles(old_values_map: old_values_map)
         log_audit_event(old_access_level: old_access_level, old_expiry: old_expiry, member: member)
       end
 
       private
 
       def seats_available_for?(members)
-        root_namespace = source.root_ancestor
-
-        return true unless root_namespace.block_seat_overages?
+        return true unless ::GitlabSubscriptions::MemberManagement::BlockSeatOverages.block_seat_overages?(source)
 
         user_ids = members.map(&:user_id)
-
-        root_namespace.seats_available_for?(user_ids, params[:access_level], params[:member_role_id])
+        ::GitlabSubscriptions::MemberManagement::BlockSeatOverages.seats_available_for?(source,
+          user_ids, params[:access_level], params[:member_role_id]
+        )
       end
 
       override :has_update_permissions?
@@ -81,7 +84,7 @@ module EE
       def non_admin_and_member_promotion_management_enabled?
         return false if current_user.can_admin_all_resources?
 
-        promotion_management_applicable?
+        member_promotion_management_enabled?
       end
 
       def validate_update_permission!(members, permission)
@@ -92,15 +95,13 @@ module EE
 
       override :update_member
       def update_member(member, permission)
-        handle_member_role_assignement(member) if params.key?(:member_role_id)
+        handle_member_role_assignment(member) if params.key?(:member_role_id)
 
         super
       end
 
-      def handle_member_role_assignement(member)
-        top_level_group = member.source.root_ancestor
-
-        params.delete(:member_role_id) unless top_level_group.custom_roles_enabled?
+      def handle_member_role_assignment(member)
+        params.delete(:member_role_id) unless member_role_param_allowed?(member)
 
         return unless params[:member_role_id]
 
@@ -114,6 +115,12 @@ module EE
         return if params[:access_level]
 
         params[:access_level] ||= member_role.base_access_level
+      end
+
+      def member_role_param_allowed?(member)
+        return true if params[:member_role_id].nil?
+
+        member.source.root_ancestor.custom_roles_enabled?
       end
 
       def log_audit_event(old_access_level:, old_expiry:, member:)
@@ -131,11 +138,17 @@ module EE
             expiry_from: old_expiry,
             expiry_to: member.expires_at,
             as: member.human_access_labeled,
-            member_id: member.id
+            member_id: member.id,
+            member_role_id: member.member_role_id
           }
         }
 
         ::Gitlab::Audit::Auditor.audit(audit_context)
+      end
+
+      override :build_old_values_map
+      def build_old_values_map(member)
+        super.merge({ access_level: member.access_level, member_role_id: member.member_role_id })
       end
     end
   end

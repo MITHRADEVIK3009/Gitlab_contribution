@@ -29,9 +29,16 @@ class ApprovalMergeRequestRule < ApplicationRecord
   scope :with_added_approval_rules, -> { left_outer_joins(:approval_merge_request_rule_source).where(approval_merge_request_rule_sources: { approval_merge_request_rule_id: nil }) }
   scope :applicable_post_merge, -> { where(applicable_post_merge: [true, nil]) }
 
-  validates :name, uniqueness: { scope: [:merge_request_id, :rule_type, :section, :applicable_post_merge] }, unless: :scan_finding?
-  validates :name, uniqueness: { scope: [:merge_request_id, :rule_type, :section, :security_orchestration_policy_configuration_id, :orchestration_policy_idx] }, if: :scan_finding?
+  validates :name, uniqueness: { scope: [:merge_request_id, :rule_type, :section, :applicable_post_merge] }, unless: :from_scan_result_policy?
+  validates :name, uniqueness: {
+    scope: [
+      :merge_request_id, :rule_type, :section, :security_orchestration_policy_configuration_id,
+      :orchestration_policy_idx, :approval_policy_action_idx
+    ]
+  }, if: :from_scan_result_policy?
   validates :rule_type, uniqueness: { scope: [:merge_request_id, :applicable_post_merge], message: proc { _('any-approver for the merge request already exists') } }, if: :any_approver?
+  validates :role_approvers, inclusion: { in: Gitlab::Access.all_values }
+  validate :role_approvers_only_for_code_owner_type
 
   belongs_to :merge_request, inverse_of: :approval_rules
 
@@ -49,7 +56,7 @@ class ApprovalMergeRequestRule < ApplicationRecord
   validate :validate_approval_project_rule
   validate :merge_request_not_merged, unless: proc { merge_request.blank? || merge_request.finalizing_rules.present? }
 
-  enum rule_type: {
+  enum :rule_type, {
     regular: 1,
     code_owner: 2,
     report_approver: 3,
@@ -98,6 +105,7 @@ class ApprovalMergeRequestRule < ApplicationRecord
   def project
     merge_request.target_project
   end
+  alias_method :rule_project, :project
 
   def approval_project_rule_id=(approval_project_rule_id)
     self.approval_merge_request_rule_source ||= build_approval_merge_request_rule_source
@@ -124,10 +132,17 @@ class ApprovalMergeRequestRule < ApplicationRecord
   end
 
   def applicable_to_branch?(branch)
+    return false unless policy_applies_to_target_branch?(branch)
+    return false if branches_exempted_by_policy?
     return true unless self.approval_project_rule.present?
     return true if self.modified_from_project_rule
 
     self.approval_project_rule.applies_to_branch?(branch)
+  end
+
+  def branches_exempted_by_policy?
+    approval_policy_rule.present? &&
+      approval_policy_rule.branches_exempted_by_policy?(merge_request.source_branch, merge_request.target_branch)
   end
 
   def sync_approved_approvers
@@ -153,10 +168,44 @@ class ApprovalMergeRequestRule < ApplicationRecord
   end
 
   def hook_attrs
-    attributes
+    {
+      id: id,
+      approvals_required: approvals_required,
+      name: name,
+      rule_type: rule_type,
+      report_type: report_type,
+      merge_request_id: merge_request_id,
+      section: section,
+      modified_from_project_rule: modified_from_project_rule,
+      orchestration_policy_idx: orchestration_policy_idx,
+      vulnerabilities_allowed: vulnerabilities_allowed,
+      scanners: scanners,
+      severity_levels: severity_levels,
+      vulnerability_states: vulnerability_states,
+      security_orchestration_policy_configuration_id: security_orchestration_policy_configuration_id,
+      scan_result_policy_id: scan_result_policy_id,
+      applicable_post_merge: applicable_post_merge,
+      project_id: project_id,
+      approval_policy_rule_id: approval_policy_rule_id,
+      updated_at: updated_at,
+      created_at: created_at
+    }
   end
 
   private
+
+  def code_owner_role_approvers
+    return User.none unless code_owner?
+
+    role_approver_user_ids = project.project_members.with_roles(role_approvers).pluck_user_ids
+    User.by_ids(role_approver_user_ids)
+  end
+
+  def role_approvers_only_for_code_owner_type
+    return unless role_approvers.present? && !code_owner?
+
+    errors.add(:role_approvers, "can only be added to codeowner type rules")
+  end
 
   def compare_with_project_rule
     self.modified_from_project_rule = overridden? ? true : false
@@ -167,5 +216,11 @@ class ApprovalMergeRequestRule < ApplicationRecord
     return if merge_request.project == approval_project_rule.project
 
     errors.add(:approval_project_rule, 'must be for the same project')
+  end
+
+  def policy_applies_to_target_branch?(branch)
+    return true unless approval_policy_rule
+
+    approval_policy_rule.policy_applies_to_target_branch?(branch, project)
   end
 end

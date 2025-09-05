@@ -9,8 +9,6 @@ module EE
     prepended do
       include Elastic::ApplicationVersionedSearch
       include MemberRoles::MemberRoleRelation
-      include ::GitlabSubscriptions::SubscriptionHelper
-      include ::GitlabSubscriptions::BillableUsersUtils
 
       base_access_level_attr :access_level
 
@@ -26,6 +24,9 @@ module EE
         state :awaiting, value: ::Member::STATE_AWAITING
         state :active, value: ::Member::STATE_ACTIVE
       end
+
+      has_many :member_approvals, inverse_of: :member,
+        class_name: '::GitlabSubscriptions::MemberManagement::MemberApproval'
 
       validate :seat_available, on: :create
 
@@ -44,7 +45,6 @@ module EE
       end
 
       scope :with_custom_role, -> { where.not(member_role_id: nil) }
-
       scope :with_member_role_id, ->(member_role_id) { where(member_role_id: member_role_id) }
 
       scope :elevated_guests, -> do
@@ -58,13 +58,8 @@ module EE
         ).left_outer_joins(:member_role)
       end
 
-      scope :count_members_by_role, -> do
-        select(:access_level, 'COUNT(*) as members_count').group(:access_level)
-      end
-
-      scope :count_users_by_role, -> do
-        select(:access_level, 'COUNT(DISTINCT user_id) as users_count').group(:access_level)
-      end
+      scope :count_members_by_role, -> { count_by_access_level }
+      scope :count_users_by_role, -> { count_by_access_level('DISTINCT(user_id)') }
 
       before_create :set_membership_activation
 
@@ -80,26 +75,19 @@ module EE
         .includes(:user)
         .order(:user_id, :invite_email)
       end
+
+      scope :order_access_level_desc, -> { order(access_level: :desc) }
     end
 
     class_methods do
       extend ::Gitlab::Utils::Override
+      include ::Authz::MemberRoleInSharedGroup
 
       override :member_role_id
       def member_role_id(group_link_table, custom_role_for_group_link_enabled)
         return super unless custom_role_for_group_link_enabled
 
-        group_access = group_link_table[:group_access]
-        group_link_member_role = group_link_table[:member_role_id]
-
-        access_level = arel_table[:access_level]
-        member_role = arel_table[:member_role_id]
-
-        Arel::Nodes::Case.new
-          .when(access_level.gt(group_access)).then(group_link_member_role)
-          .when(access_level.lt(group_access)).then(member_role)
-          .when(group_link_member_role.eq(nil)).then(nil)
-          .else(member_role)
+        member_role_id_in_shared_group
       end
     end
 
@@ -200,8 +188,23 @@ module EE
       end
     end
 
+    def group_scim_identity
+      return unless group&.saml_provider
+
+      if user.group_scim_identities.loaded?
+        user.group_scim_identities.detect { |i| i.group_id == group.id }
+      else
+        user.group_scim_identities.find_by(group_id: group.id)
+      end
+    end
+
     def prevent_role_assignement?(_current_user, _params)
       false
+    end
+
+    def update_user_group_member_roles(old_values_map: nil)
+      ::Authz::UserGroupMemberRoles::UpdateForGroupMemberService
+        .new(self, old_values_map: old_values_map).execute
     end
 
     private
@@ -310,6 +313,20 @@ module EE
         data = ::Gitlab::HookData::GroupMemberBuilder.new(self).build(event)
         source.execute_hooks(data, :member_hooks)
       end
+    end
+
+    override :after_accept_invite
+    def after_accept_invite
+      super
+
+      update_user_group_member_roles
+    end
+
+    override :after_accept_request
+    def after_accept_request
+      super
+
+      update_user_group_member_roles
     end
   end
 end

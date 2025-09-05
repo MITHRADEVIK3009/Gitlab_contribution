@@ -85,8 +85,8 @@ export default {
 };
 </script>
 <template>
-  <div class="gl-mr-3">
-    <gl-button v-gl-modal="$options.modal.id" category="secondary">{{
+  <div>
+    <gl-button v-gl-modal="$options.modal.id" category="secondary" size="small">{{
       $options.i18n.title
     }}</gl-button>
     <gl-modal

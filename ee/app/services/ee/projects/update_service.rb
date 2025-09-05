@@ -31,19 +31,16 @@ module EE
 
         return update_failed! if project.errors.any?
 
-        if params[:project_setting_attributes].present?
-          suggested_reviewers_already_enabled = project.suggested_reviewers_enabled
-          unless project.suggested_reviewers_available?
-            params[:project_setting_attributes].delete(:suggested_reviewers_enabled)
-          end
+        if params[:project_setting_attributes].present? && !project.suggested_reviewers_available?
+          params[:project_setting_attributes].delete(:suggested_reviewers_enabled)
         end
 
         prepare_analytics_dashboards_params!
 
+        validate_web_based_commit_signing_enabled
+
         result = super do
-          limit = params.delete(:repository_size_limit)
-          # Repository size limit comes as MB from the view
-          project.repository_size_limit = ::Gitlab::Utils.try_megabytes_to_bytes(limit) if limit
+          assign_repository_size_limit
         end
 
         if result[:status] == :success
@@ -54,18 +51,36 @@ module EE
           sync_wiki_on_enable if !wiki_was_enabled && project.wiki_enabled?
           project.import_state.force_import_job! if params[:mirror].present? && project.mirror?
           project.remove_import_data if project.previous_changes.include?('mirror') && !project.mirror?
-
-          if suggested_reviewers_already_enabled
-            trigger_project_deregistration
-          else
-            trigger_project_registration
-          end
+          update_amazon_q_service_account!
+          update_duo_workflow_service_account!
         end
 
         result
       end
 
       private
+
+      def assign_repository_size_limit
+        limit = params.delete(:repository_size_limit)
+        return unless limit
+
+        # Repository size limit comes as MB from the view
+        project.repository_size_limit = ::Gitlab::Utils.try_megabytes_to_bytes(limit)
+      end
+
+      def validate_web_based_commit_signing_enabled
+        return unless params.key?(:web_based_commit_signing_enabled)
+
+        return if ::Gitlab::Saas.feature_available?(:repositories_web_based_commit_signing) &&
+          ::Feature.enabled?(:configure_web_based_commit_signing, project) &&
+          !namespace_settings_enabled?
+
+        params.delete(:web_based_commit_signing_enabled)
+      end
+
+      def namespace_settings_enabled?
+        project.group&.namespace_settings&.web_based_commit_signing_enabled
+      end
 
       def prepare_analytics_dashboards_params!
         if params[:analytics_dashboards_pointer_attributes] &&
@@ -76,24 +91,6 @@ module EE
         end
       end
 
-      def trigger_project_registration
-        return unless params[:project_setting_attributes].present? &&
-          params[:project_setting_attributes][:suggested_reviewers_enabled] == '1'
-
-        return unless can_update_suggested_reviewers_setting?
-
-        ::Projects::RegisterSuggestedReviewersProjectWorker.perform_async(project.id, current_user.id)
-      end
-
-      def trigger_project_deregistration
-        return unless params[:project_setting_attributes].present? &&
-          params[:project_setting_attributes][:suggested_reviewers_enabled] == '0'
-
-        return unless project.suggested_reviewers_available?
-
-        ::Projects::DeregisterSuggestedReviewersProjectWorker.perform_async(project.id, current_user.id)
-      end
-
       def can_update_suggested_reviewers_setting?
         project.suggested_reviewers_available? && current_user.can?(:create_resource_access_tokens, project)
       end
@@ -101,10 +98,6 @@ module EE
       override :remove_unallowed_params
       def remove_unallowed_params
         super
-
-        if params[:project_setting_attributes].present? && !can?(current_user, :pages_multiple_versions, project)
-          params[:project_setting_attributes].delete(:pages_multiple_versions_enabled)
-        end
 
         unless project.licensed_feature_available?(:external_status_checks)
           params.delete(:only_allow_merge_if_all_status_checks_passed)
@@ -138,8 +131,6 @@ module EE
         }
 
         ::Gitlab::Audit::Auditor.audit(audit_context)
-
-        ::Security::ScanResultPolicies::SyncProjectWorker.perform_async(project.id)
       end
 
       override :audit_topic_change
@@ -208,7 +199,7 @@ module EE
       end
 
       def log_audit_events
-        Audit::ProjectChangesAuditor.new(current_user, project).execute
+        ::Projects::ProjectChangesAuditor.new(current_user, project).execute
       end
 
       def sync_wiki_on_enable
@@ -219,6 +210,49 @@ module EE
         return unless project.merge_pipelines_were_disabled?
 
         MergeTrains::Train.all_for_project(project).each(&:refresh_async)
+      end
+
+      def update_amazon_q_service_account!
+        duo_features_enabled = params.dig(:project_setting_attributes, :duo_features_enabled)
+
+        return unless duo_features_enabled.present? && ::Ai::AmazonQ.connected?
+
+        amazon_q_service_account_user = ::Ai::Setting.instance.amazon_q_service_account_user
+        update_service_account(amazon_q_service_account_user)
+
+        integration_params =
+          if duo_features_enabled == 'true'
+            { availability: 'default_on', auto_review_enabled: params[:amazon_q_auto_review_enabled] }
+          else
+            { availability: 'never_on', auto_review_enabled: false }
+          end
+
+        project.amazon_q_integration.update(integration_params.compact)
+      end
+
+      def update_duo_workflow_service_account!
+        return unless ::Ai::DuoWorkflow.connected?
+
+        duo_workflow_service_account_user = ::Ai::Setting.instance.duo_workflow_service_account_user
+        update_service_account(duo_workflow_service_account_user)
+      end
+
+      def update_service_account(service_account_user)
+        duo_features_enabled = params.dig(:project_setting_attributes, :duo_features_enabled)
+
+        return unless duo_features_enabled.present?
+
+        service = if duo_features_enabled == 'true'
+                    ::Ai::ServiceAccountMemberAddService.new(project, service_account_user)
+                  else
+                    ::Ai::ServiceAccountMemberRemoveService.new(current_user, project, service_account_user)
+                  end
+
+        service.execute
+      end
+
+      def non_assignable_project_params
+        super + [:amazon_q_auto_review_enabled]
       end
     end
   end

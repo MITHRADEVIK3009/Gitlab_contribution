@@ -6,7 +6,8 @@ module Gitlab
       module Targets
         autoload :Target, 'gitlab/backup/cli/targets/target'
         autoload :Database, 'gitlab/backup/cli/targets/database'
-        autoload :ObjectStorage, 'gitlab/backup/cli/targets/object_storage'
+        autoload :Files, 'gitlab/backup/cli/targets/files'
+        autoload :Repositories, 'gitlab/backup/cli/targets/repositories'
       end
     end
   end

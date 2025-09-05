@@ -20,8 +20,17 @@ module Security
     def fetch_security_policies
       return [] unless authorized_to_read_policy_configuration?
 
-      fetch_policy_configurations
-        .flat_map { |config| merge_project_relationship(config) }
+      policies = fetch_policy_configurations.flat_map { |config| merge_project_relationship(config) }
+
+      if params[:deduplicate_policies]
+        deduplicate_policies(policies)
+      else
+        policies
+      end
+    end
+
+    def deduplicate_policies(policies)
+      policies.uniq { |policy| policy[:config].security_policy_management_project_id }
     end
 
     def policy_configuration
@@ -67,7 +76,8 @@ module Security
           config: config,
           project: config.project,
           namespace: config.namespace,
-          inherited: config.source != object
+          inherited: config.source != object,
+          csp: config.designated_as_csp?
         )
       end
     end
@@ -76,13 +86,26 @@ module Security
       case policy_type
       when :pipeline_execution_policy
         config.pipeline_execution_policy
+      when :pipeline_execution_schedule_policy
+        config.pipeline_execution_schedule_policy
       when :scan_execution_policy
         config.scan_execution_policy
       when :scan_result_policies
         config.scan_result_policies
       when :vulnerability_management_policy
         config.vulnerability_management_policy
+      when :all_policies
+        all_policies_with_type(config)
       end
+    end
+
+    def all_policies_with_type(config)
+      return [] unless Feature.enabled?(:security_policies_combined_list, object)
+
+      policies_with_type = config.all_policies_with_type
+      return policies_with_type if params[:type].blank?
+
+      policies_with_type.select { |policy| policy[:type] == params[:type].to_s }
     end
 
     def policy_scope_applicable?(policy)

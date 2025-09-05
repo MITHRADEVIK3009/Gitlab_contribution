@@ -4,13 +4,12 @@ require 'spec_helper'
 
 RSpec.describe CodeSuggestions::Xray::StoreDependenciesService, feature_category: :code_suggestions do
   let_it_be(:project) { create(:project) }
-  let(:language) { 'Ruby' }
+  let(:language) { 'ruby' }
   let(:dependencies) { %w[rails devise attr_encrypted grape kaminari] }
-  let(:scanner_version) { '2.0.0' }
-  let(:dependencies_hash) { dependencies.map { |name| { "name" => name } } }
+  let(:dependencies_hash) { dependencies.map { |name| { 'name' => name } } }
 
   describe '#execute' do
-    subject(:execute) { described_class.new(project, language, dependencies, scanner_version).execute }
+    subject(:execute) { described_class.new(project, language, dependencies).execute }
 
     context 'when there is no report for programming language yet' do
       it 'responds with success' do
@@ -27,15 +26,12 @@ RSpec.describe CodeSuggestions::Xray::StoreDependenciesService, feature_category
         report = project.xray_reports.last!
 
         expect(report.lang).to eq(language)
-        expect(report.file_checksum).to be_present
-        expect(report.payload['checksum']).to be_present
-        expect(report.payload['scannerVersion']).to eq(scanner_version)
         expect(report.payload['libs']).to match_array(dependencies_hash)
       end
     end
 
     context 'when there is a report for this programming language already' do
-      let_it_be_with_reload(:report_for_ruby) { create(:xray_report, project: project, lang: 'Ruby') }
+      let_it_be_with_reload(:report_for_ruby) { create(:xray_report, project: project, lang: 'ruby') }
 
       it 'responds with success' do
         is_expected.to be_success

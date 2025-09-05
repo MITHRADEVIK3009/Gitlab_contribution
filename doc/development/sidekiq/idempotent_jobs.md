@@ -1,10 +1,9 @@
 ---
 stage: none
 group: unassigned
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
+title: Sidekiq idempotent jobs
 ---
-
-# Sidekiq idempotent jobs
 
 It's known that a job can fail for multiple reasons. For example, network outages or bugs.
 In order to address this, Sidekiq has a built-in retry mechanism that is
@@ -46,8 +45,8 @@ specific to the worker in the shared examples block.
 ```ruby
 it_behaves_like 'an idempotent worker' do
   it 'checks the side-effects for multiple calls' do
-    # `subject` will call the job's perform method 2 times
-    subject
+    # `perform_idempotent_work` will call the job's perform method 2 times
+    perform_idempotent_work
 
     expect(model.state).to eq('state')
   end

@@ -1,4 +1,4 @@
-import { GlIcon } from '@gitlab/ui';
+import { GlIcon, GlSprintf } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
 
@@ -21,6 +21,9 @@ describe('diff_stats', () => {
           removedLines: TEST_REMOVED_LINES,
           ...props,
         },
+        stubs: {
+          GlSprintf,
+        },
       }),
     );
   };
@@ -31,7 +34,7 @@ describe('diff_stats', () => {
     it('is not rendered if diffsCount is empty', () => {
       createComponent();
 
-      expect(findDiffStatsGroup().length).toBe(2);
+      expect(findDiffStatsGroup()).toHaveLength(2);
     });
 
     it('is not rendered if diffsCount is not a number', () => {
@@ -39,7 +42,7 @@ describe('diff_stats', () => {
         diffsCount: null,
       });
 
-      expect(findDiffStatsGroup().length).toBe(2);
+      expect(findDiffStatsGroup()).toHaveLength(2);
     });
   });
 
@@ -63,7 +66,7 @@ describe('diff_stats', () => {
     it("renders the bytes changes instead of line changes when the file isn't diffable", () => {
       const content = getBytesContainer();
 
-      expect(content.classes('gl-text-green-600')).toBe(true);
+      expect(content.classes('gl-text-success')).toBe(true);
       expect(content.text()).toBe('+1.00 KiB (+100%)');
     });
   });
@@ -81,6 +84,16 @@ describe('diff_stats', () => {
 
     it('shows the amount of lines removed', () => {
       expect(findFileLine('js-file-deletion-line').text()).toBe(TEST_REMOVED_LINES.toString());
+    });
+
+    it('labels stats', () => {
+      expect(
+        wrapper
+          .find(
+            `[aria-label="Added ${TEST_ADDED_LINES} lines. Removed ${TEST_REMOVED_LINES} lines."]`,
+          )
+          .exists(),
+      ).toBe(true);
     });
   });
 

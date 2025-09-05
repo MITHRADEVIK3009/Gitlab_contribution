@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Admin::Users', feature_category: :user_profile do
+RSpec.describe 'Admin::Users', :with_current_organization, feature_category: :user_profile do
   include Features::AdminUsersHelpers
   include Spec::Support::Helpers::ModalHelpers
 
@@ -98,6 +98,57 @@ RSpec.describe 'Admin::Users', feature_category: :user_profile do
         end
       end
     end
+
+    describe 'admin role assignment' do
+      let_it_be(:admin_role) { create(:member_role, :admin) }
+
+      context 'when custom roles is not licensed' do
+        it 'does not show admin roles dropdown' do
+          visit path_to_visit
+
+          expect(page).not_to have_content('Access summary for Regular user')
+        end
+      end
+
+      context 'when custom roles is licensed' do
+        before do
+          stub_licensed_features(custom_roles: true)
+        end
+
+        it 'allows the admin to assign and unassign an admin role', :js do
+          visit path_to_visit
+
+          expect(page).to have_content('Access summary for Regular user')
+
+          within_testid('admin-role-dropdown') do
+            find_by_testid('base-dropdown-toggle').click
+            within_testid('base-dropdown-menu') do
+              find('.gl-new-dropdown-item', text: admin_role.name).click
+            end
+          end
+
+          click_button submit_button_selector
+
+          expect(page).to have_content(_('User was successfully updated.'))
+
+          # reload the page to make sure we have correct data
+          visit path_to_visit
+
+          within_testid('admin-role-dropdown') do
+            expect(find_by_testid('base-dropdown-toggle')).to have_content(admin_role.name)
+
+            find_by_testid('base-dropdown-toggle').click
+            within_testid('base-dropdown-menu') do
+              find('.gl-new-dropdown-item', text: 'No access').click
+            end
+          end
+
+          click_button submit_button_selector
+
+          expect(page).to have_content(_('User was successfully updated.'))
+        end
+      end
+    end
   end
 
   describe 'GET /admin/users/new', :js do
@@ -110,6 +161,7 @@ RSpec.describe 'Admin::Users', feature_category: :user_profile do
     context 'with a user cap set' do
       before do
         stub_application_setting(new_user_signups_cap: 2)
+        stub_ee_application_setting(seat_control: ::ApplicationSetting::SEAT_CONTROL_USER_CAP)
       end
 
       context 'when the cap has not been reached' do
@@ -166,6 +218,58 @@ RSpec.describe 'Admin::Users', feature_category: :user_profile do
           expect(email.text_part.body).to have_content('Your GitLab instance has reached the maximum allowed user cap')
 
           expect(ActionMailer::Base.deliveries.count).to eq(1)
+        end
+      end
+    end
+
+    context 'when generating overages' do
+      before do
+        create_current_license(plan: License::PREMIUM_PLAN, seats: 1)
+      end
+
+      it 'creates a new user' do
+        visit new_admin_user_path
+
+        fill_in_new_user_form
+
+        click_button 'Create user'
+
+        expect(page).to have_content('User was successfully created.')
+      end
+
+      context 'when block seat overages is active' do
+        before do
+          stub_ee_application_setting(seat_control: ::ApplicationSetting::SEAT_CONTROL_BLOCK_OVERAGES)
+        end
+
+        it 'shows an error' do
+          visit new_admin_user_path
+
+          fill_in_new_user_form
+
+          click_button 'Create user'
+
+          expect(page).to have_content('You have used all seats in your subscription, so you cannot add new users.')
+        end
+      end
+    end
+  end
+
+  describe 'GET /admin/users/:id/projects' do
+    before do
+      visit projects_admin_user_path(minimal_user)
+    end
+
+    context "when user has minimal access role in a group" do
+      let_it_be(:minimal_user) { create(:user) }
+      let_it_be(:group) { create(:group) }
+      let_it_be(:minimal_access) { create(:group_member, :minimal_access, user: minimal_user, group: group) }
+
+      it 'lists minimal access groups' do
+        within('#groups') do
+          expect(page).to have_content('Groups 1')
+          expect(page).to have_content 'Minimal Access'
+          expect(page).to have_link group.name, href: admin_group_path(group)
         end
       end
     end

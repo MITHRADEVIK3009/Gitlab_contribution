@@ -25,19 +25,68 @@ RSpec.describe 'CI configuration validation - branch pipelines', feature_categor
 
   context "when unlabeled MR is changing GITALY_SERVER_VERSION" do
     let(:changed_files) { ['GITALY_SERVER_VERSION'] }
-    let(:expected_job_name) { 'eslint' }
+    let(:expected_job_name) { 'clone-gitlab-repo' }
 
     it_behaves_like 'merge request pipeline'
 
     it_behaves_like 'merge train pipeline'
   end
 
-  context 'when MR is created from "release-tools/update-gitaly" source branch' do
-    let(:source_branch) { 'release-tools/update-gitaly' }
-    let(:changed_files) { ['GITALY_SERVER_VERSION'] }
-    let(:expected_job_name) { 'update-gitaly-binaries-cache' }
+  context "with frontend file changes in MR" do
+    let(:changed_files) { ['package.json'] }
+
+    # asset hash calculation has non-optional needs relationship so we ensure we run it on any app code related change
+    # to ensure it is always present
+    it "runs node modules cache update jobs and asset-hash job" do
+      expect(jobs).to include('cache:node-modules', 'cache:node-modules-production', 'cache:assets-hash')
+    end
+
+    context "when MR is unlabeled and changes package.json" do
+      let(:expected_job_name) { 'eslint-changed-files' }
+
+      it_behaves_like 'merge request pipeline'
+    end
+
+    context "when MR is in tier-1 and changes package.json" do
+      let(:mr_labels) { ['pipeline::tier-1'] }
+      let(:expected_job_name) { 'eslint-changed-files' }
+
+      it_behaves_like 'merge request pipeline'
+    end
+
+    context "when MR is in tier-2 and changes package.json" do
+      let(:mr_labels) { ['pipeline::tier-2'] }
+      let(:expected_job_name) { 'eslint' }
+
+      it_behaves_like 'merge request pipeline'
+    end
+  end
+
+  context "with backend file changes in MR" do
+    let(:changed_files) { ['app/models/user.rb'] }
+
+    # asset hash calculation has non-optional needs relationship so we ensure we run it on any app code related change
+    # to ensure it is always present
+    it "runs ruby gem cache update jobs and asset-hash job" do
+      expect(jobs).to include('cache:ruby-gems', 'cache:ruby-gems-ubi', 'cache:assets-hash')
+    end
+  end
+
+  context "when unlabeled MR is changing docs only" do
+    let(:changed_files) { ['doc/tutorials/index.md'] }
+    let(:expected_job_name) { 'eslint-docs' }
 
     it_behaves_like 'merge request pipeline'
+
+    it_behaves_like 'merge train pipeline'
+
+    it 'does not include a tier' do
+      expect(jobs).not_to include('pipeline-tier-1')
+    end
+
+    it "does not run cache update jobs" do
+      expect(jobs).not_to include('cache:ruby-gems', 'cache:node-modules')
+    end
   end
 
   context 'when MR targeting a stable branch is changing app/models/user.rb' do
@@ -95,6 +144,10 @@ RSpec.describe 'CI configuration validation - branch pipelines', feature_categor
       let(:changed_files)     { ['package.json'] }
       let(:expected_job_name) { 'rspec-all frontend_fixture 1/7' }
 
+      it "runs cache update jobs" do
+        expect(jobs).to include('cache:ruby-gems', 'cache:node-modules', 'cache:node-modules-production')
+      end
+
       context 'when running MR pipeline in the context of the fork project' do
         let(:ci_project_namespace) { fork_project_mr_source.namespace.full_path }
         let(:ci_project_path)      { fork_project_mr_source.full_path }
@@ -109,5 +162,15 @@ RSpec.describe 'CI configuration validation - branch pipelines', feature_categor
 
       it_behaves_like 'merge train pipeline'
     end
+  end
+
+  context 'when MR changes vite.config.js and pipeline is tier 3' do
+    let(:mr_labels) { ['pipeline::tier-3'] }
+    let(:source_branch) { 'vite-change' }
+    let(:changed_files) { ['vite.config.js'] }
+
+    where(expected_job_name: %w[compile-production-assets build-vite-prod])
+
+    with_them { it_behaves_like 'merge request pipeline' }
   end
 end

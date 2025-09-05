@@ -5,7 +5,8 @@ require 'spec_helper'
 RSpec.describe ::Search::Elastic::Reference, feature_category: :global_search do
   let(:instance) { described_class.new }
   let_it_be(:issue) { create(:issue) }
-  let(:serialized_issue) { "Issue #{issue.id} #{issue.id} project_#{issue.project.id}" }
+  let(:serialized_issue) { "Issue #{issue.id} #{issue.id} #{issue.es_parent}" }
+  let(:serialized_work_item) { "WorkItem|#{issue.id}|#{issue.es_parent}" }
 
   describe '#serialize' do
     context 'when item is a string' do
@@ -17,10 +18,10 @@ RSpec.describe ::Search::Elastic::Reference, feature_category: :global_search do
     end
 
     context 'when item is a Search::Elastic::Reference' do
-      let(:item) { Search::Elastic::Reference.build(issue) }
+      let(:item) { Search::Elastic::Reference.build(issue, ::Search::Elastic::References::WorkItem) }
 
       it 'returns the serialized reference' do
-        expect(described_class.serialize(item)).to eq(serialized_issue)
+        expect(described_class.serialize(item)).to eq(serialized_work_item)
       end
     end
 
@@ -36,7 +37,7 @@ RSpec.describe ::Search::Elastic::Reference, feature_category: :global_search do
       let(:item) { issue }
 
       it 'returns the elastic reference of the ApplicationRecord' do
-        expect(described_class.serialize(item)).to eq(serialized_issue)
+        expect(described_class.serialize(item)).to eq(serialized_work_item)
       end
     end
 
@@ -83,6 +84,30 @@ RSpec.describe ::Search::Elastic::Reference, feature_category: :global_search do
       expect(Gitlab::Elastic::DocumentReference).to receive(:preload_indexing_data).twice
 
       described_class.preload_database_records(refs)
+    end
+  end
+
+  describe '#init' do
+    let(:id) { 1 }
+    let(:es_id) { 2 }
+    let(:es_parent) { 'group_1' }
+
+    it 'returns a WorkItem ref if the klass is WorkItem' do
+      ref = described_class.init(WorkItem, id, es_id, es_parent)
+
+      expect(ref).to be_a(Search::Elastic::References::WorkItem)
+      expect(ref.klass).to eq('WorkItem')
+      expect(ref.identifier).to eq(id)
+      expect(ref.routing).to eq(es_parent)
+    end
+
+    it 'returns a Document Reference if the klass is MergeRequest' do
+      ref = described_class.init(MergeRequest, id, es_id, es_parent)
+
+      expect(ref).to be_a(Gitlab::Elastic::DocumentReference)
+      expect(ref.klass.to_s).to eq('MergeRequest')
+      expect(ref.identifier).to eq(es_id)
+      expect(ref.routing).to eq(es_parent)
     end
   end
 
@@ -137,6 +162,12 @@ RSpec.describe ::Search::Elastic::Reference, feature_category: :global_search do
   describe '#preload_indexing_data' do
     it 'raises a NotImplementedError' do
       expect { described_class.preload_indexing_data(anything) }.to raise_error(NotImplementedError)
+    end
+  end
+
+  describe '.model_klass' do
+    it 'raises a NotImplementedError' do
+      expect { described_class.model_klass }.to raise_error(NotImplementedError)
     end
   end
 end

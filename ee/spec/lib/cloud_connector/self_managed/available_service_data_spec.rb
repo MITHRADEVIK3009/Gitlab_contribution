@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe CloudConnector::SelfManaged::AvailableServiceData, feature_category: :cloud_connector do
+RSpec.describe CloudConnector::SelfManaged::AvailableServiceData, feature_category: :plan_provisioning do
   describe '#access_token' do
     subject(:access_token) { described_class.new(:duo_chat, nil, nil).access_token(nil) }
 
@@ -11,18 +11,5 @@ RSpec.describe CloudConnector::SelfManaged::AvailableServiceData, feature_catego
     let_it_be(:inactive_token) { create(:service_access_token, :expired) }
 
     it { is_expected.to eq(newer_active_token.token) }
-  end
-
-  describe '#purchased?' do
-    let(:available_service_data) { described_class.new(:duo_chat, nil, nil) }
-    let_it_be(:group) { build(:group) }
-
-    subject(:purchased?) { available_service_data.purchased?(group) }
-
-    it 'ignores namespaces' do
-      expect(GitlabSubscriptions::AddOnPurchase).not_to receive(:by_namespace_id)
-
-      purchased?
-    end
   end
 end

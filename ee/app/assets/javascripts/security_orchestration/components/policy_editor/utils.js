@@ -1,13 +1,20 @@
-import { intersection, uniqBy, uniqueId } from 'lodash';
+import { intersection, isNumber, uniqBy, isEmpty } from 'lodash';
 import { isValidCron } from 'cron-validator';
-import { sprintf, s__ } from '~/locale';
+import { safeDump } from 'js-yaml';
+import { sprintf, s__, __ } from '~/locale';
 import { joinPaths, visitUrl } from '~/lib/utils/url_utility';
+import { getStorageValue } from '~/lib/utils/local_storage';
 import createPolicyProjectAsync from 'ee/security_orchestration/graphql/mutations/create_policy_project_async.mutation.graphql';
 import createPolicy from 'ee/security_orchestration/graphql/mutations/create_policy.mutation.graphql';
 import getFile from 'ee/security_orchestration/graphql/queries/get_file.query.graphql';
 import { gqClient } from 'ee/security_orchestration/utils';
 import createMergeRequestMutation from '~/graphql_shared/mutations/create_merge_request.mutation.graphql';
 
+import {
+  ALLOWED,
+  DENIED,
+} from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_filters/constants';
+import { convertToGraphQLId } from '~/graphql_shared/utils';
 import {
   BRANCHES_KEY,
   BRANCH_TYPE_KEY,
@@ -20,6 +27,7 @@ import {
   MULTIPLE_SELECTED_LABEL,
   MULTIPLE_SELECTED_LABEL_SINGLE_OPTION,
   MORE_LABEL,
+  ADVANCED_EDITOR_STORAGE_KEY,
 } from './constants';
 
 /**
@@ -204,7 +212,7 @@ export const ruleHasConflictingKeys = (rule) => {
 
 /**
  * Rule can not have both keys simultaneously
- * @param rule
+ * @param rules
  */
 export const hasConflictingKeys = (rules = []) => {
   return rules.some((rule) => BRANCH_TYPE_KEY in rule && BRANCHES_KEY in rule);
@@ -214,10 +222,13 @@ export const hasConflictingKeys = (rules = []) => {
  * Check if object has invalid keys in structure
  * @param object
  * @param allowedValues list of allowed values
+ * @param useValues use values instead of keys
  * @returns {boolean} true if object is invalid
  */
-export const hasInvalidKey = (object, allowedValues) => {
-  return !Object.keys(object).every((item) => allowedValues.includes(item));
+export const hasInvalidKey = (object, allowedValues, useValues = false) => {
+  const itemsFn = useValues ? Object.values : Object.keys;
+
+  return !itemsFn(object).every((item) => allowedValues.includes(item));
 };
 
 /**
@@ -442,17 +453,21 @@ export const mapExceptionsListBoxItem = (item, index) => {
 /**
  * convert branch and full_path to branch
  * full format branch-name@fullPath
- * @param branches
+ * @param items
+ * @param itemKey select property of an objects that is applied before @
  * @returns {*}
  */
-export const mapBranchesToString = (branches = []) => {
-  return branches
+export const mapObjectsToString = (items = [], itemKey = 'name') => {
+  return items
     .filter(Boolean)
-    .map(({ name = '', fullPath = '', full_path = '' }) => {
+    .map((item) => {
+      const { fullPath = '', full_path = '' } = item;
+      const prependValue = item[itemKey] || '';
+
       // eslint-disable-next-line camelcase
       const path = fullPath || full_path;
 
-      return `${name}${path ? '@' : ''}${path}`;
+      return `${prependValue}${path ? '@' : ''}${path}`;
     })
     .filter(Boolean)
     .join(', ');
@@ -481,15 +496,17 @@ export const hasDuplicates = (branches = []) => {
 
 /**
  * Extract branches with wrong format
- * @param branches
+ * @param items
+ * @param key
+ * @param mapKey
  * @returns {*[]}
  */
-export const findBranchesWithErrors = (branches = []) => {
-  if (!branches) return [];
+export const findItemsWithErrors = (items = [], key = 'value', mapKey = 'name') => {
+  if (!items) return [];
 
-  return branches
-    ?.filter(({ value }) => !validateBranchProjectFormat(value))
-    ?.map(({ name }) => name);
+  return items
+    ?.filter((item) => !validateBranchProjectFormat(item[key]))
+    ?.map((item) => item[mapKey]);
 };
 
 /**
@@ -501,23 +518,6 @@ export const mapBranchesToExceptions = (branches = []) => {
   if (!branches) return [];
 
   return branches.map(mapExceptionsListBoxItem).filter(({ name }) => Boolean(name));
-};
-
-export const addIdsToPolicy = (policy) => {
-  const updatedPolicy = { ...policy };
-
-  if (updatedPolicy.actions) {
-    updatedPolicy.actions = policy.actions?.map((action) => ({
-      ...action,
-      id: uniqueId('action_'),
-    }));
-  }
-
-  if (updatedPolicy.rules) {
-    updatedPolicy.rules = policy.rules?.map((action) => ({ ...action, id: uniqueId('rule_') }));
-  }
-
-  return updatedPolicy;
 };
 
 export const removeIdsFromPolicy = (policy) => {
@@ -538,15 +538,10 @@ const enabledRadioButtonTooltipText = s__(
   "SecurityOrchestration|You've reached the maximum limit of %{max} %{type} policies allowed. Policies are disabled when added.",
 );
 
-const enabledSaveButtonTooltipText = s__(
-  "SecurityOrchestration|You've reached the maximum limit of %{max} %{type} policies allowed. To save this policy, set enabled: false.",
-);
-
 export const getPolicyLimitDetails = ({
   type,
-  policyLimitReached,
-  policyLimit,
-  hasPropertyChanged,
+  policyLimitReached = false,
+  policyLimit = 5,
   initialValue,
 }) => {
   const shouldBeDisabled = policyLimitReached && !initialValue;
@@ -556,10 +551,6 @@ export const getPolicyLimitDetails = ({
     radioButton: {
       disabled: shouldBeDisabled,
       text: sprintf(enabledRadioButtonTooltipText, sprintfParameters),
-    },
-    saveButton: {
-      disabled: shouldBeDisabled && hasPropertyChanged,
-      text: sprintf(enabledSaveButtonTooltipText, sprintfParameters),
     },
   };
 };
@@ -684,4 +675,141 @@ export const getMergeRequestConfig = (params = {}, context = {}) => {
     title,
     description: [migrationInfo, continueToOverwriteWarning, backLinkMessage].join('\n\n'),
   };
+};
+
+export const policyBodyToYaml = (policy) => {
+  return safeDump(removeIdsFromPolicy(policy));
+};
+
+/**
+ * Return yaml representation of a policy.
+ * @param policy
+ * @param type
+ * @returns {string}
+ */
+export const policyToYaml = (policy, type) => {
+  const policyWithoutIds = removeIdsFromPolicy(policy);
+  const hasLegacyTypeRootProperty = 'type' in policyWithoutIds;
+
+  if (hasLegacyTypeRootProperty) {
+    delete policyWithoutIds.type;
+  }
+
+  const payload = { [type]: [policyWithoutIds] };
+  return safeDump(payload);
+};
+
+/**
+ * Parse licenses from rule
+ * @param rule
+ * @returns {{licenses: (*|*[]), isDenied: boolean}}
+ */
+export const parseAllowDenyLicenseList = (rule = {}) => {
+  const { licenses = {} } = rule || {};
+  const isDenied = DENIED in licenses;
+  const KEY = isDenied ? DENIED : ALLOWED;
+
+  const resultingLicenses = (licenses?.[KEY] || []).map((license) => ({
+    license: { value: license.name, text: license.name },
+    exceptions: license?.packages?.excluding?.purls || [],
+  }));
+
+  return {
+    licenses: resultingLicenses,
+    isDenied,
+  };
+};
+
+/**
+ * map licenses format from component to yaml
+ * @param licenses
+ * @returns {{name: *}[]}
+ */
+export const mapComponentLicenseFormatToYaml = (licenses = []) =>
+  (licenses || []).map(({ license = {}, exceptions = [] }) => {
+    const licenseName = { name: license.value };
+
+    if (exceptions.length === 0) {
+      return licenseName;
+    }
+
+    return {
+      ...licenseName,
+      packages: { excluding: { purls: exceptions } },
+    };
+  });
+
+/**
+ * find intersection in two collections or return original item
+ * @param collectionOne
+ * @param collectionTwo
+ * @param mapperFn
+ * @param type
+ * @returns {(*)[]|*[]}
+ */
+export const findItemsIntersection = ({
+  collectionOne = [],
+  collectionTwo = [],
+  mapperFn,
+  type,
+}) => {
+  if (!mapperFn) {
+    return [];
+  }
+
+  return collectionOne
+    .map((approver) => {
+      if (isNumber(approver)) {
+        const mappedId = type ? convertToGraphQLId(type, approver) : approver;
+
+        const item = collectionTwo.find(({ id }) => id === mappedId) || {};
+        return mapperFn(item);
+      }
+
+      return mapperFn(approver);
+    })
+    .filter((item) => !isEmpty(item));
+};
+
+/**
+ * split string by comma and white space
+ * @param source
+ * @returns {*|*[]}
+ */
+export const splitItemsByCommaOrSpace = (source) => source?.split(/[\n ,]+/).filter(Boolean) || [];
+
+/**
+ * parse string based on @ and find parsed items with failed validation
+ * @param items array of strings in name@path format
+ * @returns {{parsedExceptions: {file: string, fullPath: string, value: *}[], parsedWithErrorsExceptions: *[]}}
+ */
+export const parseExceptionsStringToItems = (items = []) => {
+  const parsedExceptions = (items || []).map((item) => {
+    const [file = '', fullPath = ''] = item.split('@');
+
+    return {
+      file,
+      fullPath,
+      value: item,
+    };
+  });
+
+  const parsedWithErrorsExceptions = findItemsWithErrors(parsedExceptions, 'value', 'file');
+
+  return {
+    parsedExceptions,
+    parsedWithErrorsExceptions,
+  };
+};
+
+export const getHostname = () => window?.location?.host || __('your GitLab instance');
+
+export const getAdvancedEditorValue = () => {
+  const { exists, value } = getStorageValue(ADVANCED_EDITOR_STORAGE_KEY);
+
+  if (exists) {
+    return value;
+  }
+
+  return false;
 };

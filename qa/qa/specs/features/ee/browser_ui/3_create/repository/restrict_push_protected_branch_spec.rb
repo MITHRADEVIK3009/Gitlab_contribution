@@ -1,16 +1,16 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Create' do
-    describe 'Restricted protected branch push and merge', product_group: :source_code do
-      let(:user_developer) { Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_1, Runtime::Env.gitlab_qa_password_1) }
-      let(:user_maintainer) { Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_2, Runtime::Env.gitlab_qa_password_2) }
+  RSpec.describe 'Create', feature_category: :source_code_management do
+    describe 'Restricted protected branch push and merge', :requires_admin do
+      let(:user_developer) { create(:user) }
+      let(:user_maintainer) { create(:user) }
       let(:branch_name) { 'protected-branch' }
       let(:commit_message) { 'Protected push commit message' }
 
       shared_examples 'user without push access' do |user, testcase|
         it 'fails to push', testcase: testcase do
-          expect { push_new_file(branch_name, as_user: send(user)) }.to raise_error(
+          expect { push_new_file(branch_name, as_user: send(user), max_attempts: 1) }.to raise_error(
             QA::Support::Run::CommandError,
             /You are not allowed to push code to protected branches on this project\.([\s\S]+)\[remote rejected\] #{branch_name} -> #{branch_name} \(pre-receive hook declined\)/)
         end
@@ -36,7 +36,7 @@ module QA
         end
       end
 
-      context 'when only one user is allowed to merge and push to a protected branch', :blocking do
+      context 'when only one user is allowed to merge and push to a protected branch' do
         let(:project) { create(:project, :with_readme, name: 'user-with-access-to-protected-branch') }
 
         before do
@@ -61,7 +61,7 @@ module QA
         it_behaves_like 'selected developer', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347774'
       end
 
-      context 'when only one group is allowed to merge and push to a protected branch', :blocking do
+      context 'when only one group is allowed to merge and push to a protected branch' do
         let(:group) { create(:group, path: "access-to-protected-branch-#{SecureRandom.hex(8)}") }
 
         let(:project) { create(:project, :with_readme, name: 'group-with-access-to-protected-branch') }
@@ -90,7 +90,7 @@ module QA
         it_behaves_like 'selected developer', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347773'
       end
 
-      context 'when a sub-group has push access, a developer in the parent group does not have push access', :blocking do
+      context 'when a sub-group has push access, a developer in the parent group does not have push access' do
         let(:parent_group) { create(:group, path: "access-to-protected-branch-#{SecureRandom.hex(8)}") }
         let(:sub_group) { create(:group, path: "sub-group-with-push-#{SecureRandom.hex(8)}", sandbox: parent_group) }
         let(:project) { create(:project, :with_readme, name: 'project-with-subgroup-with-push-access', group: parent_group) }
@@ -119,7 +119,7 @@ module QA
         it_behaves_like 'user without push access', :user_developer, 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/436937'
       end
 
-      def login(as_user: Runtime::User)
+      def login(as_user: Runtime::User::Store.test_user)
         Page::Main::Menu.perform(&:sign_out_if_signed_in)
 
         Runtime::Browser.visit(:gitlab, Page::Main::Login)
@@ -128,12 +128,13 @@ module QA
         end
       end
 
-      def push_new_file(branch_name, as_user: user)
+      def push_new_file(branch_name, as_user: user, max_attempts: 3)
         Resource::Repository::Push.fabricate! do |push|
           push.repository_http_uri = project.repository_http_location.uri
           push.branch_name = branch_name
           push.new_branch = false
           push.user = as_user
+          push.max_attempts = max_attempts
         end
       end
     end

@@ -1,10 +1,10 @@
 import { GlSprintf, GlLink } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
-import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
 import Vue from 'vue';
 // eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
+import axios from '~/lib/utils/axios_utils';
 
 import ApprovalSettings from 'ee/approvals/components/approval_settings/approval_settings.vue';
 import GroupSettingsApp from 'ee/approvals/group_settings/app.vue';
@@ -65,13 +65,13 @@ describe('EE Approvals Group Settings App', () => {
     createWrapper();
 
     expect(findSettingsBlock().exists()).toBe(true);
-    expect(findSettingsBlock().props('defaultExpanded')).toBe(true);
+    expect(findSettingsBlock().props('expanded')).toBe(true);
   });
 
   it.each`
     findComponent          | text                      | href
     ${findDescriptionLink} | ${'separation of duties'} | ${'/help/user/compliance/compliance_center/compliance_violations_report#separation-of-duties'}
-    ${findLearnMoreLink}   | ${'Learn more.'}          | ${'/help/user/project/merge_requests/approvals/index.md'}
+    ${findLearnMoreLink}   | ${'Learn more'}           | ${'/help/user/project/merge_requests/approvals/_index.md'}
   `('has the correct link for $text', ({ findComponent, text, href }) => {
     createWrapper();
 

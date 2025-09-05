@@ -1,11 +1,11 @@
 import { shallowMount } from '@vue/test-utils';
-import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
 import timezoneMock from 'timezone-mock';
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
+import { GlSegmentedControl } from '@gitlab/ui';
+import axios from '~/lib/utils/axios_utils';
 import { HTTP_STATUS_OK } from '~/lib/utils/http_status';
-import SegmentedControlButtonGroup from '~/vue_shared/components/segmented_control_button_group.vue';
 import BurnupQueryIteration from 'shared_queries/burndown_chart/burnup.iteration.query.graphql';
 import BurnupQueryMilestone from 'shared_queries/burndown_chart/burnup.milestone.query.graphql';
 import BurnCharts, {
@@ -34,7 +34,7 @@ describe('burndown_chart', () => {
   let mock;
 
   const findFilterLabel = () => wrapper.findComponent({ ref: 'filterLabel' });
-  const findFilterByControl = () => wrapper.findComponent(SegmentedControlButtonGroup);
+  const findFilterByControl = () => wrapper.findComponent(GlSegmentedControl);
   const findBurndownChart = () => wrapper.findComponent(BurndownChart);
   const findBurnupChart = () => wrapper.findComponent(BurnupChart);
   const findOldBurndownChartButton = () => wrapper.findComponent({ ref: 'oldBurndown' });
@@ -81,6 +81,15 @@ describe('burndown_chart', () => {
 
   useFakeDateFromDay(day2);
 
+  it('emits updateTotal when report query resolves', async () => {
+    createComponent({
+      props: { iterationId: 'gid://gitlab/Iteration/1' },
+    });
+    await waitForPromises();
+
+    expect(wrapper.emitted('updateTotal')).toHaveLength(1);
+  });
+
   it('passes loading through to charts', async () => {
     createComponent({
       props: { iterationId: 'gid://gitlab/Iteration/1' },
@@ -99,8 +108,8 @@ describe('burndown_chart', () => {
     createComponent();
 
     expect(findFilterByControl().props('options')).toEqual([
-      { value: 'issues', text: 'Issue count', props: { 'data-testid': 'issue-button' } },
-      { value: 'issue_weight', text: 'Issue weight', props: { 'data-testid': 'weight-button' } },
+      { value: 'issues', text: 'Count', props: { 'data-testid': 'issue-button' } },
+      { value: 'issue_weight', text: 'Weight', props: { 'data-testid': 'weight-button' } },
     ]);
   });
 

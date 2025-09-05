@@ -1,18 +1,13 @@
 <script>
 import { GlCollapsibleListbox, GlSegmentedControl } from '@gitlab/ui';
 // eslint-disable-next-line no-restricted-imports
-import { mapState, mapGetters } from 'vuex';
-import { difference, debounce } from 'lodash';
-import { removeFlash } from '~/analytics/shared/utils';
+import { mapState } from 'vuex';
+import { difference } from 'lodash';
 import { createAlert, VARIANT_INFO } from '~/alert';
 import { __, s__, n__, sprintf } from '~/locale';
-import { getGroupLabels } from 'ee/api/analytics_api';
-import {
-  TASKS_BY_TYPE_FILTERS,
-  TASKS_BY_TYPE_SUBJECT_FILTER_OPTIONS,
-  TASKS_BY_TYPE_MAX_LABELS,
-} from '../../constants';
-import { DATA_REFETCH_DELAY } from '../../../shared/constants';
+import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
+import { TASKS_BY_TYPE_SUBJECT_FILTER_OPTIONS, TASKS_BY_TYPE_MAX_LABELS } from '../../constants';
+import getTasksByTypeLabels from '../../graphql/queries/get_tasks_by_type_labels.query.graphql';
 
 export default {
   name: 'TasksByTypeFilters',
@@ -39,14 +34,11 @@ export default {
     return {
       labels: [],
       searchTerm: '',
-      searching: false,
-      loading: false,
-      debouncedSearch: null,
+      maxLabelsAlert: null,
     };
   },
   computed: {
-    ...mapState(['defaultGroupLabels']),
-    ...mapGetters(['namespacePath']),
+    ...mapState(['groupPath']),
     subjectFilterOptions() {
       return Object.entries(TASKS_BY_TYPE_SUBJECT_FILTER_OPTIONS).map(([value, text]) => ({
         text,
@@ -83,57 +75,46 @@ export default {
         this.toggleLabel(addedLabel || removedLabel);
       },
     },
-  },
-  watch: {
-    searchTerm() {
-      this.debouncedSearch();
+    loading() {
+      return this.$apollo.queries.labels.loading;
     },
   },
-  async mounted() {
-    this.debouncedSearch = debounce(this.search, DATA_REFETCH_DELAY);
-
-    if (!this.defaultGroupLabels?.length) {
-      this.loading = true;
-      await this.fetchLabels();
-      this.loading = false;
-    } else {
-      this.labels = this.defaultGroupLabels;
-    }
-  },
-  methods: {
-    async fetchLabels() {
-      try {
-        const { data } = await getGroupLabels(this.namespacePath, {
-          search: this.searchTerm,
-          only_group_labels: true,
-        });
-
-        this.labels = data;
-      } catch {
+  apollo: {
+    labels: {
+      query: getTasksByTypeLabels,
+      debounce: DEFAULT_DEBOUNCE_AND_THROTTLE_MS,
+      variables() {
+        return {
+          fullPath: this.groupPath,
+          searchTerm: this.searchTerm.trim(),
+        };
+      },
+      update({
+        group: {
+          labels: { nodes },
+        },
+      }) {
+        return nodes;
+      },
+      error() {
         createAlert({
           message: __('There was an error fetching label data for the selected group'),
         });
-      }
+      },
     },
-    async search() {
-      this.searching = true;
-      await this.fetchLabels();
-      this.searching = false;
-    },
+  },
+  methods: {
     findLabel(title) {
       return this.labels.find((label) => label.title === title);
     },
     toggleLabel(title) {
-      removeFlash('notice');
       if (this.maxLabelsSelected && !this.selectedLabelNames.includes(title)) {
         this.createMaxLabelsSelectedAlert();
         return;
       }
 
-      this.$emit('update-filter', {
-        filter: TASKS_BY_TYPE_FILTERS.LABEL,
-        value: this.findLabel(title),
-      });
+      this.maxLabelsAlert?.dismiss();
+      this.$emit('toggle-label', this.findLabel(title));
     },
     createMaxLabelsSelectedAlert() {
       const { maxLabels } = this;
@@ -141,13 +122,12 @@ export default {
         s__('CycleAnalytics|Only %{maxLabels} labels can be selected at this time'),
         { maxLabels },
       );
-      createAlert({ message, variant: VARIANT_INFO });
+      this.maxLabelsAlert = createAlert({ message, variant: VARIANT_INFO });
     },
     setSearchTerm(value) {
       this.searchTerm = value;
     },
   },
-  TASKS_BY_TYPE_FILTERS,
 };
 </script>
 <template>
@@ -156,11 +136,12 @@ export default {
       v-model="selected"
       :name="'test'"
       :header-text="s__('CycleAnalytics|Select labels')"
+      :toggle-text="s__('CycleAnalytics|Select labels')"
       :items="items"
-      :loading="loading"
-      :searching="searching"
+      :searching="loading"
       :no-results-text="__('No matching labels')"
       icon="settings"
+      text-sr-only
       searchable
       multiple
       @search="setSearchTerm"
@@ -182,14 +163,12 @@ export default {
           class="gl-flex gl-flex-col gl-border-t-1 gl-border-t-dropdown !gl-p-4 !gl-pt-3 gl-border-t-solid"
         >
           <p class="font-weight-bold text-left mb-2">{{ s__('CycleAnalytics|Show') }}</p>
+
           <gl-segmented-control
-            data-testid="type-of-work-filters-subject"
-            :checked="subjectFilter"
+            :value="subjectFilter"
             :options="subjectFilterOptions"
-            @input="
-              (value) =>
-                $emit('update-filter', { filter: $options.TASKS_BY_TYPE_FILTERS.SUBJECT, value })
-            "
+            data-testid="type-of-work-filters-subject"
+            @input="(value) => $emit('set-subject', value)"
           />
         </div>
       </template>

@@ -7,6 +7,7 @@ RSpec.describe Gitlab::Llm::AiMessage, feature_category: :duo_chat do
 
   let(:content) { 'response' }
   let(:user) { build_stubbed(:user) }
+  let(:thread) { build_stubbed(:ai_conversation_thread) }
   let(:data) do
     {
       timestamp: timestamp,
@@ -20,6 +21,7 @@ RSpec.describe Gitlab::Llm::AiMessage, feature_category: :duo_chat do
       client_subscription_id: 'client_subscription_id',
       user: user,
       chunk_id: 1,
+      thread: thread,
       type: 'tool',
       context: Gitlab::Llm::AiMessageContext.new(resource: user),
       agent_version_id: 1,
@@ -41,8 +43,7 @@ RSpec.describe Gitlab::Llm::AiMessage, feature_category: :duo_chat do
     end
 
     it 'generates id' do
-      # TODO: revert changes to .once when removing use_load_balancing_session_map feature flag https://gitlab.com/gitlab-org/gitlab/-/issues/496505
-      allow(SecureRandom).to receive(:uuid).at_least(:once).and_return('123')
+      allow(SecureRandom).to receive(:uuid).once.and_return('123')
 
       expect(described_class.new(data.except(:id)).id).to eq('123')
     end
@@ -226,6 +227,22 @@ RSpec.describe Gitlab::Llm::AiMessage, feature_category: :duo_chat do
   describe "#chat?" do
     it 'returns true for chat message' do
       expect(subject).not_to be_chat
+    end
+  end
+
+  describe '#thread_id' do
+    context 'when thread is present' do
+      it 'returns the thread id' do
+        expect(subject.thread_id).to eq(thread.id)
+      end
+    end
+
+    context 'when thread is nil' do
+      it 'returns nil' do
+        subject.thread = nil
+
+        expect(subject.thread_id).to be_nil
+      end
     end
   end
 end

@@ -12,17 +12,15 @@ module MergeTrains
         return ServiceResponse.error(reason: :forbidden, message: "Merge request cannot be merged by current user")
       end
 
+      if @merge_request.auto_merge_enabled?
+        return ServiceResponse.error(reason: :conflict, message: "Merge request is already set to Auto-Merge")
+      end
+
       @merge_request.update!(squash: params[:squash]) if params[:squash]
 
       strategy = AutoMergeService::STRATEGY_MERGE_TRAIN
 
-      if params[:when_pipeline_succeeds]
-        strategy = if ::Feature.enabled?(:merge_when_checks_pass_merge_train, @merge_request.project)
-                     AutoMergeService::STRATEGY_ADD_TO_MERGE_TRAIN_WHEN_CHECKS_PASS
-                   else
-                     AutoMergeService::STRATEGY_ADD_TO_MERGE_TRAIN_WHEN_PIPELINE_SUCCEEDS
-                   end
-      end
+      strategy = AutoMergeService::STRATEGY_ADD_TO_MERGE_TRAIN_WHEN_CHECKS_PASS if params[:auto_merge]
 
       response = AutoMergeService.new(@merge_request.target_project, current_user, params.slice(:sha))
                               .execute(@merge_request, strategy)

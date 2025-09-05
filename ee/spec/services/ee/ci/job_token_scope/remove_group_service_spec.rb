@@ -8,7 +8,7 @@ RSpec.describe Ci::JobTokenScope::RemoveGroupService, feature_category: :continu
 
   let_it_be(:current_user) { create(:user, maintainer_of: project, developer_of: target_group) }
 
-  let_it_be(:policies) { %w[read_group read_package] }
+  let_it_be(:policies) { %w[read_deployments read_packages] }
 
   let_it_be(:group_link) do
     create(:ci_job_token_group_scope_link,
@@ -23,7 +23,7 @@ RSpec.describe Ci::JobTokenScope::RemoveGroupService, feature_category: :continu
   describe '#execute' do
     let(:expected_audit_message) do
       "Group #{target_group.full_path} was removed from list of allowed groups for #{project.full_path}, " \
-        "with job token permissions: read_group, read_package"
+        "with job token policies: read_deployments, read_packages"
     end
 
     let(:audit_event) do
@@ -45,22 +45,6 @@ RSpec.describe Ci::JobTokenScope::RemoveGroupService, feature_category: :continu
       expect(::Gitlab::Audit::Auditor).to receive(:audit).with(audit_event)
 
       service_result
-    end
-
-    context 'when feature-flag `add_policies_to_ci_job_token` is disabled' do
-      let(:expected_audit_message) do
-        "Group #{target_group.full_path} was removed from list of allowed groups for #{project.full_path}"
-      end
-
-      before do
-        stub_feature_flags(add_policies_to_ci_job_token: false)
-      end
-
-      it 'audits the event without policies' do
-        expect(::Gitlab::Audit::Auditor).to receive(:audit).with(audit_event)
-
-        service_result
-      end
     end
 
     context 'when deleting the group link fails' do

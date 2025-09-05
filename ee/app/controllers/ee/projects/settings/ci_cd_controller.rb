@@ -32,13 +32,18 @@ module EE
           super + attrs
         end
 
+        override :permitted_project_ci_cd_settings_params
+        def permitted_project_ci_cd_settings_params
+          super + [:allow_composite_identities_to_run_pipelines]
+        end
+
         private
 
         def define_protected_env_variables
           @protected_environments = @project.protected_environments.with_environment_id.sorted_by_name
           @protected_environment = ProtectedEnvironment.new(project: @project)
           # ignoring Layout/LineLength because if we break this into multiple lines, we cause Style/GuardClause errors
-          @group_protected_environments = ProtectedEnvironment.for_groups(@project.group.self_and_ancestor_ids) if @project.group # rubocop:disable Layout/LineLength
+          @group_protected_environments = ProtectedEnvironment.for_groups(@project.group.self_and_ancestor_ids) if @project.group # rubocop:disable Layout/LineLength, Lint/RedundantCopDisableDirective
         end
 
         def assign_variables_to_gon
@@ -48,7 +53,7 @@ module EE
         end
 
         def environment_dropdown
-          @environment_dropdown ||= ProtectedEnvironments::EnvironmentDropdownService
+          @environment_dropdown ||= ProtectedEnvironments::EnvironmentDropdownService.new(project)
         end
       end
     end

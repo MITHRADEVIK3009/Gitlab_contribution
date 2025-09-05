@@ -1,3 +1,13 @@
+import {
+  ROUTE_STANDARDS_ADHERENCE,
+  ROUTE_VIOLATIONS,
+  ROUTE_FRAMEWORKS,
+  ROUTE_PROJECTS,
+  ROUTE_NEW_FRAMEWORK,
+  ROUTE_NEW_FRAMEWORK_SUCCESS,
+  ROUTE_EDIT_FRAMEWORK,
+} from 'ee/compliance_dashboard/constants';
+
 export const createUser = (id) => ({
   id: `gid://gitlab/User/${id}`,
   avatarUrl: `https://${id}`,
@@ -174,6 +184,10 @@ export const complianceFramework = {
   description: 'General Data Protection Regulation',
   name: 'GDPR',
   pipelineConfigurationFullPath: null,
+  projects: {
+    nodes: [],
+    __typename: 'ProjectConnection',
+  },
   __typename: 'ComplianceFramework',
 };
 
@@ -191,16 +205,19 @@ export const createComplianceFrameworkMutationResponse = (
   },
 });
 
-const createProject = ({ id, groupPath } = {}) => ({
+export const createProject = ({ id, groupPath, archived = false } = {}) => ({
   id: `gid://gitlab/Project/${id}`,
   name: `Project ${id}`,
   description: `Project description ${id}`,
   webUrl: `${groupPath}/project${id}`,
   visibility: 'public',
   fullPath: `${groupPath}/project${id}`,
+  archived,
   namespace: {
     webUrl: `${groupPath}`,
     fullName: `Project ${id} group`,
+    id: `gid://gitlab/Group/${id}`,
+    name: `Group ${id}`,
   },
   complianceFrameworks: {
     nodes: [
@@ -222,6 +239,7 @@ export const createComplianceFrameworksResponse = ({
   count = 1,
   pageInfo = {},
   groupPath = 'foo',
+  archivedProject = null,
 } = {}) => {
   return {
     data: {
@@ -230,7 +248,7 @@ export const createComplianceFrameworksResponse = ({
         projects: {
           nodes: Array(count)
             .fill(null)
-            .map((_, id) => createProject({ id, groupPath })),
+            .map((_, id) => createProject({ id, groupPath, archived: id === archivedProject })),
           pageInfo: {
             hasNextPage: true,
             hasPreviousPage: false,
@@ -258,7 +276,7 @@ export const createProjectUpdateComplianceFrameworksResponse = ({ errors } = {})
   },
 });
 
-const mockPageInfo = () => ({
+export const mockPageInfo = () => ({
   hasNextPage: true,
   hasPreviousPage: true,
   startCursor: 'start-cursor',
@@ -270,15 +288,23 @@ export const createFramework = ({
   id,
   isDefault = false,
   projects = 0,
+  projectsTotalCount = 100,
   groupPath = 'foo',
   options,
 } = {}) => ({
   id: `gid://gitlab/ComplianceManagement::Framework/${id}`,
-  name: `Some framework ${id}`,
+  name: `Auditor's framework ${id}`,
   default: isDefault,
   description: `This is a framework ${id}`,
   color: `#3cb37${id}`,
+  updatedAt: '2025-04-03T02:01:00Z',
+  namespaceId: `gid://gitlab/Types::Namespace/${id}`,
+  complianceRequirements: {
+    nodes: [],
+  },
   projects: {
+    pageInfo: mockPageInfo(),
+    count: projectsTotalCount,
     nodes: Array(projects)
       .fill(null)
       .map((_, pid) => createProject({ id: pid, groupPath })),
@@ -292,6 +318,7 @@ export const createFramework = ({
           namespace: {
             id: `gid://gitlab/Group/${id}`,
             name: 'foo',
+            fullPath: 'foo',
           },
         },
       },
@@ -302,6 +329,7 @@ export const createFramework = ({
           namespace: {
             id: `gid://gitlab/Group/${id}`,
             name: 'bar',
+            fullPath: 'bar',
           },
         },
       },
@@ -311,13 +339,55 @@ export const createFramework = ({
     },
   },
   scanExecutionPolicies: {
-    nodes: [],
+    nodes: [
+      {
+        __typename: 'ScanExecutionPolicy',
+        name: 'scan exec 1',
+        source: {
+          namespace: {
+            id: `gid://gitlab/Group/${id}`,
+            name: 'bar',
+            fullPath: 'bar',
+          },
+        },
+      },
+    ],
     pageInfo: {
       startCursor: null,
     },
   },
   pipelineExecutionPolicies: {
-    nodes: [],
+    nodes: [
+      {
+        __typename: 'PipelineExecutionPolicy',
+        name: 'pipeline exec 1',
+        source: {
+          namespace: {
+            id: `gid://gitlab/Group/${id}`,
+            name: 'bar',
+            fullPath: 'bar',
+          },
+        },
+      },
+    ],
+    pageInfo: {
+      startCursor: null,
+    },
+  },
+  vulnerabilityManagementPolicies: {
+    nodes: [
+      {
+        __typename: 'VulnerabilityManagementPolicy',
+        name: 'vuln management 1',
+        source: {
+          namespace: {
+            id: `gid://gitlab/Group/${id}`,
+            name: 'bar',
+            fullPath: 'bar',
+          },
+        },
+      },
+    ],
     pageInfo: {
       startCursor: null,
     },
@@ -371,6 +441,7 @@ pipeline_execution_policy:
 export const createComplianceFrameworksReportResponse = ({
   count = 1,
   projects = 0,
+  projectsTotalCount = 100,
   groupPath = 'group',
 } = {}) => {
   return {
@@ -395,7 +466,9 @@ export const createComplianceFrameworksReportResponse = ({
           pageInfo: mockPageInfo(),
           nodes: Array(count)
             .fill(null)
-            .map((_, id) => createFramework({ id: id + 1, projects, groupPath })),
+            .map((_, id) =>
+              createFramework({ id: id + 1, projects, projectsTotalCount, groupPath }),
+            ),
           __typename: 'ComplianceFrameworkConnection',
         },
         __typename: 'Namespace',
@@ -430,3 +503,208 @@ export const createDeleteFrameworkResponse = (errors = []) => ({
     },
   },
 });
+
+export const mockRequirements = [
+  {
+    id: 'gid://gitlab/ComplianceManagement::Requirement/1',
+    name: 'SOC2',
+    description: 'Controls for SOC2',
+    __typename: 'ComplianceManagement::Requirement',
+    complianceRequirementsControls: {
+      nodes: [],
+    },
+  },
+  {
+    id: 'gid://gitlab/ComplianceManagement::Requirement/2',
+    name: 'GitLab',
+    description: 'Controls used by GitLab',
+    __typename: 'ComplianceManagement::Requirement',
+    complianceRequirementsControls: {
+      nodes: [
+        {
+          id: 'gid://gitlab/ComplianceManagement::Control/1',
+          name: 'minimum_approvals_required',
+          controlType: 'internal',
+          externalControlName: null,
+          externalUrl: null,
+          expression: {
+            field: 'minimum_approvals_required',
+            operator: '=',
+            value: 1,
+            __typename: 'IntegerExpression',
+          },
+        },
+        {
+          id: 'gid://gitlab/ComplianceManagement::Control/2',
+          name: 'scanner_sast_running',
+          controlType: 'internal',
+          externalControlName: null,
+          externalUrl: null,
+          expression: {
+            field: 'scanner_sast_running',
+            operator: '=',
+            value: true,
+            __typename: 'BooleanExpression',
+          },
+        },
+      ],
+    },
+  },
+  {
+    id: 'gid://gitlab/ComplianceManagement::Requirement/3',
+    name: 'External',
+    description: 'Requirement with external control',
+    __typename: 'ComplianceManagement::Requirement',
+    complianceRequirementsControls: {
+      nodes: [
+        {
+          id: 'gid://gitlab/ComplianceManagement::Control/3',
+          name: 'external_control',
+          controlType: 'external',
+          externalControlName: 'external_name',
+          externalUrl: 'https://example.com',
+          expression: null,
+        },
+      ],
+    },
+  },
+];
+
+export const mockGitLabStandardControls = [
+  {
+    id: 'scanner_sast_running',
+    name: 'SAST Running',
+    expression: {
+      field: 'scanner_sast_running',
+      operator: '=',
+      value: true,
+      __typename: 'BooleanExpression',
+    },
+    __typename: 'ControlExpression',
+  },
+  {
+    id: 'minimum_approvals_required',
+    name: 'Minimum approvals required',
+    expression: {
+      field: 'minimum_approvals_required',
+      operator: '=',
+      value: 1,
+      __typename: 'IntegerExpression',
+    },
+    __typename: 'ControlExpression',
+  },
+  {
+    id: 'minimum_approvals_required_1',
+    name: 'At least one approval',
+    expression: {
+      field: 'minimum_approvals_required',
+      operator: '=',
+      value: 1,
+      __typename: 'IntegerExpression',
+    },
+    __typename: 'ControlExpression',
+  },
+  {
+    id: 'minimum_approvals_required_2',
+    name: 'At least two approvals',
+    expression: {
+      field: 'minimum_approvals_required',
+      operator: '=',
+      value: 2,
+      __typename: 'IntegerExpression',
+    },
+    __typename: 'ControlExpression',
+  },
+  {
+    id: 'default_branch_protected',
+    name: 'Default branch protected',
+    expression: {
+      field: 'default_branch_protected',
+      operator: '=',
+      value: true,
+      __typename: 'BooleanExpression',
+    },
+    __typename: 'ControlExpression',
+  },
+];
+
+export const mockInternalControls = [
+  {
+    name: 'minimum_approvals_required',
+    controlType: 'internal',
+    displayValue: 'Minimum approvals required',
+  },
+  {
+    name: 'scanner_sast_running',
+    controlType: 'internal',
+    displayValue: 'SAST Running',
+  },
+];
+
+export const mockExternalControl = {
+  name: 'external_control',
+  controlType: 'external',
+  displayValue: 'external_name',
+};
+
+export const mockedRoutes = [
+  { name: ROUTE_STANDARDS_ADHERENCE, fullPath: `/${ROUTE_STANDARDS_ADHERENCE}` },
+  { name: ROUTE_VIOLATIONS, fullPath: `/${ROUTE_VIOLATIONS}` },
+  { name: ROUTE_FRAMEWORKS, fullPath: `/${ROUTE_FRAMEWORKS}` },
+  { name: ROUTE_PROJECTS, fullPath: `/${ROUTE_PROJECTS}` },
+  { name: ROUTE_NEW_FRAMEWORK, fullPath: `/${ROUTE_FRAMEWORKS}/new` },
+  { name: ROUTE_NEW_FRAMEWORK_SUCCESS, fullPath: `/${ROUTE_FRAMEWORKS}/new/success` },
+  { name: ROUTE_EDIT_FRAMEWORK, fullPath: `/${ROUTE_FRAMEWORKS}/123` },
+];
+
+export const createFrameworkResponseWithEmptyPolicies = () => {
+  const response = createComplianceFrameworksReportResponse();
+  const framework = response.data.namespace.complianceFrameworks.nodes[0];
+
+  framework.scanResultPolicies = { nodes: [] };
+  framework.pipelineExecutionPolicies = { nodes: [] };
+  framework.scanExecutionPolicies = { nodes: [] };
+  framework.vulnerabilityManagementPolicies = { nodes: [] };
+
+  return response;
+};
+
+export const createFrameworkResponseWithPolicy = (policyType) => {
+  const response = createFrameworkResponseWithEmptyPolicies();
+  const framework = response.data.namespace.complianceFrameworks.nodes[0];
+
+  framework[policyType] = {
+    nodes: [{ name: `${policyType.replace(/([A-Z])/g, ' $1').trim()} Policy` }],
+  };
+
+  return response;
+};
+
+export const addRequirementsToFrameworks = (frameworksData) => {
+  return frameworksData.map((framework) => ({
+    ...framework,
+    complianceRequirements: {
+      nodes: mockRequirements,
+    },
+  }));
+};
+
+export const createManyRequirements = (count = 15) => {
+  return Array(count)
+    .fill()
+    .map((_, i) => ({
+      id: `gid://gitlab/ComplianceManagement::Requirement/${i + 10}`,
+      name: `Requirement ${i}`,
+      description: `Description ${i}`,
+      __typename: 'ComplianceManagement::Requirement',
+      complianceRequirementsControls: { nodes: [] },
+    }));
+};
+
+export const createFrameworksWithManyRequirements = (frameworksData, count = 15) => {
+  const manyRequirements = createManyRequirements(count);
+  return frameworksData.map((framework) => ({
+    ...framework,
+    complianceRequirements: { nodes: manyRequirements },
+  }));
+};

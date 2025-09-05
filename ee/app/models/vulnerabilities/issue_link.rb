@@ -1,19 +1,19 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class IssueLink < Gitlab::Database::SecApplicationRecord
+  class IssueLink < ::SecApplicationRecord
     include EachBatch
 
     self.table_name = 'vulnerability_issue_links'
 
+    after_commit :trigger_vulnerability_webhook_event, on: :create
+
     belongs_to :vulnerability
     belongs_to :issue
 
-    has_one :author, -> {
-      allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/422155')
-    }, through: :issue, class_name: 'User'
+    has_one :author, through: :issue, class_name: 'User'
 
-    enum link_type: { related: 1, created: 2 } # 'related' is the default value
+    enum :link_type, { related: 1, created: 2 } # 'related' is the default value
 
     validates :vulnerability, :issue, presence: true
     validates :issue_id, uniqueness: { scope: :vulnerability_id, message: N_('has already been linked to another vulnerability') }
@@ -29,5 +29,11 @@ module Vulnerabilities
     scope :with_associations, -> { preload(:issue, vulnerability: [:project]) }
     scope :with_issues, -> { includes(:issue) }
     scope :by_vulnerability, ->(values) { where(vulnerability_id: values) }
+
+    private
+
+    def trigger_vulnerability_webhook_event
+      vulnerability.trigger_webhook_event
+    end
   end
 end

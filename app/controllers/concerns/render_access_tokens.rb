@@ -1,27 +1,21 @@
 # frozen_string_literal: true
 
+# Remove this file once we migrate the legacy UI to use initSharedAccessTokenApp.
 module RenderAccessTokens
   extend ActiveSupport::Concern
 
-  def active_access_tokens(user_or_group)
-    tokens = finder(state: 'active', sort: 'expires_at_asc_id_desc').execute.preload_users
+  def active_access_tokens
+    tokens = finder(state: 'active', sort: 'expires_asc').execute.preload_users
     size = tokens.size
 
-    if Feature.enabled?(:access_token_pagination, user_or_group)
-      tokens = tokens.page(page)
-      add_pagination_headers(tokens)
-    end
+    tokens = tokens.page(page)
+    add_pagination_headers(tokens)
 
     [represent(tokens), size]
   end
 
   def inactive_access_tokens
-    tokens = finder(state: 'inactive', sort: 'updated_at_desc').execute.preload_users
-
-    # We don't call `add_pagination_headers` as this overrides the
-    # pagination of active tokens.
-
-    represent(tokens)
+    finder(state: 'inactive', sort: 'updated_at_desc').execute.preload_users
   end
 
   def add_pagination_headers(relation)
@@ -38,17 +32,5 @@ module RenderAccessTokens
 
   def page
     (pagination_params[:page] || 1).to_i
-  end
-
-  def expiry_ics(tokens)
-    cal = Icalendar::Calendar.new
-    tokens.each do |token|
-      cal.event do |event|
-        event.dtstart = Icalendar::Values::Date.new(token[:expires_at].delete('-'))
-        event.dtend = Icalendar::Values::Date.new(token[:expires_at].delete('-'))
-        event.summary = "Token #{token[:name]} expires today"
-      end
-    end
-    cal.to_ical
   end
 end

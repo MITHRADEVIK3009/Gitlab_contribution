@@ -71,31 +71,6 @@ RSpec.describe EpicPresenter, feature_category: :portfolio_management do
     end
   end
 
-  describe '#group_epic_link_path' do
-    it 'returns correct path' do
-      expect(presenter.group_epic_link_path).to eq group_epic_link_path(epic.group, epic.parent.iid, epic.id)
-    end
-
-    context 'when in subgroups' do
-      let!(:subgroup) { create(:group, parent: group, path: "hedgehogs_subgroup") }
-      let(:child_epic) { create(:epic, group: subgroup, iid: 1, parent: epic) }
-
-      subject(:presenter) { described_class.new(child_epic, current_user: user) }
-
-      it 'returns the correct path' do
-        expected_result = "/groups/#{group.path}/-/epics/#{epic.iid}/links/#{child_epic.id}"
-
-        expect(presenter.group_epic_link_path).to eq expected_result
-      end
-    end
-
-    it 'returns nothing with nil parent' do
-      epic.parent = nil
-
-      expect(presenter.group_epic_link_path).to be_nil
-    end
-  end
-
   describe '#epic_reference' do
     it 'returns a reference' do
       expect(presenter.epic_reference).to eq "&#{epic.iid}"
@@ -103,6 +78,54 @@ RSpec.describe EpicPresenter, feature_category: :portfolio_management do
 
     it 'returns a full reference' do
       expect(presenter.epic_reference(full: true)).to eq "#{epic.parent.group.path}&#{epic.iid}"
+    end
+  end
+
+  describe '#subscribed?' do
+    it 'returns false when there is no current_user' do
+      presenter = described_class.new(epic, current_user: nil)
+
+      expect(presenter.subscribed?).to be(false)
+    end
+
+    it 'returns false when there is no current_user' do
+      presenter = described_class.new(epic, current_user: epic.author)
+
+      expect(presenter.subscribed?).to be(true)
+    end
+  end
+
+  describe 'use work item logic to present dates', :freeze_time do
+    using RSpec::Parameterized::TableSyntax
+
+    let_it_be(:epic) do
+      build_stubbed(
+        :epic,
+        :with_synced_work_item,
+        start_date: 1.day.ago,
+        start_date_fixed: 2.days.ago,
+        start_date_is_fixed: true,
+        due_date: 3.days.from_now,
+        due_date_fixed: 4.days.from_now,
+        due_date_is_fixed: false
+      )
+    end
+
+    where(:field, :result) do
+      :start_date | 2.days.ago.to_date
+      :start_date_fixed | 2.days.ago.to_date
+      :start_date_is_fixed? | true
+      :due_date | 4.days.from_now.to_date
+      :due_date_fixed | 4.days.from_now.to_date
+      :due_date_is_fixed? | true
+    end
+
+    with_them do
+      it "presents epic date field using the work item WorkItems::Widgets::StartAndDueDate logic" do
+        value = presenter.public_send(field)
+
+        expect(value).to eq(result)
+      end
     end
   end
 end

@@ -11,7 +11,6 @@ import {
 } from '@gitlab/ui';
 
 import { STATUS_OPEN, WORKSPACE_PROJECT } from '~/issues/constants';
-import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import IssuableShow from '~/vue_shared/issuable/show/components/issuable_show_root.vue';
 import IssuableEventHub from '~/vue_shared/issuable/show/event_hub';
 import { s__, __ } from '~/locale';
@@ -84,12 +83,6 @@ export default {
       const todos = this.testCase.currentUserTodos.nodes;
 
       return todos.length ? todos[0] : null;
-    },
-    selectedLabels() {
-      return this.testCase.labels.nodes.map((label) => ({
-        ...label,
-        id: getIdFromGraphQLId(label.id),
-      }));
     },
     editTestCaseItem() {
       return {
@@ -196,7 +189,7 @@ export default {
           :message="__('Archived (%{movedToStart}moved%{movedToEnd})')"
         >
           <template #movedTo="{ content }">
-            <gl-link :href="testCase.movedTo.webUrl" class="text-white text-underline">{{
+            <gl-link :href="testCase.movedTo.webUrl" class="text-underline !gl-text-white">{{
               content
             }}</gl-link>
           </template>
@@ -207,7 +200,7 @@ export default {
         <gl-disclosure-dropdown
           v-if="canEditTestCase"
           data-testid="actions-dropdown"
-          class="gl-ml-auto md:gl-hidden"
+          class="gl-ml-auto @md/panel:gl-hidden"
           placement="bottom-end"
           category="secondary"
           :toggle-text="__('Options')"
@@ -224,7 +217,7 @@ export default {
         <gl-button
           v-if="canEditTestCase"
           data-testid="edit-test-case"
-          class="gl-hidden md:gl-inline-block"
+          class="gl-hidden @md/panel:gl-inline-flex"
           :loading="testCaseStateChangeInProgress"
           :title="editCaseActionAriaLabel"
           :aria-label="editCaseActionAriaLabel"
@@ -234,7 +227,7 @@ export default {
         <gl-button
           v-if="canEditTestCase"
           data-testid="archive-test-case"
-          class="gl-hidden md:gl-inline-block"
+          class="gl-hidden @md/panel:gl-inline-flex"
           :loading="testCaseStateChangeInProgress"
           @click="handleTestCaseStateChange"
           >{{ testCaseActionTitle }}</gl-button
@@ -243,7 +236,7 @@ export default {
           data-testid="new-test-case"
           category="secondary"
           variant="confirm"
-          class="md:gl-inline-block"
+          class="@md/panel:gl-inline-flex"
           :class="{ 'gl-hidden': canEditTestCase, 'gl-grow': !canEditTestCase }"
           :href="testCaseNewPath"
           >{{ __('New test case') }}</gl-button
@@ -275,7 +268,6 @@ export default {
       <template #right-sidebar-items="{ sidebarExpanded, toggleSidebar }">
         <test-case-sidebar
           :sidebar-expanded="sidebarExpanded"
-          :selected-labels="selectedLabels"
           :moved="testCase.moved"
           @test-case-updated="handleTestCaseUpdated"
           @sidebar-toggle="toggleSidebar"

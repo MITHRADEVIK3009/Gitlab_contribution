@@ -1,5 +1,5 @@
 <script>
-import { GlLineChart } from '@gitlab/ui/dist/charts';
+import { GlLineChart } from '@gitlab/ui/src/charts';
 import { merge } from 'lodash';
 import dateFormat from '~/lib/dateformat';
 import { __, n__, s__, sprintf } from '~/locale';
@@ -91,6 +91,9 @@ export default {
 
       return series;
     },
+    yAxisTitle() {
+      return __('Work items');
+    },
     options() {
       return merge({}, commonChartOptions, {
         xAxis: {
@@ -98,7 +101,7 @@ export default {
           max: this.dueDate,
         },
         yAxis: {
-          name: this.issuesSelected ? __('Issues') : __('Weight'),
+          name: this.issuesSelected ? this.yAxisTitle : __('Weight'),
         },
       });
     },
@@ -118,7 +121,7 @@ export default {
       if (this.issuesSelected) {
         this.tooltip.content = n__('%d remaining', '%d remaining', seriesData.value[1]);
       } else {
-        this.tooltip.content = sprintf(__('%{total} remaining issue weight'), {
+        this.tooltip.content = sprintf(__('%{total} remaining weight'), {
           total: seriesData.value[1],
         });
       }

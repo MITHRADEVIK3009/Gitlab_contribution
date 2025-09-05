@@ -140,12 +140,10 @@ describe('Vue test utils helpers', () => {
       const text = 'foo bar';
       const options = { selector: 'div' };
       const mockDiv = document.createElement('div');
-      let mockVm;
 
       let wrapper;
       beforeEach(() => {
         jest.spyOn(vtu, 'createWrapper');
-        mockVm = new Vue({ render: (h) => h('div') }).$mount();
 
         wrapper = extendedWrapper(
           shallowMount({
@@ -180,19 +178,6 @@ describe('Vue test utils helpers', () => {
         });
       });
 
-      describe('when a Vue instance element is found', () => {
-        beforeEach(() => {
-          jest.spyOn(testingLibrary, expectedQuery).mockImplementation(() => [mockVm.$el]);
-        });
-
-        it('returns a VTU wrapper', () => {
-          const result = wrapper[findMethod](text, options);
-
-          expect(vtu.createWrapper).toHaveBeenCalledWith(mockVm, wrapper.options);
-          expect(result).toBeInstanceOf(VTUWrapper);
-          expect(result.vm).toBeInstanceOf(Vue);
-        });
-      });
       describe('when multiple elements are found', () => {
         beforeEach(() => {
           const mockSpan = document.createElement('span');
@@ -205,23 +190,6 @@ describe('Vue test utils helpers', () => {
           expect(vtu.createWrapper).toHaveBeenCalledWith(mockDiv, wrapper.options);
           expect(result).toBeInstanceOf(VTUWrapper);
           expect(result.vm).toBeUndefined();
-        });
-      });
-
-      describe('when multiple Vue instances are found', () => {
-        beforeEach(() => {
-          const mockVm2 = new Vue({ render: (h) => h('span') }).$mount();
-          jest
-            .spyOn(testingLibrary, expectedQuery)
-            .mockImplementation(() => [mockVm.$el, mockVm2.$el]);
-        });
-
-        it('returns the first element as a VTU wrapper', () => {
-          const result = wrapper[findMethod](text, options);
-
-          expect(vtu.createWrapper).toHaveBeenCalledWith(mockVm, wrapper.options);
-          expect(result).toBeInstanceOf(VTUWrapper);
-          expect(result.vm).toBeInstanceOf(Vue);
         });
       });
 
@@ -306,7 +274,7 @@ describe('Vue test utils helpers', () => {
                 resultWrapper.options === wrapper.options,
             ),
           ).toBe(true);
-          expect(result.length).toBe(3);
+          expect(result).toHaveLength(3);
         });
       });
 
@@ -319,7 +287,7 @@ describe('Vue test utils helpers', () => {
           const result = wrapper[findMethod](text, options);
 
           expect(result).toBeInstanceOf(VTUWrapperArray);
-          expect(result.length).toBe(0);
+          expect(result).toHaveLength(0);
         });
       });
     });
@@ -343,7 +311,7 @@ describe('Vue test utils helpers', () => {
       it('mounts component and provides extended queries', () => {
         const wrapper = mountExtended(FakeComponent);
         expect(wrapper.text()).toBe('Foo Bar');
-        expect(wrapper.findAllByTestId('fake-id').length).toBe(2);
+        expect(wrapper.findAllByTestId('fake-id')).toHaveLength(2);
       });
     });
 
@@ -351,7 +319,7 @@ describe('Vue test utils helpers', () => {
       it('shallow mounts component and provides extended queries', () => {
         const wrapper = shallowMountExtended(FakeComponent);
         expect(wrapper.text()).toBe('Foo');
-        expect(wrapper.findAllByTestId('fake-id').length).toBe(1);
+        expect(wrapper.findAllByTestId('fake-id')).toHaveLength(1);
       });
     });
   });

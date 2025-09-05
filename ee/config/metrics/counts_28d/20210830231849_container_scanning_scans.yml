@@ -12,10 +12,10 @@ instrumentation_class: CountSecurityScansMetric
 options:
   scan_type: container_scanning
 data_category: operational
-distribution:
-  - ee
-tier:
+tiers:
   - ultimate
   - premium
   - free
-performance_indicator_type: [customer_health_score]
+performance_indicator_type: 
+- customer_health_score
+- leading_indicator

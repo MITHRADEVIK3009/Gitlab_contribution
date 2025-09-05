@@ -1,6 +1,6 @@
 <script>
 import { GlButton, GlFormInput, GlLink, GlSprintf, GlIcon } from '@gitlab/ui';
-import { GlBreakpointInstance } from '@gitlab/ui/dist/utils';
+import { GlBreakpointInstance } from '@gitlab/ui/src/utils';
 import GoogleCloudFieldGroup from '~/ci/runner/components/registration/google_cloud_field_group.vue';
 import GoogleCloudLearnMoreLink from '~/ci/runner/components/registration/google_cloud_learn_more_link.vue';
 import HelpPopover from '~/vue_shared/components/help_popover.vue';
@@ -199,7 +199,7 @@ export default {
             <code>&lt;name&gt;_&lt;type(optional)&gt;</code>
           </template>
           <template #example>
-            <code>ubuntu</code>
+            <code>ubuntu_containerd</code>
           </template>
           <!-- eslint-enable @gitlab/vue-require-i18n-strings -->
         </gl-sprintf>
@@ -272,6 +272,7 @@ export default {
           v-model="nodePoolLabel.key"
           :class="$options.formElementClasses"
           :placeholder="s__('Runners|Node pool label key')"
+          :aria-label="s__('Runners|Node pool label key')"
           data-testid="node-pool-label-key-field"
           @change="addEmptyVariable"
         />
@@ -290,7 +291,7 @@ export default {
             :aria-label="s__('Runners|Remove Node pool label')"
             @click="removeVariable(index)"
           >
-            <gl-icon class="!gl-mr-0 !gl-text-gray-500" name="remove" />
+            <gl-icon class="!gl-mr-0" name="remove" />
             <span class="gl-ml-2 md:gl-hidden">{{ s__('Runners|Remove Node pool label') }}</span>
           </gl-button>
           <gl-button

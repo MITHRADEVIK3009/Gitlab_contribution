@@ -11,11 +11,9 @@ instrumentation_class: LicenseMetric
 options:
   attribute: add_ons
 data_category: standard
-distribution:
-  - ee
-tier:
-  - premium
-  - ultimate
+tiers:
+- premium
+- ultimate
 introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/119904
 performance_indicator_type: []
 milestone: "<13.9"

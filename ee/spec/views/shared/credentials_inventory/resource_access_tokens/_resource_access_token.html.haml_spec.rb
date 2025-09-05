@@ -14,8 +14,10 @@ RSpec.describe('shared/credentials_inventory/resource_access_tokens/_resource_ac
     end
 
     before do
-      allow(view).to receive(:user_detail_path).and_return('abcd')
-
+      allow(view).to receive_messages(
+        user_detail_path: 'abcd',
+        resource_access_token_revoke_path: 'revoke'
+      )
       render 'shared/credentials_inventory/resource_access_tokens/resource_access_token',
         resource_access_token: project_access_token
     end
@@ -41,15 +43,35 @@ RSpec.describe('shared/credentials_inventory/resource_access_tokens/_resource_ac
       expect(rendered).to have_text(project_access_token.created_at.to_date)
     end
 
-    it 'shows the link to revoke the token' do
-      expect(rendered).to have_link(
-        'Revoke',
-        href: admin_credential_resource_revoke_path(
-          credential_id: project_access_token.id,
-          resource_id: project.id,
-          resource_type: 'Project'
-        )
-      )
+    describe 'revoke button' do
+      context 'when token is revoked' do
+        let_it_be(:project_access_token) do
+          create(:personal_access_token, user: project_member.user, scopes: %w[read_repository api], revoked: true)
+        end
+
+        it 'shows revoked badge' do
+          expect(rendered).not_to have_link('Revoke')
+          expect(rendered).to have_text(s_('CredentialsInventory|Revoked'))
+        end
+      end
+
+      context 'when token is expired' do
+        let_it_be(:project_access_token) do
+          create(:personal_access_token, user: project_member.user, scopes: %w[read_repository api],
+            expires_at: 1.day.ago)
+        end
+
+        it 'shows expired badge' do
+          expect(rendered).not_to have_link('Revoke')
+          expect(rendered).to have_text(s_('CredentialsInventory|Expired'))
+        end
+      end
+
+      context 'when token is active' do
+        it 'shows the link to revoke the token' do
+          expect(rendered).to have_link(s_('CredentialsInventory|Revoke'))
+        end
+      end
     end
 
     context 'for last used date' do
@@ -116,7 +138,10 @@ RSpec.describe('shared/credentials_inventory/resource_access_tokens/_resource_ac
     end
 
     before do
-      allow(view).to receive(:user_detail_path).and_return('abcd')
+      allow(view).to receive_messages(
+        user_detail_path: 'abcd',
+        resource_access_token_revoke_path: 'revoke'
+      )
 
       render 'shared/credentials_inventory/resource_access_tokens/resource_access_token',
         resource_access_token: group_access_token
@@ -144,14 +169,7 @@ RSpec.describe('shared/credentials_inventory/resource_access_tokens/_resource_ac
     end
 
     it 'shows the link to revoke the token' do
-      expect(rendered).to have_link(
-        'Revoke',
-        href: admin_credential_resource_revoke_path(
-          credential_id: group_access_token.id,
-          resource_id: group.id,
-          resource_type: 'Group'
-        )
-      )
+      expect(rendered).to have_link('Revoke')
     end
 
     context 'for last used date' do
@@ -215,7 +233,10 @@ RSpec.describe('shared/credentials_inventory/resource_access_tokens/_resource_ac
     end
 
     before do
-      allow(view).to receive(:user_detail_path).and_return('abcd')
+      allow(view).to receive_messages(
+        user_detail_path: 'abcd',
+        resource_access_token_revoke_path: 'revoke'
+      )
 
       render 'shared/credentials_inventory/resource_access_tokens/resource_access_token',
         resource_access_token: resource_access_token

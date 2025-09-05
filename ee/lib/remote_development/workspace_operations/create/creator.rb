@@ -4,6 +4,7 @@ module RemoteDevelopment
   module WorkspaceOperations
     module Create
       class Creator
+        include CreateConstants
         include Messages
 
         RANDOM_STRING_LENGTH = 6
@@ -11,18 +12,6 @@ module RemoteDevelopment
         # @param [Hash] context
         # @return [Gitlab::Fp::Result]
         def self.create(context)
-          context => {
-            current_user: User => user,
-            params: Hash => params,
-          }
-          params => {
-            agent: Clusters::Agent => agent
-          }
-          random_string = SecureRandom.alphanumeric(RANDOM_STRING_LENGTH).downcase
-          # TODO: https://gitlab.com/gitlab-org/gitlab/-/issues/409774
-          #       We can come maybe come up with a better/cooler way to get a unique name, for now this works
-          context[:workspace_name] = "workspace-#{agent.id}-#{user.id}-#{random_string}"
-          context[:workspace_namespace] = "gl-rd-ns-#{agent.id}-#{user.id}-#{random_string}"
           model_errors = nil
 
           updated_value = ApplicationRecord.transaction do
@@ -30,14 +19,22 @@ module RemoteDevelopment
 
             result =
               initial_result
+                .map(CreatorBootstrapper.method(:bootstrap))
                 .and_then(PersonalAccessTokenCreator.method(:create))
                 .and_then(WorkspaceCreator.method(:create))
                 .and_then(WorkspaceVariablesCreator.method(:create))
+                # NOTE: Even though DesiredConfig::Main is a nested ROP chain, it is namespaced as a peer to
+                #       Creator namespace, to avoid excessive filesystem/namespace nesting.
+                #       We need to call it here after the Workspace record is created, because the desired_config field
+                #       JSON has some attributes which contain the Workspace record ID.
+                .map(DesiredConfig::Main.method(:main))
+                .and_then(WorkspaceAgentkStateCreator.method(:create))
 
             case result
             in { err: PersonalAccessTokenModelCreateFailed |
               WorkspaceModelCreateFailed |
-              WorkspaceVariablesModelCreateFailed => message
+              WorkspaceVariablesModelCreateFailed |
+              WorkspaceAgentkStateCreateFailed => message
             }
               model_errors = message.content[:errors]
               raise ActiveRecord::Rollback
@@ -46,9 +43,11 @@ module RemoteDevelopment
             end
           end
 
-          return Gitlab::Fp::Result.err(WorkspaceCreateFailed.new({ errors: model_errors })) if model_errors.present?
+          if model_errors.present?
+            return Gitlab::Fp::Result.err(WorkspaceCreateFailed.new({ errors: model_errors, context: context }))
+          end
 
-          Gitlab::Fp::Result.ok(WorkspaceCreateSuccessful.new(updated_value))
+          Gitlab::Fp::Result.ok(updated_value)
         end
       end
     end

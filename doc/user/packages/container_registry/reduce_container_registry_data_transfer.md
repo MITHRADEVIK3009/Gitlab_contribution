@@ -2,13 +2,16 @@
 stage: Package
 group: Container Registry
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+title: Reduce container registry data transfers
+description: Tips to reduce the amount of data you transfer with GitLab container registries.
 ---
 
-# Reduce container registry data transfers
+{{< details >}}
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 Depending on the frequency with which images or tags are downloaded from the container registry,
 data transfer can be quite high. This page offers several recommendations and tips for

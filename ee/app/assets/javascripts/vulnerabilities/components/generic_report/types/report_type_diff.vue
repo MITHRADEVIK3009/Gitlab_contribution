@@ -72,13 +72,12 @@ export default {
       this.view = viewType;
     },
   },
-  userColorScheme: window.gon?.user_color_scheme,
 };
 </script>
 
 <template>
-  <div class="gl-rounded-base gl-border-1 gl-border-solid gl-border-gray-100">
-    <div class="gl-overflow-hidden gl-border-b-1 gl-border-b-gray-100 gl-p-3 gl-border-b-solid">
+  <div class="gl-rounded-base gl-border-1 gl-border-solid gl-border-default">
+    <div class="gl-overflow-hidden gl-border-b-1 gl-border-b-default gl-p-3 gl-border-b-solid">
       <gl-button-group class="gl-float-right gl-flex">
         <gl-button
           :class="{ selected: isDiffView }"
@@ -103,7 +102,7 @@ export default {
         </gl-button>
       </gl-button-group>
     </div>
-    <table class="code" :class="$options.userColorScheme">
+    <table class="code code-syntax-highlight-theme">
       <tr
         v-for="(line, idx) in visibleDiffData"
         :key="idx"

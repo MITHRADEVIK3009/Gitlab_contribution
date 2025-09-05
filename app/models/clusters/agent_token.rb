@@ -29,7 +29,7 @@ module Clusters
     scope :active, -> { where(status: :active) }
     scope :connected, -> { active.where("last_used_at > ?", Clusters::Agent::INACTIVE_AFTER.ago) }
 
-    enum status: {
+    enum :status, {
       active: 0,
       revoked: 1
     }
@@ -42,8 +42,14 @@ module Clusters
       :cluster
     end
 
+    # Instance method required by TokenAuthenticatable for token generation
     def glagent_prefix
-      TOKEN_PREFIX
+      self.class.glagent_prefix
+    end
+
+    # Class method used for token validation and as single source of truth for prefix
+    def self.glagent_prefix
+      ::Authn::TokenField::PrefixHelper.prepend_instance_prefix(TOKEN_PREFIX)
     end
   end
 end

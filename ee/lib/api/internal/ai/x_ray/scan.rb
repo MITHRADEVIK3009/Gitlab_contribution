@@ -17,7 +17,6 @@ module API
           before do
             authenticate_job!
             not_found! unless can?(current_user, :access_x_ray_on_instance)
-            unauthorized!(TOKEN_NOT_FOUND_MESSAGE) unless token_available?
             unauthorized!(PURCHASE_NOT_FOUND_MESSAGE) unless x_ray_available?
           end
 
@@ -25,22 +24,16 @@ module API
             include ::Gitlab::Utils::StrongMemoize
 
             def x_ray_available?
-              code_suggestions_data.purchased?(current_namespace)
+              ::GitlabSubscriptions::AddOnPurchase.exists_for_unit_primitive?(:complete_code, current_namespace)
             end
 
-            def token_available?
-              ai_gateway_token.present?
-            end
-
-            def code_suggestions_data
-              CloudConnector::AvailableServices.find_by_name(:code_suggestions)
-            end
-
-            def model_gateway_headers(headers, code_suggestions_data)
-              Gitlab::AiGateway.headers(user: current_job.user, service: code_suggestions_data,
-                agent: headers["User-Agent"])
-                .merge(saas_headers)
-                .transform_values { |v| Array(v) }
+            def model_gateway_headers(headers)
+              Gitlab::AiGateway.headers(
+                user: current_job.user,
+                service: :code_suggestions,
+                ai_feature_name: :code_suggestions,
+                agent: headers["User-Agent"]
+              ).merge(saas_headers).transform_values { |v| Array(v) }
             end
 
             def saas_headers
@@ -55,15 +48,14 @@ module API
               current_job.namespace
             end
             strong_memoize_attr :current_namespace
-
-            def ai_gateway_token
-              code_suggestions_data.access_token(current_namespace)
-            end
-            strong_memoize_attr :ai_gateway_token
           end
 
           namespace 'internal' do
             resource :jobs do
+              desc 'Provides information about X-Ray dependencies' do
+                deprecated true
+                detail "This endpoint is deprecated and will be removed in https://gitlab.com/gitlab-org/gitlab/-/issues/505471"
+              end
               params do
                 requires :id, type: Integer, desc: "Job's ID"
                 requires :token, type: String, desc: "Job's authentication token"
@@ -75,7 +67,7 @@ module API
                   Gitlab::Workhorse.send_url(
                     File.join(::Gitlab::AiGateway.url, 'v1', 'x-ray', 'libraries'),
                     body: params.except(:token, :id).to_json,
-                    headers: model_gateway_headers(headers, code_suggestions_data),
+                    headers: model_gateway_headers(headers),
                     method: "POST"
                   )
 
@@ -83,11 +75,13 @@ module API
                 status :ok
               end
 
-              desc 'Updates list of dependencies for a programming language'
+              desc 'Updates list of dependencies for a programming language' do
+                deprecated true
+                detail "This endpoint is deprecated and will be removed in https://gitlab.com/gitlab-org/gitlab/-/issues/505471"
+              end
               params do
                 requires :id, type: Integer, desc: "Job's ID"
                 requires :token, type: String, desc: "Job's authentication token"
-                requires :scanner_version, type: String, desc: 'The version of X-Ray scanner'
                 requires :language, type: String,
                   values: ::CodeSuggestions::ProgrammingLanguage::SUPPORTED_LANGUAGES.keys,
                   desc: 'The programming language of dependencies'
@@ -101,8 +95,7 @@ module API
                 service_response = ::CodeSuggestions::Xray::StoreDependenciesService.new(
                   current_job.project,
                   params[:language],
-                  params[:dependencies],
-                  params[:scanner_version]
+                  params[:dependencies]
                 ).execute
 
                 if service_response.success?

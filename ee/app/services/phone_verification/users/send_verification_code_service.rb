@@ -144,14 +144,11 @@ module PhoneVerification
       end
 
       def success(send_code_result)
-        rate_limit_service = PhoneVerification::Users::RateLimitService
-        rate_limit_service.increase_daily_attempts
-
-        if rate_limit_service.daily_transaction_soft_limit_exceeded?
+        if ::Gitlab::ApplicationRateLimiter.throttled?(:soft_phone_verification_transactions_limit, scope: nil)
           log_limit_exceeded_event(:soft_phone_verification_transactions_limit)
         end
 
-        if rate_limit_service.daily_transaction_hard_limit_exceeded?
+        if ::Gitlab::ApplicationRateLimiter.throttled?(:hard_phone_verification_transactions_limit, scope: nil)
           log_limit_exceeded_event(:hard_phone_verification_transactions_limit)
         end
 
@@ -179,7 +176,7 @@ module PhoneVerification
       end
 
       def query_intelligence_api?
-        return false unless Feature.enabled?(:telesign_intelligence, type: :ops)
+        return false unless ::Gitlab::CurrentSettings.telesign_intelligence_enabled
         return true if record.phone_number_changed?
 
         record.risk_score == 0
@@ -204,7 +201,6 @@ module PhoneVerification
       end
 
       def duplicate_phone_number_allowed?
-        return true unless Feature.enabled?(:duplicate_phone_number_assume_high_risk, type: :gitlab_com_derisk)
         return true if user.assumed_high_risk?
 
         last_used = record.duplicate_records.last

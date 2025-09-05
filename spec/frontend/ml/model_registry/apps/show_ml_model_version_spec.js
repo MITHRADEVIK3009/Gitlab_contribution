@@ -1,16 +1,20 @@
+import { GlAvatar, GlBadge, GlTab, GlTabs, GlIcon, GlSprintf, GlLink } from '@gitlab/ui';
+import VueRouter from 'vue-router';
 import Vue from 'vue';
-import { GlIcon, GlSprintf, GlLink } from '@gitlab/ui';
 import VueApollo from 'vue-apollo';
-import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import { mountExtended, shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { visitUrlWithAlerts } from '~/lib/utils/url_utility';
 import { createAlert } from '~/alert';
 import { ShowMlModelVersion } from '~/ml/model_registry/apps';
 import ModelVersionDetail from '~/ml/model_registry/components/model_version_detail.vue';
+import ModelVersionPerformance from '~/ml/model_registry/components/model_version_performance.vue';
+import ModelVersionArtifacts from '~/ml/model_registry/components/model_version_artifacts.vue';
 import ModelVersionActionsDropdown from '~/ml/model_registry/components/model_version_actions_dropdown.vue';
 import deleteModelVersionMutation from '~/ml/model_registry/graphql/mutations/delete_model_version.mutation.graphql';
 import TitleArea from '~/vue_shared/components/registry/title_area.vue';
 import LoadOrErrorOrShow from '~/ml/model_registry/components/load_or_error_or_show.vue';
+import SidebarItem from '~/ml/model_registry/components/model_sidebar_item.vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import getModelVersionQuery from '~/ml/model_registry/graphql/queries/get_model_version.query.graphql';
 import waitForPromises from 'helpers/wait_for_promises';
@@ -22,7 +26,35 @@ import {
   modelVersionWithCandidateAndAuthor,
 } from '../graphql_mock_data';
 
-Vue.use(VueApollo);
+jest.mock('~/ml/model_registry/components/model_version_detail.vue', () => {
+  const { props } = jest.requireActual(
+    '~/ml/model_registry/components/model_version_detail.vue',
+  ).default;
+  return {
+    props,
+    render() {},
+  };
+});
+
+jest.mock('~/ml/model_registry/components/model_version_performance.vue', () => {
+  const { props } = jest.requireActual(
+    '~/ml/model_registry/components/model_version_performance.vue',
+  ).default;
+  return {
+    props,
+    render() {},
+  };
+});
+
+jest.mock('~/ml/model_registry/components/model_version_artifacts.vue', () => {
+  const { props } = jest.requireActual(
+    '~/ml/model_registry/components/model_version_artifacts.vue',
+  ).default;
+  return {
+    props,
+    render() {},
+  };
+});
 
 jest.mock('~/alert');
 jest.mock('~/lib/utils/url_utility', () => ({
@@ -33,6 +65,10 @@ jest.mock('~/lib/utils/url_utility', () => ({
 describe('ml/model_registry/apps/show_model_version.vue', () => {
   let wrapper;
   let apolloProvider;
+  const successfulDeleteResolver = jest.fn().mockResolvedValue(deleteModelVersionResponses.success);
+
+  Vue.use(VueApollo);
+  Vue.use(VueRouter);
 
   beforeEach(() => {
     jest.spyOn(Sentry, 'captureException').mockImplementation();
@@ -44,8 +80,9 @@ describe('ml/model_registry/apps/show_model_version.vue', () => {
 
   const createWrapper = ({
     resolver = jest.fn().mockResolvedValue(modelVersionQueryWithAuthor),
-    deleteResolver = jest.fn().mockResolvedValue(deleteModelVersionResponses.success),
+    deleteResolver = successfulDeleteResolver,
     canWriteModelRegistry = true,
+    mountFn = shallowMountExtended,
   } = {}) => {
     const requestHandlers = [
       [getModelVersionQuery, resolver],
@@ -53,7 +90,7 @@ describe('ml/model_registry/apps/show_model_version.vue', () => {
     ];
     apolloProvider = createMockApollo(requestHandlers);
 
-    wrapper = shallowMountExtended(ShowMlModelVersion, {
+    wrapper = mountFn(ShowMlModelVersion, {
       propsData: {
         modelName: 'blah',
         versionName: '1.2.3',
@@ -70,11 +107,16 @@ describe('ml/model_registry/apps/show_model_version.vue', () => {
       apolloProvider,
       stubs: {
         LoadOrErrorOrShow,
+        GlTab,
+        GlBadge,
         GlSprintf,
         GlLink,
         TimeAgoTooltip,
+        SidebarItem,
       },
     });
+
+    return waitForPromises();
   };
 
   const findTitleArea = () => wrapper.findComponent(TitleArea);
@@ -84,11 +126,21 @@ describe('ml/model_registry/apps/show_model_version.vue', () => {
   const findModelMetadata = () => wrapper.findByTestId('metadata');
   const findTimeAgoTooltip = () => wrapper.findComponent(TimeAgoTooltip);
   const findModelVersionEditButton = () => wrapper.findByTestId('edit-model-version-button');
+  const findTabs = () => wrapper.findComponent(GlTabs);
+  const findDetailTab = () => wrapper.findAllComponents(GlTab).at(0);
+  const findArtifactsTab = () => wrapper.findAllComponents(GlTab).at(1);
+  const findArtifactsCountBadge = () => findArtifactsTab().findComponent(GlBadge);
+  const findPerformanceTab = () => wrapper.findAllComponents(GlTab).at(2);
+  const findModelVersionPerformance = () => wrapper.findComponent(ModelVersionPerformance);
+  const findModelVersionArtifacts = () => wrapper.findComponent(ModelVersionArtifacts);
+  const findMlflowRunId = () => wrapper.findByTestId('mlflow-id');
+  const findCopyMlflowIdButton = () => wrapper.findByTestId('mlflow-id-button');
+  const findCandidateLink = () => wrapper.findByTestId('mlflow-id-link');
 
   it('renders the title', () => {
     createWrapper();
 
-    expect(findTitleArea().props('title')).toBe('blah / 1.2.3');
+    expect(findTitleArea().props('title')).toBe('blah / version 1.2.3');
   });
 
   describe('Model version edit button', () => {
@@ -96,15 +148,71 @@ describe('ml/model_registry/apps/show_model_version.vue', () => {
 
     it('displays model version edit button', () => {
       expect(findModelVersionEditButton().props()).toMatchObject({
-        variant: 'confirm',
-        category: 'primary',
+        variant: 'default',
+        category: 'secondary',
       });
+      expect(findModelVersionEditButton().text()).toBe('Edit');
     });
 
     describe('when user has no permission to write model registry', () => {
       it('does not display model edit button', () => {
         createWrapper({ canWriteModelRegistry: false });
         expect(findModelVersionEditButton().exists()).toBe(false);
+      });
+    });
+  });
+
+  describe('Sidebar', () => {
+    const findSidebarAuthorLink = () => wrapper.findByTestId('sidebar-author-link');
+    const findAvatar = () => wrapper.findComponent(GlAvatar);
+
+    it('displays sidebar author link', async () => {
+      const resolver = jest.fn().mockResolvedValue(modelVersionQueryWithAuthor);
+
+      createWrapper({ resolver });
+
+      await waitForPromises();
+
+      expect(findSidebarAuthorLink().attributes('href')).toBe('path/to/user');
+      expect(findSidebarAuthorLink().text()).toBe('Root');
+      expect(findAvatar().props('src')).toBe('path/to/avatar');
+    });
+
+    describe('when model does not get loaded', () => {
+      it('does not displays sidebar author link', async () => {
+        createWrapper({ resolver: jest.fn().mockRejectedValue(new Error('Failure!')) });
+        await waitForPromises();
+        expect(findSidebarAuthorLink().exists()).toBe(false);
+        expect(wrapper.findByTestId('sidebar-author').text()).toBe('None');
+      });
+    });
+
+    describe('mlflow run ID', () => {
+      beforeEach(async () => {
+        const resolver = jest.fn().mockResolvedValue(modelVersionQueryWithAuthor);
+        createWrapper({ resolver });
+        await waitForPromises();
+      });
+
+      it('shows the copy mlflow id button', () => {
+        expect(findCopyMlflowIdButton().exists()).toBe(true);
+        expect(findCopyMlflowIdButton().props('icon')).toBe('copy-to-clipboard');
+      });
+
+      it('shows the mlflow label string', () => {
+        expect(findMlflowRunId().props('title')).toBe('MLflow run ID');
+      });
+
+      it('shows the mlflow id', () => {
+        expect(findMlflowRunId().text()).toContain(
+          modelVersionWithCandidateAndAuthor.candidate.eid,
+        );
+      });
+
+      it('links to candidate', () => {
+        expect(findCandidateLink().attributes('href')).toBe(
+          modelVersionWithCandidateAndAuthor.candidate._links.showPath,
+        );
       });
     });
   });
@@ -124,14 +232,26 @@ describe('ml/model_registry/apps/show_model_version.vue', () => {
     );
   });
 
-  it('Displays data when loaded', async () => {
-    createWrapper();
+  describe('Tabs', () => {
+    beforeEach(() => createWrapper());
 
-    await waitForPromises();
+    it('has a details tab', () => {
+      expect(findDetailTab().attributes('title')).toBe('Version card');
+    });
 
-    expect(findModelVersionDetail().props('modelVersion')).toMatchObject(
-      modelVersionWithCandidateAndAuthor,
-    );
+    it('shows the number of artifacts in the tab', () => {
+      expect(findArtifactsCountBadge().text()).toBe(
+        modelVersionWithCandidateAndAuthor.artifactsCount.toString(),
+      );
+    });
+
+    it('has a performance tab', () => {
+      expect(findPerformanceTab().attributes('title')).toBe('Performance');
+    });
+
+    it('has an artifacts tab', () => {
+      expect(findArtifactsTab().text()).toContain('Artifacts');
+    });
   });
 
   it('Show version metadata', async () => {
@@ -140,13 +260,63 @@ describe('ml/model_registry/apps/show_model_version.vue', () => {
     await waitForPromises();
 
     expect(findModelMetadata().findComponent(GlIcon).props('name')).toBe('machine-learning');
-    expect(findModelMetadata().text()).toBe('Version created in 3 years by Root');
+    expect(findModelMetadata().text()).toBe('Version created Dec 6, 2023 by Root');
 
     expect(findTimeAgoTooltip().props('time')).toBe(modelVersionWithCandidateAndAuthor.createdAt);
     expect(findTimeAgoTooltip().props('tooltipPlacement')).toBe('top');
 
     expect(findModelMetadata().findComponent(GlLink).attributes('href')).toBe('path/to/user');
     expect(findModelMetadata().findComponent(GlLink).text()).toBe('Root');
+  });
+
+  describe('Navigation', () => {
+    it.each(['#/', '#/unknown-tab'])('shows details when location hash is `%s`', async (path) => {
+      await createWrapper({ mountFn: mountExtended });
+
+      await wrapper.vm.$router.push({ path });
+
+      expect(findTabs().props('value')).toBe(0);
+      expect(findModelVersionDetail().exists()).toBe(true);
+      expect(findModelVersionPerformance().exists()).toBe(false);
+      expect(findModelVersionArtifacts().exists()).toBe(false);
+    });
+
+    it('shows model details when location hash is default', async () => {
+      await createWrapper({ mountFn: mountExtended });
+
+      expect(findTabs().props('value')).toBe(0);
+      expect(findModelVersionDetail().props('modelVersion')).toMatchObject(
+        modelVersionWithCandidateAndAuthor,
+      );
+      expect(findModelVersionArtifacts().exists()).toBe(false);
+      expect(findModelVersionPerformance().exists()).toBe(false);
+    });
+
+    it('shows model artifacts when location hash is `#/artifacts`', async () => {
+      await createWrapper({ mountFn: mountExtended });
+
+      await wrapper.vm.$router.push({ path: '/artifacts' });
+
+      expect(findTabs().props('value')).toBe(1);
+      expect(findModelVersionDetail().exists()).toBe(false);
+      expect(findModelVersionPerformance().exists()).toBe(false);
+      expect(findModelVersionArtifacts().props('modelVersion')).toMatchObject(
+        modelVersionWithCandidateAndAuthor,
+      );
+    });
+
+    it('shows model performance when location hash is `#/performance`', async () => {
+      await createWrapper({ mountFn: mountExtended });
+
+      await wrapper.vm.$router.push({ path: '/performance' });
+
+      expect(findTabs().props('value')).toBe(2);
+      expect(findModelVersionDetail().exists()).toBe(false);
+      expect(findModelVersionArtifacts().exists()).toBe(false);
+      expect(findModelVersionPerformance().props('modelVersion')).toMatchObject(
+        modelVersionWithCandidateAndAuthor,
+      );
+    });
   });
 
   it('Shows error message on error', async () => {
@@ -156,7 +326,7 @@ describe('ml/model_registry/apps/show_model_version.vue', () => {
     await waitForPromises();
 
     expect(findLoadOrErrorOrShow().props('errorMessage')).toBe(
-      'Failed to load model versions with error: Failure!',
+      'Failed to load model version with error: Failure!',
     );
     expect(Sentry.captureException).toHaveBeenCalled();
   });
@@ -164,20 +334,13 @@ describe('ml/model_registry/apps/show_model_version.vue', () => {
   it('Makes a delete mutation upon receiving delete-model-version event', async () => {
     createWrapper();
 
-    jest.spyOn(apolloProvider.defaultClient, 'mutate');
-
     findModelVersionActionsDropdown().vm.$emit('delete-model-version');
 
     await waitForPromises();
 
-    expect(apolloProvider.defaultClient.mutate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        mutation: deleteModelVersionMutation,
-        variables: {
-          id: 'gid://gitlab/Ml::ModelVersion/2',
-        },
-      }),
-    );
+    expect(successfulDeleteResolver).toHaveBeenCalledWith({
+      id: 'gid://gitlab/Ml::ModelVersion/2',
+    });
   });
 
   it('Visits the model versions page upon successful delete mutation', async () => {
@@ -198,7 +361,7 @@ describe('ml/model_registry/apps/show_model_version.vue', () => {
 
   it('Displays an alert upon failed delete mutation', async () => {
     const failedDeleteResolver = jest.fn().mockResolvedValue(deleteModelVersionResponses.failure);
-    createWrapper({ deleteResolver: failedDeleteResolver });
+    createWrapper({ resolver: undefined, deleteResolver: failedDeleteResolver });
 
     findModelVersionActionsDropdown().vm.$emit('delete-model-version');
 
@@ -213,7 +376,10 @@ describe('ml/model_registry/apps/show_model_version.vue', () => {
 
   it('Logs to sentry upon failed delete mutation', async () => {
     const failedDeleteResolver = jest.fn().mockResolvedValue(deleteModelVersionResponses.failure);
-    createWrapper({ deleteResolver: failedDeleteResolver });
+    createWrapper({
+      resolver: undefined,
+      deleteResolver: failedDeleteResolver,
+    });
 
     findModelVersionActionsDropdown().vm.$emit('delete-model-version');
 
@@ -225,5 +391,25 @@ describe('ml/model_registry/apps/show_model_version.vue', () => {
         tags: { vue_component: 'show_ml_model_version' },
       },
     );
+  });
+
+  it('Does not display the edit button when user is not allowed to write', async () => {
+    createWrapper({
+      resolver: undefined,
+      deleteResolver: undefined,
+      canWriteModelRegistry: false,
+    });
+    await waitForPromises();
+    expect(findModelVersionEditButton().exists()).toBe(false);
+  });
+
+  it('Displays the edit button when user is allowed to write', async () => {
+    createWrapper({
+      resolve: undefined,
+      deleteResolver: undefined,
+      canWriteModelRegistry: true,
+    });
+    await waitForPromises();
+    expect(findModelVersionEditButton().exists()).toBe(true);
   });
 });

@@ -1,31 +1,24 @@
 #import "~/clusters_list/graphql/fragments/cluster_agent.fragment.graphql"
 
-query getAgentsEE($projectPath: ID!) {
-  project(fullPath: $projectPath) {
+query getAgentsEE($fullPath: ID!, $isGroup: Boolean = false) {
+  project(fullPath: $fullPath) @skip(if: $isGroup) {
     id
     clusterAgents {
       nodes {
         ...ClusterAgentFragment
         isReceptive
       }
+      count
     }
-
-    ciAccessAuthorizedAgents {
+  }
+  group(fullPath: $fullPath) @include(if: $isGroup) {
+    id
+    clusterAgents {
       nodes {
-        agent {
-          ...ClusterAgentFragment
-          isReceptive
-        }
+        ...ClusterAgentFragment
+        isReceptive
       }
-    }
-
-    userAccessAuthorizedAgents {
-      nodes {
-        agent {
-          ...ClusterAgentFragment
-          isReceptive
-        }
-      }
+      count
     }
   }
 }

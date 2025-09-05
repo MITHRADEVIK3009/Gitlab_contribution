@@ -284,14 +284,14 @@ RSpec.describe 'Query.runner(id)', feature_category: :fleet_visibility do
       context 'when unlicensed' do
         let(:runner_performance_insights) { false }
 
-        it { is_expected.to be nil }
+        it { is_expected.to be_nil }
       end
     end
 
     context 'when requested by a regular user' do
       let_it_be(:current_user) { developer }
 
-      it { is_expected.to be nil }
+      it { is_expected.to be_nil }
     end
 
     describe 'Query.group.runners.jobsStatistics' do
@@ -331,14 +331,253 @@ RSpec.describe 'Query.runner(id)', feature_category: :fleet_visibility do
         context 'when unlicensed' do
           let(:runner_performance_insights) { false }
 
-          it { is_expected.to be nil }
+          it { is_expected.to be_nil }
         end
       end
 
       context 'when requested by a developer' do
         let_it_be(:current_user) { developer }
 
-        it { is_expected.to be nil }
+        it { is_expected.to be_nil }
+      end
+    end
+  end
+
+  describe 'ownerProject' do
+    let_it_be(:project) { create(:project, :private) }
+    let_it_be(:runner) { create(:ci_runner, :project, projects: [project]) }
+
+    let(:query_path) do
+      [
+        [:runner, { id: runner.to_global_id.to_s }]
+      ]
+    end
+
+    let(:query) do
+      project_path = query_graphql_path([:ownerProject], '__typename')
+      wrap_fields(query_graphql_path(query_path, project_path))
+    end
+
+    context 'when current user is an admin', :enable_admin_mode, feature_category: :permissions do
+      let_it_be(:current_user) { admin }
+
+      before do
+        post_graphql(query, current_user: current_user)
+      end
+
+      it 'returns the project as ProjectType' do
+        runner_data = graphql_data_at(:runner)
+        expect(graphql_dig_at(runner_data, :ownerProject, :__typename)).to eq 'Project'
+      end
+    end
+
+    context 'when current user is not an admin but has read_admin_cicd custom admin role',
+      :enable_admin_mode, feature_category: :permissions do
+      let_it_be(:role) { create(:admin_member_role, :read_admin_cicd) }
+      let_it_be(:current_user) { role.user }
+
+      before do
+        stub_licensed_features(custom_roles: true)
+
+        post_graphql(query, current_user: current_user)
+      end
+
+      it 'returns the project as ProjectMinimalAccessType' do
+        runner_data = graphql_data_at(:runner)
+        expect(graphql_dig_at(runner_data, :ownerProject, :__typename)).to eq 'ProjectMinimalAccess'
+      end
+    end
+  end
+
+  describe 'groups' do
+    let_it_be(:group) { create(:group, :private, :with_avatar) }
+    let_it_be(:runner) { create(:ci_runner, :group, groups: [group]) }
+
+    let(:query) do
+      group_path = query_graphql_path(%i[groups nodes], all_graphql_fields_for('GroupInterface'))
+
+      wrap_fields(query_graphql_path(query_path, group_path))
+    end
+
+    let(:query_path) do
+      [
+        [:runner, { id: runner.to_global_id.to_s }]
+      ]
+    end
+
+    context 'when current user is not an admin but has read_admin_cicd custom admin role',
+      :enable_admin_mode, feature_category: :permissions do
+      let_it_be(:role) { create(:admin_member_role, :read_admin_cicd) }
+      let_it_be(:current_user) { role.user }
+
+      let(:exposed_field_names) do
+        %w[avatar_url full_name name]
+      end
+
+      let(:unexposed_field_names) do
+        ::Types::Namespaces::GroupInterface.fields.keys.map(&:underscore) - exposed_field_names
+      end
+
+      before do
+        stub_licensed_features(custom_roles: true)
+
+        post_graphql(query, current_user: current_user)
+      end
+
+      it 'retrieves expected field values' do
+        exposed_field_values = {
+          full_name: group.full_name,
+          name: group.name,
+          avatar_url: group.avatar_url(only_path: false)
+        }
+
+        expect(exposed_field_names).to match_array(
+          ::Types::Namespaces::GroupMinimalAccessType.own_fields.keys.map(&:underscore)
+        )
+        expect(exposed_field_names.map(&:to_sym)).to match_array(exposed_field_values.keys)
+
+        unexposed_field_values = unexposed_field_names.index_with { |_f| nil }
+
+        group_values = a_graphql_entity_for(
+          group,
+          **exposed_field_values.merge(unexposed_field_values)
+        ).to_hash
+        group_values["id"] = nil # a_graphql_entity_for sets id but we expect it to be nil
+
+        runner_data = graphql_data_at(:runner)
+
+        expect(runner_data).not_to be_nil
+        expect(graphql_dig_at(runner_data, :groups, :nodes)).to match [
+          group_values
+        ]
+      end
+
+      describe 'Query limits' do
+        let_it_be(:args) do
+          { current_user: current_user,
+            token: { personal_access_token: create(:personal_access_token, user: current_user) } }
+        end
+
+        let(:one_group_runner_query) { group_runners_query(runner) }
+
+        let(:runner_fragment) do
+          <<~QUERY
+            groups {
+              nodes {
+                name
+              }
+            }
+          QUERY
+        end
+
+        it 'avoids N+1 queries', :use_sql_query_cache do
+          control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
+            post_graphql(one_group_runner_query, **args)
+          end
+
+          additional_runners = setup_additional_runners
+
+          expect do
+            post_graphql(group_runners_query(additional_runners), **args)
+
+            raise StandardError, flattened_errors if graphql_errors # Ensure any error in query causes test to fail
+          end.not_to exceed_query_limit(control)
+        end
+
+        def group_runners_query(runners)
+          <<~QUERY
+            {
+              #{Array.wrap(runners).each_with_index.map { |r, i| runner_query(r, 1 + i) }.join("\n")}
+            }
+          QUERY
+        end
+
+        def runner_query(runner, runner_number)
+          <<~QUERY
+            runner#{runner_number}: runner(id: "#{runner.to_global_id}") {
+              #{runner_fragment}
+            }
+          QUERY
+        end
+
+        def setup_additional_runners
+          runner2 = create(:ci_runner, :group, groups: [create(:group)])
+          runner3 = create(:ci_runner, :group, groups: [create(:group)])
+          runner4 = create(:ci_runner, :group, groups: [create(:group)])
+
+          [runner2, runner3, runner4]
+        end
+      end
+    end
+  end
+
+  describe 'jobs' do
+    let_it_be(:project) { create(:project, :private, public_builds: false) }
+    let_it_be(:runner) { create(:ci_runner) }
+    let_it_be(:build) do
+      create(:ci_build, :failed, :trace_live, :erased, runner: runner, project: project, coverage: 1,
+        scheduled_at: Time.now)
+    end
+
+    let(:query) do
+      jobs_path = query_graphql_path(%i[jobs nodes], all_graphql_fields_for('CiJobInterface'))
+
+      wrap_fields(query_graphql_path(query_path, jobs_path))
+    end
+
+    let(:query_path) do
+      [
+        [:runner, { id: runner.to_global_id.to_s }]
+      ]
+    end
+
+    context 'when current user is an admin' do
+      let_it_be(:current_user) { create(:admin) }
+      let(:build) do
+        create(:ci_build, :failed, :trace_live, :erased, runner: runner, project: project, coverage: 1,
+          scheduled_at: Time.now)
+      end
+
+      before do
+        stub_application_setting(ci_job_live_trace_enabled: true)
+        build
+        post_graphql(query, current_user: current_user)
+      end
+
+      it 'all fields have values' do
+        exposed_field_values = graphql_data_at(:runner, :jobs, :nodes, 0).except('exitCode').values
+
+        expect(exposed_field_values.any?(&:nil?)).to be false
+      end
+    end
+
+    context 'when current user is not an admin but has read_admin_cicd custom admin role',
+      :enable_admin_mode, feature_category: :permissions do
+      let_it_be(:role) { create(:admin_member_role, :read_admin_cicd) }
+      let_it_be(:current_user) { role.user }
+
+      let(:exposed_field_names) do
+        ::Types::Ci::JobMinimalAccessType.own_fields.keys
+      end
+
+      let(:unexposed_field_names) do
+        ::Types::Ci::JobInterface.fields.keys - exposed_field_names
+      end
+
+      before do
+        stub_licensed_features(custom_roles: true)
+
+        post_graphql(query, current_user: current_user)
+      end
+
+      it 'only exposed fields have values', :aggregate_failures do
+        job_data = graphql_data_at(:runner, :jobs, :nodes, 0)
+
+        exposed_field_values = job_data.slice(*exposed_field_names).values
+        expect(exposed_field_values.any?(&:nil?)).to be false
+
+        unexposed_field_values = job_data.slice(*unexposed_field_names).values
+        expect(unexposed_field_values).to be_all(&:nil?)
       end
     end
   end

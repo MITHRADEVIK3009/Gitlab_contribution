@@ -11,7 +11,6 @@ import {
 import { initFormField } from 'ee/security_configuration/utils';
 import { serializeFormObject } from '~/lib/utils/forms';
 import { s__ } from '~/locale';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import BaseDastProfileForm from '../../components/base_dast_profile_form.vue';
 import dastProfileFormMixin from '../../dast_profile_form_mixin';
 import { SCAN_TYPE, SCAN_TYPE_OPTIONS } from '../constants';
@@ -39,7 +38,7 @@ export default {
     GlInputGroupText,
     TooltipIcon,
   },
-  mixins: [dastProfileFormMixin(), glFeatureFlagsMixin()],
+  mixins: [dastProfileFormMixin()],
   data() {
     const {
       profileName = '',
@@ -73,6 +72,7 @@ export default {
 
     return {
       form,
+      // eslint-disable-next-line vue/no-unused-properties -- initialFormValues is used in dastProfileFormMixin
       initialFormValues: serializeFormObject(form.fields),
     };
   },
@@ -196,6 +196,9 @@ export default {
         <gl-form-group
           class="gl-mb-0"
           :class="{ 'col-md-6': !stacked, 'col-md-12': stacked, 'gl-mb-4': stacked }"
+          :description="
+            s__('DastProfiles|Minimum = 0 (no timeout enabled), Maximum = 2880 minutes')
+          "
           :invalid-feedback="form.fields.spiderTimeout.feedback"
           :state="form.fields.spiderTimeout.state"
         >
@@ -210,6 +213,7 @@ export default {
             class="gl-max-w-62"
             data-testid="spider-timeout-input"
             type="number"
+            number
             :min="$options.spiderTimeoutRange.min"
             :max="$options.spiderTimeoutRange.max"
             :state="form.fields.spiderTimeout.state"
@@ -219,14 +223,12 @@ export default {
               <gl-input-group-text>{{ __('Minutes') }}</gl-input-group-text>
             </template>
           </gl-form-input-group>
-          <div class="gl-my-2 gl-text-gray-400">
-            {{ s__('DastProfiles|Minimum = 0 (no timeout enabled), Maximum = 2880 minutes') }}
-          </div>
         </gl-form-group>
 
         <gl-form-group
           class="gl-mb-0"
           :class="{ 'col-md-6': !stacked, 'col-md-12': stacked }"
+          :description="s__('DastProfiles|Minimum = 1 second, Maximum = 3600 seconds')"
           :invalid-feedback="form.fields.targetTimeout.feedback"
           :state="form.fields.targetTimeout.state"
         >
@@ -241,6 +243,7 @@ export default {
             class="gl-max-w-62"
             data-testid="target-timeout-input"
             type="number"
+            number
             :min="$options.targetTimeoutRange.min"
             :max="$options.targetTimeoutRange.max"
             :state="form.fields.targetTimeout.state"
@@ -250,9 +253,6 @@ export default {
               <gl-input-group-text>{{ __('Seconds') }}</gl-input-group-text>
             </template>
           </gl-form-input-group>
-          <div class="gl-my-2 gl-text-gray-400">
-            {{ s__('DastProfiles|Minimum = 1 second, Maximum = 3600 seconds') }}
-          </div>
         </gl-form-group>
       </div>
 

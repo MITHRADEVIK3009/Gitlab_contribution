@@ -49,6 +49,30 @@ module BillingPlansHelper
     end
   end
 
+  def user_billing_data_attributes(plans_data)
+    return { groups: [] } if plans_data.blank?
+
+    premium_plan = plans_data.find { |plan| plan.code == ::Plan::PREMIUM }
+    return { groups: [] } unless premium_plan
+
+    groups = current_user.owned_groups
+                         .free_or_trial
+                         .include_gitlab_subscription
+
+    {
+      groups: groups.map do |group|
+        {
+          id: group.id,
+          name: group.name,
+          trial_active: group.trial_active?,
+          group_billings_href: group_billings_path(group),
+          upgrade_to_premium_href: plan_purchase_url(group, premium_plan)
+        }
+      end,
+      dashboardGroupsHref: dashboard_groups_path
+    }
+  end
+
   def plan_feature_list(plan)
     plans_features[plan.code] || []
   end
@@ -91,15 +115,8 @@ module BillingPlansHelper
     end
   end
 
-  def show_start_free_trial_messages?(namespace)
-    return false if Feature.enabled?(:duo_enterprise_trials, current_user)
-
-    !namespace.free_personal? && namespace.eligible_for_trial?
-  end
-
   def plan_purchase_url(group, plan)
     GitlabSubscriptions::PurchaseUrlBuilder.new(
-      current_user: current_user,
       plan_id: plan.id,
       namespace: group
     ).build(source: params[:source])
@@ -114,18 +131,11 @@ module BillingPlansHelper
     }
   end
 
-  def start_free_trial_data
-    {
-      track_action: 'click_button',
-      track_label: 'start_trial',
-      testid: 'start-your-free-trial-button'
-    }
-  end
-
   def add_namespace_plan_to_group_instructions
     link_end = '</a>'.html_safe
-    move_link_url = help_page_path 'user/project/settings/index.md', anchor: "transfer-a-project-to-another-namespace"
-    move_link_start = '<a href="%{url}" target="_blank" rel="noopener noreferrer">'.html_safe % { url: move_link_url }
+    move_link_url = help_page_path 'user/project/working_with_projects.md', anchor: "transfer-a-project"
+    data_property = current_user.free_or_trial_owned_group_ids
+    move_link_start = '<a href="%{url}" target="_blank" rel="noopener noreferrer" data-track-action="click_link_move_any_projects" data-track-experiment="user_billing_pricing_information" data-track-property="%{data_property}">'.html_safe % { url: move_link_url, data_property: data_property }
 
     if current_user.owned_or_maintainers_groups.any?
       ERB::Util.html_escape_once(
@@ -137,54 +147,29 @@ module BillingPlansHelper
     else
       create_group_link_url = new_group_path anchor: "create-group-pane"
       create_group_link_start = '<a href="%{url}">'.html_safe % { url: create_group_link_url }
+      move_link_start_without_tracking = '<a href="%{url}" target="_blank" rel="noopener noreferrer">'.html_safe % { url: move_link_url }
 
       ERB::Util.html_escape_once(
         s_("BillingPlans|You don't have any groups. You'll need to %{create_group_link_start}create one%{create_group_link_end} and %{move_link_start}move your projects to it%{move_link_end}.")
       ).html_safe % {
         create_group_link_start: create_group_link_start,
         create_group_link_end: link_end,
-        move_link_start: move_link_start,
+        move_link_start: move_link_start_without_tracking,
         move_link_end: link_end
       }
     end
   end
 
-  def show_duo_enterprise_trial_alert?(namespace)
-    return false if Feature.disabled?(:duo_enterprise_trials, current_user)
-
-    if namespace.ultimate_plan? || namespace.free_plan?
-      GitlabSubscriptions::DuoEnterprise.no_add_on_purchase_for_namespace?(namespace)
-    elsif namespace.premium_plan?
-      GitlabSubscriptions::Duo.no_add_on_purchase_for_namespace?(namespace)
-    else
-      false # All other plans, including trials
-    end
-  end
-
-  def duo_enterprise_trial_alert_data(namespace)
-    if namespace.ultimate_plan?
-      {
-        title: s_('BillingPlans|Introducing GitLab Duo Enterprise'),
-        body: [
-          s_('BillingPlans|Start a GitLab Duo Enterprise trial to try all end-to-end AI capabilities from GitLab. You can try it for free for 60 days, no credit card required.')
-        ]
-      }
-    elsif namespace.premium_plan?
-      {
-        title: s_('BillingPlans|Get the most out of GitLab with Ultimate and GitLab Duo Enterprise'),
-        body: [
-          s_('BillingPlans|Start an Ultimate trial with GitLab Duo Enterprise to try the complete set of features from GitLab. GitLab Duo Enterprise gives you access to the full product offering from GitLab, including AI-powered features.'),
-          s_('BillingPlans|Not ready to trial the full suite of GitLab and GitLab Duo features? Start a free trial of GitLab Duo Pro instead.')
-        ]
-      }
-    else
-      {
-        title: s_('BillingPlans|Get the most out of GitLab with Ultimate and GitLab Duo Enterprise'),
-        body: [
-          s_('BillingPlans|Start an Ultimate trial with GitLab Duo Enterprise to try the complete set of features from GitLab. GitLab Duo Enterprise gives you access to the full product offering from GitLab, including AI-powered features. You can try it for free, no credit card required.')
-        ]
-      }
-    end
+  def trusted_by_logos
+    [
+      { name: 'T-Mobile', path: 'marketing/t-mobile.svg' },
+      { name: 'Goldman Sachs', path: 'marketing/goldman-sachs.svg' },
+      { name: 'Airbus', path: 'marketing/airbus.svg' },
+      { name: 'Lockheed Martin', path: 'marketing/lockheed-martin.svg' },
+      { name: 'Carfax', path: 'marketing/carfax.svg', no_invert: true },
+      { name: 'NVIDIA', path: 'marketing/nvidia.svg' },
+      { name: 'UBS', path: 'marketing/ubs.svg' }
+    ]
   end
 
   private

@@ -6,8 +6,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
   using RSpec::Parameterized::TableSyntax
 
   describe '#execute' do
-    let(:service) { described_class.new(container: container, params: { policy: policy, validate_approvals_required: validate_approvals_required }) }
-    let(:validate_approvals_required) { true }
+    let(:service) { described_class.new(container: container, params: { policy: policy, operation: operation }) }
+    let(:operation) { :append }
     let(:enabled) { true }
     let(:policy_type) { 'scan_execution_policy' }
     let(:name) { 'New policy' }
@@ -30,14 +30,14 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
       it { expect(result[:status]).to eq(:success) }
     end
 
-    shared_examples 'sets validation errors' do |message:, field: described_class::DEFAULT_VALIDATION_ERROR_FIELD, level: :error, title: nil|
+    shared_examples 'sets validation errors' do |message:, field: described_class::DEFAULT_VALIDATION_ERROR_FIELD, level: :error, title: nil, index: 0|
       describe 'validation errors' do
         subject(:errors) { result[:validation_errors] }
 
         specify { expect(errors).to be_one }
 
         specify do
-          expect(errors.first).to include(field: field, level: level, message: message, title: title || anything)
+          expect(errors.first).to include(field: field, level: level, message: message, title: title || anything, index: index)
         end
       end
     end
@@ -129,10 +129,11 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
           using RSpec::Parameterized::TableSyntax
 
           where(:policy_type, :branches, :branch_type, :status, :details, :field) do
-            'scan_result_policy'        | nil | nil | :success | nil                                                     | nil
-            'approval_policy'           | nil | nil | :success | nil                                                     | nil
-            'pipeline_execution_policy' | nil | nil | :success | nil                                                     | nil
-            'scan_execution_policy'     | nil | nil | :error   | ['Policy cannot be enabled without branch information'] | :branches
+            'approval_policy'                    | nil | nil | :success | nil                                                     | nil
+            'pipeline_execution_policy'          | nil | nil | :success | nil                                                     | nil
+            'pipeline_execution_schedule_policy' | nil | nil | :success | nil                                                     | nil
+            'vulnerability_management_policy'    | nil | nil | :success | nil                                                     | nil
+            'scan_execution_policy'              | nil | nil | :error   | ['Policy cannot be enabled without branch information'] | :branches
           end
 
           with_them do
@@ -242,183 +243,272 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
     end
 
     shared_examples 'checks if required approvals exceed eligible approvers' do
-      Security::ScanResultPolicy::SCAN_RESULT_POLICY_TYPES.each do |type|
-        context "when policy_type is #{type}" do
-          let(:policy_type) { type }
-          let(:user) { create(:user) }
+      context "when policy_type is approval_policy" do
+        let(:policy_type) { 'approval_policy' }
+        let(:user) { create(:user) }
+
+        before do
+          ::Gitlab::Database.allow_cross_joins_across_databases(url:
+            "https://gitlab.com/gitlab-org/gitlab/-/issues/422405") do
+            container.users.delete_all
+          end
+
+          container.add_developer(user)
+
+          policy[:actions] = [action]
+        end
+
+        shared_examples 'fails validation' do
+          specify do
+            expect(result).to include(status: :error,
+              message: 'Invalid policy',
+              details: ['Required approvals exceed eligible approvers.'])
+          end
+
+          it_behaves_like 'sets validation errors',
+            field: :actions,
+            message: 'Required approvals exceed eligible approvers.',
+            title: 'Logic error',
+            index: 0
+        end
+
+        shared_examples 'passes validation' do
+          specify do
+            expect(result).to eq(status: :success)
+          end
+        end
+
+        context 'when removing policy' do
+          let(:operation) { :remove }
+
+          let(:action) do
+            {
+              type: 'require_approval',
+              user_approvers: [user.username],
+              approvals_required: 42
+            }
+          end
+
+          it_behaves_like 'passes validation'
+        end
+
+        context 'with multiple actions' do
+          subject(:errors) { result[:validation_errors] }
+
+          let(:action) do
+            {
+              type: 'require_approval',
+              user_approvers: [user.username]
+            }
+          end
 
           before do
-            ::Gitlab::Database.allow_cross_joins_across_databases(url:
-              "https://gitlab.com/gitlab-org/gitlab/-/issues/422405") do
-              container.users.delete_all
-            end
-
-            container.add_developer(user)
-
-            policy[:actions] = [action]
+            policy[:actions] = [action, action]
           end
 
-          shared_examples 'fails validation' do
-            specify do
-              expect(result).to include(status: :error,
-                message: 'Invalid policy',
-                details: ['Required approvals exceed eligible approvers.'])
+          context 'with user_approvers with exceeding approvals_required' do
+            before do
+              action[:approvals_required] = 2
             end
 
-            it_behaves_like 'sets validation errors',
-              field: :approvers_ids,
-              message: 'Required approvals exceed eligible approvers.',
-              title: 'Logic error'
-          end
-
-          shared_examples 'passes validation' do
-            specify do
-              expect(result).to eq(status: :success)
+            it 'fails validation for multiple errors' do
+              expect(errors.length).to eq(2)
+              expect(errors[0]).to include(field: :actions, level: :error, message: 'Required approvals exceed eligible approvers.', title: 'Logic error', index: 0)
+              expect(errors[1]).to include(field: :actions, level: :error, message: 'Required approvals exceed eligible approvers.', title: 'Logic error', index: 1)
             end
           end
 
-          context 'with validation disabled' do
-            let(:validate_approvals_required) { false }
+          context 'with sufficient approvals_required' do
+            before do
+              action[:approvals_required] = 1
+            end
 
-            let(:action) do
-              {
-                type: 'require_approval',
-                user_approvers: [user.username],
-                approvals_required: 42
-              }
+            it_behaves_like 'passes validation'
+          end
+        end
+
+        context 'with user_approvers' do
+          let(:action) do
+            {
+              type: 'require_approval',
+              user_approvers: [user.username]
+            }
+          end
+
+          context 'with exceeding approvals_required' do
+            before do
+              action[:approvals_required] = 2
+            end
+
+            it_behaves_like 'fails validation'
+          end
+
+          context 'with sufficient approvals_required' do
+            before do
+              action[:approvals_required] = 1
+            end
+
+            it_behaves_like 'passes validation'
+          end
+        end
+
+        context 'with group_approvers' do
+          let_it_be(:other_user) { create(:user) }
+          let(:group) { create(:group) }
+          let(:action) do
+            {
+              type: 'require_approval',
+              group_approvers: [group.name]
+            }
+          end
+
+          before do
+            group.add_developer(other_user)
+          end
+
+          context 'with exceeding approvals_required' do
+            before do
+              action[:approvals_required] = 2
+            end
+
+            it_behaves_like 'fails validation'
+          end
+
+          context 'with sufficient approvals_required' do
+            before do
+              action[:approvals_required] = 1
             end
 
             it_behaves_like 'passes validation'
           end
 
-          context 'with user_approvers' do
+          context 'with sufficient approvals_required through membership inheritance' do
+            let(:subgroup) { create(:group, parent: group) }
+
             let(:action) do
               {
                 type: 'require_approval',
-                user_approvers: [user.username]
+                group_approvers: [subgroup.name],
+                approvals_required: 1
               }
             end
 
-            context 'with exceeding approvals_required' do
-              before do
-                action[:approvals_required] = 2
-              end
+            it_behaves_like 'passes validation'
+          end
+        end
 
-              it_behaves_like 'fails validation'
-            end
-
-            context 'with sufficient approvals_required' do
-              before do
-                action[:approvals_required] = 1
-              end
-
-              it_behaves_like 'passes validation'
-            end
+        context 'with role_approvers' do
+          let(:action) do
+            {
+              type: 'require_approval',
+              role_approvers: %w[developer]
+            }
           end
 
-          context 'with group_approvers' do
-            let_it_be(:other_user) { create(:user) }
-            let(:group) { create(:group) }
-            let(:action) do
-              {
-                type: 'require_approval',
-                group_approvers: [group.name]
-              }
-            end
-
+          context 'with exceeding approvals_required' do
             before do
-              group.add_developer(other_user)
+              skip if container.is_a?(Group)
+
+              action[:approvals_required] = 2
             end
 
-            context 'with exceeding approvals_required' do
-              before do
-                action[:approvals_required] = 2
-              end
-
-              it_behaves_like 'fails validation'
-            end
-
-            context 'with sufficient approvals_required' do
-              before do
-                action[:approvals_required] = 1
-              end
-
-              it_behaves_like 'passes validation'
-            end
-
-            context 'with sufficient approvals_required through membership inheritance' do
-              let(:subgroup) { create(:group, parent: group) }
-
-              let(:action) do
-                {
-                  type: 'require_approval',
-                  group_approvers: [subgroup.name],
-                  approvals_required: 1
-                }
-              end
-
-              it_behaves_like 'passes validation'
-            end
+            it_behaves_like 'fails validation'
           end
 
-          context 'with role_approvers' do
-            let(:action) do
-              {
-                type: 'require_approval',
-                role_approvers: %w[developer]
-              }
-            end
-
-            context 'with exceeding approvals_required' do
-              before do
-                skip if container.is_a?(Group)
-
-                action[:approvals_required] = 2
-              end
-
-              it_behaves_like 'fails validation'
-            end
-
-            context 'with sufficient approvals_required' do
-              before do
-                action[:approvals_required] = 1
-              end
-
-              it_behaves_like 'passes validation'
-            end
-          end
-
-          context 'with compound approvals' do
-            let(:group) { create(:group) }
-            let(:other_user) { create(:user) }
-            let(:action) do
-              {
-                type: 'require_approval',
-                group_approvers: [group.name],
-                user_approvers: [other_user.username]
-              }
-            end
-
+          context 'with sufficient approvals_required' do
             before do
-              group.add_developer(user)
-              container.add_developer(other_user)
+              action[:approvals_required] = 1
             end
 
-            context 'with exceeding approvals_required' do
-              before do
-                action[:approvals_required] = 3
-              end
+            it_behaves_like 'passes validation'
+          end
+        end
 
-              it_behaves_like 'fails validation'
+        context 'with custom role approvers' do
+          let_it_be(:guest_role_admin_mr) { create(:member_role, :guest, :admin_merge_request, namespace: nil) }
+          let!(:guest_with_role) do
+            if container.is_a?(Group)
+              create(:group_member, :guest, source: container, member_role: guest_role_admin_mr).user
+            else
+              create(:project_member, :guest, source: container, member_role: guest_role_admin_mr).user
+            end
+          end
+
+          let(:action) do
+            {
+              type: 'require_approval',
+              role_approvers: [guest_role_admin_mr.id]
+            }
+          end
+
+          before do
+            stub_licensed_features(custom_roles: true)
+          end
+
+          context 'with exceeding approvals_required' do
+            before do
+              skip if container.is_a?(Group)
+
+              action[:approvals_required] = 2
             end
 
-            context 'with sufficient approvals_required' do
-              before do
-                action[:approvals_required] = 2
-              end
+            it_behaves_like 'fails validation'
+          end
 
-              it_behaves_like 'passes validation'
+          context 'with sufficient approvals_required' do
+            before do
+              action[:approvals_required] = 1
             end
+
+            it_behaves_like 'passes validation'
+          end
+
+          context 'with sufficient approvals_required through membership inheritance' do
+            before do
+              skip if container.is_a?(Group)
+              container.update!(group: parent_group)
+              action[:approvals_required] = 1
+            end
+
+            let(:parent_group) { create(:group) }
+            let!(:guest_with_role) do
+              create(:group_member, :guest, source: parent_group, member_role: guest_role_admin_mr).user
+            end
+
+            it_behaves_like 'passes validation'
+          end
+        end
+
+        context 'with compound approvals' do
+          let(:group) { create(:group) }
+          let(:other_user) { create(:user) }
+          let(:action) do
+            {
+              type: 'require_approval',
+              group_approvers: [group.name],
+              user_approvers: [other_user.username]
+            }
+          end
+
+          before do
+            group.add_developer(user)
+            container.add_developer(other_user)
+          end
+
+          context 'with exceeding approvals_required' do
+            before do
+              action[:approvals_required] = 3
+            end
+
+            it_behaves_like 'fails validation'
+          end
+
+          context 'with sufficient approvals_required' do
+            before do
+              action[:approvals_required] = 2
+            end
+
+            it_behaves_like 'passes validation'
           end
         end
       end
@@ -537,50 +627,48 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
       let(:new_and_previously_existing_states) { %w[detected new_needs_triage] }
       let(:previously_existing_states) { %w[detected confirmed resolved dismissed] }
 
-      Security::ScanResultPolicy::SCAN_RESULT_POLICY_TYPES.each do |type|
-        context "when policy_type is #{type}" do
-          let(:policy_type) { type }
+      context "when policy_type is approval_policy" do
+        let(:policy_type) { 'approval_policy' }
 
-          context 'when vulnerability_age is not provided' do
-            it { expect(result[:status]).to eq(:success) }
+        context 'when vulnerability_age is not provided' do
+          it { expect(result[:status]).to eq(:success) }
+        end
+
+        context 'when vulnerability_age is provided' do
+          let(:rule) do
+            {
+              branches: ['master'],
+              vulnerability_states: vulnerability_states,
+              vulnerability_age: {
+                value: 1,
+                interval: 'day',
+                operator: 'less_than'
+              }
+            }
           end
 
-          context 'when vulnerability_age is provided' do
-            let(:rule) do
-              {
-                branches: ['master'],
-                vulnerability_states: vulnerability_states,
-                vulnerability_age: {
-                  value: 1,
-                  interval: 'day',
-                  operator: 'less_than'
-                }
-              }
-            end
+          where(:vulnerability_states, :status) do
+            nil                                       | :error
+            []                                        | :error
+            ref(:new_states)                          | :error
+            ref(:new_and_previously_existing_states)  | :success
+            ref(:previously_existing_states)          | :success
+          end
 
-            where(:vulnerability_states, :status) do
-              nil                                       | :error
-              []                                        | :error
-              ref(:new_states)                          | :error
-              ref(:new_and_previously_existing_states)  | :success
-              ref(:previously_existing_states)          | :success
-            end
+          with_them do
+            it { expect(result[:status]).to eq(status) }
 
-            with_them do
-              it { expect(result[:status]).to eq(status) }
-
-              it 'returns a corresponding error message for error case' do
-                if status == :error
-                  expect(result[:details]).to contain_exactly(/Vulnerability age requires previously existing/)
-                else
-                  expect(result[:details]).to be_nil
-                end
+            it 'returns a corresponding error message for error case' do
+              if status == :error
+                expect(result[:details]).to contain_exactly(/Vulnerability age requires previously existing/)
+              else
+                expect(result[:details]).to be_nil
               end
+            end
 
-              it_behaves_like 'sets validation errors', field: :vulnerability_age, message: /Vulnerability age requires previously existing/ do
-                before do
-                  skip if status != :error
-                end
+            it_behaves_like 'sets validation errors', field: :vulnerability_age, message: /Vulnerability age requires previously existing/ do
+              before do
+                skip if status != :error
               end
             end
           end
@@ -589,8 +677,22 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
     end
 
     shared_examples 'checks scan execution policy action limit' do
-      let(:limit) { Gitlab::CurrentSettings.scan_execution_policies_action_limit }
       let(:action) { { scan: 'container_scanning' } }
+      let(:action_limit) { 2 }
+
+      before do
+        stub_application_setting(scan_execution_policies_action_limit: action_limit)
+      end
+
+      context 'when set to zero' do
+        let(:action_limit) { 0 }
+
+        before do
+          policy[:actions] = [action] * 4
+        end
+
+        it { expect(result[:status]).to eq(:success) }
+      end
 
       context 'when below limit' do
         before do
@@ -600,14 +702,22 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
         it { expect(result[:status]).to eq(:success) }
       end
 
+      context 'when equal to limit' do
+        before do
+          policy[:actions] = [action] * 2
+        end
+
+        it { expect(result[:status]).to eq(:success) }
+      end
+
       context 'when exceeding limit' do
         before do
-          policy[:actions] = Array.new(limit + 1) { action }
+          policy[:actions] = [action] * 3
         end
 
         it { expect(result[:status]).to eq(:error) }
 
-        it_behaves_like 'sets validation errors', message: "Policy exceeds the maximum of 10 actions"
+        it_behaves_like 'sets validation errors', message: "Policy exceeds the maximum of 2 actions"
 
         context 'with approval policy' do
           let(:policy_type) { 'approval_policy' }
@@ -615,12 +725,136 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
           it { expect(result[:status]).to eq(:success) }
         end
 
-        context 'with feature disabled' do
-          before do
-            stub_feature_flags(
-              scan_execution_policy_action_limit: false,
-              scan_execution_policy_action_limit_group: false)
-          end
+        context 'when removing policy' do
+          let(:operation) { :remove }
+
+          it { expect(result[:status]).to eq(:success) }
+        end
+      end
+    end
+
+    shared_examples 'checks scan execution policy schedule limit' do
+      let(:policy_type) { 'scan_execution_policy' }
+      let(:limit) { 2 }
+      let(:rule) { { type: 'schedule', branch_type: 'default' } }
+
+      before do
+        allow(Gitlab::CurrentSettings).to receive(:scan_execution_policies_schedule_limit).and_return(limit)
+      end
+
+      context 'when below limit' do
+        before do
+          policy[:rules] = [rule]
+        end
+
+        it { expect(result[:status]).to eq(:success) }
+      end
+
+      context 'when exceeding limit' do
+        before do
+          policy[:rules] = [rule] * (limit + 1)
+        end
+
+        it { expect(result[:status]).to eq(:error) }
+
+        it_behaves_like 'sets validation errors', message: "Policy exceeds the maximum of 2 rule schedules"
+
+        context 'when removing policy' do
+          let(:operation) { :remove }
+
+          it { expect(result[:status]).to eq(:success) }
+        end
+      end
+
+      context 'when limit is zero' do
+        let(:limit) { 0 }
+
+        before do
+          policy[:rules] = [rule] * (limit + 1)
+        end
+
+        it { expect(result[:status]).to eq(:success) }
+      end
+    end
+
+    shared_examples 'checks pipeline execution schedule policy schedule limit' do
+      let(:policy_type) { 'pipeline_execution_schedule_policy' }
+      let(:limit) { Security::PipelineExecutionSchedulePolicy::POLICY_LIMIT }
+      let(:schedule) { build(:security_policy, :pipeline_execution_schedule_policy).content.fetch("schedules") }
+
+      context 'when below limit' do
+        before do
+          policy[:schedules] = [schedule]
+        end
+
+        it { expect(result[:status]).to eq(:success) }
+      end
+
+      context 'when exceeding limit' do
+        before do
+          policy[:schedules] = [schedule] * (limit + 1)
+        end
+
+        it { expect(result[:status]).to eq(:error) }
+
+        it_behaves_like 'sets validation errors', message: "Policy exceeds the maximum of 1 pipeline execution schedules"
+
+        context 'when removing policy' do
+          let(:operation) { :remove }
+
+          it { expect(result[:status]).to eq(:success) }
+        end
+      end
+    end
+
+    shared_examples 'checks merge request approval policy action limit' do
+      let(:policy_type) { 'approval_policy' }
+      let(:limit) { Security::ScanResultPolicy::APPROVERS_ACTIONS_LIMIT }
+      let_it_be(:group) { create(:group) }
+      let_it_be(:other_user) { create(:user) }
+      let(:action) do
+        {
+          type: 'require_approval',
+          group_approvers: [group.name],
+          user_approvers: [other_user.username]
+        }
+      end
+
+      context 'when below limit' do
+        before do
+          policy[:actions] = [action]
+        end
+
+        it { expect(result[:status]).to eq(:success) }
+      end
+
+      context 'without actions' do
+        before do
+          policy[:actions] = nil
+        end
+
+        it { expect(result[:status]).to eq(:success) }
+      end
+
+      context 'when equals to a limit' do
+        before do
+          policy[:actions] = [action] * limit
+        end
+
+        it { expect(result[:status]).to eq(:success) }
+      end
+
+      context 'when exceeding limit' do
+        before do
+          policy[:actions] = [action] * (limit + 1)
+        end
+
+        it { expect(result[:status]).to eq(:error) }
+
+        it_behaves_like 'sets validation errors', message: "Policy exceeds the maximum of 5 approver actions"
+
+        context 'with scan execution policy' do
+          let(:policy_type) { 'scan_execution_policy' }
 
           it { expect(result[:status]).to eq(:success) }
         end
@@ -647,6 +881,9 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
       it_behaves_like 'checks if vulnerability_age is valid'
       it_behaves_like 'checks if cadence is valid'
       it_behaves_like 'checks scan execution policy action limit'
+      it_behaves_like 'checks scan execution policy schedule limit'
+      it_behaves_like 'checks pipeline execution schedule policy schedule limit'
+      it_behaves_like 'checks merge request approval policy action limit'
     end
 
     context 'when project is provided' do
@@ -676,8 +913,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
             :scan_execution_policy | 'all' | :error | ref(:error_message_non_existing)
             :scan_execution_policy | 'protected' | :error | ref(:error_message_non_existing)
             :scan_execution_policy | 'default' | :error | ref(:error_message_non_existing)
-            :scan_result_policy | 'protected' | :error | ref(:error_message_non_existing)
-            :scan_result_policy | 'default' | :error | ref(:error_message_non_existing)
+            :scan_execution_policy | 'target_protected' | :success | nil
+            :scan_execution_policy | 'target_default' | :success | nil
             :approval_policy | 'protected' | :error | ref(:error_message_non_existing)
             :approval_policy | 'default' | :error | ref(:error_message_non_existing)
           end
@@ -702,13 +939,16 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
         it_behaves_like 'checks if cadence is valid'
         it_behaves_like 'checks if vulnerability_age is valid'
         it_behaves_like 'checks scan execution policy action limit'
+        it_behaves_like 'checks scan execution policy schedule limit'
+        it_behaves_like 'checks pipeline execution schedule policy schedule limit'
+        it_behaves_like 'checks merge request approval policy action limit'
         it_behaves_like 'checks if branches exist for the provided branch_type' do
           where(:policy_type, :branch_type, :status) do
             :scan_execution_policy | 'all' | :success
             :scan_execution_policy | 'protected' | :success
             :scan_execution_policy | 'default' | :success
-            :scan_result_policy | 'protected' | :success
-            :scan_result_policy | 'default' | :success
+            :scan_execution_policy | 'target_protected' | :success
+            :scan_execution_policy | 'target_default' | :success
             :approval_policy | 'protected' | :success
             :approval_policy | 'default' | :success
           end
@@ -738,8 +978,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
             :scan_execution_policy | 'all' | :success | nil
             :scan_execution_policy | 'protected' | :success | nil
             :scan_execution_policy | 'default' | :success | nil
-            :scan_result_policy | 'protected' | :success | nil
-            :scan_result_policy | 'default' | :error | ref(:error_message_default_unprotected)
+            :scan_execution_policy | 'target_protected' | :success | nil
+            :scan_execution_policy | 'target_default' | :success | nil
             :approval_policy | 'protected' | :success | nil
             :approval_policy | 'default' | :error | ref(:error_message_default_unprotected)
           end
@@ -762,8 +1002,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
             :scan_execution_policy | 'all' | :success | nil
             :scan_execution_policy | 'protected' | :error | ref(:error_message_non_existing)
             :scan_execution_policy | 'default' | :success | nil
-            :scan_result_policy | 'protected' | :error | ref(:error_message_non_existing)
-            :scan_result_policy | 'default' | :error | ref(:error_message_default_unprotected)
+            :scan_execution_policy | 'target_protected' | :success | nil
+            :scan_execution_policy | 'target_default' | :success | nil
             :approval_policy | 'protected' | :error | ref(:error_message_non_existing)
             :approval_policy | 'default' | :error | ref(:error_message_default_unprotected)
           end
@@ -800,6 +1040,9 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
       it_behaves_like 'checks if cadence is valid'
       it_behaves_like 'checks if vulnerability_age is valid'
       it_behaves_like 'checks scan execution policy action limit'
+      it_behaves_like 'checks scan execution policy schedule limit'
+      it_behaves_like 'checks pipeline execution schedule policy schedule limit'
+      it_behaves_like 'checks merge request approval policy action limit'
 
       it_behaves_like 'pipeline execution policy validation'
 
@@ -854,6 +1097,146 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
           end
 
           it_behaves_like 'sets validation errors', field: :compliance_frameworks, message: 'Invalid Compliance Framework ID(s)'
+        end
+
+        context 'with CSP namespace functionality' do
+          include Security::PolicyCspHelpers
+
+          let(:container) { create(:group) }
+          let_it_be(:csp_group) { create(:group) }
+          let_it_be(:csp_framework_1) { create(:compliance_framework, namespace: csp_group) }
+          let_it_be(:csp_framework_2) { create(:compliance_framework, namespace: csp_group, name: 'CSP SOX') }
+
+          let_it_be(:invalid_group) { create(:group) }
+          let_it_be(:invalid_framework) { create(:compliance_framework, namespace: invalid_group) }
+
+          let!(:framework_1) { create(:compliance_framework, namespace: container.root_ancestor) }
+          let!(:framework_2) { create(:compliance_framework, namespace: container.root_ancestor, name: 'SOX') }
+
+          before do
+            stub_csp_group(csp_group)
+          end
+
+          context 'when include_csp_frameworks feature flag is disabled' do
+            before do
+              stub_feature_flags(include_csp_frameworks: false)
+            end
+
+            context 'when using framework IDs that exist in CSP namespace' do
+              let(:policy_scope) do
+                {
+                  compliance_frameworks: [
+                    { id: csp_framework_1.id }
+                  ]
+                }
+              end
+
+              it { expect(result[:status]).to eq(:error) }
+
+              it_behaves_like 'sets validation errors', field: :compliance_frameworks, message: 'Invalid Compliance Framework ID(s)'
+            end
+          end
+
+          context 'when CSP namespace is nil' do
+            before do
+              stub_csp_group(nil)
+            end
+
+            context 'when using framework IDs that do not exist in current namespace' do
+              let(:policy_scope) do
+                {
+                  compliance_frameworks: [
+                    { id: invalid_framework.id }
+                  ]
+                }
+              end
+
+              it { expect(result[:status]).to eq(:error) }
+
+              it_behaves_like 'sets validation errors', field: :compliance_frameworks, message: 'Invalid Compliance Framework ID(s)'
+            end
+          end
+
+          context 'when CSP namespace is the same' do
+            before do
+              stub_csp_group(container.root_ancestor)
+            end
+
+            context 'when using valid framework IDs' do
+              it { expect(result[:status]).to eq(:success) }
+            end
+          end
+
+          context 'when CSP namespace is different from current namespace' do
+            context 'when CSP namespace has no compliance frameworks' do
+              let(:empty_csp_group) { create(:group) }
+
+              before do
+                stub_csp_group(empty_csp_group)
+              end
+
+              context 'when using framework IDs that only exist in current namespace' do
+                it { expect(result[:status]).to eq(:success) }
+              end
+
+              context 'when using invalid framework IDs' do
+                let(:policy_scope) do
+                  {
+                    compliance_frameworks: [
+                      { id: invalid_framework.id }
+                    ]
+                  }
+                end
+
+                it { expect(result[:status]).to eq(:error) }
+
+                it_behaves_like 'sets validation errors', field: :compliance_frameworks, message: 'Invalid Compliance Framework ID(s)'
+              end
+            end
+
+            context 'when CSP namespace has compliance frameworks' do
+              context 'when using framework IDs that exist only in CSP namespace' do
+                let(:policy_scope) do
+                  {
+                    compliance_frameworks: [
+                      { id: csp_framework_1.id }
+                    ]
+                  }
+                end
+
+                it { expect(result[:status]).to eq(:success) }
+              end
+
+              context 'when using framework IDs from both namespaces' do
+                let(:policy_scope) do
+                  {
+                    compliance_frameworks: [
+                      { id: framework_1.id },
+                      { id: csp_framework_1.id }
+                    ]
+                  }
+                end
+
+                it { expect(result[:status]).to eq(:success) }
+              end
+
+              context 'when using mix of valid and invalid framework IDs' do
+                let(:policy_scope) do
+                  {
+                    compliance_frameworks: [
+                      { id: framework_1.id },
+                      { id: csp_framework_1.id },
+                      { id: invalid_framework.id }
+                    ]
+                  }
+                end
+
+                it { expect(result[:status]).to eq(:error) }
+
+                it_behaves_like 'sets validation errors', field: :compliance_frameworks, message: 'Invalid Compliance Framework ID(s)'
+              end
+            end
+          end
         end
       end
     end

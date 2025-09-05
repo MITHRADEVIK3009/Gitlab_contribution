@@ -311,7 +311,9 @@ RSpec.describe API::MergeTrains, feature_category: :continuous_integration do
     end
 
     context 'with valid parameters' do
-      let(:params) { { sha: merge_request.diff_head_sha, squash: true, when_pipeline_succeeds: false } }
+      let(:params) do
+        { sha: merge_request.diff_head_sha, squash: true, when_pipeline_succeeds: false, auto_merge: false }
+      end
 
       it_behaves_like 'succeeds to add to merge train'
     end
@@ -323,6 +325,20 @@ RSpec.describe API::MergeTrains, feature_category: :continuous_integration do
         subject
 
         expect(response).to have_gitlab_http_status(:created)
+      end
+    end
+
+    context 'with auto_merge enabled' do
+      let(:params) { { auto_merge: true } }
+
+      context 'when pipeline is not completed' do
+        let(:pipeline_status) { :running }
+
+        it 'returns status accepted' do
+          subject
+
+          expect(response).to have_gitlab_http_status(:accepted)
+        end
       end
     end
 
@@ -363,6 +379,24 @@ RSpec.describe API::MergeTrains, feature_category: :continuous_integration do
         subject
 
         expect(response).to have_gitlab_http_status(:forbidden)
+      end
+    end
+
+    context 'when the MR has already been set to automerge' do
+      let!(:merge_request) do
+        create(:merge_request,
+          :on_train,
+          source_project: project,
+          source_branch: 'feature',
+          target_project: project,
+          target_branch: 'master')
+      end
+
+      it 'returns conflict with message' do
+        subject
+
+        expect(response).to have_gitlab_http_status(:conflict)
+        expect(json_response['message']).to eq("Merge request is already set to Auto-Merge")
       end
     end
 

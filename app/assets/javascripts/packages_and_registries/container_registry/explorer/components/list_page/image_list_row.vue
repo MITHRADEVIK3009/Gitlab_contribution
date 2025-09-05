@@ -8,7 +8,6 @@ import ClipboardButton from '~/vue_shared/components/clipboard_button.vue';
 import ListItem from '~/vue_shared/components/registry/list_item.vue';
 import { joinPaths } from '~/lib/utils/url_utility';
 import PublishMessage from '~/packages_and_registries/shared/components/publish_message.vue';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import {
   LIST_DELETE_BUTTON_DISABLED,
   LIST_DELETE_BUTTON_DISABLED_FOR_MIGRATION,
@@ -41,7 +40,7 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  mixins: [Tracking.mixin(), glFeatureFlagsMixin()],
+  mixins: [Tracking.mixin()],
   inject: ['config'],
   props: {
     item: {
@@ -117,10 +116,7 @@ export default {
       return this.config.isGroupPage ? this.item.project?.webUrl : '';
     },
     showBadgeProtected() {
-      return (
-        Boolean(this.glFeatures.containerRegistryProtectedContainers) &&
-        Boolean(this.item.protectionRuleExists)
-      );
+      return Boolean(this.item.protectionRuleExists);
     },
   },
   methods: {
@@ -150,11 +146,11 @@ export default {
         :aria-label="$options.i18n.IMAGE_FULL_PATH_LABEL"
         @click="hideButton"
       />
-      <span v-if="deleting" class="gl-text-gray-500">{{ imageName }}</span>
+      <span v-if="deleting" class="gl-text-subtle">{{ imageName }}</span>
       <router-link
         v-else
         ref="imageName"
-        class="gl-font-bold gl-text-primary"
+        class="gl-font-bold gl-text-default"
         data-testid="details-link"
         :to="{ name: 'details', params: { id } }"
       >
@@ -202,7 +198,6 @@ export default {
         </gl-skeleton-loader>
       </div>
     </template>
-    <template #right-primary> &nbsp; </template>
     <template #right-secondary>
       <publish-message
         :project-name="projectName"

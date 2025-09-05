@@ -3,7 +3,11 @@
 require 'spec_helper'
 
 RSpec.describe Gitlab::Llm::ChatMessage, feature_category: :duo_chat do
-  subject { build(:ai_chat_message, agent_version_id: 1) }
+  let_it_be(:organization) { create(:organization) }
+  let_it_be(:user) { create(:user, organizations: [organization]) }
+  let_it_be(:thread) { create(:ai_conversation_thread) }
+
+  subject { build(:ai_chat_message, user: user, agent_version_id: 1, thread: thread) }
 
   describe '#conversation_reset?' do
     it 'returns true for reset message' do
@@ -31,6 +35,7 @@ RSpec.describe Gitlab::Llm::ChatMessage, feature_category: :duo_chat do
         ['user', 'foo?', true],
         ['user', '/reset', false],
         ['user', '/clear', false],
+        ['user', '/new', false],
         ['assistant', 'foo?', false]
       ]
     end
@@ -46,18 +51,24 @@ RSpec.describe Gitlab::Llm::ChatMessage, feature_category: :duo_chat do
 
   describe '#save!' do
     it 'saves the message to chat storage' do
-      expect_next_instance_of(Gitlab::Llm::ChatStorage, subject.user, subject.agent_version_id) do |instance|
+      expect_next_instance_of(Gitlab::Llm::ChatStorage, subject.user, subject.agent_version_id, thread) do |instance|
         expect(instance).to receive(:add).with(subject)
       end
 
       subject.save!
     end
 
+    it 'raises error if thread is absent' do
+      subject.thread = nil
+
+      expect { subject.save! }.to raise_error "thread_absent"
+    end
+
     context 'for /reset message' do
       it 'saves the message to chat storage' do
-        message = build(:ai_chat_message, content: '/reset', agent_version_id: 1)
+        message = build(:ai_chat_message, user: user, content: '/reset', agent_version_id: 1)
 
-        expect_next_instance_of(Gitlab::Llm::ChatStorage, message.user, message.agent_version_id) do |instance|
+        expect_next_instance_of(Gitlab::Llm::ChatStorage, message.user, message.agent_version_id, nil) do |instance|
           expect(instance).to receive(:add).with(message)
         end
 
@@ -66,10 +77,20 @@ RSpec.describe Gitlab::Llm::ChatMessage, feature_category: :duo_chat do
     end
 
     context 'for slash commands to clear history' do
-      it "removes all messages from chat storage for message '/clear'" do
-        message = build(:ai_chat_message, content: '/clear', agent_version_id: 1)
+      it "removes all messages from chat storage for message '/new'" do
+        message = build(:ai_chat_message, user: user, content: '/new', agent_version_id: 1)
 
-        expect_next_instance_of(Gitlab::Llm::ChatStorage, message.user, message.agent_version_id) do |instance|
+        expect_next_instance_of(Gitlab::Llm::ChatStorage, message.user, message.agent_version_id, nil) do |instance|
+          expect(instance).to receive(:clear!)
+        end
+
+        message.save!
+      end
+
+      it "removes all messages from chat storage for message '/clear'" do
+        message = build(:ai_chat_message, user: user, content: '/clear', agent_version_id: 1)
+
+        expect_next_instance_of(Gitlab::Llm::ChatStorage, message.user, message.agent_version_id, nil) do |instance|
           expect(instance).to receive(:clear!)
         end
 
@@ -81,6 +102,26 @@ RSpec.describe Gitlab::Llm::ChatMessage, feature_category: :duo_chat do
   describe "#chat?" do
     it 'returns true for chat message' do
       expect(subject).to be_chat
+    end
+  end
+
+  describe '#active_record' do
+    it 'returns the active record if assigned' do
+      subject.active_record = build_stubbed(:ai_conversation_message)
+
+      expect(subject.active_record).to be_a(Ai::Conversation::Message)
+    end
+
+    it 'returns the active record if saved' do
+      subject.save!
+
+      expect(subject.active_record).to be_a(Ai::Conversation::Message)
+    end
+
+    it 'returns nil if not saved' do
+      subject
+
+      expect(subject.active_record).to be_nil
     end
   end
 end

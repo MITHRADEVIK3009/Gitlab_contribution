@@ -63,6 +63,8 @@ RSpec.describe Groups::EnterpriseUsers::AssociateService, :saas, feature_categor
       end
 
       it 'logs message with info level about marking the user as an enterprise user of the group' do
+        allow(Gitlab::AppLogger).to receive(:info)
+
         expect(Gitlab::AppLogger).to receive(:info).with(
           class: service.class.name,
           group_id: group.id,
@@ -71,6 +73,40 @@ RSpec.describe Groups::EnterpriseUsers::AssociateService, :saas, feature_categor
         )
 
         service.execute
+      end
+
+      context 'for onboarding' do
+        before do
+          user.update!(onboarding_in_progress: true)
+        end
+
+        context 'when onboarding saas feature is not available' do
+          before do
+            stub_saas_features(onboarding: false)
+          end
+
+          it 'does not finish onboarding for the user' do
+            service.execute
+
+            user.reload
+
+            expect(user).to be_onboarding_in_progress
+          end
+        end
+
+        context 'when onboarding saas feature is available' do
+          before do
+            stub_saas_features(onboarding: true)
+          end
+
+          it 'finishes onboarding for the user' do
+            service.execute
+
+            user.reload
+
+            expect(user).not_to be_onboarding_in_progress
+          end
+        end
       end
 
       context 'when the user detail update fails' do
@@ -134,8 +170,13 @@ RSpec.describe Groups::EnterpriseUsers::AssociateService, :saas, feature_categor
         end.not_to have_enqueued_mail
       end
 
-      it 'does not log any message with info level' do
-        expect(Gitlab::AppLogger).not_to receive(:info)
+      it 'does not log association message with info level' do
+        expect(Gitlab::AppLogger).not_to receive(:info).with(
+          class: service.class.name,
+          group_id: group.id,
+          user_id: user.id,
+          message: 'Associated the user with the enterprise group'
+        )
 
         service.execute
       end
@@ -214,7 +255,7 @@ RSpec.describe Groups::EnterpriseUsers::AssociateService, :saas, feature_categor
           end
 
           context 'when SCIM identity' do
-            let!(:scim_identity) { create(:scim_identity, group: group, user: user) }
+            let!(:scim_identity) { create(:group_scim_identity, group: group, user: user) }
 
             include_examples 'marks the user as an enterprise user of the group'
             include_examples 'marks the enterprise user of another group as an enterprise user of the group'
@@ -329,7 +370,7 @@ RSpec.describe Groups::EnterpriseUsers::AssociateService, :saas, feature_categor
             end
 
             context 'when SCIM identity' do
-              let!(:scim_identity) { create(:scim_identity, group: group, user: user) }
+              let!(:scim_identity) { create(:group_scim_identity, group: group, user: user) }
 
               include_examples(
                 'does not mark the user as an enterprise user of the group',
@@ -384,6 +425,22 @@ RSpec.describe Groups::EnterpriseUsers::AssociateService, :saas, feature_categor
 
           include_examples 'does not mark the user as an enterprise user as ownership of the email cannot be proved'
         end
+      end
+
+      context "for a service account user with a custom email address matching the group's verified domain" do
+        let(:user) do
+          create(
+            :user,
+            :service_account,
+            email: "example@#{verified_domain.domain}",
+            provisioned_by_group_id: group.id
+          )
+        end
+
+        include_examples(
+          'does not mark the user as an enterprise user of the group',
+          'The user does not match the "Enterprise User" definition for the group'
+        )
       end
     end
   end

@@ -8,7 +8,7 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
 
   let_it_be(:user) { create(:user) }
   let_it_be(:project) { create(:project, :repository) }
-  let_it_be(:raw_pipeline) { create(:ci_pipeline, project: project, ref: 'master', sha: project.commit.id) }
+  let_it_be(:raw_pipeline) { create(:ee_ci_pipeline, :with_cyclonedx_report, project: project, ref: 'master', sha: project.commit.id) }
   let_it_be(:pipeline) { Ci::PipelinePresenter.new(raw_pipeline, current_user: user) }
 
   describe '#js_pipeline_tabs_data' do
@@ -39,7 +39,8 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
         pipeline_project_path: project.full_path,
         security_policies_path: kind_of(String),
         total_job_count: pipeline.total_size,
-        sbom_reports_errors: '[]'
+        sbom_reports_errors: '[]',
+        validity_checks_enabled: project.security_setting.validity_checks_enabled.to_json
       })
       expect(Gitlab::Json.parse(pipeline_tabs_data[:vulnerability_report_data])).to include({
         "empty_state_svg_path" => match_asset_path("illustrations/user-not-logged-in.svg"),
@@ -99,7 +100,7 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
       end
 
       it 'returns nil' do
-        is_expected.to be(nil)
+        is_expected.to be_nil
       end
     end
 
@@ -114,7 +115,7 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
         end
 
         it 'returns the downloadable path for `codequality`' do
-          is_expected.not_to be(nil)
+          is_expected.not_to be_nil
           is_expected.to eq(project_path(project, pipeline))
         end
       end
@@ -134,7 +135,7 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
       end
 
       it 'returns nil' do
-        is_expected.to be(nil)
+        is_expected.to be_nil
       end
     end
 
@@ -149,7 +150,7 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
         end
 
         it 'returns the downloadable path for `codequality`' do
-          is_expected.not_to be(nil)
+          is_expected.not_to be_nil
           is_expected.to eq(project_blob_path(project, pipeline))
         end
       end
@@ -169,7 +170,7 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
       end
 
       it 'returns nil' do
-        is_expected.to be(nil)
+        is_expected.to be_nil
       end
     end
 
@@ -180,7 +181,7 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
 
       describe 'and there is no artefact for codequality' do
         it 'returns nil for `codequality`' do
-          is_expected.to be(nil)
+          is_expected.to be_nil
         end
       end
 
@@ -190,7 +191,7 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
         end
 
         it 'returns the downloadable path for `codequality`' do
-          is_expected.not_to be(nil)
+          is_expected.not_to be_nil
           is_expected.to eq(pipeline.downloadable_path_for_report_type(:codequality))
         end
       end
@@ -210,7 +211,7 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
       end
 
       it 'returns nil' do
-        is_expected.to be(nil)
+        is_expected.to be_nil
       end
     end
 
@@ -221,6 +222,34 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
 
       it 'returns the licenses api path' do
         is_expected.to eq(licenses_project_pipeline_path(project, pipeline))
+      end
+    end
+  end
+
+  describe 'expose_license_scanning_data?' do
+    before do
+      project.add_developer(user)
+    end
+
+    subject(:expose_license_scanning_data?) { helper.expose_license_scanning_data?(project, pipeline) }
+
+    describe 'when `license_scanning` feature is not available' do
+      before do
+        stub_licensed_features(license_scanning: false)
+      end
+
+      it 'returns false' do
+        is_expected.to be(false)
+      end
+    end
+
+    describe 'when `license_scanning` feature is available' do
+      before do
+        stub_licensed_features(license_scanning: true)
+      end
+
+      it 'returns true' do
+        is_expected.to be(true)
       end
     end
   end

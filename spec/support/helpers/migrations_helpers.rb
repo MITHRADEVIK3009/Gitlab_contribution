@@ -1,32 +1,66 @@
 # frozen_string_literal: true
 
 module MigrationsHelpers
-  def migration_out_of_test_window?(migration_class)
-    # Skip unless database migration (e.g background migration)
-    return false unless migration_class < Gitlab::Database::Migration[1.0]
+  FINALIZE_FIRST_ERROR = <<ERROR
+Schema should not be specified for background migrations, finalize the migration first.
+The schema will be defaulted to the finalizing migration.
 
+See https://docs.gitlab.com/ee/development/database/batched_background_migrations.html#finalize-a-batched-background-migration
+ERROR
+
+  def migration_out_of_test_window?(migration_class)
     return false if ENV.fetch('RUN_ALL_MIGRATION_TESTS', false)
 
-    milestone = migration_class.try(:milestone)
-
-    # Missing milestone indicates that the migration is pre-16.7,
-    # which is old enough not to execute its tests
-    return true unless milestone
-
-    migration_milestone = Gitlab::VersionInfo.parse_from_milestone(milestone)
     min_milestone = Gitlab::Database.min_schema_gitlab_version
 
-    migration_milestone < min_milestone
+    if migration_class < Gitlab::Database::Migration[1.0]
+      # Skip unless database migration older than min_schema_gitlab_version
+      milestone = migration_class.try(:milestone)
+
+      # Missing milestone indicates that the migration is pre-16.7,
+      # which is old enough not to execute its tests
+      return true unless milestone
+
+      migration_milestone = Gitlab::VersionInfo.parse_from_milestone(milestone)
+
+      migration_milestone < min_milestone
+    elsif migration_class < Gitlab::BackgroundMigration::BatchedMigrationJob
+      finalized_by = finalized_by_version.presence
+
+      # Execute tests for batched background migrations that are not yet finalized
+      return false unless finalized_by
+
+      finalize_migration_class = migration_class_for(finalized_by)
+
+      # Execute tests if we can't find migration class
+      return false unless finalize_migration_class
+
+      milestone = finalize_migration_class.try(:milestone)
+
+      # Missing milestone indicates that the migration is pre-16.7,
+      # which is old enough not to execute its tests
+      return true unless milestone
+
+      migration_milestone = Gitlab::VersionInfo.parse_from_milestone(milestone)
+
+      # Skip tests if finalized before the last required stop
+      migration_milestone < min_milestone
+    else
+      false
+    end
   end
 
   def active_record_base(database: nil)
-    database_name = database || self.class.metadata[:database] || :main
+    if database.present?
+      conn = Gitlab::Database.all_database_connections[database]
+      raise ArgumentError, "#{database} is not a valid argument" unless conn
 
-    unless ::Gitlab::Database.all_database_connections.include?(database_name)
-      raise ArgumentError, "#{database_name} is not a valid argument"
+      return conn.klass
     end
 
-    Gitlab::Database.database_base_models[database_name] || Gitlab::Database.database_base_models[:main]
+    migration_schema = self.class.metadata[:migration]
+    Gitlab::Database.schemas_to_base_models.dig(migration_schema, 0) ||
+      Gitlab::Database.database_base_models[:main]
   end
 
   def table(name, database: nil, primary_key: nil)
@@ -43,7 +77,7 @@ module MigrationsHelpers
     end
   end
 
-  def partitioned_table(name, database: nil, by: :created_at, strategy: :monthly)
+  def partitioned_table(name, database: nil, by: :created_at, **partitioning_options)
     klass = Class.new(active_record_base(database: database)) do
       include PartitionedTable
 
@@ -51,7 +85,9 @@ module MigrationsHelpers
       self.inheritance_column = :_type_disabled
       self.primary_key = :id
 
-      partitioned_by by, strategy: strategy
+      attr_readonly by if partitioning_options[:strategy] == :sliding_list
+
+      partitioned_by by, **partitioning_options.reverse_merge(strategy: :monthly)
 
       def self.name
         table_name.singularize.camelcase
@@ -61,8 +97,23 @@ module MigrationsHelpers
     klass.tap { Gitlab::Database::Partitioning.sync_partitions([klass]) }
   end
 
+  def ci_partitioned_table(name)
+    partitioned_table(
+      name,
+      database: :ci,
+      by: :partition_id,
+      strategy: :ci_sliding_list,
+      next_partition_if: false,
+      detach_partition_if: false
+    )
+  end
+
   def migrations_paths
-    active_record_base.connection.migrations_paths
+    if ::Gitlab.next_rails?
+      active_record_base.connection_pool.migrations_paths
+    else
+      active_record_base.connection.migrations_paths
+    end
   end
 
   def migration_context
@@ -153,6 +204,8 @@ module MigrationsHelpers
     if metadata_schema == :latest
       migrations.last.version
     elsif self.class.metadata[:level] == :background_migration
+      raise FINALIZE_FIRST_ERROR if ENV['CI'].nil? && !metadata_schema.nil?
+
       metadata_schema || finalized_by_version || migrations.last.version
     else
       metadata_schema || previous_migration.version
@@ -232,6 +285,33 @@ module MigrationsHelpers
     schema_migrate_down!
 
     tests.before_up.call
+  end
+
+  private
+
+  def migration_class_for(timestamp)
+    migration_file = Dir[
+      *Rails.application.config.paths['db/migrate'].paths
+      .map { |dir| File.join(dir, "#{timestamp}_*.rb") }
+    ].first
+
+    return unless migration_file
+
+    begin
+      require Rails.root.join(migration_file).to_s
+    rescue LoadError
+      return
+    end
+
+    matches = File.basename(migration_file).match(/\A\d+_(?<name>.*)\.rb\z/)
+
+    return unless matches[:name]
+
+    begin
+      matches[:name].classify.constantize
+    rescue NameError
+      nil
+    end
   end
 end
 

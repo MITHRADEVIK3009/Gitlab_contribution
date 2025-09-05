@@ -2,7 +2,7 @@
 
 module Search
   INDEX_PARTITIONING_HASHING_MODULO = 1024
-  DEFAULT_CONCURRENCY_LIMIT = 100
+  DEFAULT_CONCURRENCY_LIMIT = 500
 
   def self.table_name_prefix
     'search_'
@@ -15,8 +15,6 @@ module Search
   end
 
   def self.default_concurrency_limit
-    return if Feature.disabled?(:search_sidekiq_default_concurrency_limit, Feature.current_request)
-
     DEFAULT_CONCURRENCY_LIMIT
   end
 end

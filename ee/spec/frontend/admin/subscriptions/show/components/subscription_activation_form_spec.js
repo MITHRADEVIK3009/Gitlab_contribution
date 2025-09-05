@@ -13,7 +13,6 @@ import {
 } from 'ee/admin/subscriptions/show/constants';
 import activateSubscriptionMutation from 'ee/admin/subscriptions/show/graphql/mutations/activate_subscription.mutation.graphql';
 import createMockApollo from 'helpers/mock_apollo_helper';
-import { stubComponent } from 'helpers/stub_component';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { preventDefault, stopPropagation } from 'ee_jest/admin/test_helpers';
@@ -42,10 +41,6 @@ describe('SubscriptionActivationForm', () => {
   const findActivateSubscriptionForm = () => wrapper.findComponent(GlForm);
   const findTermLink = () => findAgreementCheckboxFormGroup().findComponent(PromoPageLink);
 
-  const GlFormInputStub = stubComponent(GlFormInput, {
-    template: `<input />`,
-  });
-
   const createFakeEvent = () => ({ preventDefault, stopPropagation });
   const createComponentWithApollo = ({
     props = {},
@@ -59,7 +54,7 @@ describe('SubscriptionActivationForm', () => {
           ...props,
         },
         stubs: {
-          GlFormInput: GlFormInputStub,
+          GlFormInput,
           GlSprintf,
         },
       }),
@@ -114,7 +109,7 @@ describe('SubscriptionActivationForm', () => {
     });
 
     it('applies the correct class and shows help text field', () => {
-      expect(findAgreementCheckboxFormGroupSpan().attributes('class')).toBe('gl-text-primary');
+      expect(findAgreementCheckboxFormGroupSpan().attributes('class')).toBe('gl-text-default');
       expect(findAgreementCheckboxFormGroup().text()).toContain(
         subscriptionActivationForm.acceptTermsFeedback,
       );
@@ -125,7 +120,7 @@ describe('SubscriptionActivationForm', () => {
     });
 
     it(`emits the ${SUBSCRIPTION_ACTIVATION_FINALIZED_EVENT} event`, () => {
-      expect(wrapper.emitted(SUBSCRIPTION_ACTIVATION_FINALIZED_EVENT).length).toBe(1);
+      expect(wrapper.emitted(SUBSCRIPTION_ACTIVATION_FINALIZED_EVENT)).toHaveLength(1);
     });
 
     describe('adds text that does not match the pattern', () => {
@@ -152,7 +147,7 @@ describe('SubscriptionActivationForm', () => {
         });
 
         it('updates the validation class and hides help text field', () => {
-          expect(findAgreementCheckboxFormGroupSpan().attributes('class')).toBe('gl-text-primary');
+          expect(findAgreementCheckboxFormGroupSpan().attributes('class')).toBe('gl-text-default');
           expect(findAgreementCheckboxFormGroup().text()).not.toContain(
             subscriptionActivationForm.acceptTermsFeedback,
           );
@@ -161,7 +156,7 @@ describe('SubscriptionActivationForm', () => {
         it(`emits the ${SUBSCRIPTION_ACTIVATION_FINALIZED_EVENT} event`, async () => {
           findActivateSubscriptionForm().vm.$emit('submit', createFakeEvent());
           await waitForPromises();
-          expect(wrapper.emitted(SUBSCRIPTION_ACTIVATION_FINALIZED_EVENT).length).toBe(2);
+          expect(wrapper.emitted(SUBSCRIPTION_ACTIVATION_FINALIZED_EVENT)).toHaveLength(2);
         });
       });
     });

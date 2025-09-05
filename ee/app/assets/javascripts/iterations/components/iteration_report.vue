@@ -79,6 +79,7 @@ export default {
     return {
       error: '',
       iteration: {},
+      total: 0,
     };
   },
   computed: {
@@ -93,11 +94,6 @@ export default {
     },
     showEmptyState() {
       return !this.loading && this.iteration && !this.iteration.startDate;
-    },
-    editPage() {
-      return {
-        name: 'editIteration',
-      };
     },
     editRoute() {
       return this.$router.resolve({ name: 'editIteration' }).href;
@@ -152,6 +148,9 @@ export default {
           this.error = err;
         });
     },
+    updateTotal(value) {
+      this.total = value;
+    },
   },
   safeHtmlConfig: { ADD_TAGS: ['gl-emoji'] },
 };
@@ -171,7 +170,7 @@ export default {
     <template v-else>
       <div
         ref="topbar"
-        class="gl-flex gl-items-center gl-justify-items-center gl-border-1 gl-border-gray-100 gl-py-3 gl-border-b-solid"
+        class="gl-flex gl-items-center gl-justify-items-center gl-border-1 gl-border-default gl-py-3 gl-border-b-solid"
       >
         <timebox-status-badge :state="iteration.state" />
         <span class="gl-ml-4">{{ iterationPeriod }}</span>
@@ -206,7 +205,7 @@ export default {
       </div>
       <div ref="heading">
         <h3 class="page-title gl-mb-1" data-testid="">{{ iterationPeriod }}</h3>
-        <iteration-title v-if="iteration.title" :title="iteration.title" class="text-secondary" />
+        <iteration-title v-if="iteration.title" :title="iteration.title" class="gl-text-subtle" />
       </div>
       <div
         ref="description"
@@ -220,6 +219,7 @@ export default {
         :iteration-state="iteration.state"
         :full-path="fullPath"
         :namespace-type="namespaceType"
+        @updateTotal="updateTotal"
       />
       <iteration-report-tabs
         :full-path="fullPath"
@@ -228,6 +228,7 @@ export default {
         :labels-fetch-path="labelsFetchPath"
         :namespace-type="namespaceType"
         :svg-path="noIssuesSvgPath"
+        :total-iteration-issue-count="total"
       />
     </template>
   </div>

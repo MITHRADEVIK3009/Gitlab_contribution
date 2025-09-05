@@ -30,12 +30,6 @@ RSpec.describe Groups::GroupMembersController, feature_category: :groups_and_pro
         create(:namespace_ban, namespace: group, user: banned_member.user)
       end
 
-      it 'pushes feature flag to frontend' do
-        get_group_members
-
-        expect(response.body).to have_pushed_frontend_feature_flags(limitUniqueProjectDownloadsPerNamespaceUser: true)
-      end
-
       it 'sets @banned to include banned group members' do
         get_group_members
 
@@ -68,14 +62,6 @@ RSpec.describe Groups::GroupMembersController, feature_category: :groups_and_pro
         it_behaves_like 'assigns @banned and @members correctly'
       end
 
-      context 'when feature flag is disabled' do
-        before do
-          stub_feature_flags(limit_unique_project_downloads_per_namespace_user: false)
-        end
-
-        it_behaves_like 'assigns @banned and @members correctly'
-      end
-
       context 'when sub-group' do
         before do
           group.update!(parent: create(:group))
@@ -87,15 +73,13 @@ RSpec.describe Groups::GroupMembersController, feature_category: :groups_and_pro
 
     context 'with member pending promotions' do
       let!(:pending_member_approvals) do
-        create_list(:member_approval, 2, :for_group_member, member_namespace: group)
+        create_list(:gitlab_subscription_member_management_member_approval, 2, :for_group_member, member_namespace: group)
       end
 
-      let(:feature_flag) { true }
       let(:feature_settings) { true }
       let_it_be(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
 
       before do
-        stub_feature_flags(member_promotion_management: feature_flag)
         stub_application_setting(enable_member_promotion_management: feature_settings)
         allow(License).to receive(:current).and_return(license)
       end
@@ -130,12 +114,6 @@ RSpec.describe Groups::GroupMembersController, feature_category: :groups_and_pro
         end
       end
 
-      context 'with member_promotion management feature disabled' do
-        let(:feature_flag) { false }
-
-        it_behaves_like "empty response"
-      end
-
       context 'with member_promotion management feature setting disabled' do
         let(:feature_settings) { false }
 
@@ -148,6 +126,15 @@ RSpec.describe Groups::GroupMembersController, feature_category: :groups_and_pro
         it_behaves_like "empty response"
       end
     end
+
+    it 'avoids N+1 grabbing oncall_schedules and escalation_policies' do
+      create(:project, group: group)
+
+      recorder = ActiveRecord::QueryRecorder.new(skip_cached: false) { get group_group_members_path(group_id: group), params: params }
+      method_invocations = recorder.find_query('app/serializers/base_serializer.rb', 0)
+
+      expect(method_invocations.count).to eq(1)
+    end
   end
 
   describe 'PUT /groups/*group_id/-/group_members/:id/ban' do
@@ -158,7 +145,6 @@ RSpec.describe Groups::GroupMembersController, feature_category: :groups_and_pro
     end
 
     before do
-      stub_feature_flags(limit_unique_project_downloads_per_namespace_user: true)
       stub_licensed_features(unique_project_download_limit: true)
     end
 
@@ -406,6 +392,26 @@ RSpec.describe Groups::GroupMembersController, feature_category: :groups_and_pro
         export
 
         expect(response).to redirect_to(group_group_members_path(group))
+      end
+    end
+  end
+
+  describe "POST /groups/*group_id/-/group_members/:id/approve_access_request" do
+    context 'when block seat overages is enabled', :saas do
+      let_it_be(:group) { create(:group_with_plan, plan: :premium_plan) }
+      let_it_be(:member) { create(:group_member, :access_request, :developer, group: group) }
+
+      before do
+        group.namespace_settings.update!(seat_control: :block_overages)
+      end
+
+      it 'provides a flash message when not enough seats are available' do
+        group.gitlab_subscription.update!(seats: 1)
+
+        post approve_access_request_group_group_member_path(group_id: group, id: member)
+
+        expect(response).to redirect_to(group_group_members_path)
+        expect(flash[:alert]).to eq('No seat available')
       end
     end
   end

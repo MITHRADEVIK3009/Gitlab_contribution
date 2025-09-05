@@ -24,6 +24,24 @@ RSpec.describe ProjectSetting, feature_category: :groups_and_projects do
   it { is_expected.to validate_length_of(:cube_api_base_url).is_at_most(512) }
   it { is_expected.to validate_length_of(:cube_api_key).is_at_most(255) }
 
+  describe 'duo_context_exclusion_settings validation' do
+    it { is_expected.to allow_value({}).for(:duo_context_exclusion_settings) }
+    it { is_expected.to allow_value({ exclusion_rules: [] }).for(:duo_context_exclusion_settings) }
+    it { is_expected.to allow_value({ exclusion_rules: ['test.log', '.tmp'] }).for(:duo_context_exclusion_settings) }
+
+    it { is_expected.not_to allow_value(nil).for(:duo_context_exclusion_settings) }
+    it { is_expected.not_to allow_value('invalid_string').for(:duo_context_exclusion_settings) }
+    it { is_expected.not_to allow_value([]).for(:duo_context_exclusion_settings) }
+    it { is_expected.not_to allow_value({ exclusion_rules: 'not_an_array' }).for(:duo_context_exclusion_settings) }
+    it { is_expected.not_to allow_value({ exclusion_rules: [123, 456] }).for(:duo_context_exclusion_settings) }
+    it { is_expected.not_to allow_value({ invalid_property: ['.log'] }).for(:duo_context_exclusion_settings) }
+
+    it 'now allow extra properties' do
+      is_expected.not_to allow_value({ exclusion_rules: ['.log'],
+     extra_property: 'no' }).for(:duo_context_exclusion_settings)
+    end
+  end
+
   describe '.has_vulnerabilities' do
     let_it_be(:setting_1) { create(:project_setting, :has_vulnerabilities) }
     let_it_be(:setting_2) { create(:project_setting) }
@@ -31,6 +49,20 @@ RSpec.describe ProjectSetting, feature_category: :groups_and_projects do
     subject { described_class.has_vulnerabilities }
 
     it { is_expected.to contain_exactly(setting_1) }
+  end
+
+  describe '.has_confluence?' do
+    let_it_be(:setting) { create(:project_setting, has_confluence: true) }
+
+    subject { setting }
+
+    it { is_expected.to have_confluence }
+
+    it 'is false when the confluence integration is blocked by settings' do
+      allow(Integrations::Confluence).to receive(:blocked_by_settings?).and_return(true)
+
+      is_expected.not_to have_confluence
+    end
   end
 
   describe 'all_or_none_product_analytics_attributes_set' do
@@ -121,5 +153,26 @@ RSpec.describe ProjectSetting, feature_category: :groups_and_projects do
   describe '#spp_repository_pipeline_access' do
     it_behaves_like 'a cascading project setting boolean attribute',
       settings_attribute_name: :spp_repository_pipeline_access
+  end
+
+  describe '#model_prompt_cache_enabled' do
+    it_behaves_like 'a cascading project setting boolean attribute',
+      settings_attribute_name: :model_prompt_cache_enabled
+  end
+
+  describe '#auto_duo_code_review_enabled' do
+    it_behaves_like 'a cascading project setting boolean attribute',
+      settings_attribute_name: :auto_duo_code_review_enabled
+  end
+
+  describe '#duo_remote_flows_enabled' do
+    let(:project_setting) { create(:project_setting) }
+
+    it 'can be updated' do
+      expect(project_setting.duo_remote_flows_enabled).to be_falsey
+
+      project_setting.update!(duo_remote_flows_enabled: true)
+      expect(project_setting.reload.duo_remote_flows_enabled).to be_truthy
+    end
   end
 end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Boards::Epics::CreateService do
+RSpec.describe Boards::Epics::CreateService, feature_category: :team_planning do
   let_it_be(:user) { create(:user) }
   let_it_be(:parent_group) { create(:group) }
   let_it_be(:group) { create(:group, parent: parent_group) }

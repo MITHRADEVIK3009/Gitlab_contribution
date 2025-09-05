@@ -7,12 +7,14 @@ module EE
     extend ::Gitlab::Utils::Override
 
     override :common_invite_group_modal_data
-    def common_invite_group_modal_data(source, _member_class, _is_project)
+    def common_invite_group_modal_data(source, _member_class)
       super.merge(
         free_user_cap_enabled: ::Namespaces::FreeUserCap::Enforcement.new(source.root_ancestor).enforce_cap?.to_s,
         free_users_limit: ::Namespaces::FreeUserCap.dashboard_limit,
         overage_members_modal_available: overage_members_modal_available.to_s,
-        has_gitlab_subscription: gitlab_com_subscription?.to_s
+        has_gitlab_subscription: gitlab_com_subscription?.to_s,
+        invite_with_custom_role_enabled: custom_roles_enabled?(source).to_s,
+        root_group_path: source.root_ancestor.full_path
       )
     end
 
@@ -33,12 +35,21 @@ module EE
       end
 
       if can?(current_user, :admin_licensed_seat, source.root_ancestor)
-        dataset[:add_seats_href] = add_seats_url(source.root_ancestor)
+        if ::Gitlab::CurrentSettings.seat_control_block_overages?
+          dataset[:has_bso_feature_enabled] = true.to_s
+          dataset[:add_seats_href] = help_page_url(
+            "subscriptions/manage_users_and_seats.md",
+            anchor: "buy-more-seats"
+          )
+        else
+          dataset[:add_seats_href] = add_seats_url(source.root_ancestor)
+        end
       end
 
       dataset[:manage_member_roles_path] = manage_member_roles_path(source)
       dataset[:overage_members_modal_available] = overage_members_modal_available.to_s
       dataset[:has_gitlab_subscription] = gitlab_com_subscription?.to_s
+      dataset[:root_group_path] = source.root_ancestor.full_path
 
       dataset
     end
@@ -70,24 +81,16 @@ module EE
       }
     end
 
-    override :users_filter_data
-    def users_filter_data(group)
-      root_group = group&.root_ancestor
-
-      return {} unless root_group&.enforced_sso? && root_group.saml_provider&.id
-
-      { users_filter: 'saml_provider_id', filter_id: root_group.saml_provider.id }
-    end
-
     def overage_members_modal_available
       ::Gitlab::Saas.feature_available?(:overage_members_modal)
     end
 
-    override :invite_group_dataset
-    def invite_group_dataset(source)
-      super.merge(
-        custom_role_for_group_link_enabled: custom_role_for_group_link_enabled?(source).to_s
-      )
+    private
+
+    def custom_roles_enabled?(source)
+      return custom_role_for_project_link_enabled?(source) if source.is_a?(Project)
+
+      custom_role_for_group_link_enabled?(source)
     end
   end
 end

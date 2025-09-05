@@ -3,7 +3,6 @@ import { GlLoadingIcon } from '@gitlab/ui';
 import { isEmpty } from 'lodash';
 
 import RoadmapShell from 'jh_else_ee/roadmap/components/roadmap_shell.vue';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 
 import { createAlert } from '~/alert';
 import { s__ } from '~/locale';
@@ -33,7 +32,6 @@ export default {
     RoadmapSettings,
     RoadmapShell,
   },
-  mixins: [glFeatureFlagsMixin()],
   inject: ['epicIid', 'fullPath'],
   data() {
     return {
@@ -167,9 +165,6 @@ export default {
       const last = this.timeframe.length - 1;
       return this.timeframe[last];
     },
-    isWarningVisible() {
-      return !this.isWarningDismissed && this.epics.length > gon?.roadmap_epics_limit;
-    },
   },
   methods: {
     toggleSettings() {
@@ -201,8 +196,8 @@ export default {
 <template>
   <div class="roadmap-app-container gl-h-full">
     <roadmap-filters
-      v-if="showFilteredSearchbar && !epicIid"
       ref="roadmapFilters"
+      :view-only="!showFilteredSearchbar || Boolean(epicIid)"
       @toggleSettings="toggleSettings"
     />
     <div

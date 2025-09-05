@@ -16,7 +16,7 @@ import {
   extendedWrapper,
 } from 'helpers/vue_test_utils_helper';
 
-import { visitUrl } from '~/lib/utils/url_utility';
+import { visitUrl, appendLineRangeHashToUrl } from '~/lib/utils/url_utility';
 import getWritableForksQuery from '~/vue_shared/components/web_ide/get_writable_forks.query.graphql';
 
 jest.mock('~/lib/utils/url_utility');
@@ -96,7 +96,10 @@ describe('vue_shared/components/web_ide_link', () => {
   let wrapper;
   let trackingSpy;
 
-  function createComponent(props, { mountFn = shallowMountExtended, slots = {} } = {}) {
+  function createComponent(
+    props,
+    { mountFn = shallowMountExtended, slots = {}, featureFlagValue = false } = {},
+  ) {
     const fakeApollo = createMockApollo([
       [getWritableForksQuery, jest.fn().mockResolvedValue(getWritableForksResponse)],
     ]);
@@ -122,6 +125,11 @@ describe('vue_shared/components/web_ide_link', () => {
         GlDisclosureDropdownItem,
       },
       apolloProvider: fakeApollo,
+      provide: {
+        glFeatures: {
+          directoryCodeDropdownUpdates: featureFlagValue,
+        },
+      },
     });
 
     trackingSpy = mockTracking(undefined, wrapper.element, jest.spyOn);
@@ -172,31 +180,31 @@ describe('vue_shared/components/web_ide_link', () => {
     {
       props: {
         showWebIdeButton: false,
-        showGitpodButton: true,
-        gitpodEnabled: true,
+        isGitpodEnabledForInstance: true,
+        isGitpodEnabledForUser: true,
       },
       expectedActions: [ACTION_EDIT, ACTION_GITPOD],
     },
     {
       props: {
         showWebIdeButton: false,
-        showGitpodButton: true,
-        gitpodEnabled: false,
+        isGitpodEnabledForInstance: true,
+        isGitpodEnabledForUser: false,
       },
       expectedActions: [ACTION_EDIT],
     },
     {
       props: {
-        showGitpodButton: true,
-        gitpodEnabled: false,
+        isGitpodEnabledForInstance: true,
+        isGitpodEnabledForUser: false,
       },
       expectedActions: [ACTION_WEB_IDE, ACTION_EDIT],
     },
     {
       props: {
         showEditButton: false,
-        showGitpodButton: true,
-        gitpodEnabled: true,
+        isGitpodEnabledForInstance: true,
+        isGitpodEnabledForUser: true,
         gitpodText: 'Test Gitpod',
       },
       expectedActions: [ACTION_WEB_IDE, { ...ACTION_GITPOD, text: 'Test Gitpod' }],
@@ -205,9 +213,33 @@ describe('vue_shared/components/web_ide_link', () => {
       props: { showEditButton: false },
       expectedActions: [ACTION_WEB_IDE],
     },
-  ])('for a set of props', ({ props, expectedActions }) => {
+    {
+      props: {
+        showWebIdeButton: true,
+        isGitpodEnabledForInstance: true,
+        isGitpodEnabledForUser: true,
+        isBlob: true,
+      },
+      expectedActions: [
+        { ...ACTION_WEB_IDE, text: 'Open in Web IDE' },
+        ACTION_EDIT,
+        { ...ACTION_GITPOD, text: 'Open in Gitpod' },
+      ],
+      featureFlagValue: true,
+    },
+    {
+      props: {
+        showWebIdeButton: true,
+        isGitpodEnabledForInstance: true,
+        isGitpodEnabledForUser: true,
+        isBlob: false,
+      },
+      expectedActions: [ACTION_EDIT],
+      featureFlagValue: true,
+    },
+  ])('for a set of props', ({ props, expectedActions, featureFlagValue }) => {
     beforeEach(() => {
-      createComponent(props);
+      createComponent(props, { featureFlagValue });
     });
 
     it('renders the appropiate actions', () => {
@@ -254,9 +286,9 @@ describe('vue_shared/components/web_ide_link', () => {
       createComponent({
         showEditButton: false,
         showWebIdeButton: true,
-        showGitpodButton: true,
+        isGitpodEnabledForInstance: true,
         showPipelineEditorButton: true,
-        gitpodEnabled: true,
+        isGitpodEnabledForUser: true,
       });
     });
 
@@ -267,9 +299,12 @@ describe('vue_shared/components/web_ide_link', () => {
     });
 
     it('when web ide button is clicked it opens in a new tab', async () => {
+      const transformation = 'foo';
+      appendLineRangeHashToUrl.mockReturnValueOnce(transformation);
       findDisclosureDropdownItems().at(1).props().item.handle();
       await nextTick();
-      expect(visitUrl).toHaveBeenCalledWith(TEST_WEB_IDE_URL, true);
+      expect(appendLineRangeHashToUrl).toHaveBeenCalledWith(TEST_WEB_IDE_URL);
+      expect(visitUrl).toHaveBeenCalledWith(transformation, true);
     });
   });
 
@@ -280,9 +315,9 @@ describe('vue_shared/components/web_ide_link', () => {
       createComponent({
         showEditButton: false,
         showWebIdeButton: false,
-        showGitpodButton: true,
+        isGitpodEnabledForInstance: true,
         showPipelineEditorButton: false,
-        gitpodEnabled: true,
+        isGitpodEnabledForUser: true,
         gitpodUrl: GITPOD_URL,
       });
     });
@@ -361,6 +396,27 @@ describe('vue_shared/components/web_ide_link', () => {
         forkPath,
         modalId: props.forkModalId,
       });
+    });
+  });
+
+  describe('disabled state', () => {
+    it('renders default tooltip', () => {
+      createComponent({ disabled: true });
+
+      expect(findDisclosureDropdown().props('disabled')).toBe(true);
+      expect(findDisclosureDropdown().attributes('aria-label')).toBe('You cannot edit this file');
+    });
+
+    it('renders custom tooltip', () => {
+      createComponent({
+        disabled: true,
+        customTooltipText: 'You cannot edit files in read-only repositories',
+      });
+
+      expect(findDisclosureDropdown().props('disabled')).toBe(true);
+      expect(findDisclosureDropdown().attributes('aria-label')).toBe(
+        'You cannot edit files in read-only repositories',
+      );
     });
   });
 });

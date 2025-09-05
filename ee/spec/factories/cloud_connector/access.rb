@@ -19,6 +19,10 @@ FactoryBot.define do
       }
     end
 
+    catalog do
+      Gitlab::CloudConnector::DataModel.load_all.except(:services)
+    end
+
     trait :current do
       updated_at { Time.current }
     end

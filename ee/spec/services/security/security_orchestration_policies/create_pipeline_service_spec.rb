@@ -13,8 +13,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CreatePipelineService, f
 
     let(:service) do
       described_class.new(project: project, current_user: current_user, params: {
-                            actions: actions, branch: branch
-                          })
+        actions: actions, branch: branch
+      })
     end
 
     describe "#pipeline_scan_config" do
@@ -23,11 +23,11 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CreatePipelineService, f
       context "with pipeline scan types" do
         let(:actions) do
           [{ scan: "secret_detection" },
-           { scan: "container_scanning" }]
+            { scan: "container_scanning" }]
         end
 
         specify do
-          expect(subject.keys).to eq(%i[secret-detection-0 container-scanning-1])
+          expect(subject.keys).to eq(%i[secret-detection-0 container-scanning-1 variables])
         end
       end
 
@@ -48,7 +48,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CreatePipelineService, f
       context "with pipeline scan types" do
         let(:actions) do
           [{ scan: "secret_detection" },
-           { scan: "container_scanning" }]
+            { scan: "container_scanning" }]
         end
 
         specify do
@@ -62,13 +62,13 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CreatePipelineService, f
         end
 
         specify do
-          expect(subject.keys).to eq(%i[dast-on-demand-0])
+          expect(subject.keys).to eq(%i[dast-on-demand-0 variables])
         end
       end
     end
 
     describe "#execute" do
-      subject { service.execute }
+      subject(:execute) { service.execute }
 
       let(:error_message) { "foobar" }
 
@@ -92,14 +92,14 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CreatePipelineService, f
         end
 
         it "does not create pipelines" do
-          expect { subject }.not_to change(project.all_pipelines, :count)
+          expect { execute }.not_to change(project.all_pipelines, :count)
         end
       end
 
       context "with scan pipeline actions" do
         let(:actions) do
           [{ scan: "secret_detection" },
-           { scan: "container_scanning" }]
+            { scan: "container_scanning" }]
         end
 
         it "succeeds" do
@@ -107,11 +107,11 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CreatePipelineService, f
         end
 
         it "creates a single pipeline" do
-          expect { subject }.to change(project.all_pipelines, :count).by(1)
+          expect { execute }.to change(project.all_pipelines, :count).by(1)
         end
 
         it "creates a stage" do
-          expect { subject }.to change(project.stages, :count).by(1)
+          expect { execute }.to change(project.stages, :count).by(1)
         end
 
         it "returns the pipeline" do
@@ -124,6 +124,16 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CreatePipelineService, f
 
         it "sets the pipeline source" do
           expect(pipeline_scan_pipeline.source).to eq("security_orchestration_policy")
+        end
+
+        it 'invokes Ci::CreatePipelineService with ignore_skip_ci option' do
+          expect_next_instance_of(Ci::CreatePipelineService, project, current_user, ref: branch) do |pipeline_service|
+            expect(pipeline_service).to receive(:execute)
+              .with(:security_orchestration_policy, content: anything, variables_attributes: [], ignore_skip_ci: true)
+              .and_call_original
+          end
+
+          execute
         end
       end
 
@@ -138,15 +148,15 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CreatePipelineService, f
           end
 
           it "creates a single pipeline" do
-            expect { subject }.to change(project.all_pipelines, :count).by(1)
+            expect { execute }.to change(project.all_pipelines, :count).by(1)
           end
 
           it "creates a stage" do
-            expect { subject }.to change(project.stages, :count).by(1)
+            expect { execute }.to change(project.stages, :count).by(1)
           end
 
           it "creates a `test` stage" do
-            subject
+            execute
             expect(project.stages.last.name).to eq("test")
           end
 
@@ -179,15 +189,15 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CreatePipelineService, f
           end
 
           it "creates a single pipeline" do
-            expect { subject }.to change(project.all_pipelines, :count).by(1)
+            expect { execute }.to change(project.all_pipelines, :count).by(1)
           end
 
           it "creates a stage" do
-            expect { subject }.to change(project.stages, :count).by(1)
+            expect { execute }.to change(project.stages, :count).by(1)
           end
 
           it "creates a `dast` stage" do
-            subject
+            execute
             expect(project.stages.last.name).to eq("dast")
           end
 
@@ -208,8 +218,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CreatePipelineService, f
       context "with scan pipeline and on-demand actions" do
         let(:actions) do
           [{ scan: "secret_detection" },
-           { scan: "container_scanning" },
-           { scan: "dast" }]
+            { scan: "container_scanning" },
+            { scan: "dast" }]
         end
 
         it "succeeds" do
@@ -217,11 +227,11 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CreatePipelineService, f
         end
 
         it "creates two pipelines" do
-          expect { subject }.to change(project.all_pipelines, :count).by(2)
+          expect { execute }.to change(project.all_pipelines, :count).by(2)
         end
 
         it "creates two stages" do
-          expect { subject }.to change(project.stages, :count).by(2)
+          expect { execute }.to change(project.stages, :count).by(2)
         end
 
         it "returns the pipelines" do
@@ -262,7 +272,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CreatePipelineService, f
           end
 
           it "creates the on-demand pipeline" do
-            subject
+            execute
             expect(project.all_pipelines).to contain_exactly(on_demand_pipeline)
           end
         end
@@ -284,7 +294,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CreatePipelineService, f
           end
 
           it "creates the scan pipeline" do
-            subject
+            execute
             expect(project.all_pipelines).to contain_exactly(pipeline_scan_pipeline)
           end
         end
@@ -308,7 +318,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CreatePipelineService, f
           end
 
           it "creates the scan pipeline" do
-            subject
+            execute
             expect(project.all_pipelines).to contain_exactly(pipeline_scan_pipeline)
           end
         end
@@ -387,6 +397,32 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CreatePipelineService, f
 
             it_behaves_like 'creates a build with appropriate variables'
           end
+
+          context 'without a most most_recent_commit_sha' do
+            let(:expected_content) { "SECRET_DETECTION_HISTORIC_SCAN: 'true'" }
+
+            before do
+              allow(project.repository).to receive(:commit).with(branch).and_return(nil)
+            end
+
+            it "invokes Ci::CreatePipelineService with the expected variables but does not create pipelines" do
+              pipeline_count = project.all_pipelines.count
+
+              expect_next_instance_of(Ci::CreatePipelineService, project, current_user, ref: branch) do |pipeline_service|
+                expect(pipeline_service).to receive(:execute)
+                                              .with(:security_orchestration_policy,
+                                                content: a_string_including(expected_content),
+                                                variables_attributes: [], ignore_skip_ci: true).and_call_original
+              end
+
+              expect(status).to be(:error)
+              expect(message).to eq("Commit not found")
+
+              execute
+
+              expect(pipeline_count).to eq(project.all_pipelines.count)
+            end
+          end
         end
       end
 
@@ -406,7 +442,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CreatePipelineService, f
               ).and_call_original
             end
 
-            subject
+            execute
           end
         end
       end
@@ -439,15 +475,17 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CreatePipelineService, f
         before do
           project.update_attribute(:namespace_id, compliance_group.id)
           compliance_project.add_maintainer(current_user)
+
           stub_licensed_features(cluster_image_scanning: true, container_scanning: true, evaluate_group_level_compliance_pipeline: true)
-          allow_next(Repository).to receive(:blob_data_at).with(ref_sha, '.compliance-gitlab-ci.yml').and_return(compliance_config)
         end
 
         it 'does not include the compliance definition' do
-          subject
+          expect(::Gitlab::Ci::Config::External::Processor).to receive(:new).twice.with(
+            hash_not_including(:include),
+            an_instance_of(::Gitlab::Ci::Config::External::Context)
+          ).and_call_original
 
-          yaml = YAML.safe_load(pipeline_scan_pipeline.pipeline_config.content, permitted_classes: [Symbol])
-          expect(yaml).not_to eq("include" => [{ "file" => ".compliance-gitlab-ci.yml", "project" => "compliance/hippa" }])
+          execute
         end
       end
     end

@@ -1,25 +1,20 @@
 <script>
-import { GlAlert, GlBadge, GlButton, GlLoadingIcon } from '@gitlab/ui';
-import { __, s__, sprintf } from '~/locale';
+import { GlButton, GlDisclosureDropdown, GlLoadingIcon } from '@gitlab/ui';
+import { __ } from '~/locale';
+import { fetchPolicies } from '~/lib/graphql';
 import { createAlert } from '~/alert';
-import { localeDateFormat } from '~/lib/utils/datetime_utility';
-import { convertEnvironmentScope } from '~/ci/common/private/ci_environments_dropdown';
-import {
-  DETAILS_ROUTE_NAME,
-  EDIT_ROUTE_NAME,
-  SECRET_STATUS,
-  SCOPED_LABEL_COLOR,
-} from '../../constants';
-import getSecretDetailsQuery from '../../graphql/queries/client/get_secret_details.query.graphql';
+import { EDIT_ROUTE_NAME, FAILED_TO_LOAD_ERROR_MESSAGE } from '../../constants';
+import getSecretDetailsQuery from '../../graphql/queries/get_secret_details.query.graphql';
+import SecretDeleteModal from '../secret_delete_modal.vue';
 import SecretDetails from './secret_details.vue';
 
 export default {
   name: 'SecretDetailsWrapper',
   components: {
-    GlAlert,
-    GlBadge,
     GlButton,
+    GlDisclosureDropdown,
     GlLoadingIcon,
+    SecretDeleteModal,
     SecretDetails,
   },
   props: {
@@ -28,49 +23,49 @@ export default {
       required: false,
       default: null,
     },
-    routeName: {
+    secretName: {
       type: String,
-      required: true,
-    },
-    secretId: {
-      type: Number,
       required: true,
     },
   },
   apollo: {
     secret: {
       skip() {
-        return !this.secretId;
+        return !this.secretName;
       },
       query: getSecretDetailsQuery,
       variables() {
         return {
           fullPath: this.fullPath,
-          id: this.secretId,
+          name: this.secretName,
         };
       },
       update(data) {
-        return data.project?.secret || null;
+        return data.projectSecret || null;
       },
       error() {
-        createAlert({ message: this.$options.i18n.queryError });
+        createAlert({ message: FAILED_TO_LOAD_ERROR_MESSAGE });
       },
+      fetchPolicy: fetchPolicies.NETWORK_ONLY,
     },
   },
   data() {
     return {
       secret: null,
+      showDeleteModal: false,
     };
   },
   computed: {
-    createdAtText() {
-      const date = localeDateFormat.asDate.format(new Date(this.secret.createdAt));
-      return sprintf(__('Created on %{date}'), { date });
-    },
-    environmentLabelText() {
-      const { environment } = this.secret;
-      const environmentText = convertEnvironmentScope(environment).toLowerCase();
-      return `${__('env')}::${environmentText}`;
+    disclosureDropdownOptions() {
+      return [
+        {
+          text: __('Delete'),
+          variant: 'danger',
+          action: () => {
+            this.showDeleteModal = true;
+          },
+        },
+      ];
     },
     isSecretLoading() {
       return this.$apollo.queries.secret.loading;
@@ -78,32 +73,27 @@ export default {
   },
   methods: {
     goToEdit() {
-      this.$router.push({ name: EDIT_ROUTE_NAME, params: { id: this.secretId } });
+      this.$router.push({ name: EDIT_ROUTE_NAME, params: { secretName: this.secretName } });
     },
-    goTo(name) {
-      if (this.routeName !== name) {
-        this.$router.push({ name });
-      }
+    hideModal() {
+      this.showDeleteModal = false;
     },
   },
-  i18n: {
-    queryError: s__('Secrets|Failed to load secret. Please try again later.'),
-  },
-  DETAILS_ROUTE_NAME,
-  EDIT_ROUTE_NAME,
-  SCOPED_LABEL_COLOR,
-  SECRET_STATUS,
 };
 </script>
 <template>
   <div>
-    <gl-loading-icon v-if="isSecretLoading" size="lg" class="gl-mt-6" />
-    <gl-alert v-else-if="!secret" variant="danger" :dismissible="false" class="gl-mt-3">
-      {{ $options.i18n.queryError }}
-    </gl-alert>
-    <div v-else>
+    <gl-loading-icon v-if="isSecretLoading" size="lg" class="gl-mt-5" />
+    <div v-if="secret">
+      <secret-delete-modal
+        :full-path="fullPath"
+        :secret-name="secret.name"
+        :show-modal="showDeleteModal"
+        @hide="hideModal"
+        v-on="$listeners"
+      />
       <div class="gl-flex gl-items-center gl-justify-between">
-        <h1 class="page-title gl-text-size-h-display">{{ secret.key }}</h1>
+        <h1 class="page-title gl-text-size-h-display">{{ secret.name }}</h1>
         <div>
           <gl-button
             icon="pencil"
@@ -111,32 +101,15 @@ export default {
             data-testid="secret-edit-button"
             @click="goToEdit"
           />
-          <gl-button
-            :aria-label="__('Revoke')"
-            category="secondary"
-            variant="danger"
-            data-testid="secret-revoke-button"
-          >
-            {{ __('Revoke') }}
-          </gl-button>
-          <gl-button :aria-label="__('Delete')" variant="danger" data-testid="secret-delete-button">
-            {{ __('Delete') }}
-          </gl-button>
+          <gl-disclosure-dropdown
+            category="tertiary"
+            icon="ellipsis_v"
+            no-caret
+            :items="disclosureDropdownOptions"
+          />
         </div>
       </div>
-      <div class="gl-mb-4">
-        <gl-badge
-          icon-size="sm"
-          :icon="$options.SECRET_STATUS[secret.status].icon"
-          :variant="$options.SECRET_STATUS[secret.status].variant"
-        >
-          {{ $options.SECRET_STATUS[secret.status].text }}
-        </gl-badge>
-        <span class="gl-ml-3 gl-text-gray-500" data-testid="secret-created-at">
-          {{ createdAtText }}
-        </span>
-      </div>
-      <secret-details :full-path="fullPath" :secret="secret" />
+      <secret-details :secret="secret" />
     </div>
   </div>
 </template>

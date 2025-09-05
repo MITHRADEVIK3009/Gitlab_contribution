@@ -16,6 +16,8 @@ describe('Dependency Location Count component', () => {
   const projectName = 'test-project';
   const endpoint = 'endpoint';
   const unknownPath = 'Unknown path';
+  const topLevel = false;
+  const topLevelText = '(top level)';
 
   const locationsData = {
     locations: [
@@ -23,6 +25,7 @@ describe('Dependency Location Count component', () => {
         location: {
           blob_path: blobPath,
           path,
+          top_level: topLevel,
         },
         project: {
           name: projectName,
@@ -31,7 +34,12 @@ describe('Dependency Location Count component', () => {
     ],
   };
 
-  const createComponent = ({ propsData, mountFn = shallowMountExtended, ...options } = {}) => {
+  const createComponent = ({
+    propsData,
+    mountFn = shallowMountExtended,
+    dependencyPaths = true,
+    ...options
+  } = {}) => {
     wrapper = mountFn(DependencyLocationCount, {
       propsData: {
         ...{
@@ -40,7 +48,12 @@ describe('Dependency Location Count component', () => {
         },
         ...propsData,
       },
-      provide: { locationsEndpoint: endpoint },
+      provide: {
+        locationsEndpoint: endpoint,
+        glFeatures: {
+          dependencyPaths,
+        },
+      },
       ...options,
     });
   };
@@ -50,6 +63,12 @@ describe('Dependency Location Count component', () => {
   const findLocationInfo = () => wrapper.findComponent(GlLink);
   const findUnknownLocationInfo = () => wrapper.findByTestId('unknown-path');
   const findUnknownLocationIcon = () => findUnknownLocationInfo().findComponent(GlIcon);
+  const findDependencyPathButton = () => wrapper.findByTestId('dependency-path-button');
+
+  const clickLocationList = async () => {
+    await findLocationList().vm.$emit('shown');
+    await waitForPromises();
+  };
 
   beforeEach(() => {
     mockAxios = new MockAdapter(axios);
@@ -125,12 +144,32 @@ describe('Dependency Location Count component', () => {
     });
 
     it('renders location information', async () => {
-      await findLocationList().vm.$emit('shown');
-      await waitForPromises();
+      await clickLocationList();
 
       expect(findLocationInfo().attributes('href')).toBe(blobPath);
       expect(findLocationInfo().text()).toContain(path);
       expect(wrapper.text()).toContain(projectName);
+      expect(wrapper.text()).not.toContain(topLevelText);
+    });
+
+    describe('when top level is set to true', () => {
+      beforeEach(() => {
+        createComponent({
+          mountFn: mountExtended,
+        });
+        locationsData.locations[0].location.top_level = true;
+        mockAxios.onGet(endpoint).reply(HTTP_STATUS_OK, locationsData);
+      });
+
+      it('renders location information', async () => {
+        await findLocationList().vm.$emit('shown');
+        await waitForPromises();
+
+        expect(findLocationInfo().attributes('href')).toBe(blobPath);
+        expect(findLocationInfo().text()).toContain(path);
+        expect(wrapper.text()).toContain(projectName);
+        expect(wrapper.text()).toContain(topLevelText);
+      });
     });
 
     describe('with unknown path', () => {
@@ -153,8 +192,7 @@ describe('Dependency Location Count component', () => {
       });
 
       it('renders location information', async () => {
-        await findLocationList().vm.$emit('shown');
-        await waitForPromises();
+        await clickLocationList();
 
         expect(findUnknownLocationIcon().props('name')).toBe('error');
         expect(findUnknownLocationInfo().text()).toContain(unknownPath);
@@ -174,12 +212,84 @@ describe('Dependency Location Count component', () => {
       });
 
       it(`renders listbox with searchable set to ${searchable}`, async () => {
-        await findLocationList().vm.$emit('shown');
-        await waitForPromises();
+        await clickLocationList();
 
         expect(findLocationList().props()).toMatchObject({
           headerText: `${locationCount} locations`,
           searchable,
+        });
+      });
+    });
+
+    describe('with dependency path', () => {
+      const dependencyPathsLocationsData = {
+        locations: [
+          {
+            location: {},
+            project: { name: projectName },
+            has_dependency_paths: true,
+          },
+        ],
+      };
+
+      beforeEach(() => {
+        mockAxios.onGet(endpoint).reply(HTTP_STATUS_OK, dependencyPathsLocationsData);
+      });
+
+      it('shows the dependency path button', async () => {
+        await clickLocationList();
+        expect(findDependencyPathButton().exists()).toBe(true);
+      });
+
+      it('emits event and passes the project and selected location data', async () => {
+        await clickLocationList();
+
+        findDependencyPathButton().vm.$emit('click');
+        await waitForPromises();
+
+        const emittedData = wrapper.emitted('click-dependency-path')[0][0];
+        const index = 0;
+        const { location, project } = dependencyPathsLocationsData.locations[index];
+
+        expect(emittedData).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              location,
+              project,
+              value: index,
+            }),
+          ]),
+        );
+      });
+
+      it('does not show the dependency path button', async () => {
+        const noDependencyPathsLocationsData = {
+          locations: [
+            {
+              location: {},
+              project: { name: projectName },
+              has_dependency_paths: false,
+            },
+          ],
+        };
+
+        mockAxios.onGet(endpoint).reply(HTTP_STATUS_OK, noDependencyPathsLocationsData);
+        await clickLocationList();
+
+        expect(findDependencyPathButton().exists()).toBe(false);
+      });
+
+      describe('when feature flag "dependencyPaths" is disabled', () => {
+        it('does not show the dependency path', async () => {
+          createComponent({
+            mountFn: mountExtended,
+            dependencyPaths: false,
+          });
+          mockAxios.onGet(endpoint).reply(HTTP_STATUS_OK, locationsData);
+
+          await clickLocationList();
+
+          expect(findDependencyPathButton().exists()).toBe(false);
         });
       });
     });

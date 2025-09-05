@@ -2,8 +2,8 @@
 
 # NOTE:
 # Implementing metrics direct in `usage_data.rb` is deprecated,
-# please add new instrumentation class and use add_metric method.
-# For more information, see https://docs.gitlab.com/ee/development/service_ping/metrics_instrumentation.html
+# please add new Metrics Instrumentation class.
+# For more information, see https://docs.gitlab.com/development/internal_analytics/metrics/metrics_instrumentation
 
 module EE
   module Gitlab
@@ -66,7 +66,6 @@ module EE
           }
         end
 
-        # rubocop:disable CodeReuse/ActiveRecord, UsageData/LargeTable
         def approval_rules_counts
           {
             approval_project_rules: count(ApprovalProjectRule),
@@ -76,7 +75,6 @@ module EE
             approval_project_rules_with_exact_required_approvers: add_metric('ApprovalProjectRulesWithUserMetric', options: { count_type: 'exact_required_approvers' })
           }
         end
-        # rubocop:enable CodeReuse/ActiveRecord, UsageData/LargeTable
 
         def on_demand_pipelines_usage
           { dast_on_demand_pipelines: count(::Ci::Pipeline.ondemand_dast_scan) }
@@ -109,7 +107,6 @@ module EE
         # less "complex" without introducing extra methods (which actually will
         # make things _more_ complex).
         #
-        # rubocop: disable Metrics/AbcSize
         def system_usage_data
           super.tap do |usage_data|
             usage_data[:counts].merge!(
@@ -126,7 +123,6 @@ module EE
                 merged_merge_requests_using_approval_rules: count(::MergeRequest.merged.joins(:approval_rules), # rubocop: disable CodeReuse/ActiveRecord
                   start: minimum_id(::MergeRequest),
                   finish: maximum_id(::MergeRequest)),
-                merged_merge_requests_using_approval_rules_distinct: add_metric('CountDistinctMergedMergeRequestsUsingApprovalRulesMetric', time_frame: 'all'),
                 projects_mirrored_with_pipelines_enabled: count(::Project.mirrored_with_enabled_pipelines),
                 projects_reporting_ci_cd_back_to_github: count(::Integrations::Github.active),
                 status_page_projects: count(::StatusPage::ProjectSetting.enabled),
@@ -138,8 +134,6 @@ module EE
               operations_dashboard_usage)
           end
         end
-        # rubocop: enable Metrics/AbcSize
-
         # Omitted because no user, creator or author associated: `lfs_objects`, `pool_repositories`, `web_hooks`
         override :usage_activity_by_stage_create
         # rubocop:disable CodeReuse/ActiveRecord
@@ -215,14 +209,12 @@ module EE
             ldap_users: distinct_count(::GroupMember.of_ldap_type.where(time_period), :user_id),
             value_stream_management_customized_group_stages: count(::Analytics::CycleAnalytics::Stage.where(custom: true)),
             projects_with_compliance_framework: count(::ComplianceManagement::ComplianceFramework::ProjectSettings),
-            custom_compliance_frameworks: count(::ComplianceManagement::Framework.where(time_period)),
             compliance_frameworks_with_pipeline: count(::ComplianceManagement::Framework.where.not(pipeline_configuration_full_path: nil).where(time_period)),
             ldap_servers: ldap_available_servers.size,
             ldap_group_sync_enabled: ldap_config_present_for_any_provider?(:group_base),
             ldap_admin_sync_enabled: ldap_config_present_for_any_provider?(:admin_group),
             group_saml_enabled: omniauth_provider_names.include?('group_saml'),
-            audit_event_destinations: add_metric('CountEventStreamingDestinationsMetric', time_frame: time_frame),
-            groups_with_event_streaming_destinations: add_metric('CountGroupsWithEventStreamingDestinationsMetric', time_frame: time_frame)
+            audit_event_destinations: add_metric('CountEventStreamingDestinationsMetric', time_frame: time_frame)
           })
         end
         # rubocop:enable CodeReuse/ActiveRecord

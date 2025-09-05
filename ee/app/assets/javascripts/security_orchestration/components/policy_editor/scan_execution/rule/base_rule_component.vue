@@ -1,25 +1,30 @@
 <script>
 import { GlButton, GlSprintf, GlCollapsibleListbox } from '@gitlab/ui';
 import { s__, n__ } from '~/locale';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import {
   ALL_PROTECTED_BRANCHES,
   BRANCH_EXCEPTIONS_KEY,
+  SCAN_EXECUTION_BRANCH_TYPE_OPTIONS,
   SPECIFIC_BRANCHES,
+  TARGET_BRANCHES,
 } from 'ee/security_orchestration/components/policy_editor/constants';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
-import { SCAN_EXECUTION_RULES_LABELS, SCAN_EXECUTION_RULES_PIPELINE_KEY } from '../constants';
+import { handleBranchTypeSelect } from '../lib';
+import {
+  PIPELINE_SOURCES_KEY,
+  SCAN_EXECUTION_RULES_LABELS,
+  SCAN_EXECUTION_RULES_PIPELINE_KEY,
+  SCAN_EXECUTION_RULES_SCHEDULE_KEY,
+} from '../constants';
 import BranchExceptionSelector from '../../branch_exception_selector.vue';
 import BranchTypeSelector from './branch_type_selector.vue';
+import PipelineSourceSelector from './pipeline_source_selector.vue';
 
 export default {
+  BRANCH_EXCEPTIONS_KEY,
+  PIPELINE_SOURCES_KEY,
   SCAN_EXECUTION_RULES_LABELS,
   i18n: {
-    pipelineRule: s__(
-      'ScanExecutionPolicy|%{rules} every time a pipeline runs for %{scopes} %{branches} %{branchExceptions} %{agents} %{namespaces}',
-    ),
-    scheduleRule: s__(
-      'ScanExecutionPolicy|%{rules} actions for %{scopes} %{branches} %{agents} %{branchExceptions} %{namespaces} %{period}',
-    ),
     selectedBranchesPlaceholder: s__('ScanExecutionPolicy|Select branches'),
   },
   name: 'BaseRuleComponent',
@@ -29,8 +34,9 @@ export default {
     GlButton,
     GlCollapsibleListbox,
     GlSprintf,
+    PipelineSourceSelector,
   },
-  mixins: [glFeatureFlagsMixin()],
+  mixins: [glFeatureFlagMixin()],
   inject: ['namespaceType'],
   props: {
     initRule: {
@@ -78,6 +84,12 @@ export default {
     branchExceptions() {
       return this.initRule.branch_exceptions;
     },
+    pipelineSources() {
+      return this.initRule.pipeline_sources || {};
+    },
+    hasFlexibleScanExecutionPolicyFeatureFlag() {
+      return this.glFeatures.flexibleScanExecutionPolicy;
+    },
     rulesListBoxItems() {
       return Object.entries(this.$options.SCAN_EXECUTION_RULES_LABELS).map(([value, text]) => ({
         value,
@@ -89,10 +101,39 @@ export default {
         ? ''
         : this.initRule.branches?.filter((element) => element?.trim()).join(',');
     },
+    branchTypes() {
+      return SCAN_EXECUTION_BRANCH_TYPE_OPTIONS({
+        namespaceType: this.namespaceType,
+        includeTargetTypes: !this.isScheduleType,
+      });
+    },
+    isScheduleType() {
+      return this.initRule.type === SCAN_EXECUTION_RULES_SCHEDULE_KEY;
+    },
     message() {
-      return this.initRule.type === SCAN_EXECUTION_RULES_PIPELINE_KEY
-        ? this.$options.i18n.pipelineRule
-        : this.$options.i18n.scheduleRule;
+      // Handle non-pipeline rules first
+      if (this.isScheduleType) {
+        return s__(
+          'ScanExecutionPolicy|%{rules} actions for %{scopes} %{branches} %{agents} %{branchExceptions} %{namespaces} %{period}',
+        );
+      }
+
+      // Handle flexible scan execution policy with target branches
+      const hasFlexiblePolicy = this.hasFlexibleScanExecutionPolicyFeatureFlag;
+
+      if (hasFlexiblePolicy) {
+        return s__(
+          'ScanExecutionPolicy|%{rules} every time a pipeline runs that %{scopes} %{branches} using %{sources} %{branchExceptions} %{agents} %{namespaces}',
+        );
+      }
+
+      // Default pipeline rule
+      return s__(
+        'ScanExecutionPolicy|%{rules} every time a pipeline runs for %{scopes} %{branches} %{branchExceptions} %{agents} %{namespaces}',
+      );
+    },
+    showAllPipelineSources() {
+      return !TARGET_BRANCHES.includes(this.selectedBranchType);
     },
   },
   methods: {
@@ -116,38 +157,23 @@ export default {
     handleBranchTypeSelect(branchType) {
       this.selectedBranchType = branchType;
 
-      if (branchType === SPECIFIC_BRANCHES.value) {
-        /**
-         * Pipeline rule and Schedule rule have different default values
-         * Pipeline rule supports wildcard for branches
-         */
-        const branches = this.initRule.type === SCAN_EXECUTION_RULES_PIPELINE_KEY ? ['*'] : [];
-
-        this.handleBranchesToAddChange(branches);
-
-        return;
-      }
-
-      /**
-       * Either branch of branch_type property
-       * is simultaneously allowed on rule object
-       * Based on value we remove one and
-       * set another and vice versa
-       */
-      const updatedRule = { ...this.initRule, branch_type: branchType };
-      delete updatedRule.branches;
+      const updatedRule = handleBranchTypeSelect({
+        branchType,
+        rule: this.initRule,
+        pipelineRuleKey: SCAN_EXECUTION_RULES_PIPELINE_KEY,
+      });
 
       this.$emit('changed', updatedRule);
     },
-    removeExceptions() {
+    removeProperty(property) {
       const rule = { ...this.initRule };
-      if (BRANCH_EXCEPTIONS_KEY in rule) {
-        delete rule[BRANCH_EXCEPTIONS_KEY];
+      if (property in rule) {
+        delete rule[property];
       }
 
       this.$emit('changed', rule);
     },
-    setBranchException(value) {
+    updateRule(value) {
       this.$emit('changed', { ...this.initRule, ...value });
     },
   },
@@ -158,7 +184,7 @@ export default {
   <div
     class="security-policies-bg-subtle gl-relative gl-flex gl-gap-3 gl-rounded-base gl-p-5 gl-pr-0 gl-pt-0"
   >
-    <div class="gl-mt-5 gl-grow gl-bg-white gl-pb-5 gl-pl-5 gl-pt-5">
+    <div class="gl-mt-5 gl-grow gl-bg-default gl-pb-5 gl-pl-5 gl-pt-5">
       <div class="gl-flex gl-w-full gl-flex-wrap gl-items-center gl-gap-3">
         <gl-sprintf :message="message">
           <template #period>
@@ -183,6 +209,7 @@ export default {
             <template v-if="isBranchScope">
               <branch-type-selector
                 :branches-to-add="branchesToAdd"
+                :branch-types="branchTypes"
                 :selected-branch-type="selectedBranchType"
                 @input="handleBranchesToAddChange"
                 @set-branch-type="handleBranchTypeSelect"
@@ -191,11 +218,20 @@ export default {
             </template>
           </template>
 
+          <template #sources>
+            <pipeline-source-selector
+              :show-all-sources="showAllPipelineSources"
+              :pipeline-sources="pipelineSources"
+              @remove="removeProperty($options.PIPELINE_SOURCES_KEY)"
+              @select="updateRule"
+            />
+          </template>
+
           <template #branchExceptions>
             <branch-exception-selector
               :selected-exceptions="branchExceptions"
-              @remove="removeExceptions"
-              @select="setBranchException"
+              @remove="removeProperty($options.BRANCH_EXCEPTIONS_KEY)"
+              @select="updateRule"
             />
           </template>
 

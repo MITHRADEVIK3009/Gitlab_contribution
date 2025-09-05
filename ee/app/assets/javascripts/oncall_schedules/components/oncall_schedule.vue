@@ -11,7 +11,6 @@ import {
   GlModalDirective,
   GlTooltipDirective,
 } from '@gitlab/ui';
-import { capitalize } from 'lodash';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import {
   getStartOfWeek,
@@ -222,9 +221,6 @@ export default {
       this.timeframeStartDate =
         type === PRESET_TYPES.WEEKS ? getStartOfWeek(new Date()) : new Date();
     },
-    formatPresetType(type) {
-      return capitalize(type);
-    },
     updateToViewPreviousTimeframe() {
       switch (this.presetType) {
         case PRESET_TYPES.DAYS:
@@ -268,14 +264,14 @@ export default {
     <gl-card
       class="gl-mt-5"
       :class="{ 'gl-border-b-0': !scheduleVisible }"
-      body-class="gl-bg-gray-10 gl-py-0"
-      :header-class="{ 'gl-bg-white': true, 'gl-rounded-small': !scheduleVisible }"
+      body-class="gl-py-0"
+      :header-class="{ 'gl-rounded-small': !scheduleVisible }"
     >
       <template #header>
         <div class="gl-flex gl-items-start" data-testid="schedule-header">
           <div class="gl-grow">
             <h2 class="gl-m-0 gl-font-bold">{{ schedule.name }}</h2>
-            <p class="gl-m-0 gl-text-gray-500">
+            <p class="gl-m-0 gl-text-subtle">
               {{ scheduleInfo }}
             </p>
           </div>
@@ -301,8 +297,13 @@ export default {
             <gl-disclosure-dropdown-item
               :key="$options.i18n.deleteScheduleLabel"
               v-gl-modal="deleteScheduleModalId"
-              :item="$options.editDeleteDisclosureItems.delete"
-            />
+            >
+              <template #list-item>
+                <span class="gl-text-danger">{{
+                  $options.editDeleteDisclosureItems.delete.text
+                }}</span>
+              </template>
+            </gl-disclosure-dropdown-item>
           </gl-disclosure-dropdown>
           <gl-button
             v-gl-tooltip.hover
@@ -328,8 +329,8 @@ export default {
         <hr class="gl-my-3" />
 
         <div class="gl-mb-3 gl-flex gl-items-center">
-          <gl-icon name="calendar" :size="14" class="gl-mr-2 gl-text-gray-700" />
-          <div class="gl-grow gl-font-bold gl-text-gray-700">{{ scheduleRange }}</div>
+          <gl-icon name="calendar" :size="14" class="gl-mr-2" />
+          <div class="gl-grow gl-font-bold">{{ scheduleRange }}</div>
 
           <gl-collapsible-listbox
             :items="$options.presetListboxItems"

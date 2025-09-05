@@ -6,6 +6,8 @@ module Types
       # rubocop: disable Graphql/AuthorizeTypes -- always authorized by Resolver
       class UserMetricsType < BaseObject
         graphql_name 'AiUserMetrics'
+        description "Pre-aggregated per-user metrics for GitLab Code Suggestions and GitLab Duo Chat. " \
+          "Require ClickHouse to be enabled and GitLab Ultimate with the Duo Enterprise add-on."
 
         field :code_suggestions_accepted_count, GraphQL::Types::Int,
           description: 'Total count of code suggestions accepted by the user.',
@@ -13,8 +15,8 @@ module Types
         field :duo_chat_interactions_count, GraphQL::Types::Int,
           description: 'Number of user interactions with GitLab Duo Chat.',
           null: true
-        field :user, Types::UserType,
-          description: 'Metrics user.',
+        field :user, Types::GitlabSubscriptions::AddOnUserType,
+          description: 'User associated with metrics.',
           null: false
 
         alias_method :user, :object

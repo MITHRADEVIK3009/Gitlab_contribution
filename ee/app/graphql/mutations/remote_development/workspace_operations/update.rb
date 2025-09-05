@@ -25,6 +25,9 @@ module Mutations
           required: true, # NOTE: This is required, because it is the only mutable field.
           description: 'Desired state of the created workspace.'
 
+        # @param [GlobalID] id
+        # @param [Hash] args
+        # @return [Hash]
         def resolve(id:, **args)
           unless License.feature_available?(:remote_development)
             raise_resource_not_available_error!("'remote_development' licensed feature is not available")
@@ -37,7 +40,7 @@ module Mutations
           track_usage_event(:users_updating_workspaces, current_user.id)
 
           domain_main_class_args = {
-            current_user: current_user,
+            user: current_user,
             workspace: workspace,
             params: args
           }

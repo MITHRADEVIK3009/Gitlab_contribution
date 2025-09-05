@@ -4,25 +4,41 @@ module Security
   module SecurityOrchestrationPolicies
     class FetchPolicyApproversService
       include BaseServiceUtility
+      include ::GitlabSubscriptions::SubscriptionHelper
 
       def initialize(policy:, container:, current_user:)
         @policy = policy
         @current_user = current_user
-        @container = container.is_a?(ComplianceManagement::Framework) ? container.namespace : container
+        @container = container
       end
 
       def execute
-        action = required_approval(policy)
+        actions = required_approvals(policy)
 
-        return success({ users: [], groups: [], all_groups: [], roles: [] }) unless action
+        if actions.nil? || actions.empty?
+          return success({ users: [], groups: [], all_groups: [], roles: [],
+approvers: [] })
+        end
 
-        group_approvers = group_approvers(action)
+        approvers = actions.map do |action|
+          {
+            users: user_approvers(action),
+            groups: group_approvers(action)[:visible],
+            all_groups: group_approvers(action)[:all],
+            roles: role_approvers(action),
+            custom_roles: custom_roles(action)
+          }
+        end
+
+        first_approver = approvers&.first
 
         success({
-          users: user_approvers(action),
-          groups: group_approvers[:visible],
-          all_groups: group_approvers[:all],
-          roles: role_approvers(action)
+          users: first_approver[:users],
+          groups: first_approver[:groups],
+          all_groups: first_approver[:all_groups],
+          roles: first_approver[:roles],
+          custom_roles: first_approver[:custom_roles],
+          approvers: approvers
         })
       end
 
@@ -30,8 +46,8 @@ module Security
 
       attr_reader :policy, :container, :current_user
 
-      def required_approval(policy)
-        policy&.dig(:actions)&.find { |action| action&.fetch(:type) == Security::ScanResultPolicy::REQUIRE_APPROVAL }
+      def required_approvals(policy)
+        policy&.dig(:actions)&.select { |action| action&.fetch(:type) == Security::ScanResultPolicy::REQUIRE_APPROVAL }
       end
 
       def user_approvers(action)
@@ -51,7 +67,7 @@ module Security
       # rubocop: disable CodeReuse/ActiveRecord
       def authorizable_users_in_group_hierarchy_by_ids_or_usernames(user_ids, user_names)
         User.by_ids_or_usernames(user_ids, user_names)
-          .where(id: container.authorizable_members_with_parents.pluck(:user_id))
+          .id_in(container.authorizable_members_with_parents.pluck(:user_id))
       end
       # rubocop: enable CodeReuse/ActiveRecord
 
@@ -70,6 +86,18 @@ module Security
         all = service.execute(include_inaccessible: true)
 
         { visible: visible, all: all }
+      end
+
+      def custom_roles(action)
+        custom_role_ids = action[:role_approvers]&.grep(Integer)
+
+        return [] unless custom_role_ids.present?
+
+        if gitlab_com_subscription?
+          container.root_ancestor.member_roles.id_in(custom_role_ids)
+        else
+          MemberRole.for_instance.id_in(custom_role_ids)
+        end
       end
 
       def role_approvers(action)

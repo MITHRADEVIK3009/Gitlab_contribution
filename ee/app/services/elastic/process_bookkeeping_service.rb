@@ -24,8 +24,7 @@ module Elastic
         "elastic:incremental:updates:#{shard_number}:score"
       end
 
-      # Add some records to the processing queue. Items must be serializable to
-      # a Search::Elastic::Reference
+      # Add some records to the processing queue. Items must be serializable to a Search::Elastic::Reference
       def track!(*items)
         return true if items.empty?
 
@@ -42,11 +41,13 @@ module Elastic
             min = (max - shard_items.size) + 1
 
             (min..max).zip(shard_items).each_slice(1000) do |group|
-              logger.debug('class' => self.name,
-                           'message' => 'track_items',
-                           'meta.indexing.redis_set' => set_key,
-                           'meta.indexing.count' => group.count,
-                           'meta.indexing.tracked_items_encoded' => group.to_json)
+              logger.debug(
+                'class' => name,
+                'message' => 'track_items',
+                'meta.indexing.redis_set' => set_key,
+                'meta.indexing.count' => group.count,
+                'meta.indexing.tracked_items_encoded' => group.to_json
+              )
 
               redis.zadd(set_key, group)
             end
@@ -77,7 +78,7 @@ module Elastic
       def clear_tracking!
         with_redis do |redis|
           Gitlab::Instrumentation::RedisClusterValidator.allow_cross_slot_commands do
-            keys = SHARDS.map { |m| [redis_set_key(m), redis_score_key(m)] }.flatten
+            keys = SHARDS.flat_map { |m| [redis_set_key(m), redis_score_key(m)] }
 
             if Gitlab::Redis::ClusterUtil.cluster?(redis)
               Gitlab::Redis::ClusterUtil.batch_unlink(keys, redis)
@@ -120,7 +121,8 @@ module Elastic
 
           # Epics are only for group level namespaces
           filtered_associations = namespace.group_namespace? ? associations_to_index : associations_to_index - [:epics]
-          ElasticAssociationIndexerWorker.perform_async(namespace.class.name, namespace.id, filtered_associations)
+          ElasticAssociationIndexerWorker.perform_async(namespace.class.name, namespace.id,
+            filtered_associations.map(&:to_s))
         end
       end
 
@@ -148,8 +150,12 @@ module Elastic
 
     private
 
+    def current_time
+      Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    end
+
     def execute_with_redis(redis, shards:) # rubocop:disable Metrics/AbcSize
-      start_time = Time.current
+      start_time = current_time
 
       specs_buffer = []
       scores = {}
@@ -192,7 +198,7 @@ module Elastic
         @failures = bulk_indexer.flush
       end
 
-      indexed_bytes_per_second = (total_bytes / (Time.current - start_time)).ceil
+      indexed_bytes_per_second = (total_bytes / (current_time - start_time)).ceil
 
       logger.info(
         'class' => self.class.name,
@@ -220,7 +226,7 @@ module Elastic
           'meta.indexing.first_score' => first_score,
           'meta.indexing.last_score' => last_score,
           'meta.indexing.failures_count' => @failures.count,
-          'meta.indexing.bulk_execution_duration_s' => Time.current - start_time
+          'meta.indexing.bulk_execution_duration_s' => current_time - start_time
         )
       end
 

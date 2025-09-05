@@ -1,8 +1,8 @@
 import { GlSkeletonLoader, GlCard } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
 import { merge } from 'lodash';
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import ReleaseStatsCard from 'ee/analytics/group_ci_cd_analytics/components/release_stats_card.vue';
 import groupReleaseStatsQuery from 'ee/analytics/group_ci_cd_analytics/graphql/group_release_stats.query.graphql';
 import createMockApollo from 'helpers/mock_apollo_helper';
@@ -15,7 +15,7 @@ describe('Release stats card', () => {
   let wrapper;
 
   const createComponent = ({ apolloProvider }) => {
-    wrapper = shallowMount(ReleaseStatsCard, {
+    wrapper = shallowMountExtended(ReleaseStatsCard, {
       apolloProvider,
       stubs: {
         GlCard,
@@ -24,7 +24,7 @@ describe('Release stats card', () => {
   };
 
   const findLoadingIndicators = () => wrapper.findAllComponents(GlSkeletonLoader);
-  const findStats = () => wrapper.find('[data-testid="stats-container"]');
+  const findStats = () => wrapper.findByTestId('stats-container');
 
   const expectLoadingIndicators = () => {
     expect(findLoadingIndicators()).toHaveLength(2);
@@ -69,7 +69,7 @@ describe('Release stats card', () => {
     });
 
     it('renders the statistics', () => {
-      expect(findStats().text()).toMatchInterpolatedText('2811 Releases 9% Projects with releases');
+      expect(findStats().text()).toMatch(/2811\s*Releases\s*9%\s*Projects\s*with\s*releases/);
     });
   });
 
@@ -97,7 +97,7 @@ describe('Release stats card', () => {
     });
 
     it('renders the statistics', () => {
-      expect(findStats().text()).toMatchInterpolatedText('0 Releases 0% Projects with releases');
+      expect(findStats().text()).toMatch(/0\s*Releases\s*0%\s*Projects\s*with\s*releases/);
     });
   });
 
@@ -116,7 +116,7 @@ describe('Release stats card', () => {
     });
 
     it('renders questions marks in place of the numbers', () => {
-      expect(findStats().text()).toMatchInterpolatedText('- Releases - Projects with releases');
+      expect(findStats().text()).toMatch(/-\s*Releases\s*-\s*Projects\s*with\s*releases/i);
     });
   });
 });

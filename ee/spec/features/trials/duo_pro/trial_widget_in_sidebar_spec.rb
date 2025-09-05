@@ -6,11 +6,11 @@ RSpec.describe 'Duo Pro Trial Widget in Sidebar', :saas, :js, feature_category: 
   include SubscriptionPortalHelpers
   include Features::HandRaiseLeadHelpers
 
-  let_it_be(:user) { create(:user, :with_namespace, organization: 'YMCA') }
+  let_it_be(:user) { create(:user, :with_namespace, user_detail_organization: 'YMCA') }
   let_it_be(:group) { create(:group_with_plan, plan: :ultimate_plan, name: 'gitlab', owners: user) }
 
   before_all do
-    create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :trial, namespace: group)
+    create(:gitlab_subscription_add_on_purchase, :duo_pro, :trial, namespace: group)
   end
 
   before do
@@ -59,11 +59,11 @@ RSpec.describe 'Duo Pro Trial Widget in Sidebar', :saas, :js, feature_category: 
       end
 
       it 'shows expired widget and dismisses it' do
-        travel_to(61.days.from_now) do
+        travel_to(60.days.from_now) do
           visit group_usage_quotas_path(group)
 
           expect_widget_title_to_be('Your trial of GitLab Duo Pro has ended')
-          expect(page).to have_content('See upgrade options')
+          expect(page).to have_content('Upgrade')
 
           dismiss_widget
 

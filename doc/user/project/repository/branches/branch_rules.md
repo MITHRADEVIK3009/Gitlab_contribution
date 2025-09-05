@@ -1,21 +1,23 @@
 ---
 stage: Create
 group: Source Code
-info: "To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments"
-description: "Understand how to name, manage, and protect Git branches."
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Understand how to name, manage, and protect Git branches.
+title: Branch rules
 ---
 
-# Branch rules
+{{< details >}}
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 GitLab provides multiple methods to protect individual branches. These methods
 ensure your branches receive oversight and quality checks from their creation to their deletion:
 
 - Apply enhanced security and protection to your project's [default branch](default.md).
-- Configure [protected branches](../../repository/branches/protected.md) to:
+- Configure [protected branches](protected.md) to:
   - Limit who can push and merge to a branch.
   - Manage if users can force push to the branch.
   - Manage if changes to files listed in the `CODEOWNERS` file can be pushed directly to the branch.
@@ -31,11 +33,13 @@ You can manage your branches:
 
 ## View branch rules
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/88279) in GitLab 15.1 with a flag named `branch_rules`. Disabled by default.
-> - [Enabled on self-managed](https://gitlab.com/gitlab-org/gitlab/-/issues/363170) in GitLab 15.11.
-> - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/123368) in GitLab 16.1. Feature flag `branch_rules` removed.
+{{< history >}}
 
-The **Branch rules overview** page shows all branches with any configured protections,
+- [Generally available](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/123368) in GitLab 16.1. Feature flag `branch_rules` removed.
+
+{{< /history >}}
+
+The branch rules overview page shows all branches with any configured protections,
 and their protection methods:
 
 ![Example of a branch with configured protections](img/view_branch_protections_v15_10.png)
@@ -44,7 +48,7 @@ Prerequisites:
 
 - You must have at least the Maintainer role for the project.
 
-To view the **Branch rules overview** list:
+To view the branch rules overview list:
 
 1. On the left sidebar, select **Search or go to** and find your project.
 1. Select **Settings > Repository**.
@@ -61,15 +65,22 @@ To view branch rules and protections for a single branch:
 
 ## Create a branch rule
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/88279) in GitLab 16.8 with a flag named `add_branch_rules`. Disabled by default.
-> - Feature flag `add_branch_rules` [renamed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/88279) to `edit_branch_rules` in GitLab 16.11. Disabled by default.
-> - **All branches** and **All protected branches** options [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/388129) in GitLab 17.0.
-> - [Enabled on GitLab.com](https://gitlab.com/gitlab-org/gitlab/-/issues/454501) in GitLab 17.4.
-> - [Enabled on self-managed and GitLab Dedicated](https://gitlab.com/gitlab-org/gitlab/-/issues/454501) in GitLab 17.5.
+{{< history >}}
 
-FLAG:
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/88279) in GitLab 16.8 with a flag named `add_branch_rules`. Disabled by default.
+- Feature flag `add_branch_rules` [renamed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/88279) to `edit_branch_rules` in GitLab 16.11. Disabled by default.
+- **All branches** and **All protected branches** options [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/388129) in GitLab 17.0.
+- [Enabled on GitLab.com](https://gitlab.com/gitlab-org/gitlab/-/issues/454501) in GitLab 17.4.
+- [Enabled on GitLab Self-Managed and GitLab Dedicated](https://gitlab.com/gitlab-org/gitlab/-/issues/454501) in GitLab 17.5.
+
+{{< /history >}}
+
+{{< alert type="flag" >}}
+
 The availability of this feature is controlled by a feature flag.
 For more information, see the history.
+
+{{< /alert >}}
 
 Prerequisites:
 
@@ -84,7 +95,7 @@ To create a branch rule:
 1. Choose one of the following options:
    - To enter a specific branch name or pattern:
      1. Select **Branch name or pattern**.
-     1. From the **Create branch rule** dropdown list, select a branch name or create a wildcard by typing `*`.
+     1. From the **Create branch rule** dropdown list, select a branch name or create a [wildcard](protected.md#use-wildcard-rules) with `*`.
    - To protect all branches in the project:
      1. Select **All branches**.
      1. On the rule's details page, under **Merge request approvals**, enter the required number of approvals for the rule.
@@ -94,8 +105,11 @@ To create a branch rule:
 
 ### Add a branch rule protection
 
-NOTE:
+{{< alert type="note" >}}
+
 Not available for `all branches`.
+
+{{< /alert >}}
 
 To add protections to a new branch:
 
@@ -108,12 +122,18 @@ To add protections to a new branch:
 
 ### Add an approval rule
 
-DETAILS:
-**Tier:** Premium, Ultimate
-**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+{{< details >}}
 
-NOTE:
+- Tier: Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+{{< alert type="note" >}}
+
 Not available for `all branches`.
+
+{{< /alert >}}
 
 Prerequisites:
 
@@ -137,18 +157,64 @@ To add a merge request approval rule:
 
 For additional information, see [Approval rules](../../merge_requests/approvals/rules.md#approvals-for-protected-branches).
 
+### Edit squash commits option
+
+{{< details >}}
+
+- Tier: Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/181370) in GitLab 17.9 with a flag named `branch_rule_squash_settings`. Disabled by default.
+- [Enabled on GitLab.com, GitLab Self-Managed, and GitLab Dedicated](https://gitlab.com/gitlab-org/gitlab/-/issues/506542) in GitLab 17.10.
+- [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/524860) in GitLab 17.11. Feature flag `branch_rule_squash_settings` removed.
+
+{{< /history >}}
+
+Prerequisites:
+
+- You must have at least the Maintainer role for the project.
+- In GitLab Free, this feature is available only if the branch rule targets **All branches**.
+- In GitLab Premium and GitLab Ultimate, this feature is available for all branch rules.
+
+To edit a squash option:
+
+1. From the [branch rule details](#view-branch-rule-details) page, go to the **Squash commits when merging** section.
+1. Select **Edit**.
+1. Select one of the following options:
+
+   - **Do not allow**: Squashing is never allowed and the checkbox is hidden.
+   - **Allow**: Checkbox is visible and unselected by default.
+   - **Encourage**: Checkbox is visible and selected by default.
+   - **Require**: Squashing is always performed. Checkbox is visible and selected, and users cannot change it.
+
+1. Select **Save changes**.
+
 ### Add a status check service
 
-DETAILS:
-**Tier:** Ultimate
-**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+{{< details >}}
 
-> - [Introduced](https://gitlab.com/groups/gitlab-org/-/epics/12522) in GitLab 17.4 [with a flag](../../../../administration/feature_flags.md) named `edit_branch_rules`. Disabled by default.
-> - [Enabled on GitLab.com](https://gitlab.com/gitlab-org/gitlab/-/issues/454501) in GitLab 17.4.
-> - [Enabled on self-managed and GitLab Dedicated](https://gitlab.com/gitlab-org/gitlab/-/issues/454501) in GitLab 17.5.
+- Tier: Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
 
-NOTE:
+{{< /details >}}
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/groups/gitlab-org/-/epics/12522) in GitLab 17.4 [with a flag](../../../../administration/feature_flags/_index.md) named `edit_branch_rules`. Disabled by default.
+- [Enabled on GitLab.com](https://gitlab.com/gitlab-org/gitlab/-/issues/454501) in GitLab 17.4.
+- [Enabled on GitLab Self-Managed and GitLab Dedicated](https://gitlab.com/gitlab-org/gitlab/-/issues/454501) in GitLab 17.5.
+
+{{< /history >}}
+
+{{< alert type="note" >}}
+
 Not available for `all protected branches`.
+
+{{< /alert >}}
 
 To add a status check service:
 
@@ -157,7 +223,7 @@ To add a status check service:
 1. Enter the **Service name**.
 1. In the **API to check** field, enter the URL.
 
-   You should use a HTTPS URL to protect your merge request data in transit.
+   You should use an HTTPS URL to protect your merge request data in transit.
 
 ![Branch rules status checks](img/branch_rule_status_check_v17_4.png)
 
@@ -165,14 +231,21 @@ For more information, see [External status checks](../../merge_requests/status_c
 
 ## Edit a branch rule target
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/88279) in GitLab 16.8 with a flag named `add_branch_rules`. Disabled by default.
-> - Feature flag `add_branch_rules` [renamed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/88279) to `edit_branch_rules` in GitLab 16.11. Disabled by default.
-> - [Enabled on GitLab.com](https://gitlab.com/gitlab-org/gitlab/-/issues/454501) in GitLab 17.4.
-> - [Enabled on self-managed and GitLab Dedicated](https://gitlab.com/gitlab-org/gitlab/-/issues/454501) in GitLab 17.5.
+{{< history >}}
 
-FLAG:
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/88279) in GitLab 16.8 with a flag named `add_branch_rules`. Disabled by default.
+- Feature flag `add_branch_rules` [renamed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/88279) to `edit_branch_rules` in GitLab 16.11. Disabled by default.
+- [Enabled on GitLab.com](https://gitlab.com/gitlab-org/gitlab/-/issues/454501) in GitLab 17.4.
+- [Enabled on GitLab Self-Managed and GitLab Dedicated](https://gitlab.com/gitlab-org/gitlab/-/issues/454501) in GitLab 17.5.
+
+{{< /history >}}
+
+{{< alert type="flag" >}}
+
 The availability of this feature is controlled by a feature flag.
 For more information, see the history.
+
+{{< /alert >}}
 
 Prerequisites:
 
@@ -190,8 +263,11 @@ To edit a branch rule target:
 
 ### Edit a branch rule protection
 
-NOTE:
+{{< alert type="note" >}}
+
 Not available for `all branches`.
+
+{{< /alert >}}
 
 To edit branch rule protections:
 
@@ -208,22 +284,38 @@ To edit branch rule protections:
      1. If desired, search to add **Deploy keys**.
      1. Select **Save changes**.
 
-NOTE:
+{{< alert type="note" >}}
+
 In GitLab Premium and Ultimate, you can also add groups or individual users
 to **Allowed to merge** and **Allowed to push and merge**.
 
-For additional information about branch protection controls, see [Protected branches](../../repository/branches/protected.md).
+{{< /alert >}}
+
+For additional information about branch protection controls, see [Protected branches](protected.md).
 
 ## Delete a branch rule
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/88279) in GitLab 16.8 with a flag named `add_branch_rules`. Disabled by default.
-> - Feature flag `add_branch_rules` [renamed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/88279) to `edit_branch_rules` in GitLab 16.11. Disabled by default.
-> - [Enabled on GitLab.com](https://gitlab.com/gitlab-org/gitlab/-/issues/454501) in GitLab 17.4.
-> - [Enabled on self-managed and GitLab Dedicated](https://gitlab.com/gitlab-org/gitlab/-/issues/454501) in GitLab 17.5.
+{{< history >}}
 
-FLAG:
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/88279) in GitLab 16.8 with a flag named `add_branch_rules`. Disabled by default.
+- Feature flag `add_branch_rules` [renamed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/88279) to `edit_branch_rules` in GitLab 16.11. Disabled by default.
+- [Enabled on GitLab.com](https://gitlab.com/gitlab-org/gitlab/-/issues/454501) in GitLab 17.4.
+- [Enabled on GitLab Self-Managed and GitLab Dedicated](https://gitlab.com/gitlab-org/gitlab/-/issues/454501) in GitLab 17.5.
+
+{{< /history >}}
+
+{{< alert type="flag" >}}
+
 The availability of this feature is controlled by a feature flag.
 For more information, see the history.
+
+{{< /alert >}}
+
+{{< alert type="note" >}}
+
+Deleting a branch rule is not available for rules targeting `all branches`.
+
+{{< /alert >}}
 
 Prerequisites:
 
@@ -237,3 +329,11 @@ To delete a branch rule:
 1. Next to a rule you want to delete, select **View details**.
 1. In the upper-right corner, select **Delete rule**.
 1. On the confirmation dialog, select **Delete branch rule**.
+
+## Related topics
+
+- [Protect your repository](../protect.md)
+- [Default branch](default.md)
+- [Protected branches](protected.md)
+- [Branching strategies](strategies/_index.md)
+- [Merge request approvals](../../merge_requests/approvals/_index.md)

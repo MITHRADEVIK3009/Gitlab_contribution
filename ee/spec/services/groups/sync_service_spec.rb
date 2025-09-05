@@ -57,6 +57,33 @@ RSpec.describe Groups::SyncService, feature_category: :system_access do
       expect(sync.payload).to include({ added: 2, removed: 0, updated: 0 })
     end
 
+    it 'logs an info message' do
+      expect(Gitlab::AppLogger).to receive(:info).with(
+        hash_including(
+          action: :added,
+          user_id: user.id,
+          group_id: top_level_group.id,
+          prior_access_level: nil,
+          new_access_level: ::Gitlab::Access::GUEST,
+          prior_member_role_id: nil,
+          new_member_role_id: nil
+        )
+      )
+
+      expect(Gitlab::AppLogger).to receive(:info).with(
+        hash_including(
+          action: :added,
+          user_id: user.id,
+          group_id: group1.id,
+          prior_access_level: nil,
+          new_access_level: ::Gitlab::Access::DEVELOPER,
+          prior_member_role_id: nil,
+          new_member_role_id: nil
+        )
+      )
+      sync
+    end
+
     context 'when a subgroup has no group links' do
       let_it_be(:subgroup) { create(:group, parent: group2, maintainers: user) }
 
@@ -70,6 +97,10 @@ RSpec.describe Groups::SyncService, feature_category: :system_access do
 
           expect(subgroup.members.reload.find_by(user_id: user.id).access_level)
             .to eq(::Gitlab::Access::MAINTAINER)
+        end
+
+        it 'does not log an info message' do
+          expect(Gitlab::AppLogger).not_to receive(:info)
         end
       end
     end
@@ -87,6 +118,42 @@ RSpec.describe Groups::SyncService, feature_category: :system_access do
 
           expect(member.access_level).to eq(::Gitlab::Access::DEVELOPER)
           expect(member.member_role).to eq(member_role)
+        end
+
+        it 'calls update_user_group_member_roles on the new members' do
+          expect_next_instances_of(GroupMember, 2) do |instance|
+            expect(instance).to receive(:update_user_group_member_roles)
+          end
+
+          sync
+        end
+
+        it 'logs an info message' do
+          expect(Gitlab::AppLogger).to receive(:info).with(
+            hash_including(
+              action: :added,
+              user_id: user.id,
+              group_id: top_level_group.id,
+              prior_access_level: nil,
+              new_access_level: ::Gitlab::Access::GUEST,
+              prior_member_role_id: nil,
+              new_member_role_id: nil
+            )
+          )
+
+          expect(Gitlab::AppLogger).to receive(:info).with(
+            hash_including(
+              action: :added,
+              user_id: user.id,
+              group_id: group1.id,
+              prior_access_level: nil,
+              new_access_level: ::Gitlab::Access::DEVELOPER,
+              prior_member_role_id: nil,
+              new_member_role_id: member_role.id
+            )
+          )
+
+          sync
         end
       end
 
@@ -128,6 +195,10 @@ RSpec.describe Groups::SyncService, feature_category: :system_access do
 
           sync
         end
+
+        it 'does not log an info message' do
+          expect(Gitlab::AppLogger).not_to receive(:info)
+        end
       end
 
       context 'with a different access level' do
@@ -149,6 +220,79 @@ RSpec.describe Groups::SyncService, feature_category: :system_access do
 
           it 'returns sync stats as payload' do
             expect(sync.payload).to include({ added: 1, removed: 0, updated: 1 })
+          end
+
+          it 'does not log an info message' do
+            expect(Gitlab::AppLogger).not_to receive(:info)
+          end
+
+          context 'when member promotion management is enabled' do
+            let(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
+            let!(:member_approval) do
+              create(:gitlab_subscription_member_management_member_approval, :to_maintainer, user: user)
+            end
+
+            before do
+              stub_application_setting(enable_member_promotion_management: true)
+              allow(License).to receive(:current).and_return(license)
+              allow(::Gitlab::EventStore).to receive(:publish).and_call_original
+            end
+
+            shared_examples 'does not publish MembershipModifiedByAdminEvent' do
+              it 'does not publish MembershipModifiedByAdminEvent' do
+                expect(::Gitlab::EventStore).not_to receive(:publish).with(
+                  an_instance_of(::Members::MembershipModifiedByAdminEvent).and(
+                    having_attributes(data: { member_user_id: user.id })
+                  )
+                )
+
+                sync
+              end
+            end
+
+            shared_examples 'publishes MembershipModifiedByAdminEvent' do
+              it 'publishes MembershipModifiedByAdminEvent' do
+                expect(::Gitlab::EventStore).to receive(:publish).with(
+                  an_instance_of(::Members::MembershipModifiedByAdminEvent).and(
+                    having_attributes(data: { member_user_id: user.id })
+                  )
+                )
+
+                sync
+              end
+            end
+
+            context 'when sync updates user on a non-billable access level' do
+              let_it_be(:manage_group_ids) { [top_level_group.id] }
+
+              let_it_be(:group_links) do
+                [create(:saml_group_link, group: top_level_group, access_level: Gitlab::Access::GUEST)]
+              end
+
+              it_behaves_like 'does not publish MembershipModifiedByAdminEvent'
+            end
+
+            context 'when sync updates user on a billable access level' do
+              let_it_be(:manage_group_ids) { [top_level_group.id, group1.id] }
+
+              let_it_be(:group_links) do
+                [create(:saml_group_link, group: group1, access_level: Gitlab::Access::DEVELOPER)]
+              end
+
+              before do
+                group1.add_member(user, ::Gitlab::Access::GUEST)
+              end
+
+              context 'when there are pending promotions' do
+                it_behaves_like 'publishes MembershipModifiedByAdminEvent'
+              end
+
+              context 'when there are no pending promotions' do
+                let!(:member_approval) { nil }
+
+                it_behaves_like 'does not publish MembershipModifiedByAdminEvent'
+              end
+            end
           end
         end
 
@@ -264,6 +408,10 @@ RSpec.describe Groups::SyncService, feature_category: :system_access do
 
         expect(group1.members.find_by(user_id: user.id).access_level)
           .to eq(::Gitlab::Access::DEVELOPER)
+      end
+
+      it 'does not log an info message' do
+        expect(Gitlab::AppLogger).not_to receive(:info)
       end
     end
   end

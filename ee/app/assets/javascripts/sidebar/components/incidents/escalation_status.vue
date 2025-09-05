@@ -10,6 +10,10 @@ export default {
     EscalationStatus,
   },
   mixins: [glFeatureFlagMixin()],
+  props: {
+    // eslint-disable-next-line @gitlab/vue-require-required-key
+    value: EscalationStatus.props.value,
+  },
   computed: {
     headerText() {
       return this.escalationPoliciesEnabled ? this.$options.i18n : '';
@@ -23,10 +27,11 @@ export default {
     },
   },
   methods: {
+    // eslint-disable-next-line vue/no-unused-properties -- show() is part of the component's public API
     show() {
       this.$refs.escalationStatus.show();
     },
-    // Pass through to wrapped component
+    // eslint-disable-next-line vue/no-unused-properties -- hide() is part of the component's public API
     hide() {
       this.$refs.escalationStatus.hide();
     },
@@ -39,6 +44,7 @@ export default {
     ref="escalationStatus"
     :header-text="headerText"
     :status-subtexts="statusSubtexts"
+    :value="value"
     v-bind="$attrs"
     v-on="$listeners"
   />

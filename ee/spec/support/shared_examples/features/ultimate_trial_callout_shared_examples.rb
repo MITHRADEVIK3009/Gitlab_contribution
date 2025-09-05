@@ -6,18 +6,12 @@ RSpec.shared_examples 'dashboard ultimate trial callout' do
   end
 
   it 'hides promotion callout if not .com' do
-    allow(Gitlab).to receive(:com?).and_return(false)
-
     visit page_path
 
     expect(page).not_to have_selector '[data-testid="start-trial-banner"]'
   end
 
-  describe '.com' do
-    before do
-      allow(Gitlab).to receive(:com?).and_return(true)
-    end
-
+  describe '.com', :saas do
     it 'shows dismissable promotion callout if default dashboard for an owner', :js do
       group = create(:group)
       group.add_owner(user)
@@ -25,6 +19,7 @@ RSpec.shared_examples 'dashboard ultimate trial callout' do
       allow_any_instance_of(EE::DashboardHelper).to receive(:user_default_dashboard?).and_return(true)
 
       visit page_path
+      wait_for_all_requests
 
       expect(page).to have_selector '[data-testid="start-trial-banner"]'
       expect(page).to have_selector('[data-track-action=render]')
@@ -36,7 +31,8 @@ RSpec.shared_examples 'dashboard ultimate trial callout' do
 
         expect(page).to have_selector('[data-track-action=dismiss_banner]')
         expect(page).to have_selector('[data-track-label=ultimate_banner]')
-        find('.js-close').click
+
+        click_button "Dismiss trial promotion"
       end
 
       expect(page).not_to have_selector '[data-testid="start-trial-banner"]'

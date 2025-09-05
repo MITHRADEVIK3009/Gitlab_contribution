@@ -32,6 +32,12 @@ RSpec.describe Projects::BranchRule, feature_category: :source_code_management d
     end
   end
 
+  describe '#squash_option' do
+    it 'delegates to protected branch' do
+      expect(branch_rule.squash_option).to eq(protected_branch.squash_option)
+    end
+  end
+
   describe '#default_branch?' do
     subject { branch_rule.default_branch? }
 

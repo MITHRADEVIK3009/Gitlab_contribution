@@ -2,7 +2,7 @@
 import { xor } from 'lodash';
 import { GlSprintf } from '@gitlab/ui';
 import { s__ } from '~/locale';
-import { REPORT_TYPES_DEFAULT, SEVERITY_LEVELS } from 'ee/security_dashboard/store/constants';
+import { SEVERITY_LEVELS, REPORT_TYPES_DEFAULT } from 'ee/security_dashboard/constants';
 import BranchExceptionSelector from '../../branch_exception_selector.vue';
 import {
   ANY_OPERATOR,
@@ -16,11 +16,11 @@ import ScanFilterSelector from '../../scan_filter_selector.vue';
 import RuleMultiSelect from '../../rule_multi_select.vue';
 import SectionLayout from '../../section_layout.vue';
 import { buildFiltersFromRule, getDefaultRule, groupVulnerabilityStatesWithDefaults } from '../lib';
+import BranchSelection from '../../branch_selection.vue';
 import SeverityFilter from './scan_filters/severity_filter.vue';
 import AgeFilter from './scan_filters/age_filter.vue';
 import StatusFilters from './scan_filters/status_filters.vue';
 import AttributeFilters from './scan_filters/attribute_filters.vue';
-import BranchSelection from './branch_selection.vue';
 import {
   FILTERS,
   NEWLY_DETECTED,
@@ -327,7 +327,7 @@ export default {
       @changed="$emit('changed', $event)"
     >
       <template #content>
-        <section-layout class="!gl-bg-white" :show-remove-button="false">
+        <section-layout class="!gl-bg-default" :show-remove-button="false">
           <template #content>
             <gl-sprintf :message="$options.scanResultRuleCopy">
               <template #scanType>
@@ -386,7 +386,7 @@ export default {
       <template #content>
         <severity-filter
           :selected="severityLevels"
-          class="!gl-bg-white"
+          class="!gl-bg-default"
           @input="severityLevels = $event"
         />
 
@@ -414,7 +414,7 @@ export default {
         />
 
         <scan-filter-selector
-          class="gl-w-full !gl-bg-white"
+          class="gl-w-full !gl-bg-default"
           :filters="$options.FILTERS"
           :selected="filters"
           :should-disable-filter="shouldDisableFilterSelector"

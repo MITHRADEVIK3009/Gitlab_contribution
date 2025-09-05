@@ -9,6 +9,7 @@ class AwardEmoji < ApplicationRecord
   include Participable
   include GhostUser
   include Importable
+  include EachBatch
 
   belongs_to :awardable, polymorphic: true # rubocop:disable Cop/PolymorphicAssociations
   belongs_to :user
@@ -27,6 +28,7 @@ class AwardEmoji < ApplicationRecord
   scope :upvotes, -> { named(UPVOTE_NAME) }
   scope :named, ->(names) { where(name: names) }
   scope :awarded_by, ->(users) { where(user: users) }
+  scope :by_awardable, ->(type, ids) { where(awardable_type: type, awardable_id: ids) }
 
   after_destroy :expire_cache
   after_save :expire_cache
@@ -68,8 +70,13 @@ class AwardEmoji < ApplicationRecord
   def url
     return if TanukiEmoji.find_by_alpha_code(name)
 
-    Groups::CustomEmojiFinder.new(resource_parent, { include_ancestor_groups: true }).execute
-      .by_name(name)&.select(:file)&.first&.url
+    BatchLoader.for(name).batch(key: resource_parent) do |names, loader|
+      emoji = Groups::CustomEmojiFinder.new(resource_parent, { include_ancestor_groups: true }).execute.by_name(names).select(:file)
+
+      emoji.each do |e|
+        loader.call(e.name, e.url)
+      end
+    end
   end
 
   def expire_cache

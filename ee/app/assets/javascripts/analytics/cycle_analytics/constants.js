@@ -1,5 +1,3 @@
-import { getValueStreamMetrics } from 'ee/api/analytics_api';
-import { METRIC_TYPE_SUMMARY, METRIC_TYPE_TIME_SUMMARY } from '~/api/analytics_api';
 import { OVERVIEW_STAGE_ID } from '~/analytics/cycle_analytics/constants';
 import { __, s__ } from '~/locale';
 import { DEFAULT_NULL_SERIES_OPTIONS } from '../shared/constants';
@@ -20,26 +18,11 @@ export const TASKS_BY_TYPE_FILTERS = {
 
 export const DEFAULT_VALUE_STREAM_ID = 'default';
 
-export const FETCH_VALUE_STREAM_DATA = 'fetchValueStreamData';
-
 export const OVERVIEW_STAGE_CONFIG = {
   id: OVERVIEW_STAGE_ID,
   title: __('Overview'),
   icon: 'home',
 };
-
-export const METRICS_REQUESTS = [
-  {
-    endpoint: METRIC_TYPE_TIME_SUMMARY,
-    request: getValueStreamMetrics,
-    name: __('time summary'),
-  },
-  {
-    endpoint: METRIC_TYPE_SUMMARY,
-    request: getValueStreamMetrics,
-    name: __('recent activity'),
-  },
-];
 
 export const DURATION_OVERVIEW_CHART_NO_DATA = s__('CycleAnalytics|No data');
 export const DURATION_OVERVIEW_CHART_NO_DATA_LEGEND_ITEM = {
@@ -74,7 +57,7 @@ export const EMPTY_STATE_TITLE = s__(
 export const EMPTY_STATE_DESCRIPTION = s__(
   'CycleAnalytics|Create a custom value stream to view metrics about stages specific to your development process. Use your value stream to visualize your DevSecOps lifecycle, determine the velocity of your group, and identify inefficient processes.',
 );
-export const EMPTY_STATE_ACTION_TEXT = s__('CycleAnalytics|New value stream…');
+export const EMPTY_STATE_ACTION_TEXT = s__('CycleAnalytics|New value stream');
 export const EMPTY_STATE_SECONDARY_TEXT = __('Learn more');
 export const EMPTY_STATE_FILTER_ERROR_TITLE = __(
   'Value Stream Analytics can help you determine your team’s velocity',

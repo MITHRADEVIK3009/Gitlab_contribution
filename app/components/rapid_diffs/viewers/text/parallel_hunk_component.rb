@@ -4,24 +4,36 @@ module RapidDiffs
   module Viewers
     module Text
       class ParallelHunkComponent < ViewComponent::Base
-        def initialize(diff_hunk:, diff_file:)
+        with_collection_parameter :diff_hunk
+
+        def initialize(diff_hunk:, file_hash:, file_path:)
           @diff_hunk = diff_hunk
-          @diff_file = diff_file
+          @file_hash = file_hash
+          @file_path = file_path
         end
 
-        def sides(line_pair)
-          [
+        def id(line)
+          line.id(@file_hash)
+        end
+
+        def line_pairs
+          @diff_hunk.parallel_lines.map do |pair|
             {
-              line: line_pair[:left],
-              position: :old,
-              border: :right
-            },
-            {
-              line: line_pair[:right],
-              position: :new,
-              border: :both
+              line_id: id(pair[:left] || pair[:right]),
+              sides: [
+                {
+                  line: pair[:left],
+                  position: :old,
+                  border: :right
+                },
+                {
+                  line: pair[:right],
+                  position: :new,
+                  border: :both
+                }
+              ]
             }
-          ]
+          end
         end
       end
     end

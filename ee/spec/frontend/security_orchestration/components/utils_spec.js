@@ -1,4 +1,5 @@
 import {
+  addIdsToPolicy,
   checkForPerformanceRisk,
   hasScheduledRule,
   isPolicyInherited,
@@ -17,6 +18,7 @@ import {
   isProject,
   isGroup,
   isScanningReport,
+  extractPolicyContent,
 } from 'ee/security_orchestration/components/utils';
 import {
   EXCLUDING,
@@ -24,12 +26,26 @@ import {
 } from 'ee/security_orchestration/components/policy_editor/scope/constants';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
 import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
+import { DEFAULT_SCAN_EXECUTION_POLICY } from 'ee/security_orchestration/components/policy_editor/scan_execution/lib';
 import {
   mockDastScanExecutionObject,
   mockDastScanExecutionManifest,
   mockScheduleScanExecutionObject,
   mockScheduleScanExecutionManifest,
 } from '../mocks/mock_scan_execution_policy_data';
+
+describe('addIdsToPolicy', () => {
+  it('adds ids to a policy with actions and rules', () => {
+    expect(addIdsToPolicy({ actions: [{}], rules: [{}] })).toStrictEqual({
+      actions: [{ id: 'action_1' }],
+      rules: [{ id: 'rule_2' }],
+    });
+  });
+
+  it('does not add ids to a policy with no actions and no rules', () => {
+    expect(addIdsToPolicy({ name: 'the best' })).toStrictEqual({ name: 'the best' });
+  });
+});
 
 describe(isPolicyInherited, () => {
   it.each`
@@ -291,4 +307,30 @@ describe('checkForPerformanceRisk', () => {
       expect(checkForPerformanceRisk({ namespaceType, policy, projectsCount })).toBe(output);
     },
   );
+
+  describe('extractPolicyContent', () => {
+    const defaultPayload = {};
+    const extractedPolicyContent = {
+      actions: [{ scan: 'secret_detection' }],
+      description: '',
+      enabled: true,
+      name: '',
+      rules: [{ branches: ['*'], type: 'pipeline' }],
+      skip_ci: {
+        allowed: true,
+      },
+    };
+
+    it.each`
+      type                       | manifest                         | withType | expectedManifest
+      ${'scan_execution_policy'} | ${DEFAULT_SCAN_EXECUTION_POLICY} | ${false} | ${extractedPolicyContent}
+      ${'scan_execution_policy'} | ${DEFAULT_SCAN_EXECUTION_POLICY} | ${true}  | ${{ ...extractedPolicyContent, type: 'scan_execution_policy' }}
+      ${'scan_execution_policy'} | ${''}                            | ${true}  | ${defaultPayload}
+    `(
+      'returns output without type wrapper for $type and withType $withType',
+      ({ type, manifest, withType, expectedManifest }) => {
+        expect(extractPolicyContent({ manifest, type, withType })).toEqual(expectedManifest);
+      },
+    );
+  });
 });

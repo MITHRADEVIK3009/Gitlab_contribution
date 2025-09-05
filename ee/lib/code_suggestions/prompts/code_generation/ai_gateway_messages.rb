@@ -4,7 +4,7 @@ module CodeSuggestions
   module Prompts
     module CodeGeneration
       class AiGatewayMessages < CodeSuggestions::Prompts::Base
-        include Gitlab::Utils::StrongMemoize
+        include Gitlab::Llm::Chain::Concerns::XrayContext
 
         PROMPT_COMPONENT_TYPE = 'code_editor_generation'
         PROMPT_ID = 'code_suggestions/generations'
@@ -23,16 +23,38 @@ module CodeSuggestions
                   content_above_cursor: content_above_cursor,
                   content_below_cursor: content_below_cursor,
                   language_identifier: language.name,
-                  prompt_id: PROMPT_ID,
                   stream: params.fetch(:stream, false),
-                  prompt_enhancer: code_generation_enhancer
+                  prompt_enhancer: code_generation_enhancer,
+                  **prompt_info
                 }
               }
-            ]
+            ],
+            **model_metadata
           }
         end
 
         private
+
+        def prompt_info
+          prompt_version =
+            if model_metadata.present?
+              '^1.0.0'
+            elsif Feature.enabled?(:incident_fail_over_generation_provider, current_user)
+              # vertex + claude_3_5_sonnet_20240620
+              '2.0.0'
+            elsif Feature.enabled?(:use_gemini_2_5_flash_in_code_generation, current_user)
+              # vertex + gemini-2.5-flash
+              '1.2.0-dev'
+            else
+              # anthropic + claude-sonnet-4-20250514
+              '^1.0.0'
+            end
+
+          {
+            prompt_id: PROMPT_ID,
+            prompt_version: prompt_version
+          }
+        end
 
         def code_generation_enhancer
           # the fields here are used in AIGW to populate prompt template
@@ -96,8 +118,8 @@ module CodeSuggestions
           if libraries.any?
             Gitlab::InternalEvents.track_event(
               'include_repository_xray_data_into_code_generation_prompt',
-              project: params[:project],
-              namespace: params[:project]&.namespace,
+              project: project,
+              namespace: project&.namespace,
               user: params[:current_user]
             )
           end
@@ -105,24 +127,45 @@ module CodeSuggestions
           { libraries: libraries }
         end
 
-        def libraries
-          return [] unless xray_report
-
-          xray_report.libs.map { |l| l['name'] } # rubocop:disable Rails/Pluck -- libs is an array
-        end
-        strong_memoize_attr :libraries
-
-        def xray_report
-          ::Projects::XrayReport.for_project(params[:project]).for_lang(language.x_ray_lang).first
-        end
-        strong_memoize_attr :xray_report
-
         def user_instruction_params
           instruction = params[:instruction]&.instruction.presence ||
             'Generate the best possible code based on instructions.'
 
           { user_instruction: instruction }
         end
+
+        def model_metadata
+          params = ::Gitlab::Llm::AiGateway::ModelMetadata.new(feature_setting: feature_setting).to_params
+
+          return { model_metadata: params } if params && use_model_metadata?
+
+          {}
+        end
+
+        def project
+          params[:project]
+        end
+
+        # rubocop:disable Gitlab/NoCodeCoverageComment -- covered, read comment below
+        # :nocov: undercoverage spec keeps failing here but this method is covered with tests
+        # in ee/spec/lib/code_suggestions/prompts/code_generation/ai_gateway_messages_spec.rb
+        # Through shared examples
+        def use_model_metadata?
+          return true if ::Ai::AmazonQ.connected?
+
+          return false if feature_setting.nil?
+
+          return true if feature_setting.self_hosted?
+          return true if feature_setting.try(:offered_model_ref).present?
+
+          # we only need to return an empty feature setting if those FFs are enabled
+          return false if Feature.enabled?(:incident_fail_over_generation_provider, current_user)
+          return false if Feature.enabled?(:use_gemini_2_5_flash_in_code_generation, current_user)
+
+          true
+        end
+        # :nocov:
+        # rubocop:enable Gitlab/NoCodeCoverageComment
       end
     end
   end

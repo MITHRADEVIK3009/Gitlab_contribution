@@ -44,11 +44,11 @@ module EE
             }
           end
 
-          # rubocop: disable CodeReuse/ActiveRecord
           def parent_records(parent, ids)
-            parent.epics.where(iid: ids.to_a)
+            return ::Epic.none unless parent.is_a?(Group)
+
+            parent.epics.iid_in(ids.to_a)
           end
-          # rubocop: enable CodeReuse/ActiveRecord
 
           def parent_type
             :group

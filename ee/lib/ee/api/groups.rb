@@ -18,7 +18,7 @@ module EE
 
           override :allowable_find_params
           def allowable_find_params
-            super + [:repository_storage, :marked_for_deletion_on]
+            super + [:repository_storage]
           end
 
           override :create_group
@@ -81,6 +81,16 @@ module EE
             authorize! :create_group_via_api
           end
 
+          override :check_query_limit
+          def check_query_limit
+            # Short circuit if tracking is disabled
+            return unless ::Gitlab::QueryLimiting.enabled?
+            return unless params[:duo_availability].present? && ::Ai::AmazonQ.connected?
+
+            # AmazonQ can trigger service account removal from group and nested namespaces which causes too many queries
+            ::Gitlab::QueryLimiting.disable!('https://gitlab.com/gitlab-org/gitlab/-/issues/510174', new_threshold: 200)
+          end
+
           def check_audit_events_available!(group)
             forbidden! unless group.licensed_feature_available?(:audit_events)
           end
@@ -95,53 +105,10 @@ module EE
             can?(current_user, :admin_group, user_group) ? params : params.merge(author_id: current_user.id)
           end
 
-          def users_params_error
-            format(
-              _("At least one of %{params} must be true"), params: ::Groups::UsersFinder::ALLOWED_FILTERS.join(', ')
-            )
-          end
-
-          def any_allowed_filters_present?(params)
-            ::Groups::UsersFinder::ALLOWED_FILTERS.any? { |param| params[param].presence }
-          end
-
-          def immediately_delete_subgroup_error(group)
-            if !group.subgroup?
-              '`permanently_remove` option is only available for subgroups.'
-            elsif !group.marked_for_deletion?
-              'Group must be marked for deletion first.'
-            elsif group.full_path != params[:full_path]
-              '`full_path` is incorrect. You must enter the complete path for the subgroup.'
-            end
-          end
-
           def check_ssh_certificate_available_to_group(group)
             not_found!('Group') unless group
-            not_found! unless ::Feature.enabled?(:ssh_certificates_rest_endpoints, group)
             not_found! unless group.licensed_feature_available?(:ssh_certificates)
             forbidden!('Group') if group.has_parent?
-          end
-
-          override :delete_group
-          def delete_group(group)
-            return super unless group.adjourned_deletion?
-
-            if ::Gitlab::Utils.to_boolean(params[:permanently_remove])
-              error = immediately_delete_subgroup_error(group)
-              return super if error.nil?
-
-              render_api_error!(error, 400)
-            end
-
-            result = destroy_conditionally!(group) do |group|
-              ::Groups::MarkForDeletionService.new(group, current_user).execute
-            end
-
-            if result[:status] == :success
-              accepted!
-            else
-              render_api_error!(result[:message], 400)
-            end
           end
         end
 
@@ -196,11 +163,20 @@ module EE
               use :pagination
             end
             get '/', feature_category: :audit_events, urgency: :low do
-              level = ::Gitlab::Audit::Levels::Group.new(group: user_group)
-              audit_events = AuditEventFinder.new(
-                level: level,
-                params: audit_event_finder_params
-              ).execute
+              audit_event_finder_params[:optimize_offset] = true
+
+              if ::Feature.enabled?(:read_audit_events_from_new_tables, user_group)
+                audit_events = ::AuditEvents::GroupAuditEventFinder.new(
+                  group: user_group,
+                  params: audit_event_finder_params
+                ).execute
+              else
+                level = ::Gitlab::Audit::Levels::Group.new(group: user_group)
+                audit_events = AuditEventFinder.new(
+                  level: level,
+                  params: audit_event_finder_params
+                ).execute
+              end
 
               present paginate_with_strategies(audit_events), with: EE::API::Entities::AuditEvent
             end
@@ -212,30 +188,48 @@ module EE
               requires :audit_event_id, type: Integer, desc: 'The ID of the audit event'
             end
             get '/:audit_event_id', feature_category: :audit_events do
-              level = ::Gitlab::Audit::Levels::Group.new(group: user_group)
               # rubocop: disable CodeReuse/ActiveRecord, Rails/FindById
               # This is not `find_by!` from ActiveRecord
-              audit_event = AuditEventFinder.new(level: level, params: audit_event_finder_params)
-                .find_by!(id: params[:audit_event_id])
+              if ::Feature.enabled?(:read_audit_events_from_new_tables, user_group)
+                audit_event = ::AuditEvents::GroupAuditEventFinder.new(
+                  group: user_group,
+                  params: audit_event_finder_params
+                ).find_by!(id: params[:audit_event_id])
+              else
+                level = ::Gitlab::Audit::Levels::Group.new(group: user_group)
+                audit_event = AuditEventFinder.new(level: level, params: audit_event_finder_params)
+                  .find_by!(id: params[:audit_event_id])
+              end
               # rubocop: enable CodeReuse/ActiveRecord, Rails/FindById
-
               present audit_event, with: EE::API::Entities::AuditEvent
             end
           end
 
-          desc 'Restore a group.'
-          post ':id/restore', feature_category: :groups_and_projects do
-            authorize! :remove_group, user_group
-            break not_found! unless user_group.licensed_feature_available?(:adjourned_deletion_for_projects_and_groups)
+          desc 'Get a list of SAML users of the group' do
+            success ::API::Entities::UserPublic
+            is_array true
+          end
+          params do
+            optional :username, type: String, desc: 'Return single user with a specific username.'
+            optional :search, type: String, desc: 'Search users by name, email, username.'
+            optional :active, type: Grape::API::Boolean, default: false, desc: 'Return only active users.'
+            optional :blocked, type: Grape::API::Boolean, default: false, desc: 'Return only blocked users.'
+            optional :created_after, type: DateTime, desc: 'Return users created after the specified time.'
+            optional :created_before, type: DateTime, desc: 'Return users created before the specified time.'
 
-            result = ::Groups::RestoreService.new(user_group, current_user).execute
-            user_group.preload_shared_group_links
+            use :pagination
+          end
+          get ':id/saml_users', feature_category: :system_access do
+            authenticate!
+            bad_request!('Must be a top-level group') unless user_group.root?
 
-            if result[:status] == :success
-              present user_group, with: ::API::Entities::GroupDetail, current_user: current_user
-            else
-              render_api_error!(result[:message], 400)
-            end
+            finder = ::Authn::GroupSamlUsersFinder.new(
+              current_user,
+              declared_params.merge(group: user_group))
+
+            users = finder.execute.preload(:identities, :group_scim_identities, :instance_scim_identities) # rubocop: disable CodeReuse/ActiveRecord -- preload
+
+            present paginate(users), with: ::API::Entities::UserPublic
           end
 
           desc 'Get a list of users provisioned by the group' do
@@ -260,41 +254,6 @@ module EE
               declared_params.merge(provisioning_group: user_group))
 
             users = finder.execute.preload(:identities)
-
-            present paginate(users), with: ::API::Entities::UserPublic
-          end
-          # rubocop: enable CodeReuse/ActiveRecord
-
-          desc 'Get a list of users for the group' do
-            success code: 200, model: ::API::Entities::UserPublic
-            failure [
-              { code: 400, message: 'Bad request' },
-              { code: 403, message: 'Forbidden' },
-              { code: 404, message: '404 Not Found' }
-            ]
-          end
-          params do
-            optional :search, type: String, desc: 'Search users by name, email or username'
-            optional :active, type: ::Grape::API::Boolean, default: false, desc: 'Filters only active users'
-
-            optional :include_saml_users,
-              type: Grape::API::Boolean,
-              desc: 'Return users with a SAML identity in this group'
-            optional :include_service_accounts,
-              type: Grape::API::Boolean,
-              desc: 'Return service accounts owned by this group'
-            at_least_one_of :include_saml_users, :include_service_accounts
-
-            use :pagination
-          end
-          # rubocop: disable CodeReuse/ActiveRecord
-          get ':id/users', feature_category: :user_management do
-            authorize! :read_saml_user, user_group
-            params = declared_params(include_missing: false).except!(:id)
-            bad_request!(users_params_error) unless any_allowed_filters_present?(params)
-
-            finder = ::Groups::UsersFinder.new(current_user, user_group, params)
-            users = finder.execute.preload(:identities, :scim_identities)
 
             present paginate(users), with: ::API::Entities::UserPublic
           end

@@ -37,7 +37,61 @@ RSpec.describe Sidebars::Admin::Menus::AdminSettingsMenu, feature_category: :nav
 
       context 'when user can view member roles' do
         before do
+          allow(Ability).to receive(:allowed?).and_call_original
           allow(Ability).to receive(:allowed?).with(user, :view_member_roles).and_return(true)
+        end
+
+        it { is_expected.to be_present }
+
+        context 'when in SaaS mode', :saas do
+          context 'when custom_admin_roles feature flag is disabled' do
+            before do
+              stub_feature_flags(custom_admin_roles: false)
+            end
+
+            it { is_expected.not_to be_present }
+          end
+
+          context 'when custom_admin_roles feature flag is enabled' do
+            before do
+              stub_feature_flags(custom_admin_roles: true)
+            end
+
+            it { is_expected.to be_present }
+          end
+        end
+      end
+    end
+
+    describe 'Usage quotas' do
+      let(:item_id) { :admin_usage_quotas }
+
+      context 'when the instance is a Dedicated instance' do
+        before do
+          stub_application_setting(gitlab_dedicated_instance: true)
+        end
+
+        it { is_expected.to be_present }
+
+        context 'when in SaaS mode', :saas do
+          before do
+            stub_application_setting(gitlab_dedicated_instance: false)
+          end
+
+          it { is_expected.not_to be_present }
+        end
+      end
+    end
+
+    describe 'Service accounts menu', feature_category: :user_management do
+      let(:item_id) { :service_accounts }
+
+      it { is_expected.not_to be_present }
+
+      context 'when user can view service accounts' do
+        before do
+          allow(Ability).to receive(:allowed?).and_call_original
+          allow(Ability).to receive(:allowed?).with(user, :admin_service_accounts).and_return(true)
         end
 
         it { is_expected.to be_present }
@@ -46,6 +100,12 @@ RSpec.describe Sidebars::Admin::Menus::AdminSettingsMenu, feature_category: :nav
           it { is_expected.not_to be_present }
         end
       end
+    end
+
+    describe 'Search', feature_category: :global_search do
+      let(:item_id) { :search }
+
+      it { is_expected.to be_present }
     end
   end
 end

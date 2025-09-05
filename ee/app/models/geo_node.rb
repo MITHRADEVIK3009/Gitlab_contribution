@@ -4,13 +4,16 @@ class GeoNode < ApplicationRecord
   include Presentable
   include Geo::SelectiveSync
   include StripAttribute
+  include Gitlab::EncryptedAttribute
 
   SELECTIVE_SYNC_TYPES = %w[namespaces shards].freeze
 
   # Array of repository storages to synchronize for selective sync by shards
-  serialize :selective_sync_shards, Array # rubocop:disable Cop/ActiveRecordSerialize
+  serialize :selective_sync_shards, type: Array
 
-  belongs_to :oauth_application, class_name: 'Doorkeeper::Application', dependent: :destroy, autosave: true # rubocop: disable Cop/ActiveRecordDependent
+  # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
+  belongs_to :oauth_application, class_name: 'Authn::OauthApplication', dependent: :destroy, autosave: true
+  # rubocop:enable Cop/ActiveRecordDependent -- legacy usage
 
   has_many :geo_node_namespace_links
   has_many :namespaces, through: :geo_node_namespace_links
@@ -48,17 +51,20 @@ class GeoNode < ApplicationRecord
 
   alias_method :repair, :save # the `update_dependents_attributes` hook will take care of it
 
-  scope :with_url_prefix, ->(prefix) { where('url LIKE ?', "#{prefix}%") }
+  scope :with_url_prefix, ->(prefix) { where('url LIKE ?', "#{sanitize_sql_like(prefix.to_s)}%") }
   scope :secondary_nodes, -> { where(primary: false) }
   scope :name_in, ->(names) { where(name: names) }
   scope :ordered, -> { order(:id) }
   scope :enabled, -> { where(enabled: true) }
 
+  # rubocop:disable Gitlab/Rails/AttrEncrypted -- cop was added later than this code
+  # The cop purports to be autocorrectable, but applying it breaks CI
   attr_encrypted :secret_access_key,
-    key: Settings.attr_encrypted_db_key_base_32,
+    key: :db_key_base_32,
     algorithm: 'aes-256-gcm',
     mode: :per_attribute_iv,
     encode: true
+  # rubocop:enable Gitlab/Rails/AttrEncrypted
 
   strip_attributes! :name
 
@@ -80,7 +86,11 @@ class GeoNode < ApplicationRecord
     def current_node
       return unless column_names.include?('name')
 
-      GeoNode.find_by(name: current_node_name)
+      node = GeoNode.find_by(name: current_node_name)
+      return node if node
+
+      sanitizer = Geo::NodeNameSanitizer.new(name: current_node_name, url: current_node_url)
+      GeoNode.find_by(name: sanitizer.sanitized_name)
     end
 
     def primary_node
@@ -93,7 +103,7 @@ class GeoNode < ApplicationRecord
       query = status_table[:id].eq(nil)
         .or(status_table[:cursor_last_event_id].eq(nil))
         .or(status_table[:last_successful_status_check_at].eq(nil))
-        .or(status_table[:last_successful_status_check_at].lt(10.minutes.ago))
+        .or(status_table[:last_successful_status_check_at].lt(1.hour.ago))
 
       left_join_status.where(query)
     end
@@ -103,7 +113,9 @@ class GeoNode < ApplicationRecord
     end
 
     def current?(node)
-      node.present? && current_node_name == node.name
+      return false unless node.present?
+
+      Geo::NodeNameSanitizer.new(name: node.name, url: node.url).match?(current_node_name)
     end
 
     # Tries to find a GeoNode by oauth_application_id, returning nil if none could be found.
@@ -127,24 +139,6 @@ class GeoNode < ApplicationRecord
 
   def uses_ssh_key?
     secondary? && clone_protocol == 'ssh'
-  end
-
-  def name
-    value = read_attribute(:name)
-
-    if looks_like_url_field_missing_slash?(value)
-      add_ending_slash(value)
-    else
-      value
-    end
-  end
-
-  def name=(value)
-    if looks_like_url_field_missing_slash?(value)
-      write_with_ending_slash(:name, value)
-    else
-      write_attribute(:name, value)
-    end
   end
 
   def url
@@ -219,19 +213,19 @@ class GeoNode < ApplicationRecord
   end
 
   def geo_replication_details_url
-    return unless self.secondary?
+    return unless secondary?
 
     replicator_class =
       ::Gitlab::Geo.replication_enabled_replicator_classes.first || ::Gitlab::Geo.verification_enabled_replicator_classes.first
 
     # redirect to the replicables for the first SSF data type
     Gitlab::Routing.url_helpers.site_replicables_admin_geo_node_url(
-      id: self.id, replicable_name_plural: replicator_class.replicable_name_plural, **url_helper_args
+      id: id, replicable_name_plural: replicator_class.replicable_name_plural, **url_helper_args
     )
   end
 
   def missing_oauth_application?
-    self.primary? ? false : !oauth_application.present?
+    primary? ? false : !oauth_application.present?
   end
 
   def update_clone_url!
@@ -240,65 +234,10 @@ class GeoNode < ApplicationRecord
     # Update with update_column to prevent calling callbacks as this method will
     # be called in an initializer and we don't want other callbacks
     # to mess with uninitialized dependencies.
-    if clone_url_prefix_changed?
-      Gitlab::AppLogger.info "Geo: modified clone_url_prefix to #{clone_url_prefix}"
-      update_column(:clone_url_prefix, clone_url_prefix)
-    end
-  end
+    return unless clone_url_prefix_changed?
 
-  def container_repositories
-    return ContainerRepository.none unless Geo::ContainerRepositoryRegistry.replication_enabled?
-    return ContainerRepository.all unless selective_sync?
-
-    ContainerRepository.project_id_in(projects)
-  end
-
-  def container_repositories_include?(container_repository_id)
-    return false unless Geo::ContainerRepositoryRegistry.replication_enabled?
-    return true unless selective_sync?
-
-    container_repositories.where(id: container_repository_id).exists?
-  end
-
-  def designs
-    projects.with_designs
-  end
-
-  def designs_include?(project_id)
-    return true unless selective_sync?
-
-    designs.where(id: project_id).exists?
-  end
-
-  # @param primary_key_in [Range, LfsObject] arg to pass to primary_key_in scope
-  # @return [ActiveRecord::Relation<LfsObject>] scope of LfsObject filtered by selective sync settings and primary key arg
-  def lfs_objects(primary_key_in:)
-    return LfsObject.primary_key_in(primary_key_in) unless selective_sync?
-
-    ids = LfsObjectsProject.project_id_in(projects)
-                           .where(lfs_object_id: primary_key_in)
-                           .select(:lfs_object_id)
-                           .distinct
-
-    LfsObject.where(id: ids)
-  end
-
-  def projects
-    return Project.all unless selective_sync?
-
-    if selective_sync_by_namespaces?
-      projects_for_selected_namespaces
-    elsif selective_sync_by_shards?
-      projects_for_selected_shards
-    else
-      Project.none
-    end
-  end
-
-  def projects_include?(project_id)
-    return true unless selective_sync?
-
-    projects.where(id: project_id).exists?
+    Gitlab::AppLogger.info "Geo: modified clone_url_prefix to #{clone_url_prefix}"
+    update_column(:clone_url_prefix, clone_url_prefix)
   end
 
   def replication_slots_count
@@ -334,7 +273,7 @@ class GeoNode < ApplicationRecord
   end
 
   def ensure_access_keys!
-    return if self.access_key.present? && self.encrypted_secret_access_key.present?
+    return if access_key.present? && encrypted_secret_access_key.present?
 
     keys = Gitlab::Geo.generate_access_keys
 
@@ -351,8 +290,8 @@ class GeoNode < ApplicationRecord
   end
 
   def update_dependents_attributes
-    if self.primary?
-      self.oauth_application&.destroy
+    if primary?
+      oauth_application&.destroy
       self.oauth_application = nil
 
       update_clone_url
@@ -363,16 +302,16 @@ class GeoNode < ApplicationRecord
 
   # Prevent locking yourself out
   def require_current_node_to_be_primary
-    if name == self.class.current_node_name
-      errors.add(:base, _('Current node must be the primary node or you will be locking yourself out'))
-    end
+    return unless name == self.class.current_node_name
+
+    errors.add(:base, _('Current node must be the primary node or you will be locking yourself out'))
   end
 
   # Prevent creating a Geo Node unless Hashed Storage is enabled
   def require_hashed_storage
-    unless Gitlab::CurrentSettings.hashed_storage_enabled?
-      errors.add(:base, _('Hashed Storage must be enabled to use Geo'))
-    end
+    return if Gitlab::CurrentSettings.hashed_storage_enabled?
+
+    errors.add(:base, _('Hashed Storage must be enabled to use Geo'))
   end
 
   def update_clone_url
@@ -383,25 +322,17 @@ class GeoNode < ApplicationRecord
     return unless uri
 
     if oauth_application.nil?
-      self.build_oauth_application
-      self.oauth_application.trusted = true
-      self.oauth_application.confidential = true
+      build_oauth_application
+      oauth_application.trusted = true
+      oauth_application.confidential = true
     end
 
-    self.oauth_application.name = "Geo node: #{self.url}"
-    self.oauth_application.redirect_uri = oauth_callback_url
+    oauth_application.name = "Geo node: #{url}"
+    oauth_application.redirect_uri = oauth_callback_url
   end
 
   def expire_cache!
     Gitlab::Geo.expire_cache!
-  end
-
-  # This method is required for backward compatibility. If it
-  # returns true,  then we can be fairly confident they did not
-  # set gitlab_rails['geo_node_name']. But if it returns false,
-  # then we aren't sure, so we shouldn't touch the name value.
-  def looks_like_url_field_missing_slash?(value)
-    add_ending_slash(value) == url
   end
 
   def read_with_ending_slash(attribute)
@@ -413,7 +344,7 @@ class GeoNode < ApplicationRecord
   def read_without_ending_slash(attribute)
     value = read_attribute(attribute)
 
-    remove_ending_slash(value)
+    Geo::NodeNameSanitizer.new(name: value).name_without_slash
   end
 
   def write_with_ending_slash(attribute, value)
@@ -423,23 +354,6 @@ class GeoNode < ApplicationRecord
   end
 
   def add_ending_slash(value)
-    return value if value.blank?
-    return value if value.end_with?('/')
-
-    "#{value}/"
-  end
-
-  def remove_ending_slash(value)
-    return value if value.blank?
-
-    value.sub(%r{/$}, '')
-  end
-
-  def projects_for_selected_namespaces
-    Project.where(Project.arel_table.name => { namespace_id: selected_namespaces_and_descendants.select(:id) })
-  end
-
-  def projects_for_selected_shards
-    Project.within_shards(selective_sync_shards)
+    Geo::NodeNameSanitizer.new(name: value).name_with_slash
   end
 end

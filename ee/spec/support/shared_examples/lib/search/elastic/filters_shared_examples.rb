@@ -50,16 +50,52 @@ RSpec.shared_examples 'a query filtered by state' do
   end
 end
 
+RSpec.shared_examples 'a query filtered by author' do
+  it 'does not apply author filters by default' do
+    assert_names_in_query(build, without: %w[filters:author filters:not_author])
+  end
+
+  context 'when author_username option is provided' do
+    let(:options) { base_options.merge(author_username: user.username) }
+
+    it 'applies the filter' do
+      assert_names_in_query(build, with: %w[filters:author])
+    end
+  end
+
+  context 'when not_author_username option is provided' do
+    let(:options) { base_options.merge(not_author_username: user.username) }
+
+    it 'applies the filter' do
+      assert_names_in_query(build, with: %w[filters:not_author])
+    end
+  end
+end
+
+RSpec.shared_examples 'a query filtered by labels' do
+  it 'does not include labels filter by default' do
+    assert_names_in_query(build, without: %w[filters:label_ids])
+  end
+
+  context 'when label_name option is provided' do
+    let(:options) { base_options.merge(label_name: [label.name]) }
+
+    it 'applies label filters' do
+      assert_names_in_query(build, with: %w[filters:label_ids])
+    end
+  end
+end
+
 # requires authorized_project and private_project project defined in caller
 RSpec.shared_examples 'a query filtered by confidentiality' do
   context 'when user has role which allows viewing confidential data' do
     it 'applies all confidential filters' do
       assert_names_in_query(subject,
         with: %w[
-          filters:non_confidential
-          filters:confidential
-          filters:confidential:as_author
-          filters:confidential:as_assignee
+          filters:confidentiality:projects:non_confidential
+          filters:confidentiality:projects:confidential
+          filters:confidentiality:projects:confidential:as_author
+          filters:confidentiality:projects:confidential:as_assignee
         ])
     end
 
@@ -67,12 +103,12 @@ RSpec.shared_examples 'a query filtered by confidentiality' do
       let(:project_ids) { [authorized_project.id] }
 
       it 'does not apply the confidential filters' do
-        assert_names_in_query(subject, without: %w[
-          filters:confidential
-          filters:non_confidential
-          filters:confidential:as_author
-          filters:confidential:as_assignee
-          filters:confidential:project:membership:id
+        assert_names_in_query(subject, with: %w[
+          filters:confidentiality:projects:confidential
+          filters:confidentiality:projects:non_confidential
+          filters:confidentiality:projects:confidential:as_author
+          filters:confidentiality:projects:confidential:as_assignee
+          filters:confidentiality:projects:confidential:project:membership:id
         ])
       end
     end
@@ -83,11 +119,11 @@ RSpec.shared_examples 'a query filtered by confidentiality' do
 
     it 'applies all confidential filters' do
       assert_names_in_query(subject, with: %w[
-        filters:non_confidential
-        filters:confidential
-        filters:confidential:as_author
-        filters:confidential:as_assignee
-        filters:confidential:project:membership:id
+        filters:confidentiality:projects:non_confidential
+        filters:confidentiality:projects:confidential
+        filters:confidentiality:projects:confidential:as_author
+        filters:confidentiality:projects:confidential:as_assignee
+        filters:confidentiality:projects:confidential:project:membership:id
       ])
     end
   end
@@ -97,13 +133,69 @@ RSpec.shared_examples 'a query filtered by confidentiality' do
     let(:project_ids) { [private_project.id] }
 
     it 'only applies the non-confidential filter' do
-      assert_names_in_query(subject, with: %w[filters:non_confidential],
+      assert_names_in_query(subject, with: %w[filters:confidentiality:projects:non_confidential],
         without: %w[
-          filters:confidential
-          filters:confidential:as_author
-          filters:confidential:as_assignee
-          filters:confidential:project:membership:id
+          filters:confidentiality:projects:confidential
+          filters:confidentiality:projects:confidential:as_author
+          filters:confidentiality:projects:confidential:as_assignee
+          filters:confidentiality:projects:confidential:project:membership:id
         ])
+    end
+  end
+end
+
+# requires group, authorized_project and private_project project defined in caller
+RSpec.shared_examples 'a query filtered by project authorization' do
+  context 'for global search' do
+    let(:options) do
+      base_options.merge(search_level: :global, project_ids: [authorized_project.id, private_project.id])
+    end
+
+    it 'applies authorization filters' do
+      assert_names_in_query(build, with: %w[filters:permissions:global:project_visibility_level:public_and_internal])
+    end
+
+    context 'when project_ids is passed :any' do
+      let(:options) do
+        base_options.merge(search_level: :global, project_ids: [authorized_project.id, private_project.id])
+      end
+
+      it 'applies authorization filters' do
+        assert_names_in_query(build, with: %w[filters:permissions:global:project_visibility_level:public_and_internal],
+          without: %w[filters:level:group:project_visibility_level:public_and_internal
+            filters:permissions:group
+            filters:level:project
+            filters:permissions:project])
+      end
+    end
+  end
+
+  context 'for group search' do
+    let(:options) do
+      base_options.merge(search_level: :group, group_ids: [group.id],
+        project_ids: [authorized_project.id, private_project.id])
+    end
+
+    it 'applies authorization filters' do
+      assert_names_in_query(build, with: %w[filters:level:group
+        filters:permissions:group:project_visibility_level:public_and_internal],
+        without: %w[filters:permissions:global:project_visibility_level:public_and_internal
+          filters:level:project
+          filters:permissions:project:project_visibility_level:public_and_internal])
+    end
+  end
+
+  context 'for project search' do
+    let(:options) do
+      base_options.merge(search_level: :project, project_ids: [authorized_project.id], group_ids: [group.id])
+    end
+
+    it 'applies authorization filters' do
+      assert_names_in_query(build, with: %w[filters:level:project
+        filters:permissions:project:project_visibility_level:public_and_internal],
+        without: %w[filters:permissions:global:project_visibility_level:public_and_internal
+          filters:level:group
+          filters:permissions:group:project_visibility_level:public_and_internal])
     end
   end
 end

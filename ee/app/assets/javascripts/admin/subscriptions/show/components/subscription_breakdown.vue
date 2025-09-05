@@ -5,13 +5,13 @@ import { GlButton, GlModalDirective, GlModal } from '@gitlab/ui';
 import { uniqueId } from 'lodash';
 import SafeHtml from '~/vue_shared/directives/safe_html';
 import { createAlert } from '~/alert';
+import { logError } from '~/lib/logger';
 import { __, sprintf } from '~/locale';
 import SubscriptionDetailsHistory from 'jh_else_ee/admin/subscriptions/show/components/subscription_details_history.vue';
 import {
   addActivationCode,
   licensedToHeaderText,
   subscriptionDetailsHeaderText,
-  subscriptionTypes,
 } from '../constants';
 import SubscriptionActivationModal from './subscription_activation_modal.vue';
 import SubscriptionDetailsCard from './subscription_details_card.vue';
@@ -34,6 +34,7 @@ export const i18n = Object.freeze({
   ),
   removeLicenseConfirm: __('Are you sure you want to remove the license?'),
   removeLicenseButtonLabel: __('Remove license'),
+  removeLicenseError: __('Something went wrong while removing the license. Please try again.'),
   cancel: __('Cancel'),
 });
 
@@ -96,24 +97,15 @@ export default {
     subscriptionHistory() {
       return this.hasSubscriptionHistory ? this.subscriptionList : [this.subscription];
     },
-    isLegacySubscription() {
-      return this.hasSubscription && this.subscription.type === subscriptionTypes.LEGACY_LICENSE;
-    },
   },
   watch: {
-    licenseError(error, prevError) {
-      if (!error || error === prevError) {
-        return;
-      }
-
-      this.showAlert(error);
+    licenseError(error) {
+      logError(error);
+      this.showAlert(i18n.removeLicenseError);
     },
   },
   methods: {
     ...mapActions(['removeLicense']),
-    showActivationModal() {
-      this.activationModalVisible = true;
-    },
     showAlert(errorMsg) {
       createAlert({ message: errorMsg });
     },

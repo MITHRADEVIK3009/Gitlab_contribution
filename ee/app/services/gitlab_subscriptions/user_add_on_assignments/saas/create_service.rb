@@ -3,38 +3,25 @@
 module GitlabSubscriptions
   module UserAddOnAssignments
     module Saas
-      class CreateService < ::GitlabSubscriptions::UserAddOnAssignments::BaseCreateService
-        include Gitlab::Utils::StrongMemoize
-
-        def execute
-          super.tap do |response|
-            create_iterable_trigger if should_trigger_duo_pro_iterable? response
-          end
-        end
+      class CreateService < ::GitlabSubscriptions::UserAddOnAssignments::Saas::CreateWithoutNotificationService
+        extend ::Gitlab::Utils::Override
 
         private
 
-        attr_reader :add_on_purchase, :user
+        override :after_success_hook
+        def after_success_hook
+          super
 
-        def eligible_for_gitlab_duo_pro_seat?
-          namespace.eligible_for_gitlab_duo_pro_seat?(user)
-        end
-        strong_memoize_attr :eligible_for_gitlab_duo_pro_seat?
-
-        def namespace
-          @namespace ||= add_on_purchase.namespace
+          duo_success_actions if duo_pro? || duo_enterprise?
         end
 
-        def base_log_params
-          super.merge(namespace: add_on_purchase.namespace.full_path)
+        def duo_success_actions
+          enqueue_onboarding_progress_action
+          create_iterable_trigger
         end
 
-        def should_trigger_duo_pro_iterable?(response)
-          response.success? && duo_pro_or_enterprise? && !user_already_assigned?
-        end
-
-        def duo_pro_or_enterprise?
-          add_on_purchase.add_on.code_suggestions? || add_on_purchase.add_on.duo_enterprise?
+        def enqueue_onboarding_progress_action
+          ::Onboarding::ProgressService.async(namespace.id, 'duo_seat_assigned')
         end
 
         def create_iterable_trigger
@@ -43,7 +30,9 @@ module GitlabSubscriptions
 
         def iterable_params
           ::Onboarding.add_on_seat_assignment_iterable_params(
-            user, ::GitlabSubscriptions::AddOns::PRODUCT_INTERACTION[add_on_purchase.add_on_name.to_sym], namespace
+            user,
+            ::GitlabSubscriptions::AddOns::VARIANTS[add_on_purchase.add_on_name.to_sym][:product_interaction],
+            namespace
           )
         end
       end

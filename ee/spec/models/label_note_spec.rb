@@ -7,8 +7,8 @@ RSpec.describe LabelNote do
 
   let_it_be(:group)  { create(:group) }
   let_it_be(:user)   { create(:user) }
-  let_it_be(:label) { create(:group_label, group: group) }
-  let_it_be(:label2) { create(:group_label, group: group) }
+  let_it_be(:label) { create(:group_label, group: group, title: 'label-1') }
+  let_it_be(:label2) { create(:group_label, group: group, title: 'label-2') }
   let(:resource_parent) { group }
   let_it_be(:resource) { create(:epic, group: group) }
 
@@ -16,7 +16,7 @@ RSpec.describe LabelNote do
   let(:resource_key) { resource.class.name.underscore.to_s }
   let(:events) { [create(:resource_label_event, label: label, resource_key => resource)] }
 
-  subject { described_class.from_events(events) }
+  subject { described_class.from_events(events, resource: resource, resource_parent: resource_parent) }
 
   context 'when resource is epic' do
     it_behaves_like 'label note created from events'

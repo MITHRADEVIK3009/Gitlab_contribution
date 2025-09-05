@@ -7,7 +7,12 @@ describe('ee/environments/components/environment_approval.vue', () => {
 
   const deploymentWebPath = '/path/to/deployment';
 
-  const defaultProps = { requiredApprovalCount: 1, deploymentWebPath, showText: true };
+  const defaultProps = {
+    requiredApprovalCount: 1,
+    deploymentWebPath,
+    showText: true,
+    status: 'running',
+  };
 
   const createWrapper = (propsData = {}) => {
     wrapper = shallowMount(EnvironmentApproval, {
@@ -30,6 +35,14 @@ describe('ee/environments/components/environment_approval.vue', () => {
 
       expect(findButton().exists()).toBe(false);
     });
+
+    it("doesn't show the button if status is finished", () => {
+      createWrapper({
+        status: 'FAILED',
+      });
+
+      expect(findButton().exists()).toBe(false);
+    });
   });
 
   describe('showing text', () => {
@@ -44,6 +57,20 @@ describe('ee/environments/components/environment_approval.vue', () => {
 
       expect(findButton().text()).toBe('');
       expect(findButton().attributes('title')).toBe('Approval options');
+    });
+  });
+
+  describe('size', () => {
+    it('should render medium button by default', () => {
+      createWrapper();
+
+      expect(findButton().props('size')).toBe('medium');
+    });
+
+    it('should render a small button if provided', () => {
+      createWrapper({ size: 'small' });
+
+      expect(findButton().props('size')).toBe('small');
     });
   });
 });

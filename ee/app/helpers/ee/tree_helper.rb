@@ -4,6 +4,13 @@ module EE
   module TreeHelper
     extend ::Gitlab::Utils::Override
 
+    override :vue_tree_header_app_data
+    def vue_tree_header_app_data(project, repository, ref, pipeline, ref_type)
+      super.merge({
+        kerberos_url: alternative_kerberos_url? ? project.kerberos_url_to_repo : ''
+      }.merge(vue_tree_workspace_data))
+    end
+
     override :vue_file_list_data
     def vue_file_list_data(project, ref)
       super.merge({
@@ -18,9 +25,8 @@ module EE
     override :web_ide_button_data
     def web_ide_button_data(options = {})
       super.merge({
-        new_workspace_path: new_remote_development_workspace_path,
         project_id: project_to_use.id
-      })
+      }.merge(vue_tree_workspace_data))
     end
   end
 end

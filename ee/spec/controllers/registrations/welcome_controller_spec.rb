@@ -13,6 +13,14 @@ RSpec.describe Registrations::WelcomeController, feature_category: :onboarding d
     stub_saas_features(onboarding: onboarding_enabled?)
   end
 
+  shared_examples 'user not in onboarding' do
+    before do
+      user.update!(onboarding_in_progress: false)
+    end
+
+    it { is_expected.to redirect_to(root_path) }
+  end
+
   describe '#show' do
     let(:show_params) { {} }
 
@@ -29,16 +37,7 @@ RSpec.describe Registrations::WelcomeController, feature_category: :onboarding d
 
       it { is_expected.to render_template(:show) }
 
-      it 'tracks render event' do
-        get_show
-
-        expect_snowplow_event(
-          category: 'registrations:welcome:show',
-          action: 'render',
-          user: user,
-          label: 'free_registration'
-        )
-      end
+      it_behaves_like 'user not in onboarding'
 
       context 'when onboarding feature is not available' do
         let(:onboarding_enabled?) { false }
@@ -46,55 +45,10 @@ RSpec.describe Registrations::WelcomeController, feature_category: :onboarding d
         it { is_expected.to have_gitlab_http_status(:not_found) }
       end
 
-      context 'when in invitation flow' do
-        it 'tracks render event' do
-          user.update!(onboarding_status_registration_type: 'invite')
-
-          get_show
-
-          expect_snowplow_event(
-            category: 'registrations:welcome:show',
-            action: 'render',
-            user: user,
-            label: 'invite_registration'
-          )
-        end
-      end
-
-      context 'when in trial flow' do
-        it 'tracks render event' do
-          user.update!(onboarding_status_registration_type: 'trial')
-
-          get_show
-
-          expect_snowplow_event(
-            category: 'registrations:welcome:show',
-            action: 'render',
-            user: user,
-            label: 'trial_registration'
-          )
-        end
-      end
-
       context 'when completed welcome step' do
-        context 'when setup_for_company is set to true' do
-          let_it_be(:user) { create(:user, setup_for_company: true) }
-
-          it 'does not track render event' do
-            get_show
-
-            expect_no_snowplow_event(
-              category: 'registrations:welcome:show',
-              action: 'render',
-              user: user,
-              label: 'free_registration'
-            )
-          end
-        end
-
-        context 'when setup_for_company is set to false' do
+        context 'when onboarding_status_setup_for_company is set to false' do
           before do
-            user.update!(setup_for_company: false)
+            user.update!(onboarding_status_setup_for_company: false)
             sign_in(user)
           end
 
@@ -108,14 +62,12 @@ RSpec.describe Registrations::WelcomeController, feature_category: :onboarding d
           sign_in(user)
         end
 
-        it 'does not perform a redirect' do
-          expect(subject).not_to redirect_to(profile_two_factor_auth_path)
-        end
+        it { is_expected.not_to redirect_to(profile_two_factor_auth_path) }
       end
 
       context 'when welcome step is completed' do
         before do
-          user.update!(setup_for_company: true)
+          user.update!(onboarding_status_setup_for_company: true)
         end
 
         context 'when user is confirmed' do
@@ -150,18 +102,22 @@ RSpec.describe Registrations::WelcomeController, feature_category: :onboarding d
   end
 
   describe '#update' do
-    let(:setup_for_company) { 'false' }
     let(:joining_project) { 'false' }
+
+    let(:onboarding_status_setup_for_company) { 'false' }
+    let(:onboarding_status_role) { 0 }
+    let(:onboarding_status_registration_objective) { 2 }
+
     let(:extra_params) { {} }
-    let(:extra_user_params) { {} }
     let(:update_params) do
       {
         user: {
-          role: 'software_developer',
-          setup_for_company: setup_for_company,
-          registration_objective: 'code_storage'
-        }.merge(extra_user_params),
-        joining_project: joining_project,
+          registration_objective: 'code_storage',
+          onboarding_status_joining_project: joining_project,
+          onboarding_status_role: onboarding_status_role,
+          onboarding_status_setup_for_company: onboarding_status_setup_for_company,
+          onboarding_status_registration_objective: onboarding_status_registration_objective
+        },
         jobs_to_be_done_other: '_jobs_to_be_done_other_',
         glm_source: 'some_source',
         glm_content: 'some_content'
@@ -179,6 +135,8 @@ RSpec.describe Registrations::WelcomeController, feature_category: :onboarding d
         sign_in(user)
       end
 
+      it_behaves_like 'user not in onboarding'
+
       context 'when onboarding feature is not available' do
         let(:onboarding_enabled?) { false }
 
@@ -190,7 +148,47 @@ RSpec.describe Registrations::WelcomeController, feature_category: :onboarding d
           it 'sets the registration_objective' do
             patch_update
 
-            expect(controller.current_user.registration_objective).to eq('code_storage')
+            expect(controller.current_user.onboarding_status_registration_objective).to eq(2)
+            expect(controller.current_user.onboarding_status_registration_objective_name).to eq("code_storage")
+          end
+        end
+      end
+
+      context 'with onboarding_status_role updates' do
+        it 'sets the role in onboarding_status' do
+          patch_update
+
+          expect(user.onboarding_status_role_name).to eq('software_developer')
+        end
+      end
+
+      context 'with registration_objective updates' do
+        before do
+          patch_update
+        end
+
+        it 'sets onboarding_status_registration_objective' do
+          expect(user.onboarding_status_registration_objective_name).to eq('code_storage')
+        end
+      end
+
+      context 'with onboarding_status_setup_for_company updates' do
+        using RSpec::Parameterized::TableSyntax
+
+        where(:onboarding_status_setup_for_company, :expected_status_value) do
+          'true'  | true
+          'false' | false
+          nil     | false
+        end
+
+        with_them do
+          before do
+            patch_update
+            user.reset
+          end
+
+          it 'sets the expected values for onboarding_status_setup_for_company field' do
+            expect(user.onboarding_status_setup_for_company).to be expected_status_value
           end
         end
       end
@@ -208,6 +206,39 @@ RSpec.describe Registrations::WelcomeController, feature_category: :onboarding d
             )
           end
 
+          it 'logs more info about the user update' do
+            expect(Gitlab::AppLogger).to receive(:info).twice.and_call_original
+
+            patch_update
+          end
+
+          it 'writes onboarding_in_progress to cache', :use_clean_rails_memory_store_caching do
+            expect do
+              patch_update
+            end.to change { Rails.cache.read("user_onboarding_in_progress:#{user.id}") }.from(nil).to(true)
+          end
+
+          context 'when stop_welcome_redirection feature flag is disabled' do
+            before do
+              stub_feature_flags(stop_welcome_redirection: false)
+            end
+
+            it 'does not log for onboarding information' do
+              expect(Gitlab::AppLogger).not_to receive(:info)
+
+              patch_update
+            end
+          end
+
+          context 'for environments without replicas' do
+            it 'does not log' do
+              allow(User.connection.load_balancer).to receive(:primary_write_location).and_raise(RuntimeError)
+              expect(Gitlab::AppLogger).to receive(:info).once.and_call_original
+
+              patch_update
+            end
+          end
+
           context 'when joining_project is "true"' do
             let(:joining_project) { 'true' }
 
@@ -216,6 +247,7 @@ RSpec.describe Registrations::WelcomeController, feature_category: :onboarding d
               user.reset
 
               expect(user.onboarding_in_progress).to be(false)
+              expect(user.onboarding_status_joining_project).to be(true)
               expect(response).to redirect_to dashboard_projects_path
             end
 
@@ -250,73 +282,58 @@ RSpec.describe Registrations::WelcomeController, feature_category: :onboarding d
                 path = new_users_sign_up_group_path
 
                 expect(user.onboarding_in_progress).to be(true)
+                expect(user.onboarding_status_joining_project).to be(false)
                 expect(response).to redirect_to path
               end
             end
           end
 
-          context 'when eligible for iterable trigger' do
-            let(:params) do
+          context 'when joining_project is not provided' do
+            let(:update_params) do
               {
-                comment: '_jobs_to_be_done_other_',
-                jtbd: 'code_storage',
-                opt_in: user.onboarding_status_email_opt_in,
-                preferred_language: ::Gitlab::I18n.trimmed_language_name(user.preferred_language),
-                product_interaction: 'Personal SaaS Registration',
-                provider: 'gitlab',
-                role: 'software_developer',
-                setup_for_company: false,
-                uid: user.id,
-                work_email: user.email
-              }.stringify_keys
+                user: {
+                  onboarding_status_role: onboarding_status_role,
+                  onboarding_status_setup_for_company: onboarding_status_setup_for_company
+                }
+              }
             end
 
-            before do
-              allow(Gitlab::SubscriptionPortal::Client).to receive(:generate_iterable)
-                                                             .with(params)
-                                                             .and_return({ success: true })
-            end
-
-            it 'initiates iterable trigger creation', :sidekiq_inline do
-              expect(::Onboarding::CreateIterableTriggerWorker)
-                .to receive(:perform_async).with(params).and_call_original
-
+            it 'defaults to creating a group' do
               patch_update
-            end
-          end
+              user.reset
+              path = new_users_sign_up_group_path
 
-          context 'when not eligible for iterable trigger' do
-            before do
-              allow_next_instance_of(::Onboarding::Status) do |instance|
-                allow(instance).to receive(:eligible_for_iterable_trigger?).and_return(false)
-              end
+              expect(user.onboarding_in_progress).to be(true)
+              expect(response).to redirect_to path
             end
 
-            it 'does not initiate iterable trigger creation' do
-              expect(::Onboarding::CreateIterableTriggerWorker).not_to receive(:perform_async)
-
+            it 'does not track join a project event' do
               patch_update
+
+              expect_no_snowplow_event(
+                category: 'registrations:welcome:update',
+                action: 'select_button',
+                user: user,
+                label: 'join_a_project'
+              )
             end
           end
 
           context 'when setup_for_company is "true"' do
-            let(:setup_for_company) { 'true' }
+            let(:onboarding_status_setup_for_company) { 'true' }
             let(:trial_concerns) { {} }
             let(:redirect_path) { new_users_sign_up_company_path(expected_params) }
             let(:expected_params) do
               {
-                registration_objective: 'code_storage',
-                role: 'software_developer',
-                jobs_to_be_done_other: '_jobs_to_be_done_other_',
-                glm_source: 'some_source',
-                glm_content: 'some_content'
+                jobs_to_be_done_other: '_jobs_to_be_done_other_'
               }
             end
 
             context 'when it is a trial registration' do
               before do
                 user.update!(
-                  onboarding_status_initial_registration_type: 'trial', onboarding_status_registration_type: 'trial'
+                  onboarding_status_initial_registration_type: 'trial',
+                  onboarding_status_registration_type: 'trial'
                 )
               end
 
@@ -379,7 +396,7 @@ RSpec.describe Registrations::WelcomeController, feature_category: :onboarding d
           end
 
           context 'when setup_for_company is "false"' do
-            let(:setup_for_company) { 'false' }
+            let(:onboarding_status_setup_for_company) { 'false' }
 
             specify do
               patch_update
@@ -405,11 +422,7 @@ RSpec.describe Registrations::WelcomeController, feature_category: :onboarding d
 
                 it 'redirects to the company path with expected db values' do
                   expected_params = {
-                    registration_objective: 'code_storage',
-                    role: 'software_developer',
-                    jobs_to_be_done_other: '_jobs_to_be_done_other_',
-                    glm_source: 'some_source',
-                    glm_content: 'some_content'
+                    jobs_to_be_done_other: '_jobs_to_be_done_other_'
                   }
 
                   patch_update
@@ -418,22 +431,13 @@ RSpec.describe Registrations::WelcomeController, feature_category: :onboarding d
 
                   expect(user.onboarding_in_progress).to be(true)
                   expect(user.onboarding_status_step_url).to eq(path)
+                  expect(user.onboarding_status_joining_project).to be(false)
                   expect(response).to redirect_to path
                 end
               end
             end
 
             context 'when it is not a trial' do
-              let(:expected_params) do
-                {
-                  registration_objective: 'code_storage',
-                  role: 'software_developer',
-                  jobs_to_be_done_other: '_jobs_to_be_done_other_',
-                  glm_source: 'some_source',
-                  glm_content: 'some_content'
-                }
-              end
-
               specify do
                 patch_update
                 user.reset
@@ -441,6 +445,7 @@ RSpec.describe Registrations::WelcomeController, feature_category: :onboarding d
 
                 expect(user.onboarding_in_progress).to be(true)
                 expect(user.onboarding_status_step_url).to eq(path)
+                expect(user.onboarding_status_joining_project).to be(false)
                 expect(response).to redirect_to path
               end
             end
@@ -519,7 +524,13 @@ RSpec.describe Registrations::WelcomeController, feature_category: :onboarding d
 
         context 'when failed request' do
           subject(:patch_update) do
-            patch :update, params: { user: { role: 'software_developer' }, joining_project: 'true' }
+            patch :update,
+              params: {
+                user: {
+                  onboarding_status_role: onboarding_status_role,
+                  onboarding_status_joining_project: 'true'
+                }
+              }
           end
 
           before do

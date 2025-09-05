@@ -6,7 +6,8 @@ class Projects::JobsController < Projects::ApplicationController
   include ContinueParams
   include ProjectStatsRefreshConflictsGuard
 
-  urgency :low, [:index, :show, :trace, :retry, :play, :cancel, :unschedule, :erase, :viewer, :raw, :test_report_summary]
+  urgency :low,
+    [:index, :show, :trace, :retry, :play, :cancel, :unschedule, :erase, :viewer, :raw, :test_report_summary]
 
   before_action :find_job_as_build, except: [:index, :play, :retry, :show]
   before_action :find_job_as_processable, only: [:play, :retry, :show]
@@ -14,7 +15,7 @@ class Projects::JobsController < Projects::ApplicationController
   before_action :authorize_read_build!, except: [:test_report_summary]
   before_action :authorize_read_build_report_results!, only: [:test_report_summary]
   before_action :authorize_update_build!,
-    except: [:index, :show, :viewer, :raw, :trace, :erase, :cancel, :unschedule, :test_report_summary]
+    except: [:index, :show, :viewer, :raw, :trace, :play, :erase, :cancel, :unschedule, :test_report_summary]
   before_action :authorize_cancel_build!, only: [:cancel]
   before_action :authorize_erase_build!, only: [:erase]
   before_action :authorize_use_build_terminal!, only: [:terminal, :terminal_websocket_authorize]
@@ -32,7 +33,11 @@ class Projects::JobsController < Projects::ApplicationController
 
   def show
     if @build.instance_of?(::Ci::Bridge)
-      redirect_to project_pipeline_path(@build.downstream_pipeline.project, @build.downstream_pipeline.id)
+      if @build.downstream_pipeline&.project
+        redirect_to project_pipeline_path(@build.downstream_pipeline&.project, @build.downstream_pipeline&.id)
+      else
+        redirect_to project_pipeline_path(@build.project, @build.pipeline.id)
+      end
     end
 
     respond_to do |format|
@@ -47,7 +52,9 @@ class Projects::JobsController < Projects::ApplicationController
             {
               # Pipeline will show all failed builds by default if not using disable_failed_builds
               disable_coverage: true,
-              disable_failed_builds: true
+              disable_failed_builds: true,
+              # By default, :source is not exposed in the JobEntity. We want to expose it for this endpoint
+              enable_source: true
             },
             BuildDetailsEntity
           )
@@ -79,6 +86,8 @@ class Projects::JobsController < Projects::ApplicationController
   end
 
   def retry
+    return access_denied! unless can?(current_user, :retry_job, @build)
+
     Gitlab::QueryLimiting.disable!('https://gitlab.com/gitlab-org/gitlab/-/issues/424184')
 
     response = Ci::RetryJobService.new(project, current_user).execute(@build)
@@ -95,6 +104,7 @@ class Projects::JobsController < Projects::ApplicationController
   end
 
   def play
+    return access_denied! unless can?(current_user, :play_job, @build)
     return respond_422 unless @build.playable?
 
     job = @build.play(current_user, play_params[:job_variables_attributes])
@@ -107,7 +117,7 @@ class Projects::JobsController < Projects::ApplicationController
   end
 
   def cancel
-    service_response = Ci::BuildCancelService.new(@build, current_user).execute
+    service_response = Ci::BuildCancelService.new(@build, current_user, force_param).execute
 
     if service_response.success?
       destination = continue_params[:to].presence || builds_project_pipeline_path(@project, @build.pipeline.id)
@@ -120,6 +130,8 @@ class Projects::JobsController < Projects::ApplicationController
   end
 
   def unschedule
+    return access_denied! unless can?(current_user, :unschedule_job, @build)
+
     service_response = Ci::BuildUnscheduleService.new(@build, current_user).execute
 
     if service_response.success?
@@ -144,7 +156,8 @@ class Projects::JobsController < Projects::ApplicationController
   def raw
     if @build.trace.archived?
       workhorse_set_content_type!
-      send_upload(@build.job_artifacts_trace.file, send_params: raw_send_params, redirect_params: raw_redirect_params, proxy: params[:proxy])
+      send_upload(@build.job_artifacts_trace.file, send_params: raw_send_params, redirect_params: raw_redirect_params,
+        proxy: params[:proxy])
     else
       @build.trace.read do |stream|
         if stream.file?
@@ -156,7 +169,8 @@ class Projects::JobsController < Projects::ApplicationController
           # to the user but, because we have the trace content, we can calculate
           # the proper content type and disposition here.
           raw_data = stream.raw
-          send_data raw_data, type: 'text/plain; charset=utf-8', disposition: raw_trace_content_disposition(raw_data), filename: 'job.log'
+          send_data raw_data, type: 'text/plain; charset=utf-8', disposition: raw_trace_content_disposition(raw_data),
+            filename: 'job.log'
         end
       end
     end
@@ -235,6 +249,10 @@ class Projects::JobsController < Projects::ApplicationController
     { query: { 'response-content-type' => 'text/plain; charset=utf-8', 'response-content-disposition' => 'inline' } }
   end
 
+  def force_param
+    params[:force] == "true"
+  end
+
   def play_params
     params.permit(job_variables_attributes: %i[key secret_value])
   end
@@ -286,7 +304,7 @@ class Projects::JobsController < Projects::ApplicationController
   end
 
   def push_filter_by_name
-    push_frontend_feature_flag(:populate_and_use_build_names_table, @project)
+    push_frontend_feature_flag(:fe_search_build_by_name, @project)
   end
 end
 

@@ -141,7 +141,7 @@ RSpec.shared_examples 'comparable report' do
   end
 end
 
-RSpec.describe Projects::MergeRequestsController do
+RSpec.describe Projects::MergeRequestsController, feature_category: :code_review_workflow do
   include ProjectForksHelper
 
   let_it_be_with_refind(:project) { create(:project, :repository) }
@@ -433,18 +433,6 @@ RSpec.describe Projects::MergeRequestsController do
           merge_when_pipeline_succeeds
 
           expect(json_response).to eq('status' => 'merge_when_checks_pass')
-        end
-
-        context 'when feature flag "merge_when_checks_pass" is disabled' do
-          before do
-            stub_feature_flags(merge_when_checks_pass: false)
-          end
-
-          it 'fails to merge' do
-            merge_when_pipeline_succeeds
-
-            expect(json_response).to eq('status' => 'failed')
-          end
         end
       end
 

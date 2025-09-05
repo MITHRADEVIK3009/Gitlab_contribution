@@ -9,7 +9,8 @@ export default (el) => {
     return null;
   }
 
-  const { canViewFalsePositive, projectFullPath, customizeJiraIssueEnabled } = el.dataset;
+  const { canViewFalsePositive, projectFullPath, defaultBranch, customizeJiraIssueEnabled } =
+    el.dataset;
 
   const vulnerabilityJson = JSON.parse(el.dataset.vulnerability);
   const dismissalDescriptions = vulnerabilityJson.dismissal_descriptions;
@@ -29,7 +30,6 @@ export default (el) => {
       reportType: vulnerability.reportType,
       newIssueUrl: vulnerability.newIssueUrl,
       commitPathTemplate: el.dataset.commitPathTemplate,
-      projectFingerprint: vulnerability.projectFingerprint,
       vulnerabilityId: vulnerability.id,
       issueTrackingHelpPath: vulnerability.issueTrackingHelpPath,
       permissionsHelpPath: vulnerability.permissionsHelpPath,
@@ -37,9 +37,11 @@ export default (el) => {
       relatedJiraIssuesPath: vulnerability.relatedJiraIssuesPath,
       relatedJiraIssuesHelpPath: vulnerability.relatedJiraIssuesHelpPath,
       jiraIntegrationSettingsPath: vulnerability.jiraIntegrationSettingsPath,
+      archivalInformation: vulnerability.archivalInformation,
       canViewFalsePositive: parseBoolean(canViewFalsePositive),
       customizeJiraIssueEnabled: parseBoolean(customizeJiraIssueEnabled),
       projectFullPath,
+      defaultBranch,
       dismissalDescriptions,
     },
     render: (h) =>

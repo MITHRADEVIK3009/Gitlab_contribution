@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 require 'spec_helper'
 
-RSpec.describe Gitlab::ImportExport::Project::TreeRestorer, feature_category: :importers do
+RSpec.describe Gitlab::ImportExport::Project::TreeRestorer, :clean_gitlab_redis_shared_state, feature_category: :importers do
   include ImportExport::CommonUtil
 
   subject(:restored_project_json) { project_tree_restorer.restore }
@@ -140,7 +140,6 @@ RSpec.describe Gitlab::ImportExport::Project::TreeRestorer, feature_category: :i
 
       expect { restored_project_json }.to change { PushRule.count }.from(0).to(1)
 
-      expect(project.push_rule.force_push_regex).to eq("MustContain")
       expect(project.push_rule.commit_message_negative_regex).to eq("MustNotContain")
       expect(project.push_rule.max_file_size).to eq(1)
       expect(project.push_rule.deny_delete_tag).to be_truthy
@@ -228,6 +227,10 @@ RSpec.describe Gitlab::ImportExport::Project::TreeRestorer, feature_category: :i
         project.group.add_maintainer(user)
         setup_import_export_config('complex', 'ee')
         restored_project_json
+      end
+
+      it 'creates squash options' do
+        expect(protected_branch.squash_option.squash_option).to eq('always')
       end
 
       it 'excludes access levels assigned to users' do
@@ -380,4 +383,99 @@ RSpec.describe Gitlab::ImportExport::Project::TreeRestorer, feature_category: :i
       end
     end
   end
+
+  # rubocop:disable RSpec/InstanceVariable -- Want to reuse the @project
+  describe 'vulnerabilities' do
+    context 'when import_vulnerabilities feature flag is enabled' do
+      before_all do
+        stub_feature_flags(import_vulnerabilities: true)
+
+        set_up_complex_project
+      end
+
+      it 'restores vulnerabilities' do
+        expect(@project.vulnerabilities.count).to eq(3)
+      end
+
+      it 'restores vulnerability findings' do
+        vulnerability = @project.vulnerabilities.find_by(title: 'Regular expression with non-literal value')
+        finding = vulnerability.finding
+
+        expect(finding.severity).to eq('medium')
+        expect(finding.report_type).to eq('sast')
+        expect(finding.location_fingerprint).to eq('4f7a2fffbb791c4cc8d1454db40b80f7fa9ed5be')
+      end
+
+      it 'restores vulnerability reads' do
+        vulnerability = @project.vulnerabilities.find_by(title: 'Incorrect regular expression')
+        read = vulnerability.vulnerability_read
+
+        expect(read.scanner.external_id).to eq('semgrep')
+        expect(read.scanner.name).to eq('Semgrep')
+        expect(read.scanner.vendor).to eq('GitLab')
+      end
+
+      it 'restores vulnerability metadata' do
+        vulnerability = @project.vulnerabilities.find_by(title: 'Regular expression with non-literal value')
+        finding = vulnerability.finding
+
+        expect(finding.metadata_version).to eq('15.1.4')
+        expect(finding.raw_metadata).to include('Regular expression with non-literal value')
+      end
+
+      it 'restores vulnerability identifiers' do
+        vulnerability = @project.vulnerabilities.find_by(title: 'Regular expression with non-literal value')
+        identifier = vulnerability.identifiers.first
+
+        expect(vulnerability.identifiers.count).to eq(5)
+        expect(identifier.name).to eq('eslint.detect-non-literal-regexp')
+        expect(identifier.external_type).to eq('semgrep_id')
+        expect(identifier.external_id).to eq('eslint.detect-non-literal-regexp')
+        expect(identifier.fingerprint).to eq('a751f35f1185de7ca5e6c0610c3bca21eb25ac9a')
+      end
+    end
+
+    context 'when import_vulnerabilities feature flag is disabled' do
+      before do
+        stub_feature_flags(import_vulnerabilities: false)
+
+        set_up_complex_project
+      end
+
+      it 'does not restore vulnerabilities' do
+        expect(@project.vulnerabilities.count).to eq(0)
+      end
+    end
+  end
+
+  def set_up_complex_project
+    @user = create(:user)
+
+    RSpec::Mocks.with_temporary_scope do
+      @project = create(:project, :repository, name: 'project', path: 'project')
+      @shared = @project.import_export_shared
+
+      setup_import_export_config('complex')
+      setup_reader
+
+      allow_next_instance_of(Repository) do |instance|
+        allow(instance).to receive(:fetch_source_branch!).and_return(true)
+      end
+      allow_next_instance_of(Gitlab::Git::Repository) do |instance|
+        allow(instance).to receive(:branch_exists?).and_return(false)
+      end
+
+      expect(@shared).not_to receive(:error)
+      allow_next_instance_of(Gitlab::Git::Repository) do |instance|
+        allow(instance).to receive(:create_branch)
+      end
+
+      project_tree_restorer = described_class.new(user: @user, shared: @shared, project: @project)
+
+      @restored_project_json = Gitlab::ExclusiveLease.skipping_transaction_check do
+        project_tree_restorer.restore
+      end
+    end
+  end
+  # rubocop:enable RSpec/InstanceVariable
 end

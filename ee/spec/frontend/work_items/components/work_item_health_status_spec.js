@@ -17,10 +17,7 @@ import {
   healthStatusTextMap,
 } from 'ee/sidebar/constants';
 
-import {
-  updateWorkItemMutationResponse,
-  workItemByIidResponseFactory,
-} from 'jest/work_items/mock_data';
+import { updateWorkItemMutationResponse, workItemByIidResponseFactory } from '../mock_data';
 
 describe('WorkItemHealthStatus component', () => {
   Vue.use(VueApollo);
@@ -60,6 +57,7 @@ describe('WorkItemHealthStatus component', () => {
         workItemIid: '1',
         workItemType,
         fullPath: 'gitlab-org/gitlab',
+        isWorkItemClosed: false,
       },
       provide: {
         hasIssuableHealthStatusFeature,

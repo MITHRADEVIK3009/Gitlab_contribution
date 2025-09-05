@@ -5,20 +5,13 @@ require "spec_helper"
 RSpec.describe EE::WorkItemsHelper, feature_category: :team_planning do
   include Devise::Test::ControllerHelpers
 
-  describe '#work_items_show_data' do
-    subject(:work_items_show_data) { helper.work_items_show_data(project, current_user) }
+  describe '#work_items_data' do
+    subject(:work_items_data) { helper.work_items_data(project, current_user) }
 
     before do
       stub_licensed_features(
-        issuable_health_status: feature_available,
-        iterations: feature_available,
-        issue_weights: feature_available,
-        okrs: feature_available,
-        subepics: feature_available,
-        epics: feature_available,
-        group_bulk_edit: feature_available,
-        quality_management: feature_available,
-        scoped_labels: feature_available
+        blocked_issues: feature_available,
+        group_bulk_edit: feature_available
       )
       allow(helper).to receive(:can?).and_call_original
       allow(helper).to receive(:can?).with(current_user, :bulk_admin_epic, project).and_return(feature_available)
@@ -32,23 +25,43 @@ RSpec.describe EE::WorkItemsHelper, feature_category: :team_planning do
       let(:feature_available) { true }
 
       it 'returns true for the features' do
-        expect(work_items_show_data).to include(
+        expect(work_items_data).to include(
           {
-            has_issuable_health_status_feature: "true",
-            has_issue_weights_feature: "true",
-            has_iterations_feature: "true",
-            has_okrs_feature: "true",
-            has_subepics_feature: "true",
-            has_epics_feature: "true",
-            has_scoped_labels_feature: "true",
-            has_quality_management_feature: "true",
+            duo_remote_flows_enabled: "false",
+            has_blocked_issues_feature: "true",
+            has_group_bulk_edit_feature: "true",
             can_bulk_edit_epics: "true",
             group_issues_path: issues_group_path(project),
             labels_fetch_path: group_labels_path(
               project, format: :json, only_group_labels: true, include_ancestor_groups: true
             ),
+            new_comment_template_paths: include({ text: "Your comment templates",
+                                                  href: profile_comment_templates_path }.to_json),
             epics_list_path: group_epics_path(project)
           })
+      end
+
+      context "when gitlab_com_subscriptions is available" do
+        before do
+          stub_saas_features(gitlab_com_subscriptions: true)
+        end
+
+        context "when project has parent group" do
+          let_it_be(:group) { build_stubbed(:group) }
+          let_it_be(:project) { build(:project, group: group) }
+
+          it 'returns the correct new trial path' do
+            expect(helper.work_items_data(project,
+              current_user)).to include({ new_trial_path: new_trial_path(namespace_id: group.id) })
+          end
+        end
+
+        context "when project does not have parent group" do
+          it 'returns the correct new trial path' do
+            expect(helper.work_items_data(project,
+              current_user)).to include({ new_trial_path: new_trial_path(namespace_id: nil) })
+          end
+        end
       end
     end
 
@@ -56,19 +69,26 @@ RSpec.describe EE::WorkItemsHelper, feature_category: :team_planning do
       let(:feature_available) { false }
 
       it 'returns false for the features' do
-        expect(work_items_show_data).to include(
+        expect(work_items_data).to include(
           {
-            has_issuable_health_status_feature: "false",
-            has_issue_weights_feature: "false",
-            has_iterations_feature: "false",
-            has_okrs_feature: "false",
-            has_subepics_feature: "false",
-            has_epics_feature: "false",
-            has_scoped_labels_feature: "false",
-            has_quality_management_feature: "false",
-            can_bulk_edit_epics: "false"
+            has_blocked_issues_feature: "false",
+            has_group_bulk_edit_feature: "false"
           }
         )
+      end
+
+      context "when gitlab_com_subscriptions is unavailable" do
+        before do
+          stub_saas_features(gitlab_com_subscriptions: false)
+        end
+
+        it 'returns the correct new trial path' do
+          expect(helper).to respond_to(:self_managed_new_trial_url)
+          allow(helper).to receive(:self_managed_new_trial_url).and_return('subscription_portal_trial_url')
+          expect(helper.work_items_data(project, current_user)).to include(
+            { new_trial_path: "subscription_portal_trial_url" }
+          )
+        end
       end
     end
   end
@@ -89,75 +109,5 @@ RSpec.describe EE::WorkItemsHelper, feature_category: :team_planning do
       end
     end
     # rubocop:enable RSpec/FactoryBot/AvoidCreate
-  end
-
-  describe '#work_items_list_data' do
-    let_it_be(:group) { build(:group) }
-
-    # rubocop:disable RSpec/FactoryBot/AvoidCreate -- Needed for policy rule checks to work
-    let_it_be(:current_user) { create(:user, owner_of: group) }
-    # rubocop:enable RSpec/FactoryBot/AvoidCreate
-
-    subject(:work_items_list_data) { helper.work_items_list_data(group, current_user) }
-
-    before do
-      stub_licensed_features(
-        epics: feature_available,
-        group_bulk_edit: feature_available,
-        issuable_health_status: feature_available,
-        issue_weights: feature_available,
-        okrs: feature_available,
-        quality_management: feature_available,
-        scoped_labels: feature_available,
-        subepics: feature_available,
-        iterations: feature_available
-      )
-    end
-
-    context 'when features are available' do
-      let(:feature_available) { true }
-
-      it 'returns true for the features' do
-        expect(work_items_list_data).to include(
-          {
-            can_bulk_edit_epics: "true",
-            group_issues_path: issues_group_path(group),
-            has_epics_feature: "true",
-            has_issuable_health_status_feature: "true",
-            has_issue_weights_feature: "true",
-            has_okrs_feature: "true",
-            has_quality_management_feature: "true",
-            has_scoped_labels_feature: "true",
-            has_subepics_feature: "true",
-            has_iterations_feature: "true",
-            labels_fetch_path: group_labels_path(
-              group, format: :json, only_group_labels: true, include_ancestor_groups: true)
-          }
-        )
-      end
-    end
-
-    context 'when features are not available' do
-      let(:feature_available) { false }
-
-      it 'returns false for the features' do
-        expect(work_items_list_data).to include(
-          {
-            can_bulk_edit_epics: "false",
-            group_issues_path: issues_group_path(group),
-            has_epics_feature: "false",
-            has_issuable_health_status_feature: "false",
-            has_issue_weights_feature: "false",
-            has_okrs_feature: "false",
-            has_quality_management_feature: "false",
-            has_scoped_labels_feature: "false",
-            has_subepics_feature: "false",
-            has_iterations_feature: "false",
-            labels_fetch_path: group_labels_path(
-              group, format: :json, only_group_labels: true, include_ancestor_groups: true)
-          }
-        )
-      end
-    end
   end
 end

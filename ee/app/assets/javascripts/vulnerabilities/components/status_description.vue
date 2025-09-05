@@ -21,7 +21,6 @@ export default {
     GlAvatarLink,
     GlAvatarLabeled,
   },
-
   props: {
     vulnerability: {
       type: Object,
@@ -54,13 +53,32 @@ export default {
       return this.vulnerability.state;
     },
 
+    representationInformation() {
+      return this.vulnerability.representationInformation;
+    },
+
+    representationInformationAvailable() {
+      const { resolvedOnDefaultBranch } = this.vulnerability;
+      return resolvedOnDefaultBranch && this.representationInformation?.resolvedInCommitShaLink;
+    },
+
     time() {
+      if (this.representationInformationAvailable) {
+        return this.representationInformation.createdAt;
+      }
+
       return this.state === 'detected' && !this.isVulnerabilityScanner
         ? this.vulnerability.pipeline?.createdAt
         : this.vulnerability[`${this.state}At`];
     },
 
     statusText() {
+      if (this.representationInformationAvailable) {
+        return s__(
+          'VulnerabilityManagement|No longer detected %{timeago} as of commit %{commitShaLink}',
+        );
+      }
+
       switch (this.state) {
         case 'detected':
           if (this.isVulnerabilityScanner) {
@@ -111,7 +129,7 @@ export default {
 
 <template>
   <div class="gl-flex gl-flex-wrap gl-items-center gl-whitespace-pre-wrap">
-    <gl-skeleton-loader v-if="isLoadingVulnerability" :lines="1" class="gl-h-auto" />
+    <gl-skeleton-loader v-if="isLoadingVulnerability" :lines="1" />
     <!-- there are cases in which `time` is undefined (e.g.: manually submitted vulnerabilities in "needs triage" state) -->
     <gl-sprintf v-else-if="time" :message="statusText">
       <template #status="{ content }">
@@ -141,6 +159,15 @@ export default {
         <gl-link :href="vulnerability.pipeline.url" target="_blank" class="link">{{
           vulnerability.pipeline.id
         }}</gl-link>
+      </template>
+      <template #commitShaLink>
+        <gl-link
+          :href="representationInformation.resolvedInCommitShaLink"
+          target="_blank"
+          class="link gl-str-truncated gl-whitespace-nowrap"
+        >
+          {{ representationInformation.resolvedInCommitSha }}
+        </gl-link>
       </template>
     </gl-sprintf>
   </div>

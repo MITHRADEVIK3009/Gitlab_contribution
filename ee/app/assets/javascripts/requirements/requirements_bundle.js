@@ -25,7 +25,7 @@ export default () => {
       {
         cacheConfig: {
           dataIdFromObject: (object) =>
-            // eslint-disable-next-line no-underscore-dangle, @gitlab/require-i18n-strings
+            // eslint-disable-next-line no-underscore-dangle
             object.__typename === 'Requirement' ? object.iid : defaultDataIdFromObject(object),
         },
       },
@@ -58,7 +58,6 @@ export default () => {
         archived,
         all,
         canCreateRequirement,
-        requirementsWebUrl,
         requirementsImportCsvPath: importCsvPath,
         currentUserEmail,
       } = el.dataset;
@@ -85,7 +84,6 @@ export default () => {
         emptyStatePath,
         projectPath,
         canCreateRequirement,
-        requirementsWebUrl,
         importCsvPath,
         currentUserEmail,
       };
@@ -105,7 +103,6 @@ export default () => {
           next: this.next,
           emptyStatePath: this.emptyStatePath,
           canCreateRequirement: parseBoolean(this.canCreateRequirement),
-          requirementsWebUrl: this.requirementsWebUrl,
           importCsvPath: this.importCsvPath,
           currentUserEmail: this.currentUserEmail,
         },

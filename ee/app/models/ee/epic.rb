@@ -3,6 +3,7 @@
 module EE
   module Epic
     extend ActiveSupport::Concern
+    extend ::Gitlab::Utils::Override
 
     prepended do
       include AtomicInternalId
@@ -23,7 +24,7 @@ module EE
       include EachBatch
       include ::Exportable
       include Epics::MetadataCacheUpdate
-      include ::Search::Elastic::EpicsSearch
+      include ::Elastic::ApplicationVersionedSearch
       include Elastic::UpdateAssociatedEpicsOnDateChange
 
       # we'd need to make sure these override the existing associations so we prepend this.
@@ -37,7 +38,7 @@ module EE
       validates :color, color: true, presence: true
 
       belongs_to :closed_by, class_name: 'User'
-      belongs_to :work_item_parent_link, class_name: 'WorkItems::ParentLink', inverse_of: :epic, optional: true
+      belongs_to :work_item_parent_link, class_name: 'WorkItems::ParentLink', inverse_of: :epic
 
       state_machine :state_id, initial: :opened, initialize: false do
         event :close do
@@ -69,14 +70,18 @@ module EE
       belongs_to :due_date_sourcing_epic, class_name: 'Epic'
       belongs_to :parent, class_name: "Epic"
       has_many :children, class_name: "Epic", foreign_key: :parent_id
+      # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       belongs_to :work_item, foreign_key: 'issue_id', inverse_of: :synced_epic, dependent: :destroy
+      # rubocop:enable Cop/ActiveRecordDependent -- legacy usage
       belongs_to :sync_object, foreign_key: 'issue_id', class_name: 'WorkItem', inverse_of: :sync_object
 
       has_internal_id :iid, scope: :group
 
       has_many :epic_issues
       has_many :issues, through: :epic_issues
-      has_many :user_mentions, class_name: "EpicUserMention", dependent: :delete_all # rubocop:disable Cop/ActiveRecordDependent
+      # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
+      has_many :user_mentions, class_name: "EpicUserMention", dependent: :delete_all
+      # rubocop:enable Cop/ActiveRecordDependent -- legacy usage
       has_many :boards_epic_user_preferences, class_name: 'Boards::EpicUserPreference', inverse_of: :epic
       has_many :epic_board_positions, class_name: 'Boards::EpicBoardPosition', foreign_key: :epic_id, inverse_of: :epic
 
@@ -95,9 +100,25 @@ module EE
 
       validates :work_item, presence: true
 
+      validates :work_item_parent_link, presence: true, if: -> { parent.present? }
+      validate :validate_same_work_item_parent_link, if: -> { parent.present? }
+
+      with_options(comparison: {
+        allow_nil: true,
+        less_than_or_equal_to: ::WorkItems::DatesSource::MAX_DATE_LIMIT,
+        greater_than_or_equal_to: ::WorkItems::DatesSource::MIN_DATE_LIMIT
+      }, if: :validate_dates?) do
+        validates :start_date
+        validates :start_date_fixed
+        validates :due_date
+        validates :due_date_fixed
+      end
+
+      # Needed to use EntityDateHelper#remaining_days_in_words
+      alias_attribute(:due_date, :end_date)
       alias_attribute :parent_ids, :parent_id
       alias_attribute :issuing_parent_id, :group_id
-      alias_attribute :issue, :work_item
+      alias_method :issue, :work_item
       alias_method :issuing_parent, :group
       alias_method :namespace, :group
 
@@ -262,9 +283,9 @@ module EE
             (?<group>#{::Gitlab::PathRegex::FULL_NAMESPACE_FORMAT_REGEX})
           }xo
           %r{
-            (#{group_regexp})?
-            (?:#{combined_prefix})#{::Gitlab::Regex.epic}
-          }x
+            ((#{group_regexp})?(?:#{combined_prefix})#{::Gitlab::Regex.epic}) |
+          (#{Regexp.escape(alternative_reference_prefix)}(#{group_regexp}/)?#{::Gitlab::Regex.epic(reference_postfix)})
+        }x
         end
       end
 
@@ -447,9 +468,6 @@ module EE
       (Date.today - start_date).to_i
     end
 
-    # Needed to use EntityDateHelper#remaining_days_in_words
-    alias_attribute(:due_date, :end_date)
-
     def start_date_from_milestones
       start_date_is_fixed? ? start_date_sourcing_milestone&.start_date : start_date
     end
@@ -537,8 +555,8 @@ module EE
       ::Gitlab::ObjectHierarchy.new(self.class.where(id: id))
     end
 
-    # we don't support project epics for epics yet, planned in the future #4019
-    def update_project_counter_caches; end
+    # we do not support cache counts for epics, but as epics are issuables, we need to define the method.
+    def invalidate_project_counter_caches; end
 
     def valid_parent?(parent_epic: nil)
       self.parent = parent_epic if parent_epic
@@ -554,8 +572,31 @@ module EE
       validate_parent_epic
     end
 
+    def validate_same_work_item_parent_link
+      return unless parent_id
+      return unless work_item_parent_link
+
+      return if work_item_parent_link.work_item_parent_id == parent.issue_id
+
+      ::Gitlab::EpicWorkItemSync::Logger.error(
+        message: 'Work item epic parent mismatch',
+        work_item_parent_link_id: work_item_parent_link.id,
+        epic_parent_id: parent.id
+      )
+      errors.add :parent, _("Epic and its work item parent must be the same")
+    end
+
     def use_elasticsearch?
       group.use_elasticsearch?
+    end
+
+    def es_parent
+      "group_#{group.root_ancestor.id}"
+    end
+
+    override :elastic_reference
+    def elastic_reference
+      ::Search::Elastic::References::WorkItem.new(issue_id, es_parent).serialize
     end
 
     def issues_readable_by(current_user, preload: nil)
@@ -612,10 +653,10 @@ module EE
 
       select_for_related_epics =
         ::Epic.select(['epics.*', 'related_epic_links.id AS related_epic_link_id',
-                       'related_epic_links.link_type as related_epic_link_type_value',
-                       'related_epic_links.target_id as related_epic_link_source_id',
-                       'related_epic_links.created_at as related_epic_link_created_at',
-                       'related_epic_links.updated_at as related_epic_link_updated_at'])
+          'related_epic_links.link_type as related_epic_link_type_value',
+          'related_epic_links.target_id as related_epic_link_source_id',
+          'related_epic_links.created_at as related_epic_link_created_at',
+          'related_epic_links.updated_at as related_epic_link_updated_at'])
 
       target_epics = select_for_related_epics
         .joins("INNER JOIN related_epic_links ON related_epic_links.target_id = epics.id")
@@ -684,7 +725,7 @@ module EE
           'SUM(COALESCE(issues.weight, 0)) AS issues_weight_sum',
           'COUNT(issues.id) AS issues_count'
         )
-        .reorder(nil)
+        .without_order
         .group("issues.state_id")
 
       by_state = state_sums.each_with_object({}) do |state_sum, result|
@@ -705,8 +746,8 @@ module EE
       return true if destroyed?
 
       attrs = %w[total_opened_issue_weight total_closed_issue_weight
-                 total_opened_issue_count total_closed_issue_count
-                 parent_id]
+        total_opened_issue_count total_closed_issue_count
+        parent_id]
 
       (previous_changes.keys & attrs).any?
     end
@@ -749,6 +790,16 @@ module EE
     end
 
     private
+
+    # Validate for new records or when any date field has changed
+    def validate_dates?
+      new_record? || any_dates_changed?
+    end
+
+    def any_dates_changed?
+      (changed_attributes.keys & %w[start_date start_date_fixed end_date due_date_fixed])
+        .present?
+    end
 
     def validate_parent_epic
       if self == parent

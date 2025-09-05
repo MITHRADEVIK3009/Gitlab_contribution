@@ -13,7 +13,9 @@ module Gitlab
           private
 
           def create_event(issue_event)
-            Event.create!(
+            return if event_outside_cutoff?(issue_event)
+
+            created_event = Event.create!(
               project_id: project.id,
               author_id: author_id(issue_event),
               action: 'reopened',
@@ -23,6 +25,8 @@ module Gitlab
               updated_at: issue_event.created_at,
               imported_from: imported_from
             )
+
+            push_reference(project, created_event, :author_id, issue_event[:actor]&.id)
           end
 
           def create_state_event(issue_event)
@@ -33,7 +37,9 @@ module Gitlab
               imported_from: imported_from
             }.merge(resource_event_belongs_to(issue_event))
 
-            ResourceStateEvent.create!(attrs)
+            state_event = ResourceStateEvent.create!(attrs)
+
+            push_reference(project, state_event, :user_id, issue_event[:actor]&.id)
           end
         end
       end

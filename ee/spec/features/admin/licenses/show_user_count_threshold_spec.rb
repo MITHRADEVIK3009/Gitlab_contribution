@@ -32,8 +32,23 @@ RSpec.describe 'Display approaching user count limit banner', :js, feature_categ
     end
   end
 
+  shared_examples_for 'a visible block seats overages banner' do
+    it 'shows the banner' do
+      visit visit_path
+
+      expect(page).to have_content('Your instance is approaching its licensed user count')
+      expect(page).to have_content('users cannot be invited or added to the instance.')
+      expect(page).to have_link('Purchase more seats', href: help_page_path('subscriptions/manage_users_and_seats.md',
+        anchor: 'buy-more-seats'))
+    end
+  end
+
   before do
     create_list(:user, active_user_count)
+
+    stub_licensed_features(seat_control: true)
+
+    stub_ee_application_setting(seat_control: ::ApplicationSetting::SEAT_CONTROL_OFF)
   end
 
   context 'with reached user count threshold' do
@@ -52,6 +67,44 @@ RSpec.describe 'Display approaching user count limit banner', :js, feature_categ
         let(:visit_path) { admin_root_path }
 
         it_behaves_like 'a visible banner'
+
+        context 'with seat control block seats overages enabled' do
+          before do
+            stub_ee_application_setting(seat_control: ::ApplicationSetting::SEAT_CONTROL_BLOCK_OVERAGES)
+          end
+
+          it_behaves_like 'a visible block seats overages banner'
+
+          context "when seat control feature is not licensed" do
+            before do
+              stub_licensed_features(seat_control: false)
+            end
+
+            it_behaves_like 'a visible banner'
+          end
+        end
+
+        context 'when remaining users are 0' do
+          let(:active_user_count) { license_seats_limit - 2 }
+
+          it_behaves_like 'a visible banner'
+
+          context 'with seat control block seats overages enabled' do
+            before do
+              stub_ee_application_setting(seat_control: ::ApplicationSetting::SEAT_CONTROL_BLOCK_OVERAGES)
+            end
+
+            it_behaves_like 'a visible block seats overages banner'
+
+            context "when seat control feature is not licensed" do
+              before do
+                stub_licensed_features(seat_control: false)
+              end
+
+              it_behaves_like 'a visible banner'
+            end
+          end
+        end
 
         context 'when banner was dismissed' do
           before do

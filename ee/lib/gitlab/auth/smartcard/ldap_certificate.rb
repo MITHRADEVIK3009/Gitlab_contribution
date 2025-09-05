@@ -4,8 +4,10 @@ module Gitlab
   module Auth
     module Smartcard
       class LdapCertificate < Gitlab::Auth::Smartcard::Base
-        def initialize(provider, certificate)
-          super(certificate)
+        include Gitlab::Utils::StrongMemoize
+
+        def initialize(provider, certificate, organization)
+          super(certificate, organization)
 
           @provider = provider
         end
@@ -14,10 +16,17 @@ module Gitlab
           'smartcard_ldap'
         end
 
+        def find_or_create_user
+          # if passed certificate is invalid, @certificate may be nil
+          return unless @certificate.present? && ldap_user.present?
+
+          super
+        end
+
         private
 
         def find_user
-          identity = Identity.find_by_extern_uid(@provider, ldap_user.dn)
+          identity = ::Identity.find_by_extern_uid(@provider, ldap_user.dn)
           identity&.user
         end
 
@@ -62,10 +71,18 @@ module Gitlab
             ::Gitlab::Auth::Ldap::Person.find_by_certificate_issuer_and_serial(issuer_dn, serial, adapter)
           end
         end
+        strong_memoize_attr :ldap_user
 
         def issuer_dn
-          @issuer ||= @certificate.issuer.to_s(OpenSSL::X509::Name::RFC2253)
+          @certificate.issuer.to_s(OpenSSL::X509::Name::RFC2253)
         end
+        strong_memoize_attr :issuer_dn
+
+        def reverse_issuer_dn
+          reverse_issuer = @certificate.issuer.to_a.reverse
+          OpenSSL::X509::Name.new(reverse_issuer).to_s(OpenSSL::X509::Name::RFC2253)
+        end
+        strong_memoize_attr :reverse_issuer_dn
 
         def serial
           @serial ||= @certificate.serial.to_s
@@ -99,6 +116,9 @@ module Gitlab
 
         # formats gathered from:
         # https://learn.microsoft.com/en-us/entra/identity/authentication/concept-certificate-based-authentication-certificateuserids#supported-patterns-for-certificate-user-ids
+        #
+        # issuer_fbo formats added because some AD servers match issuer DN using forward-byte-order rather than
+        # the typical byte order cited in the Microsoft docs
         def alt_security_id
           case smartcard_ad_cert_format
           when 'principal_name'
@@ -107,16 +127,22 @@ module Gitlab
             "X509:<RFC822>#{subject}"
           when 'issuer_and_subject'
             "X509:<I>#{issuer_dn}<S>#{subject}"
+          when 'reverse_issuer_and_subject'
+            "X509:<I>#{reverse_issuer_dn}<S>#{subject}"
           when 'subject'
             "X509:<S>#{subject}"
           when 'issuer_and_serial_number'
             "X509:<I>#{issuer_dn}<SR>#{reverse_serial}"
+          when 'reverse_issuer_and_serial_number'
+            "X509:<I>#{reverse_issuer_dn}<SR>#{reverse_serial}"
           else
             raise _('Missing or invalid configuration field: :smartcard_ad_cert_format')
           end
         end
 
         def username
+          return unless ldap_user.present?
+
           ::Namespace.clean_path(ldap_user.username)
         end
       end

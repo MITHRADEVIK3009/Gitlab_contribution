@@ -202,7 +202,7 @@ RSpec.describe Elastic::ProcessBookkeepingService,
 
       it 'calls ElasticAssociationIndexerWorker' do
         expect(ElasticAssociationIndexerWorker).to receive(:perform_async)
-          .with("Group", group.id, [:epics, :work_items])
+          .with("Group", group.id, %w[epics work_items])
 
         described_class.maintain_indexed_namespace_associations!(group)
       end
@@ -222,7 +222,7 @@ RSpec.describe Elastic::ProcessBookkeepingService,
   end
 
   describe '#execute' do
-    context 'limit is less than refs count' do
+    context 'when limit is less than refs count' do
       before do
         stub_const('Elastic::ProcessBookkeepingService::SHARD_LIMIT', 2)
         stub_const('Elastic::ProcessBookkeepingService::SHARDS_MAX', 2)
@@ -234,10 +234,10 @@ RSpec.describe Elastic::ProcessBookkeepingService,
         expect(described_class.queue_size).to eq(fake_refs.size)
         allow_processing(*fake_refs)
 
-        expect { described_class.new.execute }.to change(described_class, :queue_size).by(-4)
+        expect { described_class.new.execute }.to change { described_class.queue_size }.by(-4)
       end
 
-      context 'limited to one shard' do
+      context 'when limited to one shard' do
         let(:shard_number) { 1 }
 
         it 'only processes specified shard' do
@@ -247,7 +247,7 @@ RSpec.describe Elastic::ProcessBookkeepingService,
           allow_processing(*fake_refs)
 
           refs_in_shard = described_class.queued_items[shard_number]
-          expect { described_class.new.execute(shards: [shard_number]) }.to change(described_class, :queue_size)
+          expect { described_class.new.execute(shards: [shard_number]) }.to change { described_class.queue_size }
                                                                         .by(-refs_in_shard.count)
         end
       end
@@ -259,7 +259,7 @@ RSpec.describe Elastic::ProcessBookkeepingService,
       expect(described_class.queue_size).to eq(fake_refs.size)
       expect_processing(*fake_refs)
 
-      expect { described_class.new.execute }.to change(described_class, :queue_size).by(-fake_refs.count)
+      expect { described_class.new.execute }.to change { described_class.queue_size }.by(-fake_refs.count)
     end
 
     it 'returns the number of documents processed and number of failures' do
@@ -284,7 +284,7 @@ RSpec.describe Elastic::ProcessBookkeepingService,
       expect(described_class.queue_size).to eq(10)
       expect_processing(*fake_refs, failures: [failed])
 
-      expect { described_class.new.execute }.to change(described_class, :queue_size).by(-fake_refs.count + 1)
+      expect { described_class.new.execute }.to change { described_class.queue_size }.by(-fake_refs.count + 1)
 
       shard = described_class.shard_number(failed.serialize)
       serialized = described_class.queued_items[shard].first[0]
@@ -300,7 +300,7 @@ RSpec.describe Elastic::ProcessBookkeepingService,
         expect(indexer).not_to receive(:process)
       end
 
-      expect { described_class.new.execute }.to change(described_class, :queue_size).by(-1)
+      expect { described_class.new.execute }.to change { described_class.queue_size }.by(-1)
     end
 
     it 'fails, preserving documents, when processing fails with an exception' do
@@ -330,7 +330,7 @@ RSpec.describe Elastic::ProcessBookkeepingService,
       described_class.new.execute
     end
 
-    context 'logging' do
+    context 'for logging' do
       let(:logger_double) { instance_double(Gitlab::Elasticsearch::Logger) }
 
       before do
@@ -439,7 +439,7 @@ RSpec.describe Elastic::ProcessBookkeepingService,
       end
     end
 
-    context 'N+1 queries' do
+    context 'for N+1 queries' do
       it 'does not have N+1 queries for projects' do
         project = create(:project)
         projects = [create(:project, group: create(:group))]
@@ -459,23 +459,103 @@ RSpec.describe Elastic::ProcessBookkeepingService,
         expect { described_class.new.execute }.not_to exceed_all_query_limit(control)
       end
 
-      it 'does not have N+1 queries for work_items' do
-        project = create(:project)
-        work_items = [create(:work_item), create(:work_item, project: project),
-          create(:work_item, namespace: create(:group))]
+      shared_examples 'efficient preloads for work_items' do
+        it 'does not have N+1 queries for work_items' do
+          group = create(:group)
+          project = create(:project)
+          parent_group = create(:group)
+          nested_group = create(:group, parent: parent_group)
+          work_items = [
+            create(:work_item, project: project, milestone: create(:milestone, project: project)),
+            create(:work_item, namespace: group, milestone: create(:milestone, group: group)),
+            create(:work_item, namespace: nested_group, milestone: create(:milestone, group: nested_group))
+          ]
 
-        described_class.track!(*work_items)
+          described_class.track!(*work_items)
 
-        control = ActiveRecord::QueryRecorder.new(skip_cached: false) { described_class.new.execute }
+          control = ActiveRecord::QueryRecorder.new(skip_cached: false) { described_class.new.execute }
 
-        project = create(:project)
-        work_items = [create(:work_item), create(:work_item, project: project),
-          create(:work_item, namespace: create(:group))]
+          group = create(:group)
+          project = create(:project)
+          parent_group = create(:group)
+          nested_group = create(:group, parent: parent_group)
+          work_items += [
+            create(:work_item, project: project, milestone: create(:milestone, project: project)),
+            create(:work_item, namespace: group, milestone: create(:milestone, group: group)),
+            create(:work_item, namespace: nested_group, milestone: create(:milestone, group: nested_group))
+          ]
 
-        described_class.track!(*work_items)
+          described_class.track!(*work_items)
 
-        expect { described_class.new.execute }.not_to exceed_all_query_limit(control)
+          expect { described_class.new.execute }.not_to exceed_all_query_limit(control)
+        end
+
+        it 'does not have N+1 queries for epics' do
+          epics = create_list(:epic, 2, :use_fixed_dates)
+
+          described_class.track!(*epics)
+
+          control = ActiveRecord::QueryRecorder.new(skip_cached: false) { described_class.new.execute }
+
+          epics += create_list(:epic, 3, :use_fixed_dates)
+
+          described_class.track!(*epics)
+
+          expect do
+            described_class.new.execute
+          end.not_to exceed_all_query_limit(control)
+        end
+
+        it 'does not have N+1 queries for epics in a group with multiple parents' do
+          parent_group = create(:group)
+          group = create(:group, parent: parent_group)
+
+          epics = create_list(:epic, 2, group: group)
+
+          described_class.track!(*epics)
+
+          control = ActiveRecord::QueryRecorder.new(skip_cached: false) { described_class.new.execute }
+
+          epics += create_list(:epic, 3, group: create(:group, parent: parent_group))
+
+          described_class.track!(*epics)
+
+          expect do
+            described_class.new.execute
+          end.not_to exceed_all_query_limit(control)
+        end
+
+        it 'does not have N+1 queries for epics with inherited dates' do
+          child_epic = create(:epic, :use_fixed_dates)
+          milestone = create(:milestone, :with_dates)
+
+          epics = create_list(:epic, 2)
+          epics.each do |epic|
+            epic.start_date_sourcing_epic = child_epic
+            epic.due_date_sourcing_milestone = milestone
+            epic.save!
+          end
+
+          described_class.track!(*epics)
+
+          control = ActiveRecord::QueryRecorder.new(skip_cached: false) { described_class.new.execute }
+
+          epics += create_list(:epic, 3)
+          epics.each do |epic|
+            epic.start_date_sourcing_epic = child_epic
+            epic.due_date_sourcing_milestone = milestone
+            epic.save!
+          end
+
+          described_class.track!(*epics)
+
+          expect do
+            described_class.new.execute
+          end.not_to exceed_all_query_limit(control)
+        end
       end
+
+      it_behaves_like 'efficient preloads for work_items'
 
       it 'does not have N+1 queries for notes' do
         # Gitaly N+1 calls when processing notes on commits
@@ -486,11 +566,14 @@ RSpec.describe Elastic::ProcessBookkeepingService,
           notes = []
 
           2.times do
-            notes << create(:note)
+            notes << create(:note_on_issue)
             notes << create(:discussion_note_on_merge_request)
             notes << create(:note_on_merge_request)
             notes << create(:note_on_commit)
             notes << create(:diff_note_on_merge_request)
+            notes << create(:note_on_epic)
+            notes << create(:discussion_note_on_personal_snippet)
+            notes << create(:note, :on_group_work_item)
           end
 
           described_class.track!(*notes)
@@ -498,11 +581,14 @@ RSpec.describe Elastic::ProcessBookkeepingService,
           control = ActiveRecord::QueryRecorder.new(skip_cached: false) { described_class.new.execute }
 
           3.times do
-            notes << create(:note)
+            notes << create(:note_on_issue)
             notes << create(:discussion_note_on_merge_request)
             notes << create(:note_on_merge_request)
             notes << create(:note_on_commit)
             notes << create(:diff_note_on_merge_request)
+            notes << create(:note_on_epic)
+            notes << create(:discussion_note_on_personal_snippet)
+            notes << create(:note, :on_group_work_item)
           end
 
           described_class.track!(*notes)
@@ -540,13 +626,16 @@ RSpec.describe Elastic::ProcessBookkeepingService,
       end
 
       it 'does not have N+1 queries for merge_requests' do
-        merge_requests = create_list(:merge_request, 2)
+        merge_requests = create_list(:merge_request, 2, :with_assignee)
 
         described_class.track!(*merge_requests)
 
         control = ActiveRecord::QueryRecorder.new(skip_cached: false) { described_class.new.execute }
 
-        merge_requests += create_list(:merge_request, 3)
+        user = create(:user)
+        merge_requests += create_list(:merge_request, 3, :with_assignee) do |mr|
+          mr.assignee_ids << user.id
+        end
 
         described_class.track!(*merge_requests)
 
@@ -590,67 +679,6 @@ RSpec.describe Elastic::ProcessBookkeepingService,
           expect { described_class.new.execute }.not_to exceed_all_query_limit(control)
         end
       end
-
-      it 'does not have N+1 queries for epics' do
-        epics = create_list(:epic, 2, :use_fixed_dates)
-
-        described_class.track!(*epics)
-
-        control = ActiveRecord::QueryRecorder.new(skip_cached: false) { described_class.new.execute }
-
-        epics += create_list(:epic, 3, :use_fixed_dates)
-
-        described_class.track!(*epics)
-
-        expect { described_class.new.execute }.not_to exceed_all_query_limit(control)
-      end
-
-      it 'does not have N+1 queries for epics with inherited dates' do
-        child_epic = create(:epic, :use_fixed_dates)
-        milestone = create(:milestone, :with_dates)
-
-        epics = create_list(:epic, 2)
-        epics.each do |epic|
-          epic.start_date_sourcing_epic = child_epic
-          epic.due_date_sourcing_milestone = milestone
-          epic.save!
-        end
-
-        described_class.track!(*epics)
-
-        control = ActiveRecord::QueryRecorder.new(skip_cached: false) { described_class.new.execute }
-
-        epics += create_list(:epic, 3)
-        epics.each do |epic|
-          epic.start_date_sourcing_epic = child_epic
-          epic.due_date_sourcing_milestone = milestone
-          epic.save!
-        end
-
-        described_class.track!(*epics)
-
-        expect { described_class.new.execute }.not_to exceed_all_query_limit(control)
-      end
-
-      it 'does not have N+1 queries for epics in a group with multiple parents' do
-        parent_group = create(:group)
-        group = create(:group, parent: parent_group)
-
-        epics = create_list(:epic, 2, group: group)
-
-        described_class.track!(*epics)
-
-        control = ActiveRecord::QueryRecorder.new(skip_cached: false) { described_class.new.execute }
-
-        epics += create_list(:epic, 3, group: create(:group, parent: parent_group))
-
-        described_class.track!(*epics)
-
-        # Group#epic_and_work_item_associations_unification_enabled? checks if the current group or the root group
-        # has the feature enabled. So we need one more query when querying for the root group.
-        # We can remove this threshold once the feature flag is removed.
-        expect { described_class.new.execute }.not_to exceed_all_query_limit(control).with_threshold(1)
-      end
     end
 
     def expect_processing(*refs, failures: [])
@@ -663,7 +691,7 @@ RSpec.describe Elastic::ProcessBookkeepingService,
 
     def allow_processing(*refs, failures: [])
       expect_next_instance_of(::Gitlab::Elastic::BulkIndexer) do |indexer|
-        refs.each { |ref| allow(indexer).to receive(:process).with(anything).and_return(10) }
+        refs.each { |_ref| allow(indexer).to receive(:process).with(anything).and_return(10) }
 
         expect(indexer).to receive(:flush) { failures }
       end

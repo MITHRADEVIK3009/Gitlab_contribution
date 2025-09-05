@@ -65,6 +65,7 @@ export const cacheConfig = {
   },
 };
 
+// Create Apollo client with cache config and security dashboard local resolvers
 export const defaultClient = createDefaultClient({}, { cacheConfig });
 
 export default new VueApollo({ defaultClient });

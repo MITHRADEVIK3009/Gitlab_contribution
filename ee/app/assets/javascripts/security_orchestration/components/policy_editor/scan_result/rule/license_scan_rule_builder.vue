@@ -1,23 +1,43 @@
 <script>
-import { GlSprintf } from '@gitlab/ui';
+import { GlSprintf, GlAlert } from '@gitlab/ui';
 import { s__ } from '~/locale';
+import {
+  buildFiltersFromLicenseRule,
+  getDefaultRule,
+  LICENSE_STATES,
+} from 'ee/security_orchestration/components/policy_editor/scan_result/lib';
+import {
+  mapComponentLicenseFormatToYaml,
+  parseAllowDenyLicenseList,
+} from 'ee/security_orchestration/components/policy_editor/utils';
 import BranchExceptionSelector from '../../branch_exception_selector.vue';
 import ScanFilterSelector from '../../scan_filter_selector.vue';
 import { SCAN_RESULT_BRANCH_TYPE_OPTIONS, BRANCH_EXCEPTIONS_KEY } from '../../constants';
 import RuleMultiSelect from '../../rule_multi_select.vue';
 import SectionLayout from '../../section_layout.vue';
-import { getDefaultRule, LICENSE_STATES } from '../lib/rules';
+import BranchSelection from '../../branch_selection.vue';
 import StatusFilter from './scan_filters/status_filter.vue';
 import LicenseFilter from './scan_filters/license_filter.vue';
-import { FILTERS, FILTERS_STATUS_INDEX, STATUS } from './scan_filters/constants';
+import DenyAllowList from './deny_allow_list.vue';
+import {
+  STATUS,
+  LICENCE_FILTERS,
+  DENIED,
+  ALLOW_DENY,
+  ALLOWED,
+  TYPE,
+} from './scan_filters/constants';
 import ScanTypeSelect from './scan_type_select.vue';
-import BranchSelection from './branch_selection.vue';
 
 export default {
-  FILTERS_ITEMS: [FILTERS[FILTERS_STATUS_INDEX]],
   STATUS,
+  ALLOW_DENY,
+  TYPE,
+  LICENCE_FILTERS,
   components: {
+    GlAlert,
     BranchExceptionSelector,
+    DenyAllowList,
     SectionLayout,
     GlSprintf,
     LicenseFilter,
@@ -39,12 +59,30 @@ export default {
     licenseScanResultRuleCopy: s__(
       'ScanResultPolicy|When %{scanType} in an open merge request targeting %{branches} %{branchExceptions} and the licenses match all of the following criteria:',
     ),
-    tooltipFilterDisabledTitle: s__(
-      'ScanResultPolicy|License scanning allows only one criteria: Status',
+    validationErrorMessage: s__(
+      'ScanResultPolicy|You can specify either a license state (allowlist or denylist) or a license type, not both.',
     ),
   },
   licenseStatuses: LICENSE_STATES,
+  data() {
+    const { licenses, isDenied } = parseAllowDenyLicenseList(this.initRule);
+
+    return {
+      selectedFilters: buildFiltersFromLicenseRule(this.initRule),
+      excludeListType: isDenied ? DENIED : ALLOWED,
+      licenses,
+    };
+  },
   computed: {
+    hasValidationError() {
+      return 'license_types' in this.initRule && 'licenses' in this.initRule;
+    },
+    showDenyAllowListFilter() {
+      return this.isFilterSelected(this.$options.ALLOW_DENY);
+    },
+    showLicensesTypesFilter() {
+      return this.isFilterSelected(this.$options.TYPE);
+    },
     branchExceptions() {
       return this.initRule.branch_exceptions;
     },
@@ -79,6 +117,64 @@ export default {
 
       this.$emit('changed', rule);
     },
+    selectExcludeListType(type) {
+      this.excludeListType = type;
+      this.licenses = [];
+      this.triggerChanged({ licenses: { [type]: [] } });
+    },
+    selectLicenses(licenses) {
+      this.licenses = licenses;
+      this.triggerChanged({
+        licenses: { [this.excludeListType]: mapComponentLicenseFormatToYaml(licenses) },
+      });
+    },
+    isFilterSelected(filter) {
+      return Boolean(this.selectedFilters[filter]);
+    },
+    shouldDisableFilterSelector(filter) {
+      if (filter === TYPE) {
+        return this.isFilterSelected(filter) || this.isFilterSelected(ALLOW_DENY);
+      }
+
+      if (filter === ALLOW_DENY) {
+        return this.isFilterSelected(filter) || this.isFilterSelected(TYPE);
+      }
+
+      return this.isFilterSelected(filter);
+    },
+    selectFilter(filter, value = true) {
+      this.selectedFilters = {
+        ...this.selectedFilters,
+        [filter]: value,
+      };
+
+      const rule = { ...this.initRule };
+
+      if (filter === this.$options.ALLOW_DENY) {
+        if (value) {
+          rule.licenses = { [ALLOWED]: [] };
+        } else {
+          delete rule.licenses;
+        }
+      }
+
+      if (filter === this.$options.TYPE) {
+        if (value) {
+          rule.license_types = [];
+        } else {
+          delete rule.license_types;
+        }
+      }
+
+      this.$emit('changed', rule);
+    },
+    removeLicenseType() {
+      this.selectFilter(this.$options.TYPE, false);
+      const rule = { ...this.initRule };
+      delete rule.license_types;
+
+      this.$emit('changed', rule);
+    },
   },
 };
 </script>
@@ -87,7 +183,7 @@ export default {
   <div>
     <section-layout class="gl-pb-0 gl-pr-0" :show-remove-button="false">
       <template #content>
-        <section-layout class="!gl-bg-white" :show-remove-button="false">
+        <section-layout class="!gl-bg-default" :show-remove-button="false">
           <template #content>
             <gl-sprintf :message="$options.i18n.licenseScanResultRuleCopy">
               <template #scanType>
@@ -120,8 +216,8 @@ export default {
       <template #content>
         <status-filter
           :show-remove-button="false"
-          class="!gl-bg-white md:gl-items-center"
-          label-classes="!gl-text-base !gl-w-12 !gl-pl-0"
+          class="!gl-bg-default md:gl-items-center"
+          label-classes="!gl-text-base !gl-w-12 !gl-pl-0 !gl-font-bold"
         >
           <rule-multi-select
             v-model="licenseStatuses"
@@ -132,13 +228,34 @@ export default {
           />
         </status-filter>
 
-        <license-filter class="!gl-bg-white" :init-rule="initRule" @changed="triggerChanged" />
+        <gl-alert v-if="hasValidationError" class="gl-w-full" :dismissible="false" variant="danger">
+          {{ $options.i18n.validationErrorMessage }}
+        </gl-alert>
+
+        <license-filter
+          v-if="showLicensesTypesFilter"
+          class="!gl-bg-default"
+          :has-error="hasValidationError"
+          :init-rule="initRule"
+          @changed="triggerChanged"
+          @remove="removeLicenseType"
+        />
+
+        <deny-allow-list
+          v-if="showDenyAllowListFilter"
+          :has-error="hasValidationError"
+          :selected="excludeListType"
+          :licenses="licenses"
+          @remove="selectFilter($options.ALLOW_DENY, false)"
+          @select-type="selectExcludeListType"
+          @select-licenses="selectLicenses"
+        />
 
         <scan-filter-selector
-          :disabled="true"
-          :filters="$options.FILTERS_ITEMS"
-          :tooltip-title="$options.i18n.tooltipFilterDisabledTitle"
-          class="gl-w-full gl-bg-white"
+          :filters="$options.LICENCE_FILTERS"
+          :should-disable-filter="shouldDisableFilterSelector"
+          class="gl-w-full gl-bg-default"
+          @select="selectFilter"
         />
       </template>
     </section-layout>

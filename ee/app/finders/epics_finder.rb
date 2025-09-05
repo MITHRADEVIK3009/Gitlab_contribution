@@ -121,6 +121,9 @@ class EpicsFinder < IssuableFinder
   end
 
   def with_confidentiality_access_check(epics, groups)
+    # We can skip the expensive confidentiality checks here if we're filtering by confidential: false
+    # Any confidential items will be filtered out later in Epics::Findable#by_confidential
+    return epics if params[:confidential] == false
     return epics if can_read_all_epics_in_related_groups?
 
     group_set =
@@ -184,14 +187,6 @@ class EpicsFinder < IssuableFinder
     return items if params[:hierarchy_order]
 
     super
-  end
-
-  # Used to check if epic_and_work_item_associations_unification
-  # feature flag is enabled for the group and apply filtering over award emoji
-  # unified association. Can be removed with the feature flag.
-  override :reaction_emoji_filter_params
-  def reaction_emoji_filter_params
-    { group: params.group }
   end
 
   def include_descendants

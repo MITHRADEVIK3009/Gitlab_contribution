@@ -34,7 +34,7 @@ module Elastic
       def preload_indexing_data(relation)
         relation = relation.preload_for_indexing.each(&:lazy_labels)
         groups = relation.map(&:group)
-        Preloaders::GroupRootAncestorPreloader.new(groups).execute
+        ::Namespaces::Preloaders::GroupRootAncestorPreloader.new(groups).execute
 
         relation
       end
@@ -45,7 +45,7 @@ module Elastic
         return query_hash if current_user&.can_read_all_resources?
 
         query_hash[:query][:bool][:minimum_should_match] = 1
-        query_hash[:query][:bool][:should] = []
+        query_hash[:query][:bool][:should] ||= []
         query_hash = add_filter(query_hash, :query, :bool, :should) do
           should_query_for_public_epics
         end
@@ -80,7 +80,7 @@ module Elastic
       end
 
       def group_ids_user_can_read_epics(confidential: false)
-        min_access_level = confidential ? ::Gitlab::Access::REPORTER : ::Gitlab::Access::GUEST
+        min_access_level = confidential ? ::Gitlab::Access::PLANNER : ::Gitlab::Access::GUEST
         finder_params = { min_access_level: min_access_level }
         if options[:search_level] == 'group'
           finder_params[:filter_group_ids] = group.self_and_descendants.pluck_primary_key

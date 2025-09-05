@@ -13,62 +13,33 @@ RSpec.describe ::Search::Elastic::IssuesSearch, :elastic_helpers, feature_catego
   before do
     issue_epic_type.project = nil # Need to set this to nil as :epic feature is not enforing it.
     allow(Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
-
-    # Enforcing this to false because we have test for truthy in work_item_index_spec.rb
-    set_elasticsearch_migration_to :create_work_items_index, including: false
-
     allow(Gitlab::Saas).to receive(:feature_available?).with(:ai_vertex_embeddings).and_return(false)
   end
 
   describe '#maintain_elasticsearch_update' do
     it 'calls track! for non group level WorkItem' do
-      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).once do |*tracked_refs|
-        expect(tracked_refs.count).to eq(1)
-        expect(tracked_refs[0]).to be_a_kind_of(::Gitlab::Elastic::DocumentReference)
-        expect(tracked_refs[0].db_id).to eq(non_group_work_item.id.to_s)
-        expect(tracked_refs[0].klass).to eq(Issue)
-      end
-
-      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).once do |*tracked_refs|
-        expect(tracked_refs.count).to eq(1)
-        expect(tracked_refs[0]).to be_a_kind_of(WorkItem)
-      end
-
+      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(*[non_group_work_item])
       non_group_work_item.maintain_elasticsearch_update
     end
 
     it 'calls track! for group level Issue' do
-      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).once do |*tracked_refs|
-        expect(tracked_refs.count).to eq(0)
-      end
-
+      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(*[issue_epic_type])
       issue_epic_type.maintain_elasticsearch_update
     end
 
-    it 'calls track! for synced_epic' do
-      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(*[work_item.synced_epic])
+    it 'calls track! for work_item' do
+      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(*[work_item])
       work_item.maintain_elasticsearch_update
     end
 
     it 'calls track! with Issue' do
-      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).once do |*tracked_refs|
-        expect(tracked_refs.count).to eq(1)
-        expect(tracked_refs[0]).to be_a_kind_of(Issue)
-        expect(tracked_refs[0].id).to eq(issue.id)
-      end
-      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).once do |*tracked_refs|
-        expect(tracked_refs.count).to eq(1)
-        expect(tracked_refs[0]).to be_a_kind_of(Issue)
-      end
-
+      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(*[issue])
       issue.maintain_elasticsearch_update
     end
 
     describe 'tracking embeddings' do
       let(:elasticsearch) { true }
       let(:opensearch) { false }
-      let(:elastic_migration_done) { true }
-      let(:opensearch_migration_done) { false }
 
       before do
         allow(Gitlab::Saas).to receive(:feature_available?).with(:ai_vertex_embeddings).and_return(true)
@@ -76,12 +47,6 @@ RSpec.describe ::Search::Elastic::IssuesSearch, :elastic_helpers, feature_catego
           .with(:elasticsearch, min_version: anything).and_return(elasticsearch)
         allow(helper).to receive(:matching_distribution?)
           .with(:opensearch, min_version: anything).and_return(opensearch)
-        allow(Elastic::DataMigrationService).to receive(:migration_has_finished?)
-          .with(:add_embedding_to_work_items)
-          .and_return(elastic_migration_done)
-        allow(Elastic::DataMigrationService).to receive(:migration_has_finished?)
-          .with(:add_embedding_to_work_items_opensearch)
-          .and_return(opensearch_migration_done)
       end
 
       context 'for project level work item' do
@@ -152,12 +117,10 @@ RSpec.describe ::Search::Elastic::IssuesSearch, :elastic_helpers, feature_catego
         describe 'vector support' do
           using RSpec::Parameterized::TableSyntax
 
-          where(:elasticsearch, :elastic_migration_done, :opensearch, :opensearch_migration_done, :vectors_supported) do
-            true  | true  | false | false | true
-            true  | false | false | false | false
-            false | false | false | false | false
-            false | false | true  | true  | true
-            false | false | true  | false | false
+          where(:elasticsearch, :opensearch, :vectors_supported) do
+            true  | false | true
+            false | true  | true
+            false | false | false
           end
 
           with_them do
@@ -174,8 +137,9 @@ RSpec.describe ::Search::Elastic::IssuesSearch, :elastic_helpers, feature_catego
         end
       end
 
-      it 'does not track the embedding for project level issue' do
-        expect(::Search::Elastic::ProcessEmbeddingBookkeepingService).not_to receive(:track_embedding!)
+      it 'tracks the embedding for project level issue' do
+        expect(::Search::Elastic::ProcessEmbeddingBookkeepingService).to receive(:track_embedding!)
+          .with(WorkItem.find(issue.id))
 
         issue.maintain_elasticsearch_update
       end
@@ -194,81 +158,30 @@ RSpec.describe ::Search::Elastic::IssuesSearch, :elastic_helpers, feature_catego
     end
   end
 
-  describe '#maintain_elasticsearch_destroy' do
-    it 'calls track! for non group level WorkItem' do
-      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).once do |*tracked_refs|
-        expect(tracked_refs.count).to eq(1)
-        expect(tracked_refs[0]).to be_a_kind_of(::Gitlab::Elastic::DocumentReference)
-        expect(tracked_refs[0].db_id).to eq(non_group_work_item.id.to_s)
-        expect(tracked_refs[0].klass).to eq(Issue)
-      end
-
-      non_group_work_item.maintain_elasticsearch_destroy
-    end
-
-    it 'calls track! for group level Issue' do
-      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).once do |*tracked_refs|
-        expect(tracked_refs.count).to eq(0)
-      end
-
-      issue_epic_type.maintain_elasticsearch_destroy
-    end
-
-    it 'calls track! for synced_epic' do
-      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(*[work_item.synced_epic])
-      work_item.maintain_elasticsearch_destroy
-    end
-
-    it 'calls track! with Issue' do
-      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).once do |*tracked_refs|
-        expect(tracked_refs.count).to eq(1)
-        expect(tracked_refs[0]).to be_a_kind_of(Issue)
-        expect(tracked_refs[0].id).to eq(issue.id)
-      end
-
-      issue.maintain_elasticsearch_destroy
-    end
-  end
-
   describe '#maintain_elasticsearch_create' do
     it 'calls track! for non group level WorkItem' do
-      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).once do |*tracked_refs|
-        expect(tracked_refs.count).to eq(1)
-        expect(tracked_refs[0]).to be_a_kind_of(::Gitlab::Elastic::DocumentReference)
-        expect(tracked_refs[0].db_id).to eq(non_group_work_item.id.to_s)
-        expect(tracked_refs[0].klass).to eq(Issue)
-      end
-
+      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(*[non_group_work_item])
       non_group_work_item.maintain_elasticsearch_create
     end
 
-    it 'calls track! for synced_epic' do
-      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(*[work_item.synced_epic])
+    it 'calls track! for work_item' do
+      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(*[work_item])
       work_item.maintain_elasticsearch_create
     end
 
     it 'calls track! for group level Issue' do
-      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).once do |*tracked_refs|
-        expect(tracked_refs.count).to eq(0)
-      end
+      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(*[issue_epic_type])
       issue_epic_type.maintain_elasticsearch_create
     end
 
     it 'calls track! with Issue' do
-      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).once do |*tracked_refs|
-        expect(tracked_refs.count).to eq(1)
-        expect(tracked_refs[0]).to be_a_kind_of(Issue)
-        expect(tracked_refs[0].id).to eq(issue.id)
-      end
-
+      expect(::Elastic::ProcessBookkeepingService).to receive(:track!).with(*[issue])
       issue.maintain_elasticsearch_create
     end
 
     describe 'tracking embeddings' do
       let(:elasticsearch) { true }
       let(:opensearch) { false }
-      let(:elastic_migration_done) { true }
-      let(:opensearch_migration_done) { false }
 
       before do
         allow(Gitlab::Saas).to receive(:feature_available?).with(:ai_vertex_embeddings).and_return(true)
@@ -276,12 +189,6 @@ RSpec.describe ::Search::Elastic::IssuesSearch, :elastic_helpers, feature_catego
           .with(:elasticsearch, min_version: anything).and_return(elasticsearch)
         allow(helper).to receive(:matching_distribution?)
           .with(:opensearch, min_version: anything).and_return(opensearch)
-        allow(Elastic::DataMigrationService).to receive(:migration_has_finished?)
-          .with(:add_embedding_to_work_items)
-          .and_return(elastic_migration_done)
-        allow(Elastic::DataMigrationService).to receive(:migration_has_finished?)
-          .with(:add_embedding_to_work_items_opensearch)
-          .and_return(opensearch_migration_done)
       end
 
       context 'for project level work item' do
@@ -343,13 +250,10 @@ RSpec.describe ::Search::Elastic::IssuesSearch, :elastic_helpers, feature_catego
 
         describe 'vector support' do
           using RSpec::Parameterized::TableSyntax
-
-          where(:elasticsearch, :elastic_migration_done, :opensearch, :opensearch_migration_done, :vectors_supported) do
-            true  | true  | false | false | true
-            true  | false | false | false | false
-            false | false | false | false | false
-            false | false | true  | true  | true
-            false | false | true  | false | false
+          where(:elasticsearch, :opensearch, :vectors_supported) do
+            true  | false | true
+            false | false | false
+            false | true  | true
           end
 
           with_them do
@@ -366,8 +270,9 @@ RSpec.describe ::Search::Elastic::IssuesSearch, :elastic_helpers, feature_catego
         end
       end
 
-      it 'does not track the embedding for project level issue' do
-        expect(::Search::Elastic::ProcessEmbeddingBookkeepingService).not_to receive(:track_embedding!)
+      it 'tracks the embedding for project level issue' do
+        expect(::Search::Elastic::ProcessEmbeddingBookkeepingService).to receive(:track_embedding!)
+          .with(WorkItem.find(issue.id))
 
         issue.maintain_elasticsearch_create
       end

@@ -12,7 +12,7 @@ class Groups::ScimOauthController < Groups::ApplicationController
 
   # rubocop: disable CodeReuse/ActiveRecord
   def create
-    scim_token = ScimOauthAccessToken.find_or_initialize_by(group: @group)
+    scim_token = GroupScimAuthAccessToken.find_or_initialize_by(group: @group)
 
     if scim_token.new_record?
       scim_token.save

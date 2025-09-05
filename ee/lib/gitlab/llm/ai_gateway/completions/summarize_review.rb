@@ -34,16 +34,32 @@ module Gitlab
             { draft_notes_content: draft_notes_content }
           end
 
+          override :root_namespace
+          def root_namespace
+            resource.target_project.try(:root_ancestor)
+          end
+
           private
 
           def draft_notes
-            resource.draft_notes.authored_by(user)
+            options[:draft_notes] || resource.draft_notes.authored_by(user)
           end
           strong_memoize_attr :draft_notes
 
           override :valid?
           def valid?
             super && draft_notes.any?
+          end
+
+          override :prompt_version
+          def prompt_version
+            # For specific customers, we want to use Claude 3.5 Sonnet for Duo Code Reviews
+            # It uses the `use_claude_code_completion` feature flag because
+            # it is tied to the usage of Claude models for AI features, so it is apt to use it here
+            # as well. This check can be removed once we have enabled model switching.
+            return '1.0.0' if Feature.enabled?(:use_claude_code_completion, root_namespace)
+
+            '2.1.0'
           end
 
           def draft_notes_content

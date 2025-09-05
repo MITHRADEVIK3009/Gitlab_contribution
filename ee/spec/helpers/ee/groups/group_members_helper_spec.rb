@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-RSpec.describe Groups::GroupMembersHelper do
+RSpec.describe Groups::GroupMembersHelper, feature_category: :groups_and_projects do
   include MembersPresentation
   using RSpec::Parameterized::TableSyntax
 
@@ -22,7 +22,7 @@ RSpec.describe Groups::GroupMembersHelper do
       banned: banned,
       include_relations: [:inherited, :direct],
       search: nil,
-      pending_members_count: [],
+      pending_members_count: nil,
       placeholder_users: {}
     )
   end
@@ -53,6 +53,27 @@ RSpec.describe Groups::GroupMembersHelper do
 
     it 'adds `manage_member_roles_path`' do
       expect(subject[:manage_member_roles_path]).to eq(admin_application_settings_roles_and_permissions_path)
+    end
+
+    context 'when domain verification is available' do
+      before do
+        stub_licensed_features(domain_verification: true)
+        allow(::Gitlab).to receive(:com?).and_return(true)
+      end
+
+      context 'when enterprise users exist for the group' do
+        let_it_be(:enterprise_user) { create(:user, enterprise_group: group) }
+
+        it 'sets the restrict_reassignment_to_enterprise flag to true' do
+          expect(subject[:restrict_reassignment_to_enterprise]).to be(true)
+        end
+      end
+
+      context 'when enterprise users do not exist for the group' do
+        it 'sets the restrict_reassignment_to_enterprise flag to false' do
+          expect(subject[:restrict_reassignment_to_enterprise]).to be(false)
+        end
+      end
     end
 
     context 'adds `can_approve_access_requests`' do
@@ -127,6 +148,54 @@ RSpec.describe Groups::GroupMembersHelper do
       end
     end
 
+    describe 'allow enterprise user confirmation bypass', :saas do
+      context 'when feature flag is disabled' do
+        before do
+          stub_feature_flags(group_owner_placeholder_confirmation_bypass: false)
+          stub_licensed_features(domain_verification: true)
+          group.namespace_settings.allow_enterprise_bypass_placeholder_confirmation = true
+        end
+
+        it 'returns false' do
+          expect(helper.allow_group_owner_enterprise_bypass?(group)).to be_falsey
+        end
+      end
+
+      context 'when domain verification is unavailable' do
+        before do
+          stub_licensed_features(domain_verification: false)
+          group.namespace_settings.allow_enterprise_bypass_placeholder_confirmation = true
+        end
+
+        it 'returns false' do
+          expect(helper.allow_group_owner_enterprise_bypass?(group)).to be_falsey
+        end
+      end
+
+      context 'when group owner bypass setting is false' do
+        before do
+          stub_feature_flags(group_owner_placeholder_confirmation_bypass: true)
+          group.namespace_settings.allow_enterprise_bypass_placeholder_confirmation = false
+        end
+
+        it 'returns false' do
+          expect(helper.allow_group_owner_enterprise_bypass?(group)).to be_falsey
+        end
+      end
+
+      context 'when all conditions are met' do
+        before do
+          stub_feature_flags(group_owner_placeholder_confirmation_bypass: true)
+          stub_licensed_features(domain_verification: true)
+          group.namespace_settings.allow_enterprise_bypass_placeholder_confirmation = true
+        end
+
+        it 'returns true' do
+          expect(helper.allow_group_owner_enterprise_bypass?(group)).to be_truthy
+        end
+      end
+    end
+
     context 'banned members' do
       let(:banned) { present_members(create_list(:group_member, 2, group: group, created_by: current_user)) }
 
@@ -139,7 +208,7 @@ RSpec.describe Groups::GroupMembersHelper do
       end
     end
 
-    context 'with promotion_request_count' do
+    context 'with promotion_request feature' do
       let(:type) { :for_group_member }
       let(:member_namespace) { group }
 
@@ -157,7 +226,7 @@ RSpec.describe Groups::GroupMembersHelper do
         )
       end
 
-      it_behaves_like 'adding promotion_request_count in app data'
+      it_behaves_like 'adding promotion_request in app data'
     end
 
     describe 'available roles' do
@@ -187,18 +256,46 @@ RSpec.describe Groups::GroupMembersHelper do
 
   describe '#group_member_header_subtext' do
     let(:base_subtext) { "You're viewing members of <strong>#{group.name}</strong>." }
+    let(:cannot_invite_subtext_for_com) do
+      "You cannot invite a new member to <strong>#{group.name}</strong>. " \
+        "User invitations are disabled by the group owner."
+    end
+
+    let(:cannot_invite_subtext_for_self_managed) do
+      "You cannot invite a new member to <strong>#{group.name}</strong>. " \
+        "User invitations are disabled by the instance administrator."
+    end
+
     let(:standard_subtext) { "^#{base_subtext}$" }
     let(:enforcement_subtext) { "^#{base_subtext}<br />To manage seats for all members" }
 
-    where(:can_admin_member, :enforce_free_user_cap, :subtext) do
-      true  | true  | ref(:enforcement_subtext)
-      true  | false | ref(:standard_subtext)
-      false | true  | ref(:standard_subtext)
-      false | false | ref(:standard_subtext)
+    where(:com, :can_invite_member, :can_admin_member, :enforce_free_user_cap, :subtext) do
+      true | true | true | true | ref(:enforcement_subtext)
+      true | false | true | true | ref(:cannot_invite_subtext_for_com)
+      false | false | true | true | ref(:cannot_invite_subtext_for_self_managed)
+
+      true | true | true | false | ref(:standard_subtext)
+      true | false | true  | false | ref(:cannot_invite_subtext_for_com)
+      false | false | true | false | ref(:cannot_invite_subtext_for_self_managed)
+
+      true | true | false | true | ref(:standard_subtext)
+      true | false | false | true  | ref(:cannot_invite_subtext_for_com)
+      false | false | false | true | ref(:cannot_invite_subtext_for_self_managed)
+
+      true | true | false | false | ref(:standard_subtext)
+      true | false | false | false | ref(:cannot_invite_subtext_for_com)
+      false | false | false | false | ref(:cannot_invite_subtext_for_self_managed)
     end
 
     before do
-      allow(helper).to receive(:can?).with(current_user, :admin_group_member, group).and_return(can_admin_member)
+      allow(helper).to receive(:can?).with(current_user, :invite_group_members, group)
+                                    .and_return(can_invite_member)
+      allow(Gitlab::Saas).to receive(:feature_available?).with(:group_disable_invite_members).and_return(com)
+
+      if can_invite_member
+        allow(helper).to receive(:can?).with(current_user, :admin_group_member, group).and_return(can_admin_member)
+      end
+
       allow_next_instance_of(::Namespaces::FreeUserCap::Enforcement, group) do |instance|
         allow(instance).to receive(:enforce_cap?).and_return(enforce_free_user_cap)
       end

@@ -6,11 +6,26 @@ module Resolvers
       class SelfHostedModelsResolver < BaseResolver
         type ::Types::Ai::SelfHostedModels::SelfHostedModelType.connection_type, null: false
 
-        def resolve(**_args)
-          return unless Feature.enabled?(:ai_custom_model) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- The feature flag is global
-          return unless Ability.allowed?(current_user, :manage_ai_settings)
+        def resolve(**args)
+          return unless Ability.allowed?(current_user, :manage_self_hosted_models_settings)
 
-          ::Ai::SelfHostedModel.all
+          return get_self_hosted_model(args[:id]) if args[:id]
+
+          if beta_models_enabled?
+            ::Ai::SelfHostedModel.all
+          else
+            ::Ai::SelfHostedModel.ga_models
+          end
+        end
+
+        private
+
+        def get_self_hosted_model(self_hosted_model_gid)
+          [::Ai::SelfHostedModel.find(self_hosted_model_gid.model_id)]
+        end
+
+        def beta_models_enabled?
+          ::Ai::TestingTermsAcceptance.has_accepted?
         end
       end
     end

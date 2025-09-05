@@ -19,21 +19,6 @@ module Geo
       def verification_state_model_key
         self::MODEL_FOREIGN_KEY
       end
-
-      # Since verification timeout does bulk SQL updates, we cannot rely on the
-      # state machine transitions and hooks. We must implement those manually.
-      # When a registry record fails verification, it immediately transitions to
-      # sync failed.
-      override :fail_verification_timeouts_attrs
-      def fail_verification_timeouts_attrs
-        timeout = ::Geo::VerificationState::VERIFICATION_TIMEOUT
-
-        super.merge({
-          state: state_value(:failed),
-          last_sync_failure: "Verification failed with: Verification timed out after #{timeout}",
-          retry_count: 1
-        })
-      end
     end
 
     included do
@@ -65,16 +50,16 @@ module Geo
 
         self.verification_failure = "#{message} #{details}".truncate(255)
         self.verification_checksum = checksum
-        self.verification_checksum_mismatched = checksum
+        self.verification_checksum_mismatched = primary_checksum
         self.checksum_mismatch = true
 
-        self.verification_failed!
+        verification_failed!
       end
 
       override :track_checksum_attempt!
       def track_checksum_attempt!(&block)
         unless ready_to_verify?
-          self.verification_disabled!
+          verification_disabled!
           return
         end
 
@@ -127,7 +112,7 @@ module Geo
     def before_pending
       super
 
-      self.verification_disabled
+      verification_disabled
     end
 
     override :after_synced
@@ -135,11 +120,11 @@ module Geo
       super
 
       unless ready_to_verify?
-        self.verification_disabled!
+        verification_disabled!
         return
       end
 
-      self.verification_pending!
+      verification_pending!
     end
 
     def ready_to_verify?
@@ -155,13 +140,13 @@ module Geo
       # ensures that resyncs due to verification failures use progressive
       # backoff behavior. One is subtracted to compensate for 1 being
       # automatically added to `retry_count` on transition to failed.
-      self.retry_count = self.verification_retry_count - 1
+      self.retry_count = verification_retry_count - 1
 
       self.last_sync_failure = "Verification failed with: #{verification_failure}".truncate(255)
 
       # This registry was successfully synced, and now it has failed
       # verification. This line makes Geo automatically resync it.
-      self.failed
+      failed
     end
   end
 end

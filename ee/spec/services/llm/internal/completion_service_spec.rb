@@ -8,7 +8,7 @@ RSpec.describe Llm::Internal::CompletionService, :saas, feature_category: :ai_ab
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group_with_plan, plan: :ultimate_plan) }
   let_it_be(:project) { create(:project, group: group) }
-  let_it_be(:resource) { create(:issue, project: project) }
+  let_it_be(:resource) { create(:merge_request, source_project: project, target_project: project, author: user) }
   let_it_be(:add_on_purchase) do
     create(:gitlab_subscription_add_on_purchase, :duo_enterprise, namespace: group)
   end
@@ -22,10 +22,10 @@ RSpec.describe Llm::Internal::CompletionService, :saas, feature_category: :ai_ab
   end
 
   let(:options) { { 'key' => 'value' } }
-  let(:ai_action_name) { :summarize_comments }
+  let(:ai_action_name) { :summarize_review }
   let(:referer_url) { nil }
   let(:extra_resource) { {} }
-  let(:completion) { instance_double(Gitlab::Llm::Completions::SummarizeAllOpenNotes) }
+  let(:completion) { instance_double(::Gitlab::Llm::AiGateway::Completions::SummarizeReview) }
   let(:logger) { instance_double(Gitlab::Llm::Logger) }
 
   let(:prompt_message) do
@@ -45,13 +45,14 @@ RSpec.describe Llm::Internal::CompletionService, :saas, feature_category: :ai_ab
       allow(Gitlab::Llm::Logger).to receive(:build).and_return(logger)
       allow(logger).to receive(:conditional_info)
       allow(logger).to receive(:debug)
+      stub_licensed_features(summarize_review: true)
     end
 
     subject(:execute) { service.execute }
 
     shared_examples 'performs successfully' do
       it 'calls Gitlab::Llm::CompletionsFactory', :aggregate_failures do
-        completion = instance_double(Gitlab::Llm::Completions::SummarizeAllOpenNotes)
+        completion = instance_double(::Gitlab::Llm::AiGateway::Completions::SummarizeReview)
         extra_resource_finder = instance_double(::Llm::ExtraResourceFinder)
 
         expect(::Llm::ExtraResourceFinder).to receive(:new).with(user, referer_url).and_return(extra_resource_finder)
@@ -104,6 +105,39 @@ RSpec.describe Llm::Internal::CompletionService, :saas, feature_category: :ai_ab
         execute
       end
 
+      context 'when a start_time option is provided', :request_store do
+        let(:options) do
+          {
+            'x_gitlab_client_type' => 'ide',
+            'x_gitlab_client_version' => '1.0',
+            'x_gitlab_client_name' => 'gitlab-extension',
+            'x_gitlab_interface' => 'vscode'
+          }
+        end
+
+        it 'sets the value to AI Gateway context' do
+          expect(Gitlab::Llm::CompletionsFactory)
+            .to receive(:completion!)
+            .with(an_object_having_attributes(
+              user: user,
+              resource: resource,
+              request_id: 'uuid',
+              ai_action: ai_action_name
+            ),
+              options.symbolize_keys.merge(extra_resource: extra_resource))
+            .and_return(completion)
+
+          expect(completion).to receive(:execute)
+
+          execute
+
+          expect(::Gitlab::AiGateway.current_context[:x_gitlab_client_type]).to eq('ide')
+          expect(::Gitlab::AiGateway.current_context[:x_gitlab_client_version]).to eq('1.0')
+          expect(::Gitlab::AiGateway.current_context[:x_gitlab_client_name]).to eq('gitlab-extension')
+          expect(::Gitlab::AiGateway.current_context[:x_gitlab_interface]).to eq('vscode')
+        end
+      end
+
       context 'when a start_time option is provided', :freeze_time do
         let(:start_time) { ::Gitlab::Metrics::System.monotonic_time - 20 }
         let(:options) { { start_time: start_time } }
@@ -121,7 +155,6 @@ RSpec.describe Llm::Internal::CompletionService, :saas, feature_category: :ai_ab
             .and_return(completion)
 
           expect(completion).to receive(:execute)
-
           expect(Gitlab::Metrics::Sli::Apdex[:llm_completion])
             .to receive(:increment)
             .with(labels: { feature_category: anything, service_class: an_instance_of(String) }, success: true)
@@ -133,7 +166,7 @@ RSpec.describe Llm::Internal::CompletionService, :saas, feature_category: :ai_ab
           let(:start_time) { ::Gitlab::Metrics::System.monotonic_time - 60 }
           let(:options) { { start_time: start_time } }
 
-          it 'sets the Apdex success as false' do
+          it 'sets the Apdex success as false', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/546456' do
             expect(Gitlab::Metrics::Sli::Apdex[:llm_completion])
               .to receive(:increment)
               .with(labels: { feature_category: anything, service_class: an_instance_of(String) }, success: false)
@@ -163,8 +196,6 @@ RSpec.describe Llm::Internal::CompletionService, :saas, feature_category: :ai_ab
       end
 
       context 'for a merge request' do
-        let_it_be(:resource) { create(:merge_request, source_project: project) }
-
         it_behaves_like 'performs successfully'
       end
 
@@ -192,7 +223,7 @@ RSpec.describe Llm::Internal::CompletionService, :saas, feature_category: :ai_ab
         end
 
         before do
-          stub_feature_flags(ai_duo_chat_switch: true, ai_global_switch: false)
+          stub_feature_flags(ai_global_switch: false)
         end
 
         it_behaves_like 'performs successfully'
@@ -200,12 +231,12 @@ RSpec.describe Llm::Internal::CompletionService, :saas, feature_category: :ai_ab
 
       context 'when it is self-managed feature request' do
         before do
-          stub_feature_flags(ai_duo_chat_switch: false, ai_global_switch: false)
+          stub_feature_flags(ai_global_switch: false)
           stub_const(
             "::Gitlab::Llm::Utils::AiFeaturesCatalogue::LIST",
-            summarize_comments: {
+            summarize_review: {
               self_managed: true,
-              service_class: ::Gitlab::Llm::Completions::SummarizeAllOpenNotes,
+              service_class: ::Gitlab::Llm::AiGateway::Completions::SummarizeReview,
               prompt_class: nil
             }
           )
@@ -230,7 +261,7 @@ RSpec.describe Llm::Internal::CompletionService, :saas, feature_category: :ai_ab
           .to receive(:increment)
           .with(labels: {
             feature_category: :ai_abstraction_layer,
-            service_class: 'Gitlab::Llm::Completions::SummarizeAllOpenNotes'
+            service_class: 'Gitlab::Llm::AiGateway::Completions::SummarizeReview'
           }, error: true)
 
         expect do
@@ -246,7 +277,7 @@ RSpec.describe Llm::Internal::CompletionService, :saas, feature_category: :ai_ab
             .to receive(:increment)
               .with(labels: {
                 feature_category: :ai_abstraction_layer,
-                service_class: 'Gitlab::Llm::Completions::SummarizeAllOpenNotes'
+                service_class: 'Gitlab::Llm::AiGateway::Completions::SummarizeReview'
               }, error: true)
 
           expect do
@@ -259,6 +290,19 @@ RSpec.describe Llm::Internal::CompletionService, :saas, feature_category: :ai_ab
     context 'when user can not read the resource' do
       it 'calls Gitlab::Llm::CompletionsFactory.completion! without resource' do
         allow(completion).to receive(:execute)
+
+        expect(logger).to receive(:info).with(
+          a_hash_including(
+            message: "Nullifying resource to prevent unauthorized access",
+            event_name: 'permission_denied',
+            ai_component: 'abstraction_layer',
+            user_id: user.to_gid,
+            resource_id: resource&.to_gid,
+            request_id: 'uuid',
+            action_name: ai_action_name,
+            client_subscription_id: nil
+          )
+        )
 
         expect(Gitlab::Llm::CompletionsFactory).to receive(:completion!) do |prompt_message, _options|
           expect(prompt_message.resource).to be_nil

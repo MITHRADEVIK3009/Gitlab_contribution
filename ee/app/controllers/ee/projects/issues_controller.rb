@@ -14,12 +14,15 @@ module EE
         include GitlabSubscriptions::SeatCountAlert
         include Observability::ObservabilityIssuesHelper
 
-        before_action :disable_query_limiting_ee, only: [:update]
-        before_action only: [:new, :create] do
+        before_action :disable_query_limiting_ee, only: [:update, :bulk_update]
+
+        before_action only: [:new, :create, :show] do
           if can?(current_user, :generate_description, project)
             push_licensed_feature(:generate_description, project)
           end
+        end
 
+        before_action only: [:new, :create] do
           populate_vulnerability_id
         end
 
@@ -37,18 +40,19 @@ module EE
           end
 
           push_frontend_ability(ability: :summarize_comments, resource: issue, user: current_user)
+          push_frontend_ability(ability: :measure_comment_temperature, resource: issue, user: current_user)
         end
 
         before_action :redirect_if_test_case, only: [:show]
 
-        before_action only: :index do
-          push_force_frontend_feature_flag(:okrs_mvc, project&.okrs_mvc_feature_flag_enabled?)
+        before_action only: [:index, :show] do
+          push_force_frontend_feature_flag(:okrs_mvc, !!project&.okrs_mvc_feature_flag_enabled?)
+          push_frontend_feature_flag(:duo_workflow_in_ci, current_user)
           push_licensed_feature(:okrs, project)
         end
 
         before_action do
-          push_frontend_feature_flag(:namespace_level_work_items, project&.group)
-          push_force_frontend_feature_flag(:work_item_epics, project&.group&.work_item_epics_enabled?)
+          push_force_frontend_feature_flag(:work_item_epics, !!project&.group&.work_item_epics_enabled?)
         end
 
         before_action only: %i[show index] do
@@ -79,13 +83,63 @@ module EE
       def finder_options
         options = super
 
-        return super if project.feature_available?(:issue_weights)
+        options.delete(:weight) unless project.feature_available?(:issue_weights)
 
-        options.reject { |key| key == 'weight' }
+        if options[:custom_field]
+          options[:custom_field] = options[:custom_field].to_h.map do |id, option_ids|
+            { custom_field_id: id, selected_option_ids: Array(option_ids) }
+          end
+        end
+
+        options
+      end
+
+      override :redirect_if_epic_params
+      def redirect_if_epic_params
+        # To handle legacy urls with epic filters, translate these to the parent filter equivalents and redirect
+        return unless project&.work_items_project_issues_list_feature_flag_enabled? && has_epic_filter?
+
+        redirect_to project_issues_path(project, params: convert_epic_params)
+      end
+
+      def convert_epic_params
+        rewritten_params = params.to_unsafe_h.except(:controller, :action, :namespace_id, :project_id)
+
+        # Translate epic_wildcard_id -> parent_wildcard_id
+        rewritten_params[:parent_wildcard_id] = rewritten_params.delete(:epic_wildcard_id) if params[:epic_wildcard_id]
+
+        # Translate not: epic_id -> not: parent_id
+        if params.dig(:not, :epic_id)
+          work_item_id = work_item_id_from_epic_id(params[:not][:epic_id])
+          rewritten_params[:not][:parent_id] = work_item_id if work_item_id
+          rewritten_params[:not].delete(:epic_id)
+        end
+
+        # Translate epic_id -> parent_id
+        if params[:epic_id]
+          if params[:epic_id].to_s.downcase.in?([::IssuableFinder::Params::FILTER_NONE,
+            ::IssuableFinder::Params::FILTER_ANY])
+            rewritten_params[:parent_id] = rewritten_params.delete(:epic_id)
+          else
+            work_item_id = work_item_id_from_epic_id(params[:epic_id])
+            rewritten_params[:parent_id] = work_item_id if work_item_id
+            rewritten_params.delete(:epic_id)
+          end
+        end
+
+        rewritten_params
+      end
+
+      def has_epic_filter?
+        params[:epic_id] || params[:epic_wildcard_id] || params.dig(:not, :epic_id)
+      end
+
+      def work_item_id_from_epic_id(epic_id)
+        ::Epic.find_by_id(epic_id&.to_i)&.issue_id
       end
 
       def disable_query_limiting_ee
-        ::Gitlab::QueryLimiting.disable!('https://gitlab.com/gitlab-org/gitlab/issues/4794')
+        ::Gitlab::QueryLimiting.disable!('https://gitlab.com/gitlab-org/gitlab/-/issues/438295', new_threshold: 220)
       end
 
       def issue_params
@@ -128,7 +182,6 @@ module EE
           issue: issue,
           feedback_type: 'issue',
           category: vulnerability.report_type,
-          project_fingerprint: vulnerability.finding.project_fingerprint,
           finding_uuid: vulnerability.finding_uuid,
           vulnerability_data: vulnerability.as_json
         }

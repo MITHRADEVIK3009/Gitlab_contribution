@@ -60,6 +60,17 @@ RSpec.describe MergeTrains::AddMergeRequestService, feature_category: :continuou
     end
   end
 
+  shared_examples 'it is already added to the merge train' do
+    it 'returns error' do
+      expect(subject.error?).to be(true)
+      expect(subject.message).to be("Merge request is already set to Auto-Merge")
+    end
+
+    it 'leaves the existing car intact' do
+      expect { subject }.not_to change { merge_request.merge_train_car }
+    end
+  end
+
   describe '#execute' do
     subject { service.execute }
 
@@ -83,8 +94,16 @@ RSpec.describe MergeTrains::AddMergeRequestService, feature_category: :continuou
       it_behaves_like 'succeeds to add to merge train'
     end
 
+    context 'when the merge request is already set to auto-merge' do
+      before do
+        service.execute
+      end
+
+      it_behaves_like 'it is already added to the merge train'
+    end
+
     context 'when pipeline succeeds is true' do
-      let(:params) { { when_pipeline_succeeds: true } }
+      let(:params) { { auto_merge: true } }
 
       context 'when pipeline is completed' do
         let(:pipeline_status) { :success }
@@ -106,33 +125,11 @@ RSpec.describe MergeTrains::AddMergeRequestService, feature_category: :continuou
 
           expect(merge_request.merge_train_car).not_to be_present
         end
-
-        context 'when merge_when_checks_pass_merge_train is off' do
-          before do
-            stub_feature_flags(merge_when_checks_pass_merge_train: false)
-          end
-
-          context 'when pipeline is not completed' do
-            let(:pipeline_status) { :running }
-
-            it 'returns success' do
-              is_expected.to be_success
-            end
-
-            it 'waits to add to merge train' do
-              subject
-
-              merge_request.reload
-
-              expect(merge_request.merge_train_car).not_to be_present
-            end
-          end
-        end
       end
     end
 
     context 'when pipeline succeeds is false' do
-      let(:params) { { when_pipeline_succeeds: false } }
+      let(:params) { { auto_merge: false } }
 
       context 'when pipeline is completed' do
         let(:pipeline_status) { :success }

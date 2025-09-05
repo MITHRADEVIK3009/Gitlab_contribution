@@ -1,15 +1,22 @@
 <script>
-import { GlLabel } from '@gitlab/ui';
-import { sprintf, __ } from '~/locale';
+import { uniqueId } from 'lodash';
+import { GlButton, GlLabel, GlPopover } from '@gitlab/ui';
+import { sprintf, s__, __ } from '~/locale';
 import {
   COMPLIANCE_FRAMEWORKS_DESCRIPTION,
   COMPLIANCE_FRAMEWORKS_DESCRIPTION_NO_PROJECTS,
+  COMPLIANCE_FRAMEWORKS_DESCRIPTION_OVER_MAX_NUMBER_OF_PROJECTS,
 } from 'ee/security_orchestration/components/policy_drawer/constants';
 
 export default {
+  i18n: {
+    editButtonText: s__('ComplianceFrameworks|Edit compliance framework'),
+  },
   name: 'ComplianceFrameworksToggleList',
   components: {
     GlLabel,
+    GlPopover,
+    GlButton,
   },
   props: {
     complianceFrameworks: {
@@ -21,6 +28,11 @@ export default {
       type: Number,
       required: false,
       default: 0,
+    },
+    defaultProjectPageSize: {
+      type: Number,
+      required: false,
+      default: 100,
     },
   },
   computed: {
@@ -39,9 +51,15 @@ export default {
       return Math.max(difference, 0);
     },
     complianceFrameworksFormatted() {
-      return this.sanitizedLabelsTo === 0
-        ? this.complianceFrameworks
-        : this.complianceFrameworks.slice(0, this.sanitizedLabelsTo);
+      const sanatizedFrameworks =
+        this.sanitizedLabelsTo === 0
+          ? this.complianceFrameworks
+          : this.complianceFrameworks.slice(0, this.sanitizedLabelsTo);
+
+      return sanatizedFrameworks.map((framework) => ({
+        ...framework,
+        id: uniqueId(framework.id),
+      }));
     },
     sanitizedLabelsTo() {
       return Number.isNaN(this.labelsToShow) ? 0 : Math.ceil(this.labelsToShow);
@@ -51,7 +69,21 @@ export default {
         return COMPLIANCE_FRAMEWORKS_DESCRIPTION_NO_PROJECTS;
       }
 
+      if (this.hasMoreProjects) {
+        return sprintf(COMPLIANCE_FRAMEWORKS_DESCRIPTION_OVER_MAX_NUMBER_OF_PROJECTS, {
+          pageSize: this.defaultProjectPageSize,
+        });
+      }
+
       return COMPLIANCE_FRAMEWORKS_DESCRIPTION(this.projectsLength);
+    },
+    hasMoreProjects() {
+      return this.projectsLength >= this.defaultProjectPageSize && this.hasNextPage;
+    },
+    hasNextPage() {
+      return this.complianceFrameworks.some(
+        (framework) => framework.projects.pageInfo?.hasNextPage,
+      );
     },
     projectsLength() {
       const allProjectsOfComplianceFrameworks = this.complianceFrameworks
@@ -71,13 +103,21 @@ export default {
     </p>
 
     <div class="gl-flex gl-flex-wrap gl-gap-3">
-      <gl-label
-        v-for="item in complianceFrameworksFormatted"
-        :key="item.id"
-        :background-color="item.color"
-        :description="item.description"
-        :title="item.name"
-      />
+      <div v-for="item in complianceFrameworksFormatted" :key="item.id">
+        <gl-label :id="item.id" :background-color="item.color" :title="item.name" />
+        <gl-popover :title="item.name" :target="item.id">
+          <p>{{ item.description }}</p>
+          <gl-button
+            v-if="item.editPath"
+            size="small"
+            category="secondary"
+            variant="confirm"
+            :href="item.editPath"
+          >
+            {{ $options.i18n.editButtonText }}
+          </gl-button>
+        </gl-popover>
+      </div>
     </div>
 
     <p v-if="hasHiddenLabels" data-testid="hidden-labels-text" class="gl-m-0 gl-mt-3">

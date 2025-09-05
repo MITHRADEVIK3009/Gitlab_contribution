@@ -55,6 +55,15 @@ RSpec.describe Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesS
       end
     end
 
+    shared_examples_for 'logs only evaluation' do
+      it 'logs the start of the evaluation' do
+        expect(Gitlab::AppJsonLogger).to receive(:info).with(hash_including(
+          message: 'Evaluating pre_existing scan_finding rules from approval policies'))
+
+        execute
+      end
+    end
+
     context 'when merge_request is merged' do
       before do
         merge_request.update!(state: 'merged')
@@ -69,8 +78,8 @@ RSpec.describe Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesS
       let(:approvals_required) { 0 }
 
       it_behaves_like 'does not update approval rules'
-      it_behaves_like 'triggers policy bot comment', :scan_finding, false, requires_approval: false
-      it_behaves_like 'does not log violations'
+      it_behaves_like 'triggers policy bot comment', false
+      it_behaves_like 'logs only evaluation'
     end
 
     context 'when rules do not contain pre-existing states' do
@@ -95,6 +104,31 @@ RSpec.describe Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesS
           scan_result_policy_read: scan_result_policy_read)
       end
 
+      context 'with non-matching vulnerabilities and merge_request targeting non-default branch' do
+        let_it_be(:vulnerabilities) do
+          create_list(:vulnerability, 5, :with_finding,
+            severity: :low,
+            report_type: :sast,
+            state: :resolved,
+            project: project
+          )
+        end
+
+        let_it_be(:merge_request, reload: true) do
+          create(:ee_merge_request, :simple, source_project: project, source_branch: 'feature',
+            target_branch: 'target')
+        end
+
+        before do
+          create(:protected_branch, name: merge_request.target_branch, project: project)
+        end
+
+        it_behaves_like 'sets approvals_required to 0'
+        it_behaves_like 'triggers policy bot comment', false
+        it_behaves_like 'logs only evaluation'
+        it_behaves_like 'merge request without scan result violations'
+      end
+
       context 'when vulnerabilities count matches the pre-existing states' do
         let_it_be(:vulnerabilities) do
           create_list(:vulnerability, 5, :with_finding,
@@ -108,19 +142,22 @@ RSpec.describe Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesS
         let(:uuids) { vulnerabilities.map(&:finding_uuid) }
 
         it_behaves_like 'does not update approval rules'
-        it_behaves_like 'triggers policy bot comment', :scan_finding, true
+        it_behaves_like 'triggers policy bot comment', true
 
         it 'logs update' do
+          expect(Gitlab::AppJsonLogger).to receive(:info).with(hash_including(
+            message: 'Evaluating pre_existing scan_finding rules from approval policies'))
           expect(::Gitlab::AppJsonLogger)
             .to receive(:info).once.ordered
             .with(
+              workflow: 'approval_policy_evaluation',
               event: 'update_approvals',
               message: 'Updating MR approval rule with pre_existing states',
               approval_rule_id: approver_rule.id,
               approval_rule_name: approver_rule.name,
               merge_request_id: merge_request.id,
               merge_request_iid: merge_request.iid,
-              reason: 'pre_existing scan_finding_rule violated',
+              reason: 'pre_existing scan_finding rule violated',
               project_path: project.full_path
             ).and_call_original
 
@@ -141,8 +178,8 @@ RSpec.describe Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesS
 
       context 'when vulnerabilities count does not match the pre-existing states' do
         it_behaves_like 'sets approvals_required to 0'
-        it_behaves_like 'triggers policy bot comment', :scan_finding, false
-        it_behaves_like 'does not log violations'
+        it_behaves_like 'triggers policy bot comment', false
+        it_behaves_like 'logs only evaluation'
         it_behaves_like 'merge request without scan result violations'
 
         context 'when there are other scan_finding violations' do
@@ -167,7 +204,7 @@ RSpec.describe Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesS
               merge_request: merge_request)
           end
 
-          it_behaves_like 'triggers policy bot comment', :scan_finding, true
+          it_behaves_like 'triggers policy bot comment', true
 
           context 'when other violation has not been evaluated yet and has no data' do
             before do

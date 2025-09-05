@@ -1,6 +1,13 @@
-import { formatAsPercentageWithoutSymbol, secondsToDays } from 'ee/dora/components/util';
-import { CONTRIBUTOR_METRICS, VULNERABILITY_METRICS } from '~/analytics/shared/constants';
-import { TABLE_METRICS, UNITS, MAX_METRIC_PRECISION } from './constants';
+import {
+  CONTRIBUTOR_METRICS,
+  VULNERABILITY_METRICS,
+  PIPELINE_ANALYTICS_METRICS,
+} from '~/analytics/shared/constants';
+import { scaledValueForDisplay } from '~/analytics/shared/utils';
+import { secondsToMinutes } from '~/lib/utils/datetime/date_calculation_utility';
+import { calculatePipelineCountPercentage } from '~/projects/pipelines/charts/format_utils';
+import { TABLE_METRICS } from './constants';
+import { generateMetricTableTooltip } from './ai_impact/utils';
 
 /**
  * @typedef {Object} ValueStreamDashboardTableMetric
@@ -44,15 +51,49 @@ export const extractGraphqlVulnerabilitiesData = (rawVulnerabilityData = []) => 
   };
 };
 
-export const scaledValueForDisplay = (value, units, precision = MAX_METRIC_PRECISION) => {
-  switch (units) {
-    case UNITS.PERCENT:
-      return formatAsPercentageWithoutSymbol(value);
-    case UNITS.DAYS:
-      return secondsToDays(value, precision);
-    default:
-      return value;
-  }
+/**
+ * Takes the raw Query.pipelineAnalytics graphql response and prepares the data for display
+ * in the dashboard.
+ *
+ * An array is returned, but we only want the first value (the latest date) if there are multiple
+ *
+ * @param {AggregatedPipelineMetricsDataItem} data
+ * @returns {AggregatedPipelineMetricsDataResponseItem} Vulnerability metric data ready for rendering in the value stream dashboard
+ */
+export const extractAggregatedPipelineMetricsData = (rawAggregatedPipelineMetricsData = {}) => {
+  const {
+    pipelineCount,
+    pipelineSuccessCount,
+    pipelineFailedCount,
+    durationStatistics: { pipelineDurationMedian = null } = {},
+  } = rawAggregatedPipelineMetricsData;
+
+  return {
+    [PIPELINE_ANALYTICS_METRICS.COUNT]: {
+      identifier: PIPELINE_ANALYTICS_METRICS.COUNT,
+      value: pipelineCount,
+    },
+    [PIPELINE_ANALYTICS_METRICS.SUCCESS_RATE]: {
+      identifier: PIPELINE_ANALYTICS_METRICS.SUCCESS_RATE,
+      value: calculatePipelineCountPercentage(pipelineSuccessCount, pipelineCount) || '-',
+      tooltip: generateMetricTableTooltip({
+        numerator: pipelineSuccessCount,
+        denominator: pipelineCount,
+      }),
+    },
+    [PIPELINE_ANALYTICS_METRICS.FAILURE_RATE]: {
+      identifier: PIPELINE_ANALYTICS_METRICS.FAILURE_RATE,
+      value: calculatePipelineCountPercentage(pipelineFailedCount, pipelineCount) || '-',
+      tooltip: generateMetricTableTooltip({
+        numerator: pipelineFailedCount,
+        denominator: pipelineCount,
+      }),
+    },
+    [PIPELINE_ANALYTICS_METRICS.MEDIAN]: {
+      identifier: PIPELINE_ANALYTICS_METRICS.MEDIAN,
+      value: secondsToMinutes(pipelineDurationMedian),
+    },
+  };
 };
 
 /**
@@ -234,25 +275,4 @@ export const fetchMetricsForTimePeriods = async (timePeriods, queryFn, queryPara
   });
 
   return Promise.all(promises);
-};
-
-/**
- * Takes a raw GraphQL response which could contain data for a group or project namespace,
- * and returns the data for the namespace which is present in the response.
- *
- * @param {Object} params
- * @param {string} params.resultKey - The data to be extracted from the namespace.
- * @param {Object} params.result
- * @param {Object} params.result.data
- * @param {Object} params.result.data.group - The group GraphQL response.
- * @param {Object} params.result.data.project - The project GraphQL response.
- * @returns {Object} The data extracted from either group[resultKey] or project[resultKey].
- */
-export const extractQueryResponseFromNamespace = ({ result, resultKey }) => {
-  const { group = null, project = null } = result.data;
-  if (group || project) {
-    const namespace = group ?? project;
-    return namespace[resultKey] || {};
-  }
-  return {};
 };

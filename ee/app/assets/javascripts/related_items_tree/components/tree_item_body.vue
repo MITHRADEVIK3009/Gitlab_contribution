@@ -122,13 +122,11 @@ export default {
       }
       return this.isOpen ? 'issues' : 'issue-closed';
     },
-    stateIconClass() {
+    stateIconVariant() {
       if (this.isBlocked && this.isOpen) {
-        return 'gl-text-red-500';
+        return 'danger';
       }
-      return this.isOpen
-        ? 'issue-token-state-icon-open gl-text-green-500'
-        : 'issue-token-state-icon-closed gl-text-blue-500';
+      return this.isOpen ? 'success' : 'info';
     },
     itemId() {
       return this.itemReference.split(this.item.pathIdSeparator).pop();
@@ -225,10 +223,10 @@ export default {
           <div class="item-title gl-mb-0 gl-flex gl-py-1">
             <gl-icon
               ref="stateIconMd"
-              class="gl-mr-3 gl-block"
-              :class="stateIconClass"
+              class="issue-token-state-icon gl-mr-3 gl-block"
               :name="stateIconName"
               :aria-label="stateText"
+              :variant="stateIconVariant"
             />
             <state-tooltip
               :get-target-ref="() => $refs.stateIconMd"
@@ -244,7 +242,8 @@ export default {
               :title="__('Confidential')"
               :aria-label="__('Confidential')"
               name="eye-slash"
-              class="confidential-icon align-self-baseline align-self-md-auto mt-xl-0 gl-mr-2"
+              class="align-self-baseline align-self-md-auto mt-xl-0 gl-mr-2"
+              variant="warning"
             />
             <gl-link
               v-gl-tooltip.hover
@@ -261,7 +260,7 @@ export default {
             <gl-tooltip v-if="isEpic" :target="() => $refs.countBadge">
               <p v-if="allowSubEpics" class="gl-m-0 gl-font-bold">
                 {{ __('Epics') }} &#8226;
-                <span class="gl-font-normal gl-text-gray-400"
+                <span class="gl-font-normal gl-text-subtle"
                   >{{
                     sprintf(__('%{openedEpics} open, %{closedEpics} closed'), {
                       openedEpics: item.descendantCounts && item.descendantCounts.openedEpics,
@@ -272,7 +271,7 @@ export default {
               </p>
               <p class="gl-m-0 gl-font-bold">
                 {{ __('Issues') }} &#8226;
-                <span class="gl-font-normal gl-text-gray-400"
+                <span class="gl-font-normal gl-text-subtle"
                   >{{
                     sprintf(__('%{openedIssues} open, %{closedIssues} closed'), {
                       openedIssues: item.descendantCounts && item.descendantCounts.openedIssues,
@@ -286,7 +285,7 @@ export default {
             <div
               v-if="isEpic"
               ref="countBadge"
-              class="p-lg-0 gl-inline-flex gl-py-0 gl-text-gray-500"
+              class="p-lg-0 gl-inline-flex gl-py-0 gl-text-subtle"
             >
               <span v-if="allowSubEpics" class="gl-mb-1 gl-mr-4 gl-inline-flex gl-items-center">
                 <gl-icon name="epic" class="gl-mr-2" />

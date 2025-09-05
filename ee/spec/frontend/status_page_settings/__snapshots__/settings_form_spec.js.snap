@@ -15,30 +15,44 @@ exports[`Status Page settings form default state should match the default snapsh
         aria-controls="reference-0"
         aria-expanded="false"
         aria-label="Expand Status page"
-        buttontextclasses="gl-sr-only"
+        buttontextclasses=""
         category="tertiary"
-        class="!gl-pl-2 !gl-pr-0 gl-shrink-0 settings-toggle"
+        class="!gl-pl-2 !gl-px-0 gl-shrink-0 settings-toggle"
         data-testid="settings-block-toggle"
-        icon="chevron-lg-right"
+        icon=""
         size="small"
+        tag="button"
+        type="button"
         variant="default"
       >
-        Expand
+        <gl-animated-chevron-lg-right-down-icon-stub
+          variant="default"
+        />
+        <div
+          class="gl-sr-only"
+        >
+          Expand
+        </div>
       </gl-button-stub>
     </div>
     <div
       class="gl-grow"
     >
-      <h2
+      <button
         aria-controls="reference-0"
         aria-expanded="false"
-        class="!gl-mb-2 gl-cursor-pointer gl-heading-2"
+        class="gl-bg-transparent gl-border-0 gl-p-0 gl-text-left gl-w-full"
         data-testid="settings-block-title"
-        role="button"
         tabindex="-1"
+        type="button"
       >
-        Status page
-      </h2>
+        <h2
+          class="!gl-mb-2 gl-heading-2"
+          data-settings-block-title=""
+        >
+          Status page
+        </h2>
+      </button>
       <p
         class="gl-m-0 gl-text-subtle"
       >
@@ -51,6 +65,7 @@ exports[`Status Page settings form default state should match the default snapsh
   <gl-collapse-stub
     data-testid="settings-block-content"
     id="reference-1"
+    tag="div"
   >
     <div
       class="gl-pl-7 gl-pt-5 sm:gl-pl-8"
@@ -86,10 +101,11 @@ exports[`Status Page settings form default state should match the default snapsh
         >
           <gl-form-input-stub
             id="reference-3"
+            type="text"
             value=""
           />
           <p
-            class="form-text text-muted"
+            class="form-text gl-text-subtle"
           >
             <gl-link-stub
               href="/help/operations/incident_management/status_page#configure-gitlab-with-cloud-provider-information"
@@ -109,10 +125,11 @@ exports[`Status Page settings form default state should match the default snapsh
         >
           <gl-form-input-stub
             id="reference-4"
+            type="text"
             value=""
           />
           <p
-            class="form-text text-muted"
+            class="form-text gl-text-subtle"
           >
             <gl-sprintf-stub
               message="Bucket %{docsLink}"
@@ -130,10 +147,11 @@ exports[`Status Page settings form default state should match the default snapsh
           <gl-form-input-stub
             id="reference-5"
             placeholder="example: us-west-2"
+            type="text"
             value=""
           />
           <p
-            class="form-text text-muted"
+            class="form-text gl-text-subtle"
           >
             <gl-sprintf-stub
               message="AWS %{docsLink}"
@@ -150,6 +168,7 @@ exports[`Status Page settings form default state should match the default snapsh
         >
           <gl-form-input-stub
             id="reference-6"
+            type="text"
             value=""
           />
         </gl-form-group-stub>
@@ -163,6 +182,7 @@ exports[`Status Page settings form default state should match the default snapsh
         >
           <gl-form-input-stub
             id="reference-7"
+            type="text"
             value=""
           />
         </gl-form-group-stub>
@@ -172,6 +192,7 @@ exports[`Status Page settings form default state should match the default snapsh
           class="js-no-auto-disable"
           icon=""
           size="medium"
+          tag="button"
           type="submit"
           variant="confirm"
         >

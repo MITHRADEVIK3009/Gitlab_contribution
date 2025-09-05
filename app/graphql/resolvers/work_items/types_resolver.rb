@@ -5,9 +5,9 @@ module Resolvers
     class TypesResolver < BaseResolver
       include LooksAhead
 
-      type Types::WorkItems::TypeType.connection_type, null: true
+      type ::Types::WorkItems::TypeType.connection_type, null: true
 
-      argument :name, Types::IssueTypeEnum,
+      argument :name, ::Types::IssueTypeEnum,
         description: 'Filter work item types by the given name.',
         required: false
 
@@ -27,13 +27,6 @@ module Resolvers
       def preloads
         {
           widget_definitions: :enabled_widget_definitions
-        }
-      end
-
-      def nested_preloads
-        {
-          widget_definitions: { allowed_child_types: :allowed_child_types_by_name,
-                                allowed_parent_types: :allowed_parent_types_by_name }
         }
       end
     end

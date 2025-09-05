@@ -27,9 +27,7 @@ module Projects
         # Until we compare the inconsistency rates of the new specialized worker and
         # the old approach, we still run AuthorizedProjectsWorker
         # but with some delay and lower urgency as a safety net.
-        link.group.refresh_members_authorized_projects(
-          priority: UserProjectAccessChangedService::LOW_PRIORITY
-        )
+        AuthorizedProjectUpdate::EnqueueGroupMembersRefreshAuthorizedProjectsWorker.perform_async(link.group.id)
 
         ServiceResponse.success(payload: { link: link })
       end

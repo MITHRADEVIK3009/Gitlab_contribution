@@ -1,5 +1,13 @@
 import Vue from 'vue';
+import VueApollo from 'vue-apollo';
 import { parseBoolean, convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
+import createDefaultClient from '~/lib/graphql';
+
+Vue.use(VueApollo);
+
+const apolloProvider = new VueApollo({
+  defaultClient: createDefaultClient(),
+});
 
 export const initAiSettings = (id, component) => {
   const el = document.getElementById(id);
@@ -9,19 +17,35 @@ export const initAiSettings = (id, component) => {
   }
 
   const {
+    aiGatewayUrl,
+    duoAgentPlatformServiceUrl,
+    exposeDuoAgentPlatformServiceUrl,
+    canManageSelfHostedModels,
     cascadingSettingsData,
     duoAvailability,
     areDuoSettingsLocked,
     experimentFeaturesEnabled,
-    areExperimentSettingsAllowed,
+    duoCoreFeaturesEnabled,
+    promptCacheEnabled,
     redirectPath,
     updateId,
     duoProVisible,
     disabledDirectConnectionMethod,
     showEarlyAccessBanner,
     earlyAccessPath,
-    selfHostedModelsEnabled,
-    aiTermsAndConditionsPath,
+    betaSelfHostedModelsEnabled,
+    toggleBetaModelsPath,
+    amazonQAvailable,
+    amazonQAutoReviewEnabled,
+    onGeneralSettingsPage,
+    areExperimentSettingsAllowed,
+    arePromptCacheSettingsAllowed,
+    enabledExpandedLogging,
+    duoChatExpirationDays,
+    duoChatExpirationColumn,
+    duoWorkflowMcpEnabled,
+    duoWorkflowAvailable,
+    isSaas,
   } = el.dataset;
 
   let cascadingSettingsDataParsed;
@@ -35,17 +59,34 @@ export const initAiSettings = (id, component) => {
 
   return new Vue({
     el,
+    apolloProvider,
     provide: {
+      aiGatewayUrl,
+      duoAgentPlatformServiceUrl,
+      exposeDuoAgentPlatformServiceUrl: parseBoolean(exposeDuoAgentPlatformServiceUrl),
+      canManageSelfHostedModels: parseBoolean(canManageSelfHostedModels),
       cascadingSettingsData: cascadingSettingsDataParsed,
       areDuoSettingsLocked: parseBoolean(areDuoSettingsLocked),
-      areExperimentSettingsAllowed: parseBoolean(areExperimentSettingsAllowed),
       duoAvailability,
       experimentFeaturesEnabled: parseBoolean(experimentFeaturesEnabled),
+      duoCoreFeaturesEnabled: parseBoolean(duoCoreFeaturesEnabled),
+      promptCacheEnabled: parseBoolean(promptCacheEnabled),
       disabledDirectConnectionMethod: parseBoolean(disabledDirectConnectionMethod),
       showEarlyAccessBanner: parseBoolean(showEarlyAccessBanner),
-      selfHostedModelsEnabled: parseBoolean(selfHostedModelsEnabled),
-      aiTermsAndConditionsPath,
+      duoWorkflowMcpEnabled: parseBoolean(duoWorkflowMcpEnabled),
+      duoWorkflowAvailable: parseBoolean(duoWorkflowAvailable),
+      betaSelfHostedModelsEnabled: parseBoolean(betaSelfHostedModelsEnabled),
+      toggleBetaModelsPath,
+      enabledExpandedLogging: parseBoolean(enabledExpandedLogging),
       earlyAccessPath,
+      amazonQAvailable: parseBoolean(amazonQAvailable),
+      amazonQAutoReviewEnabled: parseBoolean(amazonQAutoReviewEnabled),
+      onGeneralSettingsPage: parseBoolean(onGeneralSettingsPage),
+      areExperimentSettingsAllowed: parseBoolean(areExperimentSettingsAllowed),
+      arePromptCacheSettingsAllowed: parseBoolean(arePromptCacheSettingsAllowed),
+      duoChatExpirationDays: parseInt(duoChatExpirationDays, 10),
+      duoChatExpirationColumn,
+      isSaaS: parseBoolean(isSaas),
     },
     render: (createElement) =>
       createElement(component, {

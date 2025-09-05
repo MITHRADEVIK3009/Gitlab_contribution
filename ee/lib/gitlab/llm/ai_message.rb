@@ -13,7 +13,8 @@ module Gitlab
       ATTRIBUTES_LIST = [
         :id, :request_id, :content, :role, :timestamp, :errors, :extras,
         :user, :ai_action, :client_subscription_id, :type, :chunk_id, :context,
-        :agent_version_id, :referer_url, :platform_origin, :additional_context
+        :agent_version_id, :referer_url, :platform_origin, :additional_context,
+        :thread
       ].freeze
 
       SLASH_COMMAND_TOOLS = [
@@ -82,7 +83,7 @@ module Gitlab
       end
 
       def slash_command_prompt?
-        false unless slash_command?
+        return false unless slash_command?
 
         command, _ = slash_command_and_input
 
@@ -109,6 +110,10 @@ module Gitlab
             !@id.nil? &&
             @id == other.id
         )
+      end
+
+      def thread_id
+        thread&.id
       end
     end
   end

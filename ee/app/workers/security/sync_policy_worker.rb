@@ -3,6 +3,7 @@
 module Security
   class SyncPolicyWorker
     include Gitlab::EventStore::Subscriber
+    include ::Security::SecurityOrchestrationPolicies::PolicySyncState::Callbacks
 
     data_consistency :sticky
 
@@ -22,6 +23,8 @@ module Security
         handle_update_event(policy, event.data)
       when Security::PolicyDeletedEvent
         ::Security::DeleteSecurityPolicyWorker.perform_async(security_policy_id)
+      when Security::PolicyResyncEvent
+        handle_resync_event(policy, event)
       end
     end
 
@@ -30,9 +33,17 @@ module Security
     def handle_create_event(policy)
       return unless policy.enabled
 
-      all_projects(policy) do |project|
-        ::Security::SyncProjectPolicyWorker.perform_async(project.id, policy.id, {})
-      end
+      sync_pipeline_execution_policy_metadata(policy)
+      sync_compliance_frameworks(policy)
+      sync_policy_for_projects(policy)
+    end
+
+    def handle_resync_event(policy, event)
+      return unless policy.enabled
+
+      sync_pipeline_execution_policy_metadata(policy)
+      sync_compliance_frameworks(policy)
+      sync_policy_for_projects(policy, {}, event)
     end
 
     def handle_update_event(policy, event_data)
@@ -40,24 +51,59 @@ module Security
         event_data[:diff], event_data[:rules_diff]
       )
 
-      return unless policy_diff.needs_refresh?
+      sync_pipeline_execution_policy_metadata(policy) if policy_diff.content_changed?
+      sync_compliance_frameworks(policy, policy_diff) if policy_diff.scope_changed?
 
-      all_projects(policy) do |project|
-        ::Security::SyncProjectPolicyWorker.perform_async(project.id, policy.id, event_data)
+      return unless policy_diff.needs_refresh? || policy_diff.needs_rules_refresh?
+
+      sync_policy_for_projects(policy, event_data)
+    end
+
+    def sync_policy_for_projects(policy, event_data = {}, event = nil)
+      event_payload = event ? { event: { event_type: event.class.name, data: event.data } } : {}
+      config_context = if policy.security_orchestration_policy_configuration.namespace?
+                         { namespace: policy.security_orchestration_policy_configuration.namespace }
+                       else
+                         { project: policy.security_orchestration_policy_configuration.project }
+                       end
+
+      config_context[::Security::SecurityOrchestrationPolicies::PolicySyncState::POLICY_SYNC_CONTEXT_KEY] =
+        policy.security_orchestration_policy_configuration_id
+
+      clear_policy_sync_state(policy.security_orchestration_policy_configuration_id)
+
+      policy.security_orchestration_policy_configuration.all_project_ids do |project_ids|
+        append_projects_to_sync(policy.security_orchestration_policy_configuration_id, project_ids)
+
+        ::Security::SyncProjectPolicyWorker.bulk_perform_async_with_contexts(
+          project_ids,
+          arguments_proc: ->(project_id) do
+            [project_id, policy.id, event_data, event_payload.deep_stringify_keys]
+          end,
+          context_proc: ->(_) { config_context }
+        )
       end
     end
 
-    def all_projects(policy)
-      configuration = policy.security_orchestration_policy_configuration
-      projects = if configuration.namespace?
-                   configuration.namespace.all_project_ids
-                 else
-                   Project.id_in(configuration.project_id).select(:id)
-                 end
+    def sync_compliance_frameworks(policy, policy_diff = nil)
+      Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService.new(
+        security_policy: policy,
+        policy_diff: policy_diff
+      ).execute
+    end
 
-      projects.find_each do |project|
-        yield(project)
-      end
+    def sync_pipeline_execution_policy_metadata(policy)
+      return unless policy.type_pipeline_execution_policy?
+
+      config_project_id = policy.security_pipeline_execution_policy_config_link&.project_id
+      return unless config_project_id
+
+      ::Security::SyncPipelineExecutionPolicyMetadataWorker
+        .perform_async(
+          config_project_id,
+          policy.security_orchestration_policy_configuration.policy_last_updated_by&.id,
+          policy.content['content'],
+          [policy.id])
     end
   end
 end

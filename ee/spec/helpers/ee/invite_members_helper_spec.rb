@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe EE::InviteMembersHelper, feature_category: :onboarding do
+RSpec.describe EE::InviteMembersHelper, feature_category: :groups_and_projects do
   include Devise::Test::ControllerHelpers
 
   describe '#common_invite_group_modal_data' do
@@ -12,17 +12,62 @@ RSpec.describe EE::InviteMembersHelper, feature_category: :onboarding do
     before do
       stub_ee_application_setting(dashboard_limit_enabled: true)
       stub_ee_application_setting(dashboard_limit: 5)
+      stub_licensed_features(seat_control: true)
     end
 
     it 'has expected common attributes' do
-      expect(helper.common_invite_group_modal_data(project, ProjectMember, 'true'))
-        .to include({ free_user_cap_enabled: 'true', free_users_limit: 5 })
+      expect(helper.common_invite_group_modal_data(project, ProjectMember))
+        .to include({ free_user_cap_enabled: 'true', free_users_limit: 5, root_group_path: group.full_path })
+    end
+
+    describe 'invite_with_custom_role_enabled' do
+      context 'with a group' do
+        subject(:data) { helper.common_invite_group_modal_data(group, GroupMember) }
+
+        before do
+          allow(helper).to receive(:custom_role_for_group_link_enabled?).with(group)
+            .and_return(custom_role_for_group_link_enabled)
+        end
+
+        context 'when `custom_role_for_group_link_enabled` is false' do
+          let(:custom_role_for_group_link_enabled) { false }
+
+          it { is_expected.to include({ invite_with_custom_role_enabled: 'false' }) }
+        end
+
+        context 'when `custom_role_for_group_link_enabled` is true' do
+          let(:custom_role_for_group_link_enabled) { true }
+
+          it { is_expected.to include({ invite_with_custom_role_enabled: 'true' }) }
+        end
+      end
+
+      context 'with a project' do
+        subject(:data) { helper.common_invite_group_modal_data(project, ProjectMember) }
+
+        before do
+          allow(helper).to receive(:custom_role_for_project_link_enabled?).with(project)
+            .and_return(custom_role_for_project_link_enabled)
+        end
+
+        context 'when `custom_role_for_project_link_enabled` is false' do
+          let(:custom_role_for_project_link_enabled) { false }
+
+          it { is_expected.to include({ invite_with_custom_role_enabled: 'false' }) }
+        end
+
+        context 'when `custom_role_for_project_link_enabled` is true' do
+          let(:custom_role_for_project_link_enabled) { true }
+
+          it { is_expected.to include({ invite_with_custom_role_enabled: 'true' }) }
+        end
+      end
     end
   end
 
   describe '#common_invite_modal_dataset', :saas do
     let(:current_user) { build(:user) }
-    let(:group) { build(:group) }
+    let(:group) { build(:group, id: 13) }
     let(:project) { build(:project, namespace: group) }
 
     before do
@@ -33,6 +78,8 @@ RSpec.describe EE::InviteMembersHelper, feature_category: :onboarding do
 
     it 'includes add_seats_href for an owner' do
       stub_member_access_level(group, owner: current_user)
+
+      stub_ee_application_setting(seat_control: ::ApplicationSetting::SEAT_CONTROL_OFF)
 
       expect(helper.common_invite_modal_dataset(project)[:add_seats_href])
         .to eq(::Gitlab::Routing.url_helpers.subscription_portal_add_extra_seats_url(project.root_ancestor.id))
@@ -49,6 +96,32 @@ RSpec.describe EE::InviteMembersHelper, feature_category: :onboarding do
 
       it 'does not include users limit notification data' do
         expect(helper.common_invite_modal_dataset(project)).not_to have_key(:users_limit_dataset)
+      end
+    end
+
+    context 'when seat control restricted access is enabled' do
+      before do
+        stub_ee_application_setting(seat_control: ::ApplicationSetting::SEAT_CONTROL_BLOCK_OVERAGES)
+      end
+
+      it 'passes docs link to add_seats_href' do
+        stub_member_access_level(group, owner: current_user)
+
+        expect(helper.common_invite_modal_dataset(project)[:add_seats_href])
+          .to eq(help_page_url("subscriptions/manage_users_and_seats.md", anchor: "buy-more-seats"))
+      end
+
+      context "when seat control feature is not licensed" do
+        before do
+          stub_licensed_features(seat_control: false)
+        end
+
+        it 'passes docs link to add_seats_href' do
+          stub_member_access_level(group, owner: current_user)
+
+          expect(helper.common_invite_modal_dataset(project)[:add_seats_href])
+            .to eq(::Gitlab::Routing.url_helpers.subscription_portal_add_extra_seats_url('13'))
+        end
       end
     end
 
@@ -154,51 +227,6 @@ RSpec.describe EE::InviteMembersHelper, feature_category: :onboarding do
     end
   end
 
-  describe '#users_filter_data' do
-    let_it_be(:group) { create(:group, :private) }
-    let_it_be(:saml_provider) { create(:saml_provider, group: group) }
-
-    let!(:group2) { create(:group) }
-
-    context 'when the group has enforced sso' do
-      before do
-        allow(group).to receive(:enforced_sso?).and_return(true)
-      end
-
-      context 'when there is a group with a saml provider' do
-        it 'returns user filter data' do
-          expected = { users_filter: 'saml_provider_id', filter_id: saml_provider.id }
-
-          expect(helper.users_filter_data(group)).to eq expected
-        end
-      end
-
-      context 'when there is a group without a saml provider' do
-        it 'does not return user filter data' do
-          expect(helper.users_filter_data(group2)).to eq({})
-        end
-      end
-    end
-
-    context 'when group has enforced sso disabled' do
-      before do
-        allow(group).to receive(:enforced_sso?).and_return(false)
-      end
-
-      context 'when there is a group with a saml provider' do
-        it 'does not return user filter data' do
-          expect(helper.users_filter_data(group)).to eq({})
-        end
-      end
-
-      context 'when there is a group without a saml provider' do
-        it 'does not return user filter data' do
-          expect(helper.users_filter_data(group2)).to eq({})
-        end
-      end
-    end
-  end
-
   describe '#overage_members_modal_available' do
     context 'when SaaS' do
       before do
@@ -217,35 +245,6 @@ RSpec.describe EE::InviteMembersHelper, feature_category: :onboarding do
 
       it 'returns false' do
         expect(helper.overage_members_modal_available).to be(false)
-      end
-    end
-  end
-
-  describe '#invite_group_dataset' do
-    let(:group) { build(:group) }
-
-    before do
-      allow(helper).to receive(:custom_role_for_group_link_enabled?).with(group)
-        .and_return(custom_role_for_group_link_enabled)
-    end
-
-    context 'when `custom_role_for_group_link_enabled` is false' do
-      let(:custom_role_for_group_link_enabled) { false }
-
-      it 'returns expected data' do
-        expect(helper.invite_group_dataset(group)).to eq({
-          custom_role_for_group_link_enabled: 'false'
-        })
-      end
-    end
-
-    context 'when `custom_role_for_group_link_enabled` is true' do
-      let(:custom_role_for_group_link_enabled) { true }
-
-      it 'returns expected data' do
-        expect(helper.invite_group_dataset(group)).to eq({
-          custom_role_for_group_link_enabled: 'true'
-        })
       end
     end
   end

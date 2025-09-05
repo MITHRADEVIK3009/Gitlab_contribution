@@ -4,7 +4,6 @@ module GitlabSubscriptions
   module Trials
     class DuoEnterpriseController < ApplicationController
       include GitlabSubscriptions::Trials::DuoCommon
-      include Gitlab::RackLoadBalancingHelpers
 
       feature_category :subscription_management
       urgency :low
@@ -13,31 +12,73 @@ module GitlabSubscriptions
         if general_params[:step] == GitlabSubscriptions::Trials::CreateDuoEnterpriseService::TRIAL
           track_event('render_duo_enterprise_trial_page')
 
-          render :step_namespace
+          render GitlabSubscriptions::Trials::DuoEnterprise::LegacyTrialFormComponent
+                           .new(eligible_namespaces: eligible_namespaces, params: trial_params)
+        elsif ::Feature.enabled?(:duo_enterprise_trial_single_form, current_user)
+          track_event('render_duo_enterprise_trial_page')
+
+          render GitlabSubscriptions::Trials::DuoEnterprise::TrialFormComponent
+                   .new(
+                     user: current_user,
+                     eligible_namespaces: eligible_namespaces,
+                     params: form_params
+                   )
         else
-          set_group_name
           track_event('render_duo_enterprise_lead_page')
 
-          render :step_lead
+          render GitlabSubscriptions::Trials::DuoEnterprise::LeadFormComponent
+                   .new(
+                     user: current_user,
+                     namespace_id: general_params[:namespace_id],
+                     eligible_namespaces: eligible_namespaces,
+                     submit_path: trial_submit_path
+                   )
         end
       end
 
       def create
+        if [
+          GitlabSubscriptions::Trials::DuoEnterpriseCreateService::FULL,
+          GitlabSubscriptions::Trials::DuoEnterpriseCreateService::RESUBMIT_LEAD,
+          GitlabSubscriptions::Trials::DuoEnterpriseCreateService::RESUBMIT_TRIAL
+        ].include?(general_params[:step])
+          new_create
+        else
+          legacy_create
+        end
+      end
+
+      private
+
+      def new_create
+        result = GitlabSubscriptions::Trials::DuoEnterpriseCreateService.new(
+          step: general_params[:step], params: create_params, user: current_user
+        ).execute
+
+        if result.success?
+          # lead and trial created
+          flash[:success] = success_flash_message(result.payload[:add_on_purchase])
+
+          redirect_to group_settings_gitlab_duo_path(result.payload[:namespace])
+        elsif result.reason == GitlabSubscriptions::Trials::DuoEnterpriseCreateService::NOT_FOUND
+          render_404
+        else
+          render GitlabSubscriptions::Trials::DuoEnterprise::CreationFailureComponent.new(
+            params: form_params, result: result
+          )
+        end
+      end
+
+      def legacy_create
         @result = GitlabSubscriptions::Trials::CreateDuoEnterpriseService.new(
           step: general_params[:step], lead_params: lead_params, trial_params: trial_params, user: current_user
         ).execute
 
         if @result.success?
           # lead and trial created
-          # We need to stick to an up to date replica or primary db here in order
-          # to properly observe the add_on_purchase that CustomersDot created.
-          # See https://gitlab.com/gitlab-org/gitlab/-/issues/499720
-          load_balancer_stick_request(::Namespace, :namespace, @result.payload[:namespace].id)
-          flash[:success] = success_flash_message(
-            GitlabSubscriptions::Trials::DuoEnterprise.any_add_on_purchase_for_namespace(@result.payload[:namespace])
-          )
+          flash[:success] = success_flash_message(@result.payload[:add_on_purchase])
 
-          redirect_to group_settings_gitlab_duo_seat_utilization_index_path(@result.payload[:namespace])
+          redirect_to group_settings_gitlab_duo_path(@result.payload[:namespace])
         elsif @result.reason == GitlabSubscriptions::Trials::CreateDuoEnterpriseService::NO_SINGLE_NAMESPACE
           # lead created, but we now need to select namespace and then apply a trial
           redirect_to new_trials_duo_enterprise_path(@result.payload[:trial_selection_params])
@@ -45,58 +86,62 @@ module GitlabSubscriptions
           # namespace not found/not permitted to create
           render_404
         elsif @result.reason == GitlabSubscriptions::Trials::CreateDuoEnterpriseService::LEAD_FAILED
-          set_group_name
-
-          render :step_lead_failed
+          render GitlabSubscriptions::Trials::DuoEnterprise::LeadFormWithErrorsComponent.new(
+            user: current_user,
+            namespace_id: general_params[:namespace_id],
+            eligible_namespaces: eligible_namespaces,
+            submit_path: trial_submit_path,
+            form_params: lead_form_params,
+            errors: @result.errors,
+            reason: @result.reason
+          )
         else
           # trial creation failed
           params[:namespace_id] = @result.payload[:namespace_id] # rubocop:disable Rails/StrongParams -- Not working for assignment
 
-          render :trial_failed
+          render GitlabSubscriptions::Trials::DuoEnterprise::LegacyTrialFormWithErrorsComponent.new(
+            eligible_namespaces: eligible_namespaces,
+            params: trial_params,
+            errors: @result.errors,
+            reason: @result.reason
+          )
         end
-      end
-
-      private
-
-      def set_group_name
-        return unless namespace || GitlabSubscriptions::Trials.single_eligible_namespace?(eligible_namespaces)
-
-        @group_name = (namespace || eligible_namespaces.first).name
       end
 
       def eligible_namespaces
-        @eligible_namespaces = Users::AddOnTrialEligibleNamespacesFinder
-                                 .new(current_user, add_on: :duo_enterprise).execute
+        Users::AddOnTrialEligibleNamespacesFinder.new(current_user, add_on: :duo_enterprise).execute
       end
       strong_memoize_attr :eligible_namespaces
 
-      def check_feature_available!
-        unless ::Gitlab::Saas.feature_available?(:subscriptions_trials) &&
-            Feature.enabled?(:duo_enterprise_trials, current_user)
-          render_404
-        end
+      def trial_submit_path
+        trials_duo_enterprise_path(
+          step: GitlabSubscriptions::Trials::CreateDuoEnterpriseService::LEAD,
+          **params.permit(*::Onboarding::StatusPresenter::GLM_PARAMS, :namespace_id)
+        )
       end
 
-      def track_event(action)
-        Gitlab::InternalEvents
-          .track_event(action, user: current_user, namespace: namespace || eligible_namespaces.first)
+      def lead_form_params
+        params.permit(
+          :first_name, :last_name, :company_name, :phone_number, :country, :state
+        ).to_h.symbolize_keys
       end
 
       def trial_params
-        params.permit(*::Onboarding::Status::GLM_PARAMS, :namespace_id).to_h
+        params.permit(*::Onboarding::StatusPresenter::GLM_PARAMS, :namespace_id).to_h
+      end
+
+      def create_params
+        form_params.to_h.symbolize_keys
+      end
+
+      def form_params
+        params.permit(
+          *::Onboarding::StatusPresenter::GLM_PARAMS, :namespace_id, :first_name, :last_name, :company_name,
+          :phone_number, :country, :state
+        )
       end
 
       def success_flash_message(add_on_purchase)
-        # Added due to this issue we do not know why it happens for premium subscription cases
-        # https://gitlab.com/gitlab-org/gitlab/-/issues/492646#note_2163935257
-        # So for now we'll default back to 60 days in case it isn't synchronized.
-        # https://gitlab.com/gitlab-org/gitlab/-/issues/499720
-        expires_date = if ::Feature.enabled?(:add_on_purchase_expires_on, current_user)
-                         add_on_purchase.expires_on
-                       else
-                         add_on_purchase&.expires_on.presence || 60.days.from_now
-                       end
-
         safe_format(
           s_(
             'DuoEnterpriseTrial|You have successfully started a Duo Enterprise trial that will ' \
@@ -104,7 +149,7 @@ module GitlabSubscriptions
               '%{assign_link_start}assign them%{assign_link_end} to GitLab Duo Enterprise seats.'
           ),
           success_doc_link,
-          exp_date: l(expires_date.to_date, format: :long)
+          exp_date: l(add_on_purchase.expires_on.to_date, format: :long)
         )
       end
     end

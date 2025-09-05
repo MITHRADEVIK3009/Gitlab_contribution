@@ -9,22 +9,27 @@ module EE
       prepended do
         field :workspaces,
           description: 'Workspaces owned by the current user.',
-          resolver: ::Resolvers::RemoteDevelopment::WorkspacesForCurrentUserResolver
+          resolver: ::Resolvers::RemoteDevelopment::WorkspacesResolver
 
         field :duo_chat_available, ::GraphQL::Types::Boolean,
           resolver: ::Resolvers::Ai::UserChatAccessResolver,
-          alpha: { milestone: '16.8' },
+          experiment: { milestone: '16.8' },
           description: 'User access to AI chat feature.'
 
         field :duo_code_suggestions_available, ::GraphQL::Types::Boolean,
           resolver: ::Resolvers::Ai::CodeSuggestionsAccessResolver,
-          alpha: { milestone: '16.8' },
+          experiment: { milestone: '16.8' },
           description: 'User access to code suggestions feature.'
 
         field :duo_chat_available_features, [::GraphQL::Types::String],
           resolver: ::Resolvers::Ai::UserAvailableFeaturesResolver,
-          alpha: { milestone: '17.6' },
+          experiment: { milestone: '17.6' },
           description: 'List of available features for AI chat.'
+
+        field :code_suggestions_contexts, [::GraphQL::Types::String],
+          resolver: ::Resolvers::Ai::UserCodeSuggestionsContextsResolver,
+          experiment: { milestone: '17.9' },
+          description: 'List of additional contexts enabled for Code Suggestions.'
       end
     end
   end

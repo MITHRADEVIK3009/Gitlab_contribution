@@ -3,7 +3,7 @@
 FactoryBot.define do
   factory :gitlab_subscription_add_on_purchase, class: 'GitlabSubscriptions::AddOnPurchase' do
     add_on { association(:gitlab_subscription_add_on) }
-    organization { namespace ? namespace.organization : association(:organization, :default) }
+    organization { namespace ? namespace.organization : association(:common_organization) }
     namespace { association(:group) }
     quantity { 1 }
     started_at { Time.current }
@@ -41,16 +41,28 @@ FactoryBot.define do
       expires_on { 1.year.from_now.to_date }
     end
 
-    trait :gitlab_duo_pro do
-      add_on { association(:gitlab_subscription_add_on, :gitlab_duo_pro) }
-    end
-
     trait :product_analytics do
       add_on { association(:gitlab_subscription_add_on, :product_analytics) }
     end
 
+    trait :duo_core do
+      add_on { association(:gitlab_subscription_add_on, :duo_core) }
+    end
+
+    trait :duo_pro do
+      add_on { association(:gitlab_subscription_add_on, :duo_pro) }
+    end
+
     trait :duo_enterprise do
       add_on { association(:gitlab_subscription_add_on, :duo_enterprise) }
+    end
+
+    trait :duo_amazon_q do
+      add_on { association(:gitlab_subscription_add_on, :duo_amazon_q) }
+    end
+
+    trait :duo_self_hosted do
+      add_on { association(:gitlab_subscription_add_on, :duo_self_hosted) }
     end
 
     trait :self_managed do

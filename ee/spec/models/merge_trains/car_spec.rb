@@ -474,7 +474,7 @@ RSpec.describe MergeTrains::Car, feature_category: :merge_trains do
         end
 
         it 'cleans up train car ref' do
-          expect(train_car).to receive(:cleanup_ref)
+          expect(train_car).to receive(:try_cleanup_ref)
 
           train_car.finish_merge!
         end
@@ -517,11 +517,50 @@ RSpec.describe MergeTrains::Car, feature_category: :merge_trains do
     end
   end
 
-  describe '#cleanup_ref' do
-    let(:train_car) { create(:merge_train_car) }
+  describe '#try_cleanup_ref' do
+    let(:train_car) { create(:merge_train_car, target_project: project) }
+    let(:generated_ref_commits) { class_double(MergeRequests::GeneratedRefCommit) }
+
+    context 'when we deal with generated ref commits' do
+      before do
+        create_list(
+          :merge_request_generated_ref_commit,
+          2,
+          project: train_car.merge_request.project,
+          merge_request: train_car.merge_request
+        )
+      end
+
+      context 'when a merge request is merged' do
+        subject { train_car.try_cleanup_ref }
+
+        it 'does not delete created ref merge request commits' do
+          train_car.refresh_pipeline!
+          train_car.start_merge!
+          train_car.finish_merge!
+          generated_ref_commits = MergeRequests::GeneratedRefCommit.where(project: train_car.merge_request.project,
+            merge_request: train_car.merge_request)
+          subject
+          expect(generated_ref_commits.count).to eq(2)
+        end
+      end
+
+      context 'when a merge request is not merged' do
+        subject { train_car.try_cleanup_ref(async: false) }
+
+        it 'does delete created ref merge request commits' do
+          generated_ref_commits = MergeRequests::GeneratedRefCommit.where(project: train_car.merge_request.project,
+            merge_request: train_car.merge_request)
+
+          expect(generated_ref_commits.count).to eq(2)
+          subject
+          expect(generated_ref_commits.count).to eq(0)
+        end
+      end
+    end
 
     context 'when running async' do
-      subject { train_car.cleanup_ref }
+      subject { train_car.try_cleanup_ref }
 
       it 'schedules cleanup_refs for merge request' do
         expect(train_car.merge_request).to receive(:schedule_cleanup_refs).with(only: :train)
@@ -531,12 +570,23 @@ RSpec.describe MergeTrains::Car, feature_category: :merge_trains do
     end
 
     context 'when running immediately' do
-      subject { train_car.cleanup_ref(async: false) }
+      subject { train_car.try_cleanup_ref(async: false) }
 
       it 'executes cleanup_refs for merge request' do
         expect(train_car.merge_request).to receive(:cleanup_refs).with(only: :train)
 
         subject
+      end
+    end
+
+    context 'when the ref deletion fails' do
+      before do
+        allow(train_car).to receive(:cleanup_ref).and_raise(Gitlab::Git::CommandError, "some message")
+      end
+
+      it 'captures the exception' do
+        expect(Gitlab::ErrorTracking).to receive(:track_exception).with(an_instance_of(Gitlab::Git::CommandError))
+        expect { train_car.try_cleanup_ref }.not_to raise_error
       end
     end
   end

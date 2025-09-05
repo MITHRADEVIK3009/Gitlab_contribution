@@ -269,7 +269,10 @@ describe('ee/protected_environments/edit_protected_environments_list.vue', () =>
         expect(mock.history.put).toHaveLength(1);
 
         const [{ data }] = mock.history.put;
-        expect(JSON.parse(data)).toMatchObject({ ...environment, deploy_access_levels: rule });
+        expect(JSON.parse(data)).toMatchObject({
+          name: environment.name,
+          deploy_access_levels: rule,
+        });
       });
     });
 
@@ -364,7 +367,7 @@ describe('ee/protected_environments/edit_protected_environments_list.vue', () =>
         expect(mock.history.put).toHaveLength(1);
 
         const [{ data }] = mock.history.put;
-        expect(JSON.parse(data)).toMatchObject({ ...environment, approval_rules: rule });
+        expect(JSON.parse(data)).toMatchObject({ name: environment.name, approval_rules: rule });
       });
     });
 
@@ -432,7 +435,7 @@ describe('ee/protected_environments/edit_protected_environments_list.vue', () =>
 
         await waitForPromises();
 
-        expect(mock.history.put.length).toBe(1);
+        expect(mock.history.put).toHaveLength(1);
         const [{ data }] = mock.history.put;
         expect(JSON.parse(data)).toMatchObject({
           name: environment.name,
@@ -467,7 +470,7 @@ describe('ee/protected_environments/edit_protected_environments_list.vue', () =>
 
         await waitForPromises();
 
-        expect(mock.history.put.length).toBe(1);
+        expect(mock.history.put).toHaveLength(1);
         const [{ data }] = mock.history.put;
         expect(JSON.parse(data)).toMatchObject({
           name: environment.name,
@@ -591,6 +594,7 @@ describe('ee/protected_environments/edit_protected_environments_list.vue', () =>
         expect(dropdown.props()).toMatchObject({
           label: 'Select users',
           accessLevelsData: DEFAULT_ACCESS_LEVELS_DATA,
+          inherited: true,
         });
       });
 
@@ -683,7 +687,7 @@ describe('ee/protected_environments/edit_protected_environments_list.vue', () =>
 
         await waitForPromises();
 
-        expect(mock.history.put.length).toBe(1);
+        expect(mock.history.put).toHaveLength(1);
         expect(mock.history.put[0].url).toBe(
           `/api/v4/groups/8/protected_environments/${environment.name}`,
         );

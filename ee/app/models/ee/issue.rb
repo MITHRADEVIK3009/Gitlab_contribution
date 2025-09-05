@@ -22,6 +22,7 @@ module EE
 
       # we'd need to make sure these override the existing associations so we prepend this.
       include ::WorkItems::EpicAsWorkItem
+      include ::WorkItems::HasStatus
 
       scope :order_blocking_issues_asc, -> { reorder(blocking_issues_count: :asc) }
       scope :order_blocking_issues_desc, -> { reorder(blocking_issues_count: :desc) }
@@ -99,9 +100,17 @@ module EE
       end
 
       scope :preload_search_data, -> do
-        preload(:labels, :timelogs, :assignees, :synced_epic, :work_item_type, project: [:route, :namespace, :group])
+        preload(
+          :labels,
+          :timelogs,
+          :assignees,
+          :synced_epic,
+          :work_item_type,
+          project: [:route, :namespace, :group]
+        )
       end
       scope :searchable, -> { where.not(project_id: nil) }
+      scope :preload_iteration, -> { preload(:iteration) }
 
       belongs_to :iteration, foreign_key: 'sprint_id', inverse_of: :issues
 
@@ -114,9 +123,7 @@ module EE
       has_many :metric_images, class_name: 'IssuableMetricImage'
 
       has_many :vulnerability_links, class_name: 'Vulnerabilities::IssueLink', inverse_of: :issue
-      has_many :related_vulnerabilities, -> {
-        allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/481757')
-      }, through: :vulnerability_links, source: :vulnerability
+      has_many :related_vulnerabilities, through: :vulnerability_links, source: :vulnerability
 
       has_many :feature_flag_issues
       has_many :feature_flags,
@@ -136,7 +143,9 @@ module EE
       has_many :observability_traces, class_name: 'Observability::TracesIssuesConnection', inverse_of: :issue
 
       has_one :sync_object, class_name: 'Epic', foreign_key: 'issue_id', inverse_of: :sync_object
+      # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_one :synced_epic, class_name: 'Epic', foreign_key: 'issue_id', inverse_of: :work_item, dependent: :destroy
+      # rubocop:enable Cop/ActiveRecordDependent -- legacy usage
 
       validates :weight, allow_nil: true, numericality: { greater_than_or_equal_to: 0 }
       validate :validate_confidential_epic
@@ -166,6 +175,11 @@ module EE
       def use_separate_indices?
         true
       end
+
+      # override
+      def supported_keyset_orderings
+        super.merge(weight: [:asc, :desc])
+      end
     end
 
     # override
@@ -194,6 +208,15 @@ module EE
     # override
     def weight
       super if weight_available?
+    end
+
+    def es_parent
+      "group_#{namespace.root_ancestor.id}"
+    end
+
+    override :elastic_reference
+    def elastic_reference
+      ::Search::Elastic::References::WorkItem.serialize(self)
     end
 
     override :maintain_elasticsearch_update
@@ -232,7 +255,7 @@ module EE
     end
 
     def can_assign_epic?(user)
-      user&.can?(:read_epic, project.group) && user&.can?(:admin_issue, project)
+      user&.can?(:read_epic, project.group) && user.can?(:admin_issue, project)
     end
 
     def can_be_promoted_to_epic?(user, group = nil)
@@ -273,7 +296,8 @@ module EE
       override :sort_by_attribute
       def sort_by_attribute(method, excluded_labels: [])
         case method.to_s
-        when 'blocking_issues_asc'  then order_blocking_issues_asc.with_order_id_desc
+        # aliases for blocking_issues
+        when 'blocking_issues_asc' then order_blocking_issues_asc.with_order_id_desc
         when 'blocking_issues_desc' then order_blocking_issues_desc.with_order_id_desc
         when 'weight', 'weight_asc' then order_weight_asc.with_order_id_desc
         when 'weight_desc'          then order_weight_desc.with_order_id_desc
@@ -368,6 +392,11 @@ module EE
       return false unless ::IncidentManagement::IncidentSla.available_for?(self)
 
       supports_sla?
+    end
+
+    override :supports_parent?
+    def supports_parent?
+      supports_epic? && licensed_feature_available?(:epics)
     end
 
     private

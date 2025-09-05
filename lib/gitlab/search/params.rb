@@ -8,6 +8,7 @@ module Gitlab
       SEARCH_CHAR_LIMIT = 4096
       SEARCH_TERM_LIMIT = 64
       MIN_TERM_LENGTH = 2
+      BOOLEAN_PARAMS = %i[confidential exclude_forks include_archived].freeze
 
       # Generic validation
       validates :query_string, length: { maximum: SEARCH_CHAR_LIMIT }
@@ -32,10 +33,14 @@ module Gitlab
           # like @query_string
           #
           # This takes precedence over values in @raw_params
-          public_send(key) # rubocop:disable GitlabSecurity/PublicSend
+          public_send(key) # rubocop:disable GitlabSecurity/PublicSend -- metaprogramming is needed
         else
           raw_params[key]
         end
+      end
+
+      def slice(*keys)
+        keys.index_with { |key| self[key] }.with_indifferent_access
       end
 
       def abusive?
@@ -64,14 +69,6 @@ module Gitlab
         super
       end
 
-      def valid?
-        if detect_abuse?
-          abuse_detection.valid? && super
-        else
-          super
-        end
-      end
-
       private
 
       def detect_abuse?
@@ -93,7 +90,8 @@ module Gitlab
       end
 
       def process_params(params)
-        processed_params = convert_all_boolean_params(params)
+        processed_params = params.is_a?(Hash) ? params.with_indifferent_access : params.dup
+        processed_params = convert_all_boolean_params(processed_params)
         convert_not_params(processed_params)
       end
 
@@ -109,21 +107,11 @@ module Gitlab
       end
 
       def convert_all_boolean_params(params)
-        converted_params = params.is_a?(Hash) ? params.with_indifferent_access : params.dup
-
-        if converted_params.key?(:confidential)
-          converted_params[:confidential] = Gitlab::Utils.to_boolean(converted_params[:confidential])
+        BOOLEAN_PARAMS.each do |key|
+          params[key] = Gitlab::Utils.to_boolean(params[key]) if params.key?(key)
         end
 
-        if converted_params.key?(:include_archived)
-          converted_params[:include_archived] = Gitlab::Utils.to_boolean(converted_params[:include_archived])
-        end
-
-        if converted_params.key?(:include_forked)
-          converted_params[:include_forked] = Gitlab::Utils.to_boolean(converted_params[:include_forked])
-        end
-
-        converted_params
+        params
       end
     end
   end

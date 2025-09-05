@@ -173,11 +173,10 @@ module Gitlab
       end
 
       def key
-        project_id = counter_record.project.id
         record_name = counter_record.class
         record_id = counter_record.id
 
-        "project:{#{project_id}}:counters:#{record_name}:#{record_id}:#{attribute}"
+        "#{counter_record.counters_key_prefix}:counters:#{record_name}:#{record_id}:#{attribute}"
       end
 
       def flushed_key
@@ -252,7 +251,7 @@ module Gitlab
       end
 
       def redis_state(&block)
-        Gitlab::Redis::BufferedCounter.with(&block)
+        Gitlab::Redis::SharedState.with(&block)
       end
 
       def with_exclusive_lease(&block)

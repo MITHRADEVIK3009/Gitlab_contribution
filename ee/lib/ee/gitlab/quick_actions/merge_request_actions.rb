@@ -5,7 +5,9 @@ module EE
     module QuickActions
       module MergeRequestActions
         extend ActiveSupport::Concern
+        extend ::Gitlab::Utils::Override
         include ::Gitlab::QuickActions::Dsl
+        include ::Gitlab::Utils::StrongMemoize
 
         included do
           desc { _('Change reviewers') }
@@ -21,23 +23,31 @@ module EE
           command :reassign_reviewer do |reassign_param|
             @updates[:reviewer_ids] = extract_users(reassign_param).map(&:id)
           end
+        end
 
-          desc { _('Requests a Duo Code Review') }
-          explanation { _('Requests a Duo Code Review') }
-          types MergeRequest
-          condition do
-            quick_action_target.ai_review_merge_request_allowed?(current_user)
-          end
-          command :duo_code_review do
-            if quick_action_target.ai_reviewable_diff_files.blank?
-              @execution_message[:duo_code_review] =
-                _("GitLab Duo didn't find any reviewable files. Code Review request skipped.")
-            else
-              @execution_message[:duo_code_review] = _('Request for a Duo Code Review queued.')
+        override :process_reviewer_users
+        def process_reviewer_users(users)
+          strong_memoize_with(:process_reviewer_users, users.map(&:id)) do
+            next users if users.empty?
 
-              Llm::ReviewMergeRequestService.new(current_user, quick_action_target).execute
-            end
+            duo_bot = ::Users::Internal.duo_code_review_bot
+
+            next users unless users.include?(duo_bot)
+            next users if quick_action_target.ai_review_merge_request_allowed?(current_user)
+
+            # Set flag to use in execution_message and flash message in controller
+            quick_action_target.duo_code_review_attempted = true
+
+            users - [duo_bot]
           end
+        end
+
+        override :process_reviewer_users_message
+        def process_reviewer_users_message
+          return unless quick_action_target.duo_code_review_attempted
+
+          s_("DuoCodeReview|Your account doesn't have GitLab Duo access. " \
+            "Please contact your system administrator for access.")
         end
       end
     end

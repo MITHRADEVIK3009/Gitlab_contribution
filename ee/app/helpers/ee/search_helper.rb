@@ -1,7 +1,9 @@
 # frozen_string_literal: true
+
 module EE
   module SearchHelper
     extend ::Gitlab::Utils::Override
+    include SafeFormatHelper
 
     SWITCH_TO_BASIC_SEARCHABLE_TABS = %w[projects issues merge_requests milestones users epics].freeze
     PLACEHOLDER = '_PLACEHOLDER_'
@@ -33,15 +35,6 @@ module EE
       super + recent_epics_autocomplete(term)
     end
 
-    override :search_blob_title
-    def search_blob_title(project, path)
-      if @project
-        path
-      else
-        (project.full_name + ': ' + content_tag(:i, path)).html_safe
-      end
-    end
-
     override :search_entries_scope_label
     def search_entries_scope_label(scope, count)
       case scope
@@ -63,9 +56,11 @@ module EE
       return super unless gitlab_com_snippet_db_search?
 
       if collection.total_pages > 1
-        s_("SearchResults|Showing %{from} - %{to} of %{count} %{scope} for %{term_element} in your personal and project snippets").html_safe
+        safe_format(s_("SearchResults|Showing %{from} - %{to} of %{count} %{scope} for %{term_element} in your " \
+          "personal and project snippets"), from: from, to: to, count: count, scope: scope, term_element: term_element)
       else
-        s_("SearchResults|Showing %{count} %{scope} for %{term_element} in your personal and project snippets").html_safe
+        safe_format(s_("SearchResults|Showing %{count} %{scope} for %{term_element} in your personal and project " \
+          "snippets"), count: count, scope: scope, term_element: term_element)
       end
     end
 
@@ -80,6 +75,9 @@ module EE
       text = search_sanitize(search_highlight.dig(issuable.id, 'description').first)
       text.gsub!(::Elastic::Latest::GitClassProxy::HIGHLIGHT_START_TAG, '<mark>')
       text.gsub!(::Elastic::Latest::GitClassProxy::HIGHLIGHT_END_TAG, '</mark>')
+
+      return text if text.blank?
+
       search_truncate(text).html_safe
     end
 
@@ -118,10 +116,24 @@ module EE
 
     override :should_show_zoekt_results?
     def should_show_zoekt_results?(scope, search_type)
-      return false if ::Feature.disabled?(:zoekt_multimatch_frontend, current_user)
       return false if scope != 'blobs' || search_type != 'zoekt'
 
-      @group.present? || (@project.present? && @project.default_branch == repository_ref(@project)) || super
+      if ::Feature.enabled?(:zoekt_cross_namespace_search, current_user)
+        @project.blank? || @project.default_branch == repository_ref(@project) || super
+      else
+        @group.present? || (@project.present? && @project.default_branch == repository_ref(@project)) || super
+      end
+    end
+
+    override :blob_data_oversize_message
+    def blob_data_oversize_message
+      return super unless ::Gitlab::CurrentSettings.elasticsearch_search?
+
+      max_file_size_indexed = ::Gitlab::CurrentSettings.elasticsearch_indexed_file_size_limit_kb.kilobytes
+      format(
+        _('The file could not be displayed because it is empty or larger than the ' \
+          'maximum file size indexed (%{size}).'), size: number_to_human_size(max_file_size_indexed)
+      )
     end
 
     private
@@ -172,6 +184,23 @@ module EE
         show_elasticsearch_tabs: search_service.show_elasticsearch_tabs?,
         zoekt_enabled: ::Search::Zoekt.enabled_for_user?(current_user)
       )
+    end
+
+    def work_item_status_for_issuable(issuable)
+      return unless License.feature_available?(:work_item_status)
+      return unless issuable.respond_to?(:status_with_fallback)
+
+      status = issuable.status_with_fallback
+      return unless status
+
+      {
+        id: status.id,
+        name: status.name,
+        color: status.color,
+        category: status.category,
+        description: status.description,
+        icon_name: status.icon_name
+      }
     end
   end
 end

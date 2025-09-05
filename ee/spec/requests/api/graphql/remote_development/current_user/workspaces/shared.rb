@@ -2,6 +2,7 @@
 
 require_relative '../../shared'
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.shared_context 'for a Query.currentUser.workspaces query' do
   include GraphqlHelpers
 
@@ -25,5 +26,5 @@ RSpec.shared_context 'for a Query.currentUser.workspaces query' do
     )
   end
 
-  subject { graphql_data.dig('currentUser', 'workspaces', 'nodes') }
+  subject(:actual_workspaces) { graphql_dig_at(graphql_data, :currentUser, :workspaces, :nodes) }
 end

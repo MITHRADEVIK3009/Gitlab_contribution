@@ -65,7 +65,7 @@ export default {
         case connectionStatus.disconnected:
           return 'warning';
         default:
-          return 'muted';
+          return 'neutral';
       }
     },
     badgeHref() {
@@ -89,7 +89,7 @@ export default {
       :icon="statusIcon"
       :href="badgeHref"
       tabindex="0"
-      @click.native="onClick"
+      @click="onClick"
     >
       {{ badgeText }}
     </gl-badge>

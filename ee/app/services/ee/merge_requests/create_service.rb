@@ -3,17 +3,18 @@
 module EE
   module MergeRequests
     module CreateService
+      include ::MergeRequests::ApprovalRulesAttributeMapping
       extend ::Gitlab::Utils::Override
 
       override :set_default_attributes!
       def set_default_attributes!
+        add_v2_approval_rules_attributes if dual_write_v2_approval_rules?
         return if params[:approval_rules_attributes].present?
 
         # Pick only regular or any_approver to match frontend behavior:
         # See https://gitlab.com/gitlab-org/gitlab/blob/ea40bc69a9309e0c8691588a920383394ebc649c/ee/app/assets/javascripts/approvals/mappers.js#L80-88
         # See issue: https://gitlab.com/gitlab-org/gitlab/-/issues/408380
         approval_rules_attrs = project.approval_rules.regular_or_any_approver.map(&:to_nested_attributes)
-
         params[:approval_rules_attributes] = approval_rules_attrs if approval_rules_attrs.present?
       end
 
@@ -36,6 +37,12 @@ module EE
         stream_audit_event(issuable)
       end
 
+      def before_create(merge_request)
+        super
+
+        assign_duo_as_reviewer(merge_request) unless merge_request.draft?
+      end
+
       private
 
       def stream_audit_event(merge_request)
@@ -49,6 +56,10 @@ module EE
         }
 
         ::Gitlab::Audit::Auditor.audit(audit_context)
+      end
+
+      def dual_write_v2_approval_rules?
+        ::Feature.enabled?(:v2_approval_rules, project)
       end
     end
   end

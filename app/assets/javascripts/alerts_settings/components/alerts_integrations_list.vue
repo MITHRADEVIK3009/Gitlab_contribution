@@ -18,7 +18,6 @@ import {
   integrationToDeleteDefault,
   typeSet,
 } from '../constants';
-import getCurrentIntegrationQuery from '../graphql/queries/get_current_integration.query.graphql';
 
 export const i18n = {
   deleteIntegration: s__('AlertSettings|Delete integration'),
@@ -102,15 +101,9 @@ export default {
       label: __('Actions'),
     },
   ],
-  apollo: {
-    currentIntegration: {
-      query: getCurrentIntegrationQuery,
-    },
-  },
   data() {
     return {
       integrationToDelete: integrationToDeleteDefault,
-      currentIntegration: null,
     };
   },
   mounted() {
@@ -135,12 +128,12 @@ export default {
       this.integrationToDelete = integration;
     },
     deleteIntegration() {
-      const { id, type } = this.integrationToDelete;
-      this.$emit('delete-integration', { id, type });
+      const { id } = this.integrationToDelete;
+      this.$emit('delete-integration', { id });
       this.integrationToDelete = { ...integrationToDeleteDefault };
     },
-    editIntegration({ id, type }) {
-      this.$emit('edit-integration', { id, type });
+    editIntegration({ id }) {
+      this.$emit('edit-integration', { id });
     },
   },
 };
@@ -162,8 +155,9 @@ export default {
             v-gl-tooltip
             name="check"
             :size="16"
-            class="gl-mr-3 gl-text-green-500 hover:gl-cursor-pointer"
+            class="gl-mr-3 hover:gl-cursor-pointer"
             :title="$options.i18n.status.enabled.tooltip"
+            variant="success"
           />
           {{ $options.i18n.status.enabled.name }}
         </span>
@@ -172,8 +166,9 @@ export default {
             v-gl-tooltip
             name="warning-solid"
             :size="16"
-            class="gl-mr-3 gl-text-red-600 hover:gl-cursor-pointer"
+            class="gl-mr-3 gl-text-danger hover:gl-cursor-pointer"
             :title="$options.i18n.status.disabled.tooltip"
+            variant="danger"
           />
           {{ $options.i18n.status.disabled.name }}
         </span>
@@ -188,7 +183,6 @@ export default {
           />
           <gl-button
             v-gl-modal.deleteIntegration
-            :disabled="item.type === $options.typeSet.prometheus"
             icon="remove"
             :aria-label="$options.i18n.deleteIntegration"
             @click="setIntegrationToDelete(item)"

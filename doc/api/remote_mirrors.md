@@ -1,39 +1,68 @@
 ---
 stage: Create
 group: Source Code
-info: "To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments"
+info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+title: Project remote mirrors API
 ---
 
-# Project remote mirrors API
+{{< details >}}
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+
+{{< /details >}}
 
 [Push mirrors](../user/project/repository/mirror/push.md)
-defined on a project's repository settings are called "remote mirrors". You
+defined on a project's repository settings are called remote mirrors. You
 can query and modify the state of these mirrors with the remote mirror API.
 
 For security reasons, the `url` attribute in the API response is always scrubbed of username
 and password information.
 
-NOTE:
+{{< alert type="note" >}}
+
 [Pull mirrors](../user/project/repository/mirror/pull.md) use
 [a different API endpoint](project_pull_mirroring.md#configure-pull-mirroring-for-a-project) to
 display and update them.
 
+{{< /alert >}}
+
 ## List a project's remote mirrors
 
-Returns an array of remote mirrors and their statuses:
+Get an array of remote mirrors and their statuses for a project.
 
 ```plaintext
 GET /projects/:id/remote_mirrors
 ```
 
+Supported attributes:
+
+| Attribute | Type              | Required | Description                                                                      |
+|-----------|-------------------|----------|----------------------------------------------------------------------------------|
+| `id`      | integer or string | Yes      | ID or [URL-encoded path of the project](rest/_index.md#namespaced-paths).       |
+
+If successful, returns [`200 OK`](rest/troubleshooting.md#status-codes) and the
+following response attributes:
+
+| Attribute                   | Type    | Description |
+|-----------------------------|---------|-------------|
+| `auth_method`               | string  | Authentication method used for the mirror. |
+| `enabled`                   | boolean | If `true`, the mirror is enabled. |
+| `id`                        | integer | ID of the remote mirror. |
+| `keep_divergent_refs`       | boolean | If `true`, divergent refs are kept when mirroring. |
+| `last_error`                | string  | Error message from the last mirror attempt. `null` if successful. |
+| `last_successful_update_at` | string  | Timestamp of the last successful mirror update. ISO 8601 format. |
+| `last_update_at`            | string  | Timestamp of the last mirror attempt. ISO 8601 format. |
+| `last_update_started_at`    | string  | Timestamp when the last mirror attempt started. ISO 8601 format. |
+| `only_protected_branches`   | boolean | If `true`, only protected branches are mirrored. |
+| `update_status`             | string  | Status of the mirror update. Possible values: `none`, `scheduled`, `started`, `finished`, `failed`. |
+| `url`                       | string  | Mirror URL with credentials scrubbed for security. |
+
 Example request:
 
 ```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/42/remote_mirrors"
+curl --header "PRIVATE-TOKEN: <your_access_token>" \
+  --url "https://gitlab.example.com/api/v4/projects/42/remote_mirrors"
 ```
 
 Example response:
@@ -58,16 +87,40 @@ Example response:
 
 ## Get a single project's remote mirror
 
-Returns a remote mirror and its statuses:
+Get a single remote mirror and its status for a project.
 
 ```plaintext
 GET /projects/:id/remote_mirrors/:mirror_id
 ```
 
+Supported attributes:
+
+| Attribute   | Type              | Required | Description |
+|-------------|-------------------|----------|-------------|
+| `id`        | integer or string | Yes      | ID or [URL-encoded path of the project](rest/_index.md#namespaced-paths). |
+| `mirror_id` | integer           | Yes      | ID of the remote mirror. |
+
+If successful, returns [`200 OK`](rest/troubleshooting.md#status-codes) and the
+following response attributes:
+
+| Attribute                   | Type    | Description |
+|-----------------------------|---------|-------------|
+| `enabled`                   | boolean | If `true`, the mirror is enabled. |
+| `id`                        | integer | ID of the remote mirror. |
+| `keep_divergent_refs`       | boolean | If `true`, divergent refs are kept when mirroring. |
+| `last_error`                | string  | Error message from the last mirror attempt. `null` if successful. |
+| `last_successful_update_at` | string  | Timestamp of the last successful mirror update. ISO 8601 format. |
+| `last_update_at`            | string  | Timestamp of the last mirror attempt. ISO 8601 format. |
+| `last_update_started_at`    | string  | Timestamp when the last mirror attempt started. ISO 8601 format. |
+| `only_protected_branches`   | boolean | If `true`, only protected branches are mirrored. |
+| `update_status`             | string  | Status of the mirror update. Possible values: `none`, `scheduled`, `started`, `finished`, `failed`. |
+| `url`                       | string  | Mirror URL with credentials scrubbed for security. |
+
 Example request:
 
 ```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/42/remote_mirrors/101486"
+curl --header "PRIVATE-TOKEN: <your_access_token>" \
+  --url "https://gitlab.example.com/api/v4/projects/42/remote_mirrors/101486"
 ```
 
 Example response:
@@ -87,6 +140,49 @@ Example response:
 }
 ```
 
+## Get a single project's remote mirror public key
+
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/180291) in GitLab 17.9.
+
+{{< /history >}}
+
+Get the public key of a remote mirror that uses SSH authentication.
+
+```plaintext
+GET /projects/:id/remote_mirrors/:mirror_id/public_key
+```
+
+Supported attributes:
+
+| Attribute   | Type              | Required | Description |
+|-------------|-------------------|----------|-------------|
+| `id`        | integer or string | Yes      | ID or [URL-encoded path of the project](rest/_index.md#namespaced-paths). |
+| `mirror_id` | integer           | Yes      | ID of the remote mirror. |
+
+If successful, returns [`200 OK`](rest/troubleshooting.md#status-codes) and the
+following response attributes:
+
+| Attribute   | Type   | Description                        |
+|-------------|--------|------------------------------------|
+| `public_key`| string | Public key of the remote mirror.  |
+
+Example request:
+
+```shell
+curl --header "PRIVATE-TOKEN: <your_access_token>" \
+  --url "https://gitlab.example.com/api/v4/projects/42/remote_mirrors/101486/public_key"
+```
+
+Example response:
+
+```json
+{
+  "public_key": "ssh-rsa AAAAB3NzaC1yc2EA..."
+}
+```
+
 ## Create a pull mirror
 
 Learn how to [configure a pull mirror](project_pull_mirroring.md#configure-pull-mirroring-for-a-project) by using the
@@ -94,32 +190,57 @@ project pull mirroring API.
 
 ## Create a push mirror
 
-> - Field `mirror_branch_regex` [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/381667) in GitLab 15.8 [with a flag](../administration/feature_flags.md) named `mirror_only_branches_match_regex`. Disabled by default.
-> - [Enabled by default](https://gitlab.com/gitlab-org/gitlab/-/issues/381667) in GitLab 16.0.
-> - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/410354) in GitLab 16.2. Feature flag `mirror_only_branches_match_regex` removed.
-> - Field `auth_method` [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/75155) in GitLab 16.10.
+{{< history >}}
 
-Push mirroring is disabled by default. To enable it, include the optional parameter
-`enabled` when you create the mirror:
+- [Enabled by default](https://gitlab.com/gitlab-org/gitlab/-/issues/381667) in GitLab 16.0.
+- [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/410354) in GitLab 16.2. Feature flag `mirror_only_branches_match_regex` removed.
+- Field `auth_method` [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/75155) in GitLab 16.10.
+
+{{< /history >}}
+
+Create a push mirror for a project. Push mirroring is disabled by default. To enable it, include the optional parameter
+`enabled` when you create the mirror.
 
 ```plaintext
 POST /projects/:id/remote_mirrors
 ```
 
-| Attribute                 | Type    | Required   | Description                                         |
-| :----------               | :-----  | :--------- | :------------                                       |
-| `url`                     | String  | yes        | The target URL to which the repository is mirrored. |
-| `enabled`                 | Boolean | no         | Determines if the mirror is enabled.                |
-| `keep_divergent_refs`     | Boolean | no         | Determines if divergent refs are skipped.           |
-| `only_protected_branches` | Boolean | no         | Determines if only protected branches are mirrored. |
-| `mirror_branch_regex`     | String  | no         | Contains a regular expression. Only branches with names matching the regex are mirrored. Requires `only_protected_branches` to be disabled. Premium and Ultimate only. |
-| `auth_method`             | String  | no         | Determines the mirror authentication method (`ssh_public_key` or `password`). |
+Supported attributes:
+
+| Attribute                 | Type              | Required | Description |
+|---------------------------|-------------------|----------|-------------|
+| `id`                      | integer or string | Yes      | ID or [URL-encoded path of the project](rest/_index.md#namespaced-paths). |
+| `url`                     | string            | Yes      | Target URL to which the repository is mirrored. |
+| `auth_method`             | string            | No       | Mirror authentication method. Accepted values: `ssh_public_key`, `password`. |
+| `enabled`                 | boolean           | No       | If `true`, the mirror is enabled. |
+| `keep_divergent_refs`     | boolean           | No       | If `true`, divergent refs are kept when mirroring. |
+| `mirror_branch_regex`     | string            | No       | Regular expression for branch names to mirror. Only branches with names matching the regex are mirrored. Requires `only_protected_branches` to be disabled. Premium and Ultimate only. |
+| `only_protected_branches` | boolean           | No       | If `true`, only protected branches are mirrored. |
+
+If successful, returns [`201 Created`](rest/troubleshooting.md#status-codes) and the
+following response attributes:
+
+| Attribute                   | Type    | Description |
+|-----------------------------|---------|-------------|
+| `auth_method`               | string  | Authentication method used for the mirror. |
+| `enabled`                   | boolean | If `true`, the mirror is enabled. |
+| `id`                        | integer | ID of the remote mirror. |
+| `keep_divergent_refs`       | boolean | If `true`, divergent refs are kept when mirroring. |
+| `last_error`                | string  | Error message from the last mirror attempt. `null` if successful. |
+| `last_successful_update_at` | string  | Timestamp of the last successful mirror update. ISO 8601 format. |
+| `last_update_at`            | string  | Timestamp of the last mirror attempt. ISO 8601 format. |
+| `last_update_started_at`    | string  | Timestamp when the last mirror attempt started. ISO 8601 format. |
+| `only_protected_branches`   | boolean | If `true`, only protected branches are mirrored. |
+| `update_status`             | string  | Status of the mirror update. Possible values: `none`, `scheduled`, `started`, `finished`, `failed`. |
+| `url`                       | string  | Mirror URL with credentials scrubbed for security. |
 
 Example request:
 
 ```shell
-curl --request POST --data "url=https://username:token@example.com/gitlab/example.git" \
-     --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/42/remote_mirrors"
+curl --request POST \
+  --data "url=https://username:token@example.com/gitlab/example.git" \
+  --header "PRIVATE-TOKEN: <your_access_token>" \
+  --url "https://gitlab.example.com/api/v4/projects/42/remote_mirrors"
 ```
 
 Example response:
@@ -142,28 +263,55 @@ Example response:
 
 ## Update a remote mirror's attributes
 
-> - Field `auth_method` [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/75155) in GitLab 16.10.
+{{< history >}}
 
-Toggle a remote mirror on or off, or change which types of branches are
-mirrored:
+- Field `auth_method` [introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/75155) in GitLab 16.10.
+
+{{< /history >}}
+
+Update a remote mirror's configuration. Toggle a remote mirror on or off, or change which types of branches are
+mirrored.
 
 ```plaintext
 PUT /projects/:id/remote_mirrors/:mirror_id
 ```
 
-| Attribute                 | Type    | Required   | Description                                         |
-| :----------               | :-----  | :--------- | :------------                                       |
-| `mirror_id`               | Integer | yes        | The remote mirror ID.                               |
-| `enabled`                 | Boolean | no         | Determines if the mirror is enabled.                |
-| `keep_divergent_refs`     | Boolean | no         | Determines if divergent refs are skipped.           |
-| `only_protected_branches` | Boolean | no         | Determines if only protected branches are mirrored. |
-| `mirror_branch_regex`     | String  | no         |  Determines if only the branch whose name matches the regex is mirrored. It does not work with `only_protected_branches` enabled. Premium and Ultimate only. |
-| `auth_method`             | String  | no         | Determines the mirror authentication method (`ssh_public_key` or `password`). |
+Supported attributes:
+
+| Attribute                 | Type              | Required | Description |
+|---------------------------|-------------------|----------|-------------|
+| `id`                      | integer or string | Yes      | ID or [URL-encoded path of the project](rest/_index.md#namespaced-paths). |
+| `mirror_id`               | integer           | Yes      | ID of the remote mirror. |
+| `auth_method`             | string            | No       | Mirror authentication method. Accepted values: `ssh_public_key`, `password`. |
+| `enabled`                 | boolean           | No       | If `true`, the mirror is enabled. |
+| `keep_divergent_refs`     | boolean           | No       | If `true`, divergent refs are kept when mirroring. |
+| `mirror_branch_regex`     | string            | No       | Regular expression for branch names to mirror. Only branches with names matching the regex are mirrored. Does not work with `only_protected_branches` enabled. Premium and Ultimate only. |
+| `only_protected_branches` | boolean           | No       | If `true`, only protected branches are mirrored. |
+
+If successful, returns [`200 OK`](rest/troubleshooting.md#status-codes) and the
+following response attributes:
+
+| Attribute                   | Type    | Description |
+|-----------------------------|---------|-------------|
+| `auth_method`               | string  | Authentication method used for the mirror. |
+| `enabled`                   | boolean | If `true`, the mirror is enabled. |
+| `id`                        | integer | ID of the remote mirror. |
+| `keep_divergent_refs`       | boolean | If `true`, divergent refs are kept when mirroring. |
+| `last_error`                | string  | Error message from the last mirror attempt. `null` if successful. |
+| `last_successful_update_at` | string  | Timestamp of the last successful mirror update. ISO 8601 format. |
+| `last_update_at`            | string  | Timestamp of the last mirror attempt. ISO 8601 format. |
+| `last_update_started_at`    | string  | Timestamp when the last mirror attempt started. ISO 8601 format. |
+| `only_protected_branches`   | boolean | If `true`, only protected branches are mirrored. |
+| `update_status`             | string  | Status of the mirror update. Possible values: `none`, `scheduled`, `started`, `finished`, `failed`. |
+| `url`                       | string  | Mirror URL with credentials scrubbed for security. |
 
 Example request:
 
 ```shell
-curl --request PUT --data "enabled=false" --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/42/remote_mirrors/101486"
+curl --request PUT \
+  --data "enabled=false" \
+  --header "PRIVATE-TOKEN: <your_access_token>" \
+  --url "https://gitlab.example.com/api/v4/projects/42/remote_mirrors/101486"
 ```
 
 Example response:
@@ -186,9 +334,13 @@ Example response:
 
 ## Force push mirror update
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/388907) in GitLab 16.11.
+{{< history >}}
 
-[Force an update](../user/project/repository/mirror/index.md#force-an-update) to a push mirror.
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/388907) in GitLab 16.11.
+
+{{< /history >}}
+
+[Force an update](../user/project/repository/mirror/_index.md#force-an-update) to a push mirror.
 
 ```plaintext
 POST /projects/:id/remote_mirrors/:mirror_id/sync
@@ -196,22 +348,20 @@ POST /projects/:id/remote_mirrors/:mirror_id/sync
 
 Supported attributes:
 
-| Attribute   | Type              | Required | Description                                                                          |
-|-------------|-------------------|----------|--------------------------------------------------------------------------------------|
-| `id`        | integer or string | Yes      | The ID or [URL-encoded path of the project](rest/index.md#namespaced-paths). |
-| `mirror_id` | Integer           | Yes      | The remote mirror ID.                                                                |
+| Attribute   | Type              | Required | Description |
+|-------------|-------------------|----------|-------------|
+| `id`        | integer or string | Yes      | ID or [URL-encoded path of the project](rest/_index.md#namespaced-paths). |
+| `mirror_id` | integer           | Yes      | ID of the remote mirror. |
 
-If successful, returns [`204`](rest/troubleshooting.md#status-codes).
+If successful, returns [`204 No Content`](rest/troubleshooting.md#status-codes).
 
 Example request:
 
 ```shell
-curl --request POST --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/42/remote_mirrors/101486/sync"
+curl --request POST \
+  --header "PRIVATE-TOKEN: <your_access_token>" \
+  --url "https://gitlab.example.com/api/v4/projects/42/remote_mirrors/101486/sync"
 ```
-
-Example response:
-
-An empty response with a HTTP response code 204.
 
 ## Delete a remote mirror
 
@@ -221,12 +371,19 @@ Delete a remote mirror.
 DELETE /projects/:id/remote_mirrors/:mirror_id
 ```
 
-| Attribute   | Type    | Required   | Description       |
-| :---------- | :-----  | :--------- |:------------------|
-| `mirror_id` | Integer | yes        | Remote mirror ID. |
+Supported attributes:
+
+| Attribute   | Type              | Required | Description |
+|-------------|-------------------|----------|-------------|
+| `id`        | integer or string | Yes      | ID or [URL-encoded path of the project](rest/_index.md#namespaced-paths). |
+| `mirror_id` | integer           | Yes      | ID of the remote mirror. |
+
+If successful, returns [`204 No Content`](rest/troubleshooting.md#status-codes).
 
 Example request:
 
 ```shell
-curl --request DELETE --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/projects/42/remote_mirrors/101486"
+curl --request DELETE \
+  --header "PRIVATE-TOKEN: <your_access_token>" \
+  --url "https://gitlab.example.com/api/v4/projects/42/remote_mirrors/101486"
 ```

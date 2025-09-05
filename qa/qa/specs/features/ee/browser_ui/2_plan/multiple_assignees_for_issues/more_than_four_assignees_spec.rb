@@ -1,19 +1,19 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Plan', :blocking, product_group: :project_management do
+  RSpec.describe 'Plan', :requires_admin, feature_category: :team_planning do
     describe 'Multiple assignees per issue' do
       let(:project) { create(:project, name: 'project-to-test-issue-with-multiple-assignees') }
 
       before do
         Flow::Login.sign_in
 
-        user_1 = Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_1, Runtime::Env.gitlab_qa_password_1)
-        user_2 = Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_2, Runtime::Env.gitlab_qa_password_2)
-        user_3 = Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_3, Runtime::Env.gitlab_qa_password_3)
-        user_4 = Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_4, Runtime::Env.gitlab_qa_password_4)
-        user_5 = Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_5, Runtime::Env.gitlab_qa_password_5)
-        user_6 = Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_6, Runtime::Env.gitlab_qa_password_6)
+        user_1 = create(:user)
+        user_2 = create(:user)
+        user_3 = create(:user)
+        user_4 = create(:user)
+        user_5 = create(:user)
+        user_6 = create(:user)
 
         project.add_member(user_1)
         project.add_member(user_2)
@@ -37,9 +37,11 @@ module QA
       it 'shows the first three assignees and a +n sign in the issues list', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347976' do
         project.visit!
 
-        Page::Project::Menu.perform(&:go_to_issues)
+        Page::Project::Menu.perform(&:go_to_work_items)
 
-        Page::Project::Issue::Index.perform do |index|
+        page_type = Page::Project::Issue::Index
+
+        page_type.perform do |index|
           expect(index).to have_assignee_link_count(3)
           expect(index.avatar_counter).to be_visible
           expect(index.avatar_counter).to have_content('+3')
@@ -49,7 +51,10 @@ module QA
       it 'shows the first five assignees and a +n more link in the issue page', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347977' do
         @issue.visit!
 
-        Page::Project::Issue::Show.perform do |show|
+        work_item_enabled = Page::Project::Issue::Show.perform(&:work_item_enabled?)
+        page_type = work_item_enabled ? Page::Project::WorkItem::Show : Page::Project::Issue::Show
+
+        page_type.perform do |show|
           expect(show).to have_avatar_image_count(5)
           expect(show.more_assignees_link).to be_visible
           expect(show.more_assignees_link).to have_content('+ 1 more')

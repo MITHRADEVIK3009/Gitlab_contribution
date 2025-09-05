@@ -11,7 +11,7 @@ module EE
 
     override :read_only_message
     def read_only_message
-      return custom_maintenance_mode_message if ::Gitlab.maintenance_mode?
+      return ::Gitlab::MaintenanceModeHelper.maintenance_mode_message if ::Gitlab.maintenance_mode?
 
       return super unless ::Gitlab::Geo.secondary?
     end
@@ -28,7 +28,7 @@ module EE
       message = "#{message} #{lag_message}".html_safe if lag_message
 
       tag.span do
-        concat(s_('Geo|You are on a secondary, %{b_open}read-only%{b_close} Geo site.').html_safe % { b_open: '<b>'.html_safe, b_close: '</b>'.html_safe })
+        concat(safe_format(s_('Geo|You are on a secondary, %{b_open}read-only%{b_close} Geo site.'), tag_pair(tag.b, :b_open, :b_close)))
         concat(" #{message}")
       end
     end
@@ -77,22 +77,28 @@ module EE
     def autocomplete_data_sources(object, noteable_type)
       return {} unless object && noteable_type
 
-      enabled_for_vulnerabilities = object.feature_available?(:security_dashboard)
+      object.is_a?(Group) ? group_autocomplete_data_sources(object).merge(super) : project_autocomplete_data_sources(object).merge(super)
+    end
 
-      if object.is_a?(Group)
-        {
-          epics: epics_group_autocomplete_sources_path(object),
-          iterations: object.feature_available?(:iterations) ? iterations_group_autocomplete_sources_path(object) : nil,
-          vulnerabilities: enabled_for_vulnerabilities ? vulnerabilities_group_autocomplete_sources_path(object) : nil,
-          wikis: object.feature_available?(:wiki, current_user) ? wikis_group_autocomplete_sources_path(object) : nil
-        }.compact.merge(super)
-      else
-        {
-          epics: object.group&.feature_available?(:epics) ? epics_project_autocomplete_sources_path(object) : nil,
-          iterations: object.group&.feature_available?(:iterations) ? iterations_project_autocomplete_sources_path(object) : nil,
-          vulnerabilities: enabled_for_vulnerabilities ? vulnerabilities_project_autocomplete_sources_path(object) : nil
-        }.compact.merge(super)
-      end
+    def group_autocomplete_data_sources(object)
+      enabled_for_vulnerabilities = object.feature_available?(:security_dashboard)
+      {
+        epics: epics_group_autocomplete_sources_path(object),
+        epicsAlternative: epics_group_autocomplete_sources_path(object),
+        iterations: object.feature_available?(:iterations) ? iterations_group_autocomplete_sources_path(object) : nil,
+        vulnerabilities: enabled_for_vulnerabilities ? vulnerabilities_group_autocomplete_sources_path(object) : nil,
+        wikis: object.feature_available?(:wiki, current_user) ? wikis_group_autocomplete_sources_path(object) : nil
+      }.compact
+    end
+
+    def project_autocomplete_data_sources(object)
+      enabled_for_vulnerabilities = object.feature_available?(:security_dashboard)
+      {
+        epics: object.group&.feature_available?(:epics) ? epics_project_autocomplete_sources_path(object) : nil,
+        epicsAlternative: object.group&.feature_available?(:epics),
+        iterations: object.group&.feature_available?(:iterations) ? iterations_project_autocomplete_sources_path(object) : nil,
+        vulnerabilities: enabled_for_vulnerabilities ? vulnerabilities_project_autocomplete_sources_path(object) : nil
+      }.compact
     end
 
     override :show_last_push_widget?
@@ -107,11 +113,6 @@ module EE
     end
 
     private
-
-    def custom_maintenance_mode_message
-      sanitize(::Gitlab::CurrentSettings.maintenance_mode_message) ||
-        _('GitLab is undergoing maintenance')
-    end
 
     def db_lag
       return unless ::Gitlab::Geo::HealthCheck.new.replication_enabled?

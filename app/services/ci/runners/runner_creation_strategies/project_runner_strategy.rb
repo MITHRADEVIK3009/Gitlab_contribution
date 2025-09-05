@@ -14,17 +14,17 @@ module Ci
         def normalize_params
           params.merge!({
             runner_type: 'project_type',
-            sharding_key_id: scope&.id,
+            organization_id: scope&.organization_id,
             projects: [scope]
           })
         end
 
         def validate_params
-          _('Missing/invalid scope') unless scope.present?
+          _('Missing/invalid project') unless scope.present?
         end
 
         def authorized_user?
-          user.present? && user.can?(:create_runner, scope)
+          user.present? && user.can?(:create_runners, scope)
         end
 
         private

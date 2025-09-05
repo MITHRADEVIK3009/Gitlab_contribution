@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Sbom
-  class Source < Gitlab::Database::SecApplicationRecord
+  class Source < ::SecApplicationRecord
     include ::Sbom::SourceHelper
     include SafelyChangeColumnDefault
 
@@ -12,7 +12,7 @@ module Sbom
       container_scanning: 1
     }.freeze
 
-    enum source_type: {
+    enum :source_type, {
       container_scanning_for_registry: 2
     }.merge(DEFAULT_SOURCES)
 

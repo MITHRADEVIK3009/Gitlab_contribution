@@ -32,6 +32,9 @@ query getIssuesCountEE(
   $createdBefore: Time
   $closedAfter: Time
   $closedBefore: Time
+  $subscribed: SubscriptionStatus
+  $customField: [WorkItemWidgetCustomFieldFilterInputType!]
+  $status: WorkItemWidgetStatusFilterInput
 ) {
   group(fullPath: $fullPath) @skip(if: $isProject) {
     id
@@ -68,6 +71,9 @@ query getIssuesCountEE(
       createdBefore: $createdBefore
       closedAfter: $closedAfter
       closedBefore: $closedBefore
+      subscribed: $subscribed
+      customField: $customField
+      status: $status
     ) {
       count
     }
@@ -104,6 +110,9 @@ query getIssuesCountEE(
       createdBefore: $createdBefore
       closedAfter: $closedAfter
       closedBefore: $closedBefore
+      subscribed: $subscribed
+      customField: $customField
+      status: $status
     ) {
       count
     }
@@ -140,6 +149,9 @@ query getIssuesCountEE(
       createdBefore: $createdBefore
       closedAfter: $closedAfter
       closedBefore: $closedBefore
+      subscribed: $subscribed
+      customField: $customField
+      status: $status
     ) {
       count
     }
@@ -180,6 +192,9 @@ query getIssuesCountEE(
       createdBefore: $createdBefore
       closedAfter: $closedAfter
       closedBefore: $closedBefore
+      subscribed: $subscribed
+      customField: $customField
+      status: $status
     ) {
       count
     }
@@ -217,6 +232,9 @@ query getIssuesCountEE(
       createdBefore: $createdBefore
       closedAfter: $closedAfter
       closedBefore: $closedBefore
+      subscribed: $subscribed
+      customField: $customField
+      status: $status
     ) {
       count
     }
@@ -254,6 +272,9 @@ query getIssuesCountEE(
       createdBefore: $createdBefore
       closedAfter: $closedAfter
       closedBefore: $closedBefore
+      subscribed: $subscribed
+      customField: $customField
+      status: $status
     ) {
       count
     }

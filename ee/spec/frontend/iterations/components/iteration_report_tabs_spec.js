@@ -16,6 +16,7 @@ describe('Iterations report tabs', () => {
     fullPath,
     iterationId: `gid://gitlab/Iteration/${id}`,
     namespaceType: WORKSPACE_GROUP,
+    totalIterationIssueCount: 100,
   };
 
   const findGlFormSelectOptionAt = (index) =>
@@ -43,6 +44,12 @@ describe('Iterations report tabs', () => {
         $apollo: {
           queries: { issues: { loading } },
         },
+      },
+      provide: {
+        hasStatusFeature: true,
+      },
+      stubs: {
+        WorkItemStatusBadge: true,
       },
     });
   };

@@ -13,7 +13,41 @@ export const createNewMenuGroups = [
         href: '/groups/new?parent_id=22#create-group-pane',
       },
       {
-        text: 'New epic',
+        text: 'New work item',
+        component: 'create_new_work_item_modal',
+      },
+      {
+        text: 'Invite members',
+        component: 'invite_members',
+      },
+    ],
+  },
+  {
+    name: 'GitLab',
+    items: [
+      {
+        text: 'New project/repository',
+        href: '/projects/new',
+      },
+      {
+        text: 'New group',
+        href: '/groups/new',
+      },
+      {
+        text: 'New snippet',
+        href: '/-/snippets/new',
+      },
+    ],
+  },
+];
+
+export const createNewMenuProjects = [
+  {
+    name: 'This project',
+    items: [
+      {
+        text: 'New work item',
+        href: 'issues/new',
         component: 'create_new_work_item_modal',
       },
       {
@@ -120,7 +154,9 @@ export const contextSwitcherLinks = [
 
 export const sidebarData = {
   is_logged_in: true,
-  is_admin: false,
+  admin_mode: {
+    user_is_admin: false,
+  },
   admin_url: '/admin',
   current_menu_items: [],
   current_context: {},
@@ -145,8 +181,10 @@ export const sidebarData = {
   support_path: '/support',
   docs_path: '/help/docs',
   display_whats_new: true,
-  whats_new_most_recent_release_items_count: 5,
+  whats_new_most_recent_release_items_count: 2,
   whats_new_version_digest: 1,
+  whats_new_mark_as_read_path: 'path/to/mark_as_read',
+  whats_new_read_articles: [],
   show_version_check: false,
   gitlab_version: { major: 16, minor: 0 },
   gitlab_version_check: { severity: 'success' },
@@ -168,6 +206,10 @@ export const sidebarData = {
     },
   ],
   track_visits_path: '/-/track_visits',
+  sign_in_visible: true,
+  sign_in_path: '/sign_in',
+  allow_signup: true,
+  new_user_registration_path: '/sign_up',
 };
 
 export const loggedOutSidebarData = {
@@ -285,3 +327,22 @@ export const sortedFrequentItems = [
   { id: 1, frequency: 12, lastAccessedOn: 1491400843391 },
   { id: 4, frequency: 8, lastAccessedOn: 1497979281815 },
 ];
+
+export const sidebarDataCountResponse = ({
+  openIssuesCount = 8,
+  openMergeRequestsCount = 236456,
+} = {}) => {
+  return {
+    data: {
+      namespace: {
+        id: 'gid://gitlab/Project/11',
+        sidebar: {
+          openIssuesCount,
+          openMergeRequestsCount,
+          __typename: 'NamespaceSidebar',
+        },
+        __typename: 'Namespace',
+      },
+    },
+  };
+};

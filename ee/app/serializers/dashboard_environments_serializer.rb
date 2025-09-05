@@ -13,7 +13,6 @@ class DashboardEnvironmentsSerializer < BaseSerializer
 
   private
 
-  # rubocop: disable CodeReuse/ActiveRecord
   def batch_load(projects)
     ActiveRecord::Associations::Preloader.new(
       records: projects,
@@ -26,14 +25,13 @@ class DashboardEnvironmentsSerializer < BaseSerializer
       ]
     ).call
 
-    environments = projects.map(&:environments_for_dashboard).flatten
+    environments = projects.flat_map(&:environments_for_dashboard)
 
     Preloaders::Environments::DeploymentPreloader.new(environments)
       .execute_with_union(:last_visible_deployment, deployment_associations)
 
     projects
   end
-  # rubocop: enable CodeReuse/ActiveRecord
 
   def deployment_associations
     {

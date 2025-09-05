@@ -15,10 +15,6 @@ RSpec.describe 'Identity Verification', :js, :with_current_organization, feature
       telesign_customer_xid: 'customer_id',
       telesign_api_key: 'private_key'
     )
-
-    allow_next_instance_of(GitlabSubscriptions::PurchaseUrlBuilder) do |instance|
-      allow(instance).to receive(:customers_dot_flow?).and_return(false)
-    end
   end
 
   let(:user_email) { 'onboardinguser@example.com' }
@@ -295,9 +291,9 @@ RSpec.describe 'Identity Verification', :js, :with_current_organization, feature
   end
 
   shared_examples 'allows the user to complete registration when Arkose is unavailable' do |flow: :standard|
-    context 'when Arkose is disabled via feature flag' do
+    context 'when Arkose is disabled via application setting' do
       before do
-        stub_feature_flags(arkose_labs: false)
+        stub_application_setting(arkose_labs_enabled: false)
         sign_up(flow: flow, arkose: { disable: true })
       end
 
@@ -377,18 +373,23 @@ RSpec.describe 'Identity Verification', :js, :with_current_organization, feature
       end
 
       context 'when invite is from a paid namespace', :saas do
-        let_it_be(:ultimate_group) { create(:group_with_plan, plan: :ultimate_plan) }
+        let(:ultimate_group) { create(:group_with_plan, plan: :ultimate_plan) }
 
         let(:invitation) do
           create(:group_member, :invited, :developer, invite_email: user_email, group: ultimate_group)
         end
 
-        before do
+        it 'does not require identity verification' do
           sign_up(flow: :invite, arkose: { risk: :medium })
+
+          expect_to_see_dashboard_page
         end
 
-        it 'does not require identity verification' do
-          expect_to_see_dashboard_page
+        context 'when paid group is under OSS license' do
+          let(:ultimate_group) { create(:group_with_plan, plan: :opensource_plan) }
+
+          it_behaves_like 'registering a medium risk user with identity verification',
+            flow: :invite, skip_email_validation: true
         end
       end
     end
@@ -409,6 +410,21 @@ RSpec.describe 'Identity Verification', :js, :with_current_organization, feature
     end
 
     it_behaves_like 'allows the user to complete registration when Arkose is unavailable', flow: :trial
+
+    context 'when lightweight_trial_registration_redesign in candidate' do
+      before do
+        stub_experiments(lightweight_trial_registration_redesign: :candidate)
+      end
+
+      context 'when Arkose is up' do
+        it_behaves_like 'registering a user with identity verification when risk is unavailable', flow: :trial
+        it_behaves_like 'registering a low risk user with identity verification', flow: :trial
+        it_behaves_like 'registering a medium risk user with identity verification', flow: :trial
+        it_behaves_like 'registering a high risk user with identity verification', flow: :trial
+      end
+
+      it_behaves_like 'allows the user to complete registration when Arkose is unavailable', flow: :trial
+    end
   end
 
   describe 'SAML flow' do
@@ -446,10 +462,9 @@ RSpec.describe 'Identity Verification', :js, :with_current_organization, feature
   end
 
   describe 'user that already went through identity verification' do
-    context 'when the user is medium risk but phone verification feature-flag is turned off' do
+    context 'when the user is medium risk but phone verification application setting is turned off' do
       before do
-        stub_feature_flags(identity_verification_phone_number: false)
-
+        stub_application_setting(phone_verification_enabled: false)
         visit new_user_registration_path
 
         sign_up(arkose: { risk: :medium })
@@ -466,9 +481,9 @@ RSpec.describe 'Identity Verification', :js, :with_current_organization, feature
 
         user_signs_out
 
-        # even though the phone verification feature-flag is turned back on
+        # even though the phone verification application setting is turned back on
         # when the user logs in next, they will not be asked to do identity verification again
-        stub_feature_flags(identity_verification_phone_number: true)
+        stub_application_setting(phone_verification_enabled: true)
 
         gitlab_sign_in(user, password: new_user.password)
 

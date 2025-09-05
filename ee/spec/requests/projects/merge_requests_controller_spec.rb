@@ -60,7 +60,6 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :code_review
 
           service = instance_double(CloudConnector::BaseAvailableServiceData)
           allow(::CloudConnector::AvailableServices).to receive(:find_by_name).and_return(service)
-          allow(service).to receive_messages({ free_access?: true, allowed_for?: true })
           allow(::Gitlab::Saas).to receive(:feature_available?).and_return(true)
         end
 
@@ -139,8 +138,11 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :code_review
   describe 'security_reports' do
     let_it_be(:merge_request) { create(:merge_request, :with_head_pipeline) }
     let_it_be(:user) { create(:user) }
+    let(:params) { { type: :sast } }
 
-    subject(:request_report) { get security_reports_project_merge_request_path(project, merge_request, type: :sast, format: :json) }
+    subject(:request_report) do
+      get security_reports_project_merge_request_path(project, merge_request, params: params, format: :json)
+    end
 
     before do
       stub_licensed_features(security_dashboard: true)
@@ -195,7 +197,7 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :code_review
         context 'when the given type is valid' do
           before do
             allow(::Security::MergeRequestSecurityReportGenerationService)
-              .to receive(:execute).with(an_instance_of(MergeRequest), 'sast').and_return(report_payload)
+              .to receive(:execute).with(an_instance_of(MergeRequest), hash_including(report_type: 'sast')).and_return(report_payload)
           end
 
           context 'when comparison is being processed' do
@@ -326,5 +328,15 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :code_review
     end
 
     it { expect(response).to have_gitlab_http_status(:ok) }
+  end
+
+  describe 'PUT #update' do
+    subject(:send_request) do
+      put project_merge_request_path(project, merge_request), params: {
+        merge_request: { description: description }
+      }
+    end
+
+    include_examples 'handle quickactions without Duo access'
   end
 end

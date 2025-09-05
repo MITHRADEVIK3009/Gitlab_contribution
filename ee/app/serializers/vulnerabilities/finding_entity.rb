@@ -8,7 +8,6 @@ class Vulnerabilities::FindingEntity < Grape::Entity
   expose :id, :report_type, :name, :severity
   expose :scanner, using: Vulnerabilities::ScannerEntity
   expose :identifiers, using: Vulnerabilities::IdentifierEntity
-  expose :project_fingerprint
   expose :uuid
   expose :create_jira_issue_url do |occurrence|
     create_jira_issue_url_for(occurrence)
@@ -64,8 +63,10 @@ class Vulnerabilities::FindingEntity < Grape::Entity
     occurrence.present(presenter_class: Vulnerabilities::FindingPresenter).blob_path
   end
 
-  expose :found_by_pipeline, if: ->(finding, _) { finding.respond_to?(:found_by_pipeline) } do
-    expose(:iid) { |finding| finding.found_by_pipeline&.iid }
+  expose :found_by_pipeline, if: ->(finding, _) { finding.respond_to?(:found_by_pipeline) || finding.pipeline&.iid } do
+    expose(:iid) do |finding|
+      finding.respond_to?(:found_by_pipeline) ? finding.found_by_pipeline&.iid : finding.pipeline&.iid
+    end
   end
 
   expose :ai_resolution_enabled?, as: :ai_resolution_enabled, if: ->(finding, _) {

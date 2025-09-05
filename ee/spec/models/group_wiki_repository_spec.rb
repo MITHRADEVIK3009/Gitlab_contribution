@@ -21,7 +21,7 @@ RSpec.describe GroupWikiRepository, :geo do
     end
   end
 
-  describe 'Geo Replication' do
+  describe 'Geo replication', feature_category: :geo_replication do
     include EE::GeoHelpers
 
     let(:node) { create(:geo_node, :secondary) }
@@ -30,7 +30,7 @@ RSpec.describe GroupWikiRepository, :geo do
       stub_current_geo_node(node)
     end
 
-    include_examples 'a replicable model with a separate table for verification state' do
+    include_examples 'a verifiable model with a separate table for verification state' do
       let_it_be(:group) { create(:group) }
 
       let(:verifiable_model_record) { build(:group_wiki_repository, group: group) }
@@ -82,7 +82,7 @@ RSpec.describe GroupWikiRepository, :geo do
         end
       end
 
-      describe '#replicables_for_current_secondary' do
+      describe '.replicables_for_current_secondary' do
         it 'returns all group wiki repositories without selective sync' do
           expect(described_class.replicables_for_current_secondary(1..described_class.last.id)).to match_array(
             [
@@ -131,6 +131,13 @@ RSpec.describe GroupWikiRepository, :geo do
           expect(described_class.replicables_for_current_secondary(1..described_class.last.id)).to be_empty
         end
       end
+    end
+  end
+
+  context 'with loose foreign key on group_wiki_repositories.group_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:group) }
+      let_it_be(:model) { create(:group_wiki_repository, group: parent) }
     end
   end
 end

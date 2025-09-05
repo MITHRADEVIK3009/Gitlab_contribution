@@ -6,14 +6,10 @@ module Geo
 
     include ::Geo::VerifiableReplicator
 
-    EVENT_CREATED = 'created'
-    EVENT_UPDATED = 'updated'
-    EVENT_DELETED = 'deleted'
-
     included do
-      event EVENT_CREATED
-      event EVENT_UPDATED
-      event EVENT_DELETED
+      event ::Geo::ReplicatorEvents::EVENT_CREATED
+      event ::Geo::ReplicatorEvents::EVENT_DELETED
+      event ::Geo::ReplicatorEvents::EVENT_UPDATED
     end
 
     class_methods do
@@ -26,7 +22,7 @@ module Geo
       end
 
       def data_type_title
-        _('Git')
+        'Git'
       end
 
       def data_type_sort_order
@@ -40,7 +36,7 @@ module Geo
     end
 
     # Called by Gitlab::Geo::Replicator#consume
-    def consume_event_updated(**params)
+    def consume_event_updated(**_params)
       return unless in_replicables_for_current_secondary?
 
       # Race condition mitigation for mutable types.
@@ -89,7 +85,11 @@ module Geo
     end
 
     def reschedule_sync
-      Geo::EventWorker.perform_async(replicable_name, EVENT_UPDATED, { 'model_record_id' => model_record.id })
+      Geo::EventWorker.perform_async(
+        replicable_name,
+        ::Geo::ReplicatorEvents::EVENT_UPDATED,
+        event_params
+      )
     end
 
     # Schedules a verification job after a model record is created/updated
@@ -107,7 +107,7 @@ module Geo
     # Called by Geo::FrameworkRepositorySyncService#execute_housekeeping
     #
     # Override this if you need to pass a different model instance to
-    # the Repositories::HousekeepingService.
+    # the ::Repositories::HousekeepingService.
     #
     # @return [ApplicationRecord] instance
     def housekeeping_model_record
@@ -138,7 +138,7 @@ module Geo
     def calculate_checksum
       repository.checksum
     rescue Gitlab::Git::Repository::NoRepository => e
-      log_error('Repository cannot be checksummed because it does not exist', e, self.replicable_params)
+      log_error('Repository cannot be checksummed because it does not exist', e, replicable_params)
 
       raise
     end

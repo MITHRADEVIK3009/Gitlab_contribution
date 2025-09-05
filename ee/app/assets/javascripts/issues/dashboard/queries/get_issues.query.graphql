@@ -1,5 +1,6 @@
 #import "~/graphql_shared/fragments/page_info.fragment.graphql"
 #import "~/issues/list/queries/issue.fragment.graphql"
+#import "ee/work_items/graphql/work_item_status.fragment.graphql"
 
 query getDashboardIssuesEE(
   $hideUsers: Boolean = false
@@ -8,6 +9,7 @@ query getDashboardIssuesEE(
   $sort: IssueSort
   $state: IssuableState
   $assigneeId: String
+  $assigneeWildcardId: AssigneeWildcardId
   $assigneeUsernames: [String!]
   $authorUsername: String
   $confidential: Boolean
@@ -27,12 +29,14 @@ query getDashboardIssuesEE(
   $createdBefore: Time
   $closedAfter: Time
   $closedBefore: Time
+  $subscribed: SubscriptionStatus
 ) {
   issues(
     search: $search
     sort: $sort
     state: $state
     assigneeId: $assigneeId
+    assigneeWildcardId: $assigneeWildcardId
     assigneeUsernames: $assigneeUsernames
     authorUsername: $authorUsername
     confidential: $confidential
@@ -52,6 +56,7 @@ query getDashboardIssuesEE(
     createdBefore: $createdBefore
     closedAfter: $closedAfter
     closedBefore: $closedBefore
+    subscribed: $subscribed
   ) @persist {
     nodes {
       __persist
@@ -60,6 +65,9 @@ query getDashboardIssuesEE(
       healthStatus
       reference(full: true)
       weight
+      status {
+        ...WorkItemStatusFragment
+      }
     }
     pageInfo {
       ...PageInfo

@@ -8,8 +8,10 @@ RSpec.describe Namespaces::FreeUserCap::UsageQuotaTrialAlertComponent, :saas, :a
   let_it_be(:user, refind: true) { create(:user) }
   let(:content_class) { '_content_class_' }
   let(:trial_ends_on) { Date.parse('2022-06-01') }
+  let(:trial_starts_on) { Date.parse('2022-05-31') }
   let!(:gitlab_subscription) do
-    create(:gitlab_subscription, :active_trial, :free, namespace: namespace, trial_ends_on: trial_ends_on)
+    create(:gitlab_subscription, :active_trial, :free, namespace:, trial_ends_on:,
+      trial_starts_on:)
   end
 
   let(:title) do
@@ -32,7 +34,7 @@ RSpec.describe Namespaces::FreeUserCap::UsageQuotaTrialAlertComponent, :saas, :a
     stub_ee_application_setting(dashboard_limit_enabled: true)
     stub_ee_application_setting(dashboard_limit: 5)
     namespace.add_owner(user)
-    travel_to(trial_ends_on)
+    travel_to(trial_ends_on - 1)
   end
 
   shared_examples 'does not render the banner' do

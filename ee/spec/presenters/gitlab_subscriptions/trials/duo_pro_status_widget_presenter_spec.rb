@@ -6,7 +6,7 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProStatusWidgetPresenter, :saas, 
   let(:user) { build(:user) }
   let(:group) { build(:group) }
   let(:add_on_purchase) do
-    build(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :active_trial, namespace: group)
+    build(:gitlab_subscription_add_on_purchase, :duo_pro, :active_trial, namespace: group)
   end
 
   before do
@@ -35,7 +35,7 @@ RSpec.describe GitlabSubscriptions::Trials::DuoProStatusWidgetPresenter, :saas, 
             percentage_complete: 1.67,
             group_id: group.id,
             trial_discover_page_path: group_add_ons_discover_duo_pro_path(group),
-            purchase_now_url: subscription_portal_url,
+            purchase_now_url: ::Gitlab::Routing.url_helpers.subscription_portal_add_saas_duo_pro_seats_url(group.id),
             feature_id: described_class::EXPIRED_TRIAL_WIDGET,
             dismiss_endpoint: group_callouts_path
           }

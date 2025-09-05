@@ -4,14 +4,13 @@ module Onboarding
   class Progress < ApplicationRecord
     self.table_name = 'onboarding_progresses'
 
-    ignore_column :git_write_at, remove_with: '17.8', remove_after: '2025-01-11'
-
     belongs_to :namespace, optional: false
 
     validate :namespace_is_root_namespace
 
     ACTIONS = [
       :created,
+      :duo_seat_assigned,
       :merge_request_created,
       :pipeline_created,
       :user_added,

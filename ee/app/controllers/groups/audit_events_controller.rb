@@ -30,10 +30,22 @@ class Groups::AuditEventsController < Groups::ApplicationController
     @events = AuditEventSerializer.new.represent(events)
     @audit_event_definitions = Gitlab::Audit::Type::Definition.names_with_category
 
+    push_frontend_feature_flag(:use_consolidated_audit_event_stream_dest_api, group)
+
     Gitlab::Tracking.event(self.class.name, 'search_audit_event', user: current_user, namespace: group)
   end
 
+  def additional_properties_for_tracking
+    return {} unless active_compliance_frameworks?
+
+    { with_active_compliance_frameworks: 'true' }
+  end
+
   private
+
+  def active_compliance_frameworks?
+    group.root_ancestor.active_compliance_frameworks?
+  end
 
   def check_audit_events_available!
     render_404 unless can?(current_user, :read_group_audit_events, group) &&
@@ -42,12 +54,20 @@ class Groups::AuditEventsController < Groups::ApplicationController
 
   def events
     strong_memoize(:events) do
-      level = Gitlab::Audit::Levels::Group.new(group: group)
-      events = AuditEventFinder
-        .new(level: level, params: audit_params)
-        .execute
-        .page(pagination_params[:page])
-        .without_count
+      if ::Feature.enabled?(:read_audit_events_from_new_tables, group)
+        events = ::AuditEvents::GroupAuditEventFinder
+                   .new(group: group, params: audit_params)
+                   .execute
+                   .page(pagination_params[:page])
+                   .without_count
+      else
+        level = Gitlab::Audit::Levels::Group.new(group: group)
+        events = AuditEventFinder
+                   .new(level: level, params: audit_params)
+                   .execute
+                   .page(pagination_params[:page])
+                   .without_count
+      end
 
       Gitlab::Audit::Events::Preloader.preload!(events)
     end

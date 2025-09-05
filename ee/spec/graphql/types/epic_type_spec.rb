@@ -6,9 +6,15 @@ RSpec.describe GitlabSchema.types['Epic'], feature_category: :portfolio_manageme
   include GraphqlHelpers
   include_context 'includes EpicAggregate constants'
 
+  before do
+    stub_licensed_features(epics: true)
+  end
+
+  let_it_be(:group) { create(:group) }
+
   let(:fields) do
     %i[
-      id iid title titleHtml description descriptionHtml confidential state group
+      id iid work_item_id title titleHtml description descriptionHtml confidential state group
       parent author labels start_date start_date_is_fixed start_date_fixed
       start_date_from_milestones start_date_from_inherited_source due_date
       due_date_is_fixed due_date_fixed due_date_from_milestones due_date_from_inherited_source
@@ -19,7 +25,7 @@ RSpec.describe GitlabSchema.types['Epic'], feature_category: :portfolio_manageme
       user_notes_count user_discussions_count health_status current_user_todos
       award_emoji events ancestors color text_color blocked blocking_count
       blocked_by_count blocked_by_epics default_project_for_issue_creation
-      commenters name
+      commenters name linked_work_items
     ]
   end
 
@@ -45,12 +51,61 @@ RSpec.describe GitlabSchema.types['Epic'], feature_category: :portfolio_manageme
 
   it { expect(described_class).to have_graphql_field(:award_emoji) }
 
+  it { expect(described_class).to have_graphql_field(:linked_work_items, complexity: 5) }
+
+  context 'for work_item_id' do
+    let_it_be(:epic) { create(:epic, group: group) }
+
+    it 'resolves correct work item ID' do
+      expect(resolve_field(:work_item_id, epic)).to eq(epic.work_item.to_gid)
+    end
+  end
+
+  describe 'relation_path' do
+    let_it_be(:parent_epic) { create(:epic, group: group) }
+
+    context 'when the epic has a parent' do
+      shared_examples 'relation path when epic has a parent' do
+        it 'returns the correct URL' do
+          expect(resolve_field(:relation_path, object)).to eq(
+            "#{::Gitlab::Routing.url_helpers.group_epic_path(object.parent.group, object.parent.iid)}/links/" \
+              "#{object.id}"
+          )
+        end
+      end
+
+      context 'when epic is in same group' do
+        let_it_be(:object) { create(:epic, parent: parent_epic, group: group) }
+
+        it_behaves_like 'relation path when epic has a parent'
+      end
+
+      context 'when epic is in a subgroup' do
+        let_it_be(:subgroup) { create(:group, parent: group) }
+        let_it_be(:object) { create(:epic, parent: parent_epic, group: subgroup) }
+
+        it_behaves_like 'relation path when epic has a parent'
+      end
+
+      context 'when epic is in different group hierarchy' do
+        let_it_be(:group2) { create(:group) }
+        let_it_be(:object) { create(:epic, parent: parent_epic, group: group2) }
+
+        it_behaves_like 'relation path when epic has a parent'
+      end
+    end
+
+    context 'when the epic has no parent' do
+      let_it_be(:object) { create(:epic, group: group) }
+
+      it 'returns the correct URL' do
+        expect(resolve_field(:relation_path, object)).to be_nil
+      end
+    end
+  end
+
   describe 'healthStatus' do
     let_it_be(:object) { create(:epic) }
-
-    before do
-      stub_licensed_features(epics: true)
-    end
 
     context 'when lazy_aggregate_epic_health_statuses enabled' do
       before do
@@ -80,6 +135,39 @@ RSpec.describe GitlabSchema.types['Epic'], feature_category: :portfolio_manageme
         resolved_field = resolve_field(:health_status, object)
 
         expect(resolved_field).to be_kind_of(Epics::DescendantCountService)
+      end
+    end
+  end
+
+  describe 'use work item logic to present dates' do
+    using RSpec::Parameterized::TableSyntax
+
+    let_it_be(:epic) do
+      build_stubbed(
+        :epic,
+        start_date: 1.day.ago,
+        start_date_fixed: 2.days.ago,
+        start_date_is_fixed: true,
+        due_date: 3.days.from_now,
+        due_date_fixed: 4.days.from_now,
+        due_date_is_fixed: false
+      )
+    end
+
+    where(:field, :result) do
+      :start_date | 2.days.ago.to_date
+      :start_date_fixed | 2.days.ago.to_date
+      :start_date_is_fixed | true
+      :due_date | 4.days.from_now.to_date
+      :due_date_fixed | 4.days.from_now.to_date
+      :due_date_is_fixed | true
+    end
+
+    with_them do
+      it "presents epic date field using the work item WorkItems::Widgets::StartAndDueDate logic" do
+        value = resolve_field(field, epic)
+
+        expect(value).to eq(result)
       end
     end
   end

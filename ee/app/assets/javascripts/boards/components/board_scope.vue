@@ -52,9 +52,6 @@ export default {
         ? __('Board scope affects which issues are displayed for anyone who visits this board')
         : __('Board scope affects which epics are displayed for anyone who visits this board');
     },
-    iterationId() {
-      return this.board.iteration?.id;
-    },
   },
 
   methods: {
@@ -78,7 +75,7 @@ export default {
       </gl-button>
     </div>
     <div v-else class="gl-mb-2 gl-text-lg gl-font-bold">{{ __('Scope') }}</div>
-    <p class="text-secondary gl-mb-3">
+    <p class="gl-mb-3 gl-text-subtle">
       {{ scopeText }}
     </p>
     <div v-if="!collapseScope || expanded">

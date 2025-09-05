@@ -7,6 +7,7 @@ module Search
         VERTEX_TEXT_EMBEDDING_DIMENSION = 768
         OPENSEARCH_EF_CONSTRUCTION = 100
         OPENSEARCH_M = 16
+        LUCENE_MIN_VERSION = '2.1.0'
 
         class << self
           def index_name
@@ -37,12 +38,8 @@ module Search
             return mappings unless helper.vectors_supported?(:elasticsearch)
 
             mappings.merge({
-              embedding_0: {
-                type: 'dense_vector',
-                dims: VERTEX_TEXT_EMBEDDING_DIMENSION,
-                similarity: 'cosine',
-                index: true
-              }
+              embedding_0: elastic_knn_field,
+              embedding_1: elastic_knn_field
             })
           end
 
@@ -50,19 +47,34 @@ module Search
             return mappings unless helper.vectors_supported?(:opensearch)
 
             mappings.merge({
-              embedding_0: {
-                type: 'knn_vector',
-                dimension: VERTEX_TEXT_EMBEDDING_DIMENSION,
-                method: {
-                  name: 'hnsw',
-                  space_type: 'cosinesimil',
-                  parameters: {
-                    ef_construction: OPENSEARCH_EF_CONSTRUCTION,
-                    m: OPENSEARCH_M
-                  }
+              embedding_0: opensearch_knn_field,
+              embedding_1: opensearch_knn_field
+            })
+          end
+
+          def elastic_knn_field
+            {
+              type: 'dense_vector',
+              dims: VERTEX_TEXT_EMBEDDING_DIMENSION,
+              similarity: 'cosine',
+              index: true
+            }
+          end
+
+          def opensearch_knn_field
+            {
+              type: 'knn_vector',
+              dimension: VERTEX_TEXT_EMBEDDING_DIMENSION,
+              method: {
+                name: 'hnsw',
+                engine: opensearch_engine,
+                space_type: 'cosinesimil',
+                parameters: {
+                  ef_construction: OPENSEARCH_EF_CONSTRUCTION,
+                  m: OPENSEARCH_M
                 }
               }
-            })
+            }
           end
 
           private
@@ -102,8 +114,15 @@ module Search
               hashed_root_namespace_id: { type: 'integer' },
               work_item_type_id: { type: 'integer' },
               schema_version: { type: 'short' },
-              notes: { type: :text, index_options: 'positions', analyzer: :code_analyzer },
-              notes_internal: { type: :text, index_options: 'positions', analyzer: :code_analyzer }
+              milestone_title: { type: 'keyword' },
+              milestone_id: { type: 'long' },
+              milestone_start_date: { type: 'date' },
+              milestone_due_date: { type: 'date' },
+              milestone_state: { type: 'keyword' },
+              closed_at: { type: 'date' },
+              weight: { type: 'integer' },
+              health_status: { type: 'short' },
+              label_names: { type: 'keyword' }
             }
           end
 
@@ -115,6 +134,15 @@ module Search
 
           def helper
             @helper ||= Gitlab::Elastic::Helper.default
+          end
+
+          def opensearch_engine
+            helper = Gitlab::Elastic::Helper.default
+            if helper.matching_distribution?(:opensearch, min_version: LUCENE_MIN_VERSION, inclusive: false)
+              'lucene'
+            else
+              'nmslib'
+            end
           end
         end
       end

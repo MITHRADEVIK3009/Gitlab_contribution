@@ -17,6 +17,7 @@ import {
   REPORT_TYPE_CONTAINER_SCANNING,
 } from '~/vue_shared/security_reports/constants';
 import { isGroup } from 'ee/security_orchestration/components/utils';
+import { mapToListboxItems } from 'ee/security_orchestration/utils';
 
 export const EDITOR_MODE_RULE = 'rule';
 export const EDITOR_MODE_YAML = 'yaml';
@@ -29,8 +30,20 @@ export const ACTION_SECTION_DISABLE_ERROR = s__(
   'SecurityOrchestration|The current YAML syntax is invalid so you cannot edit the actions in rule mode. To resolve the issue, switch to YAML mode and fix the syntax.',
 );
 
+export const RULES_SECTION_DISABLE_ERROR = s__(
+  'SecurityOrchestration|The current YAML syntax is invalid so you cannot edit the rules in rule mode. To resolve the issue, switch to YAML mode and fix the syntax.',
+);
+
 export const CONDITION_SECTION_DISABLE_ERROR = s__(
   'SecurityOrchestration|The current YAML syntax is invalid so you cannot edit the conditions in rule mode. To resolve the issue, switch to YAML mode and fix the syntax.',
+);
+
+export const RULE_SECTION_DISABLE_ERROR = s__(
+  'SecurityOrchestration|The current YAML syntax is invalid so you cannot edit the rules in rule mode. To resolve the issue, switch to YAML mode and fix the syntax.',
+);
+
+export const SETTING_SECTION_DISABLE_ERROR = s__(
+  'SecurityOrchestration|The current YAML syntax is invalid so you cannot edit the settings in rule mode. To resolve the issue, switch to YAML mode and fix the syntax.',
 );
 
 export const EDITOR_MODES = [
@@ -51,7 +64,7 @@ export const DELETE_MODAL_CONFIG = {
 
 export const MATCH_ON_INCLUSION_LICENSE = 'match_on_inclusion_license';
 
-export const DEFAULT_MR_TITLE = s__('SecurityOrchestration|Update scan policies');
+export const DEFAULT_MR_TITLE = s__('SecurityOrchestration|Update security policies');
 
 export const POLICY_RUN_TIME_MESSAGE = s__(
   'SecurityOrchestration|Policy changes may take some time to be applied.',
@@ -106,6 +119,7 @@ export const RULE_MODE_SCANNERS = {
 };
 
 export const MAX_ALLOWED_RULES_LENGTH = 5;
+export const MAX_ALLOWED_APPROVER_ACTION_LENGTH = 5;
 
 export const PRIMARY_POLICY_KEYS = [
   'type',
@@ -142,6 +156,27 @@ export const ALL_PROTECTED_BRANCHES = {
   value: 'protected',
 };
 
+export const TARGET_PROTECTED = 'target_protected';
+
+export const TARGET_PROTECTED_BRANCHES = {
+  text: __('targets all protected branches'),
+  value: TARGET_PROTECTED,
+};
+
+export const TARGET_DEFAULT = 'target_default';
+
+export const PROJECT_TARGET_DEFAULT_BRANCH = {
+  text: __('targets default branch'),
+  value: TARGET_DEFAULT,
+};
+
+export const GROUP_TARGET_DEFAULT_BRANCHES = {
+  text: __('target all default branches'),
+  value: TARGET_DEFAULT,
+};
+
+export const TARGET_BRANCHES = [TARGET_DEFAULT, TARGET_PROTECTED];
+
 export const ANY_COMMIT = 'any';
 export const ANY_UNSIGNED_COMMIT = 'unsigned';
 
@@ -168,17 +203,42 @@ export const SCAN_RESULT_BRANCH_TYPE_OPTIONS = (nameSpaceType = NAMESPACE_TYPES.
   SPECIFIC_BRANCHES,
 ];
 
-export const SCAN_EXECUTION_BRANCH_TYPE_OPTIONS = (nameSpaceType = NAMESPACE_TYPES.GROUP) => [
-  ALL_BRANCHES,
-  isGroup(nameSpaceType) ? GROUP_DEFAULT_BRANCHES : PROJECT_DEFAULT_BRANCH,
-  ALL_PROTECTED_BRANCHES,
-  SPECIFIC_BRANCHES,
-];
+export const SCAN_EXECUTION_BRANCH_TYPE_OPTIONS = ({
+  namespaceType = NAMESPACE_TYPES.GROUP,
+  includeTargetTypes = false,
+}) => {
+  const isGroupNamespace = isGroup(namespaceType);
+
+  // Base options always included
+  const baseOptions = [
+    ALL_BRANCHES,
+    isGroupNamespace ? GROUP_DEFAULT_BRANCHES : PROJECT_DEFAULT_BRANCH,
+    ALL_PROTECTED_BRANCHES,
+    SPECIFIC_BRANCHES,
+  ];
+
+  // Feature flag dependent options
+  if (window.gon?.features?.flexibleScanExecutionPolicy && includeTargetTypes) {
+    // Additional options when feature flag is enabled
+    const additionalOptions = [
+      TARGET_PROTECTED_BRANCHES,
+      isGroupNamespace ? GROUP_TARGET_DEFAULT_BRANCHES : PROJECT_TARGET_DEFAULT_BRANCH,
+    ];
+
+    return [...baseOptions, ...additionalOptions];
+  }
+
+  return baseOptions;
+};
+
 export const VALID_SCAN_EXECUTION_BRANCH_TYPE_OPTIONS = [
   ALL_BRANCHES.value,
   ALL_PROTECTED_BRANCHES.value,
   GROUP_DEFAULT_BRANCHES.value,
+  TARGET_DEFAULT,
+  TARGET_PROTECTED,
 ];
+
 export const VALID_SCAN_RESULT_BRANCH_TYPE_OPTIONS = [
   ALL_PROTECTED_BRANCHES.value,
   GROUP_DEFAULT_BRANCHES.value,
@@ -193,6 +253,12 @@ export const HUMANIZED_BRANCH_TYPE_TEXT_DICT = {
   [ALL_PROTECTED_BRANCHES.value]: s__('SecurityOrchestration|any protected branch'),
   [GROUP_DEFAULT_BRANCHES.value]: s__('SecurityOrchestration|any default branch'),
   [PROJECT_DEFAULT_BRANCH.value]: s__('SecurityOrchestration|the default branch'),
+  [TARGET_PROTECTED_BRANCHES.value]: s__(
+    'SecurityOrchestration|any branch that targets a protected branch',
+  ),
+  [GROUP_TARGET_DEFAULT_BRANCHES.value]: s__(
+    'SecurityOrchestration|any branch that targets the default branch',
+  ),
 };
 
 export const MORE_LABEL = s__('SecurityOrchestration|+%{numberOfAdditionalLabels} more');
@@ -215,10 +281,7 @@ export const BRANCH_TYPES = {
   [REGULAR_BRANCH]: s__('SecurityOrchestration|Add regular branches'),
 };
 
-export const BRANCH_TYPES_ITEMS = Object.entries(BRANCH_TYPES).map(([value, text]) => ({
-  value,
-  text,
-}));
+export const BRANCH_TYPES_ITEMS = mapToListboxItems(BRANCH_TYPES);
 
 export const EXCEPTION_KEY = 'exception';
 export const NO_EXCEPTION_KEY = 'no_exception';
@@ -232,3 +295,14 @@ export const EXCEPTION_TYPE_ITEMS = [
     text: s__('SecurityOrchestration|No exceptions'),
   },
 ];
+
+export const SPLIT_VIEW_MAX_WIDTH = 1248;
+export const SPLIT_VIEW_MIN_WIDTH = 340;
+export const YAML_SECTION_INITIAL_WIDTH = 350;
+export const RULE_SECTION_INITIAL_WIDTH = SPLIT_VIEW_MAX_WIDTH - YAML_SECTION_INITIAL_WIDTH;
+export const RULE_SECTION_COLLAPSED_WIDTH = 76;
+export const SPLIT_VIEW_HALF_WIDTH = SPLIT_VIEW_MAX_WIDTH / 2;
+export const RULE_SECTION_MAX_WIDTH = SPLIT_VIEW_MAX_WIDTH - 64;
+
+export const ADVANCED_EDITOR_STORAGE_KEY = 'advanced_editor_enabled';
+export const ADVANCED_EDITOR_DISMISS_STORAGE_KEY = 'advanced_editor_dismissed';

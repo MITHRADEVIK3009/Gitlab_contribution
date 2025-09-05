@@ -26,7 +26,7 @@ RSpec.describe 'Global elastic search', :elastic, :js, :sidekiq_inline, :disable
       visit dashboard_projects_path
 
       submit_search('initial')
-      select_search_scope('Issues')
+      select_search_scope('Issue')
 
       expect(page).to have_selector('.gl-pagination .js-pagination-page', count: 2)
     end
@@ -162,7 +162,7 @@ RSpec.describe 'Global elastic search', :elastic, :js, :sidekiq_inline, :disable
 
     it 'displays result counts for all categories' do
       expect(page).to have_content('Projects 1')
-      expect(page).to have_content('Issues 1')
+      expect(page).to have_content('Issue')
       expect(page).to have_content('Merge requests 0')
       expect(page).to have_content('Milestones 0')
       expect(page).to have_content('Comments 0')
@@ -175,9 +175,9 @@ RSpec.describe 'Global elastic search', :elastic, :js, :sidekiq_inline, :disable
 end
 
 RSpec.describe 'Global elastic search redactions', feature_category: :global_search do
-  context 'when block_anonymous_global_searches is disabled' do
+  context 'when global_search_block_anonymous_searches_enabled is disabled' do
     before do
-      stub_feature_flags(block_anonymous_global_searches: false)
+      stub_application_setting(global_search_block_anonymous_searches_enabled: false)
     end
 
     it_behaves_like 'a redacted search results page' do
@@ -185,7 +185,11 @@ RSpec.describe 'Global elastic search redactions', feature_category: :global_sea
     end
   end
 
-  context 'when block_anonymous_global_searches is enabled' do
+  context 'when global_search_block_anonymous_searches_enabled is enabled' do
+    before do
+      stub_application_setting(global_search_block_anonymous_searches_enabled: true)
+    end
+
     it_behaves_like 'a redacted search results page', include_anonymous: false do
       let(:search_path) { explore_root_path }
     end

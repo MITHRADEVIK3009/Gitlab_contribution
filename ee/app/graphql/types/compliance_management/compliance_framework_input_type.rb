@@ -23,13 +23,18 @@ module Types
       argument :default,
         GraphQL::Types::Boolean,
         required: false,
-        description: 'Set this compliance framework as the default framework for the group.'
+        description: 'Set the compliance framework as the default framework for the group.'
 
       argument :pipeline_configuration_full_path,
         GraphQL::Types::String,
         required: false,
         description: 'Full path of the compliance pipeline configuration stored in a project repository, such as `.gitlab/.compliance-gitlab-ci.yml@compliance/hipaa`. Ultimate only.',
         deprecated: { reason: 'Use pipeline execution policies instead', milestone: '17.4' }
+
+      argument :projects,
+        Types::ComplianceManagement::ProjectInputType,
+        required: false,
+        description: 'Projects to add or remove from the compliance framework.'
     end
   end
 end

@@ -68,6 +68,8 @@ export const CANNOT_REMOVE_BILLABLE_MEMBER_MODAL_CONTENT = s__(
   `Billing|Members who were invited via a group invitation cannot be removed.
   You can either remove the entire group, or ask an Owner of the invited group to remove the member.`,
 );
+export const DELETED_BILLABLE_MEMBERS_STORAGE_KEY_SUFFIX = 'group-members-deleted';
+export const DELETED_BILLABLE_MEMBERS_EXPIRES_STORAGE_KEY_SUFFIX = 'group-members-deleted.expires';
 export const REMOVE_BILLABLE_MEMBER_MODAL_ID = 'billable-member-remove-modal';
 export const REMOVE_BILLABLE_MEMBER_MODAL_CONTENT_TEXT_TEMPLATE = s__(
   `Billing|You are about to remove user %{username} from your subscription.
@@ -102,28 +104,20 @@ export const SORT_OPTIONS = [
   },
 ];
 export const EXPLORE_PAID_PLANS_CLICKED = 'explore_paid_plans_clicked';
-export const seatsInUseLink = helpPagePath('subscriptions/gitlab_com/index', {
-  anchor: 'how-seat-usage-is-determined',
+export const seatsInUseLink = helpPagePath('subscriptions/manage_users_and_seats', {
+  anchor: 'gitlabcom-billing-and-usage',
 });
-export const seatsOwedLink = helpPagePath('subscriptions/gitlab_com/index', {
+export const seatsOwedLink = helpPagePath('subscriptions/manage_users_and_seats', {
   anchor: 'seats-owed',
 });
-export const seatsUsedLink = helpPagePath('subscriptions/gitlab_com/index', {
-  anchor: 'view-gitlabcom-subscription',
+export const seatsUsedLink = helpPagePath('subscriptions/manage_subscription', {
+  anchor: 'view-subscription',
 });
 export const emailNotVisibleTooltipText = s__(
   'Billing|An email address is only visible for users with public emails.',
 );
 export const filterUsersPlaceholder = __('Filter users');
-export const seatsInSubscriptionTextForFreePlan = s__('Billings|Free seats used');
-export const seatsInSubscriptionText = s__('Billings|Seats in use / Seats in subscription');
-export const seatsAvailableText = s__('Billings|Seats in use / Seats available');
-export const seatsTooltipText = s__('Billings|Free groups are limited to %{number} seats.');
-export const seatsTooltipTrialText = s__(
-  'Billings|Free tier and trial groups can invite a maximum of 20 members per day.',
-);
 export const inASeatLabel = s__('Billings|In a seat');
-export const unlimited = __('Unlimited');
 export const seatsUsedText = __('Max seats used');
 export const seatsUsedHelpText = __('Learn more about max seats used');
 export const seatsOwedText = __('Seats owed');

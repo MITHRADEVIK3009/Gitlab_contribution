@@ -152,59 +152,37 @@ RSpec.describe MergeRequests::RefreshService, feature_category: :code_review_wor
       end
     end
 
-    describe '#trigger_suggested_reviewers_fetch' do
-      using RSpec::Parameterized::TableSyntax
-
-      where(:project_can_suggest, :merge_request_can_suggest, :triggered) do
-        true  | true  | true
-        true  | false | false
-        false | true  | false
-        false | false | false
-      end
-
-      with_them do
-        before do
-          allow(project).to receive(:can_suggest_reviewers?).and_return(project_can_suggest)
-
-          allow(merge_request).to receive(:can_suggest_reviewers?).and_return(merge_request_can_suggest)
-          allow(service).to receive(:merge_requests_for_source_branch).and_return([merge_request])
-        end
-
-        it do
-          if triggered
-            expect(::MergeRequests::FetchSuggestedReviewersWorker).to receive(:perform_async).with(merge_request.id)
-          else
-            expect(::MergeRequests::FetchSuggestedReviewersWorker).not_to receive(:perform_async).with(merge_request.id)
-          end
-
-          subject
-        end
-      end
-    end
-
     describe '#sync_any_merge_request_approval_rules' do
-      let(:irrelevant_merge_request) { another_merge_request }
-      let(:relevant_merge_request) { merge_request }
+      let(:merge_request_1) { merge_request }
+      let(:merge_request_2) { another_merge_request }
 
-      let!(:any_merge_request_approval_rule) do
-        create(:report_approver_rule, :any_merge_request, merge_request: relevant_merge_request)
-      end
+      let!(:scan_result_policy_read) { create(:scan_result_policy_read, :targeting_commits, project: project) }
 
-      it 'enqueues SyncAnyMergeRequestApprovalRulesWorker' do
+      it 'enqueues SyncAnyMergeRequestApprovalRulesWorker for all merge requests with the same source branch' do
         expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).to(
-          receive(:perform_async).with(relevant_merge_request.id)
+          receive(:perform_async).with(merge_request_1.id)
         )
-        expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to(
-          receive(:perform_async).with(irrelevant_merge_request.id)
+        expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).to(
+          receive(:perform_async).with(merge_request_2.id)
         )
 
         subject
       end
 
-      context 'without any_merge_request rule' do
-        let!(:any_merge_request_approval_rule) { nil }
+      context 'when scan_result_policy_read does not target commits' do
+        let!(:scan_result_policy_read) { create(:scan_result_policy_read, project: project) }
 
-        it 'enqueues SyncAnyMergeRequestApprovalRulesWorker' do
+        it 'does not enqueue SyncAnyMergeRequestApprovalRulesWorker' do
+          expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to receive(:perform_async)
+
+          subject
+        end
+      end
+
+      context 'without scan_result_policy_read' do
+        let!(:scan_result_policy_read) { nil }
+
+        it 'does not enqueue SyncAnyMergeRequestApprovalRulesWorker' do
           expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to receive(:perform_async)
 
           subject
@@ -714,8 +692,8 @@ RSpec.describe MergeRequests::RefreshService, feature_category: :code_review_wor
             reload_mrs
           end
 
-          it 'does not reset approvals' do
-            expect(merge_request.approvals).not_to be_empty
+          it 'resets approvals' do
+            expect(merge_request.approvals).to be_empty
             expect(approval_todos(merge_request)).to be_empty
           end
         end
@@ -753,6 +731,163 @@ RSpec.describe MergeRequests::RefreshService, feature_category: :code_review_wor
       def reload_mrs
         merge_request.reload
         forked_merge_request.reload
+      end
+    end
+
+    context 'when user has requested changes' do
+      before do
+        create(:merge_request_requested_changes, merge_request: merge_request, project: merge_request.project,
+          user: current_user)
+      end
+
+      context 'when project does not have the right license' do
+        before do
+          stub_licensed_features(requested_changes_block_merge_request: false)
+        end
+
+        it 'does not call merge_request.destroy_requested_changes' do
+          expect { subject }.not_to change { merge_request.requested_changes.count }.from(1)
+        end
+      end
+
+      context 'when licensed feature is available' do
+        before do
+          stub_licensed_features(requested_changes_block_merge_request: true)
+        end
+
+        context 'when merge_requests_disable_committers_approval is disabled' do
+          before do
+            project.update!(merge_requests_disable_committers_approval: false)
+          end
+
+          it 'does not call merge_request.destroy_requested_changes' do
+            expect { subject }.not_to change { merge_request.requested_changes.count }.from(1)
+          end
+        end
+
+        context 'when merge_requests_disable_committers_approval is enabled' do
+          before do
+            project.update!(merge_requests_disable_committers_approval: true)
+          end
+
+          it 'calls merge_request.destroy_requested_changes' do
+            expect { subject }.to change { merge_request.requested_changes.count }.from(1).to(0)
+          end
+
+          context 'when user is a reviewer' do
+            before do
+              create(:merge_request_reviewer, merge_request: merge_request, reviewer: current_user, state: 'reviewed')
+              project.add_developer(current_user)
+            end
+
+            it 'updates reviewer state to unreviewed' do
+              subject
+
+              expect(merge_request.merge_request_reviewers.first).to be_unreviewed
+            end
+          end
+        end
+      end
+    end
+
+    describe 'schedule_duo_code_review' do
+      let(:ai_review_allowed) { true }
+
+      before do
+        allow(project)
+          .to receive(:auto_duo_code_review_enabled)
+          .and_return(auto_duo_code_review)
+
+        allow_next_found_instance_of(MergeRequest) do |mr|
+          allow(mr)
+            .to receive(:ai_review_merge_request_allowed?)
+            .and_return(ai_review_allowed)
+        end
+      end
+
+      context 'when auto_duo_code_review_enabled is false' do
+        let(:auto_duo_code_review) { false }
+
+        it 'does not call ::Llm::ReviewMergeRequestService' do
+          expect(Llm::ReviewMergeRequestService).not_to receive(:new)
+
+          subject
+        end
+      end
+
+      context 'when auto_duo_code_review_enabled is true' do
+        let(:auto_duo_code_review) { true }
+
+        before do
+          create(:merge_request_diff, merge_request: merge_request, state: :empty)
+        end
+
+        context 'when merge request is a draft' do
+          let(:merge_request) do
+            create(
+              :merge_request,
+              :draft_merge_request,
+              source_project: project,
+              source_branch: source_branch,
+              target_branch: 'master',
+              target_project: project
+            )
+          end
+
+          it 'does not call ::Llm::ReviewMergeRequestService' do
+            expect(Llm::ReviewMergeRequestService).not_to receive(:new)
+
+            subject
+          end
+        end
+
+        context 'when previous diff is not empty' do
+          before do
+            create(:merge_request_diff, merge_request: merge_request)
+          end
+
+          it 'does not call ::Llm::ReviewMergeRequestService' do
+            expect(Llm::ReviewMergeRequestService).not_to receive(:new)
+
+            subject
+          end
+        end
+
+        context 'when Duo Code Review bot is not assigned as a reviewer' do
+          it 'does not call ::Llm::ReviewMergeRequestService' do
+            expect(Llm::ReviewMergeRequestService).not_to receive(:new)
+
+            subject
+          end
+        end
+
+        context 'when Duo Code Review bot is assigned as a reviewer' do
+          before do
+            merge_request.reviewers = [::Users::Internal.duo_code_review_bot]
+          end
+
+          context 'when AI review feature is not allowed' do
+            let(:ai_review_allowed) { false }
+
+            it 'does not call ::Llm::ReviewMergeRequestService' do
+              expect(Llm::ReviewMergeRequestService).not_to receive(:new)
+
+              subject
+            end
+          end
+
+          context 'when AI review feature is allowed' do
+            let(:ai_review_allowed) { true }
+
+            it 'calls ::Llm::ReviewMergeRequestService' do
+              expect_next_instance_of(Llm::ReviewMergeRequestService, current_user, merge_request) do |svc|
+                expect(svc).to receive(:execute)
+              end
+
+              subject
+            end
+          end
+        end
       end
     end
   end
@@ -807,14 +942,6 @@ RSpec.describe MergeRequests::RefreshService, feature_category: :code_review_wor
     context 'with add to merge train when checks pass strategy' do
       let(:auto_merge_strategy) do
         AutoMergeService::STRATEGY_ADD_TO_MERGE_TRAIN_WHEN_CHECKS_PASS
-      end
-
-      it_behaves_like 'maintained merge requests for auto merges'
-    end
-
-    context 'with add to merge train when pipeline succeeds strategy' do
-      let(:auto_merge_strategy) do
-        AutoMergeService::STRATEGY_ADD_TO_MERGE_TRAIN_WHEN_PIPELINE_SUCCEEDS
       end
 
       it_behaves_like 'maintained merge requests for auto merges'

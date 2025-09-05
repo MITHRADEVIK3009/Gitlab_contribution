@@ -1,5 +1,13 @@
 <script>
-import { GlBadge, GlButton, GlLoadingIcon, GlTable, GlIcon, GlSprintf, GlLink } from '@gitlab/ui';
+import {
+  GlBadge,
+  GlButton,
+  GlTable,
+  GlIcon,
+  GlSprintf,
+  GlLink,
+  GlSkeletonLoader,
+} from '@gitlab/ui';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import DrawerWrapper from 'ee/security_orchestration/components/policy_drawer/drawer_wrapper.vue';
 import { getPolicyType } from 'ee/security_orchestration/utils';
@@ -23,10 +31,10 @@ export default {
     GlIcon,
     GlBadge,
     GlButton,
-    GlLoadingIcon,
     GlSprintf,
     GlTable,
     GlLink,
+    GlSkeletonLoader,
   },
   provide() {
     return {
@@ -43,6 +51,15 @@ export default {
       type: String,
       required: true,
     },
+    count: {
+      type: Number,
+      required: true,
+    },
+    isInherited: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
 
   data() {
@@ -52,9 +69,11 @@ export default {
         namespaceApprovalPolicies: [],
         namespaceScanExecutionPolicies: [],
         namespacePipelineExecutionPolicies: [],
+        namespaceVulnerabilityManagementPolicies: [],
         complianceApprovalPolicies: [],
         complianceScanExecutionPolicies: [],
         compliancePipelineExecutionPolicies: [],
+        complianceVulnerabilityManagementPolicies: [],
       },
       policiesLoaded: false,
       namespacePoliciesLoaded: false,
@@ -62,10 +81,13 @@ export default {
         namespaceApprovalPoliciesAfter: null,
         namespaceScanExecutionPoliciesAfter: null,
         namespacePipelineExecutionPoliciesAfter: null,
+        namespaceVulnerabilityManagementPoliciesAfter: null,
         complianceApprovalPoliciesAfter: null,
         complianceScanExecutionPoliciesAfter: null,
         compliancePipelineExecutionPoliciesAfter: null,
+        complianceVulnerabilityManagementPoliciesAfter: null,
       },
+      isExpanded: false,
     };
   },
 
@@ -80,6 +102,8 @@ export default {
           scanExecutionPoliciesAfter: this.policiesLoadCursor.namespaceScanExecutionPoliciesAfter,
           pipelineExecutionPoliciesAfter:
             this.policiesLoadCursor.namespacePipelineExecutionPoliciesAfter,
+          vulnerabilityManagementPoliciesAfter:
+            this.policiesLoadCursor.namespaceVulnerabilityManagementPoliciesAfter,
         };
       },
       update(data) {
@@ -89,6 +113,7 @@ export default {
             approvalField: 'approvalPolicies',
             scanExecutionField: 'scanExecutionPolicies',
             pipelineExecutionField: 'pipelineExecutionPolicies',
+            vulnerabilityManagementField: 'vulnerabilityManagementPolicies',
             target: 'namespace',
           },
           'namespacePoliciesLoaded',
@@ -98,7 +123,7 @@ export default {
         this.handleError(error);
       },
       skip() {
-        return this.namespacePoliciesLoaded;
+        return !this.isExpanded || this.namespacePoliciesLoaded;
       },
     },
     // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
@@ -112,6 +137,8 @@ export default {
           scanExecutionPoliciesAfter: this.policiesLoadCursor.complianceScanExecutionPoliciesAfter,
           pipelineExecutionPoliciesAfter:
             this.policiesLoadCursor.compliancePipelineExecutionPoliciesAfter,
+          vulnerabilityManagementPoliciesAfter:
+            this.policiesLoadCursor.complianceVulnerabilityManagementPoliciesAfter,
         };
       },
       update(data) {
@@ -121,6 +148,7 @@ export default {
             approvalField: 'scanResultPolicies',
             scanExecutionField: 'scanExecutionPolicies',
             pipelineExecutionField: 'pipelineExecutionPolicies',
+            vulnerabilityManagementField: 'vulnerabilityManagementPolicies',
             target: 'compliance',
           },
           'policiesLoaded',
@@ -130,7 +158,7 @@ export default {
         this.handleError(error);
       },
       skip() {
-        return this.policiesLoaded;
+        return !this.isExpanded || this.policiesLoaded;
       },
     },
   },
@@ -146,17 +174,23 @@ export default {
       const pipelineExecutionPoliciesSet = new Set(
         this.rawPolicies.compliancePipelineExecutionPolicies.map((p) => p.name),
       );
+      const vulnerabilityManagementPoliciesSet = new Set(
+        this.rawPolicies.complianceVulnerabilityManagementPolicies.map((p) => p.name),
+      );
+
+      const mapPolicies = (key, uniqueSet) =>
+        this.rawPolicies[key]
+          .filter((p) => uniqueSet.has(p.name))
+          .map((p) => ({ ...p, isLinked: true }));
 
       return [
-        ...this.rawPolicies.namespaceApprovalPolicies
-          .filter((p) => approvalPoliciesSet.has(p.name))
-          .map((p) => ({ ...p, isLinked: true })),
-        ...this.rawPolicies.namespaceScanExecutionPolicies
-          .filter((p) => scanExecutionPoliciesSet.has(p.name))
-          .map((p) => ({ ...p, isLinked: true })),
-        ...this.rawPolicies.namespacePipelineExecutionPolicies
-          .filter((p) => pipelineExecutionPoliciesSet.has(p.name))
-          .map((p) => ({ ...p, isLinked: true })),
+        ...mapPolicies('namespaceApprovalPolicies', approvalPoliciesSet),
+        ...mapPolicies('namespaceScanExecutionPolicies', scanExecutionPoliciesSet),
+        ...mapPolicies('namespacePipelineExecutionPolicies', pipelineExecutionPoliciesSet),
+        ...mapPolicies(
+          'namespaceVulnerabilityManagementPolicies',
+          vulnerabilityManagementPoliciesSet,
+        ),
       ].sort((a, b) => (a.name > b.name ? 1 : -1));
     },
 
@@ -175,7 +209,13 @@ export default {
   methods: {
     updatePolicies(
       namespaceData,
-      { approvalField, scanExecutionField, pipelineExecutionField, target },
+      {
+        approvalField,
+        scanExecutionField,
+        pipelineExecutionField,
+        vulnerabilityManagementField,
+        target,
+      },
       loadedIndicator,
     ) {
       const {
@@ -196,20 +236,32 @@ export default {
         endCursor: pipelineExecutionPoliciesAfter,
       } = extractPolicies(namespaceData[pipelineExecutionField]);
 
+      const {
+        policies: pendingVulnerabilityManagementPolicies,
+        hasNextPage: hasNextVulnerabilityManagementPolicies,
+        endCursor: vulnerabilityManagementPoliciesAfter,
+      } = extractPolicies(namespaceData[vulnerabilityManagementField]);
+
       this.rawPolicies[`${target}ApprovalPolicies`].push(...pendingApprovalPolicies);
       this.rawPolicies[`${target}ScanExecutionPolicies`].push(...pendingScanExecutionPolicies);
       this.rawPolicies[`${target}PipelineExecutionPolicies`].push(
         ...pendingPipelineExecutionPolicies,
+      );
+      this.rawPolicies[`${target}VulnerabilityManagementPolicies`].push(
+        ...pendingVulnerabilityManagementPolicies,
       );
 
       this.policiesLoadCursor[`${target}ApprovalPoliciesAfter`] = approvalPoliciesAfter;
       this.policiesLoadCursor[`${target}ScanExecutionPoliciesAfter`] = scanExecutionPoliciesAfter;
       this.policiesLoadCursor[`${target}PipelineExecutionPoliciesAfter`] =
         pipelineExecutionPoliciesAfter;
+      this.policiesLoadCursor[`${target}VulnerabilityManagementPoliciesAfter`] =
+        vulnerabilityManagementPoliciesAfter;
       this[loadedIndicator] =
         !hasNextApprovalPolicies &&
         !hasNextScanExecutionPolicies &&
-        !hasNextPipelineExecutionPolicies;
+        !hasNextPipelineExecutionPolicies &&
+        !hasNextVulnerabilityManagementPolicies;
     },
 
     handleError(error) {
@@ -218,17 +270,26 @@ export default {
     },
 
     openPolicyDrawerFromRow(rows) {
-      if (rows.length === 0) return;
+      if (this.isInherited || rows.length === 0) return;
       this.openPolicyDrawer(rows[0]);
     },
 
     openPolicyDrawer(policy) {
+      if (this.isInherited) return;
       this.selectedPolicy = policy;
     },
 
     deselectPolicy() {
       this.selectedPolicy = null;
       this.$refs.policiesTable.$children[0].clearSelected();
+    },
+
+    onSectionExpand(expanded) {
+      this.isExpanded = expanded;
+      if (expanded) {
+        this.$apollo.queries.namespacePolicies.refetch();
+        this.$apollo.queries.complianceFrameworkPolicies.refetch();
+      }
     },
   },
 
@@ -237,20 +298,20 @@ export default {
       key: 'name',
       label: i18n.policiesTableFields.name,
       thClass: '!gl-border-t-0',
-      tdClass: '!gl-bg-white md:gl-w-2/5 !gl-border-b-white',
+      tdClass: '!gl-bg-default md:gl-w-2/5 !gl-border-b-white',
     },
     {
       key: 'description',
       label: i18n.policiesTableFields.desc,
       thClass: '!gl-border-t-0',
-      tdClass: '!gl-bg-white md:gl-w-2/5 !gl-border-b-white',
+      tdClass: '!gl-bg-default md:gl-w-2/5 !gl-border-b-white',
     },
     {
       key: 'action',
       label: i18n.policiesTableFields.action,
       thAlignRight: true,
       thClass: '!gl-border-t-0',
-      tdClass: 'gl-text-right md:gl-w-1/5 !gl-bg-white !gl-border-b-white',
+      tdClass: 'gl-text-right md:gl-w-1/5 !gl-bg-default !gl-border-b-white',
     },
   ],
   i18n,
@@ -261,10 +322,11 @@ export default {
   <edit-section
     :title="$options.i18n.policies"
     :description="$options.i18n.policiesDescription"
-    :items-count="policies.length"
+    :items-count="count"
+    @toggle="onSectionExpand"
   >
     <gl-table
-      v-if="policies.length"
+      v-if="count"
       ref="policiesTable"
       :items="policies"
       :fields="$options.tableFields"
@@ -272,7 +334,7 @@ export default {
       responsive
       stacked="md"
       hover
-      selectable
+      :selectable="!isInherited"
       select-mode="single"
       selected-variant="primary"
       class="gl-mb-6"
@@ -280,21 +342,22 @@ export default {
     >
       <template #cell(name)="{ item }">
         <span>{{ item.name }}</span>
-        <gl-badge v-if="!item.enabled" variant="muted" class="gl-ml-2">
+        <gl-badge v-if="!item.enabled" variant="neutral" class="gl-ml-2">
           {{ __('Disabled') }}
         </gl-badge>
       </template>
       <template #cell(action)="{ item }">
-        <gl-button variant="link" @click="openPolicyDrawer(item)">
+        <gl-button v-if="!isInherited" variant="link" @click="openPolicyDrawer(item)">
           {{ __('View details') }}
         </gl-button>
       </template>
 
       <template #table-busy>
-        <gl-loading-icon size="lg" />
+        <gl-skeleton-loader :lines="count" equal-width-lines />
       </template>
     </gl-table>
     <drawer-wrapper
+      v-if="!isInherited"
       container-class=".content-wrapper"
       :open="Boolean(selectedPolicy)"
       :policy="selectedPolicy"

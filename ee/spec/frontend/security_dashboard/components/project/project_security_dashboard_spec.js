@@ -1,5 +1,5 @@
 import { GlLoadingIcon, GlSprintf, GlLink } from '@gitlab/ui';
-import { GlLineChart } from '@gitlab/ui/dist/charts';
+import { GlLineChart } from '@gitlab/ui/src/charts';
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
@@ -11,9 +11,13 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { useFakeDate } from 'helpers/fake_date';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
+import PdfExportButton from 'ee/security_dashboard/components/shared/pdf_export_button.vue';
+import { PdfExportError } from 'ee/security_dashboard/helpers';
 import { mockProjectSecurityChartsWithData, mockSeverityCountsWithData } from '../../mock_data';
 
 Vue.use(VueApollo);
+
+jest.mock('~/alert');
 
 describe('Project Security Dashboard component', () => {
   let wrapper;
@@ -24,16 +28,18 @@ describe('Project Security Dashboard component', () => {
   const findLineChart = () => wrapper.findComponent(GlLineChart);
   const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
   const findSecurityTrainingPromoBanner = () => wrapper.findComponent(SecurityTrainingPromoBanner);
+  const findExportButton = () => wrapper.findComponent(PdfExportButton);
 
   const createApolloProvider = (...queries) => {
     return createMockApollo([...queries]);
   };
 
-  const createWrapper = ({
-    historyQueryData,
-    severitiesCountQueryData,
-    shouldShowPromoBanner = false,
-  } = {}) => {
+  const defaultProps = {
+    projectFullPath,
+    shouldShowPromoBanner: false,
+  };
+
+  const createWrapper = ({ historyQueryData, severitiesCountQueryData, props = {} } = {}) => {
     severitiesCountQueryHandler = jest.fn().mockResolvedValue(severitiesCountQueryData);
 
     wrapper = shallowMountExtended(ProjectSecurityDashboard, {
@@ -42,8 +48,8 @@ describe('Project Security Dashboard component', () => {
         [severitiesCountQuery, severitiesCountQueryHandler],
       ),
       propsData: {
-        projectFullPath,
-        shouldShowPromoBanner,
+        ...defaultProps,
+        ...props,
       },
       stubs: {
         GlSprintf,
@@ -60,7 +66,7 @@ describe('Project Security Dashboard component', () => {
       'Historical view of open vulnerabilities in the default branch. Excludes vulnerabilities that were resolved or dismissed. Learn more.',
     );
     expect(wrapper.findComponent(GlLink).attributes('href')).toBe(
-      '/help/user/application_security/security_dashboard/index#project-security-dashboard',
+      '/help/user/application_security/security_dashboard/_index#project-security-dashboard',
     );
   });
 
@@ -145,9 +151,67 @@ describe('Project Security Dashboard component', () => {
 
   describe('promo banner', () => {
     it.each([[true], [false]])('when prop is %s', async (shouldShowPromoBanner) => {
-      createWrapper({ shouldShowPromoBanner });
+      createWrapper({ props: { shouldShowPromoBanner } });
       await waitForPromises();
       expect(findSecurityTrainingPromoBanner().exists()).toBe(shouldShowPromoBanner);
+    });
+  });
+
+  describe('export button', () => {
+    it('should display the export button', () => {
+      createWrapper();
+      expect(findExportButton().exists()).toBe(true);
+    });
+
+    it('generates the report data with chart SVG and path', async () => {
+      createWrapper();
+      await waitForPromises();
+
+      const mockSvg = '<svg>mock chart data</svg>';
+      const mockChart = {
+        getDataURL: jest.fn().mockReturnValue(mockSvg),
+      };
+
+      findLineChart().vm.$emit('created', mockChart);
+
+      const getReportDataFn = findExportButton().props('getReportData');
+      const result = getReportDataFn();
+
+      expect(result).toEqual({
+        full_path: projectFullPath,
+        project_vulnerabilities_history: {
+          svg: mockSvg,
+        },
+      });
+    });
+
+    describe('error handling', () => {
+      it("throws PdfExportError when it's loading", () => {
+        createWrapper();
+        const getReportDataFn = findExportButton().props('getReportData');
+
+        expect(() => {
+          getReportDataFn();
+        }).toThrow(
+          new PdfExportError('Chart is still loading. Please try again after all data has loaded.'),
+        );
+      });
+
+      it('throws PdfExportError when chart is not initialized', async () => {
+        createWrapper({
+          historyQueryData: mockProjectSecurityChartsWithData(),
+          severitiesCountQueryData: mockSeverityCountsWithData(),
+        });
+        await waitForPromises();
+
+        const getReportDataFn = findExportButton().props('getReportData');
+
+        expect(() => {
+          getReportDataFn();
+        }).toThrow(
+          new PdfExportError('Chart failed to initialize. Please refresh the page and try again.'),
+        );
+      });
     });
   });
 });

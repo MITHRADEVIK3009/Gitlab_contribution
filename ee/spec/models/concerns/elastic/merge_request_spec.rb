@@ -5,7 +5,6 @@ require 'spec_helper'
 RSpec.describe MergeRequest, :elastic, feature_category: :global_search do
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
-    stub_feature_flags(search_uses_match_queries: false)
   end
 
   let(:admin) { create(:user, :admin) }
@@ -31,7 +30,8 @@ RSpec.describe MergeRequest, :elastic, feature_category: :global_search do
     expect(described_class.elastic_search('term1 | term2 | term3', options: options).total_count).to eq(2)
     expect(described_class.elastic_search(described_class.last.to_reference, options: options).total_count).to eq(1)
     expect(described_class.elastic_search('term3', options: options).total_count).to eq(0)
-    expect(described_class.elastic_search('term3', options: { search_level: 'global', project_ids: :any, public_and_internal_projects: true }).total_count).to eq(1)
+    expect(described_class.elastic_search('term3',
+      options: { search_level: 'global', project_ids: :any, public_and_internal_projects: true }).total_count).to eq(1)
   end
 
   it 'names elasticsearch queries' do
@@ -42,7 +42,7 @@ RSpec.describe MergeRequest, :elastic, feature_category: :global_search do
 
   describe 'json' do
     let_it_be(:label) { create(:label) }
-    let_it_be(:merge_request) { create(:labeled_merge_request, labels: [label]) }
+    let_it_be(:merge_request) { create(:labeled_merge_request, :with_assignee, labels: [label]) }
 
     let(:expected_hash) do
       merge_request.attributes.extract!(
@@ -60,6 +60,7 @@ RSpec.describe MergeRequest, :elastic, feature_category: :global_search do
         'target_project_id',
         'author_id'
       ).merge(
+        'traversal_ids' => "#{merge_request.project.namespace.id}-p#{merge_request.project.id}-",
         'state' => merge_request.state,
         'type' => merge_request.es_type,
         'merge_requests_access_level' => ProjectFeature::ENABLED,
@@ -69,17 +70,13 @@ RSpec.describe MergeRequest, :elastic, feature_category: :global_search do
         'archived' => merge_request.target_project.archived?,
         'schema_version' => Elastic::Latest::MergeRequestInstanceProxy::SCHEMA_VERSION,
         'hashed_root_namespace_id' => merge_request.target_project.namespace.hashed_root_namespace_id,
-        'label_ids' => [label.id.to_s]
+        'label_ids' => [label.id.to_s],
+        'assignee_ids' => merge_request.assignee_ids.map(&:to_s)
       )
     end
 
     before do
       merge_request.project.update!(visibility_level: Gitlab::VisibilityLevel::INTERNAL)
-    end
-
-    it 'does not include label_ids if add_label_ids_to_merge_request is not finished' do
-      set_elasticsearch_migration_to :add_label_ids_to_merge_request, including: false
-      expect(merge_request.__elasticsearch__.as_indexed_json).to eq(expected_hash.except('label_ids'))
     end
 
     it 'returns json with all needed elements' do
@@ -92,7 +89,8 @@ RSpec.describe MergeRequest, :elastic, feature_category: :global_search do
     allow(merge_request.project).to receive(:project_feature).and_return(nil)
 
     expect { merge_request.__elasticsearch__.as_indexed_json }.not_to raise_error
-    expect(merge_request.__elasticsearch__.as_indexed_json['merge_requests_access_level']).to eq(ProjectFeature::PRIVATE)
+    expect(merge_request.__elasticsearch__.as_indexed_json['merge_requests_access_level'])
+      .to eq(ProjectFeature::PRIVATE)
   end
 
   it_behaves_like 'no results when the user cannot read cross project' do

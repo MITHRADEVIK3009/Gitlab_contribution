@@ -7,7 +7,6 @@ FactoryBot.define do
 
     severity { :critical }
     uuid { SecureRandom.uuid }
-    project_fingerprint { generate(:project_fingerprint) }
 
     transient do
       false_positive { false }
@@ -113,6 +112,16 @@ FactoryBot.define do
           raw_source_code_extract: 'AES/ECB/NoPadding',
           remediation_byte_offsets: remediation_byte_offsets
         }
+      end
+    end
+
+    trait :with_token_status do
+      transient do
+        token_status { :unknown } # Default to unknown, but can be overridden
+      end
+
+      after(:create) do |finding, evaluator|
+        finding.create_token_status(status: evaluator.token_status)
       end
     end
   end

@@ -1,6 +1,5 @@
-import { GlLoadingIcon, GlEmptyState } from '@gitlab/ui';
+import { GlEmptyState } from '@gitlab/ui';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
-import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
 import ValueStreamEmptyState from 'ee/analytics/cycle_analytics/components/value_stream_empty_state.vue';
 import {
   EMPTY_STATE_ACTION_TEXT,
@@ -21,22 +20,15 @@ describe('ValueStreamEmptyState', () => {
     wrapper = shallowMountExtended(ValueStreamEmptyState, {
       propsData: {
         emptyStateSvgPath,
-        isLoading: false,
         hasDateRangeError: false,
         canEdit: true,
         ...props,
       },
       provide: {
         newValueStreamPath,
-        glFeatures: {
-          vsaStandaloneSettingsPage: true,
-        },
         ...provide,
       },
       stubs: { GlEmptyState },
-      directives: {
-        GlModalDirective: createMockDirective('gl-modal-directive'),
-      },
     });
   };
 
@@ -49,10 +41,6 @@ describe('ValueStreamEmptyState', () => {
   describe('default state', () => {
     beforeEach(() => {
       createComponent();
-    });
-
-    it('does not render the loading icon', () => {
-      expect(wrapper.findComponent(GlLoadingIcon).exists()).toBe(false);
     });
 
     it('renders the empty state title message', () => {
@@ -69,17 +57,11 @@ describe('ValueStreamEmptyState', () => {
       expect(findPrimaryAction().attributes('href')).toBe(newValueStreamPath);
     });
 
-    it('does not bind modal directive to new value stream button', () => {
-      const binding = getBinding(findPrimaryAction().element, 'gl-modal-directive');
-
-      expect(binding.value).toBe(false);
-    });
-
     it('renders the learn more button', () => {
       expect(findSecondaryAction().exists()).toBe(true);
       expect(findSecondaryAction().text()).toBe(EMPTY_STATE_SECONDARY_TEXT);
       expect(findSecondaryAction().attributes('href')).toBe(
-        '/help/user/group/value_stream_analytics/index#create-a-value-stream',
+        '/help/user/group/value_stream_analytics/_index#create-a-value-stream',
       );
     });
   });
@@ -99,20 +81,6 @@ describe('ValueStreamEmptyState', () => {
 
     it('does not render the learn more button', () => {
       expect(findSecondaryAction().exists()).toBe(false);
-    });
-  });
-
-  describe('isLoading = true', () => {
-    beforeEach(() => {
-      createComponent({
-        props: {
-          isLoading: true,
-        },
-      });
-    });
-
-    it('renders the loading icon', () => {
-      expect(wrapper.findComponent(GlLoadingIcon).exists()).toBe(true);
     });
   });
 
@@ -139,22 +107,6 @@ describe('ValueStreamEmptyState', () => {
 
     it('does not render the learn more button', () => {
       expect(findSecondaryAction().exists()).toBe(false);
-    });
-  });
-
-  describe('vsaStandaloneSettingsPage = false', () => {
-    beforeEach(() => {
-      createComponent({ provide: { glFeatures: { vsaStandaloneSettingsPage: false } } });
-    });
-
-    it('renders new value stream button without a link', () => {
-      expect(findPrimaryAction().attributes('href')).toBe(undefined);
-    });
-
-    it('binds modal directive to new value stream button', () => {
-      const binding = getBinding(findPrimaryAction().element, 'gl-modal-directive');
-
-      expect(binding.value).toBe('value-stream-form-modal');
     });
   });
 });

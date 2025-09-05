@@ -14,12 +14,7 @@ module QA
               include QA::Page::Component::ConfirmModal
 
               # These two lock button elements are used for locking at directory level
-              view 'ee/app/helpers/ee/lock_helper.rb' do
-                element 'lock-button'
-                element 'disabled-lock-button'
-              end
-
-              view 'app/assets/javascripts/repository/components/blob_button_group.vue' do
+              view 'ee/app/assets/javascripts/repository/components/lock_directory_button.vue' do
                 element 'lock-button'
                 element 'disabled-lock-button'
               end
@@ -50,6 +45,10 @@ module QA
 
           def has_lock_button_disabled?
             has_element?('disabled-lock-button')
+          end
+
+          def has_code_owners_container?
+            has_element?('codeowners-container')
           end
 
           def reveal_code_owners

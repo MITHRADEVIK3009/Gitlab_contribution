@@ -135,12 +135,11 @@ describe('Packages Settings', () => {
     it('renders ExceptionsInput and assigns duplication allowness and exception props', () => {
       mountComponent({ mountFn: mountExtended });
 
-      const { mavenDuplicatesAllowed, mavenDuplicateExceptionRegex } = packageSettings;
+      const { mavenDuplicateExceptionRegex } = packageSettings;
 
       expect(findMavenDuplicatedSettingsExceptionsInput().exists()).toBe(true);
 
       expect(findMavenDuplicatedSettingsExceptionsInput().props()).toMatchObject({
-        duplicatesAllowed: mavenDuplicatesAllowed,
         duplicateExceptionRegex: mavenDuplicateExceptionRegex,
         duplicateExceptionRegexError: '',
         loading: false,
@@ -187,10 +186,9 @@ describe('Packages Settings', () => {
     it('renders ExceptionsInput and assigns duplication allowness and exception props', () => {
       mountComponent({ mountFn: mountExtended });
 
-      const { genericDuplicatesAllowed, genericDuplicateExceptionRegex } = packageSettings;
+      const { genericDuplicateExceptionRegex } = packageSettings;
 
       expect(findGenericDuplicatedSettingsExceptionsInput().props()).toMatchObject({
-        duplicatesAllowed: genericDuplicatesAllowed,
         duplicateExceptionRegex: genericDuplicateExceptionRegex,
         duplicateExceptionRegexError: '',
         loading: false,
@@ -239,10 +237,9 @@ describe('Packages Settings', () => {
     it('renders ExceptionsInput and assigns duplication allowness and exception props', () => {
       mountComponent({ mountFn: mountExtended });
 
-      const { nugetDuplicatesAllowed, nugetDuplicateExceptionRegex } = packageSettings;
+      const { nugetDuplicateExceptionRegex } = packageSettings;
 
       expect(findNugetDuplicatedSettingsExceptionsInput().props()).toMatchObject({
-        duplicatesAllowed: nugetDuplicatesAllowed,
         duplicateExceptionRegex: nugetDuplicateExceptionRegex,
         duplicateExceptionRegexError: '',
         loading: false,
@@ -290,11 +287,9 @@ describe('Packages Settings', () => {
     it('renders ExceptionsInput and assigns duplication allowness and exception props', () => {
       mountComponent({ mountFn: mountExtended });
 
-      const { terraformModuleDuplicatesAllowed, terraformModuleDuplicateExceptionRegex } =
-        packageSettings;
+      const { terraformModuleDuplicateExceptionRegex } = packageSettings;
 
       expect(findTerraformModuleDuplicatedSettingsExceptionsInput().props()).toMatchObject({
-        duplicatesAllowed: terraformModuleDuplicatesAllowed,
         duplicateExceptionRegex: terraformModuleDuplicateExceptionRegex,
         duplicateExceptionRegexError: '',
         loading: false,

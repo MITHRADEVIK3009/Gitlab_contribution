@@ -23,20 +23,16 @@ describe('Api', () => {
   });
 
   describe('ldapGroups', () => {
-    it('calls callback on completion', async () => {
+    it('returns expected data', async () => {
       const query = 'query';
       const provider = 'provider';
-      const callback = jest.fn();
       const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/ldap/${provider}/groups.json`;
+      const expectedData = [{ name: 'test' }];
 
-      mock.onGet(expectedUrl).reply(HTTP_STATUS_OK, [
-        {
-          name: 'test',
-        },
-      ]);
+      mock.onGet(expectedUrl).reply(HTTP_STATUS_OK, expectedData);
+      const response = await Api.ldapGroups(query, provider);
 
-      const response = await Api.ldapGroups(query, provider, callback);
-      expect(callback).toHaveBeenCalledWith(response);
+      expect(response.data).toEqual(expectedData);
     });
   });
 
@@ -136,8 +132,7 @@ describe('Api', () => {
     let mockSite;
 
     beforeEach(() => {
-      // geo_nodes API to be renamed geo_sites API => https://gitlab.com/gitlab-org/gitlab/-/issues/369140
-      expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/geo_nodes`;
+      expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/geo_sites`;
     });
 
     describe('createGeoSite', () => {
@@ -271,7 +266,7 @@ describe('Api', () => {
         comment,
       });
 
-      expect(mock.history.post.length).toBe(1);
+      expect(mock.history.post).toHaveLength(1);
       expect(mock.history.post[0].data).toBe(
         JSON.stringify({ status: 'approved', represented_as: representedAs, comment }),
       );
@@ -290,7 +285,7 @@ describe('Api', () => {
         comment,
       });
 
-      expect(mock.history.post.length).toBe(1);
+      expect(mock.history.post).toHaveLength(1);
       expect(mock.history.post[0].data).toBe(
         JSON.stringify({ status: 'rejected', represented_as: representedAs, comment }),
       );
@@ -307,6 +302,62 @@ describe('Api', () => {
         expect(res.data).toEqual(response);
         expect(res.config.url).toEqual(expectedUrl);
       });
+    });
+  });
+
+  describe('updateCompliancePolicySettings', () => {
+    it('updates compliance and policy settings', async () => {
+      const settings = { csp_namespace_id: 123 };
+      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/admin/security/compliance_policy_settings`;
+      const expectedResponse = { success: true };
+
+      mock.onPut(expectedUrl).reply(HTTP_STATUS_OK, expectedResponse);
+
+      const { data } = await Api.updateCompliancePolicySettings(settings);
+
+      expect(data).toEqual(expectedResponse);
+      expect(mock.history.put).toContainEqual(
+        expect.objectContaining({
+          url: expectedUrl,
+          data: JSON.stringify(settings),
+        }),
+      );
+    });
+
+    it('handles null csp_namespace_id', async () => {
+      const settings = { csp_namespace_id: null };
+      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/admin/security/compliance_policy_settings`;
+      const expectedResponse = { success: true };
+
+      mock.onPut(expectedUrl).reply(HTTP_STATUS_OK, expectedResponse);
+
+      const { data } = await Api.updateCompliancePolicySettings(settings);
+
+      expect(data).toEqual(expectedResponse);
+      expect(mock.history.put).toContainEqual(
+        expect.objectContaining({
+          url: expectedUrl,
+          data: JSON.stringify(settings),
+        }),
+      );
+    });
+
+    it('handles empty settings object', async () => {
+      const settings = {};
+      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/admin/security/compliance_policy_settings`;
+      const expectedResponse = { success: true };
+
+      mock.onPut(expectedUrl).reply(HTTP_STATUS_OK, expectedResponse);
+
+      const { data } = await Api.updateCompliancePolicySettings(settings);
+
+      expect(data).toEqual(expectedResponse);
+      expect(mock.history.put).toContainEqual(
+        expect.objectContaining({
+          url: expectedUrl,
+          data: JSON.stringify(settings),
+        }),
+      );
     });
   });
 

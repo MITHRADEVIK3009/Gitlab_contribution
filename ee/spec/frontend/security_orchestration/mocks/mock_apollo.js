@@ -1,3 +1,4 @@
+import { groupBy } from 'lodash';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import { TYPE_COMPLIANCE_FRAMEWORK } from '~/graphql_shared/constants';
 
@@ -22,6 +23,19 @@ const mockPolicyResponse = ({ nodes = [], namespaceType, policyType }) =>
     },
   });
 
+const mockPoliciesResponse = ({ nodes = [], pageInfo = defaultPageInfo }) =>
+  jest.fn().mockResolvedValue({
+    data: {
+      namespace: {
+        id: '1',
+        securityPolicies: {
+          nodes,
+          pageInfo,
+        },
+      },
+    },
+  });
+
 export const projectScanExecutionPolicies = (nodes) =>
   mockPolicyResponse({ nodes, namespaceType: 'Project', policyType: 'scanExecutionPolicies' });
 export const groupScanExecutionPolicies = (nodes) =>
@@ -37,10 +51,34 @@ export const projectPipelineResultPolicies = (nodes) =>
 export const groupPipelineResultPolicies = (nodes) =>
   mockPolicyResponse({ nodes, namespaceType: 'Group', policyType: 'pipelineExecutionPolicies' });
 
+export const projectSecurityPolicies = (nodes, pageInfo = defaultPageInfo) =>
+  mockPoliciesResponse({ nodes, pageInfo });
+export const groupSecurityPolicies = (nodes, pageInfo = defaultPageInfo) =>
+  mockPoliciesResponse({ nodes, pageInfo });
+
+export const projectPipelineExecutionSchedulePolicies = (nodes) =>
+  mockPolicyResponse({
+    nodes,
+    namespaceType: 'Project',
+    policyType: 'pipelineExecutionSchedulePolicies',
+  });
+export const groupPipelineExecutionSchedulePolicies = (nodes) =>
+  mockPolicyResponse({
+    nodes,
+    namespaceType: 'Group',
+    policyType: 'pipelineExecutionSchedulePolicies',
+  });
+
 export const projectVulnerabilityManagementPolicies = (nodes) =>
   mockPolicyResponse({
     nodes,
     namespaceType: 'Project',
+    policyType: 'vulnerabilityManagementPolicies',
+  });
+export const groupVulnerabilityManagementPolicies = (nodes) =>
+  mockPolicyResponse({
+    nodes,
+    namespaceType: 'Group',
     policyType: 'vulnerabilityManagementPolicies',
   });
 
@@ -88,6 +126,7 @@ export const complianceFrameworksResponse = [
     name: 'A1',
     default: true,
     description: 'description 1',
+    editPath: '/edit/framework/1',
     color: '#cd5b45',
     pipelineConfigurationFullPath: 'path 1',
     projects: { nodes: [] },
@@ -97,6 +136,7 @@ export const complianceFrameworksResponse = [
     name: 'B2',
     default: false,
     description: 'description 2',
+    editPath: '/edit/framework/2',
     color: '#cd5b45',
     pipelineConfigurationFullPath: 'path 2',
     projects: {
@@ -113,6 +153,7 @@ export const complianceFrameworksResponse = [
     name: 'a3',
     default: true,
     description: 'description 3',
+    editPath: '/edit/framework/3',
     color: '#cd5b45',
     pipelineConfigurationFullPath: 'path 3',
     projects: {
@@ -128,24 +169,62 @@ export const complianceFrameworksResponse = [
       ],
     },
   },
+  {
+    id: convertToGraphQLId(TYPE_COMPLIANCE_FRAMEWORK, 4),
+    name: 'a4',
+    default: true,
+    description: 'description 4',
+    editPath: '',
+    color: '#cd5b45',
+    pipelineConfigurationFullPath: 'path 4',
+    projects: {
+      nodes: [
+        {
+          id: '1',
+          name: 'project-1',
+        },
+        {
+          id: '2',
+          name: 'project-2',
+        },
+      ],
+      pageInfo: {
+        hasNextPage: true,
+      },
+    },
+  },
 ];
 
-export const mockLinkedSppItemsResponse = ({ projects = [], namespaces = [], groups = [] } = {}) =>
+export const groupByType = (list) => {
+  const flattenedList = list.map(({ policyAttributes = {}, ...policy }) => ({
+    ...policy,
+    ...policyAttributes,
+  }));
+  return groupBy(flattenedList, 'type');
+};
+
+export const mockLinkedSppItemsResponse = ({
+  projects = [],
+  namespaces = [],
+  groups = [],
+  pageInfo = defaultPageInfo,
+} = {}) =>
   jest.fn().mockResolvedValue({
     data: {
       project: {
+        __typename: 'Project',
         id: '1',
         securityPolicyProjectLinkedProjects: {
           nodes: projects,
-          pageInfo: { ...defaultPageInfo },
+          pageInfo,
         },
         securityPolicyProjectLinkedNamespaces: {
           nodes: namespaces,
-          pageInfo: { ...defaultPageInfo },
+          pageInfo,
         },
         securityPolicyProjectLinkedGroups: {
           nodes: groups,
-          pageInfo: { ...defaultPageInfo },
+          pageInfo,
         },
       },
     },

@@ -16,23 +16,15 @@ module EE
             description: 'Return unpersisted custom branch rules.'
         end
 
-        override :resolve_with_lookahead
-        def resolve_with_lookahead(**args)
+        private
+
+        def custom_branch_rules(args)
           build_missing = args[:build_missing]
 
           super.tap do |rules|
-            rules.unshift(all_protected_branches_rule) if all_protected_branches_rule.persisted? || build_missing
-            rules.unshift(all_branches_rule) if all_branches_rule.persisted? || build_missing
+            rules.append(all_protected_branches_rule) if all_protected_branches_rule.persisted? || build_missing
           end
         end
-
-        private
-
-        # BranchRules for 'All branches' i.e. no associated ProtectedBranch
-        def all_branches_rule
-          ::Projects::AllBranchesRule.new(project)
-        end
-        strong_memoize_attr :all_branches_rule
 
         def all_protected_branches_rule
           ::Projects::AllProtectedBranchesRule.new(project)
@@ -43,7 +35,8 @@ module EE
         def preloads
           super.merge(
             approval_rules: { approval_project_rules_with_unique_policies: [:users, :group_users] },
-            external_status_checks: :external_status_checks
+            external_status_checks: :external_status_checks,
+            squash_option: :squash_option
           )
         end
 
@@ -61,7 +54,7 @@ module EE
         end
 
         def access_levels_preloads_for(access_type)
-          access_level_name = "#{access_type}_access_levels".to_sym
+          access_level_name = :"#{access_type}_access_levels"
           access_levels_lookahead = access_levels_node_selection(access_level_name)
 
           preloads = []

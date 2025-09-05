@@ -89,6 +89,7 @@ RSpec.describe 'Using WebAuthn Devices for Authentication', :js, feature_categor
 
         # Have the "webauthn device" respond with bad data
         page.execute_script(mock_register_js)
+        click_on _('Register device')
         click_on _('Set up new device')
         webauthn_fill_form_and_submit(password: user.password)
         expect(page).to have_content(_('Your WebAuthn device did not send a valid JSON response.'))
@@ -102,6 +103,7 @@ RSpec.describe 'Using WebAuthn Devices for Authentication', :js, feature_categor
 
         # Failed registration
         page.execute_script(mock_register_js)
+        click_on _('Register device')
         click_on _('Set up new device')
         webauthn_fill_form_and_submit(password: user.password)
         expect(page).to have_content(_('Your WebAuthn device did not send a valid JSON response.'))
@@ -130,7 +132,7 @@ RSpec.describe 'Using WebAuthn Devices for Authentication', :js, feature_categor
 
         webauthn_device.respond_to_webauthn_authentication
 
-        expect(page).to have_css('.sign-out-link', visible: false)
+        expect(page).to have_css('.sign-out-link', visible: :hidden)
       end
     end
 
@@ -140,7 +142,7 @@ RSpec.describe 'Using WebAuthn Devices for Authentication', :js, feature_categor
 
         webauthn_device.respond_to_webauthn_authentication
 
-        expect(page).to have_css('.sign-out-link', visible: false)
+        expect(page).to have_css('.sign-out-link', visible: :hidden)
       end
     end
 
@@ -179,7 +181,7 @@ RSpec.describe 'Using WebAuthn Devices for Authentication', :js, feature_categor
           gitlab_sign_in(current_user)
           webauthn_device.respond_to_webauthn_authentication
 
-          expect(page).to have_css('.sign-out-link', visible: false)
+          expect(page).to have_css('.sign-out-link', visible: :hidden)
         end
       end
     end
@@ -205,7 +207,7 @@ RSpec.describe 'Using WebAuthn Devices for Authentication', :js, feature_categor
 
           device.respond_to_webauthn_authentication
 
-          expect(page).to have_css('.sign-out-link', visible: false)
+          expect(page).to have_css('.sign-out-link', visible: :hidden)
 
           gitlab_sign_out
         end

@@ -3,9 +3,10 @@
 module ApprovalRules
   class ApprovalGroupRule < ApplicationRecord
     include ApprovalRuleLike
+
     attribute :applies_to_all_protected_branches, :boolean, default: true
 
-    enum rule_type: {
+    enum :rule_type, {
       regular: 1,
       code_owner: 2,
       report_approver: 3,
@@ -37,6 +38,10 @@ module ApprovalRules
       # currently applies_to_all_protected_branches? is always true,
       # so all protected branches for a group are always returned.
       group.projects.map(&:all_protected_branches).flat_map(&:to_a).uniq
+    end
+
+    def rule_project
+      # group approval rules are not associated with a project
     end
   end
 end

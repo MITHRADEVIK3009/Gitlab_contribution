@@ -1,50 +1,45 @@
 <script>
-import {
-  GlButton,
-  GlEmptyState,
-  GlIcon,
-  GlLoadingIcon,
-  GlSprintf,
-  GlLink,
-  GlTooltipDirective,
-} from '@gitlab/ui';
+import { GlEmptyState, GlLoadingIcon, GlSprintf, GlLink, GlTooltipDirective } from '@gitlab/ui';
 // eslint-disable-next-line no-restricted-imports
-import { mapActions, mapGetters, mapState } from 'vuex';
+import { mapActions, mapState } from 'vuex';
 import { getTimeago } from '~/lib/utils/datetime_utility';
 import { __, s__ } from '~/locale';
-import { DEPENDENCY_LIST_TYPES } from '../store/constants';
-import { NAMESPACE_ORGANIZATION, NAMESPACE_PROJECT } from '../constants';
-import { SORT_FIELD_SEVERITY } from '../store/modules/list/constants';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
+import { NAMESPACE_PROJECT } from '../constants';
+import { SORT_FIELD_SEVERITY } from '../store/constants';
 import DependenciesActions from './dependencies_actions.vue';
 import SbomReportsErrorsAlert from './sbom_reports_errors_alert.vue';
 import PaginatedDependenciesTable from './paginated_dependencies_table.vue';
+import DependencyExportDropdown from './dependency_export_dropdown.vue';
 
 export default {
   name: 'DependenciesApp',
   components: {
     DependenciesActions,
-    GlButton,
-    GlIcon,
     GlEmptyState,
     GlLoadingIcon,
     GlSprintf,
     GlLink,
     PaginatedDependenciesTable,
     SbomReportsErrorsAlert,
+    HelpIcon,
+    DependencyExportDropdown,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
+  mixins: [glFeatureFlagsMixin()],
   inject: [
     'hasDependencies',
     'emptyStateSvgPath',
     'documentationPath',
     'endpoint',
     'exportEndpoint',
-    'pageInfo',
     'namespaceType',
     'latestSuccessfulScanPath',
     'scanFinishedAt',
+    'fullPath',
   ],
   props: {
     sbomReportsErrors: {
@@ -53,39 +48,15 @@ export default {
     },
   },
   computed: {
-    ...mapState(['currentList', 'listTypes']),
-    ...mapGetters(['isInitialized', 'totals']),
-    ...mapState(DEPENDENCY_LIST_TYPES.all.namespace, ['pageInfo']),
-    ...mapState({
-      fetchingInProgress(state) {
-        return state[this.currentList].fetchingInProgress;
-      },
-    }),
-    exportButtonIcon() {
-      return this.fetchingInProgress ? '' : 'export';
-    },
-    exportTooltip() {
-      return this.isOrganizationNamespace
-        ? s__('Dependencies|Export as CSV')
-        : s__('Dependencies|Export as JSON');
-    },
-    currentListIndex: {
-      get() {
-        return this.listTypes.map(({ namespace }) => namespace).indexOf(this.currentList);
-      },
-      set(index) {
-        const { namespace } = this.listTypes[index] || {};
-        this.setCurrentList(namespace);
-      },
+    ...mapState(['pageInfo', 'initialized']),
+    shouldFetchDependenciesViaGraphQL() {
+      return this.glFeatures.projectDependenciesGraphql || this.glFeatures.groupDependenciesGraphql;
     },
     showSbomReportsErrors() {
       return this.sbomReportsErrors.length > 0;
     },
     isProjectNamespace() {
       return this.namespaceType === NAMESPACE_PROJECT;
-    },
-    isOrganizationNamespace() {
-      return this.namespaceType === NAMESPACE_ORGANIZATION;
     },
     message() {
       return this.isProjectNamespace
@@ -101,11 +72,13 @@ export default {
     },
   },
   created() {
+    this.setFullPath(this.fullPath);
     this.setDependenciesEndpoint(this.endpoint);
     this.setExportDependenciesEndpoint(this.exportEndpoint);
     this.setNamespaceType(this.namespaceType);
     this.setPageInfo(this.pageInfo);
     this.setSortField(SORT_FIELD_SEVERITY);
+    this.fetchInitialDependencies();
   },
   methods: {
     ...mapActions([
@@ -114,13 +87,17 @@ export default {
       'setNamespaceType',
       'setPageInfo',
       'setSortField',
-      'setCurrentList',
+      'setFullPath',
+      'fetchDependencies',
+      'fetchDependenciesViaGraphQL',
     ]),
-    ...mapActions({
-      fetchExport(dispatch) {
-        dispatch(`${this.currentList}/fetchExport`);
-      },
-    }),
+    fetchInitialDependencies() {
+      if (this.shouldFetchDependenciesViaGraphQL) {
+        this.fetchDependenciesViaGraphQL();
+      } else {
+        this.fetchDependencies({ page: 1 });
+      }
+    },
   },
   i18n: {
     emptyStateTitle: __('View dependency details for your project'),
@@ -133,7 +110,7 @@ export default {
 </script>
 
 <template>
-  <gl-loading-icon v-if="!isInitialized" size="lg" class="mt-4" />
+  <gl-loading-icon v-if="!initialized" size="lg" class="mt-4" />
 
   <gl-empty-state
     v-else-if="!hasDependencies"
@@ -167,7 +144,7 @@ export default {
             :href="documentationPath"
             :aria-label="__('Dependencies help page link')"
           >
-            <gl-icon name="question-o" />
+            <help-icon />
           </gl-link>
         </h2>
         <p class="gl-mb-0">
@@ -177,39 +154,25 @@ export default {
                 v-if="latestSuccessfulScanPath"
                 ref="scanLink"
                 :href="latestSuccessfulScanPath"
-                >{{ content }}</gl-link
-              >
+                >{{ content }}
+              </gl-link>
               <template v-else>{{ content }}</template>
             </template>
           </gl-sprintf>
           <span v-if="generatedAtTimeAgo" data-testid="time-ago-message">
             <span aria-hidden="true">&bull;</span>
-            <span class="text-secondary">{{ generatedAtTimeAgo }}</span>
+            <span class="gl-text-subtle">{{ generatedAtTimeAgo }}</span>
           </span>
         </p>
       </div>
-      <gl-button
-        v-if="exportEndpoint"
-        v-gl-tooltip.hover
-        :title="exportTooltip"
-        class="gl-mt-3 md:gl-mt-0"
-        :icon="exportButtonIcon"
-        data-testid="export"
-        :loading="fetchingInProgress"
-        @click="fetchExport"
-      >
-        {{ __('Export') }}
-      </gl-button>
+
+      <dependency-export-dropdown v-if="exportEndpoint" :container="namespaceType" />
     </header>
 
-    <dependencies-actions
-      v-if="!isOrganizationNamespace"
-      class="gl-mt-3"
-      :namespace="currentList"
-    />
+    <dependencies-actions class="gl-mt-3" />
 
     <article>
-      <paginated-dependencies-table :namespace="currentList" />
+      <paginated-dependencies-table />
     </article>
   </section>
 </template>

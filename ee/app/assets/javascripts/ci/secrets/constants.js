@@ -1,4 +1,4 @@
-import { __ } from '~/locale';
+import { __, s__ } from '~/locale';
 
 export const SECRET_DESCRIPTION_MAX_LENGTH = 200;
 export const BRANCH_QUERY_LIMIT = 100;
@@ -11,7 +11,6 @@ export const EDIT_ROUTE_NAME = 'edit';
 export const SCOPED_LABEL_COLOR = '#CBE2F9';
 export const UNSCOPED_LABEL_COLOR = '#DCDCDE';
 
-export const INITIAL_PAGE = 1;
 export const PAGE_SIZE = 10;
 
 export const ENTITY_GROUP = 'group';
@@ -66,3 +65,9 @@ export const ROTATION_PERIOD_OPTIONS = [
   ROTATION_PERIOD_MONTH,
   ROTATION_PERIOD_THREE_MONTHS,
 ];
+
+export const POLL_INTERVAL = 2000;
+
+export const FAILED_TO_LOAD_ERROR_MESSAGE = s__(
+  'Secrets|Failed to load secret. Please try again later.',
+);

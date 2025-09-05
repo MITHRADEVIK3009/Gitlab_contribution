@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::UpdateInstanceVariablesService, feature_category: :secrets_management do
+RSpec.describe Ci::UpdateInstanceVariablesService, feature_category: :pipeline_composition do
   let_it_be(:current_user) { create :user }
   let(:params) { { variables_attributes: variables_attributes } }
 
@@ -54,7 +54,7 @@ RSpec.describe Ci::UpdateInstanceVariablesService, feature_category: :secrets_ma
 
     it 'does not change the count' do
       expect { service.execute }
-        .to change { Ci::InstanceVariable.count }.by(0)
+        .to not_change { Ci::InstanceVariable.count }
     end
   end
 
@@ -82,7 +82,7 @@ RSpec.describe Ci::UpdateInstanceVariablesService, feature_category: :secrets_ma
 
       it 'does not change the count' do
         expect { service.execute }
-          .to change { Ci::InstanceVariable.count }.by(0)
+          .to not_change { Ci::InstanceVariable.count }
       end
     end
 

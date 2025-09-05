@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe Security::Scan, feature_category: :vulnerability_management do
+  let_it_be(:project) { create(:project) }
+
   it_behaves_like 'cleanup by a loose foreign key' do
     let!(:model) { create(:security_scan) }
     let(:parent) { model.build }
@@ -286,6 +288,72 @@ RSpec.describe Security::Scan, feature_category: :vulnerability_management do
     it { is_expected.to match_array(expected_scans) }
   end
 
+  describe '.results_ready?' do
+    let(:pipeline) { create(:ci_pipeline, status: status, project: project) }
+
+    subject(:results_ready?) { described_class.results_ready?(pipeline) }
+
+    context 'when pipeline is complete' do
+      where(:status) { Ci::Pipeline::COMPLETED_STATUSES }
+
+      with_them do
+        it 'returns true if there are no scans processing' do
+          allow(described_class).to receive(:processing?).and_return(false)
+
+          expect(results_ready?).to eq(true)
+        end
+
+        it 'returns false if there are scans processing' do
+          allow(described_class).to receive(:processing?).and_return(true)
+
+          expect(results_ready?).to eq(false)
+        end
+      end
+    end
+
+    context 'when pipeline is not complete' do
+      where(:status) { Ci::Pipeline::AVAILABLE_STATUSES - Ci::Pipeline::COMPLETED_STATUSES }
+
+      before do
+        allow(described_class).to receive(:processing?).and_return(false)
+      end
+
+      with_them do
+        it { is_expected.to eq(false) }
+      end
+    end
+  end
+
+  describe '.processing?' do
+    using RSpec::Parameterized::TableSyntax
+
+    let_it_be_with_reload(:pipeline) { create(:ci_pipeline, project: project) }
+    let!(:scan) { create(:security_scan, status: status, pipeline: pipeline, project: project) }
+
+    subject(:processing?) { described_class.processing?(pipeline) }
+
+    where(:status, :expected) do
+      'created'            | true
+      'preparing'          | true
+      'succeeded'          | false
+      'job_failed'         | false
+      'report_error'       | false
+      'preparation_failed' | false
+      'purged'             | false
+    end
+
+    with_them do
+      it { is_expected.to eq(expected) }
+
+      context 'when scan is in a child pipeline' do
+        let_it_be(:parent) { create(:ci_pipeline, project: project) }
+        let_it_be(:pipeline) { create(:ci_pipeline, child_of: parent, project: project) }
+
+        it { is_expected.to eq(expected) }
+      end
+    end
+  end
+
   describe '.without_errors' do
     let!(:scan_1) { create(:security_scan, :with_error) }
     let!(:scan_2) { create(:security_scan) }
@@ -305,7 +373,12 @@ RSpec.describe Security::Scan, feature_category: :vulnerability_management do
   end
 
   describe '.stale' do
-    let!(:stale_succeeded_scan) { create(:security_scan, status: :succeeded, created_at: 91.days.ago) }
+    let(:gitlab_dot_com) { false }
+    let(:over_retention_period) { 91.days.ago }
+
+    let!(:thirty_days_stale_succeeded_scan) { create(:security_scan, status: :succeeded, created_at: 31.days.ago) }
+    let!(:sixty_days_stale_succeeded_scan) { create(:security_scan, status: :succeeded, created_at: 61.days.ago) }
+    let!(:ninety_days_stale_succeeded_scan) { create(:security_scan, status: :succeeded, created_at: 91.days.ago) }
     let!(:stale_failed_scan) { create(:security_scan, status: :preparation_failed, created_at: 91.days.ago) }
     let!(:stale_created_scan) { create(:security_scan, status: :created, created_at: 91.days.ago) }
     let!(:stale_job_failed_scan) { create(:security_scan, status: :job_failed, created_at: 91.days.ago) }
@@ -313,19 +386,33 @@ RSpec.describe Security::Scan, feature_category: :vulnerability_management do
     let!(:stale_preparing_scan) { create(:security_scan, status: :preparing, created_at: 91.days.ago) }
 
     let(:expected_scans) do
-      [stale_succeeded_scan, stale_failed_scan, stale_created_scan,
-       stale_job_failed_scan, stale_report_errored_scan, stale_preparing_scan]
+      [ninety_days_stale_succeeded_scan, stale_failed_scan, stale_created_scan,
+        stale_job_failed_scan, stale_report_errored_scan, stale_preparing_scan]
     end
 
     subject { described_class.stale }
 
     before do
+      allow(Gitlab).to receive(:com?).and_return(gitlab_dot_com)
       create(:security_scan, status: :succeeded)
       create(:security_scan, status: :preparation_failed)
-      create(:security_scan, status: :purged, created_at: 91.days.ago)
+      create(:security_scan, status: :purged, created_at: over_retention_period)
     end
 
     it { is_expected.to match_array(expected_scans) }
+
+    context 'for Gitlab.com' do
+      let(:gitlab_dot_com) { true }
+      let(:over_retention_period) { 31.days.ago }
+
+      let(:expected_scans) do
+        [ninety_days_stale_succeeded_scan, stale_failed_scan, stale_created_scan,
+          stale_job_failed_scan, stale_report_errored_scan, stale_preparing_scan,
+          sixty_days_stale_succeeded_scan, thirty_days_stale_succeeded_scan]
+      end
+
+      it { is_expected.to match_array(expected_scans) }
+    end
   end
 
   describe '.ordered_by_created_at_and_id' do
@@ -355,6 +442,21 @@ RSpec.describe Security::Scan, feature_category: :vulnerability_management do
     subject { described_class.with_errors }
 
     it { is_expected.to contain_exactly(scan_1) }
+  end
+
+  describe '.processing' do
+    let_it_be(:created_scan) { create(:security_scan, status: :created) }
+    let_it_be(:preparing_scan) { create(:security_scan, status: :preparing) }
+
+    before_all do
+      ::Security::Scan.statuses.except('created', 'preparing').each_key do |status|
+        create(:security_scan, status: status)
+      end
+    end
+
+    subject { described_class.processing }
+
+    it { is_expected.to match_array([created_scan, preparing_scan]) }
   end
 
   describe '#report_findings' do
@@ -445,16 +547,6 @@ RSpec.describe Security::Scan, feature_category: :vulnerability_management do
   end
 
   it_behaves_like 'having unique enum values'
-
-  it 'sets `project_id` and `pipeline_id` before save' do
-    scan = create(:security_scan)
-    scan.update_columns(project_id: nil, pipeline_id: nil)
-
-    scan.save!
-
-    expect(scan.project_id).to eq(scan.build.project_id)
-    expect(scan.pipeline_id).to eq(scan.build.commit_id)
-  end
 
   describe "#scanner" do
     let_it_be(:scan) { create(:security_scan, scan_type: :dependency_scanning) }

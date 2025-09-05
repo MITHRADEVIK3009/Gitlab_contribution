@@ -9,18 +9,13 @@ import aiResolveVulnerability from 'ee/vulnerabilities/graphql/ai_resolve_vulner
 import aiResponseSubscription from 'ee/graphql_shared/subscriptions/ai_completion_response.subscription.graphql';
 import securityFindingCreateVulnerability from 'ee/vulnerabilities/graphql/security_finding_create_vulnerability.mutation.graphql';
 import ResolveWithAiButton from 'ee/security_dashboard/components/pipeline/resolve_with_ai_button.vue';
+import ResolveWithAiInfoPopover from 'ee/security_dashboard/components/pipeline/resolve_with_ai_info_popover.vue';
 import {
   MUTATION_AI_ACTION_DEFAULT_RESPONSE,
   getAiSubscriptionResponse,
 } from 'ee_jest/vulnerabilities/mock_data';
-import { visitUrl } from '~/lib/utils/url_utility';
 
 Vue.use(VueApollo);
-
-jest.mock('~/lib/utils/url_utility', () => ({
-  ...jest.requireActual('~/lib/utils/url_utility'),
-  visitUrl: jest.fn(),
-}));
 
 describe('ee/security_dashboard/components/pipeline/resolve_with_ai_button.vue', () => {
   let wrapper;
@@ -38,9 +33,8 @@ describe('ee/security_dashboard/components/pipeline/resolve_with_ai_button.vue',
   };
 
   const findButton = () => wrapper.findComponent(GlButton);
+  const findInfoPopover = () => wrapper.findComponent(ResolveWithAiInfoPopover);
   const clickButton = () => findButton().vm.$emit('click');
-
-  beforeEach(createWrapper);
 
   describe('initial render', () => {
     it('renders a "Resolve with AI" confirm button with an tanuki-ai icon and a title that describes the feature', () => {
@@ -51,9 +45,6 @@ describe('ee/security_dashboard/components/pipeline/resolve_with_ai_button.vue',
         icon: 'tanuki-ai',
         variant: 'confirm',
       });
-      expect(findButton().attributes('title')).toBe(
-        'Use GitLab Duo to generate a comment with a suggested solution.',
-      );
     });
 
     it('does not have a loading state by default', () => {
@@ -61,6 +52,28 @@ describe('ee/security_dashboard/components/pipeline/resolve_with_ai_button.vue',
 
       expect(findButton().props('loading')).toBe(false);
     });
+  });
+
+  describe('info popover', () => {
+    it('is connected to the button', () => {
+      createWrapper();
+      const buttonId = findButton().attributes('id');
+
+      expect(buttonId).toEqual(expect.any(String));
+      expect(buttonId).not.toHaveLength(0);
+      expect(findInfoPopover().props('target')).toBe(buttonId);
+    });
+
+    it.each([true, false])(
+      'gets passed "show-public-project-warning" when it is "%s"',
+      (showPublicProjectWarning) => {
+        createWrapper({
+          propsData: { showPublicProjectWarning },
+        });
+
+        expect(findInfoPopover().props('showPublicProjectWarning')).toBe(showPublicProjectWarning);
+      },
+    );
   });
 
   describe('when the button is clicked', () => {
@@ -104,6 +117,17 @@ describe('ee/security_dashboard/components/pipeline/resolve_with_ai_button.vue',
       expect(findButton().props('loading')).toBe(true);
     });
 
+    it('does not render the info popover', async () => {
+      createWrapperWithApollo();
+
+      expect(findInfoPopover().exists()).toBe(true);
+
+      clickButton();
+      await nextTick();
+
+      expect(findInfoPopover().exists()).toBe(false);
+    });
+
     describe('vulnerability finding', () => {
       it('does not create a vulnerability finding for the finding when the given finding has a vulnerability ID', () => {
         const findingCreationSpy = jest.fn().mockResolvedValue({});
@@ -144,15 +168,19 @@ describe('ee/security_dashboard/components/pipeline/resolve_with_ai_button.vue',
       });
 
       describe('error handling', () => {
-        it('emits an error when the "securityFindingCreateVulnerability" errors', async () => {
+        const setupErrorFindingCreationSpy = () => {
           const findingCreationSpy = jest.fn().mockRejectedValue(new Error('creation error'));
-
           createWrapperWithApollo({
             responseHandlers: {
               securityFindingCreateVulnerability: findingCreationSpy,
             },
             propsData: { vulnerabilityId: undefined },
           });
+          return findingCreationSpy;
+        };
+
+        it('emits an error when the "securityFindingCreateVulnerability" errors', async () => {
+          const findingCreationSpy = setupErrorFindingCreationSpy();
 
           expect(wrapper.emitted('error')).toBeUndefined();
 
@@ -163,11 +191,35 @@ describe('ee/security_dashboard/components/pipeline/resolve_with_ai_button.vue',
           expect(findingCreationSpy).toHaveBeenCalledWith({ uuid: '1' });
           expect(wrapper.emitted('error')).toHaveLength(1);
           expect(wrapper.emitted('error')[0][0]).toEqual(new Error('creation error'));
+          expect(wrapper.emitted('resolveStart')).toBeUndefined();
+        });
+
+        it('prevents error message from being cleared by "resolveStart" when "securityFindingCreateVulnerability" errors', async () => {
+          setupErrorFindingCreationSpy();
+
+          expect(wrapper.emitted('error')).toBeUndefined();
+          expect(wrapper.emitted('resolveStart')).toBeUndefined();
+
+          clickButton();
+
+          await waitForPromises();
+          expect(wrapper.emitted('error')).toHaveLength(1);
+          expect(wrapper.emitted('resolveStart')).toBeUndefined();
         });
       });
     });
 
     describe('resolve with AI', () => {
+      it('emits "resolveWithAiStart" event when the button is clicked', () => {
+        createWrapperWithApollo();
+
+        expect(wrapper.emitted('resolveStart')).toBeUndefined();
+
+        clickButton();
+
+        expect(wrapper.emitted('resolveStart')).toHaveLength(1);
+      });
+
       it('starts the "aiResponse" subscription', () => {
         createWrapperWithApollo();
 
@@ -191,6 +243,39 @@ describe('ee/security_dashboard/components/pipeline/resolve_with_ai_button.vue',
         expect(MUTATION_AI_ACTION_DEFAULT_RESPONSE).toHaveBeenCalled();
       });
 
+      it.each`
+        mergeRequestId | expectedToHaveProperty
+        ${'1'}         | ${true}
+        ${null}        | ${false}
+      `(
+        'includes mergeRequestId in the mutation variables when mergeRequestId is $mergeRequestId: $expectedToHaveProperty',
+        async ({ mergeRequestId, expectedToHaveProperty }) => {
+          const aiResolveVulnerabilitySpy = jest.fn().mockResolvedValue({
+            data: { aiAction: { errors: [] } },
+          });
+
+          createWrapperWithApollo({
+            responseHandlers: { aiResolveVulnerability: aiResolveVulnerabilitySpy },
+            propsData: { mergeRequestId },
+          });
+
+          clickButton();
+          sendSubscriptionMessage();
+          await waitForPromises();
+
+          const resolveVulnerabilityVariables = aiResolveVulnerabilitySpy.mock.calls[0][0];
+
+          if (expectedToHaveProperty) {
+            expect(resolveVulnerabilityVariables).toHaveProperty(
+              'vulnerableMergeRequestId',
+              `gid://gitlab/MergeRequest/${mergeRequestId}`,
+            );
+          } else {
+            expect(resolveVulnerabilityVariables).not.toHaveProperty('vulnerableMergeRequestId');
+          }
+        },
+      );
+
       it('emits a "success" event when the subscription response returns the correct content', async () => {
         createWrapperWithApollo();
 
@@ -198,24 +283,12 @@ describe('ee/security_dashboard/components/pipeline/resolve_with_ai_button.vue',
 
         expect(wrapper.emitted('success')).toBeUndefined();
 
-        sendSubscriptionMessage(getAiSubscriptionResponse());
+        const resultUrl = 'http://gitlab.com/project/merge_requests/2#note_1';
+        sendSubscriptionMessage(getAiSubscriptionResponse(resultUrl));
         await waitForPromises();
 
         expect(wrapper.emitted('success')).toHaveLength(1);
-      });
-
-      it('redirects to the given URL when the subscription response returns the correct content', async () => {
-        createWrapperWithApollo();
-
-        clickButton();
-
-        expect(visitUrl).not.toHaveBeenCalled();
-
-        const url = 'http://gitlab.com/project/merge_requests/1#comment-1';
-        sendSubscriptionMessage(getAiSubscriptionResponse(url));
-        await waitForPromises();
-
-        expect(visitUrl).toHaveBeenCalledWith(url);
+        expect(wrapper.emitted('success')[0]).toEqual([resultUrl]);
       });
 
       describe('error handling', () => {

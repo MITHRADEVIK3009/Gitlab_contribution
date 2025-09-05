@@ -1,6 +1,6 @@
 <script>
 import { GlLoadingIcon } from '@gitlab/ui';
-import { GlColumnChart, GlChartLegend } from '@gitlab/ui/dist/charts';
+import { GlColumnChart, GlChartLegend } from '@gitlab/ui/src/charts';
 import { engineeringNotation, sum, average } from '@gitlab/ui/src/utils/number_utils';
 // eslint-disable-next-line no-restricted-imports
 import { mapGetters, mapActions, mapState } from 'vuex';
@@ -164,7 +164,7 @@ export default {
       />
       <div v-if="chart" class="gl-flex gl-items-center">
         <gl-chart-legend :chart="chart" :series-info="legendSeriesInfo" />
-        <div class="gl-text-sm gl-text-gray-500">
+        <div class="gl-text-sm gl-text-subtle">
           {{ $options.i18n.seriesTotal }} {{ seriesTotal }}
           &#8226;
           {{ $options.i18n.seriesAvg }} {{ seriesAverage }}

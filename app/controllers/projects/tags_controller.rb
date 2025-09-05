@@ -13,7 +13,6 @@ class Projects::TagsController < Projects::ApplicationController
   feature_category :source_code_management
   urgency :low, [:new, :show, :index]
 
-  # rubocop: disable CodeReuse/ActiveRecord
   def index
     begin
       tags_params = params
@@ -26,12 +25,15 @@ class Projects::TagsController < Projects::ApplicationController
       @tags = TagsFinder.new(@repository, tags_params).execute
 
       @tags = Kaminari.paginate_array(@tags).page(tags_params[:page])
+
+      # Instantiate signed tags so signatures can be batch loaded
+      @tags.each(&:signed_tag)
+
       tag_names = @tags.map(&:name)
       @tags_pipelines = @project.ci_pipelines.latest_successful_for_refs(tag_names)
 
       @releases = ReleasesFinder.new(project, current_user, tag: tag_names).execute
       @tag_pipeline_statuses = Ci::CommitStatusesFinder.new(@project, @repository, current_user, @tags).execute
-
     rescue Gitlab::Git::CommandError => e
       @tags = []
       @releases = []
@@ -45,7 +47,6 @@ class Projects::TagsController < Projects::ApplicationController
       format.atom { render layout: 'xml', status: status }
     end
   end
-  # rubocop: enable CodeReuse/ActiveRecord
 
   # rubocop: disable CodeReuse/ActiveRecord
   def show

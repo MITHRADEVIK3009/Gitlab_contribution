@@ -49,18 +49,18 @@ export default {
         {{ $options.i18n.addStatusCheck }}
       </gl-button>
     </template>
-    <p v-if="!statusChecks.length" class="gl-break-words gl-text-secondary">
+    <p v-if="!statusChecks.length" class="gl-break-words gl-text-subtle">
       {{ $options.i18n.statusChecksEmptyState }}
     </p>
 
     <div
       v-for="statusCheck in statusChecks"
       :key="statusCheck.id"
-      class="gl-mb-4 gl-flex gl-items-center gl-gap-5 gl-border-t-1 gl-border-gray-100"
+      class="gl-mb-4 gl-flex gl-items-center gl-gap-5 gl-border-t-1 gl-border-default"
     >
       <div class="gl-min-w-0 gl-flex-1">
         <p class="gl-my-0 gl-truncate">{{ statusCheck.name }}</p>
-        <p class="gl-my-0 gl-truncate gl-text-secondary">{{ statusCheck.externalUrl }}</p>
+        <p class="gl-my-0 gl-truncate gl-text-subtle">{{ statusCheck.externalUrl }}</p>
       </div>
       <div class="gl-flex gl-gap-2">
         <gl-button

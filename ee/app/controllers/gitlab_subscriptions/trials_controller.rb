@@ -3,31 +3,29 @@
 # EE:SaaS
 module GitlabSubscriptions
   class TrialsController < ApplicationController
-    include SafeFormatHelper
-    include OneTrustCSP
-    include GoogleAnalyticsCSP
-    include Gitlab::RackLoadBalancingHelpers
+    include GitlabSubscriptions::Trials::DuoCommon
+    extend ::Gitlab::Utils::Override
 
-    layout 'minimal'
-
-    skip_before_action :set_confirm_warning
-    before_action :check_feature_available!
-    before_action :authenticate_user!
+    prepend_before_action :authenticate_user! # must run before other before_actions that expect current_user to be set
+    before_action :eligible_namespaces # needed when namespace_id isn't provided or is 0(new group)
 
     feature_category :plan_provisioning
     urgency :low
 
     def new
-      if params[:step] == GitlabSubscriptions::Trials::CreateService::TRIAL
-        render :step_namespace
-      else
-        render :step_lead
-      end
+      track_event('render_trial_page')
+
+      render GitlabSubscriptions::Trials::Ultimate::TrialFormComponent
+               .new(
+                 user: current_user,
+                 eligible_namespaces: @eligible_namespaces,
+                 params: form_params
+               )
     end
 
     def create
-      @result = GitlabSubscriptions::Trials::CreateService.new(
-        step: params[:step], lead_params: lead_params, trial_params: trial_params, user: current_user
+      @result = GitlabSubscriptions::Trials::UltimateCreateService.new(
+        step: general_params[:step], params: create_params, user: current_user
       ).execute
 
       if @result.success?
@@ -35,45 +33,35 @@ module GitlabSubscriptions
         # We go off the add on here instead of the subscription for the expiration date since
         # in the premium with ultimate trial case the trial_ends_on does not exist on the
         # gitlab_subscription record.
-        # We need to stick to an up to date replica or primary db here in order
-        # to properly observe the add_on_purchase that CustomersDot created.
-        # See https://gitlab.com/gitlab-org/gitlab/-/issues/499720
-        load_balancer_stick_request(::Namespace, :namespace, @result.payload[:namespace].id)
-        flash[:success] = success_flash_message(
-          GitlabSubscriptions::Trials::DuoEnterprise.any_add_on_purchase_for_namespace(@result.payload[:namespace])
-        )
+        flash[:success] = success_flash_message(@result.payload[:add_on_purchase])
 
         redirect_to trial_success_path(@result.payload[:namespace])
-      elsif @result.reason == GitlabSubscriptions::Trials::CreateService::NO_SINGLE_NAMESPACE
-        # lead created, but we now need to select namespace and then apply a trial
-        redirect_to new_trial_path(@result.payload[:trial_selection_params])
-      elsif @result.reason == GitlabSubscriptions::Trials::CreateService::NOT_FOUND
-        # namespace not found/not permitted to create
+      elsif @result.reason == GitlabSubscriptions::Trials::UltimateCreateService::NOT_FOUND
         render_404
-      elsif @result.reason == GitlabSubscriptions::Trials::CreateService::LEAD_FAILED
-        render :step_lead_failed
-      elsif @result.reason == GitlabSubscriptions::Trials::CreateService::NAMESPACE_CREATE_FAILED
-        # namespace creation failed
-        params[:namespace_id] = @result.payload[:namespace_id]
-
-        render :step_namespace_failed
       else
-        # trial creation failed
-        params[:namespace_id] = @result.payload[:namespace_id]
-
-        render :trial_failed
+        render GitlabSubscriptions::Trials::Ultimate::CreationFailureComponent.new(
+          user: current_user, eligible_namespaces: @eligible_namespaces, params: form_params, result: @result
+        )
       end
     end
 
     private
 
+    def create_params
+      form_params.with_defaults(organization_id: Current.organization.id).to_h
+    end
+
+    def form_params
+      params.permit(*::Onboarding::StatusPresenter::GLM_PARAMS, :new_group_name, :namespace_id,
+        :first_name, :last_name, :company_name, :phone_number, :country, :state
+      )
+    end
+
     def trial_success_path(namespace)
       if discover_group_security_flow?
         group_security_dashboard_path(namespace)
-      elsif Feature.enabled?(:duo_enterprise_trials, current_user)
-        group_settings_gitlab_duo_seat_utilization_index_path(namespace)
       else
-        group_path(namespace)
+        group_settings_gitlab_duo_path(namespace)
       end
     end
 
@@ -81,46 +69,33 @@ module GitlabSubscriptions
       return if current_user
 
       redirect_to(
-        new_trial_registration_path(::Onboarding::Status.glm_tracking_params(params)),
+        new_trial_registration_path(::Onboarding::StatusPresenter.glm_tracking_params(params)), # rubocop:disable Rails/StrongParams -- method performs strong params
         alert: I18n.t('devise.failure.unauthenticated')
       )
     end
 
-    def lead_params
-      params.permit(
-        *::Onboarding::Status::GLM_PARAMS,
-        :company_name, :company_size, :first_name, :last_name, :phone_number,
-        :country, :state, :website_url
-      ).to_h
-    end
-
-    def trial_params
-      params.permit(*::Onboarding::Status::GLM_PARAMS, :new_group_name, :namespace_id, :trial_entity)
-      .with_defaults(organization_id: Current.organization_id).to_h
+    def eligible_namespaces
+      @eligible_namespaces = GitlabSubscriptions::Trials.eligible_namespaces_for_user(current_user)
     end
 
     def discover_group_security_flow?
-      %w[discover-group-security discover-project-security].include?(params[:glm_content])
+      %w[discover-group-security discover-project-security].include?(create_params[:glm_content])
     end
 
-    def check_feature_available!
-      render_404 unless ::Gitlab::Saas.feature_available?(:subscriptions_trials)
+    def should_check_eligibility?
+      namespace_id = general_params[:namespace_id]
+      namespace_id.present? && !GitlabSubscriptions::Trials.creating_group_trigger?(namespace_id)
+    end
+
+    override :eligible_for_trial?
+    def eligible_for_trial?
+      !should_check_eligibility? || namespace_in_params_eligible?
     end
 
     def success_flash_message(add_on_purchase)
-      if discover_group_security_flow? || Feature.disabled?(:duo_enterprise_trials, current_user)
+      if discover_group_security_flow?
         s_("BillingPlans|Congratulations, your free trial is activated.")
       else
-        # Added due to this issue we do not know why it happens for premium subscription cases
-        # https://gitlab.com/gitlab-org/gitlab/-/issues/492646#note_2163935257
-        # So for now we'll default back to 60 days in case it isn't synchronized.
-        # https://gitlab.com/gitlab-org/gitlab/-/issues/499720
-        expires_date = if ::Feature.enabled?(:add_on_purchase_expires_on, current_user)
-                         add_on_purchase.expires_on
-                       else
-                         add_on_purchase&.expires_on.presence || 60.days.from_now
-                       end
-
         safe_format(
           s_(
             "BillingPlans|You have successfully started an Ultimate and GitLab Duo Enterprise trial that will " \
@@ -128,14 +103,8 @@ module GitlabSubscriptions
               "To give members access to new GitLab Duo Enterprise features, " \
               "%{assign_link_start}assign them%{assign_link_end} to GitLab Duo Enterprise seats."
           ),
-          tag_pair(
-            helpers.link_to(
-              '', help_page_path('subscriptions/subscription-add-ons', anchor: 'assign-gitlab-duo-seats'),
-              target: '_blank', rel: 'noopener noreferrer'
-            ),
-            :assign_link_start, :assign_link_end
-          ),
-          exp_date: l(expires_date.to_date, format: :long)
+          success_doc_link,
+          exp_date: l(add_on_purchase.expires_on.to_date, format: :long)
         )
       end
     end

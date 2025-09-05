@@ -1,4 +1,12 @@
-import { GlDisclosureDropdown, GlDrawer, GlLink, GlPopover, GlTable, GlTooltip } from '@gitlab/ui';
+import {
+  GlBadge,
+  GlDisclosureDropdown,
+  GlDrawer,
+  GlLink,
+  GlPopover,
+  GlTable,
+  GlKeysetPagination,
+} from '@gitlab/ui';
 import { nextTick } from 'vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { createAlert } from '~/alert';
@@ -22,6 +30,7 @@ import { trimText } from 'helpers/text_helper';
 import { mockPipelineExecutionPoliciesResponse } from '../../mocks/mock_pipeline_execution_policy_data';
 import {
   mockScanExecutionPoliciesResponse,
+  mockScheduledProjectScanExecutionPolicy,
   mockScheduleScanExecutionPoliciesResponse,
 } from '../../mocks/mock_scan_execution_policy_data';
 import { mockScanResultPoliciesResponse } from '../../mocks/mock_scan_result_policy_data';
@@ -58,6 +67,7 @@ describe('List component', () => {
           namespaceType: NAMESPACE_TYPES.PROJECT,
           assignedPolicyProject: defaultAssignedPolicyProject,
           maxScanExecutionPolicyActions: 300,
+          maxScanExecutionPolicySchedules: 5,
           ...provide,
         },
         apolloProvider: createMockApollo([
@@ -91,11 +101,13 @@ describe('List component', () => {
   const findTypeCells = () => wrapper.findAllByTestId('policy-type-cell');
   const findDrawer = () => wrapper.findByTestId('policyDrawer');
   const findScopeCells = () => wrapper.findAllByTestId('policy-scope-cell');
-  const findTooltip = (root) => root.findComponent(GlTooltip);
+  const findPopover = (root) => root.findComponent(GlPopover);
   const findInheritedPolicyCell = (findMethod) => findMethod().at(1);
+  const findInstancePolicyBadge = (cell) => cell.findComponent(GlBadge);
   const findNonInheritedPolicyCell = (findMethod) => findMethod().at(0);
   const findDeleteAction = (root) => root.findAll('button').at(1);
   const findOverloadWarningModal = () => wrapper.findComponent(OverloadWarningModal);
+  const findPagination = () => wrapper.findComponent(GlKeysetPagination);
 
   describe('initial state while loading', () => {
     it('renders closed editor drawer', () => {
@@ -104,6 +116,7 @@ describe('List component', () => {
       const editorDrawer = findDrawer();
       expect(editorDrawer.exists()).toBe(true);
       expect(editorDrawer.props('open')).toBe(false);
+      expect(findPagination().exists()).toBe(false);
     });
 
     it("sets table's loading state", () => {
@@ -159,7 +172,7 @@ describe('List component', () => {
       findTypeFilter().vm.$emit('input', POLICY_TYPE_FILTER_OPTIONS.SCAN_EXECUTION.value);
       expect(urlUtils.updateHistory).toHaveBeenCalledWith({
         title: 'Test title',
-        url: `http://test.host/?type=${POLICY_TYPE_FILTER_OPTIONS.SCAN_EXECUTION.value.toLowerCase()}`,
+        url: `http://test.host/?type=${POLICY_TYPE_FILTER_OPTIONS.SCAN_EXECUTION.value}`,
         replace: true,
       });
     });
@@ -172,6 +185,7 @@ describe('List component', () => {
 
     it('updates the selected policy when `shouldUpdatePolicyList` changes to `true`', async () => {
       findTable().vm.$emit('row-selected', [mockScanExecutionPoliciesResponse[0]]);
+      await nextTick();
       await nextTick();
       expect(findDrawer().props('policy')).toEqual(mockScanExecutionPoliciesResponse[0]);
       wrapper.setProps({ shouldUpdatePolicyList: true });
@@ -194,6 +208,7 @@ describe('List component', () => {
       mountWrapper();
       findTable().vm.$emit('row-selected', [policy]);
       await nextTick();
+      await nextTick();
       const editorDrawer = findDrawer();
       expect(editorDrawer.exists()).toBe(true);
       expect(editorDrawer.props()).toMatchObject({
@@ -208,6 +223,7 @@ describe('List component', () => {
 
       mountWrapper();
       findTable().vm.$emit('row-selected', [scanExecutionPolicy]);
+      await nextTick();
       await nextTick();
 
       expect(findDrawer().props('open')).toEqual(true);
@@ -231,10 +247,10 @@ describe('List component', () => {
         const icon = findStatusCells().at(0).find('svg');
 
         expect(icon.exists()).toBe(true);
-        expect(icon.classes()).toContain('gl-text-green-700');
         expect(icon.props()).toMatchObject({
           name: 'check-circle-filled',
           ariaLabel: 'The policy is enabled',
+          variant: 'success',
         });
       });
 
@@ -242,26 +258,33 @@ describe('List component', () => {
         const icon = findStatusCells().at(2).find('svg');
 
         expect(icon.exists()).toBe(true);
-        expect(icon.attributes('class')).toContain('gl-text-gray-200');
         expect(icon.props('ariaLabel')).toBe('The policy is disabled');
+        expect(icon.props('variant')).toBe('disabled');
       });
 
       describe('breaking changes icon', () => {
         const expectNoBreakingChangesIcon = () => {
           const icons = findStatusCells().at(0).findAll('svg');
-          expect(icons.length).toBe(1);
+          expect(icons).toHaveLength(1);
           expect(icons.at(0).props('name')).toBe('check-circle-filled');
         };
 
-        const expectRenderedBreakingChangesIcon = (expectedContent, expectedLink) => {
+        const expectRenderedBreakingChangesIcon = ({
+          expectedContent,
+          expectedLink,
+          expectedVariant,
+          expectedIconName,
+          withLink = true,
+        } = {}) => {
           const firstCell = findStatusCells().at(0);
           const icon = firstCell.findAll('svg');
-          expect(icon.at(0).props('name')).toBe('check-circle-filled');
-          expect(icon.at(0).classes()).toContain('gl-text-gray-200');
+          expect(icon.at(0).props('name')).toBe(expectedIconName);
+          expect(icon.at(0).props('variant')).toBe(expectedVariant);
           expect(icon.at(1).props('name')).toBe('error');
-
-          expect(firstCell.findComponent(GlLink).attributes('href')).toBe(expectedLink);
           expect(firstCell.findComponent(GlPopover).text()).toBe(expectedContent);
+          if (withLink) {
+            expect(firstCell.findComponent(GlLink).attributes('href')).toBe(expectedLink);
+          }
         };
 
         it('does not render breaking changes icon when there are no deprecated properties', () => {
@@ -295,10 +318,14 @@ describe('List component', () => {
               },
             },
           });
-          expectRenderedBreakingChangesIcon(
-            'You must edit the policy and replace the deprecated syntax (test, test1). For details on its replacement, see the policy documentation.',
-            '/help/user/application_security/policies/merge_request_approval_policies#merge-request-approval-policies-schema',
-          );
+          expectRenderedBreakingChangesIcon({
+            expectedContent:
+              'You must edit the policy and replace the deprecated syntax (test, test1). For details on its replacement, see the policy documentation.',
+            expectedLink:
+              '/help/user/application_security/policies/merge_request_approval_policies#merge-request-approval-policies-schema',
+            expectedVariant: 'disabled',
+            expectedIconName: 'check-circle-dashed',
+          });
         });
 
         it('renders breaking changes icon when there are deprecated scan execution properties', () => {
@@ -314,10 +341,36 @@ describe('List component', () => {
               },
             },
           });
-          expectRenderedBreakingChangesIcon(
-            'Policy contains deprecated syntax (test).',
-            '/help/user/application_security/policies/scan_execution_policies#scan-execution-policies-schema',
-          );
+          expectRenderedBreakingChangesIcon({
+            expectedContent: 'Policy contains deprecated syntax (test).',
+            expectedLink:
+              '/help/user/application_security/policies/scan_execution_policies#scan-execution-policies-schema',
+            expectedVariant: 'success',
+            expectedIconName: 'check-circle-filled',
+          });
+        });
+
+        it('renders breaking changes icon when there is exceeding number of scheduled rules', () => {
+          mountWrapper({
+            props: {
+              policiesByType: {
+                [POLICY_TYPE_FILTER_OPTIONS.SCAN_EXECUTION.value]: [
+                  mockScheduledProjectScanExecutionPolicy,
+                ],
+              },
+            },
+            provide: {
+              maxScanExecutionPolicySchedules: 1,
+            },
+          });
+
+          expectRenderedBreakingChangesIcon({
+            expectedContent:
+              'A scan execution policy exceeds the limit of 1 scheduled rules per policy. Remove or consolidate rules across policies to reduce the total number of rules.',
+            expectedVariant: 'success',
+            expectedIconName: 'check-circle-filled',
+            withLink: false,
+          });
         });
       });
     });
@@ -341,6 +394,27 @@ describe('List component', () => {
           'Inherited from parent-group-name',
         );
       });
+
+      it('does not render the instance badge for non-instance policies', () => {
+        mountWrapper();
+        expect(findInstancePolicyBadge(findSourceCells().at(0)).exists()).toBe(false);
+      });
+
+      it('renders the instance badge for instance policies', () => {
+        mountWrapper({
+          props: {
+            policiesByType: {
+              [POLICY_TYPE_FILTER_OPTIONS.PIPELINE_EXECUTION.value]: [
+                {
+                  ...mockPipelineExecutionPoliciesResponse[0],
+                  csp: true,
+                },
+              ],
+            },
+          },
+        });
+        expect(findInstancePolicyBadge(findSourceCells().at(0)).exists()).toBe(true);
+      });
     });
 
     describe('scope', () => {
@@ -350,6 +424,11 @@ describe('List component', () => {
           mountWrapper({ provide: { namespaceType } });
           expect(findScopeCells()).toHaveLength(4);
           expect(findListComponentScope().exists()).toBe(true);
+          expect(findListComponentScope().props()).toEqual({
+            isInstanceLevel: false,
+            linkedSppItems: [],
+            policyScope: expect.objectContaining({ __typename: 'PolicyScope' }),
+          });
         },
       );
     });
@@ -362,6 +441,7 @@ describe('List component', () => {
 
       const DELETE_ACTION = {
         action: expect.anything(),
+        variant: 'danger',
         text: 'Delete',
       };
 
@@ -378,14 +458,14 @@ describe('List component', () => {
           const policyCell = findNonInheritedPolicyCell(findActionCells);
           expect(findDisclosureDropdown(policyCell).exists()).toBe(true);
           expect(findDisclosureDropdown(policyCell).props('disabled')).toBe(false);
-          expect(findTooltip(policyCell).exists()).toBe(false);
+          expect(findPopover(policyCell).exists()).toBe(false);
         });
 
         it('renders inherited policy actions', () => {
           const policyCell = findInheritedPolicyCell(findActionCells);
           expect(findDisclosureDropdown(policyCell).exists()).toBe(true);
           expect(findDisclosureDropdown(policyCell).props('disabled')).toBe(true);
-          expect(findTooltip(policyCell).exists()).toBe(true);
+          expect(findPopover(policyCell).exists()).toBe(true);
         });
 
         it('renders items', () => {
@@ -606,7 +686,7 @@ describe('List component', () => {
 
         expect(urlUtils.updateHistory).toHaveBeenCalledWith({
           title: 'Test title',
-          url: `http://test.host/?type=${POLICY_TYPE_FILTER_OPTIONS.PIPELINE_EXECUTION.value.toLowerCase()}`,
+          url: `http://test.host/?type=${POLICY_TYPE_FILTER_OPTIONS.PIPELINE_EXECUTION.value}`,
           replace: true,
         });
       });
@@ -636,7 +716,7 @@ describe('List component', () => {
       it('updates url when source filter is selected', () => {
         expect(urlUtils.updateHistory).toHaveBeenCalledWith({
           title: 'Test title',
-          url: `http://test.host/?source=${POLICY_SOURCE_OPTIONS.INHERITED.value.toLowerCase()}`,
+          url: `http://test.host/?source=${POLICY_SOURCE_OPTIONS.INHERITED.value}`,
           replace: true,
         });
       });
@@ -668,6 +748,43 @@ describe('List component', () => {
           [POLICY_SOURCE_OPTIONS.INHERITED.value],
         ]);
       });
+    });
+  });
+
+  describe('pagination', () => {
+    it.each(['hasNextPage', 'hasPreviousPage'])(
+      'renders pagination when pagination has next or previous page',
+      (pageKey) => {
+        mountShallowWrapper({
+          props: { pageInfo: { [pageKey]: true } },
+          provide: {
+            glFeatures: {
+              securityPoliciesCombinedList: true,
+            },
+          },
+        });
+
+        expect(findPagination().exists()).toBe(true);
+      },
+    );
+
+    it('emits next and previous page events', async () => {
+      mountWrapper({
+        props: { pageInfo: { hasNextPage: true, startCursor: 'start', endCursor: 'end' } },
+        provide: {
+          glFeatures: {
+            securityPoliciesCombinedList: true,
+          },
+        },
+      });
+
+      await findPagination().vm.$emit('next');
+
+      expect(wrapper.emitted('next-page')).toHaveLength(1);
+
+      await findPagination().vm.$emit('prev');
+
+      expect(wrapper.emitted('prev-page')).toHaveLength(1);
     });
   });
 });

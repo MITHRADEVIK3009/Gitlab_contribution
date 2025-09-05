@@ -46,6 +46,10 @@ RSpec.describe Snippets::UpdateService, feature_category: :source_code_managemen
           expect(subject).to be_error
         end
 
+        it 'responds with a reason' do
+          expect(subject.reason).to eq(described_class::SNIPPET_ACCESS_ERROR)
+        end
+
         it 'does not update snippet to public visibility' do
           original_visibility = snippet.visibility_level
 
@@ -54,7 +58,7 @@ RSpec.describe Snippets::UpdateService, feature_category: :source_code_managemen
         end
       end
 
-      context 'when user is an admin' do
+      context 'when user is an admin', :enable_admin_mode do
         let(:updater) { admin }
 
         it 'responds with success' do

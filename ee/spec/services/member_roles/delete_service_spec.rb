@@ -4,8 +4,10 @@ require 'spec_helper'
 
 RSpec.describe MemberRoles::DeleteService, feature_category: :system_access do
   let_it_be(:group) { create(:group) }
+  let_it_be(:admin) { create(:admin) }
   let_it_be(:user) { create(:user) }
-  let_it_be_with_reload(:member_role) { create(:member_role, :guest, namespace: group) }
+
+  let(:namespace) { role.namespace } # used in tracking custom role action shard examples
 
   subject(:service) { described_class.new(user) }
 
@@ -14,74 +16,87 @@ RSpec.describe MemberRoles::DeleteService, feature_category: :system_access do
   end
 
   describe '#execute' do
-    subject(:result) { service.execute(member_role) }
+    subject(:result) { service.execute(role) }
 
-    context 'with unauthorized user' do
-      it 'returns an error' do
-        expect(result).to be_error
+    context 'for self-managed' do
+      let_it_be_with_reload(:role) { create(:member_role, :guest, :instance) }
+
+      context 'with unauthorized user' do
+        it 'returns an error' do
+          expect(result).to be_error
+        end
+      end
+
+      context 'with admin', :enable_admin_mode do
+        let_it_be(:user) { admin }
+
+        it_behaves_like 'deleting a role'
+        it_behaves_like 'tracking custom role action', 'delete'
+
+        context 'when the member role is linked to a security policy' do
+          before do
+            create(:security_policy, content: {
+              actions: [{ type: 'require_approval', approvals_required: 1, role_approvers: [role.id] }]
+            })
+
+            stub_licensed_features(security_orchestration_policies: true, custom_roles: true)
+          end
+
+          it 'returns error with message' do
+            expect(result).to be_error
+            expect(result.message).to eq('Custom role linked with a security policy.')
+          end
+        end
+
+        context 'with admin role' do
+          let(:role) { create(:member_role, :admin) }
+
+          it_behaves_like 'deleting a role' do
+            let(:audit_event_message) { 'Custom admin role was deleted' }
+            let(:audit_event_type) { 'custom_admin_role_deleted' }
+            let(:audit_event_abilities) { 'read_admin_users' }
+          end
+
+          it_behaves_like 'tracking custom role action', 'delete_admin'
+        end
       end
     end
 
-    context 'with owner' do
-      before_all do
-        group.add_owner(user)
-      end
+    context 'for SaaS', :saas do
+      context 'when member role' do
+        let_it_be_with_reload(:role) { create(:member_role, :guest, namespace: group) }
 
-      context 'without existing members' do
-        it 'is successful' do
-          expect(result).to be_success
-        end
-
-        it 'deletes the member role' do
-          result
-
-          expect(member_role).to be_destroyed
-        end
-
-        include_examples 'audit event logging' do
-          let(:licensed_features_to_stub) { { custom_roles: true } }
-          let(:event_type) { 'member_role_deleted' }
-          let(:operation) { result }
-          let(:fail_condition!) { allow(member_role).to receive(:destroy).and_return(false) }
-
-          let(:attributes) do
-            {
-              author_id: user.id,
-              entity_id: group.id,
-              entity_type: group.class.name,
-              details: {
-                author_name: user.name,
-                target_id: member_role.id,
-                target_type: member_role.class.name,
-                event_name: "member_role_deleted",
-                target_details: {
-                  name: member_role.name,
-                  description: member_role.description,
-                  abilities: member_role.enabled_permissions.join(', ')
-                }.to_s,
-                custom_message: 'Member role was deleted',
-                author_class: user.class.name
-              }
-            }
+        context 'with unauthorized user' do
+          it 'returns an error' do
+            expect(result).to be_error
           end
         end
+
+        context 'with owner' do
+          before_all do
+            group.add_owner(user)
+          end
+
+          it_behaves_like 'deleting a role' do
+            let(:audit_entity_id) { group.id }
+            let(:audit_entity_type) { group.class.name }
+          end
+
+          it_behaves_like 'tracking custom role action', 'delete'
+        end
       end
 
-      context 'when failing to destroy the member role' do
-        before do
-          allow(member_role).to receive(:destroy).and_return(false)
-          errors = ActiveModel::Errors.new(member_role).tap { |e| e.add(:base, 'error message') }
-          allow(member_role).to receive(:errors).and_return(errors)
+      context 'with admin role', :enable_admin_mode do
+        let(:role) { create(:member_role, :admin) }
+        let_it_be(:user) { admin }
+
+        it_behaves_like 'deleting a role' do
+          let(:audit_event_message) { 'Custom admin role was deleted' }
+          let(:audit_event_type) { 'custom_admin_role_deleted' }
+          let(:audit_event_abilities) { 'read_admin_users' }
         end
 
-        it 'returns an array including the error message' do
-          expect(result).to be_error
-          expect(result.message).to match_array(['error message'])
-        end
-
-        it 'does not log an audit event' do
-          expect { result }.not_to change { AuditEvent.count }
-        end
+        it_behaves_like 'tracking custom role action', 'delete_admin'
       end
     end
   end

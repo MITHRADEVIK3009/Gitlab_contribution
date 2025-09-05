@@ -18,10 +18,14 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model, feature_category: :g
   let(:api_version) { API::API.version }
 
   context 'associations' do
-    it { is_expected.to belong_to(:oauth_application).class_name('Doorkeeper::Application').dependent(:destroy).autosave(true) }
+    it { is_expected.to belong_to(:oauth_application).class_name('Authn::OauthApplication').dependent(:destroy).autosave(true) }
 
     it { is_expected.to have_many(:geo_node_namespace_links) }
     it { is_expected.to have_many(:namespaces).through(:geo_node_namespace_links) }
+  end
+
+  it_behaves_like 'encrypted attribute', :secret_access_key, :db_key_base_32 do
+    let(:record) { node }
   end
 
   context 'validations' do
@@ -117,9 +121,9 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model, feature_category: :g
 
   context 'default values' do
     where(:attribute, :value) do
-      :repos_max_capacity                  | 25
+      :repos_max_capacity                  | 10
       :files_max_capacity                  | 10
-      :container_repositories_max_capacity | 10
+      :container_repositories_max_capacity | 2
       :sync_object_storage                 | false
     end
 
@@ -202,7 +206,7 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model, feature_category: :g
 
             expect do
               expect(primary_node).to be_valid
-            end.to change(Doorkeeper::Application, :count).by(-1)
+            end.to change(Authn::OauthApplication, :count).by(-1)
 
             expect(primary_node.oauth_application).to be_nil
           end
@@ -317,7 +321,7 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model, feature_category: :g
     end
 
     it 'returns a node with an old status check timestamp' do
-      geo_node_status = create(:geo_node_status, :healthy, last_successful_status_check_at: 16.minutes.ago)
+      geo_node_status = create(:geo_node_status, :healthy, last_successful_status_check_at: 61.minutes.ago)
 
       expect(unhealthy_nodes).to contain_exactly(geo_node_status.geo_node)
     end
@@ -373,6 +377,97 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model, feature_category: :g
 
       expect(described_class.current?(node)).to be_falsy
     end
+
+    it 'returns true when node.name has an extra a slash and matches URL' do
+      allow(described_class).to receive(:current_node_name).and_return('http://example.com')
+      node = described_class.new(name: 'http://example.com/', url: 'http://example.com/')
+
+      expect(described_class.current?(node)).to be_truthy
+    end
+
+    it 'returns true when node.name is missing a slash and matches URL' do
+      allow(described_class).to receive(:current_node_name).and_return('http://example.com/')
+      node = described_class.new(name: 'http://example.com', url: 'http://example.com/')
+
+      expect(described_class.current?(node)).to be_truthy
+    end
+
+    it 'returns false when node.name is not a url even if missing a slash' do
+      allow(described_class).to receive(:current_node_name).and_return('blip/')
+      node = described_class.new(name: 'blip')
+
+      expect(described_class.current?(node)).to be_falsy
+    end
+  end
+
+  describe '.current_node' do
+    context 'when table does not have name column' do
+      before do
+        allow(described_class).to receive(:column_names).and_return([])
+      end
+
+      it 'returns nil' do
+        expect(described_class.current_node).to be_nil
+      end
+    end
+
+    context 'when node with exact name exists' do
+      it 'returns the node' do
+        allow(described_class).to receive(:current_node_name).and_return(primary_node.name)
+
+        expect(described_class.current_node).to eq(primary_node)
+      end
+
+      it 'returns the node with exact matching name even if one with a similar name exists' do
+        node = create(:geo_node, name: 'http://example.com')
+        create(:geo_node, name: 'http://example.com/')
+
+        allow(described_class).to receive_messages(current_node_name: 'http://example.com', current_node_url: 'http://example.com/')
+
+        expect(described_class.current_node).to eq(node)
+      end
+    end
+
+    context "when node with exact name does not exists" do
+      let(:name_no_slash) { 'http://example.com' }
+      let(:name_with_slash) { 'http://example.com/' }
+
+      before do
+        allow(described_class).to receive_messages(current_node_name:, current_node_url:)
+      end
+
+      where(current_node_url: %w[http://example.com http://example.com/])
+
+      with_them do
+        context "when a record missing a slash exists" do
+          let(:current_node_name) { name_with_slash }
+
+          it 'returns the expected node' do
+            expected_node = create(:geo_node, name: name_no_slash)
+
+            expect(described_class.current_node).to eq expected_node
+          end
+        end
+
+        context "when a record with an extra a slash exists" do
+          let(:current_node_name) { name_no_slash }
+
+          it 'returns the expected node' do
+            expected_node = create(:geo_node, name: name_with_slash)
+
+            expect(described_class.current_node).to eq expected_node
+          end
+        end
+
+        context "when no record exists" do
+          let(:current_node_name) { 'fantasy name' }
+
+          it 'returns nil' do
+            expect(described_class.current_node).to be_nil
+          end
+        end
+      end
+    end
   end
 
   describe '#uri' do
@@ -392,46 +487,6 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model, feature_category: :g
       it 'returns nil' do
         expect(empty_node.uri).to be_nil
       end
-    end
-  end
-
-  describe '#name' do
-    it 'adds a trailing forward slash when name looks like url field missing slash' do
-      subject = build(:geo_node, url: 'https://foo.com', name: 'https://foo.com')
-
-      expect(subject.name).to eq('https://foo.com/')
-    end
-
-    it 'does not add a trailing forward slash when name does not looks like url field' do
-      subject = build(:geo_node, url: 'https://foo.com', name: 'https://bar.com')
-
-      expect(subject.name).to eq('https://bar.com')
-    end
-
-    it 'does not add a trailing forward slash when name is nil' do
-      subject = build(:geo_node, name: nil)
-
-      expect(subject.name).to be_nil
-    end
-
-    it 'does not add a trailing forward slash when name is an empty string' do
-      subject = build(:geo_node, name: '')
-
-      expect(subject.name).to be_empty
-    end
-  end
-
-  describe '#name=' do
-    it 'adds a trailing forward slash when name looks like url field missing slash' do
-      subject = create(:geo_node, url: 'https://foo.com', name: 'https://foo.com')
-
-      expect(subject.read_attribute(:name)).to eq('https://foo.com/')
-    end
-
-    it 'does not add a trailing forward slash when name does not looks like url field' do
-      subject = create(:geo_node, url: 'https://foo.com', name: 'https://bar.com')
-
-      expect(subject.read_attribute(:name)).to eq('https://bar.com')
     end
   end
 
@@ -678,79 +733,6 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model, feature_category: :g
     end
   end
 
-  describe '#projects_include?' do
-    let(:unsynced_project) { create(:project, :broken_storage) }
-
-    it 'returns true without selective sync' do
-      expect(node.projects_include?(unsynced_project.id)).to eq true
-    end
-
-    context 'selective sync by namespaces' do
-      let(:synced_group) { create(:group) }
-
-      before do
-        node.update!(selective_sync_type: 'namespaces', namespaces: [synced_group])
-      end
-
-      it 'returns true when project belongs to one of the namespaces' do
-        project_in_synced_group = create(:project, group: synced_group)
-
-        expect(node.projects_include?(project_in_synced_group.id)).to be_truthy
-      end
-
-      it 'returns false when project does not belong to one of the namespaces' do
-        expect(node.projects_include?(unsynced_project.id)).to be_falsy
-      end
-    end
-
-    context 'selective sync by shards' do
-      before do
-        node.update!(selective_sync_type: 'shards', selective_sync_shards: ['default'])
-      end
-
-      it 'returns true when project belongs to one of the namespaces' do
-        project_in_synced_shard = create(:project)
-
-        expect(node.projects_include?(project_in_synced_shard.id)).to be_truthy
-      end
-
-      it 'returns false when project does not belong to one of the namespaces' do
-        expect(node.projects_include?(unsynced_project.id)).to be_falsy
-      end
-    end
-  end
-
-  describe '#projects' do
-    let(:group_1) { create(:group) }
-    let(:group_2) { create(:group) }
-    let(:nested_group_1) { create(:group, parent: group_1) }
-    let!(:project_1) { create(:project, group: group_1) }
-    let!(:project_2) { create(:project, group: nested_group_1) }
-    let!(:project_3) { create(:project, :broken_storage, group: group_2) }
-
-    it 'returns all projects without selective sync' do
-      expect(node.projects).to match_array([project_1, project_2, project_3])
-    end
-
-    it 'returns projects that belong to the namespaces with selective sync by namespace' do
-      node.update!(selective_sync_type: 'namespaces', namespaces: [group_1, nested_group_1])
-
-      expect(node.projects).to match_array([project_1, project_2])
-    end
-
-    it 'returns projects that belong to the shards with selective sync by shard' do
-      node.update!(selective_sync_type: 'shards', selective_sync_shards: ['default'])
-
-      expect(node.projects).to match_array([project_1, project_2])
-    end
-
-    it 'returns nothing if an unrecognised selective sync type is used' do
-      node.update_attribute(:selective_sync_type, 'unknown')
-
-      expect(node.projects).to be_empty
-    end
-  end
-
   describe '#selective_sync?' do
     subject { node.selective_sync? }
 
@@ -777,6 +759,37 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model, feature_category: :g
     end
   end
 
+  describe '#namespaces_for_group_owned_replicables' do
+    subject(:namespace_ids_for_group_owned_replicables) { node.namespaces_for_group_owned_replicables.pluck(:id) }
+
+    context 'when selective sync is disabled' do
+      it 'raises an error' do
+        expect { namespace_ids_for_group_owned_replicables }
+          .to raise_error('This scope should not be needed without selective sync')
+      end
+    end
+
+    context 'when selective sync is by shards' do
+      it 'returns namespaces for projects in selected shards' do
+        project = create(:project)
+        node.update!(selective_sync_type: 'shards', selective_sync_shards: [project.repository_storage])
+
+        is_expected.to contain_exactly(project.namespace_id)
+      end
+    end
+
+    context 'when selective sync is by namespace' do
+      it 'returns the selected namespace and its descendants' do
+        selected_namespace = create(:group)
+        child_namespace = create(:group, parent: selected_namespace)
+
+        node.update!(selective_sync_type: 'namespaces', namespaces: [selected_namespace])
+
+        is_expected.to contain_exactly(selected_namespace.id, child_namespace.id)
+      end
+    end
+  end
+
   describe '#name=' do
     context 'before validation' do
       it 'strips leading and trailing whitespace' do
@@ -785,125 +798,6 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model, feature_category: :g
         node.valid?
 
         expect(node.name).to eq('foo')
-      end
-    end
-  end
-
-  describe '#container_repositories' do
-    let_it_be(:synced_group) { create(:group) }
-    let_it_be(:nested_group) { create(:group, parent: synced_group) }
-    let_it_be(:synced_project) { create(:project, group: synced_group) }
-    let_it_be(:synced_project_in_nested_group) { create(:project, group: nested_group) }
-    let_it_be(:unsynced_project) { create(:project) }
-    let_it_be(:project_broken_storage) { create(:project, :broken_storage) }
-
-    let_it_be(:container_repository_1) { create(:container_repository, project: synced_project) }
-    let_it_be(:container_repository_2) { create(:container_repository, project: synced_project_in_nested_group) }
-    let_it_be(:container_repository_3) { create(:container_repository, project: unsynced_project) }
-    let_it_be(:container_repository_4) { create(:container_repository, project: project_broken_storage) }
-
-    before do
-      stub_registry_replication_config(enabled: true)
-    end
-
-    context 'with registry replication disabled' do
-      before do
-        stub_registry_replication_config(enabled: false)
-      end
-
-      it 'returns an empty relation' do
-        expect(node.container_repositories).to be_empty
-      end
-    end
-
-    context 'without selective sync' do
-      it 'returns all container repositories' do
-        expect(node.container_repositories).to match_array([container_repository_1, container_repository_2, container_repository_3, container_repository_4])
-      end
-    end
-
-    context 'with selective sync by namespace' do
-      before do
-        node.update!(selective_sync_type: 'namespaces', namespaces: [synced_group])
-      end
-
-      it 'excludes container repositories that are not in selectively synced projects' do
-        expect(node.container_repositories).to match_array([container_repository_1, container_repository_2])
-      end
-    end
-
-    context 'with selective sync by shard' do
-      before do
-        node.update!(selective_sync_type: 'shards', selective_sync_shards: ['broken'])
-      end
-
-      it 'excludes container repositories that are not in selectively synced shards' do
-        expect(node.container_repositories).to match_array([container_repository_4])
-      end
-    end
-  end
-
-  describe '#lfs_objects' do
-    let_it_be(:synced_group) { create(:group) }
-    let_it_be(:nested_group) { create(:group, parent: synced_group) }
-    let_it_be(:synced_project) { create(:project, group: synced_group) }
-    let_it_be(:synced_project_in_nested_group) { create(:project, group: nested_group) }
-    let_it_be(:unsynced_project) { create(:project) }
-    let_it_be(:project_broken_storage) { create(:project, :broken_storage) }
-
-    let_it_be(:lfs_object_1) { create(:lfs_object) }
-    let_it_be(:lfs_object_2) { create(:lfs_object) }
-    let_it_be(:lfs_object_3) { create(:lfs_object) }
-    let_it_be(:lfs_object_4) { create(:lfs_object) }
-    let_it_be(:lfs_object_5) { create(:lfs_object) }
-
-    before_all do
-      create(:lfs_objects_project, project: synced_project, lfs_object: lfs_object_1)
-      create(:lfs_objects_project, project: synced_project_in_nested_group, lfs_object: lfs_object_2)
-      create(:lfs_objects_project, project: synced_project_in_nested_group, lfs_object: lfs_object_3)
-      create(:lfs_objects_project, project: unsynced_project, lfs_object: lfs_object_4)
-      create(:lfs_objects_project, project: project_broken_storage, lfs_object: lfs_object_5)
-    end
-
-    subject(:lfs_objects) { node.lfs_objects(primary_key_in: 1..LfsObject.last.id) }
-
-    context 'without selective sync' do
-      it 'returns all projects without selective sync' do
-        expect(lfs_objects).to match_array([lfs_object_1, lfs_object_2, lfs_object_3, lfs_object_4, lfs_object_5])
-      end
-    end
-
-    context 'with selective sync by namespace' do
-      before do
-        node.update!(selective_sync_type: 'namespaces', namespaces: [synced_group])
-      end
-
-      it 'excludes LFS objects that are not in selectively synced projects' do
-        expect(lfs_objects).to match_array([lfs_object_1, lfs_object_2, lfs_object_3])
-      end
-
-      it 'excludes LFS objects from fork networks' do
-        forked_project = create(:project, group: synced_group)
-        create(:lfs_objects_project, project: forked_project, lfs_object: lfs_object_1)
-
-        expect(lfs_objects).to match_array([lfs_object_1, lfs_object_2, lfs_object_3])
-      end
-    end
-
-    context 'with selective sync by shard' do
-      before do
-        node.update!(selective_sync_type: 'shards', selective_sync_shards: ['broken'])
-      end
-
-      it 'excludes LFS objects that are not in selectively synced shards' do
-        expect(lfs_objects).to match_array([lfs_object_5])
-      end
-
-      it 'excludes LFS objects from fork networks' do
-        forked_project = create(:project, :broken_storage)
-        create(:lfs_objects_project, project: forked_project, lfs_object: lfs_object_5)
-
-        expect(lfs_objects).to match_array([lfs_object_5])
       end
     end
   end

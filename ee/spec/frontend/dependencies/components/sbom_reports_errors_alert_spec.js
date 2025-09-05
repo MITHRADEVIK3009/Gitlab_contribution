@@ -36,8 +36,8 @@ describe('SbomReportsErrorsAlert component', () => {
 
   it('links to the SBOM report documentation', () => {
     expect(findHelpPageLink().props()).toEqual({
-      href: 'user/application_security/dependency_list/index',
-      anchor: 'prerequisites',
+      href: 'user/application_security/dependency_list/_index',
+      anchor: 'set-up-the-dependency-list',
     });
   });
 

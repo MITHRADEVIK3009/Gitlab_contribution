@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Monitor', product_group: :respond do
+  RSpec.describe 'Monitor', feature_category: :incident_management do
     describe 'Create incident' do
       let(:project) { create(:project, name: 'project-for-incident', description: 'Project for incident') }
       let!(:incident_label) { create(:project_label, project: project, title: 'incident') }
@@ -21,7 +21,7 @@ module QA
 
       it(
         'adds linked resources, label, and severity through quick actions',
-        :aggregate_failures, :blocking,
+        :aggregate_failures,
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/428793'
       ) do # See https://gitlab.com/gitlab-org/gitlab/-/issues/423943
         Page::Project::Monitor::Incidents::Show.perform do |show|

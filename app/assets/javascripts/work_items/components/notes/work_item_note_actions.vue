@@ -10,7 +10,8 @@ import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { __, sprintf } from '~/locale';
 import UserAccessRoleBadge from '~/vue_shared/components/user_access_role_badge.vue';
 import ReplyButton from '~/notes/components/note_actions/reply_button.vue';
-import { getMutation, optimisticAwardUpdate } from '../../notes/award_utils';
+import { NAME_TO_TEXT_LOWERCASE_MAP } from '../../constants';
+import { getMutation, optimisticAwardUpdate, getNewCustomEmojiPath } from '../../notes/award_utils';
 
 export default {
   name: 'WorkItemNoteActions',
@@ -19,8 +20,8 @@ export default {
     moreActionsText: __('More actions'),
     deleteNoteText: __('Delete comment'),
     copyLinkText: __('Copy link'),
-    assignUserText: __('Assign to commenting user'),
-    unassignUserText: __('Unassign from commenting user'),
+    assignUserText: __('Assign to comment author'),
+    unassignUserText: __('Unassign comment author'),
     reportAbuseText: __('Report abuse'),
     resolveThreadTitle: __('Resolve thread'),
   },
@@ -55,10 +56,6 @@ export default {
     },
     showEdit: {
       type: Boolean,
-      required: true,
-    },
-    noteId: {
-      type: String,
       required: true,
     },
     showAwardEmoji: {
@@ -115,11 +112,6 @@ export default {
       required: false,
       default: false,
     },
-    resolvable: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
     isResolved: {
       type: Boolean,
       required: false,
@@ -144,7 +136,7 @@ export default {
     },
     displayAuthorBadgeText() {
       return sprintf(__('This user is the author of this %{workItemType}.'), {
-        workItemType: this.workItemType.toLowerCase(),
+        workItemType: NAME_TO_TEXT_LOWERCASE_MAP[this.workItemType],
       });
     },
     displayMemberBadgeText() {
@@ -168,6 +160,13 @@ export default {
       return this.isResolved
         ? __('Resolved by ') + this.resolvedBy.name
         : this.$options.i18n.resolveThreadTitle;
+    },
+    customEmojiPath() {
+      return getNewCustomEmojiPath({
+        cache: this.$apollo.provider.clients.defaultClient,
+        fullPath: this.fullPath,
+        workItemIid: this.workItemIid,
+      });
     },
   },
   methods: {
@@ -212,7 +211,7 @@ export default {
       v-if="isWorkItemAuthor"
       v-gl-tooltip
       :title="displayAuthorBadgeText"
-      class="gl-mr-3 gl-hidden sm:gl-block"
+      class="note-hidden-xs gl-mr-3"
       data-testid="author-badge"
     >
       {{ __('Author') }}
@@ -220,7 +219,7 @@ export default {
     <user-access-role-badge
       v-if="maxAccessLevelOfAuthor"
       v-gl-tooltip
-      class="gl-mr-3 gl-hidden sm:gl-block"
+      class="note-hidden-xs gl-mr-3"
       :title="displayMemberBadgeText"
       data-testid="max-access-level-badge"
     >
@@ -229,7 +228,7 @@ export default {
     <user-access-role-badge
       v-else-if="isAuthorContributor"
       v-gl-tooltip
-      class="gl-mr-3 gl-hidden sm:gl-block"
+      class="note-hidden-xs gl-mr-3"
       :title="displayContributorBadgeText"
       data-testid="contributor-badge"
     >
@@ -253,13 +252,14 @@ export default {
       v-if="showAwardEmoji"
       toggle-class="add-reaction-button btn-default-tertiary"
       data-testid="note-emoji-button"
+      :custom-emoji-path="customEmojiPath"
       @click="setAwardEmoji"
     />
     <reply-button v-if="showReply" ref="replyButton" @startReplying="$emit('startReplying')" />
     <gl-button
       v-if="showEdit"
       v-gl-tooltip
-      data-testid="note-actions-edit"
+      data-testid="note-edit-button"
       data-track-action="click_button"
       data-track-label="edit_button"
       category="tertiary"
@@ -310,10 +310,11 @@ export default {
         <gl-disclosure-dropdown-item
           v-if="showEdit"
           data-testid="delete-note-action"
+          variant="danger"
           @action="emitEvent('deleteNote')"
         >
           <template #list-item>
-            <span class="gl-text-red-500">{{ $options.i18n.deleteNoteText }}</span>
+            {{ $options.i18n.deleteNoteText }}
           </template>
         </gl-disclosure-dropdown-item>
       </gl-disclosure-dropdown-group>

@@ -60,7 +60,7 @@ module Resolvers
           # Last test report state is a widget on work items
           # We need to parse the parameter here to filter work items correctly
           if values[:last_test_report_state].present?
-            values[:status_widget] = { status: args.delete(:last_test_report_state) }
+            values[:verification_status_widget] = { verification_status: args.delete(:last_test_report_state) }
           end
         end
       end
@@ -89,11 +89,10 @@ module Resolvers
                            .new(current_user, args.merge(iids: args[:work_item_iids]))
                            .execute.select(:id)
 
-        requirements =
-          ::RequirementsManagement::Requirement.where(issue_id: work_items_ids.reorder(nil))
+        requirements = ::RequirementsManagement::Requirement.where(issue_id: work_items_ids.without_order)
 
         # keeps old requirement iids filter backwards compatible
-        requirements = requirements.where(iid: legacy_iids) if legacy_iids.present?
+        requirements = requirements.iid_in(legacy_iids) if legacy_iids.present?
 
         # Preserve the same ordering from the ids returned from WorkItemsFinder
         # Prevents joining issues table again to have the correct sort

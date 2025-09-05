@@ -1,20 +1,14 @@
 <script>
-import { GlLink, GlIcon, GlTooltipDirective } from '@gitlab/ui';
+import { GlLink, GlTooltipDirective } from '@gitlab/ui';
 // eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions, mapGetters } from 'vuex';
 import { TYPE_EPIC, TYPE_ISSUE } from '~/issues/constants';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { __, s__, sprintf } from '~/locale';
 import AddItemForm from '~/related_issues/components/add_issuable_form.vue';
-import SlotSwitch from '~/vue_shared/components/slot_switch.vue';
 import CrudComponent from '~/vue_shared/components/crud_component.vue';
-import {
-  ITEM_TABS,
-  OVERFLOW_AFTER,
-  i18nConfidentialParent,
-  treeTitle,
-  ParentType,
-} from '../constants';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
+import { ITEM_TABS, OVERFLOW_AFTER, i18nConfidentialParent, treeTitle } from '../constants';
 import CreateEpicForm from './create_epic_form.vue';
 import CreateIssueForm from './create_issue_form.vue';
 import RelatedItemsTreeBody from './related_items_tree_body.vue';
@@ -22,6 +16,7 @@ import RelatedItemsTreeHeaderActions from './related_items_tree_header_actions.v
 import RelatedItemsTreeCount from './related_items_tree_count.vue';
 import RelatedItemsTreeActions from './related_items_tree_actions.vue';
 import RelatedItemsRoadmapApp from './related_items_roadmap_app.vue';
+import SlotSwitch from './slot_switch.vue';
 import TreeItemRemoveModal from './tree_item_remove_modal.vue';
 
 const FORM_SLOTS = {
@@ -44,7 +39,6 @@ export default {
   },
   components: {
     GlLink,
-    GlIcon,
     RelatedItemsTreeHeaderActions,
     RelatedItemsTreeCount,
     RelatedItemsTreeBody,
@@ -56,6 +50,7 @@ export default {
     CreateIssueForm,
     SlotSwitch,
     CrudComponent,
+    HelpIcon,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -63,7 +58,6 @@ export default {
   data() {
     return {
       activeTab: ITEM_TABS.TREE,
-      isOpen: true,
     };
   },
   computed: {
@@ -84,8 +78,6 @@ export default {
       'pendingReferences',
       'itemInputValue',
       'issuableType',
-      'epicsEndpoint',
-      'issuesEndpoint',
       'allowSubEpics',
     ]),
     ...mapGetters(['itemAutoCompleteSources', 'itemPathIdSeparator', 'directChildren']),
@@ -136,9 +128,6 @@ export default {
         anchor: 'manage-issues-assigned-to-an-epic',
       });
     },
-    parentIsEpic() {
-      return this.parentItem.type === ParentType.Epic;
-    },
   },
   mounted() {
     this.fetchItems({
@@ -163,7 +152,6 @@ export default {
       'addItem',
       'createItem',
       'createNewIssue',
-      'fetchProjects',
     ]),
     getRawRefs(value) {
       return value.split(/\s+/).filter((ref) => ref.trim().length > 0);
@@ -309,10 +297,8 @@ export default {
           <template v-for="slot in formSlots" #[slot.name]>
             <h6 :key="slot.name">
               {{ slot.value }}
-              <gl-icon
+              <help-icon
                 v-gl-tooltip.hover
-                name="question-o"
-                class="gl-text-gray-500"
                 :title="$options.i18nConfidentialParent[parentItem.type]"
               />
             </h6>

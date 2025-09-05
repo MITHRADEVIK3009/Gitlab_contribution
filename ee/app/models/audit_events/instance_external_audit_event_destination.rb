@@ -5,6 +5,9 @@ module AuditEvents
     include ExternallyCommonDestinationable
     include CustomHttpExternallyDestinationable
     include Limitable
+    include InstanceStreamDestinationMappable
+    include Gitlab::EncryptedAttribute
+    include Activatable
 
     self.limit_name = 'external_audit_event_destinations'
     self.limit_scope = Limitable::GLOBAL_SCOPE
@@ -15,6 +18,7 @@ module AuditEvents
 
     has_one :namespace_filter,
       class_name: 'AuditEvents::Streaming::HTTP::Instance::NamespaceFilter',
+      foreign_key: 'audit_events_instance_external_audit_event_destination_id',
       inverse_of: :instance_external_audit_event_destination
 
     validates :name, uniqueness: true
@@ -23,7 +27,7 @@ module AuditEvents
     attr_encrypted :verification_token,
       mode: :per_attribute_iv,
       algorithm: 'aes-256-gcm',
-      key: Settings.attr_encrypted_db_key_base_32,
+      key: :db_key_base_32,
       encode: false,
       encode_iv: false
 

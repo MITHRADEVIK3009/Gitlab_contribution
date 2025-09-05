@@ -74,10 +74,6 @@ export default {
       required: true,
       type: String,
     },
-    metricsIndexUrl: {
-      required: true,
-      type: String,
-    },
     createIssueUrl: {
       required: true,
       type: String,
@@ -119,6 +115,20 @@ export default {
     attributeFiltersValue() {
       // only attributes are used by the filtered_search component, so only those needs processing
       return prepareTokens(this.filters.attributes);
+    },
+    isHistogram() {
+      return isHistogram(this.metricType);
+    },
+    sharedChartProps() {
+      return {
+        ref: 'chartComponent',
+        'chart-interactive': this.shouldShowRelatedTraces,
+        'metric-data': this.metricData,
+        'data-testid': 'metric-chart',
+        loading: this.loading,
+        cancelled: this.queryCancelled,
+        class: 'gl-mb-5',
+      };
     },
     query() {
       return filterObjToQuery(this.filters);
@@ -196,7 +206,7 @@ export default {
           },
         );
         // gl-chart is merging data by default. As I workaround we can
-        // set the data to [] first, as explained in https://gitlab.com/gitlab-org/gitlab-ui/-/issues/2577
+        // set the data to [] first, as explained in https://gitlab.com/gitlab-org/gitlab-ui/-/issues/2577 [CLOSED]
         this.metricData = [];
         this.$nextTick(() => {
           this.metricData = metricData;
@@ -213,9 +223,6 @@ export default {
         this.apiAbortController = null;
         this.loading = false;
       }
-    },
-    goToMetricsIndex() {
-      visitUrl(this.metricsIndexUrl);
     },
     onSubmit({ attributes, dateRange, groupBy }) {
       this.filters = {
@@ -234,9 +241,6 @@ export default {
         variant: 'danger',
       });
       this.queryCancelled = true;
-    },
-    getChartComponent() {
-      return isHistogram(this.metricType) ? MetricsHeatMap : MetricsLineChart;
     },
     onChartSelected(datapoints) {
       this.selectedDatapoints = datapoints;
@@ -286,7 +290,7 @@ export default {
     },
   },
   EMPTY_CHART_SVG,
-  relatedIssuesHelpPath: helpPagePath('/operations/metrics', {
+  relatedIssuesHelpPath: helpPagePath('/development/metrics', {
     anchor: 'create-an-issue-for-a-metric',
   }),
   relatedIssuesId: uniqueId('related-issues-'),
@@ -327,13 +331,13 @@ export default {
             </template>
 
             <template #description>
-              <p class="gl-my-0 gl-text-primary">
+              <p class="gl-my-0 gl-text-default">
                 <strong>{{ $options.i18n.metricType }}:&nbsp;</strong>{{ header.type }}
               </p>
-              <p class="gl-my-0 gl-text-primary">
+              <p class="gl-my-0 gl-text-default">
                 <strong>{{ $options.i18n.lastIngested }}:&nbsp;</strong>{{ header.lastIngested }}
               </p>
-              <p class="gl-my-0 gl-text-primary">
+              <p class="gl-my-0 gl-text-default">
                 {{ header.description }}
               </p>
             </template>
@@ -353,17 +357,12 @@ export default {
           />
 
           <div v-if="metricData && metricData.length">
-            <component
-              :is="getChartComponent()"
-              ref="chartComponent"
-              :chart-interactive="shouldShowRelatedTraces"
-              :metric-data="metricData"
-              :loading="loading"
-              :cancelled="queryCancelled"
-              data-testid="metric-chart"
-              class="gl-mb-5"
+            <metrics-heat-map
+              v-if="isHistogram"
+              v-bind="sharedChartProps"
               @selected="onChartSelected"
             />
+            <metrics-line-chart v-else v-bind="sharedChartProps" @selected="onChartSelected" />
 
             <related-traces
               v-if="shouldShowRelatedTraces"

@@ -1,12 +1,16 @@
 import { isEmpty } from 'lodash';
 import {
   AGE,
+  ALLOW_DENY,
+  ALLOWED,
   ATTRIBUTE,
+  DENIED,
   FALSE_POSITIVE,
   FIX_AVAILABLE,
   NEWLY_DETECTED,
   PREVIOUSLY_EXISTING,
   STATUS,
+  TYPE,
 } from '../rule/scan_filters/constants';
 import { groupVulnerabilityStatesWithDefaults } from './vulnerability_states';
 
@@ -32,4 +36,22 @@ export const buildFiltersFromRule = (rule) => {
   filters[ATTRIBUTE] = Boolean(filters[FALSE_POSITIVE] && filters[FIX_AVAILABLE]);
 
   return filters;
+};
+
+/**
+ * Build allow or deny list from a policy rule
+ * @param rule
+ * @returns {{[ALLOW_DENY]: boolean, [STATUS]: boolean}}
+ */
+export const buildFiltersFromLicenseRule = (rule) => {
+  let { licenses = {} } = rule || {};
+  const { license_types } = rule || {};
+
+  licenses = licenses ?? {};
+
+  return {
+    [STATUS]: true,
+    [TYPE]: Boolean(license_types),
+    [ALLOW_DENY]: ALLOWED in licenses || DENIED in licenses,
+  };
 };

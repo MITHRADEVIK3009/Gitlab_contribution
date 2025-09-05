@@ -1,70 +1,64 @@
 <script>
-import { GlEmptyState, GlSkeletonLoader, GlAlert } from '@gitlab/ui';
-import * as Sentry from '~/sentry/sentry_browser_wrapper';
-import { createAlert } from '~/alert';
-import { HTTP_STATUS_BAD_REQUEST, HTTP_STATUS_CREATED } from '~/lib/utils/http_status';
-import { __, s__ } from '~/locale';
+import {
+  GlEmptyState,
+  GlSkeletonLoader,
+  GlAlert,
+  GlLink,
+  GlSprintf,
+  GlDashboardLayout,
+  GlExperimentBadge,
+} from '@gitlab/ui';
+import { createAlert, VARIANT_WARNING, VARIANT_DANGER } from '~/alert';
+import { __, s__, sprintf } from '~/locale';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { InternalEvents } from '~/tracking';
-import CustomizableDashboard from 'ee/vue_shared/components/customizable_dashboard/customizable_dashboard.vue';
-import ProductAnalyticsFeedbackBanner from 'ee/analytics/dashboards/components/product_analytics_feedback_banner.vue';
 import ValueStreamFeedbackBanner from 'ee/analytics/dashboards/components/value_stream_feedback_banner.vue';
+import UsageOverviewBackgroundAggregationWarning from 'ee/analytics/dashboards/components/usage_overview_background_aggregation_warning.vue';
+import UrlSync, {
+  HISTORY_REPLACE_UPDATE_METHOD,
+  URL_SET_PARAMS_STRATEGY,
+} from '~/vue_shared/components/url_sync.vue';
 import {
-  buildDefaultDashboardFilters,
-  getDashboardConfig,
-  updateApolloCache,
-  getUniquePanelId,
-} from 'ee/vue_shared/components/customizable_dashboard/utils';
-import { saveCustomDashboard } from 'ee/analytics/analytics_dashboards/api/dashboards_api';
-import {
-  BUILT_IN_PRODUCT_ANALYTICS_DASHBOARDS,
+  AI_IMPACT_DASHBOARD,
   BUILT_IN_VALUE_STREAM_DASHBOARD,
   CUSTOM_VALUE_STREAM_DASHBOARD,
-  AI_IMPACT_DASHBOARD,
-} from 'ee/analytics/dashboards/constants';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
-import UsageOverviewBackgroundAggregationWarning from 'ee/analytics/dashboards/components/usage_overview_background_aggregation_warning.vue';
-import {
-  FILE_ALREADY_EXISTS_SERVER_RESPONSE,
-  NEW_DASHBOARD,
-  EVENT_LABEL_CREATED_DASHBOARD,
-  EVENT_LABEL_EDITED_DASHBOARD,
   EVENT_LABEL_VIEWED_CUSTOM_DASHBOARD,
   EVENT_LABEL_VIEWED_BUILTIN_DASHBOARD,
+  EVENT_LABEL_EXCLUDE_ANONYMISED_USERS,
   EVENT_LABEL_VIEWED_DASHBOARD,
   DEFAULT_DASHBOARD_LOADING_ERROR,
   DASHBOARD_REFRESH_MESSAGE,
 } from '../constants';
 import getCustomizableDashboardQuery from '../graphql/queries/get_customizable_dashboard.query.graphql';
-import getAvailableVisualizations from '../graphql/queries/get_all_customizable_visualizations.query.graphql';
+import { getUniquePanelId } from './utils';
+import {
+  buildDefaultDashboardFilters,
+  filtersToQueryParams,
+  isDashboardFilterEnabled,
+} from './filters/utils';
 import AnalyticsDashboardPanel from './analytics_dashboard_panel.vue';
-
-// Avoid adding new values here, as this will eventually be migrated to the dashboard YAML config.
-// See: https://gitlab.com/gitlab-org/gitlab/-/issues/452228
-const HIDE_DASHBOARD_FILTERS = [
-  BUILT_IN_VALUE_STREAM_DASHBOARD,
-  CUSTOM_VALUE_STREAM_DASHBOARD,
-  AI_IMPACT_DASHBOARD,
-];
 
 export default {
   name: 'AnalyticsDashboard',
   components: {
+    DateRangeFilter: () => import('./filters/date_range_filter.vue'),
+    AnonUsersFilter: () => import('./filters/anon_users_filter.vue'),
+    ProjectsFilter: () => import('./filters/projects_filter.vue'),
+    FilteredSearchFilter: () => import('./filters/filtered_search_filter.vue'),
     AnalyticsDashboardPanel,
-    CustomizableDashboard,
-    ProductAnalyticsFeedbackBanner,
     ValueStreamFeedbackBanner,
     GlEmptyState,
     GlSkeletonLoader,
     GlAlert,
     UsageOverviewBackgroundAggregationWarning,
+    GlLink,
+    GlSprintf,
+    UrlSync,
+    GlDashboardLayout,
+    GlExperimentBadge,
   },
-  mixins: [InternalEvents.mixin(), glFeatureFlagsMixin()],
+  mixins: [InternalEvents.mixin()],
   inject: {
-    customDashboardsProject: {
-      type: Object,
-      default: null,
-    },
     namespaceFullPath: {
       type: String,
     },
@@ -87,81 +81,98 @@ export default {
       type: Boolean,
     },
   },
-  async beforeRouteLeave(to, from, next) {
-    const confirmed = await this.$refs.dashboard.confirmDiscardIfChanged();
-
-    if (!confirmed) return;
-
-    next();
-  },
-  props: {
-    isNewDashboard: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
-  },
   data() {
     return {
-      initialDashboard: null,
+      dashboard: null,
       showEmptyState: false,
-      availableVisualizations: {
-        loading: true,
-        hasError: false,
-        visualizations: [],
-      },
-      defaultFilters: buildDefaultDashboardFilters(window.location.search),
-      isSaving: false,
-      titleValidationError: null,
+      filters: null,
       backUrl: this.$router.resolve('/').href,
-      changesSaved: false,
       alert: null,
       hasDashboardLoadError: false,
-      savedPanels: null,
     };
   },
   computed: {
-    currentDashboard() {
-      return this.initialDashboard;
-    },
     showValueStreamFeedbackBanner() {
       return [BUILT_IN_VALUE_STREAM_DASHBOARD, CUSTOM_VALUE_STREAM_DASHBOARD].includes(
-        this.currentDashboard?.slug,
+        this.dashboard?.slug,
       );
     },
-    showProductAnalyticsFeedbackBanner() {
-      return (
-        !this.currentDashboard?.userDefined &&
-        BUILT_IN_PRODUCT_ANALYTICS_DASHBOARDS.includes(this.currentDashboard?.slug)
-      );
+    showFilters() {
+      return [
+        this.showProjectsFilter,
+        this.showAnonUserFilter,
+        this.showDateRangeFilter,
+        this.showFilteredSearchFilter,
+      ].some(Boolean);
     },
-    showDashboardFilters() {
-      return !HIDE_DASHBOARD_FILTERS.includes(this.currentDashboard?.slug);
+    showDateRangeFilter() {
+      return isDashboardFilterEnabled(this.dateRangeFilter);
+    },
+    showProjectsFilter() {
+      return this.isGroup && isDashboardFilterEnabled(this.dashboard?.filters?.projects);
+    },
+    dateRangeFilter() {
+      return this.dashboard?.filters?.dateRange || {};
+    },
+    dateRangeLimit() {
+      return this.dateRangeFilter.numberOfDaysLimit || 0;
+    },
+    showAnonUserFilter() {
+      return isDashboardFilterEnabled(this.dashboard?.filters?.excludeAnonymousUsers);
+    },
+    filteredSearchFilter() {
+      return this.dashboard?.filters?.filteredSearch;
+    },
+    showFilteredSearchFilter() {
+      return isDashboardFilterEnabled(this.filteredSearchFilter);
     },
     invalidDashboardErrors() {
-      return this.currentDashboard?.errors ?? [];
+      return this.dashboard?.errors ?? [];
     },
     hasDashboardError() {
       return this.hasDashboardLoadError || this.invalidDashboardErrors.length > 0;
     },
     dashboardHasUsageOverviewPanel() {
-      return this.currentDashboard?.panels
+      return this.dashboard?.panels
         .map(({ visualization: { slug } }) => slug)
         .includes('usage_overview');
     },
     showEnableAggregationWarning() {
       return this.dashboardHasUsageOverviewPanel && !this.overviewCountsAggregationEnabled;
     },
+    hasCustomDescriptionLink() {
+      return this.isValueStreamsDashboard || this.isAiImpactDashboard;
+    },
+    isValueStreamsDashboard() {
+      return this.dashboard.slug === BUILT_IN_VALUE_STREAM_DASHBOARD;
+    },
+    isAiImpactDashboard() {
+      return this.dashboard.slug === AI_IMPACT_DASHBOARD;
+    },
+    queryParams() {
+      return filtersToQueryParams(this.filters);
+    },
+    dateRangeOptions() {
+      return this.dashboard.filters?.dateRange?.options;
+    },
+    filteredSearchOptions() {
+      return this.dashboard.filters?.filteredSearch?.options;
+    },
+    statusBadgeType() {
+      return this.dashboard?.status || null;
+    },
   },
   watch: {
-    initialDashboard({ title: label, userDefined } = {}) {
+    dashboard({ title: label, userDefined } = {}) {
       this.trackEvent(EVENT_LABEL_VIEWED_DASHBOARD, {
-        ...(!this.isNewDashboard && { label }),
+        label,
       });
+
+      this.filters = buildDefaultDashboardFilters(window.location.search, this.dashboard.filters);
 
       if (userDefined) {
         this.trackEvent(EVENT_LABEL_VIEWED_CUSTOM_DASHBOARD, {
-          ...(!this.isNewDashboard && { label }),
+          label,
         });
       } else {
         this.trackEvent(EVENT_LABEL_VIEWED_BUILTIN_DASHBOARD, {
@@ -170,12 +181,12 @@ export default {
       }
     },
   },
-  async created() {
-    if (this.isNewDashboard) {
-      this.initialDashboard = this.createNewDashboard();
-    }
+  mounted() {
+    this.setPageFullWidth();
   },
   beforeDestroy() {
+    this.setPageDefaultWidth();
+
     this.alert?.dismiss();
 
     // Clear the breadcrumb name when we leave this component so it doesn't
@@ -183,7 +194,7 @@ export default {
     this.breadcrumbState.updateName('');
   },
   apollo: {
-    initialDashboard: {
+    dashboard: {
       query: getCustomizableDashboardQuery,
       variables() {
         return {
@@ -192,9 +203,6 @@ export default {
           isProject: this.isProject,
           isGroup: this.isGroup,
         };
-      },
-      skip() {
-        return this.isNewDashboard;
       },
       update(data) {
         const namespaceData = this.isProject ? data.project : data.group;
@@ -211,7 +219,9 @@ export default {
         };
       },
       result() {
-        this.breadcrumbState.updateName(this.initialDashboard?.title || '');
+        this.breadcrumbState.updateName(this.dashboard?.title || '');
+
+        this.validateFilters(this.dashboard?.filters);
       },
       error(error) {
         const message = [
@@ -231,48 +241,25 @@ export default {
         this.hasDashboardLoadError = true;
       },
     },
-    availableVisualizations: {
-      query: getAvailableVisualizations,
-      variables() {
-        return {
-          fullPath: this.namespaceFullPath,
-          isProject: this.isProject,
-          isGroup: this.isGroup,
-        };
-      },
-      skip() {
-        return !this.initialDashboard || !this.initialDashboard?.userDefined;
-      },
-      update(data) {
-        const namespaceData = this.isProject ? data.project : data.group;
-        const visualizations = namespaceData?.customizableDashboardVisualizations?.nodes || [];
-        return {
-          loading: false,
-          hasError: false,
-          visualizations,
-        };
-      },
-      error(error) {
-        this.availableVisualizations = {
-          loading: false,
-          hasError: true,
-          visualizations: [],
-        };
-
-        Sentry.captureException(error);
-      },
-    },
   },
   methods: {
-    createNewDashboard() {
-      return NEW_DASHBOARD();
+    setPageFullWidth() {
+      const wrappers = document.querySelectorAll('.container-fluid.container-limited');
+
+      wrappers.forEach((el) => {
+        el.classList.add('not-container-limited');
+        el.classList.remove('container-limited');
+      });
+    },
+    setPageDefaultWidth() {
+      const wrappers = document.querySelectorAll('.container-fluid.not-container-limited');
+
+      wrappers.forEach((el) => {
+        el.classList.add('container-limited');
+        el.classList.remove('not-container-limited');
+      });
     },
     getDashboardPanels(dashboard) {
-      // Panel ids need to remain consistent and they are unique to the
-      // frontend. Thus they don't get saved with GraphQL and we need to
-      // reference the saved panels array to persist the ids.
-      if (this.savedPanels) return this.savedPanels;
-
       const panels = dashboard.panels?.nodes || [];
 
       return panels.map(({ id, ...panel }) => ({
@@ -280,104 +267,89 @@ export default {
         id: getUniquePanelId(),
       }));
     },
-    async saveDashboard(dashboardSlug, dashboard) {
-      this.validateDashboardTitle(dashboard.title, true);
-      if (this.titleValidationError) {
-        return;
-      }
-
-      try {
-        this.changesSaved = false;
-        this.isSaving = true;
-        const saveResult = await saveCustomDashboard({
-          dashboardSlug,
-          dashboardConfig: getDashboardConfig(dashboard),
-          projectInfo: this.customDashboardsProject,
-          isNewFile: this.isNewDashboard,
-        });
-
-        if (saveResult?.status === HTTP_STATUS_CREATED) {
-          this.alert?.dismiss();
-
-          this.$toast.show(s__('Analytics|Dashboard was saved successfully'));
-
-          if (this.isNewDashboard) {
-            this.trackEvent(EVENT_LABEL_CREATED_DASHBOARD, {
-              label: dashboard.title,
-            });
-          } else {
-            this.trackEvent(EVENT_LABEL_EDITED_DASHBOARD, {
-              label: dashboard.title,
-            });
-          }
-
-          const apolloClient = this.$apollo.getClient();
-          updateApolloCache({
-            apolloClient,
-            slug: dashboardSlug,
-            dashboard,
-            fullPath: this.namespaceFullPath,
-            isProject: this.isProject,
-            isGroup: this.isGroup,
-          });
-
-          this.savedPanels = dashboard.panels;
-
-          if (this.isNewDashboard) {
-            // We redirect now to the new route
-            this.$router.push({
-              name: 'dashboard-detail',
-              params: { slug: dashboardSlug },
-            });
-          }
-
-          this.changesSaved = true;
-        } else {
-          throw new Error(`Bad save dashboard response. Status:${saveResult?.status}`);
-        }
-      } catch (error) {
-        const { message = '' } = error?.response?.data || {};
-
-        if (message === FILE_ALREADY_EXISTS_SERVER_RESPONSE) {
-          this.titleValidationError = s__('Analytics|A dashboard with that name already exists.');
-        } else if (error.response?.status === HTTP_STATUS_BAD_REQUEST) {
-          // We can assume bad request errors are a result of user error.
-          // We don't need to capture these errors and can render the message to the user.
-          this.showError({ error, capture: false, message: error.response?.data?.message });
-        } else {
-          this.showError({ error, capture: true });
-        }
-      } finally {
-        this.isSaving = false;
-      }
-    },
-    showError({ error, capture, message, messageLinks, title = '' }) {
+    showError({ error, capture, message, messageLinks, title = '', variant = VARIANT_DANGER }) {
       this.alert = createAlert({
+        variant,
         title,
-        message: message || s__('Analytics|Error while saving dashboard'),
+        message,
         messageLinks,
         error,
         captureError: capture,
       });
     },
-    validateDashboardTitle(newTitle, submitting) {
-      if (this.titleValidationError !== null || submitting) {
-        this.titleValidationError = newTitle?.length > 0 ? '' : __('This field is required.');
+    validateFilters(filters = {}) {
+      if (filters?.dateRange?.enabled && filters?.dateRange.defaultOption) {
+        const {
+          dateRange: { defaultOption, options = [] },
+        } = filters;
+        if (!options.includes(defaultOption)) {
+          this.showError({
+            title: this.$options.i18n.dateRangeFilterValidationTitle,
+            variant: VARIANT_WARNING,
+            message: sprintf(this.$options.i18n.dateRangeFilterValidationMessage, {
+              defaultOption,
+            }),
+          });
+        }
       }
     },
     panelTestId({ visualization: { slug = '' } }) {
       return `panel-${slug.replaceAll('_', '-')}`;
     },
+    setDateRangeFilter({ dateRangeOption, startDate, endDate }) {
+      this.filters = {
+        ...this.filters,
+        dateRangeOption,
+        startDate,
+        endDate,
+      };
+    },
+    setAnonymousUsersFilter(filterAnonUsers) {
+      this.filters = {
+        ...this.filters,
+        filterAnonUsers,
+      };
+
+      if (filterAnonUsers) {
+        this.trackEvent(EVENT_LABEL_EXCLUDE_ANONYMISED_USERS);
+      }
+    },
+    setProjectsFilter(project) {
+      this.filters = {
+        ...this.filters,
+        projectFullPath: project?.fullPath || null,
+      };
+    },
+    setFilteredSearchFilter(searchFilters) {
+      this.filters = {
+        ...this.filters,
+        searchFilters,
+      };
+    },
   },
   troubleshootingUrl: helpPagePath('user/analytics/analytics_dashboards', {
     anchor: '#troubleshooting',
   }),
+  i18n: {
+    aiImpactDescriptionLink: s__(
+      'Analytics|Learn more about %{docsLinkStart}AI impact analytics%{docsLinkEnd} and %{subscriptionLinkStart}GitLab Duo seats%{subscriptionLinkEnd}.',
+    ),
+    dateRangeFilterValidationTitle: __('Date range filter validation'),
+    dateRangeFilterValidationMessage: s__(
+      "Analytics|Default date range '%{defaultOption}' is not included in the list of dateRange options",
+    ),
+  },
+  VSD_DOCUMENTATION_LINK: helpPagePath('user/analytics/value_streams_dashboard'),
+  AI_IMPACT_DOCUMENTATION_LINK: helpPagePath('user/analytics/ai_impact_analytics'),
+  DUO_PRO_SUBSCRIPTION_ADD_ON_LINK: helpPagePath('subscriptions/subscription-add-ons'),
+  HISTORY_REPLACE_UPDATE_METHOD,
+  URL_SET_PARAMS_STRATEGY,
 };
 </script>
 
 <template>
   <div>
-    <template v-if="currentDashboard">
+    <template v-if="dashboard">
       <gl-alert
         v-if="invalidDashboardErrors.length > 0"
         data-testid="analytics-dashboard-invalid-config-alert"
@@ -395,40 +367,91 @@ export default {
         </ul>
       </gl-alert>
       <value-stream-feedback-banner v-if="showValueStreamFeedbackBanner" />
-      <product-analytics-feedback-banner v-if="showProductAnalyticsFeedbackBanner" />
-      <customizable-dashboard
-        ref="dashboard"
-        :initial-dashboard="currentDashboard"
-        :available-visualizations="availableVisualizations"
-        :default-filters="defaultFilters"
-        :is-saving="isSaving"
-        :date-range-limit="0"
-        :sync-url-filters="!isNewDashboard"
-        :is-new-dashboard="isNewDashboard"
-        :show-date-range-filter="showDashboardFilters"
-        :show-anon-users-filter="showDashboardFilters"
-        :changes-saved="changesSaved"
-        :title-validation-error="titleValidationError"
-        @save="saveDashboard"
-        @title-input="validateDashboardTitle"
-      >
-        <template #alert>
-          <div v-if="showEnableAggregationWarning" class="gl-mx-3">
-            <usage-overview-background-aggregation-warning />
-          </div>
+
+      <gl-dashboard-layout :config="dashboard">
+        <template v-if="statusBadgeType" #title>
+          <h2 data-testid="custom-title" class="gl-my-0">{{ dashboard.title }}</h2>
+          <gl-experiment-badge v-if="statusBadgeType" class="gl-ml-3" :type="statusBadgeType" />
         </template>
-        <template #panel="{ panel, filters, editing, deletePanel }">
+
+        <!-- TODO: Remove this link in https://gitlab.com/gitlab-org/gitlab/-/issues/465569 -->
+        <template v-if="hasCustomDescriptionLink" #description>
+          <p class="gl-mb-0" data-testid="custom-description">
+            {{ dashboard.description }}
+            <span data-testid="custom-description-link">
+              <gl-sprintf
+                v-if="isAiImpactDashboard"
+                :message="$options.i18n.aiImpactDescriptionLink"
+              >
+                <template #docsLink="{ content }">
+                  <gl-link :href="$options.AI_IMPACT_DOCUMENTATION_LINK">{{ content }}</gl-link>
+                </template>
+                <template #subscriptionLink="{ content }">
+                  <gl-link :href="$options.DUO_PRO_SUBSCRIPTION_ADD_ON_LINK">{{ content }}</gl-link>
+                </template>
+              </gl-sprintf>
+
+              <gl-sprintf
+                v-else-if="isValueStreamsDashboard"
+                :message="__('%{linkStart} Learn more%{linkEnd}.')"
+              >
+                <template #link="{ content }">
+                  <gl-link :href="$options.VSD_DOCUMENTATION_LINK">{{ content }}</gl-link>
+                </template>
+              </gl-sprintf>
+            </span>
+          </p>
+        </template>
+
+        <template v-if="showEnableAggregationWarning" #alert>
+          <usage-overview-background-aggregation-warning />
+        </template>
+
+        <template v-if="showFilters" #filters>
+          <filtered-search-filter
+            v-if="showFilteredSearchFilter"
+            class="gl-basis-full"
+            :initial-filter-value="filters.searchFilters"
+            :options="filteredSearchOptions"
+            @change="setFilteredSearchFilter"
+          />
+          <projects-filter
+            v-if="showProjectsFilter"
+            :group-namespace="namespaceFullPath"
+            @projectSelected="setProjectsFilter"
+          />
+          <date-range-filter
+            v-if="showDateRangeFilter"
+            :default-option="filters.dateRangeOption"
+            :start-date="filters.startDate"
+            :end-date="filters.endDate"
+            :date-range-limit="dateRangeLimit"
+            :options="dateRangeOptions"
+            @change="setDateRangeFilter"
+          />
+          <anon-users-filter
+            v-if="showAnonUserFilter"
+            :value="filters.filterAnonUsers"
+            @change="setAnonymousUsersFilter"
+          />
+          <url-sync
+            :query="queryParams"
+            :url-params-update-strategy="$options.URL_SET_PARAMS_STRATEGY"
+            :history-update-method="$options.HISTORY_REPLACE_UPDATE_METHOD"
+          />
+        </template>
+
+        <template #panel="{ panel }">
           <analytics-dashboard-panel
             :title="panel.title"
+            :tooltip="panel.tooltip"
             :visualization="panel.visualization"
             :query-overrides="panel.queryOverrides || undefined"
             :filters="filters"
-            :editing="editing"
             :data-testid="panelTestId(panel)"
-            @delete="deletePanel"
           />
         </template>
-      </customizable-dashboard>
+      </gl-dashboard-layout>
     </template>
     <gl-empty-state
       v-else-if="showEmptyState"

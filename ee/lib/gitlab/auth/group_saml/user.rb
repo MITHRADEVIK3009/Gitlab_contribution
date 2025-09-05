@@ -24,7 +24,11 @@ module Gitlab
 
           save("GroupSaml Provider ##{@saml_provider.id}")
 
-          update_group_membership if valid_sign_in?
+          if valid_sign_in?
+            update_group_membership
+            finish_onboarding
+            update_duo_add_on_assignment
+          end
 
           gl_user
         end
@@ -52,6 +56,16 @@ module Gitlab
           strong_memoize(:identity) do
             ::Auth::GroupSamlIdentityFinder.new(saml_provider, auth_hash).first
           end
+        end
+
+        def finish_onboarding
+          # We only need to finish onboarding for existing saml users since we skip
+          # starting onboarding for new users in the callbacks controller.
+          # We also let enterprise groups/user process handle finishing onboarding
+          # separately, so we can focus only on saml here.
+          return unless identity&.user
+
+          Onboarding::FinishService.new(gl_user).execute
         end
 
         def find_enterprise_user_by_email
@@ -94,6 +108,10 @@ module Gitlab
 
         def update_group_membership
           MembershipUpdater.new(gl_user, saml_provider, auth_hash).execute
+        end
+
+        def update_duo_add_on_assignment
+          DuoAddOnAssignmentUpdater.new(gl_user, saml_provider.group, auth_hash).execute
         end
 
         def set_attributes_for_enterprise_user!(user)

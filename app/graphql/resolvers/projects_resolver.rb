@@ -2,8 +2,8 @@
 
 module Resolvers
   class ProjectsResolver < BaseResolver
+    prepend ::Projects::LookAheadPreloads
     include ProjectSearchArguments
-    include LooksAhead
 
     type Types::ProjectType.connection_type, null: true
 
@@ -35,11 +35,46 @@ module Resolvers
       required: false,
       description: 'Filter projects by programming language name (case insensitive). For example: "css" or "ruby".'
 
+    argument :trending, GraphQL::Types::Boolean,
+      required: false,
+      description: "Return only projects that are trending."
+
+    argument :aimed_for_deletion, GraphQL::Types::Boolean,
+      required: false,
+      description: 'Return only projects marked for deletion.'
+
+    argument :not_aimed_for_deletion, GraphQL::Types::Boolean,
+      required: false,
+      description: "Exclude projects that are marked for deletion."
+
+    argument :marked_for_deletion_on, ::Types::DateType,
+      required: false,
+      description: 'Date when the project was marked for deletion.'
+
+    argument :active, GraphQL::Types::Boolean,
+      required: false,
+      description: "Filters by projects that are not archived and not marked for deletion."
+
+    argument :visibility_level, ::Types::VisibilityLevelsEnum,
+      required: false,
+      description: 'Filter projects by visibility level.'
+
+    argument :last_repository_check_failed, GraphQL::Types::Boolean,
+      required: false,
+      description: "Return only projects where the last repository check failed. Only available for administrators."
+
+    before_connection_authorization do |projects, current_user|
+      ::Preloaders::UserMaxAccessLevelInProjectsPreloader.new(projects, current_user).execute
+    end
+
     def resolve_with_lookahead(**args)
       validate_args!(args)
 
+      params = finder_params(args)
+      params = sanitize_params(params)
+
       projects = ProjectsFinder
-        .new(current_user: current_user, params: finder_params(args), project_ids_relation: parse_gids(args[:ids]))
+        .new(current_user: current_user, params: params, project_ids_relation: parse_gids(args[:ids]))
         .execute
 
       apply_lookahead(projects)
@@ -54,21 +89,16 @@ module Resolvers
     end
 
     def unconditional_includes
-      [:creator, :group, :invited_groups, :project_setting]
-    end
-
-    def preloads
-      {
-        full_path: [:route],
-        topics: [:topics],
-        import_status: [:import_state],
-        service_desk_address: [:project_feature, :service_desk_setting],
-        jira_import_status: [:jira_imports],
-        container_repositories: [:container_repositories],
-        container_repositories_count: [:container_repositories],
-        web_url: { namespace: [:route] },
-        is_catalog_resource: [:catalog_resource]
-      }
+      [
+        :creator,
+        :group,
+        :invited_groups,
+        :project_setting,
+        :project_namespace,
+        {
+          namespace: [:namespace_settings_with_ancestors_inherited_settings]
+        }
+      ]
     end
 
     def finder_params(args)
@@ -79,12 +109,30 @@ module Resolvers
         full_paths: args[:full_paths],
         archived: args[:archived],
         min_access_level: args[:min_access_level],
-        language_name: args[:programming_language_name]
+        language_name: args[:programming_language_name],
+        trending: args[:trending],
+        aimed_for_deletion: args[:aimed_for_deletion],
+        not_aimed_for_deletion: args[:not_aimed_for_deletion],
+        marked_for_deletion_on: args[:marked_for_deletion_on],
+        visibility_level: args[:visibility_level],
+        active: args[:active],
+        last_repository_check_failed: args[:last_repository_check_failed],
+        organization: ::Current.organization
       }
+    end
+
+    def sanitize_params(params)
+      sanitized_params = params.dup
+      sanitized_params.delete(:last_repository_check_failed) unless user_is_admin?
+      sanitized_params
     end
 
     def parse_gids(gids)
       gids&.map { |gid| GitlabSchema.parse_gid(gid, expected_type: ::Project).model_id }
+    end
+
+    def user_is_admin?
+      context[:current_user].present? && context[:current_user].can_admin_all_resources?
     end
   end
 end

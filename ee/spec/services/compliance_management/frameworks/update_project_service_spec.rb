@@ -28,7 +28,9 @@ RSpec.describe ComplianceManagement::Frameworks::UpdateProjectService, feature_c
           it 'adds the framework association' do
             expect { update_framework }.to change {
               project.reload.compliance_management_frameworks
-            }.from([]).to([framework1, framework2])
+            }.from([]).to(
+              match_array([framework1, framework2])
+            )
           end
 
           it 'logs audit events' do
@@ -43,6 +45,73 @@ RSpec.describe ComplianceManagement::Frameworks::UpdateProjectService, feature_c
 
             update_framework
           end
+
+          it 'enqueues the ProjectComplianceEvaluatorWorker' do
+            expect(ComplianceManagement::ProjectComplianceEvaluatorWorker).to receive(:perform_in).with(
+              ComplianceManagement::ComplianceFramework::ProjectSettings::PROJECT_EVALUATOR_WORKER_DELAY,
+              framework1.id, [project.id]
+            ).and_call_original
+            expect(ComplianceManagement::ProjectComplianceEvaluatorWorker).to receive(:perform_in).with(
+              ComplianceManagement::ComplianceFramework::ProjectSettings::PROJECT_EVALUATOR_WORKER_DELAY,
+              framework2.id, [project.id]
+            ).and_call_original
+
+            update_framework
+          end
+        end
+
+        context "when given a framework from another group" do
+          let_it_be(:csp_group) { create(:group, name: "CSP Group") }
+          let_it_be(:csp_framework) { create(:compliance_framework, name: 'CSP Framework', namespace: csp_group) }
+
+          let(:service) { described_class.new(project, user, [csp_framework]) }
+
+          context "when the group is not the CSP Group" do
+            it "does not add the framework association" do
+              expect { update_framework }.not_to change {
+                project.reload.compliance_management_frameworks.to_a
+              }
+            end
+          end
+
+          context "when the group is the CSP Group" do
+            include Security::PolicyCspHelpers
+
+            before do
+              project.clear_memoization(:organization_policy_setting)
+              stub_csp_group(csp_group)
+            end
+
+            it "adds the framework association for the CSP framework" do
+              expect { update_framework }.to change {
+                project.reload.compliance_management_frameworks
+              }.from([]).to(
+                match_array([csp_framework])
+              )
+            end
+
+            it 'logs audit events' do
+              expect { update_framework }.to change {
+                AuditEvent.where("details LIKE ?", "%compliance_framework_added%").count
+              }.by(1)
+            end
+
+            it 'enqueues the ProjectComplianceEvaluatorWorker' do
+              expect(ComplianceManagement::ProjectComplianceEvaluatorWorker).to receive(:perform_in).with(
+                ComplianceManagement::ComplianceFramework::ProjectSettings::PROJECT_EVALUATOR_WORKER_DELAY,
+                csp_framework.id, [project.id]
+              ).and_call_original
+
+              update_framework
+            end
+
+            it 'publishes Projects::ComplianceFrameworkChangedEvent' do
+              expect(::Gitlab::EventStore).to receive(:publish)
+                .with(an_instance_of(::Projects::ComplianceFrameworkChangedEvent))
+
+              update_framework
+            end
+          end
         end
 
         context 'when project already has some frameworks associated with it' do
@@ -55,7 +124,11 @@ RSpec.describe ComplianceManagement::Frameworks::UpdateProjectService, feature_c
           it 'adds and removes framework associations' do
             expect { update_framework }.to change {
               project.reload.compliance_management_frameworks
-            }.from([framework2, framework3, framework4]).to([framework1, framework2])
+            }.from(
+              match_array([framework2, framework3, framework4])
+            ).to(
+              match_array([framework1, framework2])
+            )
           end
 
           it 'logs audit events' do
@@ -72,10 +145,36 @@ RSpec.describe ComplianceManagement::Frameworks::UpdateProjectService, feature_c
 
             update_framework
           end
+
+          it 'enqueues the ProjectComplianceEvaluatorWorker' do
+            expect(ComplianceManagement::ProjectComplianceEvaluatorWorker).to receive(:perform_in).with(
+              ComplianceManagement::ComplianceFramework::ProjectSettings::PROJECT_EVALUATOR_WORKER_DELAY,
+              framework1.id, [project.id]
+            ).once.and_call_original
+
+            update_framework
+          end
+
+          it 'enqueues the ProjectComplianceStatusesRemovalWorker' do
+            expect(ComplianceManagement::ComplianceFramework::ProjectComplianceStatusesRemovalWorker)
+              .to receive(:perform_in).with(
+                ComplianceManagement::ComplianceFramework::ProjectSettings::PROJECT_EVALUATOR_WORKER_DELAY,
+                project.id, framework3.id
+              ).once.ordered.and_call_original
+            expect(ComplianceManagement::ComplianceFramework::ProjectComplianceStatusesRemovalWorker)
+              .to receive(:perform_in).with(
+                ComplianceManagement::ComplianceFramework::ProjectSettings::PROJECT_EVALUATOR_WORKER_DELAY,
+                project.id, framework4.id
+              ).once.ordered.and_call_original
+
+            update_framework
+          end
         end
 
         context 'when there is an error while saving framework project setting' do
-          it 'returns error' do
+          it 'returns error', :aggregate_failures do
+            expect(ComplianceManagement::ProjectComplianceEvaluatorWorker).not_to receive(:perform_in)
+
             save_error_message = 'Not able to save project settings for compliance framework'
             error_message = "Error while adding framework #{frameworks.first.name}. Errors: #{save_error_message}"
 

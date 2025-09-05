@@ -3,6 +3,7 @@ import Vue from 'vue';
 import {
   GlFormCheckbox,
   GlButton,
+  GlBadge,
   GlLink,
   GlAlert,
   GlLoadingIcon,
@@ -14,7 +15,7 @@ import {
 
 import { __, s__ } from '~/locale';
 import { createAlert } from '~/alert';
-
+import InternalEvents from '~/tracking/internal_events';
 import CreateForm from 'ee/groups/settings/compliance_frameworks/components/create_form.vue';
 import EditForm from 'ee/groups/settings/compliance_frameworks/components/edit_form.vue';
 import getComplianceFrameworkQuery from 'ee/graphql_shared/queries/get_compliance_framework.query.graphql';
@@ -39,6 +40,7 @@ export default {
     SelectionOperations,
 
     GlButton,
+    GlBadge,
     GlFormCheckbox,
     GlLink,
     GlLoadingIcon,
@@ -47,6 +49,8 @@ export default {
     GlAlert,
     GlSprintf,
   },
+  mixins: [InternalEvents.mixin()],
+  inject: ['canAdminComplianceFrameworks'],
   props: {
     projects: {
       type: Array,
@@ -59,6 +63,11 @@ export default {
     groupPath: {
       type: String,
       required: true,
+    },
+    projectPath: {
+      type: String,
+      required: false,
+      default: null,
     },
     rootAncestor: {
       type: Object,
@@ -77,7 +86,7 @@ export default {
         return { fullPath: this.groupPath };
       },
       update(data) {
-        return data.namespace.complianceFrameworks.nodes || [];
+        return data.namespace.complianceFrameworks?.nodes || [];
       },
       error(error) {
         createAlert({
@@ -101,9 +110,10 @@ export default {
   },
   computed: {
     isFrameworkEditingEnabled() {
-      return isTopLevelGroup(this.groupPath, this.rootAncestor.path);
+      return (
+        isTopLevelGroup(this.groupPath, this.rootAncestor.path) && this.canAdminComplianceFrameworks
+      );
     },
-
     tableFields() {
       const selectionField = {
         key: 'selected',
@@ -111,17 +121,14 @@ export default {
         thClass: '!gl-align-middle',
         tdClass: '!gl-align-middle',
       };
-      return [...(this.isEditingEnabled ? [selectionField] : []), ...this.$options.fields];
-    },
 
-    hasProjects() {
-      return this.projects.length > 0;
-    },
+      const shouldIncludeSelection = this.canAdminComplianceFrameworks && !this.projectPath;
 
+      return [...(shouldIncludeSelection ? [selectionField] : []), ...this.$options.fields];
+    },
     hasSelectedProjects() {
       return this.selectedRows.length > 0;
     },
-
     hasSelectedAllProjects() {
       return this.selectedRows.length === this.projects.length;
     },
@@ -131,7 +138,13 @@ export default {
         : this.$options.i18n.noProjectsFound;
     },
     showNoFrameworksAlert() {
-      return !this.frameworks.length && !this.isLoading && !this.isFrameworkEditingEnabled;
+      return (
+        !this.projectPath &&
+        !this.frameworks.length &&
+        !this.isLoading &&
+        !isTopLevelGroup(this.groupPath, this.rootAncestor.path) &&
+        this.canAdminComplianceFrameworks
+      );
     },
     isFrameworkSelectionAvailable() {
       return this.isFrameworkEditingEnabled || this.frameworks.length;
@@ -141,7 +154,6 @@ export default {
     updateSelectedRows(selection) {
       this.selectedRows = selection;
     },
-
     qaRowAttributes(project, type) {
       if (type === 'row') {
         return {
@@ -152,7 +164,6 @@ export default {
 
       return {};
     },
-
     async applyOperations(operations) {
       const isBulkAction = operations.length > 1;
       try {
@@ -175,6 +186,11 @@ export default {
         if (errors.length) {
           throw errors[0];
         }
+
+        this.trackEvent('apply_compliance_framework', {
+          property: operations.map((entry) => entry.projectId).join(','),
+        });
+
         if (isBulkAction) {
           this.$toast.show(this.$options.i18n.successUpdateToastMessage, {
             action: {
@@ -201,7 +217,6 @@ export default {
         this.$emit('updated');
       }
     },
-
     async applySingleItemOperation(operation) {
       try {
         this.projectsPendindSingleOperation.push(operation.projectId);
@@ -212,22 +227,18 @@ export default {
         );
       }
     },
-
     hasPendingSingleOperation(projectId) {
       return this.projectsPendindSingleOperation.indexOf(projectId) > -1;
     },
-
     createComplianceFramework(projectId, frameworks = []) {
       this.projectWhichInvokedModal = projectId;
       this.selectedFrameworkIds = frameworks.map((f) => f.id);
       this.$refs.createModal.show();
     },
-
     getFrameworkIdsToApply(frameworks, idsToDelete) {
       const frameworkIds = frameworks.map((f) => f.id);
       return frameworkIds.filter((id) => !idsToDelete.includes(id));
     },
-
     handleItemDelete(projectId, frameworkId, frameworks = []) {
       const frameworksToApply = this.getFrameworkIdsToApply(frameworks, [frameworkId]);
       this.applySingleItemOperation({
@@ -235,7 +246,6 @@ export default {
         frameworkIds: frameworksToApply,
       });
     },
-
     selectNewlyCreatedFramework({ framework }) {
       const projectId = this.projectWhichInvokedModal;
       const frameworkIds = this.selectedFrameworkIds;
@@ -249,25 +259,17 @@ export default {
         });
       }
     },
-
     resetCreateModal() {
       this.projectWhichInvokedModal = null;
       this.selectedFrameworkIds = [];
       this.$refs.createModal.hide();
     },
-
     resetEditModal() {
       this.frameworkSelectedForEdit = null;
       this.$refs.editModal.hide();
     },
   },
   fields: [
-    {
-      key: 'selected',
-      sortable: false,
-      thClass: '!gl-align-middle',
-      tdClass: '!gl-align-middle',
-    },
     {
       key: 'projectName',
       label: __('Project name'),
@@ -293,12 +295,14 @@ export default {
     {
       key: 'action',
       label: __('Action'),
+      thAlignRight: true,
       thClass: '!gl-align-middle',
-      tdClass: '!gl-align-middle',
+      tdClass: '!gl-text-right',
       sortable: false,
     },
   ],
   i18n: {
+    archived: __('Archived'),
     addTitle: s__('ComplianceFrameworks|New compliance framework'),
     editTitle: s__('ComplianceFrameworks|Edit compliance framework'),
 
@@ -357,6 +361,7 @@ export default {
       >
     </gl-alert>
     <selection-operations
+      v-if="!projectPath"
       :selection="selectedRows"
       :group-path="groupPath"
       :is-apply-in-progress="isApplyInProgress"
@@ -366,7 +371,7 @@ export default {
       @create="createComplianceFramework($options.BULK_FRAMEWORK_ID)"
     />
     <gl-table
-      :fields="$options.fields"
+      :fields="tableFields"
       :busy="isLoading"
       :items="projects"
       no-local-sorting
@@ -374,7 +379,7 @@ export default {
       stacked="lg"
       hover
       :tbody-tr-attr="qaRowAttributes"
-      selectable
+      :selectable="!projectPath"
       select-mode="multi"
       selected-variant="primary"
       @row-selected="updateSelectedRows"
@@ -400,6 +405,9 @@ export default {
       </template>
       <template #cell(projectName)="{ item }">
         <gl-link :href="item.webUrl" data-testid="project-name-link">{{ item.name }} </gl-link>
+        <gl-badge v-if="item.archived" variant="info" class="gl-mr-2">{{
+          $options.i18n.archived
+        }}</gl-badge>
       </template>
       <template #cell(projectPath)="{ item: { fullPath } }">
         {{ fullPath }}
@@ -411,8 +419,8 @@ export default {
         <framework-badge
           v-for="framework in complianceFrameworks"
           :key="framework.id"
-          closeable
-          :show-edit="isFrameworkEditingEnabled"
+          :closeable="canAdminComplianceFrameworks"
+          :popover-mode="isFrameworkEditingEnabled ? 'edit' : 'details'"
           class="gl-my-2 gl-mr-2 gl-inline-block"
           :framework="framework"
           @close="handleItemDelete(id, framework.id, complianceFrameworks)"
@@ -426,7 +434,7 @@ export default {
       </template>
       <template #cell(action)="{ item: { id, complianceFrameworks } }">
         <framework-selection-box
-          v-if="isFrameworkSelectionAvailable"
+          v-if="canAdminComplianceFrameworks && isFrameworkSelectionAvailable"
           :is-framework-creating-enabled="isFrameworkEditingEnabled"
           :selected="complianceFrameworks.map((f) => f.id)"
           :group-path="groupPath"

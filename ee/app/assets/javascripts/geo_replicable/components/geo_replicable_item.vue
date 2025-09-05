@@ -1,13 +1,16 @@
 <script>
-import { GlButton } from '@gitlab/ui';
-// eslint-disable-next-line no-restricted-imports
-import { mapActions, mapState } from 'vuex';
+import { GlSprintf } from '@gitlab/ui';
+import {
+  REPLICATION_STATUS_STATES,
+  VERIFICATION_STATUS_STATES,
+  REPLICATION_STATUS_LABELS,
+  VERIFICATION_STATUS_LABELS,
+} from 'ee/geo_shared/constants';
+import GeoListItem from 'ee/geo_shared/list/components/geo_list_item.vue';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { capitalizeFirstCharacter } from '~/lib/utils/text_utility';
-import { __, s__ } from '~/locale';
-import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { __, s__, sprintf } from '~/locale';
 import { ACTION_TYPES } from '../constants';
-import GeoReplicableStatus from './geo_replicable_status.vue';
-import GeoReplicableTimeAgo from './geo_replicable_time_ago.vue';
 
 export default {
   name: 'GeoReplicableItem',
@@ -16,24 +19,33 @@ export default {
     nA: __('Not applicable.'),
     resync: s__('Geo|Resync'),
     reverify: s__('Geo|Reverify'),
-    lastVerified: s__('Geo|Last time verified'),
+    lastVerified: s__('Geo|Verified'),
+    modelRecordId: s__('Geo|Model record: %{modelRecordId}'),
+    replicationStatus: s__('Geo|Replication: %{status}'),
+    verificationStatus: s__('Geo|Verification: %{status}'),
+    replicationFailure: s__('Geo|Replication failure'),
+    verificationFailure: s__('Geo|Verification failure'),
   },
   components: {
-    GlButton,
-    GeoReplicableTimeAgo,
-    GeoReplicableStatus,
+    GeoListItem,
+    GlSprintf,
   },
-  mixins: [glFeatureFlagMixin()],
+  inject: ['replicableBasePath', 'replicableClass'],
   props: {
-    name: {
-      type: String,
-      required: true,
-    },
     registryId: {
       type: [String, Number],
       required: true,
     },
+    modelRecordId: {
+      type: Number,
+      required: true,
+    },
     syncStatus: {
+      type: String,
+      required: false,
+      default: '',
+    },
+    verificationState: {
       type: String,
       required: false,
       default: '',
@@ -48,72 +60,147 @@ export default {
       required: false,
       default: '',
     },
+    lastSyncFailure: {
+      type: String,
+      required: false,
+      default: '',
+    },
+    verificationFailure: {
+      type: String,
+      required: false,
+      default: '',
+    },
   },
   computed: {
-    ...mapState(['verificationEnabled']),
     timeAgoArray() {
       return [
         {
-          label: capitalizeFirstCharacter(this.syncStatus),
+          label: capitalizeFirstCharacter(this.syncStatus?.toLowerCase()),
           dateString: this.lastSynced,
           defaultText: this.$options.i18n.unknown,
         },
         {
           label: this.$options.i18n.lastVerified,
           dateString: this.lastVerified,
-          defaultText: this.verificationEnabled
+          defaultText: this.replicableClass.verificationEnabled
             ? this.$options.i18n.unknown
             : this.$options.i18n.nA,
         },
       ];
     },
+    id() {
+      return getIdFromGraphQLId(this.registryId);
+    },
+    detailsPath() {
+      return `${this.replicableBasePath}/${getIdFromGraphQLId(this.id)}`;
+    },
+    name() {
+      return `${this.replicableClass.graphqlRegistryClass}/${this.id}`;
+    },
+    statusArray() {
+      const replicationStatus =
+        REPLICATION_STATUS_STATES[this.syncStatus?.toUpperCase()] ||
+        REPLICATION_STATUS_STATES.UNKNOWN;
+
+      const statuses = [
+        {
+          tooltip: sprintf(this.$options.i18n.replicationStatus, {
+            status: replicationStatus.title,
+          }),
+          icon: replicationStatus.icon,
+          variant: replicationStatus.variant,
+          label:
+            REPLICATION_STATUS_LABELS[replicationStatus.value] || REPLICATION_STATUS_LABELS.UNKNOWN,
+        },
+      ];
+
+      if (this.replicableClass.verificationEnabled) {
+        const verificationStatus =
+          VERIFICATION_STATUS_STATES[this.verificationState?.toUpperCase()] ||
+          VERIFICATION_STATUS_STATES.UNKNOWN;
+
+        statuses.push({
+          tooltip: sprintf(this.$options.i18n.verificationStatus, {
+            status: verificationStatus.title,
+          }),
+          icon: verificationStatus.icon,
+          variant: verificationStatus.variant,
+          label:
+            VERIFICATION_STATUS_LABELS[verificationStatus.value] ||
+            VERIFICATION_STATUS_LABELS.UNKNOWN,
+        });
+      }
+
+      return statuses;
+    },
+    actionsArray() {
+      const actions = [
+        {
+          id: 'geo-resync-item',
+          value: ACTION_TYPES.RESYNC,
+          text: this.$options.i18n.resync,
+          icon: 'retry',
+        },
+      ];
+
+      if (this.replicableClass.verificationEnabled) {
+        actions.push({
+          id: 'geo-reverify-item',
+          value: ACTION_TYPES.REVERIFY,
+          text: this.$options.i18n.reverify,
+        });
+      }
+
+      return actions;
+    },
+    errorsArray() {
+      const errors = [];
+
+      if (this.lastSyncFailure) {
+        errors.push({
+          label: this.$options.i18n.replicationFailure,
+          message: this.lastSyncFailure,
+        });
+      }
+
+      if (this.verificationFailure) {
+        errors.push({
+          label: this.$options.i18n.verificationFailure,
+          message: this.verificationFailure,
+        });
+      }
+
+      return errors;
+    },
   },
   methods: {
-    ...mapActions(['initiateReplicableAction']),
+    handleActionClicked(action) {
+      this.$emit('actionClicked', {
+        registryId: this.registryId,
+        name: this.name,
+        action: action.value,
+      });
+    },
   },
-  actionTypes: ACTION_TYPES,
 };
 </script>
 
 <template>
-  <div class="gl-border-b gl-p-5">
-    <div
-      class="geo-replicable-item-grid gl-grid gl-items-center gl-pb-4"
-      data-testid="replicable-item-header"
-    >
-      <geo-replicable-status :status="syncStatus" />
-      <span class="gl-font-bold">{{ name }}</span>
-      <div>
-        <gl-button
-          data-testid="geo-resync-item"
-          size="small"
-          @click="
-            initiateReplicableAction({ registryId, name, action: $options.actionTypes.RESYNC })
-          "
-        >
-          {{ $options.i18n.resync }}
-        </gl-button>
-        <gl-button
-          v-if="verificationEnabled"
-          data-testid="geo-reverify-item"
-          size="small"
-          @click="
-            initiateReplicableAction({ registryId, name, action: $options.actionTypes.REVERIFY })
-          "
-        >
-          {{ $options.i18n.reverify }}
-        </gl-button>
-      </div>
-    </div>
-    <div class="gl-flex gl-flex-wrap gl-items-center">
-      <geo-replicable-time-ago
-        v-for="(timeAgo, index) in timeAgoArray"
-        :key="index"
-        :label="timeAgo.label"
-        :date-string="timeAgo.dateString"
-        :default-text="timeAgo.defaultText"
-        :show-divider="index !== timeAgoArray.length - 1"
-      />
-    </div>
-  </div>
+  <geo-list-item
+    :name="name"
+    :details-path="detailsPath"
+    :status-array="statusArray"
+    :time-ago-array="timeAgoArray"
+    :actions-array="actionsArray"
+    :errors-array="errorsArray"
+    @actionClicked="handleActionClicked"
+  >
+    <template #extra-details>
+      <gl-sprintf :message="$options.i18n.modelRecordId">
+        <template #modelRecordId>
+          {{ modelRecordId }}
+        </template>
+      </gl-sprintf>
+    </template>
+  </geo-list-item>
 </template>

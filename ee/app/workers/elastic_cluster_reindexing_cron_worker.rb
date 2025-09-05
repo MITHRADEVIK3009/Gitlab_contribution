@@ -15,10 +15,12 @@ class ElasticClusterReindexingCronWorker
   idempotent!
 
   def perform
-    in_lock(self.class.name.underscore, ttl: 1.hour, retries: 10, sleep_sec: 1) do
-      Elastic::ReindexingTask.drop_old_indices!
+    return false unless ::Gitlab::CurrentSettings.elasticsearch_indexing?
 
-      task = Elastic::ReindexingTask.current
+    in_lock(self.class.name.underscore, ttl: 1.hour, retries: 10, sleep_sec: 1) do
+      Search::Elastic::ReindexingTask.drop_old_indices!
+
+      task = Search::Elastic::ReindexingTask.current
       break false unless task
 
       service.execute

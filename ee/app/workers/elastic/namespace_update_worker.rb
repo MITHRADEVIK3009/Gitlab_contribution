@@ -4,7 +4,6 @@ module Elastic
   class NamespaceUpdateWorker # rubocop:disable Scalability/IdempotentWorker
     include ApplicationWorker
     include Search::Worker
-    prepend IndexingControl
     prepend ::Geo::SkipSecondary
 
     data_consistency :sticky
@@ -27,11 +26,9 @@ module Elastic
 
       return unless user_ids
 
-      # rubocop:disable CodeReuse/ActiveRecord
-      User.where(id: user_ids).find_in_batches do |batch_of_users|
+      User.id_in(user_ids).find_in_batches do |batch_of_users|
         Elastic::ProcessBookkeepingService.track!(*batch_of_users)
       end
-      # rubocop:enable CodeReuse/ActiveRecord
     end
 
     def update_namespace_associations(namespace)

@@ -2,13 +2,14 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Billing plan pages', :feature, :saas, :js, feature_category: :subscription_management do
+RSpec.describe 'Billing plan pages', :feature, :saas, :js, :with_organization_url_helpers, feature_category: :subscription_management do
   include SubscriptionPortalHelpers
   include Features::HandRaiseLeadHelpers
   include Features::BillingPlansHelpers
 
-  let(:user) { create(:user, first_name: 'James', last_name: 'Bond', organization: 'ACME') }
-  let(:auditor) { create(:auditor, first_name: 'James', last_name: 'Bond', organization: 'ACME') }
+  let(:user) { create(:user, first_name: 'James', last_name: 'Bond', user_detail_organization: 'ACME') }
+  let(:current_organization) { user.organization }
+  let(:auditor) { create(:auditor, first_name: 'James', last_name: 'Bond', user_detail_organization: 'ACME') }
   let(:namespace) { user.namespace }
   let(:free_plan) { create(:free_plan) }
   let(:bronze_plan) { create(:bronze_plan) }
@@ -25,7 +26,6 @@ RSpec.describe 'Billing plan pages', :feature, :saas, :js, feature_category: :su
     stub_billing_plans(namespace.id, plan.name, plans_data.to_json)
     stub_subscription_management_data(namespace.id)
     stub_temporary_extension_data(namespace.id)
-    stub_get_billing_account_details
 
     sign_in(user)
   end
@@ -252,6 +252,7 @@ RSpec.describe 'Billing plan pages', :feature, :saas, :js, feature_category: :su
           namespace: namespace,
           hosted_plan: plan,
           trial: true,
+          trial_starts_on: Date.current,
           trial_ends_on: Date.current.tomorrow,
           seats: 15
         )
@@ -287,7 +288,13 @@ RSpec.describe 'Billing plan pages', :feature, :saas, :js, feature_category: :su
 
   context 'group billing page' do
     let(:namespace) { create(:group) }
-    let!(:group_member) { create(:group_member, :owner, group: namespace, user: user) }
+
+    before do
+      namespace.add_owner(user)
+      # post_create_member_hook creates a subscription due to a license check.
+      # We delete it here so that subscription creation in the tests below do not violate the unique constraint
+      namespace.gitlab_subscription.destroy!
+    end
 
     context 'when a group is the top-level group' do
       let(:page_path) { group_billings_path(namespace) }
@@ -310,23 +317,6 @@ RSpec.describe 'Billing plan pages', :feature, :saas, :js, feature_category: :su
         it_behaves_like 'does not display the billing plans'
         it_behaves_like 'plan with subscription table'
         it_behaves_like 'subscription table with management buttons'
-      end
-
-      context 'on premium' do
-        let(:plan) { premium_plan }
-        let!(:subscription) { create(:gitlab_subscription, namespace: namespace, hosted_plan: plan, seats: 15) }
-
-        before do
-          visit page_path
-        end
-
-        it 'renders in-app hand raise lead for code suggestions' do
-          find_by_testid('code-suggestions-hand-raise-lead-button').click
-
-          fill_in_and_submit_hand_raise_lead(
-            user, namespace, glm_content: 'code-suggestions', product_interaction: 'Requested Contact-Duo Pro Add-On'
-          )
-        end
       end
 
       context 'on bronze' do

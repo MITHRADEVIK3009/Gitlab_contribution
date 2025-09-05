@@ -12,7 +12,7 @@ class UpdateAllMirrorsWorker # rubocop:disable Scalability/IdempotentWorker
   SCHEDULE_WAIT_TIMEOUT = 2.minutes
   LEASE_KEY = 'update_all_mirrors'
   RESCHEDULE_WAIT = 1.second
-  STUCK_JOBS_DURATION_THRESHOLD = 30.minutes.ago
+  STUCK_JOBS_DURATION_THRESHOLD = 30.minutes
   STUCK_JOBS_LIMIT = 3000
 
   def perform
@@ -48,9 +48,7 @@ class UpdateAllMirrorsWorker # rubocop:disable Scalability/IdempotentWorker
   # for how long it takes StuckImportJob to run, and instead mark them as failed on the next run of this worker.
   # See https://gitlab.com/gitlab-org/gitlab/-/issues/477716.
   def fail_stuck_mirrors!
-    return unless Feature.enabled?(:fail_stuck_mirrors, Feature.current_request)
-
-    Project.stuck_mirrors(STUCK_JOBS_DURATION_THRESHOLD, STUCK_JOBS_LIMIT).each do |project|
+    Project.stuck_mirrors(STUCK_JOBS_DURATION_THRESHOLD.ago, STUCK_JOBS_LIMIT).each do |project|
       project.import_state.mark_as_failed('Project import state stuck in scheduled for too long')
     end
   end
@@ -128,22 +126,12 @@ class UpdateAllMirrorsWorker # rubocop:disable Scalability/IdempotentWorker
     ::Gitlab::ExclusiveLease.cancel(LEASE_KEY, uuid)
   end
 
-  # rubocop: disable CodeReuse/ActiveRecord
   def pull_mirrors_batch(freeze_at:, batch_size:, offset_at: nil)
-    relation = Project
-      .non_archived
-      .without_deleted
-      .mirrors_to_sync(freeze_at)
-      .reorder('import_state.next_execution_timestamp')
-      .limit(batch_size)
+    Project
+      .mirrors_to_sync(freeze_at, limit: batch_size, offset_at: offset_at)
       .with_route
       .with_namespace # Used by `project.mirror?`
-
-    relation = relation.where('import_state.next_execution_timestamp > ?', offset_at) if offset_at
-
-    relation
   end
-  # rubocop: enable CodeReuse/ActiveRecord
 
   def schedule_projects_in_batch(projects)
     return if projects.empty?

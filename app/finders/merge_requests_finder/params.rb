@@ -20,6 +20,13 @@ class MergeRequestsFinder
       end
     end
 
+    def ignored_reviewer
+      return unless params[:ignored_reviewer_username].present?
+
+      User.find_by_username(params[:ignored_reviewer_username])
+    end
+    strong_memoize_attr :ignored_reviewer
+
     def assigned_user
       strong_memoize(:assigned_user) do
         next unless params[:assigned_user_id].present?
@@ -56,6 +63,12 @@ class MergeRequestsFinder
       elsif params[:review_states].present?
         params[:review_states].map { |state| MergeRequestReviewer.states[state] }
       end
+    end
+
+    def not_review_states
+      return unless params[:not][:review_states].present?
+
+      params[:not][:review_states].map { |state| MergeRequestReviewer.states[state] }
     end
   end
 end

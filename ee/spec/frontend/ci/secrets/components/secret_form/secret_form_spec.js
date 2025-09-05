@@ -1,28 +1,40 @@
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
-import { GlCollapsibleListbox, GlDatepicker, GlFormInput, GlFormTextarea } from '@gitlab/ui';
-import { DETAILS_ROUTE_NAME } from 'ee/ci/secrets/constants';
+import VueRouter from 'vue-router';
+import {
+  GlCollapsibleListbox,
+  GlDatepicker,
+  GlFormInput,
+  GlFormTextarea,
+  GlModal,
+  GlSprintf,
+} from '@gitlab/ui';
 import { createAlert } from '~/alert';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-import { getDateInFuture } from '~/lib/utils/datetime_utility';
 import { shallowMountExtended, mountExtended } from 'helpers/vue_test_utils_helper';
 import CiEnvironmentsDropdown from '~/ci/common/private/ci_environments_dropdown';
 import SecretForm from 'ee/ci/secrets/components/secret_form/secret_form.vue';
+import createRouter from 'ee/ci/secrets/router';
 import SecretBranchesField from 'ee/ci/secrets/components/secret_form/secret_branches_field.vue';
-import { mockProjectSecret, mockSecretId } from '../../mock_data';
+import createSecretMutation from 'ee/ci/secrets/graphql/mutations/create_secret.mutation.graphql';
+import updateSecretMutation from 'ee/ci/secrets/graphql/mutations/update_secret.mutation.graphql';
+import getProjectBranches from 'ee/ci/secrets/graphql/queries/get_project_branches.query.graphql';
+import { DETAILS_ROUTE_NAME } from 'ee/ci/secrets/constants';
+import { stubComponent, RENDER_ALL_SLOTS_TEMPLATE } from 'helpers/stub_component';
+import { mockProjectBranches, mockProjectSecret, mockProjectUpdateSecret } from '../../mock_data';
 
 jest.mock('~/alert');
 Vue.use(VueApollo);
+Vue.use(VueRouter);
 
 describe('SecretForm component', () => {
   let wrapper;
   let mockApollo;
   let mockCreateSecretResponse;
-  const mockRouter = {
-    push: jest.fn(),
-    currentRoute: {},
-  };
+  let mockUpdateSecretResponse;
+  let mockProjectBranchesResponse;
+  const router = createRouter('/', {});
 
   const defaultProps = {
     areEnvironmentsLoading: false,
@@ -34,67 +46,61 @@ describe('SecretForm component', () => {
 
   const findAddCronButton = () => wrapper.findByTestId('add-custom-rotation-button');
   const findCronField = () => wrapper.findByTestId('secret-cron');
+  const findConfirmEditModal = () => wrapper.findComponent(GlModal);
   const findBranchField = () => wrapper.findComponent(SecretBranchesField);
   const findDescriptionField = () => wrapper.findByTestId('secret-description');
   const findDescriptionFieldGroup = () => wrapper.findByTestId('secret-description-field-group');
   const findExpirationField = () => wrapper.findComponent(GlDatepicker);
   const findEnvironmentsDropdown = () => wrapper.findComponent(CiEnvironmentsDropdown);
-  const findKeyFieldGroup = () => wrapper.findByTestId('secret-key-field-group');
-  const findKeyField = () => findKeyFieldGroup().findComponent(GlFormInput);
+  const findNameFieldGroup = () => wrapper.findByTestId('secret-name-field-group');
+  const findNameField = () => findNameFieldGroup().findComponent(GlFormInput);
   const findRotationPeriodField = () => wrapper.findComponent(GlCollapsibleListbox);
   const findValueFieldGroup = () => wrapper.findByTestId('secret-value-field-group');
   const findValueField = () => findValueFieldGroup().findComponent(GlFormTextarea);
   const findSubmitButton = () => wrapper.findByTestId('submit-form-button');
 
   const createComponent = ({ props, mountFn = shallowMountExtended, stubs } = {}) => {
-    const mockResolvers = {
-      Mutation: {
-        createSecret: mockCreateSecretResponse,
-      },
-    };
+    const handlers = [
+      [createSecretMutation, mockCreateSecretResponse],
+      [updateSecretMutation, mockUpdateSecretResponse],
+      [getProjectBranches, mockProjectBranchesResponse],
+    ];
 
-    mockApollo = createMockApollo([], mockResolvers);
+    mockApollo = createMockApollo(handlers);
 
     wrapper = mountFn(SecretForm, {
+      router,
       apolloProvider: mockApollo,
-      mocks: {
-        $router: mockRouter,
-      },
       propsData: {
         ...defaultProps,
         ...props,
       },
-      stubs,
+      stubs: {
+        GlSprintf,
+        GlModal: stubComponent(GlModal, {
+          template: RENDER_ALL_SLOTS_TEMPLATE,
+        }),
+        ...stubs,
+      },
     });
   };
 
   const today = new Date();
-  const expirationDate = getDateInFuture(today, 1);
-
-  const inputExpiration = () => {
-    findExpirationField().vm.$emit('input', { endDate: '' });
-    findExpirationField().vm.$emit('input', expirationDate);
-  };
 
   const inputRequiredFields = async () => {
-    findKeyField().vm.$emit('input', 'SECRET_KEY');
+    findNameField().vm.$emit('input', 'SECRET_KEY');
     findValueField().vm.$emit('input', 'SECRET_VALUE');
+    findDescriptionField().vm.$emit('input', 'This is a secret');
     findBranchField().vm.$emit('select-branch', 'main');
     findEnvironmentsDropdown().vm.$emit('select-environment', '*');
 
     await nextTick();
-
-    inputExpiration();
-  };
-
-  const submitSecret = async () => {
-    await inputRequiredFields();
-
-    findSubmitButton().vm.$emit('click');
   };
 
   beforeEach(() => {
     mockCreateSecretResponse = jest.fn();
+    mockUpdateSecretResponse = jest.fn();
+    mockProjectBranchesResponse = jest.fn().mockResolvedValue(mockProjectBranches);
   });
 
   afterEach(() => {
@@ -111,14 +117,21 @@ describe('SecretForm component', () => {
       expect(findDescriptionField().exists()).toBe(true);
       expect(findExpirationField().exists()).toBe(true);
       expect(findEnvironmentsDropdown().exists()).toBe(true);
-      expect(findKeyField().exists()).toBe(true);
+      expect(findNameField().exists()).toBe(true);
       expect(findRotationPeriodField().exists()).toBe(true);
+
       expect(findValueField().exists()).toBe(true);
+      expect(findValueField().attributes('placeholder')).toBe('Enter a value for the secret');
+      expect(findValueField().attributes('disabled')).toBeUndefined();
     });
 
     it('sets expiration date in the future', () => {
       const expirationMinDate = findExpirationField().props('minDate').getTime();
       expect(expirationMinDate).toBeGreaterThan(today.getTime());
+    });
+
+    it('does not show the confirmation modal', () => {
+      expect(findConfirmEditModal().props('visible')).toBe(false);
     });
   });
 
@@ -134,10 +147,6 @@ describe('SecretForm component', () => {
       await nextTick();
 
       expect(findEnvironmentsDropdown().props('selectedEnvironmentScope')).toBe('staging');
-    });
-
-    it('does not require environment (shows Not Applicable option)', () => {
-      expect(findEnvironmentsDropdown().props('isEnvironmentRequired')).toBe(false);
     });
 
     it('bubbles up the search event', async () => {
@@ -197,19 +206,19 @@ describe('SecretForm component', () => {
       createComponent();
     });
 
-    it('validates key field', async () => {
-      expect(findKeyField().attributes('state')).toBe('true');
+    it('validates name field', async () => {
+      expect(findNameField().attributes('state')).toBe('true');
 
-      findKeyField().vm.$emit('input', '');
+      findNameField().vm.$emit('input', '');
       await nextTick();
 
-      expect(findKeyField().attributes('state')).toBeUndefined();
-      expect(findKeyFieldGroup().attributes('invalid-feedback')).toBe('This field is required');
+      expect(findNameField().attributes('state')).toBeUndefined();
+      expect(findNameFieldGroup().attributes('invalid-feedback')).toBe('This field is required.');
 
-      findKeyField().vm.$emit('input', 'SECRET_KEY');
+      findNameField().vm.$emit('input', 'SECRET_KEY');
       await nextTick();
 
-      expect(findKeyField().attributes('state')).toBe('true');
+      expect(findNameField().attributes('state')).toBe('true');
     });
 
     it('validates value field', async () => {
@@ -219,7 +228,7 @@ describe('SecretForm component', () => {
       await nextTick();
 
       expect(findValueField().attributes('state')).toBeUndefined();
-      expect(findValueFieldGroup().attributes('invalid-feedback')).toBe('This field is required');
+      expect(findValueFieldGroup().attributes('invalid-feedback')).toBe('This field is required.');
 
       findValueField().vm.$emit('input', 'SECRET_VALUE');
       await nextTick();
@@ -239,7 +248,7 @@ describe('SecretForm component', () => {
 
       expect(findDescriptionField().attributes('state')).toBeUndefined();
       expect(findDescriptionFieldGroup().attributes('invalid-feedback')).toBe(
-        'Description must be 200 characters or less.',
+        'This field is required and must be 200 characters or less.',
       );
 
       findDescriptionField().vm.$emit('input', 'This is a short description of the secret.');
@@ -247,11 +256,11 @@ describe('SecretForm component', () => {
 
       expect(findDescriptionField().attributes('state')).toBe('true');
 
-      // description can be empty
+      // description cannot be empty
       findDescriptionField().vm.$emit('input', '');
       await nextTick();
 
-      expect(findDescriptionField().attributes('state')).toBe('true');
+      expect(findDescriptionField().attributes('state')).toBeUndefined();
     });
 
     it('submit button is enabled when required fields have input', async () => {
@@ -264,15 +273,25 @@ describe('SecretForm component', () => {
     });
   });
 
-  describe('form submission', () => {
+  describe('creating a new secret', () => {
+    const createSecret = async () => {
+      await inputRequiredFields();
+
+      findSubmitButton().vm.$emit('click');
+    };
+
     beforeEach(() => {
       createComponent({ mountFn: mountExtended });
     });
 
-    it('while submitting', async () => {
+    it('renders the correct text for submit button', () => {
+      expect(findSubmitButton().text()).toBe('Add secret');
+    });
+
+    it('renders loading icon while submitting', async () => {
       expect(findSubmitButton().props('loading')).toBe(false);
 
-      await submitSecret();
+      await createSecret();
       await nextTick();
 
       expect(findSubmitButton().props('loading')).toBe(true);
@@ -284,13 +303,32 @@ describe('SecretForm component', () => {
         createComponent({ mountFn: mountExtended });
       });
 
-      it('redirects to the secret details page', async () => {
-        await submitSecret();
+      it('calls the create mutation with the correct variables', async () => {
+        await createSecret();
         await waitForPromises();
 
-        expect(mockRouter.push).toHaveBeenCalledWith({
+        expect(mockCreateSecretResponse).toHaveBeenCalledTimes(1);
+        expect(mockCreateSecretResponse).toHaveBeenCalledWith({
+          branch: 'main',
+          description: 'This is a secret',
+          environment: '*',
+          name: 'SECRET_KEY',
+          projectPath: 'path/to/project',
+          rotationPeriod: '',
+          secret: 'SECRET_VALUE',
+        });
+      });
+
+      it('redirects to the secret details page', async () => {
+        const routerPushSpy = jest
+          .spyOn(router, 'push')
+          .mockImplementation(() => Promise.resolve());
+        await createSecret();
+        await waitForPromises();
+
+        expect(routerPushSpy).toHaveBeenCalledWith({
           name: DETAILS_ROUTE_NAME,
-          params: { id: mockSecretId },
+          params: { secretName: 'SECRET_KEY' },
         });
       });
     });
@@ -304,7 +342,7 @@ describe('SecretForm component', () => {
       });
 
       it('renders error message from API', async () => {
-        await submitSecret();
+        await createSecret();
         await waitForPromises();
 
         expect(findSubmitButton().props('loading')).toBe(false);
@@ -319,8 +357,212 @@ describe('SecretForm component', () => {
       });
 
       it('renders error message from API', async () => {
-        await submitSecret();
+        await createSecret();
         await waitForPromises();
+
+        expect(findSubmitButton().props('loading')).toBe(false);
+        expect(createAlert).toHaveBeenCalledWith({
+          message: 'Something went wrong on our end. Please try again.',
+        });
+      });
+    });
+  });
+
+  describe('editing a secret', () => {
+    beforeEach(async () => {
+      createComponent({
+        mountFn: mountExtended,
+        props: {
+          isEditing: true,
+          secretData: {
+            branch: 'feat-1',
+            description: 'This is a secret',
+            environment: 'production',
+            name: 'PROD_PWD',
+            metadataVersion: 1,
+          },
+        },
+      });
+
+      await nextTick();
+    });
+
+    it('does not render name field', () => {
+      expect(findNameFieldGroup().exists()).toBe(false);
+    });
+
+    it('loads fetched secret data', () => {
+      expect(findBranchField().props('selectedBranch')).toBe('feat-1');
+      expect(findDescriptionField().props('value')).toBe('This is a secret');
+      expect(findEnvironmentsDropdown().props('selectedEnvironmentScope')).toBe('production');
+    });
+
+    it('allows value field to be empty', async () => {
+      expect(findValueFieldGroup().attributes('state')).toBeUndefined();
+
+      findValueField().vm.$emit('input', 'EDITED_SECRET_VALUE');
+      await nextTick();
+
+      expect(findValueFieldGroup().attributes('state')).toBeUndefined();
+
+      findValueField().vm.$emit('input', '');
+      await nextTick();
+
+      expect(findValueFieldGroup().attributes('state')).toBeUndefined();
+    });
+
+    it('renders the correct text for submit button', () => {
+      expect(findSubmitButton().text()).toBe('Save changes');
+    });
+
+    it('submit button is already enabled', () => {
+      expect(findSubmitButton().props('disabled')).toBe(false);
+    });
+
+    it('opens confirmation modal when submitting', async () => {
+      findSubmitButton().vm.$emit('click');
+      await nextTick();
+
+      expect(findConfirmEditModal().text()).toContain(
+        'Are you sure you want to update secret PROD_PWD?',
+      );
+      expect(findConfirmEditModal().props('visible')).toBe(true);
+    });
+
+    it.each`
+      modalEvent
+      ${'canceled'}
+      ${'hidden'}
+      ${'secondary'}
+    `('hides modal when $modalEvent event is triggered', async ({ modalEvent }) => {
+      findSubmitButton().vm.$emit('click');
+      await nextTick();
+
+      expect(findConfirmEditModal().props('visible')).toBe(true);
+
+      findConfirmEditModal().vm.$emit(modalEvent);
+      await nextTick();
+
+      expect(findConfirmEditModal().props('visible')).toBe(false);
+    });
+
+    const editSecret = async ({ finishRequest = true, editValue = true } = {}) => {
+      if (editValue) {
+        findValueField().vm.$emit('input', 'EDITED_SECRET_VALUE');
+      }
+
+      findDescriptionField().vm.$emit('input', 'This is an edited secret');
+      findBranchField().vm.$emit('select-branch', 'edit-branch');
+      findEnvironmentsDropdown().vm.$emit('select-environment', 'edit-env');
+      await nextTick();
+
+      findSubmitButton().vm.$emit('click');
+      await nextTick();
+
+      findConfirmEditModal().vm.$emit('primary', { preventDefault: jest.fn() });
+
+      if (finishRequest) {
+        await waitForPromises();
+      }
+      await nextTick();
+    };
+
+    describe('when submitting form', () => {
+      it('hides confirmation modal', async () => {
+        await editSecret();
+
+        expect(findConfirmEditModal().props('visible')).toBe(false);
+      });
+
+      it('renders loading icon while submitting', async () => {
+        await editSecret({ finishRequest: false });
+
+        expect(findSubmitButton().props('loading')).toBe(true);
+      });
+    });
+
+    describe('when update is successful', () => {
+      beforeEach(() => {
+        mockUpdateSecretResponse.mockResolvedValue(
+          mockProjectUpdateSecret({
+            branch: 'edit-branch',
+            description: 'This is an edited secret',
+            environment: 'edit-env',
+            name: 'PROD_PWD',
+            secret: 'EDITED_SECRET_VALUE',
+          }),
+        );
+      });
+
+      it('calls the create mutation with the correct variables', async () => {
+        await editSecret();
+
+        expect(mockUpdateSecretResponse).toHaveBeenCalledTimes(1);
+        expect(mockUpdateSecretResponse).toHaveBeenCalledWith({
+          branch: 'edit-branch',
+          description: 'This is an edited secret',
+          environment: 'edit-env',
+          metadataVersion: 1,
+          expiration: undefined,
+          name: 'PROD_PWD',
+          projectPath: 'path/to/project',
+          rotationPeriod: '',
+          secret: 'EDITED_SECRET_VALUE',
+        });
+      });
+
+      it('leaves value blank when it is not edited', async () => {
+        await editSecret({ editValue: false });
+
+        expect(mockUpdateSecretResponse).toHaveBeenCalledTimes(1);
+        expect(mockUpdateSecretResponse).toHaveBeenCalledWith(
+          expect.objectContaining({ secret: undefined }),
+        );
+      });
+
+      it('triggers toast message', async () => {
+        await editSecret();
+
+        expect(wrapper.emitted('show-secrets-toast')).toEqual([
+          ['Secret PROD_PWD was successfully updated.'],
+        ]);
+      });
+
+      it('redirects to the secret details page', async () => {
+        const routerPushSpy = jest
+          .spyOn(router, 'push')
+          .mockImplementation(() => Promise.resolve());
+        await editSecret();
+
+        expect(routerPushSpy).toHaveBeenCalledWith({
+          name: DETAILS_ROUTE_NAME,
+          params: { secretName: 'PROD_PWD' },
+        });
+      });
+    });
+
+    describe('when update returns errors', () => {
+      beforeEach(() => {
+        mockUpdateSecretResponse.mockResolvedValue(
+          mockProjectUpdateSecret({ errors: ['Cannot update secret.'] }),
+        );
+      });
+
+      it('renders error message from API', async () => {
+        await editSecret();
+
+        expect(findSubmitButton().props('loading')).toBe(false);
+        expect(createAlert).toHaveBeenCalledWith({ message: 'Cannot update secret.' });
+      });
+    });
+
+    describe('when update fails', () => {
+      beforeEach(() => {
+        mockUpdateSecretResponse.mockRejectedValue(new Error());
+      });
+
+      it('renders error message', async () => {
+        await editSecret();
 
         expect(findSubmitButton().props('loading')).toBe(false);
         expect(createAlert).toHaveBeenCalledWith({

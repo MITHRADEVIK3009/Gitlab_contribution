@@ -24,7 +24,7 @@ export default {
       required: true,
     },
     diffsCount: {
-      type: String,
+      type: [String, Number],
       default: '',
       required: false,
     },
@@ -37,6 +37,33 @@ export default {
       type: Number,
       required: false,
       default: null,
+    },
+    showWhitespace: {
+      type: Boolean,
+      required: true,
+    },
+    diffViewType: {
+      type: String,
+      required: true,
+    },
+    viewDiffsFileByFile: {
+      type: Boolean,
+      required: true,
+    },
+    isLoading: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    fileByFileSupported: {
+      type: Boolean,
+      required: false,
+      default: true,
+    },
+    hideOnNarrowScreen: {
+      type: Boolean,
+      required: false,
+      default: true,
     },
   },
   computed: {
@@ -67,9 +94,11 @@ export default {
   },
   methods: {
     expandAllFiles() {
+      if (this.isLoading) return;
       this.$emit('expandAllFiles');
     },
     collapseAllFiles() {
+      if (this.isLoading) return;
       this.$emit('collapseAllFiles');
     },
   },
@@ -77,13 +106,18 @@ export default {
 </script>
 
 <template>
-  <div class="gl-hidden gl-items-center gl-px-5 gl-pb-2 gl-pt-3 md:gl-flex">
+  <div
+    class="gl-items-center"
+    :class="hideOnNarrowScreen ? 'gl-hidden @md/panel:gl-flex' : 'gl-flex'"
+  >
     <template v-if="hasChanges">
       <diff-stats
-        class="inline-parallel-buttons ml-auto gl-hidden md:gl-flex"
+        v-if="diffsCount !== ''"
+        class="inline-parallel-buttons !gl-ml-auto"
         :diffs-count="diffsCount"
         :added-lines="addedLines"
         :removed-lines="removedLines"
+        :hide-on-narrow-screen="hideOnNarrowScreen"
       />
       <gl-button-group class="gl-mr-3">
         <gl-button
@@ -92,6 +126,7 @@ export default {
           variant="default"
           :aria-label="expandButtonInfo.title"
           :aria-keyshortcuts="expandButtonInfo.keys[0]"
+          :disabled="isLoading"
           @click="$emit('expandAllFiles')"
         />
         <gl-button
@@ -100,10 +135,19 @@ export default {
           variant="default"
           :aria-label="collapseButtonInfo.title"
           :aria-keyshortcuts="collapseButtonInfo.keys[0]"
+          :disabled="isLoading"
           @click="$emit('collapseAllFiles')"
         />
       </gl-button-group>
     </template>
-    <settings-dropdown />
+    <settings-dropdown
+      :show-whitespace="showWhitespace"
+      :view-diffs-file-by-file="viewDiffsFileByFile"
+      :diff-view-type="diffViewType"
+      :file-by-file-supported="fileByFileSupported"
+      @updateDiffViewType="$emit('updateDiffViewType', $event)"
+      @toggleWhitespace="$emit('toggleWhitespace', $event)"
+      @toggleFileByFile="$emit('toggleFileByFile', $event)"
+    />
   </div>
 </template>

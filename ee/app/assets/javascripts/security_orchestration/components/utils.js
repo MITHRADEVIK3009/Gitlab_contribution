@@ -1,4 +1,4 @@
-import { isEmpty } from 'lodash';
+import { isEmpty, uniqueId } from 'lodash';
 import { safeLoad } from 'js-yaml';
 import {
   EXCLUDING,
@@ -165,18 +165,86 @@ export const isScanningReport = (scanner) =>
   [REPORT_TYPE_CONTAINER_SCANNING, REPORT_TYPE_DEPENDENCY_SCANNING].includes(scanner);
 
 /**
- * Parses the policy from yaml to an object
- * @param {Object} manifest policy in yaml form
- * @returns
+ * Policy type, in this case, policy type is a wrapper
+ * for a policy content. This method extracts policy content from
+ * a wrapper
+ * @param manifest policy in yaml format
+ * @param type policy type
+ * @param withType whether include or not include type property in a policy body
+ * @returns {*|{policy: {}}}
  */
-export const fromYaml = ({ manifest }) => {
+export const extractPolicyContent = ({ manifest, type, withType = false }) => {
+  const defaultPayload = {};
+
   try {
-    return safeLoad(manifest, { json: true });
+    const parsedYaml = safeLoad(manifest, { json: true });
+
+    /**
+     * Remove type property from yaml
+     * Type now is a parent property
+     */
+    const hasLegacyTypeRootProperty = 'type' in parsedYaml;
+    if (hasLegacyTypeRootProperty) {
+      delete parsedYaml.type;
+    }
+
+    const hasNewTypeRootProperty = type in parsedYaml;
+    const extractedPolicy = hasNewTypeRootProperty ? parsedYaml[type] : parsedYaml;
+
+    const isArray = Array.isArray(extractedPolicy);
+    const policy = isArray ? extractedPolicy[0] : extractedPolicy;
+
+    if (withType) {
+      policy.type = type;
+    }
+
+    return policy || defaultPayload;
+  } catch {
+    return defaultPayload;
+  }
+};
+
+export const addIdsToPolicy = (policy) => {
+  const updatedPolicy = { ...policy };
+
+  if (updatedPolicy.actions) {
+    updatedPolicy.actions = policy.actions?.map((action) => ({
+      ...action,
+      id: uniqueId('action_'),
+    }));
+  }
+
+  if (updatedPolicy.rules) {
+    updatedPolicy.rules = policy.rules?.map((action) => ({ ...action, id: uniqueId('rule_') }));
+  }
+
+  return updatedPolicy;
+};
+
+/**
+ * Construct a policy object expected by the policy editor from a yaml manifest.
+ * @param {Object} options
+ * @param {String}  options.manifest a security policy in yaml form
+ * @returns {Object} security policy as JS object
+ */
+export const fromYaml = ({
+  manifest,
+  type = POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter,
+  addIds = true,
+}) => {
+  try {
+    const payload = extractPolicyContent({
+      manifest,
+      type,
+      withType: true,
+    });
+
+    return addIds ? addIdsToPolicy(payload) : payload;
   } catch {
     /**
      * Catch parsing error of safeLoad
      */
-    return { error: true, key: 'yaml-parsing' };
+    return {};
   }
 };
 

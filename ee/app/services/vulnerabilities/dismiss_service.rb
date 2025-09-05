@@ -16,7 +16,8 @@ module Vulnerabilities
     def execute
       raise Gitlab::Access::AccessDeniedError unless authorized?
 
-      update_vulnerability_with(state: :dismissed, dismissed_by: @user, dismissed_at: Time.current) do
+      update_vulnerability_with(state: :dismissed, dismissed_by: @user, dismissed_at: Time.current,
+        auto_resolved: false) do
         begin
           Vulnerabilities::StateTransition.create!(
             vulnerability: @vulnerability,
@@ -27,7 +28,7 @@ module Vulnerabilities
             author: @user
           )
 
-          Vulnerabilities::Read.by_vulnerabilities(@vulnerability).update_all(dismissal_reason: @dismissal_reason)
+          Vulnerabilities::Read.by_vulnerabilities(@vulnerability).update(dismissal_reason: @dismissal_reason)
         rescue ActiveRecord::RecordInvalid => invalid
           errors = invalid.record.errors
           messages = errors.full_messages.join
@@ -59,7 +60,6 @@ module Vulnerabilities
       {
         category: finding.report_type,
         feedback_type: 'dismissal',
-        project_fingerprint: finding.project_fingerprint,
         comment: @comment,
         dismissal_reason: @dismissal_reason,
         pipeline: @project.latest_ingested_security_pipeline,

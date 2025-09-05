@@ -8,6 +8,10 @@ RSpec.describe Search::Elastic::DeleteWorker, :elastic_helpers, feature_category
       described_class.new.perform({ task: :delete_project_associations })
     end
 
+    it 'is a pause_control worker' do
+      expect(described_class.get_pause_control).to eq(:advanced_search)
+    end
+
     context 'when Elasticsearch is disabled' do
       before do
         stub_ee_application_setting(elasticsearch_indexing: false)
@@ -35,9 +39,26 @@ RSpec.describe Search::Elastic::DeleteWorker, :elastic_helpers, feature_category
       end
 
       context 'when we pass valid task' do
-        it 'call the corresponding service' do
-          expect(::Search::Elastic::Delete::ProjectAssociationsService).to receive(:execute)
-          perform
+        context 'with delete_project_work_items task' do
+          subject(:perform) do
+            described_class.new.perform({ task: :delete_project_work_items })
+          end
+
+          it 'calls the corresponding service' do
+            expect(::Search::Elastic::Delete::ProjectWorkItemsService).to receive(:execute)
+            perform
+          end
+        end
+
+        context 'with delete_project_vulnerabilities task' do
+          subject(:perform) do
+            described_class.new.perform({ task: :delete_project_vulnerabilities })
+          end
+
+          it 'calls the corresponding service' do
+            expect(::Search::Elastic::Delete::VulnerabilityService).to receive(:execute)
+            perform
+          end
         end
       end
 

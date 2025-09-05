@@ -4,6 +4,7 @@ module EE
   module Types
     module ProjectType
       extend ActiveSupport::Concern
+      extend ::Gitlab::Utils::Override
 
       prepended do
         field :security_scanners, ::Types::SecurityScanners,
@@ -16,11 +17,18 @@ module EE
           description: 'List of security training providers for the project',
           resolver: ::Resolvers::SecurityTrainingProvidersResolver
 
+        field :vulnerability_archives, [::Types::Vulnerabilities::ArchiveType],
+          null: true,
+          description: 'All vulnerability archives of the project.',
+          experiment: { milestone: '17.9' },
+          resolver: ::Resolvers::Vulnerabilities::ArchivesResolver
+
         field :vulnerabilities, ::Types::VulnerabilityType.connection_type,
           null: true,
           extras: [:lookahead],
           description: 'Vulnerabilities reported on the project.',
-          resolver: ::Resolvers::VulnerabilitiesResolver
+          resolver: ::Resolvers::VulnerabilitiesResolver,
+          scopes: [:api, :read_api, :ai_workflows]
 
         field :vulnerability_scanners, ::Types::VulnerabilityScannerType.connection_type,
           null: true,
@@ -31,6 +39,12 @@ module EE
           null: true,
           description: 'The historical number of vulnerabilities per day for the project.',
           resolver: ::Resolvers::VulnerabilitiesCountPerDayResolver
+
+        field :vulnerability_statistic, ::Types::Security::VulnerabilityStatisticType,
+          null: true,
+          description: 'Counts for each vulnerability severity in the project.',
+          authorize: :read_vulnerability_statistics,
+          skip_type_authorization: :read_vulnerability_statistics
 
         field :vulnerability_severities_count, ::Types::VulnerabilitySeveritiesCountType,
           null: true,
@@ -54,7 +68,11 @@ module EE
 
         field :compliance_frameworks, ::Types::ComplianceManagement::ComplianceFrameworkType.connection_type,
           description: 'Compliance frameworks associated with the project.',
-          null: true
+          null: true do
+            argument :sort, ::Types::ComplianceManagement::ComplianceFrameworkSortEnum,
+              required: false,
+              description: 'Sort compliance frameworks by the criteria.'
+          end
 
         field :merge_request_violations,
           ::Types::ComplianceManagement::MergeRequests::ComplianceViolationType.connection_type,
@@ -70,9 +88,31 @@ module EE
           resolver: ::Resolvers::Projects::ComplianceStandards::ProjectAdherenceResolver,
           authorize: :read_compliance_adherence_report
 
+        field :compliance_control_status,
+          ::Types::ComplianceManagement::ComplianceFramework::ProjectControlStatusType.connection_type,
+          null: true,
+          description: 'Compliance control statuses for a project.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::ProjectControlStatusResolver,
+          authorize: :read_compliance_adherence_report,
+          experiment: { milestone: '17.11' }
+
+        field :compliance_requirement_statuses,
+          ::Types::ComplianceManagement::ComplianceFramework::ProjectRequirementStatusType.connection_type,
+          null: true,
+          description: 'Compliance requirement statuses for a project.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::ProjectRequirementStatusResolver,
+          authorize: :read_compliance_adherence_report,
+          experiment: { milestone: '18.0' }
+
         field :security_dashboard_path, GraphQL::Types::String,
           description: "Path to project's security dashboard.",
           null: true
+
+        field :vulnerability_identifier_search,
+          [GraphQL::Types::String],
+          resolver: ::Resolvers::Vulnerabilities::IdentifierSearchResolver,
+          null: true,
+          description: 'Search for vulnerabilities by identifier.'
 
         field :iterations, ::Types::IterationType.connection_type,
           null: true,
@@ -188,11 +228,19 @@ module EE
           extras: [:lookahead],
           resolver: ::Resolvers::PathLocksResolver
 
+        field :security_policies,
+          ::Types::SecurityOrchestration::SecurityPolicyType.connection_type,
+          calls_gitaly: true,
+          null: true,
+          description: 'All security policies of the project.',
+          resolver: ::Resolvers::SecurityOrchestration::SecurityPolicyResolver,
+          experiment: { milestone: '18.1' }
+
         field :vulnerability_management_policies,
           ::Types::Security::VulnerabilityManagementPolicyType.connection_type,
           calls_gitaly: true,
           null: true,
-          alpha: { milestone: '17.5' },
+          experiment: { milestone: '17.5' },
           description: 'Vulnerability Management Policies of the project.',
           resolver: ::Resolvers::Security::VulnerabilityManagementPolicyResolver
 
@@ -202,6 +250,13 @@ module EE
           null: true,
           description: 'Pipeline Execution Policies of the project.',
           resolver: ::Resolvers::SecurityOrchestration::PipelineExecutionPolicyResolver
+
+        field :pipeline_execution_schedule_policies,
+          ::Types::SecurityOrchestration::PipelineExecutionSchedulePolicyType.connection_type,
+          calls_gitaly: true,
+          null: true,
+          description: 'Pipeline Execution Schedule Policies of the namespace.',
+          resolver: ::Resolvers::SecurityOrchestration::PipelineExecutionSchedulePolicyResolver
 
         field :scan_execution_policies,
           ::Types::SecurityOrchestration::ScanExecutionPolicyType.connection_type,
@@ -245,7 +300,8 @@ module EE
         field :security_policy_project_linked_groups,
           ::Types::GroupType.connection_type,
           null: true,
-          description: 'Groups linked to the project, when used as Security Policy Project.'
+          description: 'Groups linked to the project, when used as Security Policy Project.',
+          resolver: ::Resolvers::Security::SecurityPolicyProjectLinkedGroupsResolver
 
         field :security_policy_project_suggestions,
           ::Types::ProjectType.connection_type,
@@ -254,7 +310,7 @@ module EE
           resolver: ::Resolvers::SecurityOrchestration::SecurityPolicyProjectSuggestionsResolver
 
         field :dora,
-          ::Types::DoraType,
+          ::Types::Analytics::Dora::DoraType,
           null: true,
           method: :itself,
           description: "Project's DORA metrics."
@@ -265,20 +321,20 @@ module EE
           description: 'AI-related metrics.',
           resolver: ::Resolvers::Analytics::AiMetrics::NamespaceMetricsResolver,
           extras: [:lookahead],
-          alpha: { milestone: '16.11' }
+          experiment: { milestone: '16.11' }
 
         field :ai_usage_data,
           ::Types::Analytics::AiUsage::AiUsageDataType,
           description: 'AI-related data.',
           resolver_method: :object,
-          alpha: { milestone: '17.5' }
+          experiment: { milestone: '17.5' }
 
         field :ai_user_metrics,
           ::Types::Analytics::AiMetrics::UserMetricsType.connection_type,
           null: true,
           description: 'AI-related user metrics.',
           resolver: ::Resolvers::Analytics::AiMetrics::UserMetricsResolver,
-          alpha: { milestone: '17.5' }
+          experiment: { milestone: '17.5' }
 
         field :security_training_urls,
           [::Types::Security::TrainingUrlType],
@@ -299,8 +355,29 @@ module EE
 
         field :duo_features_enabled, GraphQL::Types::Boolean,
           null: true,
-          alpha: { milestone: '16.9' },
+          experiment: { milestone: '16.9' },
           description: 'Indicates whether GitLab Duo features are enabled for the project.'
+
+        field :duo_context_exclusion_settings, ::Types::Projects::DuoContextExclusionSettingsType,
+          null: true,
+          description: 'Settings for excluding files from Duo context.',
+          experiment: { milestone: '18.2' },
+          scopes: [:api, :read_api, :ai_workflows]
+
+        field :duo_workflow_status_check, ::Types::Ai::DuoWorkflows::EnablementType,
+          null: true,
+          experiment: { milestone: '17.7' },
+          description: 'Indicates whether Duo Agent Platform is enabled for the project.'
+
+        field :duo_workflow_workflows, ::Types::Ai::DuoWorkflows::WorkflowType.connection_type,
+          null: true,
+          description: 'GitLab Duo Agent Platform flows for a project, for all users (remote flows only).',
+          resolver: ::Resolvers::Ai::DuoWorkflows::WorkflowsResolver
+
+        field :duo_workflow_events, ::Types::Ai::DuoWorkflows::WorkflowEventType.connection_type,
+          null: true,
+          description: 'Checkpoints for GitLab Duo Agent Platform flows, for all users (remote flows only).',
+          resolver: ::Resolvers::Ai::DuoWorkflows::WorkflowEventsResolver
 
         field :gitlab_subscriptions_preview_billable_user_change,
           ::Types::GitlabSubscriptions::PreviewBillableUserChangeType,
@@ -309,25 +386,25 @@ module EE
           description: 'Preview Billable User Changes',
           resolver: ::Resolvers::GitlabSubscriptions::PreviewBillableUserChangeResolver
 
-        field :customizable_dashboards, ::Types::ProductAnalytics::DashboardType.connection_type,
+        field :customizable_dashboards, ::Types::Analytics::Dashboards::DashboardType.connection_type,
           description: 'Customizable dashboards for the project.',
           null: true,
           calls_gitaly: true,
-          alpha: { milestone: '15.6' },
-          resolver: ::Resolvers::ProductAnalytics::DashboardsResolver
+          experiment: { milestone: '15.6' },
+          resolver: ::Resolvers::Analytics::Dashboards::DashboardsResolver
 
-        field :customizable_dashboard_visualizations, ::Types::ProductAnalytics::VisualizationType.connection_type,
+        field :customizable_dashboard_visualizations, ::Types::Analytics::Dashboards::VisualizationType.connection_type,
           description: 'Visualizations of the project or associated configuration project.',
           null: true,
           calls_gitaly: true,
-          alpha: { milestone: '16.1' },
-          resolver: ::Resolvers::ProductAnalytics::VisualizationsResolver
+          experiment: { milestone: '16.1' },
+          resolver: ::Resolvers::Analytics::Dashboards::VisualizationsResolver
 
         field :product_analytics_state, ::Types::ProductAnalytics::StateEnum,
           description: 'Current state of the product analytics stack for this project.' \
                        'Can only be called for one project in a single request',
           null: true,
-          alpha: { milestone: '15.10' },
+          experiment: { milestone: '15.10' },
           resolver: ::Resolvers::ProductAnalytics::StateResolver do
           extension ::Gitlab::Graphql::Limit::FieldCallCount, limit: 1
         end
@@ -340,20 +417,44 @@ module EE
         field :tracking_key, GraphQL::Types::String,
           null: true,
           description: 'Tracking key assigned to the project.',
-          alpha: { milestone: '16.0' },
+          experiment: { milestone: '16.0' },
           authorize: :developer_access
 
         field :product_analytics_instrumentation_key, GraphQL::Types::String,
           null: true,
           description: 'Product Analytics instrumentation key assigned to the project.',
-          alpha: { milestone: '16.0' },
+          experiment: { milestone: '16.0' },
           authorize: :developer_access
 
         field :dependencies, ::Types::Sbom::DependencyType.connection_type,
           null: true,
           description: 'Software dependencies used by the project.',
-          alpha: { milestone: '15.9' },
           resolver: ::Resolvers::Sbom::DependenciesResolver
+
+        field :dependency_paths,
+          ::Types::Sbom::DependencyPathPage,
+          null: true,
+          authorize: :read_dependency,
+          description: 'Ancestor dependency paths for a dependency used by the project. \
+          Returns `null` if `dependency_graph_graphql` feature flag is disabled.',
+          resolver: ::Resolvers::Sbom::DependencyPathsResolver,
+          experiment: { milestone: '17.10' }
+
+        field :components,
+          [::Types::Sbom::ComponentType],
+          null: true,
+          authorize: :read_dependency,
+          description: 'Find software dependencies by name.',
+          resolver: ::Resolvers::Sbom::ComponentResolver,
+          experiment: { milestone: '17.9' }
+
+        field :component_versions,
+          ::Types::Sbom::ComponentVersionType.connection_type,
+          null: false,
+          authorize: :read_dependency,
+          description: 'Find software dependency versions by component name.',
+          resolver: ::Resolvers::Sbom::ComponentVersionResolver,
+          experiment: { milestone: '17.10' }
 
         field :merge_requests_disable_committers_approval, GraphQL::Types::Boolean,
           null: false,
@@ -364,6 +465,23 @@ module EE
           method: :configured_to_create_issues_from_vulnerabilities?,
           description: 'Indicates whether Jira issue creation from vulnerabilities is enabled.'
 
+        field :pre_receive_secret_detection_enabled, GraphQL::Types::Boolean,
+          null: true,
+          description: 'Indicates whether Secret Push Protection is on or not for the project.',
+          method: :secret_push_protection_enabled,
+          authorize: :read_secret_push_protection_info
+
+        field :secret_push_protection_enabled, GraphQL::Types::Boolean,
+          null: true,
+          description: 'Indicates whether Secret Push Protection is on or not for the project.',
+          authorize: :read_secret_push_protection_info
+
+        field :container_scanning_for_registry_enabled, GraphQL::Types::Boolean,
+          null: true,
+          description: 'Indicates whether Container Scanning for Registry is enabled or not for the project. ' \
+            'Returns `null` if unauthorized.',
+          authorize: :read_security_configuration
+
         field :prevent_merge_without_jira_issue_enabled, GraphQL::Types::Boolean,
           null: false,
           method: :prevent_merge_without_jira_issue?,
@@ -373,7 +491,7 @@ module EE
           null: true,
           resolver: ::Resolvers::ProductAnalytics::ProjectUsageDataResolver,
           description: 'Count of all events used, broken down by month',
-          alpha: { milestone: '16.7' }
+          experiment: { milestone: '16.7' }
 
         field :dependency_proxy_packages_setting,
           ::Types::DependencyProxy::Packages::SettingType,
@@ -384,22 +502,42 @@ module EE
         field :member_roles, ::Types::MemberRoles::MemberRoleType.connection_type,
           null: true, description: 'Member roles available for the group.',
           resolver: ::Resolvers::MemberRoles::RolesResolver,
-          alpha: { milestone: '16.5' }
+          authorize: :read_member_role,
+          skip_type_authorization: :read_member_role,
+          experiment: { milestone: '16.5' }
 
         field :ci_subscriptions_projects,
           type: ::Types::Ci::Subscriptions::ProjectType.connection_type,
+          deprecated: { reason: 'Use `ciUpstreamProjectSubscriptions`', milestone: '17.6' },
           method: :upstream_project_subscriptions,
           description: 'Pipeline subscriptions for the project.'
 
+        field :ci_upstream_project_subscriptions,
+          type: ::Types::Ci::ProjectSubscriptionType.connection_type,
+          method: :upstream_project_subscriptions,
+          description: 'Pipeline subscriptions where this project is the downstream project.' \
+                       'When an upstream project\'s pipeline completes, a pipeline is triggered ' \
+                       'in the downstream project (this project).',
+          experiment: { milestone: '17.6' }
+
         field :ci_subscribed_projects,
           type: ::Types::Ci::Subscriptions::ProjectType.connection_type,
+          deprecated: { reason: 'Use `ciDownstreamProjectSubscriptions`', milestone: '17.6' },
           method: :downstream_project_subscriptions,
           description: 'Pipeline subscriptions for projects subscribed to the project.'
+
+        field :ci_downstream_project_subscriptions,
+          type: ::Types::Ci::ProjectSubscriptionType.connection_type,
+          method: :downstream_project_subscriptions,
+          description: 'Pipeline subscriptions where this project is the upstream project.' \
+                       'When this project\'s pipeline completes, a pipeline is triggered ' \
+                       'in the downstream project.',
+          experiment: { milestone: '17.6' }
 
         field :runner_cloud_provisioning,
           ::Types::Ci::RunnerCloudProvisioningType,
           null: true,
-          alpha: { milestone: '16.9' },
+          experiment: { milestone: '16.9' },
           description: 'Information used for provisioning the runner on a cloud provider. ' \
                        'Returns `null` if the GitLab instance is not a SaaS instance.' do
                          argument :provider, ::Types::Ci::RunnerCloudProviderEnum, required: true,
@@ -410,22 +548,28 @@ module EE
 
         field :ai_agents, ::Types::Ai::Agents::AgentType.connection_type,
           null: true,
-          alpha: { milestone: '16.9' },
+          experiment: { milestone: '16.9' },
           description: 'Ai Agents for the project.',
           resolver: ::Resolvers::Ai::Agents::FindAgentResolver
 
         field :google_cloud_artifact_registry_repository,
           ::Types::GoogleCloud::ArtifactRegistry::RepositoryType,
           null: true,
-          alpha: { milestone: '16.10' },
+          experiment: { milestone: '16.10' },
           description: 'Google Artifact Registry repository. ' \
                        'Returns `null` if the GitLab instance is not a SaaS instance.'
 
         field :ai_agent, ::Types::Ai::Agents::AgentType,
           null: true,
-          alpha: { milestone: '16.10' },
+          experiment: { milestone: '16.10' },
           description: 'Find a specific AI Agent.',
           resolver: ::Resolvers::Ai::Agents::AgentDetailResolver
+
+        field :ai_xray_reports, ::Types::Ai::XrayReportType.connection_type,
+          null: false,
+          experiment: { milestone: '17.8' },
+          description: 'X-ray reports of the project.',
+          method: :xray_reports
 
         field :value_stream_analytics,
           ::Types::Analytics::ValueStreamAnalyticsType,
@@ -438,94 +582,107 @@ module EE
           null: true,
           resolver: ::Resolvers::Projects::Analytics::ValueStreamDashboard::CountResolver,
           description: 'Aggregated usage counts within the project',
-          alpha: { milestone: '17.2' }
-
-        field :marked_for_deletion_on, ::Types::TimeType,
-          null: true,
-          description: 'Date when project was scheduled to be deleted.',
-          alpha: { milestone: '16.10' }
-
-        field :is_adjourned_deletion_enabled, GraphQL::Types::Boolean,
-          null: false,
-          description: 'Indicates if delayed project deletion is enabled.',
-          method: :adjourned_deletion?,
-          alpha: { milestone: '16.11' }
-
-        field :permanent_deletion_date, GraphQL::Types::String,
-          null: true,
-          description: 'Date when project will be deleted if delayed project deletion is enabled.',
-          alpha: { milestone: '16.11' }
+          experiment: { milestone: '17.2' }
 
         field :saved_replies,
           ::Types::Projects::SavedReplyType.connection_type,
           null: true,
-          description: 'Saved replies available to the project. Available only when feature flag ' \
-                       '`project_saved_replies_flag` is enabled.',
-          alpha: { milestone: '16.11' }
+          description: 'Saved replies available to the project.'
 
         field :saved_reply,
           resolver: ::Resolvers::Projects::SavedReplyResolver,
-          description: 'Saved reply in the project. Available only when feature flag ' \
-                       '`group_saved_replies_flag` is enabled.',
-          alpha: { milestone: '16.11' }
+          description: 'Saved reply in the project.'
 
         field :merge_trains,
           ::Types::MergeTrains::TrainType.connection_type,
           resolver: ::Resolvers::MergeTrains::TrainsResolver,
           description: 'Merge trains available to the project. ',
-          alpha: { milestone: '17.1' }
+          experiment: { milestone: '17.1' }
 
         field :pending_member_approvals,
           EE::Types::GitlabSubscriptions::MemberManagement::MemberApprovalType.connection_type,
           null: true,
-          alpha: { milestone: '17.3' },
           resolver: ::Resolvers::GitlabSubscriptions::MemberManagement::MemberApprovalResolver,
           description: 'Pending member promotions of the project.'
 
         field :observability_logs_links,
           ::Types::Observability::LogType.connection_type,
           null: true,
-          alpha: { milestone: '17.4' },
+          experiment: { milestone: '17.4' },
           description: 'Logs attached to the project.',
           resolver: ::Resolvers::Observability::LogsResolver
 
         field :observability_metrics_links,
           ::Types::Observability::MetricType.connection_type,
           null: true,
-          alpha: { milestone: '17.4' },
+          experiment: { milestone: '17.4' },
           description: 'Metrics attached to the project.',
           resolver: ::Resolvers::Observability::MetricsResolver
 
         field :observability_traces_links,
           ::Types::Observability::TraceType.connection_type,
           null: true,
-          alpha: { milestone: '17.4' },
+          experiment: { milestone: '17.4' },
           description: 'Traces attached to the project.',
           resolver: ::Resolvers::Observability::TracesResolver
+
+        field :component_usages, ::Types::Ci::Catalog::Resources::Components::UsageType.connection_type,
+          null: true,
+          description: 'Component(s) used by the project.',
+          resolver: ::Resolvers::Ci::Catalog::Resources::Components::ProjectUsageResolver
 
         field :security_exclusions,
           ::Types::Security::ProjectSecurityExclusionType.connection_type,
           null: true,
-          alpha: { milestone: '17.4' },
+          experiment: { milestone: '17.4' },
           description: 'Security exclusions of the project.',
           resolver: ::Resolvers::Security::ProjectSecurityExclusionResolver
 
         field :security_exclusion,
           ::Types::Security::ProjectSecurityExclusionType,
           null: true,
-          alpha: { milestone: '17.4' },
+          experiment: { milestone: '17.4' },
           description: 'A single security exclusion of a project.',
           resolver: ::Resolvers::Security::ProjectSecurityExclusionResolver.single
 
         field :target_branch_rules, ::Types::Projects::TargetBranchRuleType.connection_type,
           null: true,
           description: 'Target branch rules of the project.'
+
+        field :analyzer_statuses, [::Types::Security::AnalyzerProjectStatusType],
+          null: true,
+          description: 'Status for all analyzers in the project.'
+
+        field :duo_agentic_chat_available, ::GraphQL::Types::Boolean,
+          null: true,
+          resolver: ::Resolvers::Ai::ProjectAgenticChatAccessResolver,
+          experiment: { milestone: '18.1' },
+          description: 'User access to Duo agentic Chat feature.'
+
+        field :security_metrics,
+          ::Types::Security::SecurityMetricsType,
+          null: true,
+          description: 'Security metrics.' \
+          'This feature is currently under development and not yet available for general use.',
+          resolver: ::Resolvers::Security::SecurityMetricsResolver,
+          experiment: { milestone: '18.3' }
+
+        field :ai_flow_triggers,
+          type: ::Types::Ai::FlowTriggerType.connection_type,
+          null: true,
+          description: 'AI flow triggers of the project. This field can only be resolved for one project per request.',
+          resolver: ::Resolvers::Ai::FlowTriggersResolver,
+          experiment: { milestone: '18.3' }
       end
 
       def tracking_key
         return unless object.product_analytics_enabled?
 
         object.project_setting.product_analytics_instrumentation_key
+      end
+
+      def secret_push_protection_enabled
+        object.security_setting.secret_push_protection_enabled
       end
 
       def api_fuzzing_ci_configuration
@@ -553,9 +710,9 @@ module EE
         Rails.application.routes.url_helpers.project_security_dashboard_index_path(object)
       end
 
-      def compliance_frameworks
+      def compliance_frameworks(sort: nil)
         BatchLoader::GraphQL.for(object.id).batch(default_value: []) do |project_ids, loader|
-          results = ::ComplianceManagement::Framework.with_projects(project_ids)
+          results = ::ComplianceManagement::Framework.with_projects(project_ids).sort_by_attribute(sort)
 
           results.each do |framework|
             framework.project_ids.each do |project_id|
@@ -579,18 +736,40 @@ module EE
         project
       end
 
-      def marked_for_deletion_on
-        ## marked_for_deletion_at is deprecated in our v5 REST API in favor of marked_for_deletion_on
-        ## https://docs.gitlab.com/ee/api/projects.html#removals-in-api-v5
-        return unless project.adjourned_deletion?
-
-        project.marked_for_deletion_at
+      def duo_workflow_status_check
+        ::Ai::DuoWorkflows::EnablementCheckService.new(project: object, current_user: current_user).execute
       end
 
-      def permanent_deletion_date
-        return unless project.adjourned_deletion?
+      def vulnerability_statistic
+        return unless ::Feature.enabled?(:security_inventory_dashboard, object.group&.root_ancestor)
+        return unless object.licensed_feature_available?(:security_inventory)
 
-        project.permanent_deletion_date(Time.now.utc).strftime('%F')
+        object.vulnerability_statistic
+      end
+
+      def analyzer_statuses
+        BatchLoader::GraphQL.for(object).batch do |projects, loader|
+          namespaces = projects.map(&:project_namespace).uniq
+
+          ::Namespaces::Preloaders::NamespaceRootAncestorPreloader.new(namespaces).execute if namespaces.present?
+
+          projects.each do |project|
+            unless ::Feature.enabled?(:security_inventory_dashboard, project.root_ancestor) &&
+                project.licensed_feature_available?(:security_inventory)
+              next loader.call(project, nil)
+            end
+
+            loader.call(project, project.analyzer_statuses)
+          end
+        end
+      end
+
+      override :container_protection_tag_rules
+      def container_protection_tag_rules
+        return super unless object.licensed_feature_available?(:container_registry_immutable_tag_rules)
+
+        # mutable tag rules come first before immutable
+        super + object.container_registry_protection_tag_rules.immutable
       end
     end
   end

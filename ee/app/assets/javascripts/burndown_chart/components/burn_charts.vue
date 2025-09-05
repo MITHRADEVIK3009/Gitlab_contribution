@@ -1,16 +1,15 @@
 <script>
-import { GlAlert, GlButton, GlButtonGroup } from '@gitlab/ui';
+import { GlAlert, GlButton, GlButtonGroup, GlSegmentedControl } from '@gitlab/ui';
 import { cloneDeep } from 'lodash';
 import BurnupQueryIteration from 'shared_queries/burndown_chart/burnup.iteration.query.graphql';
 import BurnupQueryMilestone from 'shared_queries/burndown_chart/burnup.milestone.query.graphql';
-import SegmentedControlButtonGroup from '~/vue_shared/components/segmented_control_button_group.vue';
 import { createAlert } from '~/alert';
 import { STATUS_CLOSED, WORKSPACE_GROUP } from '~/issues/constants';
 import dateFormat from '~/lib/dateformat';
 import axios from '~/lib/utils/axios_utils';
 import { getDayDifference, nDaysAfter, newDate } from '~/lib/utils/datetime_utility';
 import { __ } from '~/locale';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import BurndownChartData from '../burn_chart_data';
 import BurndownChart from './burndown_chart.vue';
 import BurnupChart from './burnup_chart.vue';
@@ -25,13 +24,13 @@ export default {
     GlAlert,
     GlButton,
     GlButtonGroup,
-    SegmentedControlButtonGroup,
+    GlSegmentedControl,
     BurndownChart,
     BurnupChart,
     OpenTimeboxSummary,
     TimeboxSummaryCards,
   },
-  mixins: [glFeatureFlagsMixin()],
+  mixins: [glFeatureFlagMixin()],
   props: {
     startDate: {
       type: String,
@@ -108,6 +107,10 @@ export default {
           },
         };
       },
+      result({ data }) {
+        const total = data?.[this.parent]?.report?.stats?.total?.[this.displayValue] || 0;
+        this.$emit('updateTotal', total);
+      },
       error() {
         this.error = __('Error fetching burnup chart data');
       },
@@ -161,12 +164,6 @@ export default {
     parent() {
       return this.iterationId ? 'iteration' : 'milestone';
     },
-    issueButtonCategory() {
-      return this.issuesSelected ? 'primary' : 'secondary';
-    },
-    weightButtonCategory() {
-      return this.issuesSelected ? 'secondary' : 'primary';
-    },
     issuesCount() {
       if (this.useLegacyBurndown) {
         return this.openIssuesCount;
@@ -181,6 +178,20 @@ export default {
     },
     filterBySelectedValue() {
       return this.issuesSelected ? FILTER_BY_ISSUES : FILTER_BY_ISSUE_WEIGHT;
+    },
+    filterByOptions() {
+      return [
+        {
+          value: FILTER_BY_ISSUES,
+          text: __('Count'),
+          props: { 'data-testid': 'issue-button' },
+        },
+        {
+          value: FILTER_BY_ISSUE_WEIGHT,
+          text: __('Weight'),
+          props: { 'data-testid': 'weight-button' },
+        },
+      ];
     },
   },
   methods: {
@@ -302,14 +313,6 @@ export default {
       this.setIssueSelected(value === FILTER_BY_ISSUES);
     },
   },
-  filterByOptions: [
-    { value: FILTER_BY_ISSUES, text: __('Issue count'), props: { 'data-testid': 'issue-button' } },
-    {
-      value: FILTER_BY_ISSUE_WEIGHT,
-      text: __('Issue weight'),
-      props: { 'data-testid': 'weight-button' },
-    },
-  ],
 };
 </script>
 
@@ -317,9 +320,9 @@ export default {
   <div>
     <div class="burndown-header gl-flex gl-flex-wrap gl-items-center gl-gap-2">
       <strong ref="filterLabel">{{ __('Display by') }}</strong>
-      <segmented-control-button-group
+      <gl-segmented-control
         :value="filterBySelectedValue"
-        :options="$options.filterByOptions"
+        :options="filterByOptions"
         @input="handleFilterByChanged"
       />
 

@@ -4,20 +4,29 @@ module Ai
   module Context
     module Dependencies
       module ConfigFiles
-        # This class represents a dependency manager config file. It contains logic
-        # to parse and extract libraries from the file content. To support a new
-        # config file type/language, create a new class that inherits from this Base.
-        # Then append the new class name to ConfigFiles::Constants::CONFIG_FILE_CLASSES.
+        # This class represents a dependency manager config file. It contains
+        # logic to parse, extract, and process libraries from the file content.
+        #
+        # To support a new config file type/language:
+        # 1. Create a new child class that inherits from this Base. The file name should be in
+        #    the format: `<lang>_<dependency_manager_name>(_<additional_file_identifier>)`
+        #    The additional file identifier should be "lock" when applicable.
+        # 2. Add the new class to `ConfigFiles::Constants::CONFIG_FILE_CLASSES` and update
+        #    the corresponding documentation (see comments in ConfigFiles::Constants.)
+        #
         class Base
-          include Gitlab::Utils::StrongMemoize
+          EXPECTED_VERSION_TYPES = [String, Integer, Float, NilClass].freeze
 
-          # This value is supposed to indicate the version of Repository X-Ray we are using;
-          # however, it's not applicable here so we just set it to a placeholder value.
-          # It may be removed entirely in https://gitlab.com/gitlab-org/gitlab/-/issues/479185.
-          SCANNER_VERSION = '0.0.0'
-          VALID_LIB_VERSION_TYPES = [String, Integer, Float, NilClass].freeze
+          VALID_NAME_REGEX = %r{\A[a-zA-Z0-9][\w\/\-.]*[a-zA-Z0-9]\z} # Must start and end with alphanumeric
+          VALID_VERSION_REGEX = /\A[0-9 .<>=+^*!|,]+\z/
+          MAX_NAME_LENGTH = 60
+          MAX_VERSION_LENGTH = 30
 
-          ParsingError = Class.new(StandardError)
+          VERSION_PREFIX_REGEX = /\bv(?=\d)/
+          VERSION_QUALIFIER_REGEX = /(?<=\d)([-|+][0-9A-Za-z.\-\+]+)/ # Pre-release and/or build metadata
+          VERSION_ALPHABETIC_POSTFIX_REGEX = /(?<=\d)([a-zA-Z]+)/
+
+          StringValidationError = Class.new(StandardError)
 
           Lib = Struct.new(:name, :version, keyword_init: true)
 
@@ -46,75 +55,94 @@ module Ai
             supports_multiple_files? ? paths.select { |p| matches?(p) } : Array.wrap(paths.find { |p| matches?(p) })
           end
 
-          def initialize(blob)
+          def initialize(blob, project)
             @blob = blob
+            @project = project
             @content = sanitize_content(blob.data)
             @path = blob.path
-            @errors = []
           end
 
           def parse!
-            return error('file empty') if content.blank?
+            raise ParsingErrors::FileEmptyError if content.blank?
 
-            @libs = sanitize_libs(extract_libs)
+            @libs = process_libs(extract_libs)
 
-            # Default error message if there are no other errors
-            error('format not recognized or dependencies not present') if libs.blank? && errors.empty?
-          rescue ParsingError => e
-            error(e)
+            raise ParsingErrors::UnexpectedFormatOrDependenciesNotPresentError if libs.blank?
+          rescue ParsingErrors::BaseError, StringValidationError => e
+            @error = e
+            log_error
           end
 
-          # This hash matches the current XrayReport payload schema
           def payload
             return unless valid?
 
             {
               libs: formatted_libs,
-              checksum: checksum,
-              fileName: path,
-              scannerVersion: SCANNER_VERSION
+              file_path: path
             }
           end
 
           def valid?
-            errors.empty?
+            error.nil?
           end
 
           def error_message
             return if valid?
 
-            "Error(s) while parsing file `#{path}`: #{errors.join(', ')}"
+            "Error while parsing file `#{path}`: #{error.message}"
           end
 
           private
 
-          attr_reader :blob, :content, :path, :libs, :errors
+          attr_reader :blob, :content, :path, :libs, :error, :project
 
-          # To record an error, either use error() directly or raise ParsingError
           def extract_libs
             raise NotImplementedError
           end
 
-          def sanitize_libs(libs)
-            Array.wrap(libs).filter_map do |lib|
-              next if lib.name.blank?
+          def process_libs(libs)
+            Array.wrap(libs).each do |lib|
+              raise ParsingErrors::UnexpectedDependencyNameTypeError, lib.name.class unless lib.name.is_a?(String)
+              raise ParsingErrors::BlankDependencyNameError if lib.name.blank?
 
-              unless lib.name.is_a?(String) && lib.version.class.in?(VALID_LIB_VERSION_TYPES)
-                raise ParsingError, 'dependency name or version is an invalid type'
+              unless lib.version.class.in?(EXPECTED_VERSION_TYPES)
+                raise ParsingErrors::UnexpectedDependencyVersionTypeError, lib.version.class
               end
 
               lib.name = lib.name.strip
-              lib.version = lib.version.to_s.strip
-              lib
+              lib.version = sanitize_version(lib.version)
+
+              validate_name!(lib.name)
+              validate_version!(lib.version) if lib.version.present?
             end
           end
 
-          def formatted_libs
-            libs.map do |lib|
-              lib_name = lib.version.presence ? "#{lib.name} (#{lib.version})" : lib.name
-
-              { name: lib_name }
+          def validate_name!(name)
+            unless name.size <= MAX_NAME_LENGTH
+              raise StringValidationError, "dependency name `#{name.truncate(MAX_NAME_LENGTH * 2)}` " \
+                "exceeds #{MAX_NAME_LENGTH} characters"
             end
+
+            return if VALID_NAME_REGEX.match?(name)
+
+            raise StringValidationError, "dependency name `#{name}` contains invalid characters"
+          end
+
+          def validate_version!(version)
+            unless version.size <= MAX_VERSION_LENGTH
+              raise StringValidationError, "dependency version `#{version.truncate(MAX_VERSION_LENGTH * 2)}` " \
+                "exceeds #{MAX_VERSION_LENGTH} characters"
+            end
+
+            return if VALID_VERSION_REGEX.match?(version)
+
+            raise StringValidationError, "dependency version `#{version}` contains invalid characters"
+          end
+
+          # Removes any version qualifiers that may fail validation
+          def sanitize_version(version)
+            regex_union = Regexp.union(VERSION_PREFIX_REGEX, VERSION_QUALIFIER_REGEX, VERSION_ALPHABETIC_POSTFIX_REGEX)
+            version.to_s.strip.gsub(regex_union, '')
           end
 
           def sanitize_content(content)
@@ -123,14 +151,13 @@ module Ai
               .delete("\u0000") # NULL byte is not permitted in JSON nor in PostgreSQL text-based columns
           end
 
-          def error(message)
-            @errors << message
-          end
+          def formatted_libs
+            libs.map do |lib|
+              name = lib.version.presence ? "#{lib.name} (#{lib.version})" : lib.name
 
-          def checksum
-            Digest::SHA256.hexdigest(blob.data)
+              { name: name }
+            end
           end
-          strong_memoize_attr :checksum
 
           # dig() throws a generic error in certain cases, e.g. when accessing an array with
           # a string key or calling it on an integer or nil. This method wraps dig() so that
@@ -138,7 +165,16 @@ module Ai
           def dig_in(obj, *keys)
             obj.dig(*keys)
           rescue NoMethodError, TypeError
-            raise ParsingError, 'encountered invalid node'
+            raise ParsingErrors::UnexpectedNodeError
+          end
+
+          def log_error
+            ::Gitlab::AppJsonLogger.info(
+              class: self.class.name,
+              error_class: error.class.name,
+              message: "#{self.class.name}: #{error.message}",
+              project_id: project.id
+            )
           end
         end
       end

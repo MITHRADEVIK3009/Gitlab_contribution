@@ -1,15 +1,33 @@
-import { shallowMount } from '@vue/test-utils';
-import IssueCardTimeInfo from 'ee/issues/list/components/issue_card_time_info.vue';
-import WeightCount from 'ee/issues/components/weight_count.vue';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import IssueCardTimeInfoEE from 'ee/issues/list/components/issue_card_time_info.vue';
 import IssueHealthStatus from 'ee/related_items_tree/components/issue_health_status.vue';
-import { WIDGET_TYPE_HEALTH_STATUS, WIDGET_TYPE_WEIGHT } from '~/work_items/constants';
+import WorkItemIterationAttribute from 'ee/work_items/components/shared/work_item_iteration_attribute.vue';
+import IssueCardTimeInfo from '~/issues/list/components/issue_card_time_info.vue';
+import { stubComponent } from 'helpers/stub_component';
+import {
+  WIDGET_TYPE_HEALTH_STATUS,
+  WIDGET_TYPE_WEIGHT,
+  WIDGET_TYPE_ITERATION,
+} from '~/work_items/constants';
 
 describe('EE IssueCardTimeInfo component', () => {
   let wrapper;
 
+  const mockIteration = {
+    id: 'gid://gitlab/Iteration/1',
+    title: 'Iteration 1',
+    startDate: '2023-01-01',
+    dueDate: '2023-01-14',
+    iterationCadence: {
+      id: 'gid://gitlab/Iterations::Cadence/1',
+      title: 'Monthly Cadence',
+    },
+  };
+
   const issueObject = {
     weight: 2,
     healthStatus: 'onTrack',
+    iteration: mockIteration,
   };
 
   const workItemObject = {
@@ -22,16 +40,30 @@ describe('EE IssueCardTimeInfo component', () => {
         type: WIDGET_TYPE_WEIGHT,
         weight: 2,
       },
+      {
+        type: WIDGET_TYPE_ITERATION,
+        iteration: mockIteration,
+      },
     ],
   };
 
-  const findWeightCount = () => wrapper.findComponent(WeightCount);
+  const findWeightCount = () => wrapper.findByTestId('weight-attribute');
   const findIssueHealthStatus = () => wrapper.findComponent(IssueHealthStatus);
+  const findIteration = () => wrapper.findComponent(WorkItemIterationAttribute);
 
-  const mountComponent = ({ issue, hasIssuableHealthStatusFeature = false } = {}) =>
-    shallowMount(IssueCardTimeInfo, {
-      provide: { hasIssuableHealthStatusFeature },
-      propsData: { issue },
+  const mountComponent = ({
+    issue,
+    hasIssuableHealthStatusFeature = false,
+    hasIssueWeightsFeature = false,
+    hasIterationsFeature = false,
+    isWorkItemList = false,
+    issueCardTimeInfoStub,
+    hiddenMetadataKeys = [],
+  } = {}) =>
+    shallowMountExtended(IssueCardTimeInfoEE, {
+      provide: { hasIssuableHealthStatusFeature, hasIssueWeightsFeature, hasIterationsFeature },
+      propsData: { issue, isWorkItemList, hiddenMetadataKeys },
+      stubs: issueCardTimeInfoStub,
     });
 
   describe.each`
@@ -41,13 +73,60 @@ describe('EE IssueCardTimeInfo component', () => {
   `('with $type object', ({ obj }) => {
     describe('weight', () => {
       it('renders', () => {
-        wrapper = mountComponent({ issue: obj });
+        wrapper = mountComponent({
+          issue: obj,
+          hasIssueWeightsFeature: true,
+          issueCardTimeInfoStub: {
+            IssueCardTimeInfo: stubComponent(IssueCardTimeInfo, {
+              template: `<div><slot name="weight"></slot></div>`,
+            }),
+          },
+        });
 
-        expect(findWeightCount().props('weight')).toBe(2);
+        expect(findWeightCount().props('title')).toBe('2');
+      });
+
+      it('hides weight when "weight" is in hiddenMetadataKeys', () => {
+        wrapper = mountComponent({
+          issue: obj,
+          hasIssueWeightsFeature: true,
+          hiddenMetadataKeys: ['weight'],
+          issueCardTimeInfoStub: {
+            IssueCardTimeInfo: stubComponent(IssueCardTimeInfo, {
+              template: `<div><slot name="weight"></slot></div>`,
+            }),
+          },
+        });
+
+        expect(findWeightCount().exists()).toBe(false);
       });
     });
 
     describe('health status', () => {
+      describe('when isWorkItemList=true', () => {
+        it('does not renders', () => {
+          wrapper = mountComponent({
+            issue: obj,
+            hasIssuableHealthStatusFeature: true,
+            isWorkItemList: true,
+          });
+
+          expect(findIssueHealthStatus().exists()).toBe(false);
+        });
+      });
+
+      describe('when isWorkItemList=false', () => {
+        it('renders', () => {
+          wrapper = mountComponent({
+            issue: obj,
+            hasIssuableHealthStatusFeature: true,
+            isWorkItemList: false,
+          });
+
+          expect(findIssueHealthStatus().props('healthStatus')).toBe('onTrack');
+        });
+      });
+
       describe('when hasIssuableHealthStatusFeature=true', () => {
         it('renders', () => {
           wrapper = mountComponent({ hasIssuableHealthStatusFeature: true, issue: obj });
@@ -63,6 +142,75 @@ describe('EE IssueCardTimeInfo component', () => {
           expect(findIssueHealthStatus().exists()).toBe(false);
         });
       });
+    });
+  });
+
+  describe('iteration', () => {
+    it('renders', () => {
+      wrapper = mountComponent({
+        issue: workItemObject,
+        hasIterationsFeature: true,
+        issueCardTimeInfoStub: {
+          IssueCardTimeInfo: stubComponent(IssueCardTimeInfo, {
+            template: `<div><slot name="iteration"></slot></div>`,
+          }),
+        },
+      });
+
+      expect(findIteration().exists()).toBe(true);
+    });
+
+    it('hides iteration when "iteration" is in hiddenMetadataKeys', () => {
+      wrapper = mountComponent({
+        issue: workItemObject,
+        hasIterationsFeature: true,
+        hiddenMetadataKeys: ['iteration'],
+        issueCardTimeInfoStub: {
+          IssueCardTimeInfo: stubComponent(IssueCardTimeInfo, {
+            template: `<div><slot name="iteration"></slot></div>`,
+          }),
+        },
+      });
+
+      expect(findIteration().exists()).toBe(false);
+    });
+
+    it('does not render when iteration feature is disabled', () => {
+      wrapper = mountComponent({ issue: workItemObject, hasIterationsFeature: false });
+
+      expect(findIteration().exists()).toBe(false);
+    });
+
+    it('does not render when iteration data is not present', () => {
+      wrapper = mountComponent({
+        issue: {
+          workItemObject: {
+            ...workItemObject.widgets.slice(0, -1),
+          },
+        },
+        hasIterationsFeature: true,
+      });
+
+      expect(findIteration().exists()).toBe(false);
+    });
+  });
+
+  describe('multiple hidden metadata fields', () => {
+    it('hides both weight and iteration when specified', () => {
+      wrapper = mountComponent({
+        issue: workItemObject,
+        hasIssueWeightsFeature: true,
+        hasIterationsFeature: true,
+        hiddenMetadataKeys: ['weight', 'iteration'],
+        issueCardTimeInfoStub: {
+          IssueCardTimeInfo: stubComponent(IssueCardTimeInfo, {
+            template: `<div><slot name="weight"></slot><slot name="iteration"></slot></div>`,
+          }),
+        },
+      });
+
+      expect(findWeightCount().exists()).toBe(false);
+      expect(findIteration().exists()).toBe(false);
     });
   });
 });

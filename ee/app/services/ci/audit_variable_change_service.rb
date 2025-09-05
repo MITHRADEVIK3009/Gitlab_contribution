@@ -2,7 +2,7 @@
 
 module Ci
   class AuditVariableChangeService < ::BaseContainerService
-    include ::Audit::Changes
+    include ::AuditEvents::Changes
 
     AUDITABLE_VARIABLE_CLASSES = [::Ci::Variable, ::Ci::GroupVariable, ::Ci::InstanceVariable].freeze
     TEXT_COLUMNS = {
@@ -12,7 +12,8 @@ module Ci
 
     SECURITY_COLUMNS = {
       protected: 'variable protection',
-      masked: 'variable masking'
+      masked: 'variable masking',
+      environment_scope: 'environment scope'
     }.freeze
 
     def execute

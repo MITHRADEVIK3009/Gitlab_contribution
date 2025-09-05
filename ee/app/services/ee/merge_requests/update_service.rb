@@ -3,20 +3,27 @@
 module EE
   module MergeRequests
     module UpdateService
+      include ::MergeRequests::ApprovalRulesAttributeMapping
       extend ::Gitlab::Utils::Override
 
       override :handle_changes
       def handle_changes(merge_request, options)
+        handle_draft_state_change(merge_request, merge_request.previous_changes)
+
         super
 
         handle_override_requested_changes(merge_request, merge_request.previous_changes)
-        handle_title_and_desc_edits(merge_request, merge_request.previous_changes.keys)
       end
 
       private
 
       override :general_fallback
       def general_fallback(merge_request)
+        if ::Feature.enabled?(:v2_approval_rules, merge_request.project)
+          add_v2_approval_rules_attributes
+          update_v1_approval_rule_ids(merge_request)
+        end
+
         if merge_request.merged?
           params.delete(:reset_approval_rules_to_defaults)
           params.delete(:approval_rules_attributes)
@@ -44,13 +51,19 @@ module EE
         merge_request.run_after_commit do
           ::MergeRequests::SyncCodeOwnerApprovalRulesWorker.perform_async(merge_request.id)
         end
+
+        event = ::MergeRequests::UpdatedEvent.new(data: { merge_request_id: merge_request.id })
+        merge_request.run_after_commit_or_now do
+          ::Gitlab::EventStore.publish(event)
+        end
       end
 
       override :delete_approvals_on_target_branch_change
       def delete_approvals_on_target_branch_change(merge_request)
         delete_approvals(merge_request) if reset_approvals?(merge_request, nil)
-        sync_any_merge_request_approval_rules(merge_request)
+        schedule_policy_synchronization(merge_request)
         notify_for_policy_violations(merge_request)
+        audit_security_policy_branch_bypass(merge_request)
       end
 
       def reset_approval_rules(merge_request)
@@ -59,10 +72,9 @@ module EE
         merge_request.approval_rules.regular_or_any_approver.delete_all
       end
 
-      def sync_any_merge_request_approval_rules(merge_request)
-        return unless merge_request.approval_rules.any_merge_request.any?
-
-        ::Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker.perform_async(merge_request.id)
+      def schedule_policy_synchronization(merge_request)
+        merge_request.synchronize_approval_rules_from_target_project
+        merge_request.schedule_policy_synchronization
       end
 
       def notify_for_policy_violations(merge_request)
@@ -77,8 +89,6 @@ module EE
         ::SystemNoteService.override_requested_changes(merge_request, current_user, override_requested_changes.last)
         trigger_merge_request_status_updated(merge_request)
 
-        return unless ::Feature.enabled?(:merge_when_checks_pass, merge_request.project)
-
         ::Gitlab::EventStore.publish(
           ::MergeRequests::OverrideRequestedChangesStateEvent.new(
             data: { current_user_id: current_user.id, merge_request_id: merge_request.id }
@@ -86,20 +96,18 @@ module EE
         )
       end
 
-      def handle_title_and_desc_edits(merge_request, changed_fields)
-        return unless ::Feature.enabled?(:merge_when_checks_pass, merge_request.project)
+      def should_publish_update_event?(merge_request, changed_fields)
+        super || merge_request.has_jira_issue_keys?
+      end
 
-        fields = %w[title description]
+      def handle_draft_state_change(merge_request, changed_fields)
+        return unless changed_fields.include?('title')
 
-        return unless changed_fields.any? { |field| fields.include?(field) }
+        old_title, new_title = changed_fields['title']
 
-        return unless merge_request.has_jira_issue_keys?
+        return unless ::MergeRequest.draft?(old_title) && !::MergeRequest.draft?(new_title)
 
-        ::Gitlab::EventStore.publish(
-          ::MergeRequests::JiraTitleDescriptionUpdateEvent.new(
-            data: { current_user_id: current_user.id, merge_request_id: merge_request.id }
-          )
-        )
+        assign_duo_as_reviewer(merge_request)
       end
     end
   end

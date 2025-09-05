@@ -1,14 +1,20 @@
 <script>
 import { GlModal } from '@gitlab/ui';
-import { uniqueId } from 'lodash';
+import { isEmpty } from 'lodash';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { __ } from '~/locale';
 import {
   TYPENAME_DISCUSSION,
   TYPENAME_DISCUSSION_NOTE,
   TYPENAME_NOTE,
+  TYPENAME_GROUP,
+  TYPENAME_USER,
 } from '~/graphql_shared/constants';
+import { Mousetrap } from '~/lib/mousetrap';
+import { ISSUABLE_COMMENT_OR_REPLY, keysFor } from '~/behaviors/shortcuts/keybindings';
+import { CopyAsGFM } from '~/behaviors/markdown/copy_as_gfm';
 import SystemNote from '~/work_items/components/notes/system_note.vue';
+import gfmEventHub from '~/vue_shared/components/markdown/eventhub';
 import WorkItemNotesLoading from '~/work_items/components/notes/work_item_notes_loading.vue';
 import WorkItemNotesActivityHeader from '~/work_items/components/notes/work_item_notes_activity_header.vue';
 import {
@@ -20,16 +26,18 @@ import {
   NEW_WORK_ITEM_IID,
 } from '~/work_items/constants';
 import { ASC, DESC } from '~/notes/constants';
-import { autocompleteDataSources, markdownPreviewPath } from '~/work_items/utils';
+import { autocompleteDataSources, findNotesWidget } from '~/work_items/utils';
 import {
   updateCacheAfterCreatingNote,
   updateCacheAfterDeletingNote,
 } from '~/work_items/graphql/cache_utils';
 import { convertToGraphQLId, getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { scrollToTargetOnResize } from '~/lib/utils/resize_observer';
 import { getLocationHash } from '~/lib/utils/url_utility';
 import { collapseSystemNotes } from '~/work_items/notes/collapse_utils';
 import WorkItemDiscussion from '~/work_items/components/notes/work_item_discussion.vue';
 import WorkItemHistoryOnlyFilterNote from '~/work_items/components/notes/work_item_history_only_filter_note.vue';
+import namespacePathsQuery from '~/work_items/graphql/namespace_paths.query.graphql';
 import workItemNoteCreatedSubscription from '~/work_items/graphql/notes/work_item_note_created.subscription.graphql';
 import workItemNoteUpdatedSubscription from '~/work_items/graphql/notes/work_item_note_updated.subscription.graphql';
 import workItemNoteDeletedSubscription from '~/work_items/graphql/notes/work_item_note_deleted.subscription.graphql';
@@ -48,7 +56,6 @@ export default {
     WorkItemHistoryOnlyFilterNote,
     WorkItemNotesLoading,
   },
-  inject: ['isGroup'],
   props: {
     fullPath: {
       type: String,
@@ -66,6 +73,16 @@ export default {
       type: String,
       required: true,
     },
+    workItemTypeId: {
+      type: String,
+      required: false,
+      default: '',
+    },
+    isDrawer: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
     isModal: {
       type: Boolean,
       required: false,
@@ -81,9 +98,15 @@ export default {
       required: false,
       default: false,
     },
-    reportAbusePath: {
-      type: String,
-      required: true,
+    canSummarizeComments: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    canCreateNote: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
     isDiscussionLocked: {
       type: Boolean,
@@ -100,6 +123,26 @@ export default {
       default: false,
       required: false,
     },
+    parentId: {
+      type: String,
+      default: null,
+      required: false,
+    },
+    newCommentTemplatePaths: {
+      type: Array,
+      required: false,
+      default: () => [],
+    },
+    smallHeaderStyle: {
+      type: Boolean,
+      default: false,
+      required: false,
+    },
+    hideFullscreenMarkdownButton: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   data() {
     return {
@@ -107,20 +150,19 @@ export default {
       sortOrder: ASC,
       noteToDelete: null,
       discussionFilter: WORK_ITEM_NOTES_FILTER_ALL_NOTES,
-      addNoteKey: uniqueId(`work-item-add-note-${this.workItemId}`),
+      markdownPaths: {},
       workItemNamespace: null,
       previewNote: null,
+      workItemNotes: [],
+      notesCached: null,
     };
   },
   computed: {
+    shouldLoadPreviewNote() {
+      return this.previewNoteId && !this.isDrawer && !this.isModal;
+    },
     initialLoading() {
       return this.$apollo.queries.workItemNotes.loading && !this.isLoadingMore;
-    },
-    someNotesLoaded() {
-      return !this.initialLoading || this.previewNote;
-    },
-    avatarUrl() {
-      return window.gon.current_user_avatar_url;
     },
     pageInfo() {
       return this.workItemNotes?.pageInfo;
@@ -134,21 +176,20 @@ export default {
     formAtTop() {
       return this.sortOrder === DESC;
     },
+    markdownPathsLoaded() {
+      return !isEmpty(this.markdownPaths);
+    },
     markdownPreviewPath() {
-      const { fullPath, isGroup, workItemIid: iid } = this;
-      return markdownPreviewPath({ fullPath, iid, isGroup });
+      return this.markdownPaths.markdownPreviewPath;
+    },
+    uploadsPath() {
+      return this.markdownPaths.uploadsPath;
     },
     isGroupWorkItem() {
-      return this.workItemNamespace?.id?.includes?.('Group');
+      return this.workItemNamespace?.id?.includes?.(TYPENAME_GROUP);
     },
     autocompleteDataSources() {
-      const { fullPath, workItemIid: iid } = this;
-      const isNewWorkItemInGroup = this.isGroup && iid === NEW_WORK_ITEM_IID;
-      return autocompleteDataSources({
-        fullPath,
-        iid,
-        isGroup: this.isGroupWorkItem || isNewWorkItemInGroup,
-      });
+      return autocompleteDataSources(this.markdownPaths.autocompleteSourcesPath);
     },
     workItemCommentFormProps() {
       return {
@@ -159,13 +200,20 @@ export default {
         sortOrder: this.sortOrder,
         isNewDiscussion: true,
         markdownPreviewPath: this.markdownPreviewPath,
+        newCommentTemplatePaths: this.newCommentTemplatePaths,
         autocompleteDataSources: this.autocompleteDataSources,
         isDiscussionLocked: this.isDiscussionLocked,
         isWorkItemConfidential: this.isWorkItemConfidential,
+        parentId: this.parentId,
       };
     },
+    // On the first component load, we want to show per-page skeleton notes
+    // On any subsequent refetch, we want to show the cached notes until all notes are loaded
+    notesSource() {
+      return this.notesCached ?? this.workItemNotes;
+    },
     notesArray() {
-      const notes = this.workItemNotes?.nodes || [];
+      const notes = this.notesSource.nodes || [];
 
       let visibleNotes = collapseSystemNotes(notes);
 
@@ -188,12 +236,7 @@ export default {
       const modalOpen = urlParams.has('show');
 
       if (this.previewNote && !this.previewNoteLoadedInList && !modalOpen) {
-        const preview = {
-          notes: {
-            nodes: [this.previewNote],
-          },
-        };
-        visibleNotes = [...visibleNotes, preview];
+        visibleNotes = [...visibleNotes, this.previewNote];
       }
 
       if (this.sortOrder === DESC) {
@@ -201,6 +244,11 @@ export default {
       }
 
       return visibleNotes;
+    },
+    userComments() {
+      return this.notesArray
+        .flatMap((discussion) => discussion.notes.nodes)
+        .filter((note) => !note.system);
     },
     commentsDisabled() {
       return this.discussionFilter === WORK_ITEM_NOTES_FILTER_ONLY_HISTORY;
@@ -230,15 +278,30 @@ export default {
         });
       }
 
-      const notes = this.workItemNotes?.nodes || [];
+      const notes = this.notesSource?.nodes || [];
       const n = notes.find(matchingNoteId);
       return Boolean(n);
     },
   },
+  mounted() {
+    if (this.shouldLoadPreviewNote) {
+      this.cleanupScrollListener = scrollToTargetOnResize();
+    }
+    if (this.canCreateNote) {
+      Mousetrap.bind(keysFor(ISSUABLE_COMMENT_OR_REPLY), (e) => this.quoteReply(e));
+      gfmEventHub.$on('edit-current-user-last-note', this.editCurrentUserLastNote);
+    }
+  },
+  beforeDestroy() {
+    if (this.canCreateNote) {
+      Mousetrap.unbind(keysFor(ISSUABLE_COMMENT_OR_REPLY), this.quoteReply);
+      gfmEventHub.$off('edit-current-user-last-note', this.editCurrentUserLastNote);
+    }
+  },
   apollo: {
     previewNote: {
       skip() {
-        return !this.previewNoteId;
+        return !this.shouldLoadPreviewNote;
       },
       query: workItemNoteQuery,
       variables() {
@@ -247,7 +310,7 @@ export default {
         };
       },
       update(data) {
-        return data?.note;
+        return data?.note?.discussion;
       },
       result(result) {
         if (result?.errors?.length > 0) {
@@ -263,7 +326,6 @@ export default {
         Sentry.captureException(error);
       },
     },
-    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
     workItemNotes: {
       query: workItemNotesByIidQuery,
       variables() {
@@ -275,8 +337,7 @@ export default {
         };
       },
       update(data) {
-        const widgets = data.workspace?.workItem?.widgets;
-        return widgets?.find((widget) => widget.type === 'NOTES')?.discussions || [];
+        return findNotesWidget(data.workspace?.workItem)?.discussions || [];
       },
       skip() {
         return !this.workItemIid;
@@ -285,17 +346,20 @@ export default {
         this.$emit('error', i18n.fetchError);
       },
       result({ data }) {
-        this.workItemNamespace = data.workspace?.workItem?.namespace;
+        this.workItemNamespace = data?.workspace?.workItem?.namespace;
         this.isLoadingMore = false;
         if (this.hasNextPage) {
           this.fetchMoreNotes();
+        } else {
+          this.cleanupScrollListener?.();
+          this.notesCached = this.workItemNotes;
         }
       },
       subscribeToMore: [
         {
           document: workItemNoteCreatedSubscription,
-          updateQuery(previousResult, { subscriptionData }) {
-            return updateCacheAfterCreatingNote(previousResult, subscriptionData);
+          updateQuery(previousResult, { subscriptionData: { data } }) {
+            return updateCacheAfterCreatingNote(previousResult, data?.workItemNoteCreated);
           },
           variables() {
             return {
@@ -333,24 +397,110 @@ export default {
         },
       ],
     },
+    markdownPaths: {
+      query: namespacePathsQuery,
+      variables() {
+        return {
+          fullPath: this.fullPath,
+          iidForAutocompleteSources: this.workItemIid,
+          iidForMarkdownPreview:
+            this.workItemIid === NEW_WORK_ITEM_IID ? undefined : this.workItemIid,
+          workItemTypeId: this.workItemTypeId,
+        };
+      },
+      update(data) {
+        return data?.namespace?.markdownPaths || {};
+      },
+      skip() {
+        return !this.fullPath || !this.workItemIid || !this.workItemTypeId;
+      },
+      error(error) {
+        Sentry.captureException(error);
+      },
+    },
   },
   methods: {
+    editCurrentUserLastNote(e) {
+      const currentUserId = convertToGraphQLId(TYPENAME_USER, gon.current_user_id);
+      const isToplevelCommentForm = Boolean(e.target.closest('.js-comment-form'));
+      let availableNotes = [];
+
+      if (isToplevelCommentForm) {
+        // User hit `Up` key from top-level comment form, populate all the comments,
+        // also ensure to reverse them only if sort order is set to newest-first (DESC).
+        availableNotes = this.formAtTop ? [...this.userComments] : [...this.userComments].reverse();
+      } else {
+        // User hit `Up` key from a comment form within an existing thread, populate
+        // all the comments, from this thread, and reverse order so the latest comments come first.
+        const discussionId = convertToGraphQLId(
+          TYPENAME_DISCUSSION_NOTE,
+          e.target.closest('.js-timeline-entry').dataset.discussionId,
+        );
+        availableNotes = [
+          ...this.notesArray.find((discussion) => discussion.id === discussionId).notes.nodes,
+        ].reverse();
+      }
+
+      // Find current user's last note.
+      const currentUserLastNote = availableNotes.find((note) => note.author.id === currentUserId);
+
+      if (!currentUserLastNote) return;
+
+      gfmEventHub.$emit('edit-note', {
+        note: currentUserLastNote,
+      });
+    },
+    getDiscussionIdFromSelection() {
+      const selection = window.getSelection();
+      if (selection.rangeCount <= 0) return null;
+
+      // Return early if selection is from description, we need to use the top-level comment field.
+      if (selection.anchorNode?.parentElement?.closest('.js-work-item-description')) return null;
+
+      const el = selection.getRangeAt(0).startContainer;
+      const node = el.nodeType === Node.TEXT_NODE ? el.parentNode : el;
+      return node.closest('.js-timeline-entry').getAttribute('discussion-id');
+    },
+    async quoteReply(e) {
+      const discussionId = this.getDiscussionIdFromSelection();
+      const text = await CopyAsGFM.selectionToGfm();
+
+      // Prevent 'r' being written.
+      if (e && typeof e.preventDefault === 'function') {
+        e.preventDefault();
+      }
+
+      // Check if selection is coming from an existing discussion
+      if (discussionId) {
+        gfmEventHub.$emit('quote-reply', {
+          discussionId,
+          text,
+          event: e,
+        });
+      } else {
+        // Selection is from description, append it to top-level comment form,
+        this.appendText(text);
+      }
+    },
+    appendText(text) {
+      // Based on selected sort order of discussion timeline,
+      // we have to choose correct <work-item-add-note/> reference.
+      // We're using `append` method from ~/vue_shared/components/markdown/markdown_editor.vue
+      this.$refs[this.formAtTop ? 'addNoteTop' : 'addNoteBottom'].appendText(text);
+    },
     getDiscussionKey(discussion) {
       // discussion key is important like this since after first comment changes
-      const discussionId = discussion.notes.nodes[0].id;
+      const discussionId = discussion.id;
       return discussionId.split('/')[discussionId.split('/').length - 1];
     },
     isSystemNote(note) {
       return note.notes.nodes[0].system;
     },
-    changeNotesSortOrder(direction) {
+    setSort(direction) {
       this.sortOrder = direction;
     },
-    filterDiscussions(filterValue) {
+    setFilter(filterValue) {
       this.discussionFilter = filterValue;
-    },
-    updateKey() {
-      this.addNoteKey = uniqueId(`work-item-add-note-${this.workItemId}`);
     },
     reportAbuse(isOpen, reply = {}) {
       this.$emit('openReportAbuse', reply);
@@ -365,10 +515,7 @@ export default {
       );
     },
     isDiscussionExpandedOnLoad(discussion) {
-      return !this.isDiscussionResolved(discussion) || this.isHashTargeted(discussion);
-    },
-    isDiscussionResolved(discussion) {
-      return discussion.notes.nodes[0]?.discussion?.resolved;
+      return !discussion.resolved || this.isHashTargeted(discussion);
     },
     async fetchMoreNotes() {
       this.isLoadingMore = true;
@@ -385,14 +532,14 @@ export default {
     showDeleteNoteModal(note, discussion) {
       const isLastNote = discussion.notes.nodes.length === 1;
       this.$refs.deleteNoteModal.show();
-      this.noteToDelete = { ...note, isLastNote };
+      this.noteToDelete = { ...note, isLastNote, discussionId: discussion.id };
     },
     cancelDeletingNote() {
       this.noteToDelete = null;
     },
     async deleteNote() {
       try {
-        const { id, isLastNote, discussion } = this.noteToDelete;
+        const { id, isLastNote, discussionId } = this.noteToDelete;
         await this.$apollo.mutate({
           mutation: deleteNoteMutation,
           variables: {
@@ -402,7 +549,7 @@ export default {
           },
           update(cache) {
             const deletedObject = isLastNote
-              ? { __typename: TYPENAME_DISCUSSION, id: discussion.id }
+              ? { __typename: TYPENAME_DISCUSSION, id: discussionId }
               : { __typename: TYPENAME_NOTE, id };
             cache.modify({
               id: cache.identify(deletedObject),
@@ -428,27 +575,35 @@ export default {
 <template>
   <div class="work-item-notes">
     <work-item-notes-activity-header
+      :can-summarize-comments="canSummarizeComments"
       :sort-order="sortOrder"
       :disable-activity-filter-sort="disableActivityFilterSort"
+      :work-item-id="workItemId"
       :work-item-type="workItemType"
       :discussion-filter="discussionFilter"
       :use-h2="useH2"
-      @changeSort="changeNotesSortOrder"
-      @changeFilter="filterDiscussions"
+      :small-header-style="smallHeaderStyle"
+      @changeSort="setSort"
+      @changeFilter="setFilter"
     />
-    <work-item-notes-loading v-if="initialLoading" class="gl-mt-5" />
-    <div v-if="someNotesLoaded" class="issuable-discussion gl-mb-5 !gl-clearfix">
-      <div v-if="formAtTop && !commentsDisabled" class="js-comment-form">
+    <div class="issuable-discussion gl-mb-5 !gl-clearfix">
+      <div v-if="formAtTop && !commentsDisabled && markdownPathsLoaded" class="js-comment-form">
         <ul class="notes notes-form timeline">
           <work-item-add-note
+            ref="addNoteTop"
             v-bind="workItemCommentFormProps"
-            :key="addNoteKey"
-            @cancelEditing="updateKey"
+            :hide-fullscreen-markdown-button="hideFullscreenMarkdownButton"
+            :is-group-work-item="isGroupWorkItem"
+            :uploads-path="uploadsPath"
+            @startEditing="$emit('startEditing')"
+            @stopEditing="$emit('stopEditing')"
             @error="$emit('error', $event)"
           />
         </ul>
       </div>
-      <work-item-notes-loading v-if="formAtTop && isLoadingMore" />
+      <work-item-notes-loading
+        v-if="initialLoading || (formAtTop && isLoadingMore && !notesCached)"
+      />
       <ul class="notes main-notes-list timeline">
         <template v-for="discussion in notesArray">
           <system-note
@@ -456,42 +611,51 @@ export default {
             :key="discussion.notes.nodes[0].id"
             :note="discussion.notes.nodes[0]"
           />
-          <template v-else>
-            <work-item-discussion
-              :key="getDiscussionKey(discussion)"
-              :discussion="discussion.notes.nodes"
-              :full-path="fullPath"
-              :work-item-id="workItemId"
-              :work-item-iid="workItemIid"
-              :work-item-type="workItemType"
-              :is-modal="isModal"
-              :autocomplete-data-sources="autocompleteDataSources"
-              :markdown-preview-path="markdownPreviewPath"
-              :assignees="assignees"
-              :can-set-work-item-metadata="canSetWorkItemMetadata"
-              :is-discussion-locked="isDiscussionLocked"
-              :is-work-item-confidential="isWorkItemConfidential"
-              :is-expanded-on-load="isDiscussionExpandedOnLoad(discussion)"
-              @deleteNote="showDeleteNoteModal($event, discussion)"
-              @reportAbuse="reportAbuse(true, $event)"
-              @error="$emit('error', $event)"
-            />
-          </template>
+          <work-item-discussion
+            v-else-if="markdownPathsLoaded"
+            :key="getDiscussionKey(discussion)"
+            ref="workItemDiscussion"
+            :discussion="discussion"
+            :full-path="fullPath"
+            :work-item-id="workItemId"
+            :work-item-iid="workItemIid"
+            :work-item-type="workItemType"
+            :is-modal="isModal"
+            :autocomplete-data-sources="autocompleteDataSources"
+            :markdown-preview-path="markdownPreviewPath"
+            :new-comment-template-paths="newCommentTemplatePaths"
+            :assignees="assignees"
+            :can-reply="canCreateNote"
+            :can-set-work-item-metadata="canSetWorkItemMetadata"
+            :is-discussion-locked="isDiscussionLocked"
+            :is-work-item-confidential="isWorkItemConfidential"
+            :is-expanded-on-load="isDiscussionExpandedOnLoad(discussion)"
+            :hide-fullscreen-markdown-button="hideFullscreenMarkdownButton"
+            :uploads-path="uploadsPath"
+            @deleteNote="showDeleteNoteModal($event, discussion)"
+            @reportAbuse="reportAbuse(true, $event)"
+            @error="$emit('error', $event)"
+            @startEditing="$emit('startEditing')"
+            @cancelEditing="$emit('stopEditing')"
+          />
         </template>
 
-        <work-item-history-only-filter-note
-          v-if="commentsDisabled"
-          @changeFilter="filterDiscussions"
-        />
+        <work-item-history-only-filter-note v-if="commentsDisabled" @changeFilter="setFilter" />
       </ul>
-      <work-item-notes-loading v-if="!formAtTop && isLoadingMore" />
-      <div v-if="!formAtTop && !commentsDisabled" class="js-comment-form">
+      <work-item-notes-loading v-if="!formAtTop && isLoadingMore && !notesCached" />
+      <div v-if="!formAtTop && !commentsDisabled && markdownPathsLoaded" class="js-comment-form">
         <ul class="notes notes-form timeline">
           <work-item-add-note
+            ref="addNoteBottom"
             v-bind="workItemCommentFormProps"
-            :key="addNoteKey"
-            @cancelEditing="updateKey"
+            :hide-fullscreen-markdown-button="hideFullscreenMarkdownButton"
+            :is-group-work-item="isGroupWorkItem"
+            :uploads-path="uploadsPath"
+            @startEditing="$emit('startEditing')"
+            @stopEditing="$emit('stopEditing')"
             @error="$emit('error', $event)"
+            @focus="$emit('focus')"
+            @blur="$emit('blur')"
           />
         </ul>
       </div>
@@ -499,6 +663,7 @@ export default {
     <gl-modal
       ref="deleteNoteModal"
       modal-id="delete-note-modal"
+      modal-class="gl-@container"
       :title="__('Delete comment?')"
       :ok-title="__('Delete comment')"
       ok-variant="danger"

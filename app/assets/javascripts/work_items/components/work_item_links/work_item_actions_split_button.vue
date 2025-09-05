@@ -1,42 +1,61 @@
 <script>
-import { GlDisclosureDropdown, GlIcon, GlPopover, GlLink } from '@gitlab/ui';
+import { GlDisclosureDropdown, GlPopover, GlLink, GlTooltipDirective } from '@gitlab/ui';
 import { helpPagePath } from '~/helpers/help_page_helper';
-import { s__ } from '~/locale';
+import { s__, sprintf } from '~/locale';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 import {
-  WORK_ITEM_TYPE_VALUE_EPIC,
-  WORK_ITEM_TYPE_VALUE_OBJECTIVE,
-  sprintfWorkItem,
+  NAME_TO_TEXT_LOWERCASE_MAP,
+  WORK_ITEM_TYPE_NAME_EPIC,
+  WORK_ITEM_TYPE_NAME_OBJECTIVE,
 } from '../../constants';
 
 export default {
   components: {
     GlDisclosureDropdown,
-    GlIcon,
     GlPopover,
     GlLink,
+    HelpIcon,
+  },
+  directives: {
+    GlTooltip: GlTooltipDirective,
   },
   props: {
     actions: {
       type: Array,
       required: true,
     },
+    tooltipText: {
+      type: String,
+      required: false,
+      default: '',
+    },
+  },
+  data() {
+    return {
+      isDropdownVisible: false,
+    };
+  },
+  computed: {
+    buttonTooltipText() {
+      return this.isDropdownVisible ? '' : this.tooltipText;
+    },
   },
   methods: {
     getPopoverText(workItemType) {
-      return sprintfWorkItem(
+      return sprintf(
         s__(
           'WorkItem|You cannot add another child %{workItemType}. You’ve reached the maximum number of nested levels.',
         ),
-        workItemType,
+        { workItemType: NAME_TO_TEXT_LOWERCASE_MAP[workItemType] },
       );
     },
     getPopoverLink(workItemType) {
       switch (workItemType) {
-        case WORK_ITEM_TYPE_VALUE_EPIC:
+        case WORK_ITEM_TYPE_NAME_EPIC:
           return helpPagePath('/user/group/epics/manage_epics', {
             anchor: 'multi-level-child-epics',
           });
-        case WORK_ITEM_TYPE_VALUE_OBJECTIVE:
+        case WORK_ITEM_TYPE_NAME_OBJECTIVE:
           return helpPagePath('/user/okrs', { anchor: 'child-objectives-and-key-results' });
         default:
           return '';
@@ -49,16 +68,25 @@ export default {
       // which prevents the user from visiting the link
       if (target?.id === 'info-link') preventDefault();
     },
+    showDropdown() {
+      this.isDropdownVisible = true;
+    },
+    hideDropdown() {
+      this.isDropdownVisible = false;
+    },
   },
 };
 </script>
 
 <template>
   <gl-disclosure-dropdown
+    v-gl-tooltip="buttonTooltipText"
     :toggle-text="__('Add')"
     size="small"
     placement="bottom-end"
     :items="actions"
+    @shown="showDropdown"
+    @hidden="hideDropdown"
     @beforeClose="onBeforeClose"
   >
     <template #group-label="{ group }">
@@ -77,7 +105,7 @@ export default {
           :aria-label="__(`Help`)"
           class="gl-leading-1"
         >
-          <gl-icon name="question-o" class="gl-cursor-help gl-text-blue-500" />
+          <help-icon />
         </span>
       </span>
     </template>

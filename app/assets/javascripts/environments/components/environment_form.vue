@@ -86,8 +86,8 @@ export default {
     reset: __('Reset'),
   },
   agentSelectorHelpPagePath: helpPagePath('user/clusters/agent/user_access.md'),
-  environmentsHelpPagePath: helpPagePath('ci/environments/index.md'),
-  renamingDisabledHelpPagePath: helpPagePath('ci/environments/index.md', {
+  environmentsHelpPagePath: helpPagePath('ci/environments/_index.md'),
+  renamingDisabledHelpPagePath: helpPagePath('ci/environments/_index.md', {
     anchor: 'rename-an-environment',
   }),
   markdownDocsPath: helpPagePath('user/markdown'),
@@ -103,13 +103,9 @@ export default {
       selectedAgentId: this.environment.clusterAgentId,
       agentSearchTerm: '',
       selectedNamespace: this.environment.kubernetesNamespace,
-      kubernetesError: '',
     };
   },
   computed: {
-    loadingNamespacesList() {
-      return this.$apollo.queries.k8sNamespaces.loading;
-    },
     isNameDisabled() {
       return Boolean(this.environment.id);
     },
@@ -145,14 +141,11 @@ export default {
         item.text.toLowerCase().includes(lowerCasedSearchTerm),
       );
     },
-    showNamespaceSelector() {
+    showNamespaceAndResourceSelectors() {
       return Boolean(this.selectedAgentId);
     },
-    showFluxResourceSelector() {
-      return Boolean(this.selectedNamespace && this.selectedAgentId);
-    },
     k8sAccessConfiguration() {
-      if (!this.showNamespaceSelector) {
+      if (!this.showNamespaceAndResourceSelectors) {
         return null;
       }
       return {
@@ -334,24 +327,24 @@ export default {
           </template>
         </gl-form-group>
 
-        <environment-namespace-selector
-          v-if="showNamespaceSelector"
-          :namespace="selectedNamespace"
-          :configuration="k8sAccessConfiguration"
-          @change="
-            onChange({ ...environment, kubernetesNamespace: $event, fluxResourcePath: null })
-          "
-        />
+        <template v-if="showNamespaceAndResourceSelectors">
+          <environment-namespace-selector
+            :namespace="selectedNamespace"
+            :configuration="k8sAccessConfiguration"
+            @change="
+              onChange({ ...environment, kubernetesNamespace: $event, fluxResourcePath: null })
+            "
+          />
 
-        <environment-flux-resource-selector
-          v-if="showFluxResourceSelector"
-          :namespace="selectedNamespace"
-          :configuration="k8sAccessConfiguration"
-          :flux-resource-path="environment.fluxResourcePath"
-          @change="onChange({ ...environment, fluxResourcePath: $event })"
-        />
+          <environment-flux-resource-selector
+            :namespace="selectedNamespace"
+            :configuration="k8sAccessConfiguration"
+            :flux-resource-path="environment.fluxResourcePath"
+            @change="onChange({ ...environment, fluxResourcePath: $event })"
+          />
+        </template>
 
-        <div class="gl-mr-6">
+        <div class="gl-flex gl-gap-3">
           <gl-button
             :loading="loading"
             type="submit"

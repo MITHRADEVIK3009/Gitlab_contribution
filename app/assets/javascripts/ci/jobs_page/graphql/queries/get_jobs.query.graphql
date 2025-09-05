@@ -1,13 +1,26 @@
 query getJobs(
   $fullPath: ID!
+  $first: Int
+  $last: Int
   $after: String
-  $first: Int = 30
+  $before: String
   $statuses: [CiJobStatus!]
+  $sources: [CiJobSource!]
   $name: String
+  $kind: CiJobKind! = BUILD
 ) {
   project(fullPath: $fullPath) {
     id
-    jobs(after: $after, first: $first, statuses: $statuses, name: $name) {
+    jobs(
+      first: $first
+      last: $last
+      after: $after
+      before: $before
+      statuses: $statuses
+      sources: $sources
+      name: $name
+      kind: $kind
+    ) {
       pageInfo {
         endCursor
         hasNextPage
@@ -16,7 +29,7 @@ query getJobs(
       }
       nodes {
         artifacts {
-          # eslint-disable-next-line @graphql-eslint/require-id-when-available
+          # eslint-disable-next-line @graphql-eslint/require-selections
           nodes {
             downloadPath
             fileType

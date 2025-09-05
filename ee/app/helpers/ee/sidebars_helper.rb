@@ -3,13 +3,16 @@
 module EE
   module SidebarsHelper
     extend ::Gitlab::Utils::Override
+    include ::Gitlab::Utils::StrongMemoize
 
     override :project_sidebar_context_data
     def project_sidebar_context_data(project, user, current_ref, **args)
       super.merge({
         show_promotions: show_promotions?(user),
         show_discover_project_security: show_discover_project_security?(project),
-        learn_gitlab_enabled: ::Onboarding::LearnGitlab.available?(project.namespace, user)
+        learn_gitlab_enabled: ::Onboarding::LearnGitlab.available?(project.namespace, user),
+        # Used to see if we're on get_started path for redesign rollout on learn_gitlab_redesign
+        show_get_started_menu: current_path?('projects/get_started#show')
       })
     end
 
@@ -37,7 +40,7 @@ module EE
 
       context.merge!(
         GitlabSubscriptions::Trials::WidgetPresenter.new(root_namespace, user: current_user).attributes,
-        show_tanuki_bot: ::Gitlab::Llm::TanukiBot.enabled_for?(user: current_user, container: nil)
+        GitlabSubscriptions::Duo::AgentPlatformWidgetPresenter.new(user).attributes
       )
 
       context[:trial] = {
@@ -71,6 +74,20 @@ module EE
           }
         }
       })
+    end
+
+    override :compare_plans_url
+    def compare_plans_url(user: nil, project: nil, group: nil)
+      return super unless user
+
+      target_group = group if group&.persisted?
+      target_group ||= project.namespace if project&.persisted? && project.namespace.is_a?(Group)
+
+      if target_group && can?(user, :read_billing, target_group)
+        group_billings_path(target_group)
+      else
+        promo_pricing_url
+      end
     end
 
     private

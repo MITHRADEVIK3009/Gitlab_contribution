@@ -66,12 +66,12 @@ export default {
 };
 </script>
 <template>
-  <div class="gl-flex gl-w-full gl-gap-6 gl-rounded-base gl-border-solid gl-border-gray-100 gl-p-6">
+  <div class="gl-flex gl-w-full gl-gap-6 gl-rounded-base gl-border-solid gl-border-default gl-p-6">
     <div class="gl-hidden gl-shrink-0 md:gl-block">
       <img class="gl-dark-invert-keep-hue" :src="$options.CloudTanukiIllustrationPath" :alt="''" />
     </div>
     <div class="gl-flex gl-w-full gl-grow gl-flex-col">
-      <h3 class="text-4 gl-mt-0">
+      <h3 class="gl-mt-0">
         {{ s__('ProductAnalytics|GitLab-managed provider') }}
       </h3>
       <p class="gl-mb-6">
@@ -102,7 +102,7 @@ export default {
           <gl-form-checkbox v-model="hasAgreedToGCPZone" data-testid="region-agreement-checkbox">{{
             s__('ProductAnalytics|I agree to event collection and processing in this region.')
           }}</gl-form-checkbox>
-          <div v-if="gcpZoneError" class="gl-text-red-500" data-testid="gcp-zone-error">
+          <div v-if="gcpZoneError" class="gl-text-danger" data-testid="gcp-zone-error">
             {{ gcpZoneError }}
           </div>
         </div>

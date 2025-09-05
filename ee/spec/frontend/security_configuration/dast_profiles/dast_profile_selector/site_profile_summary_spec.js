@@ -4,7 +4,11 @@ import { merge } from 'lodash';
 import * as responses from 'ee_jest/security_configuration/dast_profiles/mocks/apollo_mock';
 import { shallowMountExtended, mountExtended } from 'helpers/vue_test_utils_helper';
 import App from 'ee/security_configuration/dast_profiles/dast_profile_selector/site_profile_summary.vue';
-import { siteProfiles } from 'ee_jest/security_configuration/dast_profiles/mocks/mock_data';
+import {
+  siteProfiles,
+  mockVariables,
+  mockAdditionalVariableOptions,
+} from 'ee_jest/security_configuration/dast_profiles/mocks/mock_data';
 import DastSiteValidationModal from 'ee/security_configuration/dast_site_validation/components/dast_site_validation_modal.vue';
 import DastProfileSummaryCard from 'ee/security_configuration/dast_profiles/dast_profile_selector/dast_profile_summary_card.vue';
 import {
@@ -27,10 +31,16 @@ const scanMethodOption = {
   scanFilePath: 'https://example.com',
 };
 
-describe('DastScannerProfileSummary', () => {
+describe('DastSiteProfileSummary', () => {
   let wrapper;
   let requestHandlers;
   let apolloProvider;
+
+  const findAdditionalVariables = () =>
+    wrapper.findAllByTestId('additional-variable-summary-cell').wrappers.map((variableCell) => ({
+      name: variableCell.props('label'),
+      value: variableCell.text(),
+    }));
 
   const defaultProps = {
     profile: {
@@ -41,6 +51,7 @@ describe('DastScannerProfileSummary', () => {
 
   const defaultProvide = {
     projectPath,
+    additionalVariableOptions: mockAdditionalVariableOptions,
   };
 
   const createMockApolloProvider = (handlers) => {
@@ -82,6 +93,16 @@ describe('DastScannerProfileSummary', () => {
     createComponent();
 
     expect(wrapper.element).toMatchSnapshot();
+  });
+
+  it('renders additional variables', () => {
+    createComponent({
+      propsData: { profile: { ...profile, optionalVariables: mockVariables } },
+    });
+
+    expect(findAdditionalVariables()).toStrictEqual(
+      mockVariables.map(({ name, value }) => ({ name, value })),
+    );
   });
 
   describe('Validation Button', () => {

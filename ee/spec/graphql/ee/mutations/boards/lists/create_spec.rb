@@ -16,7 +16,12 @@ RSpec.describe Mutations::Boards::Lists::Create do
   let(:list_create_params) { {} }
 
   before do
-    stub_licensed_features(board_assignee_lists: true, board_milestone_lists: true, board_iteration_lists: true)
+    stub_licensed_features(
+      board_assignee_lists: true,
+      board_milestone_lists: true,
+      board_iteration_lists: true,
+      board_status_lists: true
+    )
   end
 
   subject { mutation.resolve(board_id: board.to_global_id, **list_create_params) }
@@ -25,13 +30,13 @@ RSpec.describe Mutations::Boards::Lists::Create do
     it 'raises an error if required arguments are missing' do
       expect { mutation.ready?(board_id: 'some id') }
         .to raise_error(Gitlab::Graphql::Errors::ArgumentError,
-          'one and only one of backlog or labelId or milestoneId or iterationId or assigneeId is required')
+          'one and only one of backlog or labelId or milestoneId or iterationId or assigneeId or statusId is required')
     end
 
     it 'raises an error if too many required arguments are specified' do
       expect { mutation.ready?(board_id: 'some id', milestone_id: 'some milestone', assignee_id: 'some label') }
         .to raise_error(Gitlab::Graphql::Errors::ArgumentError,
-          'one and only one of backlog or labelId or milestoneId or iterationId or assigneeId is required')
+          'one and only one of backlog or labelId or milestoneId or iterationId or assigneeId or statusId is required')
     end
   end
 
@@ -124,6 +129,71 @@ RSpec.describe Mutations::Boards::Lists::Create do
 
           it 'returns an error' do
             expect(subject[:errors]).to include 'Iteration not found'
+          end
+        end
+      end
+
+      describe 'status list' do
+        let(:status) { build(:work_item_system_defined_status) }
+        let(:status_gid) { status.to_global_id }
+        let(:list_create_params) { { status_id: status_gid } }
+
+        before do
+          stub_licensed_features(board_status_lists: true, work_item_status: true)
+        end
+
+        shared_examples 'creates a status list' do |status_id_field|
+          it 'creates a new issue board list for the status' do
+            expect { subject }.to change { board.lists.count }.by(1)
+
+            new_list = subject[:list]
+            field_accessor = if status_id_field == 'system_defined_status'
+                               :system_defined_status_identifier
+                             else
+                               :"#{status_id_field}_id"
+                             end
+
+            expect(new_list.title).to eq(status.name)
+            expect(new_list.send(field_accessor)).to eq(status.id)
+            expect(new_list.position).to eq(0)
+          end
+        end
+
+        shared_examples 'returns error when status not found' do
+          it 'returns an error' do
+            expect(subject[:errors]).to include('Status not found')
+          end
+        end
+
+        shared_examples 'returns error when status list license unavailable' do
+          it 'returns an error' do
+            stub_licensed_features(board_status_lists: false)
+
+            expect(subject[:errors]).to include('Status lists not available with your current license')
+          end
+        end
+
+        context 'with system-defined status' do
+          it_behaves_like 'creates a status list', 'system_defined_status'
+          it_behaves_like 'returns error when status list license unavailable'
+
+          context 'when status not found' do
+            let(:status_gid) { "gid://gitlab/WorkItems::Statuses::SystemDefined::Status/10" }
+
+            it_behaves_like 'returns error when status not found'
+          end
+        end
+
+        context 'with custom status' do
+          let(:status) { create(:work_item_custom_status, namespace: group) }
+
+          it_behaves_like 'creates a status list', 'custom_status'
+          it_behaves_like 'returns error when status list license unavailable'
+
+          context 'when status not found' do
+            let(:status_gid) { "gid://gitlab/WorkItems::Statuses::Custom::Status/10" }
+
+            it_behaves_like 'returns error when status not found'
           end
         end
       end

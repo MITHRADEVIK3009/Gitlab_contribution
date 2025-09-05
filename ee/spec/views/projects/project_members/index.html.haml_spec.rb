@@ -14,49 +14,24 @@ RSpec.describe 'projects/project_members/index', :aggregate_failures, feature_ca
     assign(:project, project)
   end
 
+  context 'for the unlimited members trial alert' do
+    it 'sets content_for :hide_invite_members_button to true' do
+      render
+
+      expect(view.content_for(:hide_invite_members_button).to_s).to eq('true')
+    end
+  end
+
   context 'when user can invite members for the project' do
     before do
       project.add_maintainer(user)
-    end
-
-    context 'when membership is locked' do
-      before do
-        allow(view).to receive(:membership_locked?).and_return(true)
-      end
-
-      it 'renders as expected' do
-        render
-
-        expect(rendered).to have_content('Project members')
-        expect(rendered).to have_content('You can invite another group to')
-        expect(rendered).not_to have_link('Import from a project')
-        expect(rendered).to have_selector('.js-invite-group-trigger')
-        expect(rendered).to have_selector('.js-invite-groups-modal')
-        expect(rendered).not_to have_selector('.js-invite-members-trigger')
-        expect(rendered).not_to have_content('Members can be added by project')
-        expect(response).to render_template(partial: 'projects/_invite_groups_modal')
-      end
-
-      context 'when project can not be shared' do
-        before do
-          project.namespace.share_with_group_lock = true
-        end
-
-        it 'renders as expected' do
-          render
-
-          expect(rendered).to have_content('Project members')
-          expect(rendered).not_to have_content('You can invite')
-          expect(rendered).not_to have_selector('.js-invite-group-trigger')
-          expect(response).not_to render_template(partial: 'projects/_invite_groups_modal')
-        end
-      end
     end
 
     context 'when managing members text is present' do
       let_it_be(:project) { create(:project, group: create(:group)) } # rubocop:todo RSpec/FactoryBot/AvoidCreate
 
       before do
+        allow(view).to receive(:can?).with(user, :invite_group_members, project.root_ancestor).and_return(true)
         allow(view).to receive(:can?).with(user, :admin_group_member, project.root_ancestor).and_return(true)
         allow_next_instance_of(::Namespaces::FreeUserCap::Enforcement, project.root_ancestor) do |instance|
           allow(instance).to receive(:enforce_cap?).and_return(true)

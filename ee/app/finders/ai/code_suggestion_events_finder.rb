@@ -2,13 +2,31 @@
 
 module Ai
   class CodeSuggestionEventsFinder
+    include Gitlab::Utils::StrongMemoize
+
     attr_reader :resource, :current_user
 
+    # TODO - Replace with namespace_traversal_path filter
+    # after https://gitlab.com/gitlab-org/gitlab/-/issues/531491
     CONTRIBUTORS_IDS_QUERY = <<~SQL
       SELECT DISTINCT author_id
       FROM contributions
       WHERE startsWith(path, {traversal_path:String})
       AND "contributions"."action" = 5
+    SQL
+
+    CONTRIBUTORS_IDS_NEW_QUERY = <<~SQL
+      SELECT DISTINCT author_id
+      FROM (
+        SELECT
+          argMax(author_id, "contributions_new".version) AS author_id,
+          argMax(deleted, "contributions_new".version) AS deleted
+        FROM contributions_new
+        WHERE startsWith(path, {traversal_path:String})
+        AND "contributions_new"."action" = 5
+        GROUP BY id
+      ) contributions_new
+      WHERE deleted = false
     SQL
     private_constant :CONTRIBUTORS_IDS_QUERY
 
@@ -21,9 +39,13 @@ module Ai
       return ::Ai::CodeSuggestionEvent.none unless Ability.allowed?(current_user, :read_enterprise_ai_analytics,
         resource)
 
-      # rubocop: disable CodeReuse/ActiveRecord -- will be replaced after namespace_path is populated at ai_code_suggestion_events
-      ::Ai::CodeSuggestionEvent.where(user_id: contributors_ids)
-      # rubocop: enable CodeReuse/ActiveRecord
+      if Feature.enabled?(:use_ai_events_namespace_path_filter, resource)
+        ::Ai::CodeSuggestionEvent.for(resource)
+      else
+        # rubocop: disable CodeReuse/ActiveRecord -- will be replaced after namespace_path is populated at ai_code_suggestion_events
+        ::Ai::CodeSuggestionEvent.where(user_id: contributors_ids)
+        # rubocop: enable CodeReuse/ActiveRecord
+      end
     end
 
     private
@@ -49,17 +71,23 @@ module Ai
       Event.pushed_action
         .where('created_at >= ?', 1.week.ago.beginning_of_day)
         .where(project_id: Project.for_group_and_its_subgroups(resource))
+        .where(target_type: nil) # Filter for pushed events without targets to optimize index usage
         .select('DISTINCT author_id')
     end
+
+    def fetch_contributions_from_new_table?
+      Feature.enabled?(:fetch_contributions_data_from_new_tables, resource)
+    end
+    strong_memoize_attr :fetch_contributions_from_new_table?
 
     def contributors_ids_from_ch
       variables =
         {
-          traversal_path: resource.traversal_path
+          traversal_path: resource.traversal_path(with_organization: fetch_contributions_from_new_table?)
         }
 
       query =
-        ClickHouse::Client::Query.new(raw_query: CONTRIBUTORS_IDS_QUERY, placeholders: variables)
+        ClickHouse::Client::Query.new(raw_query: ch_contributors_ids_query, placeholders: variables)
 
       contributors = ClickHouse::Client.select(query, :main)
 
@@ -67,6 +95,14 @@ module Ai
       contributors.pluck('author_id')
       # rubocop: enable Database/AvoidUsingPluckWithoutLimit
       # rubocop: enable CodeReuse/ActiveRecord
+    end
+
+    def ch_contributors_ids_query
+      if fetch_contributions_from_new_table?
+        CONTRIBUTORS_IDS_NEW_QUERY
+      else
+        CONTRIBUTORS_IDS_QUERY
+      end
     end
   end
 end

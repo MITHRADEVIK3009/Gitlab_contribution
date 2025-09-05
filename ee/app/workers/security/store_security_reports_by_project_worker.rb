@@ -7,9 +7,7 @@ module Security
     include ApplicationWorker
     include SecurityScansQueue
 
-    # rubocop:disable SidekiqLoadBalancing/WorkerDataConsistency -- Refactor and do not want to change existing behavior
     data_consistency :always
-    # rubocop:enable SidekiqLoadBalancing/WorkerDataConsistency
     sidekiq_options retry: 3
     feature_category :vulnerability_management
     worker_resource_boundary :memory
@@ -35,6 +33,7 @@ module Security
       return unless pipeline
 
       ::Security::Ingestion::IngestReportsService.execute(pipeline)
+      SecretDetection::GitlabTokenVerificationWorker.perform_async(pipeline.id)
     end
 
     private

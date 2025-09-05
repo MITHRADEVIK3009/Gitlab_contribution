@@ -13,7 +13,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::FetchPolicyApproversServ
     let_it_be(:user) { create(:user) }
 
     let(:container) { project }
-    let(:policy) { build(:scan_result_policy, actions: [action]) }
+    let(:policy) { build(:approval_policy, actions: [action]) }
 
     subject(:service) do
       described_class.new(policy: policy, current_user: user, container: container)
@@ -21,6 +21,24 @@ RSpec.describe Security::SecurityOrchestrationPolicies::FetchPolicyApproversServ
 
     before do
       group.add_member(user, :owner)
+    end
+
+    context 'with multiple actions' do
+      let(:policy) { build(:approval_policy, actions: [action1, action2]) }
+      let(:action1) { { type: "require_approval", approvals_required: 1, group_approvers_ids: [group.id] } }
+      let(:action2) { { type: "require_approval", approvals_required: 1, user_approvers_ids: [user.id] } }
+
+      it 'returns only group approvers for groups' do
+        response = service.execute
+
+        expect(response[:status]).to eq(:success)
+        expect(response[:groups]).to match_array([group])
+        expect(response[:all_groups]).to match_array([group])
+        expect(response[:users]).to be_empty
+        expect(response[:approvers].count).to eq(2)
+        expect(response[:approvers][0]).to include(groups: [group])
+        expect(response[:approvers][1]).to include(users: [user])
+      end
     end
 
     context 'with group outside of the scope' do
@@ -45,19 +63,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::FetchPolicyApproversServ
         expect(response[:users]).to match_array([user])
         expect(response[:groups]).to be_empty
         expect(response[:all_groups]).to be_empty
-      end
-
-      context 'with container of compliance framework type' do
-        let(:container) { create(:compliance_framework, namespace: group) }
-
-        it 'returns user approvers' do
-          response = service.execute
-
-          expect(response[:status]).to eq(:success)
-          expect(response[:users]).to match_array([user])
-          expect(response[:groups]).to be_empty
-          expect(response[:all_groups]).to be_empty
-        end
+        expect(response[:approvers].first[:users]).to match_array([user])
       end
 
       context 'with container of a group type' do
@@ -70,6 +76,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::FetchPolicyApproversServ
           expect(response[:users]).to match_array([user])
           expect(response[:groups]).to be_empty
           expect(response[:all_groups]).to be_empty
+          expect(response[:approvers].first[:users]).to match_array([user])
         end
 
         context 'with user approvers inherited from parent group' do
@@ -85,6 +92,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::FetchPolicyApproversServ
             expect(response[:users]).to match_array([user])
             expect(response[:groups]).to be_empty
             expect(response[:all_groups]).to be_empty
+            expect(response[:approvers].first[:users]).to match_array([user])
           end
         end
       end
@@ -99,6 +107,21 @@ RSpec.describe Security::SecurityOrchestrationPolicies::FetchPolicyApproversServ
           expect(response[:users]).to be_empty
           expect(response[:groups]).to be_empty
           expect(response[:all_groups]).to be_empty
+          expect(response[:approvers]).to match_array([{ all_groups: [], groups: [], roles: [], users: [], custom_roles: [] }])
+        end
+      end
+
+      context 'with nil container' do
+        let(:container) { nil }
+
+        it 'does returns any user approvers' do
+          response = service.execute
+
+          expect(response[:status]).to eq(:success)
+          expect(response[:users]).to be_empty
+          expect(response[:groups]).to be_empty
+          expect(response[:all_groups]).to be_empty
+          expect(response[:approvers]).to match_array([{ all_groups: [], groups: [], roles: [], users: [], custom_roles: [] }])
         end
       end
     end
@@ -113,19 +136,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::FetchPolicyApproversServ
         expect(response[:groups]).to match_array([group])
         expect(response[:all_groups]).to match_array([group])
         expect(response[:users]).to be_empty
-      end
-
-      context 'with container of compliance framework type' do
-        let(:container) { create(:compliance_framework, namespace: group) }
-
-        it 'returns group approvers' do
-          response = service.execute
-
-          expect(response[:status]).to eq(:success)
-          expect(response[:groups]).to match_array([group])
-          expect(response[:all_groups]).to match_array([group])
-          expect(response[:users]).to be_empty
-        end
+        expect(response[:approvers].first).to include(all_groups: [group], groups: [group])
       end
 
       context 'when groups with same name exist in and outside of container' do
@@ -144,6 +155,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::FetchPolicyApproversServ
           it 'excludes groups outside the container' do
             expect(subject[:groups]).not_to include(other_group)
             expect(subject[:all_groups]).not_to include(other_group)
+            expect(subject[:approvers].first[:all_groups]).not_to include(other_group)
           end
         end
 
@@ -155,6 +167,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::FetchPolicyApproversServ
           it 'includes groups outside the container' do
             expect(subject[:groups]).to include(other_group)
             expect(subject[:all_groups]).to include(other_group)
+            expect(subject[:approvers].first[:all_groups]).to include(other_group)
           end
         end
       end
@@ -170,6 +183,21 @@ RSpec.describe Security::SecurityOrchestrationPolicies::FetchPolicyApproversServ
           expect(response[:groups]).to match_array([subgroup])
           expect(response[:all_groups]).to match_array([subgroup])
           expect(response[:users]).to be_empty
+          expect(response[:approvers].first).to include(groups: [subgroup], all_groups: [subgroup])
+        end
+      end
+
+      context 'with nil container' do
+        let(:container) { nil }
+
+        it 'returns global group approvers only' do
+          response = service.execute
+
+          expect(response[:status]).to eq(:success)
+          expect(response[:groups]).to match_array([group])
+          expect(response[:all_groups]).to match_array([group])
+          expect(response[:users]).to be_empty
+          expect(response[:approvers].first).to include(groups: [group], all_groups: [group])
         end
       end
     end
@@ -186,6 +214,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::FetchPolicyApproversServ
           expect(response[:status]).to eq(:success)
           expect(response[:roles]).to be_empty
           expect(response[:users]).to be_empty
+          expect(response[:approvers]).to match_array([{ all_groups: [], groups: [], roles: [], users: [], custom_roles: [] }])
         end
       end
 
@@ -198,6 +227,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::FetchPolicyApproversServ
           expect(response[:status]).to eq(:success)
           expect(response[:roles]).to match_array(roles)
           expect(response[:users]).to be_empty
+          expect(response[:approvers].first[:roles]).to match_array(roles)
+          expect(response[:approvers].first).to include(roles: %w[maintainer developer])
         end
 
         context 'and contains GUEST or REPORTER' do
@@ -209,6 +240,38 @@ RSpec.describe Security::SecurityOrchestrationPolicies::FetchPolicyApproversServ
             expect(response[:status]).to eq(:success)
             expect(response[:roles]).to match_array(%w[maintainer developer])
             expect(response[:users]).to be_empty
+            expect(response[:approvers].first).to include(roles: %w[maintainer developer])
+          end
+        end
+
+        context 'with custom_roles' do
+          let(:roles) { ['maintainer', member_role.id] }
+
+          shared_examples 'with custom_roles and roles' do
+            it 'returns custom roles and roles', :aggregate_failures do
+              response = service.execute
+
+              expect(response[:roles]).to contain_exactly('maintainer')
+              expect(response[:custom_roles]).to contain_exactly(member_role)
+              expect(response[:approvers].first[:roles]).to contain_exactly('maintainer')
+              expect(response[:approvers].first[:custom_roles]).to contain_exactly(member_role)
+            end
+          end
+
+          context 'when on gitlab.com', :saas do
+            let(:member_role) { create(:member_role, namespace: container.root_ancestor) }
+
+            it_behaves_like 'with custom_roles and roles'
+          end
+
+          context 'when on self-managed' do
+            before do
+              stub_saas_features(gitlab_com_subscriptions: false)
+            end
+
+            let(:member_role) { create(:member_role, :instance) }
+
+            it_behaves_like 'with custom_roles and roles'
           end
         end
       end
@@ -224,6 +287,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::FetchPolicyApproversServ
         expect(response[:users]).to match_array([user])
         expect(response[:groups]).to match_array([group])
         expect(response[:all_groups]).to match_array([group])
+        expect(response[:approvers].first).to include(groups: [group], users: [user])
       end
     end
 
@@ -250,6 +314,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::FetchPolicyApproversServ
         expect(response[:users]).to be_empty
         expect(response[:groups]).to be_empty
         expect(response[:all_groups]).to be_empty
+        expect(response[:approvers]).to be_empty
       end
     end
 
@@ -263,6 +328,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::FetchPolicyApproversServ
         expect(response[:users]).to be_empty
         expect(response[:groups]).to be_empty
         expect(response[:all_groups]).to be_empty
+        expect(response[:approvers]).to be_empty
       end
     end
 

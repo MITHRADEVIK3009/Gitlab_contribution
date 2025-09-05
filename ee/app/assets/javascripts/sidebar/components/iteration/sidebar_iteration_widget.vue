@@ -74,17 +74,17 @@ export default {
     @attribute-updated="$emit('iteration-updated', $event)"
   >
     <template #value="{ attributeUrl, currentAttribute }">
-      <p class="gl-font-size-sm gl-line-height-21 gl-my-1 gl-text-gray-500">
+      <p class="gl-font-size-sm gl-line-height-21 gl-my-1 gl-text-subtle">
         {{ getCadenceTitle(currentAttribute) }}
       </p>
       <gl-link
-        class="gl-leading-20 !gl-text-gray-900"
+        class="gl-leading-20 !gl-text-default"
         :href="attributeUrl"
         data-testid="iteration-link"
       >
         <div>
           <gl-icon name="iteration" class="gl-mr-1" />
-          {{ getIterationPeriod(currentAttribute, true) }}
+          {{ getIterationPeriod(currentAttribute) }}
         </div>
         <iteration-title v-if="currentAttribute.title" :title="currentAttribute.title" />
       </gl-link>
@@ -98,7 +98,7 @@ export default {
       >
         <gl-icon :aria-label="__('Iteration')" name="iteration" />
         <span class="collapse-truncated-title gl-px-3 gl-pt-2 gl-text-sm">
-          {{ getIterationPeriod(currentAttribute, true) }}
+          {{ getIterationPeriod(currentAttribute) }}
         </span>
       </div>
     </template>

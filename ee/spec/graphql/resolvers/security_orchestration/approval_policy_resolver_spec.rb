@@ -25,12 +25,26 @@ RSpec.describe Resolvers::SecurityOrchestration::ApprovalPolicyResolver, feature
           including_groups: [],
           excluding_groups: []
         },
-        yaml: YAML.dump(policy.deep_stringify_keys),
+        yaml: YAML.dump({
+          name: policy[:name],
+          description: policy[:description],
+          enabled: policy[:enabled],
+          policy_scope: policy[:policy_scope],
+          actions: policy[:actions],
+          rules: policy[:rules],
+          approval_settings: policy[:approval_settings],
+          fallback_behavior: policy[:fallback_behavior],
+          metadata: policy[:metadata],
+          policy_tuning: policy[:policy_tuning],
+          bypass_settings: policy[:bypass_settings]
+        }.compact.deep_stringify_keys),
         updated_at: policy_last_updated_at,
+        action_approvers: [{ all_groups: [], groups: [], roles: [], users: [], custom_roles: [] }],
         user_approvers: [],
         all_group_approvers: [],
         deprecated_properties: [],
         role_approvers: [],
+        custom_roles: [],
         source: {
           inherited: false,
           namespace: nil,

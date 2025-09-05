@@ -3,11 +3,18 @@
 module Search
   module Zoekt
     class MultiMatch
+      include Gitlab::EncodingHelper
+
       MAX_CHUNKS_PER_FILE = 50
       DEFAULT_REQUESTED_CHUNK_SIZE = 3
       NEW_CHUNK_THRESHOLD = 2
       HIGHLIGHT_START_TAG = 'gitlabzoekt_start_'
       HIGHLIGHT_END_TAG = '_gitlabzoekt_end'
+      # LineNumber from zoekt is a 1-based line number
+      # https://github.com/sourcegraph/zoekt/blob/91259775f43ca589d8a846e3add881fe59818f82/api.go#L238
+      LINE_NUMBER_START = 1
+
+      attr_reader :max_chunks_size
 
       def initialize(requested_chunk_size = DEFAULT_REQUESTED_CHUNK_SIZE)
         requested_chunk_size ||= DEFAULT_REQUESTED_CHUNK_SIZE
@@ -23,122 +30,124 @@ module Search
           blame_url: Gitlab::Routing.url_helpers.project_blame_url(project, File.join(ref, result[:path])),
           match_count_total: result[:match_count_total],
           match_count: result[:match_count],
-          project: project
+          project: project,
+          language: result[:language]
         )
       end
 
       def zoekt_extract_result_pages_multi_match(response, per_page, page_limit)
-        i = 0
+        page = 0
         results = {}
         response.each_file do |file|
-          current_page = i / per_page
-          break false if current_page == page_limit
+          current_page = page / per_page
+          break if current_page == page_limit
 
           results[current_page] ||= []
-          chunks, match_count = chunks_for_each_file_with_limited_match_count(file[:LineMatches], file[:FileName])
-          results[current_page] << {
-            path: file[:FileName],
-            project_id: file[:RepositoryID].to_i,
-            chunks: chunks,
-            match_count_total: file[:LineMatches].inject(0) { |sum, line| sum + line[:LineFragments].count },
-            match_count: match_count
-          }
-          i += 1
+          next if file[:LineMatches].blank?
+
+          chunks, match_count = chunks_for_each_file_with_limited_match_count(file[:LineMatches])
+
+          project_id = file[:RepositoryID].to_i
+          results[current_page] << build_result(file, chunks, match_count, project_id)
+          page += 1
         end
+
         results
       end
 
       private
 
-      def chunks_for_each_file_with_limited_match_count(linematches, file_name)
+      def build_result(file, chunks, match_count, project_id)
+        {
+          path: file[:FileName],
+          project_id: project_id,
+          chunks: chunks,
+          match_count_total: file[:LineMatches].inject(0) { |sum, line| sum + line[:LineFragments].count },
+          match_count: match_count,
+          language: file[:Language]
+        }
+      end
+
+      def chunks_for_each_file_with_limited_match_count(linematches)
         chunks = []
         generate_chunk = true # It is set to true at the start to generate the first chunk
         chunk = { lines: {}, match_count_in_chunk: 0 }
         limited_match_count_per_file = 0
-        linematches.each.with_index do |match, count_idx|
+
+        linematches.each.with_index(LINE_NUMBER_START) do |match, line_idx|
           next if match[:FileName]
 
           if generate_chunk
             chunk = { lines: {}, match_count_in_chunk: 0 }
-            generate_context_blobs(match, chunk, :before, file_name)
+            generate_context_blobs(match, chunk, :before)
           end
 
           chunk[:lines][match[:LineNumber]] = {
-            text: Base64.decode64(match[:Line]).force_encoding('UTF-8'),
-            rich_text: highlight_match(match[:Line], match[:LineFragments], file_name)
+            text: encode_utf8(Base64.decode64(match[:Line])),
+            highlights: highlight_match(match[:LineFragments])
           }
           match_count_per_line = match[:LineFragments].count
           chunk[:match_count_in_chunk] += match_count_per_line
           # Generate lines after the match for the context
-          generate_context_blobs(match, chunk, :after, file_name)
-          generate_chunk = linematches[count_idx.next].nil? ||
-            (linematches[count_idx.next][:LineNumber] - match[:LineNumber]).abs > NEW_CHUNK_THRESHOLD
+          generate_context_blobs(match, chunk, :after)
+          generate_chunk = linematches[line_idx].nil? ||
+            (linematches[line_idx][:LineNumber] - match[:LineNumber]).abs > NEW_CHUNK_THRESHOLD
 
           if generate_chunk
             limited_match_count_per_file += chunk[:match_count_in_chunk]
             chunks << transform_chunk(chunk)
           end
 
-          break if chunks.count == @max_chunks_size
+          break if chunks.count == max_chunks_size
         end
         [chunks, limited_match_count_per_file]
       end
 
-      def generate_context_blobs(match, chunk, context, file_name)
-        context_encoded_string = if context == :before
-                                   return if match[:LineNumber] == 1 # There is no before context if first line is match
+      def generate_context_blobs(match, chunk, context)
+        # There is no before context if first line is match
+        return if context == :before && match[:LineNumber] == 1
 
-                                   match[:Before]
-                                 else
-                                   match[:After]
-                                 end
-
-        decoded_context_array = if context_encoded_string.empty?
-                                  [context_encoded_string]
-                                else
-                                  Base64.decode64(context_encoded_string).force_encoding('UTF-8').split("\n", -1)
-                                end
+        decoded_context_array = generate_decoded_context_array(match, context)
 
         if context == :before
-          decoded_context_array.reverse_each.with_index(1) do |line, line_idx|
+          decoded_context_array.reverse_each.with_index(LINE_NUMBER_START) do |line, line_idx|
             unless chunk[:lines][match[:LineNumber] - line_idx]
-              chunk[:lines][match[:LineNumber] - line_idx] =
-                { text: line, rich_text: syntax_decorate(file_name, line) }
+              chunk[:lines][match[:LineNumber] - line_idx] = { text: line }
             end
           end
         else
-          decoded_context_array.each.with_index(1) do |line, line_idx|
+          decoded_context_array.each.with_index(LINE_NUMBER_START) do |line, line_idx|
             unless chunk[:lines][match[:LineNumber] + line_idx]
-              chunk[:lines][match[:LineNumber] + line_idx] =
-                { text: line, rich_text: syntax_decorate(file_name, line) }
+              chunk[:lines][match[:LineNumber] + line_idx] = { text: line }
             end
           end
         end
+      end
+
+      def generate_decoded_context_array(match, context)
+        context_encoded_string = context == :before ? match[:Before] : match[:After]
+        return [''] if context_encoded_string.blank?
+
+        decoded_string = encode_utf8(Base64.decode64(context_encoded_string))
+        return [''] if decoded_string == "\n"
+
+        decoded_string.lines(chomp: true)
       end
 
       def transform_chunk(chunk)
         {
           match_count_in_chunk: chunk[:match_count_in_chunk],
           lines: chunk[:lines].sort.map do |e|
-            { line_number: e[0], text: e[1][:text], rich_text: e[1][:rich_text] }
+            { line_number: e[0], text: e[1][:text], highlights: e[1][:highlights] }
           end
         }
       end
 
-      def highlight_match(match_line, match_line_fragments, file_name)
-        ranges = match_line_fragments.map do |fragment|
-          fragment[:LineOffset]..(fragment[:LineOffset] + fragment[:MatchLength] - 1)
+      def highlight_match(match_line_fragments)
+        match_line_fragments.map do |fragment|
+          offset = fragment[:LineOffset]
+          [offset, offset + fragment[:MatchLength] - 1]
         end
-        line = Gitlab::StringRangeMarker.new(Base64.decode64(match_line).force_encoding('UTF-8')).mark(ranges) do |text|
-          "#{HIGHLIGHT_START_TAG}#{text}#{HIGHLIGHT_END_TAG}"
-        end
-        syntax_decorated_line = syntax_decorate(file_name, line)
-        replacements = { HIGHLIGHT_START_TAG => '<b>', HIGHLIGHT_END_TAG => '</b>' }
-        syntax_decorated_line.gsub(%r{(#{HIGHLIGHT_START_TAG}|#{HIGHLIGHT_END_TAG})}o, replacements)
-      end
-
-      def syntax_decorate(file_name, line)
-        Gitlab::Highlight.highlight(file_name, line)
       end
     end
   end

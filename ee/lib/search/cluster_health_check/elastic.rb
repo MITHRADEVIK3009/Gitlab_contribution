@@ -26,9 +26,11 @@ module Search
 
         return false unless metrics
 
-        log_utilization(metrics) if Feature.enabled?(:log_advanced_search_cluster_health_elastic, type: :ops)
+        healthy = !metrics[:cluster_status_red]
 
-        !metrics[:cluster_status_red]
+        log_utilization(metrics) unless healthy
+
+        healthy
       end
 
       def log_utilization(metrics)

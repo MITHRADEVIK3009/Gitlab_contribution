@@ -7,30 +7,39 @@ module EE
       extend ::Gitlab::Utils::Override
 
       prepended do
-        argument :aimed_for_deletion, GraphQL::Types::Boolean,
-          required: false,
-          description: 'Return only projects marked for deletion.'
         argument :include_hidden, GraphQL::Types::Boolean,
           required: false,
           description: 'Include hidden projects.'
-        argument :marked_for_deletion_on, ::Types::DateType,
+
+        argument :with_code_embeddings_indexed, GraphQL::Types::Boolean,
           required: false,
-          description: 'Date when the project was marked for deletion.'
+          experiment: { milestone: '18.2' },
+          description: "Include projects with indexed code embeddings. " \
+            "Requires `ids` to be sent. Applies only if the feature flag " \
+            "`allow_with_code_embeddings_indexed_projects_filter` is enabled."
+
+        before_connection_authorization do |projects, current_user|
+          ::Preloaders::UserMaxAccessLevelInProjectsPreloader.new(projects, current_user).execute
+          ::Preloaders::UserMemberRolesInProjectsPreloader.new(projects: projects, user: current_user).execute
+        end
       end
 
       private
 
-      override :preloads
-      def preloads
-        super.merge(
-          has_jira_vulnerability_issue_creation_enabled: [:jira_imports, :jira_integration],
-          merge_requests_disable_committers_approval: [{ group: :group_merge_request_approval_setting }]
-        )
-      end
-
       override :finder_params
       def finder_params(args)
-        super(args).merge(args.slice(:aimed_for_deletion, :include_hidden, :marked_for_deletion_on))
+        super(args)
+          .merge(args.slice(:include_hidden, :with_code_embeddings_indexed))
+          .merge(filter_expired_saml_session_projects: true)
+      end
+
+      override :validate_args!
+      def validate_args!(args)
+        super(args)
+
+        return unless args[:with_code_embeddings_indexed].present? && args[:ids].nil?
+
+        raise ::Gitlab::Graphql::Errors::ArgumentError, 'with_code_embeddings_indexed should be only used with ids'
       end
     end
   end

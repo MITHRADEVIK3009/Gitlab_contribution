@@ -89,11 +89,7 @@ module Gitlab
     def expired_message
       return block_changes_message if show_downgrade_messaging?
 
-      n_(
-        'No worries, you can still use all the %{strong}%{plan_name}%{strong_close} features for now. You have %{remaining_days} day to renew your subscription.',
-        'No worries, you can still use all the %{strong}%{plan_name}%{strong_close} features for now. You have %{remaining_days} days to renew your subscription.',
-        remaining_days
-      ) % { plan_name: plan_name, remaining_days: remaining_days, strong: strong, strong_close: strong_close }
+      _('Your %{strong}%{plan_name}%{strong_close} subscription has expired. Please renew your subscription to continue using paid features.') % { plan_name: plan_name, strong: strong, strong_close: strong_close }
     end
 
     def block_changes_message
@@ -108,8 +104,7 @@ module Gitlab
 
         _('We tried to automatically renew your subscription for %{strong}%{namespace_name}%{strong_close} on %{expires_on} but something went wrong so your subscription was downgraded to the free plan. Don\'t worry, your data is safe. We suggest you check your payment method and get in touch with our support team (%{support_link}). They\'ll gladly help with your subscription renewal.') % { strong: strong, strong_close: strong_close, namespace_name: namespace.name, support_link: support_link, expires_on: subscribable.expires_at.iso8601 }
       else
-        pricing_url = 'https://about.gitlab.com/pricing/'
-        pricing_link_start = '<a href="%{url}">'.html_safe % { url: pricing_url }
+        pricing_link_start = '<a href="%{url}">'.html_safe % { url: promo_pricing_url }
         support_email = '<a href="mailto:support@gitlab.com">support@gitlab.com</a>'.html_safe
 
         s_('Subscription|Your subscription for %{strong}%{namespace_name}%{strong_close} has expired and you are now on %{pricing_link_start}the GitLab Free tier%{pricing_link_end}. Don\'t worry, your data is safe. Get in touch with our support team (%{support_email}). They\'ll gladly help with your subscription renewal.') % { strong: strong, strong_close: strong_close, support_email: support_email, pricing_link_start: pricing_link_start, pricing_link_end: '</a>'.html_safe, namespace_name: namespace.name }
@@ -119,12 +114,16 @@ module Gitlab
     def expiring_message
       return namespace_expiring_message if namespace
 
+      docs_link = ActionController::Base.helpers.link_to(
+        _('How do I renew my subscription?'),
+        help_page_url('subscriptions/manage_subscription.md', anchor: 'renew-subscription'), target: '_blank', rel: 'noopener noreferrer'
+      )
+
       _("If you don't renew by %{strong}%{downgrades_on}%{strong_close} your instance will become read-only, and you won't be able to create issues or merge requests. You will also lose access to your paid features and support entitlement. %{learn_more_link}") %
         {
           expires_on: subscribable.expires_at.iso8601,
-          downgrades_on: subscribable.block_changes_at.iso8601,
-          learn_more_url: help_page_path('subscriptions/self_managed/index.md', anchor: 'renew-your-subscription'), target: '_blank', rel: 'noopener noreferrer',
-          learn_more_link: '<a href="%{learn_more_url}">How do I renew my subscription?</a>',
+          downgrades_on: subscribable.expires_at.iso8601,
+          learn_more_link: docs_link,
           plan_name: plan_name,
           strong: strong,
           strong_close: strong_close
@@ -144,7 +143,7 @@ module Gitlab
     def expiring_features_message
       _("If you do not renew by %{strong}%{downgrades_on}%{strong_close}, you can't use merge approvals, %{end_message}") %
         {
-          downgrades_on: subscribable.block_changes_at.iso8601,
+          downgrades_on: subscribable.expires_at.iso8601,
           end_message: end_message,
           strong: strong,
           strong_close: strong_close
@@ -201,7 +200,7 @@ module Gitlab
     def expired_subscribable_within_notification_window?
       return true unless subscribable.expired?
 
-      (subscribable.expires_at + GRACE_PERIOD_EXTENSION_DAYS) > Date.today
+      (subscribable.expires_at + GRACE_PERIOD_EXTENSION_DAYS) > Date.current
     end
 
     def plan_name
@@ -247,11 +246,7 @@ module Gitlab
 
     def remaining_days
       strong_memoize(:remaining_days) do
-        days = if subscribable.expired?
-                 (subscribable.block_changes_at - Date.today).to_i
-               else
-                 (subscribable.expires_at - Date.today).to_i
-               end
+        days = (subscribable.block_changes_at - Date.current).to_i
 
         days < 0 ? 0 : days
       end

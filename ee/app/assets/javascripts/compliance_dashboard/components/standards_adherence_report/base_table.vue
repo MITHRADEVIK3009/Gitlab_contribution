@@ -3,6 +3,7 @@ import { GlAlert, GlTable, GlIcon, GlLink, GlLoadingIcon } from '@gitlab/ui';
 import { formatDate } from '~/lib/utils/datetime_utility';
 import { s__ } from '~/locale';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import InternalEvents from '~/tracking/internal_events';
 import getProjectComplianceStandardsGroupAdherence from 'ee/compliance_dashboard/graphql/compliance_standards_group_adherence.query.graphql';
 import getProjectComplianceStandardsProjectAdherence from 'ee/compliance_dashboard/graphql/compliance_standards_project_adherence.query.graphql';
 import FrameworksInfo from '../shared/frameworks_info.vue';
@@ -30,6 +31,7 @@ export default {
     Pagination,
     FrameworksInfo,
   },
+  mixins: [InternalEvents.mixin()],
   inject: ['rootAncestorPath'],
   props: {
     groupPath: {
@@ -62,7 +64,6 @@ export default {
     return {
       hasStandardsAdherenceFetchError: false,
       customErrorText: null,
-      hasFilterValueError: false,
       drawerId: null,
       drawerAdherence: {},
       adherences: {
@@ -208,6 +209,10 @@ export default {
       if (this.drawerId === item.id) {
         this.closeDrawer();
       } else {
+        this.trackEvent('click_standards_adherence_item_details', {
+          property: item.id,
+        });
+
         this.openDrawer(item);
       }
     },
@@ -288,11 +293,11 @@ export default {
         <gl-loading-icon size="lg" color="dark" class="gl-my-5" />
       </template>
       <template #cell(status)="{ item: { status } }">
-        <span v-if="isFailedStatus(status)" class="gl-text-red-500">
+        <span v-if="isFailedStatus(status)" class="gl-text-danger">
           <gl-icon name="status_failed" /> {{ __('Fail') }}
         </span>
-        <span v-else class="gl-text-green-500">
-          <gl-icon name="status_success" /> {{ __('Success') }}
+        <span v-else class="gl-text-success">
+          <gl-icon name="status_success" variant="success" /> {{ __('Success') }}
         </span>
       </template>
 

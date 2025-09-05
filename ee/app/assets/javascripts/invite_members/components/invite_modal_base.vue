@@ -4,7 +4,6 @@ import { partition, isString } from 'lodash';
 import { ACCESS_LEVEL_LABELS } from '~/access_level/constants';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import CeInviteModalBase from '~/invite_members/components/invite_modal_base.vue';
 import apolloProvider from '../provider';
 import {
@@ -38,14 +37,14 @@ export default {
     CeInviteModalBase,
   },
   apolloProvider,
-  mixins: [glFeatureFlagsMixin()],
   inject: {
     overageMembersModalAvailable: {
       default: false,
     },
-    customRoleForGroupLinkEnabled: {
+    inviteWithCustomRoleEnabled: {
       default: false,
     },
+    rootGroupPath: {}, // required
   },
   inheritAttrs: false,
   props: {
@@ -110,6 +109,11 @@ export default {
       required: false,
       default: false,
     },
+    hasErrorDuringInvite: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   apollo: {
     memberRoles: {
@@ -135,25 +139,24 @@ export default {
         Sentry.captureException(error);
       },
       skip() {
-        if (this.customRoleForGroupLinkEnabled) {
-          return !this.isVisible;
+        if (this.isGroupInvite) {
+          return !this.inviteWithCustomRoleEnabled || !this.isVisible;
         }
 
-        return this.isGroupInvite || !this.isVisible;
+        return !this.isVisible;
       },
     },
   },
   data() {
     return {
       willIncreaseOverage: false,
+      rootGroupName: '',
       totalUserCount: null,
       subscriptionSeats: 0,
       namespaceId: parseInt(this.rootGroupId, 10),
-      eligibleForSeatReconciliation: false,
       currentlyLoading: false,
       isVisible: false,
       actualFeedbackMessage: this.invalidFeedbackMessage,
-      billableUsersDetails: null,
       memberRoles: [],
     };
   },
@@ -170,6 +173,10 @@ export default {
       return undefined;
     },
     showOverageModal() {
+      if (this.hasErrorDuringInvite) {
+        return false;
+      }
+
       return (
         this.willIncreaseOverage && this.overageMembersModalAvailable && !this.actualFeedbackMessage
       );
@@ -185,7 +192,7 @@ export default {
     modalInfo() {
       if (this.totalUserCount) {
         const infoText = overageModalInfoText(this.subscriptionSeats);
-        const infoWarning = overageModalInfoWarning(this.totalUserCount, this.name);
+        const infoWarning = overageModalInfoWarning(this.totalUserCount, this.rootGroupName);
 
         return `${infoText} ${infoWarning}`;
       }
@@ -293,10 +300,13 @@ export default {
         if (!data?.group?.gitlabSubscriptionsPreviewBillableUserChange) {
           // we don't want to block the flow if API response has unexpected data
           this.emitSubmit(args);
+
+          return;
         }
         const billingDetails = data.group.gitlabSubscriptionsPreviewBillableUserChange;
         this.willIncreaseOverage = billingDetails.willIncreaseOverage;
         if (this.willIncreaseOverage) {
+          this.rootGroupName = data.group.name;
           this.totalUserCount = billingDetails.newBillableUserCount;
           this.subscriptionSeats = billingDetails.seatsInSubscription;
         } else {
@@ -313,9 +323,6 @@ export default {
     emitSubmit({ accessLevel, expiresAt, memberRoleId } = {}) {
       this.$emit('submit', { accessLevel, expiresAt, memberRoleId });
     },
-    passthroughSlotNames() {
-      return Object.keys(this.$scopedSlots || {});
-    },
     partitionNewUsersToInvite() {
       const [usersToInviteByEmail, usersToAddById] = partition(
         this.newUsersToInvite,
@@ -329,7 +336,7 @@ export default {
       const addGroupId = this.newGroupToInvite;
 
       return {
-        fullPath: this.fullPath,
+        fullPath: this.rootGroupPath,
         addGroupId,
         addUserEmails: usersToInviteByEmail,
         addUserIds: usersToAddById,

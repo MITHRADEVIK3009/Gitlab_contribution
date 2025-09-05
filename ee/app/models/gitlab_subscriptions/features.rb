@@ -11,6 +11,7 @@ module GitlabSubscriptions
     # For all other features, use `project.feature_available?` or `namespace.feature_available?` when possible.
     GLOBAL_FEATURES = %i[
       admin_audit_log
+      amazon_q
       auditor_user
       custom_file_templates
       custom_project_templates
@@ -23,6 +24,7 @@ module GitlabSubscriptions
       geo
       git_abuse_rate_limit
       instance_level_scim
+      integrations_allow_list
       ldap_group_sync
       ldap_group_sync_filter
       multiple_ldap_servers
@@ -39,14 +41,16 @@ module GitlabSubscriptions
       seat_usage_quotas
       pipelines_usage_quotas
       transfer_usage_quotas
-      product_analytics_usage_quotas
       zoekt_code_search
       disable_private_profiles
+      observability_alerts
+      usage_billing
     ].freeze
 
     STARTER_FEATURES = %i[
       audit_events
       blocked_issues
+      blocked_work_items
       board_iteration_lists
       code_owners
       code_review_analytics
@@ -71,16 +75,18 @@ module GitlabSubscriptions
       seat_usage_quotas
       pipelines_usage_quotas
       transfer_usage_quotas
-      product_analytics_usage_quotas
       wip_limits
       zoekt_code_search
-      blocked_work_items
+      seat_control
+      usage_billing
     ].freeze
 
     PREMIUM_FEATURES = %i[
       ai_chat
-      adjourned_deletion_for_projects_and_groups
+      ai_workflows
       admin_audit_log
+      agent_managed_resources
+      agentic_chat
       auditor_user
       blocking_merge_requests
       board_assignee_lists
@@ -92,6 +98,7 @@ module GitlabSubscriptions
       cluster_deployments
       code_owner_approval_required
       code_suggestions
+      combined_project_analytics_dashboards
       commit_committer_check
       commit_committer_name_check
       compliance_framework
@@ -110,6 +117,7 @@ module GitlabSubscriptions
       disable_name_update_for_users
       disable_personal_access_tokens
       domain_verification
+      epic_colors
       epics
       extended_audit_events
       external_authorization_service_api_management
@@ -121,6 +129,7 @@ module GitlabSubscriptions
       group_allowed_email_domains
       group_coverage_reports
       group_forking_protection
+      group_level_analytics_dashboard
       group_level_compliance_dashboard
       group_milestone_project_releases
       group_project_templates
@@ -132,6 +141,7 @@ module GitlabSubscriptions
       instance_level_scim
       jira_issues_integration
       ldap_group_sync_filter
+      linked_items_epics
       merge_request_performance_metrics
       admin_merge_request_approvers_rules
       merge_trains
@@ -143,13 +153,16 @@ module GitlabSubscriptions
       microsoft_group_sync
       operations_dashboard
       package_forwarding
+      packages_virtual_registry
       pages_size_limit
       pages_multiple_versions
       productivity_analytics
       project_aliases
+      project_level_analytics_dashboard
       protected_environments
       reject_non_dco_commits
       reject_unsigned_commits
+      related_epics
       remote_development
       saml_group_sync
       service_accounts
@@ -158,6 +171,7 @@ module GitlabSubscriptions
       ssh_certificates
       swimlanes
       target_branch_rules
+      troubleshoot_job
       type_of_work_analytics
       minimal_access_role
       unprotection_restrictions
@@ -177,41 +191,49 @@ module GitlabSubscriptions
       requested_changes_block_merge_request
       project_saved_replies
       default_roles_assignees
+      ci_component_usages_in_projects
+      branch_rule_squash_options
+      work_item_status
+      glab_ask_git_command
+      generate_commit_message
+      summarize_new_merge_request
+      summarize_review
+      generate_description
+      summarize_comments
+      review_merge_request
+      board_status_lists
+      disable_invite_members
+      self_hosted_models
+      native_secrets_management
     ].freeze
 
     ULTIMATE_FEATURES = %i[
+      ai_agents
       ai_config_chat
       ai_features
-      ai_workflows
-      glab_ask_git_command
-      ai_agents
-      ai_review_mr
+      amazon_q
       api_discovery
       api_fuzzing
       auto_rollback
-      breach_and_attack_simulation
       cluster_receptive_agents
       cluster_image_scanning
       external_status_checks
-      combined_project_analytics_dashboards
       compliance_pipeline_configuration
+      container_registry_immutable_tag_rules
       container_scanning
       credentials_inventory
       custom_roles
       dast
       dependency_scanning
       dora4_analytics
-      epic_colors
+      description_composer
       enterprise_templates
       environment_alerts
       evaluate_group_level_compliance_pipeline
       explain_code
       external_audit_events
       experimental_features
-      generate_description
-      generate_commit_message
       generate_test_file
-      ai_generate_cube_query
       git_abuse_rate_limit
       group_ci_cd_analytics
       group_level_compliance_adherence_report
@@ -219,10 +241,10 @@ module GitlabSubscriptions
       project_level_compliance_dashboard
       project_level_compliance_adherence_report
       project_level_compliance_violations_report
-      group_level_analytics_dashboard
       incident_management
       inline_codequality
       insights
+      integrations_allow_list
       issuable_health_status
       issues_completed_analytics
       jira_vulnerabilities_integration
@@ -231,17 +253,16 @@ module GitlabSubscriptions
       license_scanning
       okrs
       personal_access_token_expiration_policy
-      pre_receive_secret_detection
+      secret_push_protection
       product_analytics
       project_quality_summary
-      project_level_analytics_dashboard
       quality_management
-      related_epics
       release_evidence_test_artifacts
       report_approver_rules
       required_ci_templates
       requirements
       runner_maintenance_note
+      runner_maintenance_note_for_namespace
       runner_performance_insights
       runner_performance_insights_for_namespace
       runner_upgrade_management
@@ -252,27 +273,29 @@ module GitlabSubscriptions
       sast_custom_rulesets
       sast_fp_reduction
       secret_detection
+      security_attributes
       security_configuration_in_ui
       security_dashboard
+      security_inventory
       security_on_demand_scans
       security_orchestration_policies
       security_training
       ssh_key_expiration_policy
       summarize_mr_changes
-      summarize_my_mr_code_review
-      summarize_new_merge_request
-      summarize_comments
       stale_runner_cleanup_for_namespace
       status_page
       suggested_reviewers
       subepics
       observability
-      troubleshoot_job
       unique_project_download_limit
       vulnerability_finding_signatures
       container_scanning_for_registry
+      secret_detection_validity_checks
       security_exclusions
       security_scans_api
+      observability_alerts
+      measure_comment_temperature
+      license_information_source
     ].freeze
 
     STARTER_FEATURES_WITH_USAGE_PING = %i[
@@ -351,6 +374,16 @@ module GitlabSubscriptions
       'GitLab_FileLocks' => :file_locks,
       'GitLab_Geo' => :geo
     }.freeze
+
+    # These features require configuration at the group level
+    # and should not be available for personal namespaces.
+    GROUP_ONLY_LICENSED_FEATURES = [
+      :custom_fields,
+      :iterations,
+      :board_iteration_lists,
+      :work_item_status,
+      :board_status_lists
+    ].freeze
 
     class << self
       def features(plan:, add_ons:)

@@ -50,7 +50,7 @@ module EE
 
       def authorize_change_param(subject, *keys)
         keys.each do |key|
-          authorize!("change_#{key}".to_sym, subject) if params.has_key?(key)
+          authorize!(:"change_#{key}", subject) if params.has_key?(key)
         end
       end
 
@@ -103,13 +103,11 @@ module EE
       end
       # rubocop: enable CodeReuse/ActiveRecord
 
-      # rubocop: disable CodeReuse/ActiveRecord
       def find_or_create_subscription_add_on!(name, namespace = nil)
         not_found!('Subscription Add-on') unless GitlabSubscriptions::AddOn.names[name]
 
         GitlabSubscriptions::AddOn.find_or_create_by_name(name, namespace)
       end
-      # rubocop: enable CodeReuse/ActiveRecord
 
       # rubocop: disable CodeReuse/ActiveRecord
       def find_subscription_add_on_purchase!(namespace, add_on)
@@ -132,10 +130,6 @@ module EE
 
         finder_params[:include_hidden] = declared_params[:include_hidden] if declared_params[:include_hidden]
         finder_params[:with_security_reports] = true if params[:with_security_reports].present?
-
-        if declared_params[:marked_for_deletion_on].present?
-          finder_params[:marked_for_deletion_on] = declared_params[:marked_for_deletion_on]
-        end
 
         finder_params
       end

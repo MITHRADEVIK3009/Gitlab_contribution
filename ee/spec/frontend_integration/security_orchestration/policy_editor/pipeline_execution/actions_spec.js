@@ -7,7 +7,10 @@ import ActionSection from 'ee/security_orchestration/components/policy_editor/pi
 import { DEFAULT_ASSIGNED_POLICY_PROJECT } from 'ee/security_orchestration/constants';
 import { DEFAULT_PROVIDE } from '../mocks/mocks';
 import { findYamlPreview, verify } from '../utils';
-import { mockPipelineExecutionActionManifest } from './mocks';
+import {
+  mockPipelineExecutionActionManifest,
+  mockPipelineExecutionOverrideActionManifest,
+} from './mocks';
 import { createMockApolloProvider } from './apollo_util';
 
 describe('Pipeline execution policy actions', () => {
@@ -49,7 +52,7 @@ describe('Pipeline execution policy actions', () => {
   describe('initial state', () => {
     it('should render initial state', () => {
       expect(findActionSection().exists()).toBe(true);
-      expect(findYamlPreview(wrapper).text()).toContain(mockPipelineExecutionActionManifest.trim());
+      expect(findYamlPreview(wrapper).text()).toBe(mockPipelineExecutionActionManifest.trim());
     });
   });
 
@@ -62,10 +65,7 @@ describe('Pipeline execution policy actions', () => {
       await findCodeBlockFilePath().vm.$emit('select-strategy', OVERRIDE);
 
       await verify({
-        manifest: mockPipelineExecutionActionManifest.replace(
-          'pipeline_config_strategy: inject_ci',
-          'pipeline_config_strategy: override_project_ci',
-        ),
+        manifest: mockPipelineExecutionOverrideActionManifest,
         verifyRuleMode,
         wrapper,
       });

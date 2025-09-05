@@ -1,7 +1,9 @@
 <script>
-import { GlAlert } from '@gitlab/ui';
+import { GlAlert, GlLink, GlSprintf } from '@gitlab/ui';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { fetchPolicies } from '~/lib/graphql';
+import { convertToGraphQLId } from '~/graphql_shared/utils';
+import { TYPENAME_PROJECT } from '~/graphql_shared/constants';
 import { s__ } from '~/locale';
 
 import {
@@ -16,14 +18,16 @@ import {
 import complianceFrameworksGroupProjects from '../../graphql/compliance_frameworks_group_projects.query.graphql';
 import { mapProjects } from '../../graphql/mappers';
 import Pagination from '../shared/pagination.vue';
+import Filters from '../shared/filters.vue';
 import ProjectsTable from './projects_table.vue';
-import Filters from './filters.vue';
 
 export default {
   name: 'ComplianceFrameworkProjectsReport',
   components: {
     Filters,
     GlAlert,
+    GlLink,
+    GlSprintf,
     Pagination,
     ProjectsTable,
   },
@@ -31,6 +35,30 @@ export default {
     groupPath: {
       type: String,
       required: true,
+    },
+    groupName: {
+      type: String,
+      required: true,
+    },
+    groupComplianceCenterPath: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    projectId: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    projectPath: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    projectName: {
+      type: String,
+      required: false,
+      default: null,
     },
     rootAncestor: {
       type: Object,
@@ -55,14 +83,21 @@ export default {
       // why we need nextFetchPolicy
       nextFetchPolicy: fetchPolicies.CACHE_FIRST,
       variables() {
-        return {
+        const baseVariables = {
           groupPath: this.groupPath,
           ...this.paginationCursors,
           ...this.filterParams,
         };
+
+        if (this.projectId) {
+          baseVariables.ids = [convertToGraphQLId(TYPENAME_PROJECT, this.projectId)];
+        }
+
+        return baseVariables;
       },
       update(data) {
         const { nodes, pageInfo } = data?.group?.projects || {};
+
         return {
           list: mapProjects(nodes),
           pageInfo,
@@ -98,10 +133,11 @@ export default {
       };
     },
     filterParams() {
-      const { project, ...queryParams } = this.$route.query;
+      const { project, group, ...queryParams } = this.$route.query;
       const filters = { frameworks: [], frameworksNot: [] };
       const frameworks = queryParams['framework[]'];
       const notFrameworks = queryParams['not[framework][]'];
+      const projectStatus = queryParams.project_status;
 
       const getFrameworkParams = (params, presenceType) => {
         const frameworksArray = Array.isArray(params) ? params : [params];
@@ -125,6 +161,18 @@ export default {
 
       if (project) {
         filters.project = project;
+      }
+
+      if (group) {
+        filters.groupPath = group;
+      }
+
+      if (projectStatus === 'archived') {
+        filters.archivedOnly = true;
+      }
+
+      if (projectStatus === 'non-archived') {
+        filters.includeArchived = false;
       }
 
       return filters;
@@ -193,6 +241,9 @@ export default {
     queryError: s__(
       'ComplianceReport|Unable to load the compliance framework projects report. Refresh the page and try again.',
     ),
+    projectComplianceCenterInfoContent: s__(
+      'ComplianceReport|You are viewing the compliance centre for %{project}. To see information for all projects, go to %{linkStart}group%{linkEnd}.',
+    ),
   },
 };
 </script>
@@ -200,6 +251,7 @@ export default {
 <template>
   <section>
     <filters
+      v-if="!projectPath"
       :value="filters"
       :group-path="groupPath"
       :error="hasQueryError"
@@ -209,34 +261,39 @@ export default {
       @submit="onFiltersChanged"
     />
 
-    <gl-alert
-      v-if="hasQueryError"
-      variant="danger"
-      class="gl-my-3"
-      :dismissible="false"
-      data-test-id="query-error-alert"
-    >
+    <gl-alert v-if="hasQueryError" variant="danger" class="gl-my-3" :dismissible="false">
       {{ $options.i18n.queryError }}
     </gl-alert>
 
-    <projects-table
-      v-else
-      :is-loading="isLoading"
-      :projects="projects.list"
-      :root-ancestor="rootAncestor"
-      :group-path="groupPath"
-      :has-filters="hasFilters"
-      @updated="showUpdatePopoverIfNeeded"
-    />
+    <template v-else>
+      <gl-alert v-if="projectPath" variant="info" :dismissible="false">
+        <gl-sprintf :message="$options.i18n.projectComplianceCenterInfoContent">
+          <template #project>{{ projectName }}</template>
+          <template #link>
+            <gl-link :href="groupComplianceCenterPath">{{ groupName }}</gl-link>
+          </template>
+        </gl-sprintf>
+      </gl-alert>
 
-    <pagination
-      v-if="showPagination"
-      :is-loading="isLoading"
-      :page-info="projects.pageInfo"
-      :per-page="perPage"
-      @prev="loadPrevPage"
-      @next="loadNextPage"
-      @page-size-change="onPageSizeChange"
-    />
+      <projects-table
+        :is-loading="isLoading"
+        :projects="projects.list"
+        :root-ancestor="rootAncestor"
+        :project-path="projectPath"
+        :group-path="groupPath"
+        :has-filters="hasFilters"
+        @updated="showUpdatePopoverIfNeeded"
+      />
+
+      <pagination
+        v-if="showPagination"
+        :is-loading="isLoading"
+        :page-info="projects.pageInfo"
+        :per-page="perPage"
+        @prev="loadPrevPage"
+        @next="loadNextPage"
+        @page-size-change="onPageSizeChange"
+      />
+    </template>
   </section>
 </template>

@@ -1,6 +1,6 @@
 <script>
 import { GlSprintf, GlAlert, GlButton } from '@gitlab/ui';
-import { GlBreakpointInstance as bp } from '@gitlab/ui/dist/utils';
+import { GlBreakpointInstance as bp } from '@gitlab/ui/src/utils';
 import eventHub from '~/invite_members/event_hub';
 import { s__, n__ } from '~/locale';
 import { getCookie, removeCookie, parseBoolean } from '~/lib/utils/common_utils';
@@ -8,8 +8,8 @@ import { visitUrl } from '~/lib/utils/url_utility';
 import { ON_CELEBRATION_TRACK_LABEL } from '~/invite_members/constants';
 import eventHubNav from '~/super_sidebar/event_hub';
 import { InternalEvents } from '~/tracking';
-import CircularProgressBar from 'ee/vue_shared/components/circular_progress_bar/circular_progress_bar.vue';
 import { ACTION_LABELS, INVITE_MODAL_OPEN_COOKIE } from '../constants';
+import CircularProgressBar from './circular_progress_bar/circular_progress_bar.vue';
 import LearnGitlabSectionCard from './learn_gitlab_section_card.vue';
 
 const trackingMixin = InternalEvents.mixin();
@@ -96,12 +96,18 @@ export default {
   mounted() {
     if (this.getCookieForInviteMembers()) {
       this.openInviteMembersModal('celebrate', ON_CELEBRATION_TRACK_LABEL);
+
+      this.hideDuoChatPromoCalloutPopover();
     }
 
     eventHub.$on('showSuccessfulInvitationsAlert', this.handleShowSuccessfulInvitationsAlert);
   },
   beforeDestroy() {
     eventHub.$off('showSuccessfulInvitationsAlert', this.handleShowSuccessfulInvitationsAlert);
+
+    if (this.observer) {
+      this.observer.disconnect();
+    }
   },
   methods: {
     getCookieForInviteMembers() {
@@ -113,6 +119,23 @@ export default {
     },
     openInviteMembersModal(mode, source) {
       eventHub.$emit('openModal', { mode, source });
+    },
+    hideDuoChatPromoCalloutPopover() {
+      this.observer = new MutationObserver(() => {
+        const popover = document.querySelector('.js-duo-chat-callout-popover');
+        if (popover) {
+          popover.style.display = 'none';
+
+          if (this.observer) {
+            this.observer.disconnect();
+            this.observer = null;
+          }
+        }
+      });
+
+      this.observer.observe(document.body, {
+        childList: true,
+      });
     },
     handleShowSuccessfulInvitationsAlert() {
       this.showSuccessfulInvitationsAlert = true;
@@ -158,7 +181,7 @@ export default {
 };
 </script>
 <template>
-  <div>
+  <div data-testid="learn-gitlab-page">
     <gl-alert
       v-if="showSuccessfulInvitationsAlert"
       variant="success"
@@ -174,7 +197,7 @@ export default {
     <div class="row">
       <div class="col-sm-12 col-mb-9 col-lg-9">
         <h1 class="gl-text-size-h1">{{ $options.i18n.title }}</h1>
-        <p class="gl-mb-0 gl-text-gray-700">{{ $options.i18n.description }}</p>
+        <p class="gl-mb-0 gl-text-subtle">{{ $options.i18n.description }}</p>
       </div>
 
       <div :class="progressBarBlockClasses" data-testid="progress-bar-block">

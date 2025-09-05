@@ -3,11 +3,41 @@
 require 'spec_helper'
 
 RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, feature_category: :security_policy_management do
-  subject(:perform_service) { described_class.new(config, ci_context, ref, source).perform }
+  subject(:perform_service) { described_class.new(config, ci_context, ref, pipeline_policy_context).perform }
 
   let_it_be(:config) { { image: 'image:1.0.0' } }
 
   let(:ci_context) { Gitlab::Ci::Config::External::Context.new(project: project) }
+  let(:sha_context) do
+    Gitlab::Ci::Pipeline::ShaContext.new(
+      before: command.before_sha,
+      after: command.after_sha,
+      source: command.source_sha,
+      checkout: command.checkout_sha,
+      target: command.target_sha
+    )
+  end
+
+  let(:pipeline_policy_context) do
+    Gitlab::Ci::Pipeline::ExecutionPolicies::PipelineContext.new(
+      project: project,
+      source: command.source,
+      current_user: command.current_user,
+      ref: command.ref,
+      sha_context: sha_context,
+      variables_attributes: command.variables_attributes,
+      chat_data: command.chat_data,
+      merge_request: command.merge_request,
+      schedule: command.schedule
+    )
+  end
+
+  let(:command) do
+    Gitlab::Ci::Pipeline::Chain::Command.new(
+      project: project,
+      source: source,
+      origin_ref: project.default_branch_or_main)
+  end
 
   let(:ref) { 'refs/heads/master' }
   let(:source) { 'pipeline' }
@@ -46,12 +76,25 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
   let_it_be(:policy) do
     build(:scan_execution_policy, actions: [
       { scan: 'dast', site_profile: 'Site Profile', scanner_profile: 'Scanner Profile' },
-      { scan: 'secret_detection' }
+      { scan: 'secret_detection' },
+      { scan: 'container_scanning' },
+      { scan: 'sast_iac' },
+      { scan: 'dependency_scanning' }
     ])
   end
 
   let_it_be(:policy_yaml) { build(:orchestration_policy_yaml, scan_execution_policy: [policy]) }
   let_it_be(:namespace_policy_yaml) { build(:orchestration_policy_yaml, scan_execution_policy: [namespace_policy]) }
+  let_it_be(:db_project_policy) do
+    create(:security_policy, :scan_execution_policy, linked_projects: [project], content: policy.slice(:actions),
+      security_orchestration_policy_configuration: security_orchestration_policy_configuration)
+  end
+
+  let_it_be(:db_namespace_policy) do
+    create(:security_policy, :scan_execution_policy, linked_projects: [project],
+      content: namespace_policy.slice(:actions),
+      security_orchestration_policy_configuration: namespace_security_orchestration_policy_configuration)
+  end
 
   before do
     allow_next_instance_of(Repository, anything, anything, anything) do |repository|
@@ -193,6 +236,10 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
       [build(:scan_execution_policy, rules: [{ type: 'pipeline', branches: 'production' }])])
     end
 
+    it 'does not track internal metrics' do
+      expect { perform_service }.not_to trigger_internal_events('enforce_scan_execution_policy_in_project')
+    end
+
     it 'does not modify the config', :aggregate_failures do
       expect(config).not_to receive(:deep_merge)
       expect(perform_service).to eq(config)
@@ -202,6 +249,10 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
   context 'when feature is not licensed' do
     it 'does not modify the config' do
       expect(perform_service).to eq(config)
+    end
+
+    it 'does not track internal metrics' do
+      expect { perform_service }.not_to trigger_internal_events('enforce_scan_execution_policy_in_project')
     end
   end
 
@@ -269,6 +320,30 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
         end
       end
 
+      context 'when sast, dast and secret_detection scans are enforced' do
+        it 'tracks event' do
+          expect { perform_service }
+            .to trigger_internal_events('enforce_scan_execution_policy_in_project')
+            .with(project: project, additional_properties: { label: 'dast' })
+            .once
+          .and trigger_internal_events('enforce_scan_execution_policy_in_project')
+            .with(project: project, additional_properties: { label: 'sast' })
+            .once
+          .and trigger_internal_events('enforce_scan_execution_policy_in_project')
+            .with(project: project, additional_properties: { label: 'secret_detection' })
+            .once
+          .and trigger_internal_events('enforce_scan_execution_policy_in_project')
+            .with(project: project, additional_properties: { label: 'container_scanning' })
+            .once
+          .and trigger_internal_events('enforce_scan_execution_policy_in_project')
+            .with(project: project, additional_properties: { label: 'sast_iac' })
+            .once
+          .and trigger_internal_events('enforce_scan_execution_policy_in_project')
+            .with(project: project, additional_properties: { label: 'dependency_scanning' })
+            .once
+        end
+      end
+
       it_behaves_like 'with pipeline source applicable for CI'
       it_behaves_like 'when policy is invalid'
 
@@ -286,17 +361,20 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
                 name: '$SECURE_ANALYZERS_PREFIX/dast:$DAST_VERSION$DAST_IMAGE_SUFFIX'
               },
               variables: {
-                DAST_VERSION: 5,
+                DAST_VERSION: 6,
                 SECURE_ANALYZERS_PREFIX: '$CI_TEMPLATE_REGISTRY_HOST/security-products',
+                DAST_IMAGE_SUFFIX: '',
                 GIT_STRATEGY: 'none'
               },
               allow_failure: true,
               script: ['/analyze'],
               artifacts: {
                 access: 'developer',
+                paths: ["gl-dast-*.*"],
                 reports: {
                   dast: 'gl-dast-report.json'
-                }
+                },
+                when: 'always'
               },
               dast_configuration: {
                 site_profile: dast_site_profile.name,
@@ -304,7 +382,7 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
               },
               rules: [
                 { if: '$CI_GITLAB_FIPS_MODE == "true"', variables: { DAST_IMAGE_SUFFIX: "-fips" } },
-                { if: '$CI_GITLAB_FIPS_MODE != "true"', variables: { DAST_IMAGE_SUFFIX: "" } }
+                { when: 'on_success' }
               ]
             }
           end
@@ -320,7 +398,11 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
           let(:expected_jobs) { starting_with('secret-detection-') }
           let(:expected_configuration) do
             hash_including(
-              rules: [{ if: '$CI_COMMIT_BRANCH' }],
+              rules: [
+                { if: '$AST_ENABLE_MR_PIPELINES == "true" && $CI_PIPELINE_SOURCE == "merge_request_event"' },
+                { if: '$AST_ENABLE_MR_PIPELINES == "true" && $CI_OPEN_MERGE_REQUESTS', when: 'never' },
+                { if: '$CI_COMMIT_BRANCH' }
+              ],
               script: ["/analyzer run"],
               stage: scan_policy_stage,
               image: '$SECURE_ANALYZERS_PREFIX/secrets:$SECRETS_ANALYZER_VERSION$SECRET_DETECTION_IMAGE_SUFFIX',
@@ -328,6 +410,7 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
               allow_failure: true,
               artifacts: {
                 access: 'developer',
+                paths: ['gl-secret-detection-report.json'],
                 reports: {
                   secret_detection: 'gl-secret-detection-report.json'
                 }
@@ -335,7 +418,7 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
               variables: {
                 GIT_DEPTH: '50',
                 SECURE_ANALYZERS_PREFIX: '$CI_TEMPLATE_REGISTRY_HOST/security-products',
-                SECRETS_ANALYZER_VERSION: '6',
+                SECRETS_ANALYZER_VERSION: '7',
                 SECRET_DETECTION_IMAGE_SUFFIX: '',
                 SECRET_DETECTION_EXCLUDED_PATHS: '',
                 SECRET_DETECTION_HISTORIC_SCAN: 'false'
@@ -350,7 +433,13 @@ RSpec.describe Gitlab::Ci::Config::SecurityOrchestrationPolicies::Processor, fea
           let(:expected_jobs) { ending_with('-sast-0') }
           let(:expected_configuration) do
             hash_including(
-              artifacts: { access: 'developer', reports: { sast: 'gl-sast-report.json' } },
+              artifacts: {
+                access: 'developer',
+                paths: ['gl-sast-report.json'],
+                reports: {
+                  sast: 'gl-sast-report.json'
+                }
+              },
               script: ['/analyzer run'],
               image: { name: '$SAST_ANALYZER_IMAGE' }
             )

@@ -1,34 +1,43 @@
 # frozen_string_literal: true
 
-class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
+class MemberRole < Authz::BaseRole # rubocop:disable Gitlab/NamespacedClass
   include GitlabSubscriptions::SubscriptionHelper
 
   MAX_COUNT_PER_GROUP_HIERARCHY = 10
 
   # base_access_level is validated against this array,
   # so a migration may be needed if you change it
-  LEVELS = ::Gitlab::Access.options_with_minimal_access.values.freeze
+  LEVELS = ::Gitlab::Access.options_for_custom_roles.values.freeze
 
   has_many :members
   has_many :saml_providers
   has_many :saml_group_links
   has_many :group_group_links
+  has_many :project_group_links
+  has_many :ldap_admin_role_links, class_name: 'Authz::LdapAdminRoleLink'
   has_many :users, -> { distinct }, through: :members
+  has_many :user_member_roles, class_name: 'Users::UserMemberRole'
   belongs_to :namespace
 
-  validates :namespace, presence: true, if: :gitlab_com_subscription?
   validates :name, presence: true
   validates :name, uniqueness: { scope: :namespace_id }
-  validates :base_access_level, presence: true, inclusion: { in: LEVELS }
+  validates :base_access_level, presence: true, inclusion: { in: LEVELS }, unless: :admin_related_role?
   validates :permissions, json_schema: { filename: 'member_role_permissions' }
+  validates :namespace, presence: true, if: :namespace_required?
+  validates :namespace, absence: true, if: :admin_related_role?
+
   validate :belongs_to_top_level_namespace
   validate :max_count_per_group_hierarchy, on: :create
   validate :validate_namespace_locked, on: :update
   validate :base_access_level_locked, on: :update
   validate :validate_requirements
-  validate :ensure_at_least_one_permission_is_enabled
 
   before_save :set_occupies_seat
+  before_destroy :prevent_delete_if_member_associated
+
+  after_commit on: [:create, :destroy] do
+    self.class.expire_member_role_exists_cache!(namespace) if namespace
+  end
 
   scope :elevating, -> do
     return none if elevating_permissions.empty?
@@ -47,6 +56,8 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
 
   scope :by_namespace, ->(group_ids) { where(namespace_id: group_ids) }
   scope :for_instance, -> { where(namespace_id: nil) }
+  scope :non_admin, -> { where.not(base_access_level: nil) }
+  scope :admin, -> { where(base_access_level: nil) }
 
   scope :with_members_count, -> do
     left_outer_joins(:members)
@@ -62,7 +73,9 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
       .select('COUNT(DISTINCT members.user_id) AS users_count')
   end
 
-  before_destroy :prevent_delete_after_member_associated
+  scope :with_ldap_admin_role_links, -> do
+    includes(:ldap_admin_role_links)
+  end
 
   jsonb_accessor :permissions, Gitlab::CustomRoles::Definition.all.keys.index_with(:boolean)
 
@@ -88,36 +101,73 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
       Gitlab::CustomRoles::Definition.all
     end
 
+    def all_customizable_standard_permissions
+      Gitlab::CustomRoles::Definition.standard
+    end
+
     def all_customizable_project_permissions
-      MemberRole.all_customizable_permissions.select { |_k, v| v[:project_ability] }.keys
+      MemberRole.all_customizable_standard_permissions.select { |_k, v| v[:project_ability] }.keys
     end
 
     def all_customizable_group_permissions
-      MemberRole.all_customizable_permissions.select { |_k, v| v[:group_ability] }.keys
+      MemberRole.all_customizable_standard_permissions.select { |_k, v| v[:group_ability] }.keys
     end
 
     def customizable_permissions_exempt_from_consuming_seat
       MemberRole.all_customizable_permissions.select { |_k, v| v[:skip_seat_consumption] }.keys
     end
 
-    def permission_enabled?(permission, user = nil)
-      return true unless ::Feature::Definition.get("custom_ability_#{permission}")
+    # This always returns true for self-managed instances.
+    # This is only used on SaaS to optimize preloading of custom roles.
+    def should_query_custom_roles?(namespace)
+      return true unless GitlabSubscriptions::SubscriptionHelper.gitlab_com_subscription?
 
-      ::Feature.enabled?("custom_ability_#{permission}", user)
+      Rails.cache.fetch(member_role_exists_cache_key(namespace)) do
+        namespace.member_roles.exists?
+      end
+    end
+
+    def expire_member_role_exists_cache!(namespace)
+      return unless GitlabSubscriptions::SubscriptionHelper.gitlab_com_subscription?
+
+      Rails.cache.delete(member_role_exists_cache_key(namespace))
+    end
+
+    private
+
+    def member_role_exists_cache_key(namespace)
+      ['namespace', namespace.id, 'member_role_exists']
     end
   end
 
-  def enabled_permission_items
-    MemberRole.all_customizable_permissions.filter do |permission|
-      attributes[permission.to_s] && self.class.permission_enabled?(permission)
-    end
+  def dependent_security_policies
+    return Security::Policy.none if security_policies_disabled?
+
+    policies = Security::Policy.for_custom_role(id)
+    return policies unless gitlab_com_subscription?
+
+    policies.for_policy_configuration(
+      namespace.all_descendant_security_orchestration_policy_configurations(include_invalid: true)
+    )
   end
 
-  def enabled_permissions
-    enabled_permission_items.keys
+  def admin_related_role?
+    enabled_admin_permissions.present?
+  end
+
+  def namespace_required?
+    return false unless gitlab_com_subscription?
+
+    !admin_related_role?
   end
 
   private
+
+  def security_policies_disabled?
+    return !namespace&.licensed_feature_available?(:security_orchestration_policies) if gitlab_com_subscription?
+
+    !License.feature_available?(:security_orchestration_policies)
+  end
 
   def belongs_to_top_level_namespace
     return if !namespace || namespace.root?
@@ -152,9 +202,8 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
       next unless requirements.present? # skipping permissions that have no requirements
 
       requirements.each do |requirement|
-        available_from = self.class.all_customizable_permissions[requirement.to_sym][:available_from_access_level]
-        next if available_from && base_access_level >= available_from
         next if self[requirement] # the requirement is met
+        next if requirement_included_in_base_access_level?(requirement)
 
         errors.add(:base,
           format(s_("MemberRole|%{requirement} has to be enabled in order to enable %{permission}"),
@@ -164,10 +213,21 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
     end
   end
 
-  def ensure_at_least_one_permission_is_enabled
-    return if self.class.all_customizable_permissions.keys.any? { |attr| self[attr] }
+  def requirement_included_in_base_access_level?(requirement)
+    return false unless base_access_level
 
-    errors.add(:base, s_('MemberRole|Cannot create a member role with no enabled permissions'))
+    permission = self.class.all_customizable_permissions[requirement.to_sym]
+
+    group_levels = permission[:enabled_for_group_access_levels]
+    project_levels = permission[:enabled_for_project_access_levels]
+
+    enabled_for = if group_levels && project_levels
+                    group_levels & project_levels
+                  else
+                    group_levels || project_levels || []
+                  end
+
+    enabled_for.include?(base_access_level)
   end
 
   def base_access_level_locked
@@ -179,7 +239,7 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
     )
   end
 
-  def prevent_delete_after_member_associated
+  def prevent_delete_if_member_associated
     return unless members.present?
 
     errors.add(
@@ -194,6 +254,8 @@ class MemberRole < ApplicationRecord # rubocop:disable Gitlab/NamespacedClass
   end
 
   def set_occupies_seat
+    return true if base_access_level.nil?
+
     self.occupies_seat = base_access_level > Gitlab::Access::GUEST ||
       self.class.elevating_permissions.any? { |attr| self[attr] }
   end

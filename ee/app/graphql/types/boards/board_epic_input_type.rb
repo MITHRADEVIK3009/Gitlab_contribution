@@ -6,6 +6,10 @@ module Types
       graphql_name 'EpicFilters'
 
       class NegatedEpicBoardIssueInputType < BoardIssuableInputBaseType
+        argument :custom_field, [::Types::WorkItems::Widgets::CustomFieldFilterInputType],
+          required: false,
+          experiment: { milestone: '18.4' },
+          description: 'Filter by negated custom fields.'
       end
 
       argument :not, NegatedEpicBoardIssueInputType,
@@ -23,6 +27,11 @@ module Types
       argument :confidential, GraphQL::Types::Boolean,
         required: false,
         description: 'Filter by confidentiality.'
+
+      argument :custom_field, [::Types::WorkItems::Widgets::CustomFieldFilterInputType],
+        required: false,
+        experiment: { milestone: '17.10' },
+        description: 'Filter by custom fields.'
     end
   end
 end

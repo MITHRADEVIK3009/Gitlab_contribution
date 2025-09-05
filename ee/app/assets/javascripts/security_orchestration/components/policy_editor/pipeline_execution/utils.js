@@ -1,68 +1,103 @@
 import { safeDump, safeLoad } from 'js-yaml';
+import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
+import { fromYaml } from 'ee/security_orchestration/components/utils';
 import { hasInvalidKey } from '../utils';
-import { PRIMARY_POLICY_KEYS } from '../constants';
+import {
+  DEFAULT_SCHEDULE,
+  DEFAULT_VARIABLES_OVERRIDE_STATE,
+  PIPELINE_EXECUTION_SCHEDULE_POLICY,
+  SCHEDULE,
+} from './constants';
 
-/*
-  Construct a policy object expected by the policy editor from a yaml manifest.
-*/
-export const fromYaml = ({ manifest, validateRuleMode = false }) => {
-  try {
-    const policy = safeLoad(manifest, { json: true });
+/**
+ * Update policy strategy and create new policy object with required properties
+ * @param {Object} param
+ * @param {Object} param.policy existing policy
+ * @param {String} param.strategy new strategy
+ * @returns {Object} new policy object
+ */
+export const updatePolicyStrategy = ({ policy, strategy }) => {
+  let newPolicy;
 
-    if (validateRuleMode) {
-      /**
-       * These values are what is supported by rule mode. If the yaml has any other values,
-       * rule mode will be disabled. This validation should not be used to check whether
-       * the yaml is a valid policy; that should be done on the backend with the official
-       * schema. These values should not be retrieved from the backend schema because
-       * the UI for new attributes may not be available.
-       */
-      const primaryKeys = [...PRIMARY_POLICY_KEYS, 'pipeline_config_strategy', 'content', 'suffix'];
+  // `variables_override` is not supported by schedule type at the moment and needs to be handled differently.
+  // Addressed by https://gitlab.com/gitlab-org/gitlab/-/issues/543105.
+  if (strategy === SCHEDULE) {
+    const { pipeline_config_strategy, variables_override, ...oldPolicy } = policy;
+    newPolicy = {
+      ...oldPolicy,
+      schedules: [DEFAULT_SCHEDULE],
+      type: PIPELINE_EXECUTION_SCHEDULE_POLICY,
+    };
+  } else {
+    const { schedules, ...oldPolicy } = policy;
+    newPolicy = {
+      ...oldPolicy,
+      pipeline_config_strategy: strategy,
+      type: POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter,
+      variables_override: policy.variables_override || DEFAULT_VARIABLES_OVERRIDE_STATE,
+    };
+  }
 
-      const contentKeys = ['include'];
-      const pipelineConfigStrategies = ['inject_ci', 'override_project_ci'];
+  return newPolicy;
+};
 
-      const hasInvalidPipelineConfigStrategy = (strategy) =>
-        !pipelineConfigStrategies.includes(strategy);
+/**
+ * Validate policy actions and rules keys
+ * @param policy
+ * @returns {Object} errors object. If empty, policy is valid.
+ */
+export const validatePolicy = (policy) => {
+  const error = {};
 
-      return !(
-        hasInvalidKey(policy, primaryKeys) ||
-        hasInvalidKey(policy.content, contentKeys) ||
-        hasInvalidPipelineConfigStrategy(policy.pipeline_config_strategy)
-      )
-        ? policy
-        : { error: true };
+  const contentKeys = ['include'];
+  const pipelineConfigStrategies = ['inject_policy', 'inject_ci', 'override_project_ci'];
+  const hasInvalidPipelineConfigStrategy = (strategy) => {
+    if (policy.type === POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter) {
+      return !strategy || !pipelineConfigStrategies.includes(strategy);
     }
+    return false;
+  };
 
-    return policy;
+  if (
+    hasInvalidKey(policy?.content || {}, contentKeys) ||
+    hasInvalidPipelineConfigStrategy(policy.pipeline_config_strategy)
+  ) {
+    error.actions = true;
+  }
+
+  return error;
+};
+
+/**
+ * Get policy type from manifest
+ * @param {string} manifest policy
+ * @returns {string} policy type
+ */
+const getPolicyType = (manifest) => {
+  try {
+    const parsedYaml = safeLoad(manifest, { json: true });
+    return (
+      parsedYaml.type ||
+      (parsedYaml[POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter]
+        ? POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter
+        : PIPELINE_EXECUTION_SCHEDULE_POLICY)
+    );
   } catch {
-    /**
-     * Catch parsing error of safeLoad
-     */
-    return { error: true, key: 'yaml-parsing' };
+    return POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter;
   }
 };
 
 /**
  * Converts a security policy from yaml to an object
  * @param {String} manifest a security policy in yaml form
+ * @param {String} type policy type
  * @returns {Object} security policy object and any errors
  */
-export const createPolicyObject = (manifest) => {
-  const policy = fromYaml({ manifest, validateRuleMode: true });
-
-  return { policy, hasParsingError: Boolean(policy.error) };
-};
-
-/*
- Return yaml representation of a policy.
-*/
-export const policyToYaml = (policy) => {
-  return safeDump(policy);
-};
-
-export const toYaml = (yaml) => {
-  return safeDump(yaml);
+export const createPolicyObject = (manifest, policyType) => {
+  const type = policyType || getPolicyType(manifest);
+  const policy = fromYaml({ manifest, type, addIds: false });
+  const parsingError = validatePolicy(policy);
+  return { policy, parsingError };
 };
 
 export const getInitialPolicy = (defaultPolicy, params = {}) => {
@@ -77,13 +112,20 @@ export const getInitialPolicy = (defaultPolicy, params = {}) => {
     return defaultPolicy;
   }
 
-  const newPolicy = Object.assign(fromYaml({ manifest: defaultPolicy }), {
-    type,
-    pipeline_config_strategy: 'override_project_ci',
-    policy_scope: { compliance_frameworks: [{ id: Number(frameworkId) }] },
-    content: { include: [{ project, file }] },
-    metadata: { compliance_pipeline_migration: true },
-  });
+  const newPolicy = Object.assign(
+    fromYaml({
+      manifest: defaultPolicy,
+      type: POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter,
+      addIds: false,
+    }),
+    {
+      type,
+      pipeline_config_strategy: 'override_project_ci',
+      policy_scope: { compliance_frameworks: [{ id: Number(frameworkId) }] },
+      content: { include: [{ project, file }] },
+      metadata: { compliance_pipeline_migration: true },
+    },
+  );
 
   return safeDump(newPolicy);
 };

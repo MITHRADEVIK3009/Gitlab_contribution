@@ -32,13 +32,13 @@ export const fetchStageData = ({ dispatch, getters, commit }, stageId) => {
   const {
     cycleAnalyticsRequestParams = {},
     currentValueStreamId,
-    namespacePath,
+    namespaceRestApiRequestPath,
     paginationParams,
   } = getters;
   dispatch('requestStageData');
 
   return getStageEvents({
-    namespacePath,
+    namespacePath: namespaceRestApiRequestPath,
     valueStreamId: currentValueStreamId,
     stageId,
     params: {
@@ -76,15 +76,19 @@ const fetchStageMedian = ({ namespacePath, valueStreamId, stageId, params }) =>
   });
 
 export const fetchStageMedianValues = ({ dispatch, commit, getters }) => {
-  const { namespacePath, cycleAnalyticsRequestParams, activeStages, currentValueStreamId } =
-    getters;
+  const {
+    namespaceRestApiRequestPath,
+    cycleAnalyticsRequestParams,
+    activeStages,
+    currentValueStreamId,
+  } = getters;
   const stageIds = activeStages.map((s) => s.id);
 
   dispatch('requestStageMedianValues');
   return Promise.all(
     stageIds.map((stageId) =>
       fetchStageMedian({
-        namespacePath,
+        namespacePath: namespaceRestApiRequestPath,
         valueStreamId: currentValueStreamId,
         stageId,
         params: cycleAnalyticsRequestParams,
@@ -109,15 +113,19 @@ const fetchStageCount = ({ namespacePath, valueStreamId, stageId, params }) =>
   });
 
 export const fetchStageCountValues = ({ commit, getters }) => {
-  const { namespacePath, cycleAnalyticsRequestParams, activeStages, currentValueStreamId } =
-    getters;
+  const {
+    namespaceRestApiRequestPath,
+    cycleAnalyticsRequestParams,
+    activeStages,
+    currentValueStreamId,
+  } = getters;
   const stageIds = activeStages.map((s) => s.id);
 
   commit(types.REQUEST_STAGE_COUNTS);
   return Promise.all(
     stageIds.map((stageId) =>
       fetchStageCount({
-        namespacePath,
+        namespacePath: namespaceRestApiRequestPath,
         valueStreamId: currentValueStreamId,
         stageId,
         params: cycleAnalyticsRequestParams,
@@ -138,27 +146,25 @@ export const receiveGroupStagesError = ({ commit }, error) => {
 export const receiveGroupStagesSuccess = ({ commit }, stages) =>
   commit(types.RECEIVE_GROUP_STAGES_SUCCESS, stages);
 
-export const fetchGroupStagesAndEvents = ({ dispatch, commit, getters }) => {
+export const fetchGroupStages = ({ dispatch, getters }) => {
   const {
     currentValueStreamId: valueStreamId,
-    namespacePath,
+    namespaceRestApiRequestPath,
     cycleAnalyticsRequestParams: { created_after: createdAfter, project_ids },
   } = getters;
 
   dispatch('requestGroupStages');
-  commit(types.SET_STAGE_EVENTS, []);
 
   return getStagesAndEvents({
-    namespacePath,
+    namespacePath: namespaceRestApiRequestPath,
     valueStreamId,
     params: {
       start_date: createdAfter,
       project_ids,
     },
   })
-    .then(({ data: { stages = [], events = [] } }) => {
+    .then(({ data: { stages = [] } }) => {
       dispatch('receiveGroupStagesSuccess', stages);
-      commit(types.SET_STAGE_EVENTS, events);
     })
     .catch((error) => {
       throwIfUserForbidden(error);

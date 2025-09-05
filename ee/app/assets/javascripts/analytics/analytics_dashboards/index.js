@@ -1,21 +1,11 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import createDefaultClient from '~/lib/graphql';
-import {
-  convertObjectPropsToCamelCase,
-  convertArrayToCamelCase,
-  parseBoolean,
-} from '~/lib/utils/common_utils';
+import { convertArrayToCamelCase, parseBoolean } from '~/lib/utils/common_utils';
 import { injectVueAppBreadcrumbs } from '~/lib/utils/breadcrumbs';
 import DashboardsApp from './dashboards_app.vue';
 import createRouter from './router';
 import AnalyticsDashboardsBreadcrumbs from './components/analytics_dashboards_breadcrumbs.vue';
-
-const buildAnalyticsDashboardPointer = (analyticsDashboardPointerJSON = '') => {
-  return analyticsDashboardPointerJSON.length
-    ? convertObjectPropsToCamelCase(JSON.parse(analyticsDashboardPointerJSON))
-    : null;
-};
 
 export default () => {
   const el = document.getElementById('js-analytics-dashboards-list-app');
@@ -25,7 +15,6 @@ export default () => {
   }
 
   const {
-    dashboardProject: analyticsDashboardPointerJSON = '',
     canConfigureProjectSettings: canConfigureProjectSettingsString,
     canSelectGitlabManagedProvider,
     managedClusterPurchased,
@@ -33,7 +22,7 @@ export default () => {
     namespaceId,
     namespaceName,
     namespaceFullPath,
-    isProject,
+    isProject: isProjectStr,
     isGroup,
     collectorHost,
     dashboardEmptyStateIllustrationPath,
@@ -43,14 +32,13 @@ export default () => {
     rootNamespaceName,
     rootNamespaceFullPath,
     dataSourceClickhouse,
-    aiGenerateCubeQueryEnabled,
     topicsExploreProjectsPath,
     isInstanceConfiguredWithSelfManagedAnalyticsProvider,
     defaultUseInstanceConfiguration,
     overviewCountsAggregationEnabled,
+    hasScopedLabelsFeature,
   } = el.dataset;
 
-  const analyticsDashboardPointer = buildAnalyticsDashboardPointer(analyticsDashboardPointerJSON);
   const canConfigureProjectSettings = parseBoolean(canConfigureProjectSettingsString);
 
   Vue.use(VueApollo);
@@ -84,8 +72,11 @@ export default () => {
       this.name = value;
     },
   });
+  const isProject = parseBoolean(isProjectStr);
 
-  const router = createRouter(routerBase, breadcrumbState, { canConfigureProjectSettings });
+  const router = createRouter(routerBase, breadcrumbState, {
+    canConfigureProjectSettings,
+  });
 
   injectVueAppBreadcrumbs(router, AnalyticsDashboardsBreadcrumbs);
 
@@ -95,16 +86,14 @@ export default () => {
     apolloProvider,
     router,
     provide: {
-      aiGenerateCubeQueryEnabled: parseBoolean(aiGenerateCubeQueryEnabled),
       breadcrumbState,
-      customDashboardsProject: analyticsDashboardPointer,
       canConfigureProjectSettings,
       canSelectGitlabManagedProvider: parseBoolean(canSelectGitlabManagedProvider),
       managedClusterPurchased: parseBoolean(managedClusterPurchased),
       trackingKey,
       namespaceFullPath,
       namespaceId,
-      isProject: parseBoolean(isProject),
+      isProject,
       isGroup: parseBoolean(isGroup),
       namespaceName,
       collectorHost,
@@ -122,6 +111,7 @@ export default () => {
       ),
       defaultUseInstanceConfiguration: parseBoolean(defaultUseInstanceConfiguration),
       overviewCountsAggregationEnabled: parseBoolean(overviewCountsAggregationEnabled),
+      hasScopedLabelsFeature: parseBoolean(hasScopedLabelsFeature),
     },
     render(h) {
       return h(DashboardsApp);

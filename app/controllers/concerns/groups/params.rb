@@ -47,14 +47,17 @@ module Groups
         ] },
         :default_branch_name,
         :allow_mfa_for_subgroups,
-        :remove_dormant_members,
-        :remove_dormant_members_period,
         :resource_access_token_creation_allowed,
+        :resource_access_token_notify_inherited,
+        :lock_resource_access_token_notify_inherited,
         :prevent_sharing_groups_outside_hierarchy,
         :setup_for_company,
         :jobs_to_be_done,
         :crm_enabled,
-        :enable_namespace_descendants_cache
+        :crm_source_group_id,
+        :force_pages_access_control,
+        :enable_namespace_descendants_cache,
+        :step_up_auth_required_oauth_provider
       ] + [group_feature_attributes: group_feature_attributes]
     end
 

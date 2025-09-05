@@ -116,7 +116,7 @@ RSpec.describe Users::CreditCardValidation, feature_category: :user_profile do
         let_it_be(:holder_name_hash) { nil }
 
         it 'returns an empty array' do
-          expect(similar_by_holder_name).to match_array([])
+          expect(similar_by_holder_name).to be_empty
         end
       end
     end
@@ -335,14 +335,6 @@ RSpec.describe Users::CreditCardValidation, feature_category: :user_profile do
         end
 
         it { is_expected.to eq(true) }
-
-        context 'when the feature flag is disabled' do
-          before do
-            stub_feature_flags(credit_card_validation_daily_limit: false)
-          end
-
-          it { is_expected.to eq(false) }
-        end
       end
 
       context 'when the limit is exceeded but records have credit_card_validated_at > 24 hours' do

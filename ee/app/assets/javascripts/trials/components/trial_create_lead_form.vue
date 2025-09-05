@@ -1,27 +1,17 @@
 <script>
-import {
-  GlForm,
-  GlButton,
-  GlFormGroup,
-  GlFormInput,
-  GlFormSelect,
-  GlSprintf,
-  GlLink,
-} from '@gitlab/ui';
+import { GlForm, GlButton, GlFormGroup, GlFormInput, GlSprintf, GlLink } from '@gitlab/ui';
 import CountryOrRegionSelector from 'jh_else_ee/trials/components/country_or_region_selector.vue';
 import csrf from '~/lib/utils/csrf';
+import GlFieldErrors from '~/gl_field_errors';
 import autofocusonshow from '~/vue_shared/directives/autofocusonshow';
 import { trackSaasTrialLeadSubmit } from 'ee/google_tag_manager';
 import {
   LEADS_COMPANY_NAME_LABEL,
-  LEADS_COMPANY_SIZE_LABEL,
   LEADS_FIRST_NAME_LABEL,
   LEADS_LAST_NAME_LABEL,
   LEADS_PHONE_NUMBER_LABEL,
-  companySizes,
 } from 'ee/vue_shared/leads/constants';
 import {
-  TRIAL_COMPANY_SIZE_PROMPT,
   TRIAL_PHONE_DESCRIPTION,
   TRIAL_TERMS_TEXT,
   TRIAL_GITLAB_SUBSCRIPTION_AGREEMENT,
@@ -37,7 +27,6 @@ export default {
     GlButton,
     GlFormGroup,
     GlFormInput,
-    GlFormSelect,
     CountryOrRegionSelector,
     GlSprintf,
     GlLink,
@@ -46,32 +35,29 @@ export default {
     autofocusonshow,
   },
   inject: ['user', 'submitPath', 'gtmSubmitEventLabel', 'submitButtonText'],
+  props: {
+    border: {
+      type: Boolean,
+      required: true,
+    },
+  },
   data() {
     return this.user;
   },
-  computed: {
-    companySizeOptionsWithDefault() {
-      return [
-        {
-          name: this.$options.i18n.companySizeSelectPrompt,
-          id: null,
-        },
-        ...companySizes,
-      ];
-    },
+  mounted() {
+    // eslint-disable-next-line no-new
+    new GlFieldErrors(this.$el);
   },
   methods: {
     onSubmit() {
-      trackSaasTrialLeadSubmit(this.gtmSubmitEventLabel);
+      trackSaasTrialLeadSubmit(this.gtmSubmitEventLabel, this.user.emailDomain);
     },
   },
   i18n: {
     firstNameLabel: LEADS_FIRST_NAME_LABEL,
     lastNameLabel: LEADS_LAST_NAME_LABEL,
     companyNameLabel: LEADS_COMPANY_NAME_LABEL,
-    companySizeLabel: LEADS_COMPANY_SIZE_LABEL,
     phoneNumberLabel: LEADS_PHONE_NUMBER_LABEL,
-    companySizeSelectPrompt: TRIAL_COMPANY_SIZE_PROMPT,
     phoneNumberDescription: TRIAL_PHONE_DESCRIPTION,
     termsText: TRIAL_TERMS_TEXT,
     gitlabSubscription: TRIAL_GITLAB_SUBSCRIPTION_AGREEMENT,
@@ -82,9 +68,15 @@ export default {
 </script>
 
 <template>
-  <gl-form :action="submitPath" method="post" @submit="onSubmit">
+  <gl-form
+    :action="submitPath"
+    method="post"
+    :class="{ 'gl-border-1 gl-border-solid gl-border-gray-100 gl-p-6': border }"
+    data-testid="lead-form"
+    @submit="onSubmit"
+  >
     <input :value="$options.csrf.token" type="hidden" name="authenticity_token" />
-    <div class="gl-mt-5 gl-flex gl-flex-col sm:gl-flex-row">
+    <div v-show="showNameFields" class="gl-mt-5 gl-flex gl-flex-col sm:gl-flex-row">
       <gl-form-group
         :label="$options.i18n.firstNameLabel"
         label-size="sm"
@@ -123,24 +115,13 @@ export default {
         required
       />
     </gl-form-group>
-    <gl-form-group :label="$options.i18n.companySizeLabel" label-size="sm" label-for="company_size">
-      <gl-form-select
-        id="company_size"
-        :value="companySize"
-        name="company_size"
-        :options="companySizeOptionsWithDefault"
-        value-field="id"
-        text-field="name"
-        data-testid="company-size-dropdown"
-        required
-      />
-    </gl-form-group>
     <country-or-region-selector :country="country" :state="state" required />
     <gl-form-group
       :label="$options.i18n.phoneNumberLabel"
       label-size="sm"
-      :description="$options.i18n.phoneNumberDescription"
+      :optional-text="__('(optional)')"
       label-for="phone_number"
+      optional
     >
       <gl-form-input
         id="phone_number"
@@ -149,15 +130,10 @@ export default {
         type="tel"
         data-testid="phone-number-field"
         pattern="^(\+)*[0-9\-\s]+$"
-        required
+        :title="$options.i18n.phoneNumberDescription"
       />
     </gl-form-group>
-    <gl-button
-      type="submit"
-      variant="confirm"
-      data-testid="continue-button"
-      class="gl-w-full md:gl-w-auto"
-    >
+    <gl-button type="submit" variant="confirm" data-testid="continue-button" class="gl-w-full">
       {{ submitButtonText }}
     </gl-button>
 

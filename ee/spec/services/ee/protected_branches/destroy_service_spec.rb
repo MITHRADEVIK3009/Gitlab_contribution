@@ -39,21 +39,6 @@ RSpec.describe ProtectedBranches::DestroyService, feature_category: :compliance_
       end
     end
 
-    context 'when security_orchestration_policies is not licensed' do
-      before do
-        stub_licensed_features(security_orchestration_policies: false)
-        allow(project).to receive(:all_security_orchestration_policy_configurations)
-                            .and_return([security_orchestration_policy_configuration])
-      end
-
-      it 'does not sync scan_finding_approval_rules' do
-        expect(Security::SecurityOrchestrationPolicies::SyncScanResultPoliciesService).not_to receive(:new)
-        expect(Security::SecurityOrchestrationPolicies::SyncScanResultPoliciesProjectService).not_to receive(:new)
-
-        service.execute(protected_branch)
-      end
-    end
-
     context 'when security_orchestration_policies is licensed' do
       before do
         stub_licensed_features(security_orchestration_policies: true)
@@ -61,23 +46,11 @@ RSpec.describe ProtectedBranches::DestroyService, feature_category: :compliance_
                             .and_return([security_orchestration_policy_configuration])
       end
 
-      it 'syncs scan_finding_approval_rules' do
-        expect_next_instance_of(
-          Security::SecurityOrchestrationPolicies::SyncScanResultPoliciesProjectService,
-          security_orchestration_policy_configuration
-        ) do |sync_service|
-          expect(sync_service).to receive(:execute).with(project.id,
-            { delay: ::EE::ProtectedBranches::BaseService::SYNC_SERVICE_DELAY_INTERVAL })
-        end
-
-        service.execute(protected_branch)
-      end
-
       context 'with blocking scan result policy' do
         let_it_be(:project) { create(:project, :repository) }
         let(:protected_branch) { create(:protected_branch, project: project, name: 'master') }
 
-        include_context 'with scan result policy blocking protected branches' do
+        include_context 'with approval policy blocking protected branches' do
           let(:branch_name) { protected_branch.name }
           let(:policy_configuration) { security_orchestration_policy_configuration }
 
@@ -93,7 +66,7 @@ RSpec.describe ProtectedBranches::DestroyService, feature_category: :compliance_
 
         subject(:service) { described_class.new(group, user) }
 
-        include_context 'with scan result policy' do
+        include_context 'with approval policy' do
           let(:security_orchestration_policy_configuration) do
             create(
               :security_orchestration_policy_configuration,
@@ -105,8 +78,8 @@ RSpec.describe ProtectedBranches::DestroyService, feature_category: :compliance_
           let(:policy_configuration) { security_orchestration_policy_configuration }
           let(:user) { create(:user) }
           let(:branch_name) { protected_branch.name }
-          let(:scan_result_policies) do
-            [build(:scan_result_policy, approval_settings: { block_group_branch_modification: true })]
+          let(:approval_policies) do
+            [build(:approval_policy, approval_settings: { block_group_branch_modification: true })]
           end
 
           before do
@@ -115,16 +88,6 @@ RSpec.describe ProtectedBranches::DestroyService, feature_category: :compliance_
 
           it 'blocks unprotecting branches' do
             expect { service.execute(protected_branch) }.to raise_error(Gitlab::Access::AccessDeniedError)
-          end
-
-          context 'with feature disabled' do
-            before do
-              stub_feature_flags(scan_result_policy_block_group_branch_modification: false)
-            end
-
-            it 'does not block unprotecting branches' do
-              expect { service.execute(protected_branch) }.not_to raise_error
-            end
           end
         end
       end

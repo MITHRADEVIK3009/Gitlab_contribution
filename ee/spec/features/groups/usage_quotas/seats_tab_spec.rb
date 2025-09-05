@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Groups > Usage Quotas > Seats tab', :js, :saas, feature_category: :seat_cost_management do
+RSpec.describe 'Groups > Usage quotas > Seats tab', :js, :saas, feature_category: :seat_cost_management do
   include Spec::Support::Helpers::ModalHelpers
   include Features::MembersHelpers
   include SubscriptionPortalHelpers
@@ -72,7 +72,7 @@ RSpec.describe 'Groups > Usage Quotas > Seats tab', :js, :saas, feature_category
       wait_for_requests
     end
 
-    context 'with a modal to confirm removal' do
+    shared_examples 'a modal to confirm removal' do
       before do
         remove_user(maintainer)
       end
@@ -106,47 +106,51 @@ RSpec.describe 'Groups > Usage Quotas > Seats tab', :js, :saas, feature_category
       end
     end
 
-    context 'when removing the user' do
+    it_behaves_like 'a modal to confirm removal'
+
+    context 'when the namespace is in a read_only state' do
+      let_it_be(:group) { create(:group_with_plan, :private, plan: :free_plan) }
+
       before do
-        remove_user(maintainer)
+        stub_ee_application_setting(dashboard_limit_enabled: true)
+
+        # group_seat_usage_path does some admin_group_member check then
+        # redirects to the below path where we only check read.
+        # This is strangely more restrictive then going to the
+        # usage_quotas controller directly with an anchor...so we'll
+        # just do that since admin_group_member is prevented in
+        # read_only mode.
+        visit group_usage_quotas_path(group, anchor: 'seats-quota-tab')
+
+        wait_for_requests
       end
 
-      it 'shows a flash message' do
-        confirm_remove_user(maintainer)
+      it_behaves_like 'a modal to confirm removal'
+    end
+
+    context 'when removing a user from a sub-group' do
+      it 'updates the seat table of the parent group' do
+        within member_table_selector do
+          expect(all('tbody tr').count).to eq(4)
+        end
+
+        visit group_group_members_path(sub_group)
+
+        show_actions_for_username(user_from_sub_group)
+        click_button _('Remove member')
+
+        within_modal do
+          click_button _('Remove member')
+        end
+
+        wait_for_all_requests
+
+        visit group_seat_usage_path(group)
 
         wait_for_all_requests
 
         within member_table_selector do
           expect(all('tbody tr').count).to eq(3)
-        end
-
-        expect(page.find('.flash-container')).to have_content('User was successfully removed')
-      end
-
-      context 'when removing a user from a sub-group' do
-        it 'updates the seat table of the parent group' do
-          within member_table_selector do
-            expect(all('tbody tr').count).to eq(4)
-          end
-
-          visit group_group_members_path(sub_group)
-
-          show_actions_for_username(user_from_sub_group)
-          click_button _('Remove member')
-
-          within_modal do
-            click_button _('Remove member')
-          end
-
-          wait_for_all_requests
-
-          visit group_seat_usage_path(group)
-
-          wait_for_all_requests
-
-          within member_table_selector do
-            expect(all('tbody tr').count).to eq(3)
-          end
         end
       end
     end
@@ -183,7 +187,7 @@ RSpec.describe 'Groups > Usage Quotas > Seats tab', :js, :saas, feature_category
         wait_for_requests
       end
 
-      it 'correctly updates seat counts on user removal' do
+      it 'correctly shows seat usage and counts' do
         expect(page).to have_content('4 / 1 Seats in use / Seats in subscription')
         expect(page.text).to include('4 Max seats used')
         expect(page.text).to include('3 Seats owed')
@@ -195,34 +199,12 @@ RSpec.describe 'Groups > Usage Quotas > Seats tab', :js, :saas, feature_category
           expect(page.text).to include(shared_group_developer.name)
           expect(page.text).not_to include(guest.name)
         end
-
-        remove_user(maintainer)
-        confirm_remove_user(maintainer)
-
-        refresh_subscription_seats
-
-        page.refresh
-        wait_for_requests
-
-        expect(page).to have_content('3 / 1 Seats in use / Seats in subscription')
-        expect(page.text).to include('4 Max seats used')
-        expect(page.text).to include('3 Seats owed')
-
-        within member_table_selector do
-          expect(page.text).to include(user.name)
-          expect(page.text).to include(user_from_sub_group.name)
-          expect(page.text).to include(shared_group_developer.name)
-          expect(page.text).not_to include(maintainer.name)
-          expect(page.text).not_to include(guest.name)
-        end
       end
     end
   end
 
   context 'when adding seats' do
     before do
-      stub_feature_flags(limited_access_modal: false)
-
       visit group_seat_usage_path(group)
       wait_for_requests
 
@@ -233,9 +215,15 @@ RSpec.describe 'Groups > Usage Quotas > Seats tab', :js, :saas, feature_category
       expect(page).not_to have_selector('[data-testid="limited-access-modal-id"]')
     end
 
-    context 'with limited_access_modal FF enabled' do
+    context 'when user is allowed to add seats' do
+      it 'does not open modal', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/424582' do
+        expect(page).not_to have_selector('[data-testid="limited-access-modal-id"]')
+      end
+    end
+
+    context 'when user is not allowed to add seats' do
       before do
-        stub_feature_flags(limited_access_modal: true)
+        stub_subscription_permissions_data(group.id, can_add_seats: false, can_renew: false)
 
         visit group_seat_usage_path(group)
         wait_for_requests
@@ -243,62 +231,10 @@ RSpec.describe 'Groups > Usage Quotas > Seats tab', :js, :saas, feature_category
         click_button 'Add seats'
       end
 
-      context 'when user is allowed to add seats' do
-        it 'does not open modal', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/424582' do
-          expect(page).not_to have_selector('[data-testid="limited-access-modal-id"]')
-        end
+      it 'opens limited access modal' do
+        expect(page).to have_selector('[data-testid="limited-access-modal-id"]')
+        expect(page).to have_content('Your subscription is in read-only mode')
       end
-
-      context 'when user is not allowed to add seats' do
-        before do
-          stub_subscription_permissions_data(group.id, can_add_seats: false, can_renew: false)
-
-          visit group_seat_usage_path(group)
-          wait_for_requests
-
-          click_button 'Add seats'
-        end
-
-        it 'opens limited access modal' do
-          expect(page).to have_selector('[data-testid="limited-access-modal-id"]')
-          expect(page).to have_content('Your subscription is in read-only mode')
-        end
-      end
-    end
-  end
-
-  context 'when removing a user when the namespace is in read_only state' do
-    let_it_be(:group) { create(:group_with_plan, :private, plan: :free_plan) }
-
-    before do
-      stub_ee_application_setting(dashboard_limit_enabled: true)
-
-      # group_seat_usage_path does some admin_group_member check then
-      # redirects to the below path where we only check read.
-      # This is strangely more restrictive then going to the
-      # usage_quotas controller directly with an anchor...so we'll
-      # just do that since admin_group_member is prevented in
-      # read_only mode.
-      visit group_usage_quotas_path(group, anchor: 'seats-quota-tab')
-
-      wait_for_requests
-    end
-
-    it 'shows a flash message' do
-      within member_table_selector do
-        expect(all('tbody tr').count).to eq(3)
-      end
-
-      remove_user(maintainer)
-      confirm_remove_user(maintainer)
-
-      wait_for_all_requests
-
-      within member_table_selector do
-        expect(all('tbody tr').count).to eq(2)
-      end
-
-      expect(page.find('.flash-container')).to have_content('User was successfully removed')
     end
   end
 
@@ -343,7 +279,7 @@ RSpec.describe 'Groups > Usage Quotas > Seats tab', :js, :saas, feature_category
     context 'when on a free plan' do
       it 'has correct seats in use and plans link' do
         expect(page).to have_content("4 / 5 Seats in use / Seats available")
-        expect(page).to have_link("Explore paid plans")
+        expect(page).to have_link("Explore plans")
       end
     end
 

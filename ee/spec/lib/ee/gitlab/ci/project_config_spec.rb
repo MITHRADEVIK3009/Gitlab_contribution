@@ -10,18 +10,21 @@ RSpec.describe Gitlab::Ci::ProjectConfig, feature_category: :pipeline_compositio
   let(:bridge) { nil }
   let(:triggered_for_branch) { true }
   let(:ref) { 'master' }
+  let(:source_branch) { 'master' }
   let(:has_execution_policy_pipelines) { false }
+  let(:has_overriding_execution_policy_pipelines) { false }
+  let(:creating_policy_pipeline) { false }
   let(:pipeline_policy_context) do
-    Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext.new(project: project)
+    Gitlab::Ci::Pipeline::ExecutionPolicies::PipelineContext.new(project: project)
   end
 
   before do
-    allow(pipeline_policy_context).to(
-      receive(:has_overriding_execution_policy_pipelines?).and_return(false)
-    )
-
-    allow(pipeline_policy_context).to(
-      receive(:has_execution_policy_pipelines?).and_return(has_execution_policy_pipelines)
+    allow(pipeline_policy_context.pipeline_execution_context).to(
+      receive_messages(
+        has_overriding_execution_policy_pipelines?: has_overriding_execution_policy_pipelines,
+        has_execution_policy_pipelines?: has_execution_policy_pipelines,
+        creating_policy_pipeline?: creating_policy_pipeline
+      )
     )
   end
 
@@ -34,6 +37,7 @@ RSpec.describe Gitlab::Ci::ProjectConfig, feature_category: :pipeline_compositio
       pipeline_source_bridge: bridge,
       triggered_for_branch: triggered_for_branch,
       ref: ref,
+      source_branch: source_branch,
       pipeline_policy_context: pipeline_policy_context
     )
   end
@@ -93,6 +97,12 @@ RSpec.describe Gitlab::Ci::ProjectConfig, feature_category: :pipeline_compositio
 
             context 'when pipeline source is parent pipeline' do
               let(:source) { :parent_pipeline }
+
+              it_behaves_like 'does not include compliance pipeline configuration content'
+            end
+
+            context 'with overriding execution policies' do
+              let(:has_overriding_execution_policy_pipelines) { true }
 
               it_behaves_like 'does not include compliance pipeline configuration content'
             end
@@ -176,6 +186,32 @@ RSpec.describe Gitlab::Ci::ProjectConfig, feature_category: :pipeline_compositio
       allow(security_policy_configuration).to receive(:active_scan_execution_policies).and_return([policy])
     end
 
+    shared_examples_for 'with pipeline execution policies enforced' do
+      let(:has_execution_policy_pipelines) { true }
+      let(:expected_content) { YAML.dump(Gitlab::Ci::ProjectConfig::SecurityPolicyDefault::DUMMY_CONTENT) }
+
+      it 'includes dummy job to force the pipeline creation' do
+        expect(config.source).to eq(:pipeline_execution_policy_forced)
+        expect(config.content).to eq(expected_content)
+      end
+
+      context 'with overriding execution policies' do
+        let(:has_overriding_execution_policy_pipelines) { true }
+
+        it 'includes dummy job to force the pipeline creation' do
+          expect(config.source).to eq(:pipeline_execution_policy_forced)
+          expect(config.content).to eq(expected_content)
+        end
+      end
+    end
+
+    shared_examples_for 'includes security policies default pipeline configuration content' do
+      it 'includes security policies default pipeline configuration content' do
+        expect(config.source).to eq(:security_policies_default_source)
+        expect(config.content).to eq(security_policy_default_content)
+      end
+    end
+
     context 'when policies should be enforced' do
       context 'when security_orchestration_policies feature is available' do
         before do
@@ -193,9 +229,55 @@ RSpec.describe Gitlab::Ci::ProjectConfig, feature_category: :pipeline_compositio
             let(:rule) { { type: 'pipeline', branches: branches } }
 
             context 'when policy applies to the pipeline\'s branch' do
-              it 'includes security policies default pipeline configuration content' do
-                expect(config.source).to eq(:security_policies_default_source)
-                expect(config.content).to eq(security_policy_default_content)
+              context 'when pipeline execution policies are enforced' do
+                let(:has_execution_policy_pipelines) { true }
+
+                it_behaves_like 'includes security policies default pipeline configuration content'
+
+                context 'when branch_type is target_default' do
+                  let(:rule) { { type: 'pipeline', branch_type: 'target_default' } }
+
+                  context 'with open merge request created targeting default branch' do
+                    let(:source_branch) { 'dev' }
+
+                    before do
+                      create(:merge_request, :opened, source_project: project, source_branch: source_branch,
+                        target_project: project, target_branch: project.default_branch)
+                    end
+
+                    it_behaves_like 'includes security policies default pipeline configuration content'
+                  end
+                end
+              end
+
+              context 'when pipeline execution policies are not enforced' do
+                let(:has_execution_policy_pipelines) { false }
+
+                it_behaves_like 'includes security policies default pipeline configuration content'
+              end
+            end
+
+            context 'when triggered for merge request pipelines' do
+              let(:source) { :merge_request_event }
+
+              context 'when ref and source branch are the same' do
+                it_behaves_like 'includes security policies default pipeline configuration content'
+              end
+
+              context 'when ref and source branch are different' do
+                let(:ref) { 'refs/merge-requests/1/head' }
+
+                it_behaves_like 'includes security policies default pipeline configuration content'
+              end
+            end
+
+            context 'when source is passed as string' do
+              %w[push merge_request_event].each do |source|
+                context "when source is #{source}" do
+                  let(:source) { source }
+
+                  it_behaves_like 'includes security policies default pipeline configuration content'
+                end
               end
             end
           end
@@ -239,6 +321,15 @@ RSpec.describe Gitlab::Ci::ProjectConfig, feature_category: :pipeline_compositio
         it 'does not include security policies default pipeline configuration content' do
           expect(config.source).to eq(:auto_devops_source)
         end
+
+        context 'with overriding policies' do
+          let(:has_execution_policy_pipelines) { true }
+          let(:has_overriding_execution_policy_pipelines) { true }
+
+          it 'includes security policies default pipeline configuration content' do
+            expect(config.source).to eq(:security_policies_default_source)
+          end
+        end
       end
 
       context 'when auto devops is not enabled' do
@@ -252,6 +343,14 @@ RSpec.describe Gitlab::Ci::ProjectConfig, feature_category: :pipeline_compositio
           it 'does not include security policies default pipeline configuration content' do
             expect(config.source).to eq(nil)
           end
+
+          it_behaves_like 'with pipeline execution policies enforced'
+
+          context 'when triggered for merge request pipelines' do
+            let(:source) { :merge_request_event }
+
+            it_behaves_like 'does not include security policies default pipeline configuration content'
+          end
         end
 
         context 'when policy does not apply to the branch' do
@@ -259,6 +358,22 @@ RSpec.describe Gitlab::Ci::ProjectConfig, feature_category: :pipeline_compositio
 
           it 'does not include security policies default pipeline configuration content' do
             expect(config.source).to eq(nil)
+          end
+
+          it_behaves_like 'with pipeline execution policies enforced'
+
+          context 'when triggered for merge request pipelines' do
+            let(:source) { :merge_request_event }
+
+            context 'when ref and source branch are the same' do
+              it_behaves_like 'does not include security policies default pipeline configuration content'
+            end
+
+            context 'when ref and source branch are different' do
+              let(:ref) { 'refs/merge-requests/1/head' }
+
+              it_behaves_like 'does not include security policies default pipeline configuration content'
+            end
           end
         end
 
@@ -270,31 +385,67 @@ RSpec.describe Gitlab::Ci::ProjectConfig, feature_category: :pipeline_compositio
               it_behaves_like 'does not include security policies default pipeline configuration content'
             end
           end
+
+          context 'when pipeline source is nil' do
+            let(:source) { nil }
+
+            it_behaves_like 'does not include security policies default pipeline configuration content'
+          end
         end
       end
     end
   end
 
-  context 'when config is PipelineExecutionPolicyForced' do
-    let(:has_execution_policy_pipelines) { true }
+  shared_examples_for 'config source with overriding execution policies' do |source|
+    it 'uses the defined source' do
+      expect(config.source).to eq(source)
+    end
 
-    shared_examples_for 'forces the pipeline creation by including dummy content' do
-      let(:expected_content) { YAML.dump(Gitlab::Ci::ProjectConfig::PipelineExecutionPolicyForced::DUMMY_CONTENT) }
+    context 'with overriding policies' do
+      let(:has_execution_policy_pipelines) { true }
+      let(:has_overriding_execution_policy_pipelines) { true }
 
-      it 'includes dummy job to force the pipeline creation' do
+      it 'uses the pipeline_execution_policy_forced source' do
         expect(config.source).to eq(:pipeline_execution_policy_forced)
-        expect(config.content).to eq(expected_content)
-      end
-    end
-
-    it_behaves_like 'forces the pipeline creation by including dummy content'
-
-    context 'when auto devops is not enabled' do
-      before do
-        stub_application_setting(auto_devops_enabled: false)
       end
 
-      it_behaves_like 'forces the pipeline creation by including dummy content'
+      context 'when creating policy pipeline' do
+        let(:creating_policy_pipeline) { true }
+
+        it 'uses the defined source' do
+          expect(config.source).to eq(source)
+        end
+      end
     end
+  end
+
+  context 'when config is Bridge' do
+    let(:bridge) { build_stubbed(:ci_bridge) }
+
+    before do
+      allow(bridge).to receive(:yaml_for_downstream).and_return('the-yaml')
+    end
+
+    it_behaves_like 'config source with overriding execution policies', :bridge_source
+  end
+
+  context 'when config is Parameter' do
+    let(:content) do
+      <<~CICONFIG
+        ---
+        stages:
+        - dast
+      CICONFIG
+    end
+
+    it_behaves_like 'config source with overriding execution policies', :parameter_source
+  end
+
+  context 'when config is Auto-Devops' do
+    before do
+      allow(project).to receive(:auto_devops_enabled?).and_return(true)
+    end
+
+    it_behaves_like 'config source with overriding execution policies', :auto_devops_source
   end
 end

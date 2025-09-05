@@ -50,6 +50,11 @@ module EE
       end
 
       def self.workflow_events_updated(checkpoint)
+        ::Gitlab::AppLogger.info(
+          workflow_gid: checkpoint.workflow.to_gid,
+          checkpoint_ts: checkpoint.thread_ts,
+          message: 'Triggering channel update'
+        )
         ::GitlabSchema.subscriptions.trigger(:workflow_events_updated, { workflow_id: checkpoint.workflow.to_gid },
           checkpoint)
       end
@@ -61,6 +66,22 @@ module EE
           :security_policy_project_created,
           { full_path: container.full_path },
           { status: status, errors: errors, error_message: error_message, project: security_policy_project }
+        )
+      end
+
+      def self.security_policies_sync_updated(
+        policy_configuration,
+        projects_progress,
+        projects_total,
+        failed_projects,
+        merge_requests_progress,
+        merge_requests_total
+      )
+        ::GitlabSchema.subscriptions.trigger(
+          :security_policies_sync_updated,
+          { policy_configuration_id: policy_configuration.to_global_id },
+          { projects_progress: projects_progress, projects_total: projects_total, failed_projects: failed_projects,
+            merge_requests_progress: merge_requests_progress, merge_requests_total: merge_requests_total }
         )
       end
     end

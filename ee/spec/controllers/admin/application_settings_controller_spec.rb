@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Admin::ApplicationSettingsController do
+RSpec.describe Admin::ApplicationSettingsController, feature_category: :shared do
   include StubENV
 
   let(:admin) { create(:admin) }
@@ -43,7 +43,7 @@ RSpec.describe Admin::ApplicationSettingsController do
 
     shared_examples 'settings for licensed features' do
       it 'does not update settings when licensed feature is not available' do
-        stub_licensed_features(feature => false)
+        stub_licensed_features(license_feature => false)
         attribute_names = settings.keys.map(&:to_s)
 
         expect { put :update, params: { application_setting: settings } }
@@ -51,7 +51,7 @@ RSpec.describe Admin::ApplicationSettingsController do
       end
 
       it 'updates settings when the feature is available' do
-        stub_licensed_features(feature => true)
+        stub_licensed_features(license_feature => true)
 
         put :update, params: { application_setting: settings }
 
@@ -82,7 +82,7 @@ RSpec.describe Admin::ApplicationSettingsController do
       end
     end
 
-    context 'mirror settings' do
+    context 'for mirror settings' do
       let(:settings) do
         {
           mirror_max_delay: (Gitlab::Mirror.min_delay_upper_bound / 60) + 1,
@@ -91,12 +91,12 @@ RSpec.describe Admin::ApplicationSettingsController do
         }
       end
 
-      let(:feature) { :repository_mirrors }
+      let(:license_feature) { :repository_mirrors }
 
       it_behaves_like 'settings for licensed features'
     end
 
-    context 'boolean attributes' do
+    context 'for boolean attributes' do
       shared_examples_for 'updates boolean attribute' do |attribute|
         specify do
           existing_value = ApplicationSetting.current.public_send(attribute)
@@ -112,44 +112,54 @@ RSpec.describe Admin::ApplicationSettingsController do
       it_behaves_like 'updates boolean attribute', :receptive_cluster_agents_enabled
     end
 
-    context 'default project deletion protection' do
+    context 'for default project deletion protection' do
       let(:settings) { { default_project_deletion_protection: true } }
-      let(:feature) { :default_project_deletion_protection }
+      let(:license_feature) { :default_project_deletion_protection }
 
       it_behaves_like 'settings for licensed features'
     end
 
-    context 'updating name disabled for users setting' do
+    context 'when updating name disabled for users setting' do
       let(:settings) { { updating_name_disabled_for_users: true } }
-      let(:feature) { :disable_name_update_for_users }
+      let(:license_feature) { :disable_name_update_for_users }
 
       it_behaves_like 'settings for licensed features'
     end
 
-    context 'updating `group_owners_can_manage_default_branch_protection` setting' do
+    context 'when updating `group_owners_can_manage_default_branch_protection` setting' do
       let(:settings) { { group_owners_can_manage_default_branch_protection: false } }
-      let(:feature) { :default_branch_protection_restriction_in_groups }
+      let(:license_feature) { :default_branch_protection_restriction_in_groups }
 
       it_behaves_like 'settings for licensed features'
     end
 
-    context 'updating maven packages request forwarding setting' do
+    context 'when updating maven packages request forwarding setting' do
       let(:settings) { { maven_package_requests_forwarding: true } }
-      let(:feature) { :package_forwarding }
+      let(:license_feature) { :package_forwarding }
 
       it_behaves_like 'settings for licensed features'
     end
 
-    context 'updating npm packages request forwarding setting' do
+    context 'when updating npm packages request forwarding setting' do
       let(:settings) { { npm_package_requests_forwarding: true } }
-      let(:feature) { :package_forwarding }
+      let(:license_feature) { :package_forwarding }
 
       it_behaves_like 'settings for licensed features'
     end
 
-    context 'Sign-up restrictions' do
-      context 'Seat controls' do
-        context 'Member promotion management' do
+    context 'for virtual registries' do
+      let(:license_feature) { :packages_virtual_registry }
+
+      context 'when updating the API rate limit' do
+        let(:settings) { { virtual_registries_endpoints_api_limit: 500 } }
+
+        it_behaves_like 'settings for licensed features'
+      end
+    end
+
+    context 'for sign-up restrictions' do
+      context 'with seat control' do
+        context 'and member promotion management' do
           let(:settings) do
             { enable_member_promotion_management: true }
           end
@@ -157,14 +167,17 @@ RSpec.describe Admin::ApplicationSettingsController do
           let(:promotion_management_available) { true }
 
           before do
-            allow(controller).to receive(:promotion_management_available?).and_return(promotion_management_available)
+            allow_next_instance_of(::ApplicationSettings::UpdateService) do |instance|
+              allow(instance).to receive(:member_promotion_management_feature_available?)
+                                   .and_return(promotion_management_available)
+            end
           end
 
           context 'with promotion management available' do
             it 'updates the setting' do
               put :update, params: { application_setting: settings }
 
-              expect(ApplicationSetting.current.enable_member_promotion_management).to eq(true)
+              expect(ApplicationSetting.current.enable_member_promotion_management).to be(true)
             end
           end
 
@@ -174,14 +187,27 @@ RSpec.describe Admin::ApplicationSettingsController do
             it 'does not update the setting' do
               put :update, params: { application_setting: settings }
 
-              expect(ApplicationSetting.current.enable_member_promotion_management).to eq(false)
+              expect(ApplicationSetting.current.enable_member_promotion_management).to be(false)
             end
+          end
+        end
+
+        context 'with new_user_signup_cap' do
+          let(:settings) do
+            { new_user_signups_cap: 100, seat_control: ::ApplicationSetting::SEAT_CONTROL_USER_CAP }
+          end
+
+          it 'updates the setting to user_cap' do
+            attribute_names = settings.keys.map(&:to_s)
+
+            expect { put :update, params: { application_setting: settings } }
+              .to change { ApplicationSetting.current.reload.attributes.slice(*attribute_names) }
           end
         end
       end
     end
 
-    context 'updating password complexity settings' do
+    context 'when updating password complexity settings' do
       let(:settings) do
         { password_number_required: true,
           password_symbol_required: true,
@@ -189,45 +215,52 @@ RSpec.describe Admin::ApplicationSettingsController do
           password_lowercase_required: true }
       end
 
-      let(:feature) { :password_complexity }
+      let(:license_feature) { :password_complexity }
 
       it_behaves_like 'settings for licensed features'
       it_behaves_like 'settings for registration features'
     end
 
-    context 'updating pypi packages request forwarding setting' do
+    context 'when updating pypi packages request forwarding setting' do
       let(:settings) { { pypi_package_requests_forwarding: true } }
-      let(:feature) { :package_forwarding }
+      let(:license_feature) { :package_forwarding }
 
       it_behaves_like 'settings for licensed features'
     end
 
-    context 'updating service_access_tokens_expiration_enforced setting' do
+    context 'when updating service_access_tokens_expiration_enforced setting' do
       let(:settings) { { service_access_tokens_expiration_enforced: false } }
-      let(:feature) { :service_accounts }
+      let(:license_feature) { :service_accounts }
 
       it_behaves_like 'settings for licensed features'
     end
 
-    context 'updating allow_top_level_group_owners_to_create_service_accounts setting' do
+    context 'when updating allow_top_level_group_owners_to_create_service_accounts setting' do
       let(:settings) { { allow_top_level_group_owners_to_create_service_accounts: false } }
-      let(:feature) { :service_accounts }
+      let(:license_feature) { :service_accounts }
 
       it_behaves_like 'settings for licensed features'
     end
 
-    context 'updating `git_two_factor_session_expiry` setting' do
+    context 'when updating disable_invite_members settings' do
+      let(:settings) { { disable_invite_members: true } }
+      let(:license_feature) { :disable_invite_members }
+
+      it_behaves_like 'settings for licensed features'
+    end
+
+    context 'when updating `git_two_factor_session_expiry` setting' do
       before do
         stub_feature_flags(two_factor_for_cli: true)
       end
 
       let(:settings) { { git_two_factor_session_expiry: 10 } }
-      let(:feature) { :git_two_factor_enforcement }
+      let(:license_feature) { :git_two_factor_enforcement }
 
       it_behaves_like 'settings for licensed features'
     end
 
-    context 'updating maintenance mode setting' do
+    context 'when updating maintenance mode setting' do
       let(:settings) do
         {
           maintenance_mode: true,
@@ -235,36 +268,29 @@ RSpec.describe Admin::ApplicationSettingsController do
         }
       end
 
-      let(:feature) { :geo }
+      let(:license_feature) { :geo }
 
       it_behaves_like 'settings for licensed features'
       it_behaves_like 'settings for registration features'
     end
 
-    context 'deletion adjourned period' do
-      let(:settings) { { deletion_adjourned_period: 6 } }
-      let(:feature) { :adjourned_deletion_for_projects_and_groups }
-
-      it_behaves_like 'settings for licensed features'
-    end
-
-    context 'additional email footer' do
+    context 'with additional email footer' do
       let(:settings) { { email_additional_text: 'scary legal footer' } }
-      let(:feature) { :email_additional_text }
+      let(:license_feature) { :email_additional_text }
 
       it_behaves_like 'settings for licensed features'
       it_behaves_like 'settings for registration features'
     end
 
-    context 'custom project templates settings' do
+    context 'with custom project templates settings' do
       let(:group) { create(:group) }
       let(:settings) { { custom_project_templates_group_id: group.id } }
-      let(:feature) { :custom_project_templates }
+      let(:license_feature) { :custom_project_templates }
 
       it_behaves_like 'settings for licensed features'
     end
 
-    context 'merge request approvers rules' do
+    context 'with merge request approvers rules' do
       let(:settings) do
         {
           disable_overriding_approvers_per_merge_request: true,
@@ -273,21 +299,21 @@ RSpec.describe Admin::ApplicationSettingsController do
         }
       end
 
-      let(:feature) { :admin_merge_request_approvers_rules }
+      let(:license_feature) { :admin_merge_request_approvers_rules }
 
       it_behaves_like 'settings for licensed features'
     end
 
-    context 'globally allowed IPs' do
+    context 'with globally allowed IPs' do
       let(:settings) { { globally_allowed_ips: '10.0.0.0/8, 192.168.1.0/24' } }
-      let(:feature) { :group_ip_restriction }
+      let(:license_feature) { :group_ip_restriction }
 
       it_behaves_like 'settings for licensed features'
     end
 
-    context 'required instance ci template' do
+    context 'with required instance ci template' do
       let(:settings) { { required_instance_ci_template: 'Auto-DevOps' } }
-      let(:feature) { :required_ci_templates }
+      let(:license_feature) { :required_ci_templates }
 
       it_behaves_like 'settings for licensed features'
 
@@ -316,25 +342,25 @@ RSpec.describe Admin::ApplicationSettingsController do
           it 'does not set required_instance_ci_template to nil' do
             put :update, params: { application_setting: {} }
 
-            expect(ApplicationSetting.current.required_instance_ci_template).to be == 'Auto-DevOps'
+            expect(ApplicationSetting.current.required_instance_ci_template).to eq 'Auto-DevOps'
           end
         end
       end
     end
 
-    context 'secret detection settings' do
-      let(:settings) { { pre_receive_secret_detection_enabled: true } }
-      let(:feature) { :pre_receive_secret_detection }
+    context 'with secret detection settings' do
+      let(:settings) { { secret_push_protection_available: true } }
+      let(:license_feature) { :secret_push_protection }
 
       before do
-        stub_licensed_features(feature => true)
+        stub_licensed_features(license_feature => true)
       end
 
       it_behaves_like 'settings for licensed features'
 
-      it 'updates pre_receive_secret_detection_enabled setting' do
+      it 'updates secret_push_protection_available setting' do
         expect { put :update, params: { application_setting: settings } }
-          .to change { ApplicationSetting.current.reload.attributes['pre_receive_secret_detection_enabled'] }
+          .to change { ApplicationSetting.current.reload.attributes['secret_push_protection_available'] }
       end
     end
 
@@ -376,14 +402,14 @@ RSpec.describe Admin::ApplicationSettingsController do
 
       it_behaves_like 'renders correct panels' do
         before do
-          stub_ee_application_setting(check_namespace_plan: true)
+          stub_saas_features(gitlab_com_subscriptions: true)
         end
 
         let(:action) { 'namespace_storage' }
       end
     end
 
-    context 'maintenance mode settings' do
+    context 'with maintenance mode settings' do
       let(:message) { 'Maintenance mode is on.' }
 
       before do
@@ -430,135 +456,221 @@ RSpec.describe Admin::ApplicationSettingsController do
 
           put :update, params: { application_setting: { maintenance_mode_message: '' } }
 
-          expect(ApplicationSetting.current.maintenance_mode_message).to eq(nil)
+          expect(ApplicationSetting.current.maintenance_mode_message).to be_nil
         end
       end
     end
 
-    context 'private profile disabled for users' do
+    context 'with private profile disabled for users' do
       let(:settings) { { make_profile_private: false } }
-      let(:feature) { :disable_private_profiles }
+      let(:license_feature) { :disable_private_profiles }
 
       it_behaves_like 'settings for licensed features'
     end
 
     context 'when setting disabled_direct_code_suggestions' do
       it 'does not update settings when duo pro is not available' do
-        allow(CloudConnector::AvailableServices)
-          .to receive_message_chain(:find_by_name, :purchased?).and_return(false)
-
         expect { put :update, params: { application_setting: { disabled_direct_code_suggestions: true } } }
           .not_to change { ApplicationSetting.current.reload.disabled_direct_code_suggestions }
       end
 
       it 'updates settings when duo pro is available' do
-        allow(CloudConnector::AvailableServices)
-          .to receive_message_chain(:find_by_name, :purchased?).and_return(true)
+        allow(GitlabSubscriptions::AddOnPurchase)
+          .to receive(:exists_for_unit_primitive?)
+          .and_return(true)
 
         put :update, params: { application_setting: { disabled_direct_code_suggestions: true } }
 
         expect(ApplicationSetting.current.disabled_direct_code_suggestions).to be_truthy
       end
     end
+
+    context 'when updating auto_duo_code_review_enabled setting' do
+      let(:settings) { { auto_duo_code_review_enabled: true } }
+
+      context 'when feature flag is disabled' do
+        before do
+          stub_feature_flags(cascading_auto_duo_code_review_settings: false)
+        end
+
+        it 'does not update the setting' do
+          expect { put :update, params: { application_setting: settings } }
+            .not_to change { ApplicationSetting.current.reload.auto_duo_code_review_enabled }
+        end
+      end
+
+      context 'when feature flag is enabled' do
+        before do
+          stub_feature_flags(cascading_auto_duo_code_review_settings: true)
+        end
+
+        context 'when duo features are disabled' do
+          before do
+            ApplicationSetting.current.update!(duo_features_enabled: false)
+          end
+
+          it 'does not update the setting when not available' do
+            expect { put :update, params: { application_setting: settings } }
+              .not_to change { ApplicationSetting.current.reload.auto_duo_code_review_enabled }
+
+            expect(ApplicationSetting.current.auto_duo_code_review_settings_available?).to be_falsey
+          end
+        end
+
+        context 'when duo features are enabled' do
+          before do
+            ApplicationSetting.current.update!(duo_features_enabled: true)
+          end
+
+          context 'without duo enterprise add-on' do
+            it 'does not update the setting when not available' do
+              expect { put :update, params: { application_setting: settings } }
+                .not_to change { ApplicationSetting.current.reload.auto_duo_code_review_enabled }
+
+              expect(ApplicationSetting.current.auto_duo_code_review_settings_available?).to be_falsey
+            end
+          end
+
+          context 'with duo enterprise add-on' do
+            let!(:duo_enterprise_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+
+            before do
+              create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: duo_enterprise_add_on)
+            end
+
+            it 'updates the setting and it is available' do
+              put :update, params: { application_setting: settings }
+
+              expect(ApplicationSetting.current.auto_duo_code_review_enabled).to be_truthy
+              expect(ApplicationSetting.current.auto_duo_code_review_settings_available?).to be_truthy
+            end
+
+            it 'can disable the setting' do
+              ApplicationSetting.current.update!(auto_duo_code_review_enabled: true)
+
+              put :update, params: { application_setting: { auto_duo_code_review_enabled: false } }
+
+              expect(ApplicationSetting.current.auto_duo_code_review_enabled).to be_falsey
+              expect(ApplicationSetting.current.auto_duo_code_review_settings_available?).to be_truthy
+            end
+          end
+        end
+      end
+    end
   end
 
-  describe '#advanced_search', feature_category: :global_search do
+  describe '#search', feature_category: :global_search do
     before do
       sign_in(admin)
-      @request.env['HTTP_REFERER'] = advanced_search_admin_application_settings_path
+      request.env['HTTP_REFERER'] = search_admin_application_settings_path
     end
 
-    context 'check search version is compatability' do
+    context 'with check search version is compatability' do
       let_it_be(:helper) { ::Gitlab::Elastic::Helper.default }
 
       before do
+        allow(helper).to receive(:ping?).and_return(true)
         allow(::Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
       end
 
       it 'does not alert when version is compatible' do
         allow(helper).to receive(:supported_version?).and_return(true)
 
-        get :advanced_search
+        get :search
         expect(assigns[:search_error_if_version_incompatible]).to be_falsey
+      end
+
+      it 'does not set search_error_if_version_incompatible when ES is not reachable' do
+        allow(helper).to receive(:ping?).and_return(false)
+
+        get :search
+        expect(assigns[:search_error_if_version_incompatible]).to be_nil
       end
 
       it 'alerts when version is incompatible' do
         allow(::Gitlab::Elastic::Helper.default).to receive(:supported_version?).and_return(false)
 
-        get :advanced_search
+        get :search
         expect(assigns[:search_error_if_version_incompatible]).to be_truthy
       end
     end
 
-    context 'warning if not using index aliases' do
+    context 'with warning if not using index aliases' do
       let_it_be(:helper) { ::Gitlab::Elastic::Helper.default }
 
       before do
         allow(::Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
-        allow(helper).to receive(:index_exists?).and_return true
+        allow(helper).to receive_messages(index_exists?: true, ping?: true)
       end
 
       it 'warns when NOT using index aliases' do
         allow(helper).to receive(:alias_missing?).and_return true
-        get :advanced_search
+        get :search
         expect(assigns[:elasticsearch_warn_if_not_using_aliases]).to be_truthy
       end
 
       it 'does NOT warn when using index aliases' do
         allow(helper).to receive(:alias_missing?).and_return false
-        get :advanced_search
+        get :search
         expect(assigns[:elasticsearch_warn_if_not_using_aliases]).to be_falsy
+      end
+
+      it 'does NOT blow up if ping? returns false' do
+        allow(helper).to receive(:ping?).and_return(false)
+        get :search
+        expect(assigns[:elasticsearch_warn_if_not_using_aliases]).to be_falsy
+        expect(response).to have_gitlab_http_status(:ok)
       end
 
       it 'does NOT blow up if elasticsearch is unreachable' do
         allow(helper).to receive(:alias_missing?).and_raise(::Elasticsearch::Transport::Transport::ServerError, 'boom')
-        get :advanced_search
+        get :search
         expect(assigns[:elasticsearch_warn_if_not_using_aliases]).to be_falsy
         expect(response).to have_gitlab_http_status(:ok)
       end
 
       it 'does NOT warn when default index does not exist' do
-        allow(helper).to receive(:alias_missing?).and_return true
-        allow(helper).to receive(:index_exists?).and_return false
-        get :advanced_search
+        allow(helper).to receive_messages(alias_missing?: true, index_exists?: false)
+        get :search
         expect(assigns[:elasticsearch_warn_if_not_using_aliases]).to be_falsey
       end
     end
 
-    context 'warning outdated code search mappings' do
+    context 'with warning outdated code search mappings' do
       let_it_be(:helper) { ::Gitlab::Elastic::Helper.default }
 
       before do
+        allow(helper).to receive(:ping?).and_return(true)
         allow(::Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
       end
 
       it 'warns when outdated code mappings are used' do
         allow(helper).to receive(:get_meta).and_return('created_by' => '15.4.9')
-        get :advanced_search
+        get :search
         expect(assigns[:search_outdated_code_analyzer_detected]).to be_truthy
       end
 
       it 'warns when meta field is not present' do
         allow(helper).to receive(:get_meta).and_return(nil)
-        get :advanced_search
+        get :search
         expect(assigns[:search_outdated_code_analyzer_detected]).to be_truthy
       end
 
       it 'does NOT warn when using new mappings' do
         allow(helper).to receive(:get_meta).and_return('created_by' => '15.5.0')
-        get :advanced_search
+        get :search
         expect(assigns[:search_outdated_code_analyzer_detected]).to be_falsey
       end
 
       it 'does NOT blow up if elasticsearch is unreachable' do
         allow(helper).to receive(:get_meta).and_raise(::Elasticsearch::Transport::Transport::ServerError, 'boom')
-        get :advanced_search
+        get :search
         expect(assigns[:search_outdated_code_analyzer_detected]).to be_falsey
         expect(response).to have_gitlab_http_status(:ok)
       end
     end
 
-    context 'alerting for pending obsolete migrations' do
+    context 'when alerting for pending obsolete migrations' do
       let_it_be(:helper) { ::Gitlab::Elastic::Helper.default }
 
       before do
@@ -580,7 +692,7 @@ RSpec.describe Admin::ApplicationSettingsController do
           allow(migration_1).to receive(:obsolete?).and_return(true)
           allow(migration_2).to receive(:obsolete?).and_return(false)
 
-          get :advanced_search
+          get :search
           expect(assigns[:elasticsearch_pending_obsolete_migrations]).to eq([migration_1])
           expect(assigns[:elasticsearch_warn_if_obsolete_migrations]).to be_truthy
         end
@@ -589,7 +701,7 @@ RSpec.describe Admin::ApplicationSettingsController do
           allow(migration_1).to receive(:obsolete?).and_return(false)
           allow(migration_2).to receive(:obsolete?).and_return(false)
 
-          get :advanced_search
+          get :search
           expect(assigns[:elasticsearch_pending_obsolete_migrations]).to eq([])
         end
       end
@@ -600,13 +712,13 @@ RSpec.describe Admin::ApplicationSettingsController do
         end
 
         it 'does not alert' do
-          get :advanced_search
+          get :search
           expect(assigns[:elasticsearch_warn_if_obsolete_migrations]).to be_falsey
         end
       end
     end
 
-    context 'advanced search settings' do
+    context 'with advanced search settings' do
       it 'updates the advanced search settings' do
         settings = {
           elasticsearch_url: URI.parse('http://my-elastic.search:9200'),
@@ -618,9 +730,9 @@ RSpec.describe Admin::ApplicationSettingsController do
           elasticsearch_search: true
         }
 
-        patch :advanced_search, params: { application_setting: settings }
+        patch :search, params: { application_setting: settings }
 
-        expect(response).to redirect_to(advanced_search_admin_application_settings_path)
+        expect(response).to redirect_to(search_admin_application_settings_path)
         settings.except(:elasticsearch_url).each do |setting, value|
           expect(ApplicationSetting.current.public_send(setting)).to eq(value)
         end
@@ -628,20 +740,20 @@ RSpec.describe Admin::ApplicationSettingsController do
       end
     end
 
-    context 'zero-downtime elasticsearch reindexing' do
+    context 'when zero-downtime elasticsearch reindexing' do
       render_views
 
       let!(:task) { create(:elastic_reindexing_task) }
 
       it 'assigns last elasticsearch reindexing task' do
-        get :advanced_search
+        get :search
 
         expect(assigns(:last_elasticsearch_reindexing_task)).to eq(task)
-        expect(response.body).to include("Reindexing Status: #{task.state}")
+        expect(response.body).to have_selector('[role="alert"]', text: /Status: starting/)
       end
     end
 
-    context 'elasticsearch_aws_secret_access_key setting is blank' do
+    context 'when elasticsearch_aws_secret_access_key setting is blank' do
       let(:settings) do
         {
           elasticsearch_aws_access_key: 'elasticsearch_aws_access_key',
@@ -650,7 +762,7 @@ RSpec.describe Admin::ApplicationSettingsController do
       end
 
       it 'does not update the elasticsearch_aws_secret_access_key setting' do
-        expect { patch :advanced_search, params: { application_setting: settings } }
+        expect { patch :search, params: { application_setting: settings } }
           .not_to change { ApplicationSetting.current.reload.elasticsearch_aws_secret_access_key }
       end
     end
@@ -757,14 +869,14 @@ RSpec.describe Admin::ApplicationSettingsController do
       sign_in(admin)
     end
 
-    it 'returns not found when namespace plans are not checked' do
+    it 'returns not found when gitlab_com_subscriptions are not available' do
       get :namespace_storage
 
       expect(response).to have_gitlab_http_status(:not_found)
     end
 
-    it 'returns ok when namespace plans are checked' do
-      stub_ee_application_setting(check_namespace_plan: true)
+    it 'returns ok when gitlab_com_subscriptions are available' do
+      stub_saas_features(gitlab_com_subscriptions: true)
 
       get :namespace_storage
 

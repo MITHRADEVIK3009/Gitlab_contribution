@@ -1,8 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Fulfillment', :requires_admin, :skip_live_env, except: { job: 'review-qa-*' },
-    product_group: :utilization do
+  RSpec.describe 'Fulfillment', :requires_admin, :skip_live_env, feature_category: :consumables_cost_management do
     describe 'Utilization' do
       describe 'User Registration' do
         let!(:group) { create(:group) }
@@ -33,17 +32,10 @@ module QA
         after do
           # Restore what the signup_enabled setting was before this test was run
           Runtime::ApplicationSettings.restore_application_settings(:signup_enabled)
-
-          user.remove_via_api!
-          group.remove_via_api!
-        rescue Resource::ApiFabricator::ResourceNotDeletedError
-          # ignore and leave for other cleanup tasks.
-          # sometimes `group.remove_api!` fails with error:
-          #   could not be deleted (400): `{"message":"Group has been already marked for deletion"}`
         end
 
         context 'when adding and removing a group member' do
-          it 'consumes a seat on the license', :blocking,
+          it 'consumes a seat on the license',
             testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347617' do
             Flow::Login.sign_in_as_admin
 

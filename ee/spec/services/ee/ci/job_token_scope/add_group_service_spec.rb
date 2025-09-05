@@ -8,14 +8,16 @@ RSpec.describe Ci::JobTokenScope::AddGroupService, feature_category: :continuous
 
   let_it_be(:current_user) { create(:user, maintainer_of: project, developer_of: target_group) }
 
-  let_it_be(:policies) { %w[read_group read_package] }
+  let_it_be(:policies) { %w[read_deployments read_packages] }
 
-  subject(:service_result) { described_class.new(project, current_user).execute(target_group, policies: policies) }
+  subject(:service_result) do
+    described_class.new(project, current_user).execute(target_group, default_permissions: false, policies: policies)
+  end
 
   describe '#execute' do
     let(:expected_audit_message) do
       "Group #{target_group.full_path} was added to list of allowed groups for #{project.full_path}, " \
-        "with job token permissions: read_group, read_package"
+        "with default permissions: false, job token policies: read_deployments, read_packages"
     end
 
     let(:audit_event) do
@@ -37,22 +39,6 @@ RSpec.describe Ci::JobTokenScope::AddGroupService, feature_category: :continuous
       expect(::Gitlab::Audit::Auditor).to receive(:audit).with(audit_event)
 
       service_result
-    end
-
-    context 'when feature-flag `add_policies_to_ci_job_token` is disabled' do
-      let(:expected_audit_message) do
-        "Group #{target_group.full_path} was added to list of allowed groups for #{project.full_path}"
-      end
-
-      before do
-        stub_feature_flags(add_policies_to_ci_job_token: false)
-      end
-
-      it 'audits the event without policies' do
-        expect(::Gitlab::Audit::Auditor).to receive(:audit).with(audit_event)
-
-        service_result
-      end
     end
 
     context 'when adding a group fails' do

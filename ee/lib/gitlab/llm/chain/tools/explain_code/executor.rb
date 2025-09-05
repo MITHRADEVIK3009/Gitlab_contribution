@@ -7,7 +7,6 @@ module Gitlab
         module ExplainCode
           class Executor < SlashCommandTool
             extend ::Gitlab::Utils::Override
-            prepend Concerns::UseAiGatewayAgentPrompt
 
             NAME = 'ExplainCode'
             HUMAN_NAME = 'Explain Code'
@@ -61,7 +60,19 @@ module Gitlab
               SLASH_COMMANDS
             end
 
+            def use_ai_gateway_agent_prompt?
+              true
+            end
+
+            def unit_primitive
+              'explain_code'
+            end
+
             private
+
+            def allow_blank_message?
+              false
+            end
 
             def authorize
               Utils::ChatAuthorizer.context(context: context).allowed?

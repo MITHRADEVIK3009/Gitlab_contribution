@@ -56,6 +56,11 @@ module Types
       null: true,
       description: 'Severity of the vulnerability finding.'
 
+    field :severity_overrides,
+      ::Types::Vulnerabilities::SeverityOverrideType.connection_type,
+      resolver: Resolvers::SecurityReport::SeverityOverridesResolver,
+      null: true, description: "List of severity changes for the vulnerability finding."
+
     field :false_positive,
       type: GraphQL::Types::Boolean,
       null: true,
@@ -85,13 +90,6 @@ module Types
       null: false,
       description: 'Identifiers of the vulnerability finding.'
 
-    field :project_fingerprint,
-      type: GraphQL::Types::String,
-      null: true,
-      method: :uuid,
-      description: 'Same as uuid. It is strongly suggested to use the uuid field instead.',
-      deprecated: { milestone: '16.1', reason: 'Use uuid instead' }
-
     field :uuid,
       type: GraphQL::Types::String,
       null: true,
@@ -102,6 +100,12 @@ module Types
       type: VulnerabilityType,
       null: true,
       description: 'Vulnerability related to the security report finding.'
+
+    field :finding_token_status, Types::Vulnerabilities::FindingTokenStatusType,
+      null: true,
+      description: 'Status of the secret token associated with this finding. ' \
+        'Returns `null` if the `validity_checks_security_finding_status` feature flag is disabled.',
+      resolver: Resolvers::Security::FindingTokenStatusResolver
 
     field :issue_links,
       type: ::Types::Vulnerability::IssueLinkType.connection_type,
@@ -245,19 +249,15 @@ module Types
     end
 
     def merge_request_via_links(uuids, loader)
-      ::Gitlab::Database.allow_cross_joins_across_databases(
-        url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/480552'
-      ) do
-        ::Vulnerabilities::MergeRequestLink
-          .by_finding_uuids(uuids)
-          .with_vulnerability_findings
-          .with_merge_request
-          .each do |link|
-            link.vulnerability.findings.each do |finding|
-              loader.call(finding.uuid, link.merge_request)
-            end
+      ::Vulnerabilities::MergeRequestLink
+        .by_finding_uuids(uuids)
+        .with_vulnerability_findings
+        .with_merge_request
+        .each do |link|
+          link.vulnerability.findings.each do |finding|
+            loader.call(finding.uuid, link.merge_request)
           end
-      end
+        end
     end
   end
 end

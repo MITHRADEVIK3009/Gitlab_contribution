@@ -6,7 +6,7 @@ module Projects
 
     belongs_to :project
 
-    validates :project, :payload, :lang, :file_checksum, presence: true
+    validates :project, :payload, :lang, presence: true
     validates :lang, uniqueness: { scope: :project }
     validates :payload, json_schema: { filename: 'xray_report' }
 
@@ -18,7 +18,7 @@ module Projects
     # hallucinate additional precaution needs to be taken to make
     # sure that malformed report will not break code generation flow
     def libs
-      payload["libs"] || []
+      payload['libs'] || []
     end
   end
 end

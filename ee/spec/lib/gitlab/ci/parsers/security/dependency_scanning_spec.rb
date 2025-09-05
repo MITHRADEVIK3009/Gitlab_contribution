@@ -11,9 +11,9 @@ RSpec.describe Gitlab::Ci::Parsers::Security::DependencyScanning, feature_catego
     let(:artifact) { create(:ee_ci_job_artifact, :dependency_scanning) }
     let(:report) { Gitlab::Ci::Reports::Security::Report.new(artifact.file_type, pipeline, 2.weeks.ago) }
 
-    where(:report_format, :occurrence_count, :identifier_count, :scanner_count, :file_path, :package_name, :package_version, :version) do
-      :dependency_scanning             | 4 | 7 | 1 | 'app/pom.xml' | 'io.netty/netty' | '3.9.1.Final' | '15.0.6'
-      :dependency_scanning_remediation | 2 | 3 | 1 | 'yarn.lock'   | 'debug'          | '1.0.5'       | '15.0.6'
+    where(:report_format, :occurrence_count, :identifier_count, :file_path, :package_name, :package_version, :version) do
+      :dependency_scanning             | 4 | 7 | 'app/pom.xml' | 'io.netty/netty' | '3.9.1.Final' | '15.0.6'
+      :dependency_scanning_remediation | 2 | 3 | 'yarn.lock'   | 'debug'          | '1.0.5'       | '15.0.6'
     end
 
     with_them do
@@ -26,7 +26,6 @@ RSpec.describe Gitlab::Ci::Parsers::Security::DependencyScanning, feature_catego
       it "parses all identifiers and findings" do
         expect(report.findings.length).to eq(occurrence_count)
         expect(report.identifiers.length).to eq(identifier_count)
-        expect(report.scanners.length).to eq(scanner_count)
       end
 
       it 'generates expected location' do
@@ -79,6 +78,50 @@ RSpec.describe Gitlab::Ci::Parsers::Security::DependencyScanning, feature_catego
         expect(occurrence.name).to eq("Authentication bypass via incorrect DOM traversal and canonicalization in saml2-js")
         expect(raw_metadata["remediations"].first["summary"]).to eq("Upgrade saml2-js")
         expect(raw_metadata["remediations"].first["diff"]).to start_with("ZGlmZiAtLWdpdCBhL3lhcm4")
+      end
+    end
+
+    context "when analyzer is gemnasium-python" do
+      let(:artifact) { create(:ee_ci_job_artifact, :dependency_scanning_python) }
+
+      before do
+        artifact.each_blob { |blob| described_class.parse!(blob, report) }
+      end
+
+      it "normalizes package name" do
+        occurrence = report.findings.last
+
+        expect(occurrence.location.package_name).to eq('flask')
+      end
+
+      context 'when analyzer is not gemnasium-python' do
+        let(:report_hash) { Gitlab::Json.parse(fixture_file('security_reports/master/gl-dependency-scanning-report-python.json', dir: 'ee'), symbolize_names: true) }
+
+        before do
+          report_hash[:scan][:analyzer][:id] = 'gemnasium'
+          described_class.parse!(report_hash.to_json, report)
+        end
+
+        it "does not normalize package name" do
+          occurrence = report.findings.last
+
+          expect(occurrence.location.package_name).to eq('Flask')
+        end
+      end
+
+      context 'when analyzer is nil' do
+        let(:report_hash) { Gitlab::Json.parse(fixture_file('security_reports/master/gl-dependency-scanning-report-python.json', dir: 'ee'), symbolize_names: true) }
+
+        before do
+          report_hash[:scan][:analyzer] = nil
+          described_class.parse!(report_hash.to_json, report)
+        end
+
+        it "does not normalize package name" do
+          occurrence = report.findings.last
+
+          expect(occurrence.location.package_name).to eq('Flask')
+        end
       end
     end
   end

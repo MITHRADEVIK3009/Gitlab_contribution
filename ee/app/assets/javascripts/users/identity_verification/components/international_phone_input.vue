@@ -50,6 +50,11 @@ export default {
         number: '',
       },
     },
+    isLWRExperimentCandidate: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   props: {
     disableSubmitButton: {
@@ -155,6 +160,9 @@ export default {
         this.filteredCountries.length,
       );
     },
+    formClasses() {
+      return { 'gl-mt-6': this.isLWRExperimentCandidate };
+    },
   },
   mounted() {
     if (this.inputPhoneNumber) {
@@ -162,7 +170,8 @@ export default {
     }
   },
   methods: {
-    checkPhoneNumber() {
+    checkPhoneNumber(value) {
+      this.form.fields.phoneNumber.value = value;
       const errorMessage = validatePhoneNumber(this.inputPhoneNumber);
       this.form.fields.phoneNumber.feedback = errorMessage;
       this.form.fields.phoneNumber.state = errorMessage.length <= 0;
@@ -249,7 +258,7 @@ export default {
 };
 </script>
 <template>
-  <gl-form @submit.prevent="sendVerificationCode">
+  <gl-form :class="formClasses" @submit.prevent="sendVerificationCode">
     <gl-form-group
       v-if="!$apollo.loading.countries"
       :label="$options.i18n.country"
@@ -284,7 +293,7 @@ export default {
     >
       <gl-form-input-group>
         <gl-form-input
-          v-model="form.fields.phoneNumber.value"
+          :value="form.fields.phoneNumber.value"
           type="tel"
           name="phone_number"
           :state="form.fields.phoneNumber.state"
@@ -300,8 +309,8 @@ export default {
       </gl-form-input-group>
     </gl-form-group>
 
-    <div class="gl-mt-3 gl-text-sm gl-text-secondary">
-      <gl-icon name="information-o" :size="12" class="gl-mt-2" />
+    <div class="gl-mt-3 gl-text-sm gl-text-subtle">
+      <gl-icon name="information-o" :size="12" class="gl-mt-2" variant="subtle" />
       <span>{{ $options.i18n.infoText }}</span>
     </div>
 

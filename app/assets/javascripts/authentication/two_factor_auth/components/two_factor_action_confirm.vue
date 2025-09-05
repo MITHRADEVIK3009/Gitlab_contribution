@@ -40,18 +40,23 @@ export default {
       required: false,
       default: 'delete',
     },
-    path: {
-      type: String,
-      required: true,
-    },
     passwordRequired: {
       type: Boolean,
+      required: true,
+    },
+    path: {
+      type: String,
       required: true,
     },
     variant: {
       type: String,
       required: false,
       default: 'danger',
+    },
+    size: {
+      type: String,
+      required: false,
+      default: 'medium',
     },
   },
   data() {
@@ -124,12 +129,20 @@ export default {
       v-gl-tooltip
       :title="buttonText"
       :aria-label="buttonText"
-      :variant="variant"
+      category="secondary"
       :icon="icon"
       data-testid="2fa-action-button"
       @click="showModal"
     />
-    <gl-button v-else :variant="variant" data-testid="2fa-action-button" block @click="showModal">
+    <gl-button
+      v-else
+      :variant="variant"
+      category="secondary"
+      :size="size"
+      data-testid="2fa-action-button"
+      block
+      @click="showModal"
+    >
       {{ buttonText }}
     </gl-button>
   </div>

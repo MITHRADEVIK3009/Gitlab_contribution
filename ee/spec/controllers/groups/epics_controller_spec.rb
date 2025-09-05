@@ -129,16 +129,10 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
           expect(response).to render_template 'groups/work_items/show'
         end
 
-        context 'when work_item_epics is disabled' do
-          before do
-            stub_feature_flags(work_item_epics: false, namespace_level_work_items: false)
-          end
+        it 'sets the page title to New epic' do
+          get :new, params: { group_id: group }
 
-          it 'renders template' do
-            get :new, params: { group_id: group }
-
-            expect(response).to render_template 'groups/epics/new'
-          end
+          expect(assigns(:page_title)).to eq(['New epic'])
         end
       end
 
@@ -162,59 +156,11 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
             group.add_developer(user)
           end
 
-          context 'when work_item_epics is disabled' do
-            before do
-              stub_feature_flags(work_item_epics: false, namespace_level_work_items: false)
-            end
+          it 'renders work item template' do
+            show_epic
 
-            it 'renders template' do
-              show_epic
-
-              expect(response.media_type).to eq 'text/html'
-              expect(response).to render_template 'groups/epics/show'
-            end
-          end
-
-          context 'work_item_epics_list' do
-            where(:work_item_epics_list_ff, :expected_template) do
-              false | 'groups/work_items/show'
-              true  | 'groups/epics/work_items_index'
-            end
-
-            with_them do
-              before do
-                stub_feature_flags(
-                  work_item_epics_list: work_item_epics_list_ff,
-                  namespace_level_work_items: false
-                )
-              end
-
-              it 'renders work item template' do
-                show_epic
-
-                expect(response.media_type).to eq 'text/html'
-                expect(response).to render_template expected_template
-              end
-
-              it 'renders legacy template when forcing it' do
-                get :show, params: { group_id: group, id: epic.to_param, force_legacy_view: true }
-
-                expect(response).to render_template 'groups/epics/show'
-              end
-            end
-          end
-
-          context 'when work_item_epics is false' do
-            before do
-              stub_feature_flags(work_item_epics: false, namespace_level_work_items: false)
-            end
-
-            it 'renders work item template' do
-              show_epic
-
-              expect(response.media_type).to eq 'text/html'
-              expect(response).to render_template 'groups/epics/show'
-            end
+            expect(response.media_type).to eq 'text/html'
+            expect(response).to render_template 'groups/epics/work_items_index'
           end
 
           it 'logs the view with Gitlab::Search::RecentEpics' do
@@ -319,6 +265,7 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
       context 'when state_event param is reopen' do
         before do
           epic.update!(state: 'closed', closed_at: Time.current, closed_by: user)
+          epic.issue.update!(state: 'closed', closed_at: Time.current, closed_by: user)
         end
 
         it 'allows epic to be reopened' do
@@ -359,98 +306,6 @@ RSpec.describe Groups::EpicsController, feature_category: :portfolio_management 
       it_behaves_like 'disabled when using an external authorization service' do
         before do
           group.add_developer(user)
-        end
-      end
-    end
-
-    describe '#create' do
-      subject do
-        post :create, params: { group_id: group,
-                                epic: { title: 'new epic',
-                                        description: 'some descripition',
-                                        label_ids: [label.id],
-                                        confidential: true } }
-      end
-
-      context 'when user has permissions to create an epic' do
-        before do
-          group.add_developer(user)
-        end
-
-        context 'when all required parameters are passed' do
-          it 'returns 200 response' do
-            subject
-
-            expect(response).to have_gitlab_http_status(:ok)
-          end
-
-          it 'creates a new epic with a synced work item' do
-            expect { subject }.to change { Epic.count }.from(0).to(1).and change { WorkItem.count }.by(1)
-          end
-
-          it 'assigns labels to the new epic' do
-            expect { subject }.to change { LabelLink.count }.by(1)
-          end
-
-          it 'returns the correct json' do
-            subject
-
-            expect(json_response).to eq({ 'web_url' => group_epic_path(group, Epic.last) })
-          end
-
-          it_behaves_like 'disabled when using an external authorization service'
-        end
-
-        context 'when required parameter is missing' do
-          before do
-            post :create, params: { group_id: group, epic: { description: 'some descripition' } }
-          end
-
-          it 'returns 422 response' do
-            expect(response).to have_gitlab_http_status(:unprocessable_entity)
-          end
-
-          it 'does not create a new epic' do
-            expect(Epic.count).to eq(0)
-          end
-        end
-
-        context 'when the endpoint receives requests above the limit', :freeze_time, :clean_gitlab_redis_rate_limiting do
-          before do
-            stub_application_setting(issues_create_limit: 1)
-          end
-
-          it 'prevents from creating more epics' do
-            2.times { post :create, params: { group_id: group, epic: { title: 'new epic', description: 'description' } } }
-
-            expect(response.body).to eq(_('This endpoint has been requested too many times. Try again later.'))
-            expect(response).to have_gitlab_http_status(:too_many_requests)
-          end
-
-          it 'logs the event on auth.log' do
-            attributes = {
-              message: 'Application_Rate_Limiter_Request',
-              env: :issues_create_request_limit,
-              remote_ip: '0.0.0.0',
-              request_method: 'POST',
-              path: group_epics_path(group),
-              user_id: user.id,
-              username: user.username
-            }
-
-            expect(Gitlab::AuthLogger).to receive(:error).with(attributes).once
-
-            2.times { post :create, params: { group_id: group, epic: { title: 'new epic', description: 'description' } } }
-          end
-        end
-      end
-
-      context 'with unauthorized user' do
-        it 'returns a not found 404 response' do
-          group.add_guest(user)
-          subject
-
-          expect(response).to have_gitlab_http_status(:not_found)
         end
       end
     end

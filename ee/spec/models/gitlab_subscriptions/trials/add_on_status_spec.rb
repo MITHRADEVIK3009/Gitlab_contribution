@@ -7,7 +7,7 @@ RSpec.describe GitlabSubscriptions::Trials::AddOnStatus, :saas, feature_category
     let(:group) { build(:group) }
 
     let(:add_on_purchase) do
-      build(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :active_trial, namespace: group)
+      build(:gitlab_subscription_add_on_purchase, :duo_pro, :active_trial, namespace: group)
     end
 
     subject { described_class.new(add_on_purchase: add_on_purchase).show? }
@@ -21,17 +21,17 @@ RSpec.describe GitlabSubscriptions::Trials::AddOnStatus, :saas, feature_category
     end
 
     context 'with an expired duo pro trial add on' do
-      context 'when 10 days ago' do
+      context 'when on 10th day of expiration' do
         it 'returns true' do
-          add_on_purchase.expires_on = 10.days.ago
+          add_on_purchase.expires_on = 9.days.ago
 
           is_expected.to be(true)
         end
       end
 
-      context 'when 11 days ago' do
+      context 'when on 11th day of expiration' do
         it 'returns false' do
-          add_on_purchase.expires_on = 11.days.ago
+          add_on_purchase.expires_on = 10.days.ago
 
           is_expected.to be(false)
         end

@@ -7,8 +7,12 @@ import {
   GlIntersperse,
 } from '@gitlab/ui';
 import { createAlert } from '~/alert';
-import { s__ } from '~/locale';
-import componentsQuery from 'ee/dependencies/graphql/group_components.query.graphql';
+import { s__, sprintf } from '~/locale';
+import { NAMESPACE_GROUP, NAMESPACE_PROJECT } from 'ee/dependencies/constants';
+import groupComponentsQuery from 'ee/dependencies/graphql/group_components.query.graphql';
+import projectComponentsQuery from 'ee/dependencies/graphql/project_components.query.graphql';
+
+const MIN_CHARS = 2;
 
 export default {
   components: {
@@ -18,7 +22,7 @@ export default {
     GlLoadingIcon,
     GlIntersperse,
   },
-  inject: ['groupFullPath'],
+  inject: ['namespaceType', 'groupFullPath', 'projectFullPath'],
   props: {
     config: {
       type: Object,
@@ -38,12 +42,18 @@ export default {
       searchTerm: '',
       components: [],
       selectedComponents: [],
+      /**
+       * Not using apollo.loading because debounce causes a UX issue where "noResult" state
+       * shows during the debounce period. Manual setting the loading state allows to show
+       * loading during the debounce period.
+       *
+       * More info here:
+       * https://gitlab.com/gitlab-org/gitlab/-/merge_requests/181132#note_2342436669
+       */
+      isLoadingComponents: false,
     };
   },
   computed: {
-    isLoadingComponents() {
-      return this.$apollo.queries.components.loading;
-    },
     filteredComponents() {
       if (!this.searchTerm) {
         return this.components;
@@ -65,32 +75,67 @@ export default {
         ...this.value,
         // when the token is active (dropdown is open), we set the value to null to prevent an UX issue
         // in which only the last selected item is being displayed.
-        // more information: https://gitlab.com/gitlab-org/gitlab-ui/-/issues/2381
+        // more information: https://gitlab.com/gitlab-org/gitlab-services/design.gitlab.com/-/issues/2467
         data: this.active ? null : this.selectedComponentNames,
       };
+    },
+    componentsQueryType() {
+      const queryTypes = {
+        [NAMESPACE_GROUP]: {
+          query: groupComponentsQuery,
+          fullPath: this.groupFullPath,
+        },
+        [NAMESPACE_PROJECT]: {
+          query: projectComponentsQuery,
+          fullPath: this.projectFullPath,
+        },
+      };
+
+      return queryTypes[this.namespaceType];
+    },
+    fetchErrorMessage() {
+      return sprintf(
+        s__(
+          'Dependencies|There was an error fetching the components for this %{namespaceType}. Please try again later.',
+        ),
+        { namespaceType: this.namespaceType },
+      );
+    },
+    isSearchTermTooShort() {
+      return this.searchTerm.length < MIN_CHARS;
+    },
+    shouldShowPlaceholder() {
+      return this.isSearchTermTooShort && !this.components.length;
     },
   },
   apollo: {
     components: {
-      query: componentsQuery,
+      query() {
+        return this.componentsQueryType.query;
+      },
       debounce: 300,
       variables() {
         return {
           name: this.searchTerm,
-          fullPath: this.groupFullPath,
+          fullPath: this.componentsQueryType.fullPath,
         };
       },
       update(data) {
         // Remove __typename
-        return data.group?.components?.map(({ id, name }) => ({ name, id }));
+        return data[this.namespaceType]?.components?.map(({ id, name }) => ({ name, id }));
+      },
+      result() {
+        this.isLoadingComponents = false;
       },
       error() {
+        this.isLoadingComponents = false;
+
         createAlert({
-          message: this.$options.i18n.fetchErrorMessage,
+          message: this.fetchErrorMessage,
         });
       },
       skip() {
-        return this.searchTerm === '';
+        return this.isSearchTermTooShort;
       },
     },
   },
@@ -109,13 +154,13 @@ export default {
       // the data can be either a string or an array, in which case we don't want to perform the search
       if (typeof token.data === 'string') {
         this.searchTerm = token.data.toLowerCase();
+        this.isLoadingComponents = token.data.length >= MIN_CHARS;
       }
     },
   },
   i18n: {
-    fetchErrorMessage: s__(
-      'Dependencies|There was an error fetching the components for this group. Please try again later.',
-    ),
+    placeholder: s__('Dependencies|Enter at least 2 characters to view available components.'),
+    noResult: s__('Dependencies|No components found.'),
   },
 };
 </script>
@@ -151,14 +196,21 @@ export default {
             <gl-icon
               v-if="config.multiSelect"
               name="check"
-              class="gl-mr-3 gl-shrink-0 gl-text-gray-700"
+              class="gl-mr-3 gl-shrink-0"
               :class="{
                 'gl-invisible': !selectedComponentNames.includes(component.name),
               }"
+              variant="subtle"
             />
             {{ component.name }}
           </div>
         </gl-filtered-search-suggestion>
+        <div v-if="shouldShowPlaceholder" class="gl-p-2 gl-text-secondary">
+          {{ $options.i18n.placeholder }}
+        </div>
+        <div v-else-if="!components.length" class="gl-p-2 gl-text-secondary">
+          {{ $options.i18n.noResult }}
+        </div>
       </template>
     </template>
   </gl-filtered-search-token>

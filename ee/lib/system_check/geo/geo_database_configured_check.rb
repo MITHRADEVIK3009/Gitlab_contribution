@@ -19,55 +19,24 @@ module SystemCheck
       end
 
       def multi_check
-        unless Gitlab::Geo.geo_database_configured?
-          $stdout.puts Rainbow('no').red
-          try_fixing_it(WRONG_CONFIGURATION_MESSAGE)
-          for_more_information(database_docs)
-
-          return false
-        end
-
-        unless connection_healthy?
-          $stdout.puts Rainbow('no').red
-          try_fixing_it(UNHEALTHY_CONNECTION_MESSAGE)
-          for_more_information(database_docs)
-
-          return false
-        end
-
-        unless tables_present?
-          $stdout.puts Rainbow('no').red
-          try_fixing_it(NO_TABLES_MESSAGE)
-          for_more_information(database_docs)
-
-          return false
-        end
-
-        unless fresh_database?
-          $stdout.puts Rainbow('no').red
-          try_fixing_it(REUSING_EXISTING_DATABASE_MESSAGE)
-          for_more_information(troubleshooting_docs)
-
-          return false
-        end
+        return error_message(WRONG_CONFIGURATION_MESSAGE) unless Gitlab::Geo.geo_database_configured?
+        return error_message(UNHEALTHY_CONNECTION_MESSAGE) unless database_active?
+        return error_message(NO_TABLES_MESSAGE) unless tables_present?
+        return error_message(REUSING_EXISTING_DATABASE_MESSAGE, troubleshooting_docs) unless fresh_database?
 
         $stdout.puts Rainbow('yes').green
         true
       end
 
       def database_docs
-        construct_help_page_url('administration/geo/setup/database.md')
+        Rails.application.routes.url_helpers.help_page_url('administration/geo/setup/database.md')
       end
 
       def troubleshooting_docs
-        construct_help_page_url('administration/geo/replication/troubleshooting.md')
+        Rails.application.routes.url_helpers.help_page_url('administration/geo/replication/troubleshooting/_index.md')
       end
 
       private
-
-      def connection_healthy?
-        ::Geo::TrackingBase.connection.active?
-      end
 
       def tables_present?
         !needs_migration?
@@ -75,6 +44,13 @@ module SystemCheck
 
       def needs_migration?
         !(migrations.collect(&:version) - get_all_versions).empty?
+      end
+
+      def database_active?
+        database_connection.active? || database_connection.select_value('SELECT 1')
+      rescue StandardError => e
+        $stdout.puts e.message
+        false
       end
 
       def get_all_versions
@@ -86,7 +62,11 @@ module SystemCheck
       end
 
       def migrations
-        ::Geo::TrackingBase.connection.migration_context.migrations
+        if ::Gitlab.next_rails?
+          database_connection.pool.migration_context.migrations
+        else
+          database_connection.migration_context.migrations
+        end
       end
 
       def schema_migration
@@ -99,6 +79,18 @@ module SystemCheck
 
       def fresh_database?
         !geo_health_check.reusing_existing_tracking_database?
+      end
+
+      def database_connection
+        @database_connection ||= ::Geo::TrackingBase.connection
+      end
+
+      def error_message(message, docs = database_docs)
+        $stdout.puts Rainbow('no').red
+        try_fixing_it(message)
+        for_more_information(docs)
+
+        false
       end
     end
   end

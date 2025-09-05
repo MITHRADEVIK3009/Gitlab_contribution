@@ -1,10 +1,12 @@
 <script>
 import { GlModal, GlLink, GlSprintf, GlButton, GlAlert } from '@gitlab/ui';
+import { createAlert } from '~/alert';
+import axios from '~/lib/utils/axios_utils';
 import { validateFileFromAllowList } from '~/lib/utils/file_upload';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { s__, __ } from '~/locale';
-import csrf from '~/lib/utils/csrf';
 import UploadDropzone from '~/vue_shared/components/upload_dropzone/upload_dropzone.vue';
+import BypassConfirmationMessage from './bypass_confirmation_message.vue';
 
 export default {
   components: {
@@ -13,9 +15,13 @@ export default {
     GlSprintf,
     GlButton,
     GlAlert,
+    BypassConfirmationMessage,
     UploadDropzone,
   },
   inject: {
+    allowBypassPlaceholderConfirmation: {
+      default: null,
+    },
     reassignmentCsvPath: {
       default: '',
     },
@@ -28,8 +34,9 @@ export default {
   },
   data() {
     return {
+      file: null,
+      showModal: false,
       fileName: null,
-      fileContents: null,
       uploadError: false,
     };
   },
@@ -40,7 +47,39 @@ export default {
   },
   methods: {
     reassignContributions() {
-      this.$refs.form.submit();
+      if (this.file === null) {
+        this.uploadError = s__('UserMapping|Please upload a valid CSV file.');
+        return;
+      }
+
+      this.showModal = false;
+      const formData = new FormData();
+      formData.append('file', this.file);
+
+      axios
+        .post(this.reassignmentCsvPath, formData)
+        .then((response) => {
+          createAlert({
+            message: response.data.message,
+            variant: 'success',
+          });
+        })
+        .catch((error) => {
+          if (error.response.data?.message) {
+            const { message } = error.response.data;
+
+            createAlert({
+              message,
+            });
+          } else {
+            createAlert({
+              message: s__('UserMapping|Something went wrong while uploading the CSV file.'),
+            });
+          }
+        })
+        .finally(() => {
+          this.clearFile();
+        });
     },
     isValidFileType(file) {
       return validateFileFromAllowList(file.name, this.$options.dropzoneAllowList);
@@ -51,33 +90,31 @@ export default {
     onChange(file) {
       this.clearError();
       this.fileName = file?.name;
-      this.readFile(file);
+      this.file = file;
     },
     onError() {
+      this.clearFile();
       this.uploadError = this.$options.i18n.errorMessage;
     },
-    readFile(file) {
-      const reader = new FileReader();
-      reader.readAsText(file);
-      reader.onload = (evt) => {
-        this.fileContents = evt.target.result;
-      };
-    },
     close() {
+      this.showModal = false;
       this.clearError();
-      this.$refs[this.modalId].hide();
+    },
+    clearFile() {
+      this.fileName = null;
+      this.file = null;
     },
   },
   dropzoneAllowList: ['.csv'],
-  docsLink: helpPagePath('user/project/import/index', {
-    anchor: 'reassign-contributions-and-memberships',
+  docsLink: helpPagePath('user/project/import/_index', {
+    anchor: 'request-reassignment-by-using-a-csv-file',
   }),
   i18n: {
     description: s__(
-      'UserMapping|Use a CSV file to reassign contributions from placeholder users to existing group members. This can be done in a few steps. %{linkStart}Learn more about matching users by CSV%{linkEnd}.',
+      'UserMapping|Use a CSV file to reassign contributions from placeholder users to existing group members. For more information, see %{linkStart}reassign contributions and memberships%{linkEnd}.',
     ),
     errorMessage: s__(
-      'UserMapping|Unable to upload the file. Check that the file follows the CSV template and try again.',
+      'UserMapping|Could not upload the file. Check that the file follows the CSV template and try again.',
     ),
     dropzoneDescriptionText: s__(
       'UserMapping|Drop your file here or %{linkStart}click to upload%{linkEnd}.',
@@ -89,17 +126,17 @@ export default {
   cancelAction: {
     text: __('Cancel'),
   },
-  csrf,
 };
 </script>
 <template>
   <gl-modal
-    :ref="modalId"
+    v-model="showModal"
     :modal-id="modalId"
     :title="s__('UserMapping|Reassign with CSV file')"
     :action-primary="$options.primaryAction"
     :action-cancel="$options.cancelAction"
-    @primary="reassignContributions"
+    @primary.prevent="reassignContributions"
+    @cancel="close"
   >
     <gl-sprintf :message="$options.i18n.description">
       <template #link="{ content }">
@@ -114,11 +151,11 @@ export default {
           icon="download"
           data-testid="csv-download-button"
           class="vertical-align-text-top"
-          >{{ s__('UserMapping|Download the pre-filled CSV template.') }}</gl-button
-        >
+          >{{ s__('UserMapping|Download the prefilled CSV template.') }}
+        </gl-button>
       </li>
-      <li>{{ s__('UserMapping|Review and complete filling out the CSV file.') }}</li>
-      <li>{{ s__('UserMapping|Upload reviewed and completed CSV file.') }}</li>
+      <li>{{ s__('UserMapping|Review and complete the CSV file.') }}</li>
+      <li>{{ s__('UserMapping|Upload the completed CSV file.') }}</li>
     </ol>
     <upload-dropzone
       class="gl-my-5"
@@ -152,15 +189,23 @@ export default {
       {{ uploadError }}
     </gl-alert>
     <gl-alert variant="warning" :dismissible="false">
-      {{
-        s__(
-          'UserMapping|Once you select "Reassign", the processing will start and users will receive an email to accept the contribution reassignment. Once a user has accepted the reassignment, it cannot be undone. Check all data is correct before continuing.',
-        )
-      }}
+      <div v-if="allowBypassPlaceholderConfirmation">
+        <bypass-confirmation-message />
+        <p class="gl-mb-0 gl-mt-3">
+          {{
+            s__(
+              'UserMapping|Reassignments cannot be undone, so check all data carefully before you continue.',
+            )
+          }}
+        </p>
+      </div>
+      <template v-else>
+        {{
+          s__(
+            'UserMapping|After you select "Reassign", users receive an email to accept the reassignment. Accepted reassignments cannot be undone, so check all data carefully before you continue.',
+          )
+        }}
+      </template>
     </gl-alert>
-    <form ref="form" :action="reassignmentCsvPath" enctype="multipart/form-data" method="post">
-      <input :value="$options.csrf.token" type="hidden" name="authenticity_token" />
-      <input :value="fileContents || false" type="hidden" name="file" />
-    </form>
   </gl-modal>
 </template>

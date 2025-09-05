@@ -4,7 +4,7 @@ require 'spec_helper'
 
 RSpec.describe Groups::Analytics::CycleAnalytics::SummaryController, feature_category: :team_planning do
   let_it_be(:user) { create(:user) }
-  let_it_be(:group, refind: true) { create(:group, :with_organization) }
+  let_it_be(:group, refind: true) { create(:group) }
 
   let(:params) { { group_id: group.full_path, created_after: '2010-01-01', created_before: '2010-01-02' } }
 
@@ -59,7 +59,7 @@ RSpec.describe Groups::Analytics::CycleAnalytics::SummaryController, feature_cat
 
     it 'uses the aggregated VSA data collector' do
       # Ensure stage_hash_id is present for Lead Time and CycleTime
-      Analytics::CycleAnalytics::DataLoaderService.new(group: group, model: Issue).execute
+      Analytics::CycleAnalytics::DataLoaderService.new(namespace: group, model: Issue).execute
 
       # Calculating Cycle Time and Lead Time
       expect(Gitlab::Analytics::CycleAnalytics::Aggregated::DataCollector).to receive(:new).thrice.and_call_original
@@ -85,7 +85,7 @@ RSpec.describe Groups::Analytics::CycleAnalytics::SummaryController, feature_cat
     end
 
     before do
-      Analytics::CycleAnalytics::DataLoaderService.new(group: group, model: Issue).execute
+      Analytics::CycleAnalytics::DataLoaderService.new(namespace: group, model: Issue).execute
     end
 
     describe 'GET "lead_times"' do

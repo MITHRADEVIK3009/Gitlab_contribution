@@ -7,23 +7,24 @@ module Security
       include Gitlab::Loggable
       include Gitlab::Utils::StrongMemoize
 
-      def initialize(policy_configuration:, policies:, policy_type:)
+      POLICY_TYPE_ALIAS = {
+        scan_result_policy: :approval_policy
+      }.freeze
+
+      def initialize(policy_configuration:, policies:, policy_type:, force_resync: false)
         @policy_configuration = policy_configuration
         @policies = policies
-        @policy_type = case policy_type
-                       when :approval_policy, :scan_result_policy then :approval_policy
-                       when :scan_execution_policy then :scan_execution_policy
-                       when :pipeline_execution_policy then :pipeline_execution_policy
-                       when :vulnerability_management_policy then :vulnerability_management_policy
-                       else raise ArgumentError, "unrecognized policy_type"
-                       end
+        @policy_type = POLICY_TYPE_ALIAS[policy_type] || policy_type
+        @force_resync = force_resync
+        raise ArgumentError, "unrecognized policy_type" unless Security::Policy.types.symbolize_keys.key?(@policy_type)
       end
 
       def execute
         Gitlab::AppJsonLogger.debug(
           build_structured_payload(
             security_orchestration_policy_configuration_id: policy_configuration.id,
-            policies: policies
+            policy_type: policy_type,
+            message: 'Starting security policy persistence'
           )
         )
 
@@ -31,30 +32,48 @@ module Security
           db_policies, policies
         )
         created_policies = []
+        updated_policies = []
 
         ApplicationRecord.transaction do
           mark_policies_for_deletion(deleted_policies)
           update_rearranged_policies(rearranged_policies)
           created_policies = create_policies(new_policies)
-          update_policies(policies_changes)
+          updated_policies = update_policies(policies_changes)
         end
 
-        if created_policies.any? || policies_changes.any? || deleted_policies.any?
-          Security::SecurityOrchestrationPolicies::EventPublisher.new(
+        Gitlab::AppJsonLogger.debug(
+          build_structured_payload(
+            security_orchestration_policy_configuration_id: policy_configuration.id,
+            policy_type: policy_type,
+            new_policies_count: new_policies.size,
+            deleted_policies_count: deleted_policies.size,
+            updated_policies_count: policies_changes.size,
+            rearranged_policies_count: rearranged_policies.size,
+            message: 'security policy persisted'
+          )
+        )
+
+        if collect_audit_events_for_the_config?
+          CollectPoliciesAuditEvents.new(
+            policy_configuration: policy_configuration,
             created_policies: created_policies,
-            policies_changes: policies_changes,
+            updated_policies: updated_policies,
             deleted_policies: deleted_policies
-          ).publish
+          ).execute
         end
 
-        success
-      rescue StandardError => e
-        error(e.message)
+        Security::SecurityOrchestrationPolicies::EventPublisher.new(
+          db_policies: db_policies.undeleted,
+          created_policies: created_policies,
+          policies_changes: policies_changes,
+          deleted_policies: deleted_policies,
+          force_resync: force_resync
+        ).publish
       end
 
       private
 
-      attr_reader :policy_configuration, :policies, :policy_type
+      attr_reader :policy_configuration, :policies, :policy_type, :force_resync
 
       delegate :security_policies, to: :policy_configuration
 
@@ -70,7 +89,7 @@ module Security
       end
 
       def update_policies(policies_changes)
-        return if policies_changes.empty?
+        return [] if policies_changes.empty?
 
         Security::SecurityOrchestrationPolicies::UpdateSecurityPoliciesService.new(
           policies_changes: policies_changes
@@ -80,7 +99,7 @@ module Security
       def mark_policies_for_deletion(deleted_policies)
         return if deleted_policies.empty?
 
-        max_index = (db_policies.maximum(:policy_index) + 1) || 0
+        max_index = db_policies.next_deletion_index
         deleted_policies.each_with_index do |policy, index|
           new_index = max_index + index
           policy.update!(policy_index: -new_index, enabled: false)
@@ -104,7 +123,12 @@ module Security
         when :scan_execution_policy then Security::Policy.type_scan_execution_policy
         when :pipeline_execution_policy then Security::Policy.type_pipeline_execution_policy
         when :vulnerability_management_policy then Security::Policy.type_vulnerability_management_policy
+        when :pipeline_execution_schedule_policy then Security::Policy.type_pipeline_execution_schedule_policy
         end
+      end
+
+      def collect_audit_events_for_the_config?
+        policy_configuration.first_configuration_for_the_management_project?
       end
     end
   end

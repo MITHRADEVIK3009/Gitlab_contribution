@@ -37,6 +37,12 @@ RSpec.describe 'Groups::Security::Credentials', :saas, feature_category: :user_m
 
         expect(page).to have_content('No credentials found')
       end
+
+      it 'displays no resource access tokens credentials' do
+        visit group_security_credentials_path(group_id: group_id, filter: 'resource_access_tokens')
+
+        expect(page).to have_content('No credentials found')
+      end
     end
 
     context 'when there are enterprise users' do
@@ -45,18 +51,6 @@ RSpec.describe 'Groups::Security::Credentials', :saas, feature_category: :user_m
       before do
         group.add_owner(enterprise_user)
         sign_in(enterprise_user)
-      end
-
-      context 'when the feature flag is disabled' do
-        before do
-          stub_feature_flags(group_credentials_inventory: false)
-
-          visit group_security_credentials_path(group_id: group_id)
-        end
-
-        it 'returns 404' do
-          expect(page.status_code).to eq(404)
-        end
       end
 
       context 'links', :js do
@@ -74,8 +68,8 @@ RSpec.describe 'Groups::Security::Credentials', :saas, feature_category: :user_m
           it 'contains the relevant filter tabs' do
             expect(page).to have_link('Personal access tokens', href: group_security_credentials_path(group_id: group_id, filter: 'personal_access_tokens'))
             expect(page).to have_link('SSH Keys', href: group_security_credentials_path(group_id: group_id, filter: 'ssh_keys'))
-            expect(page).not_to have_link('GPG Keys', href: group_security_credentials_path(group_id: group_id, filter: 'gpg_keys'))
-            expect(page).not_to have_link('Project and group access tokens', href: group_security_credentials_path(group_id: group_id, filter: 'resource_access_tokens'))
+            expect(page).to have_link('Project and group access tokens', href: group_security_credentials_path(group_id: group_id, filter: 'resource_access_tokens'))
+            expect(page).not_to have_link('GPG keys', href: group_security_credentials_path(group_id: group_id, filter: 'gpg_keys'))
           end
         end
       end
@@ -93,7 +87,7 @@ RSpec.describe 'Groups::Security::Credentials', :saas, feature_category: :user_m
           it_behaves_like 'credentials inventory SSH keys'
         end
 
-        context 'by GPG Keys' do
+        context 'by GPG keys' do
           before do
             visit group_security_credentials_path(group_id: group_id, filter: 'gpg_keys')
           end
@@ -104,13 +98,11 @@ RSpec.describe 'Groups::Security::Credentials', :saas, feature_category: :user_m
         end
 
         context 'by resource access tokens' do
-          before do
-            visit group_security_credentials_path(group_id: group_id, filter: 'resource_access_tokens')
+          let(:credentials_path) do
+            group_security_credentials_path(group_id: group_id, filter: 'resource_access_tokens')
           end
 
-          it 'returns a 404 not found response' do
-            expect(page.status_code).to eq(404)
-          end
+          it_behaves_like 'credentials inventory resource access tokens'
         end
       end
     end

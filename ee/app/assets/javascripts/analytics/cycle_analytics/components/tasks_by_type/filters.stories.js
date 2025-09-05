@@ -1,6 +1,7 @@
 import { withVuexStore } from 'storybook_addons/vuex_store';
-import { defaultGroupLabels, subjectFilter } from '../stories_constants';
+import createMockApollo from 'helpers/mock_apollo_helper';
 import { TASKS_BY_TYPE_MAX_LABELS } from '../../constants';
+import { subjectFilter } from './stories_constants';
 import TasksByTypeFilters from './filters.vue';
 
 export default {
@@ -9,16 +10,16 @@ export default {
   decorators: [withVuexStore],
 };
 
+const mockApolloProvider = () => createMockApollo();
+
 const Template = (args, { argTypes, createVuexStore }) => ({
   components: { TasksByTypeFilters },
+  apolloProvider: mockApolloProvider(),
   props: Object.keys(argTypes),
   template: '<tasks-by-type-filters v-bind="$props" />',
   store: createVuexStore({
-    state: {
-      defaultGroupLabels,
-    },
     getters: {
-      namespacePath: () => 'fake/namespace/path',
+      namespaceRestApiRequestPath: () => 'fake/namespace/path',
     },
   }),
 });
@@ -27,12 +28,5 @@ export const Default = Template.bind({});
 Default.args = {
   maxLabels: TASKS_BY_TYPE_MAX_LABELS,
   selectedLabelNames: [],
-  subjectFilter,
-};
-
-export const SelectedLabels = Template.bind({});
-SelectedLabels.args = {
-  maxLabels: TASKS_BY_TYPE_MAX_LABELS,
-  selectedLabelNames: ['ready', 'done'],
   subjectFilter,
 };

@@ -11,157 +11,179 @@ RSpec.describe Elastic::ProjectTransferWorker, :elastic, feature_category: :glob
 
   subject(:worker) { described_class.new }
 
-  before do
-    stub_ee_application_setting(elasticsearch_indexing: true)
+  context 'when elasticsearch_indexing is false' do
+    before do
+      stub_ee_application_setting(elasticsearch_indexing: false)
+    end
+
+    it 'returns early without performing elasticsearch operations' do
+      expect(Elastic::ProcessInitialBookkeepingService).not_to receive(:track!)
+      expect(Elastic::ProcessInitialBookkeepingService).not_to receive(:backfill_projects!)
+      expect(ElasticDeleteProjectWorker).not_to receive(:perform_async)
+      expect(::Gitlab::CurrentSettings).not_to receive(:invalidate_elasticsearch_indexes_cache_for_project!)
+      expect(::Search::Elastic::DeleteWorker).not_to receive(:perform_async)
+
+      worker.perform(project.id, non_existing_record_id, indexed_namespace.id)
+    end
   end
 
-  include_examples 'an idempotent worker' do
-    let(:job_args) { [project.id, non_indexed_namespace.id, indexed_namespace.id] }
+  context 'when elasticsearch_indexing is true' do
+    before do
+      stub_ee_application_setting(elasticsearch_indexing: true)
+    end
 
-    describe '#perform' do
-      context 'when elasticsearch_limit_indexing is on' do
-        before do
-          stub_ee_application_setting(elasticsearch_limit_indexing: true)
-        end
+    include_examples 'an idempotent worker' do
+      let(:job_args) { [project.id, non_indexed_namespace.id, indexed_namespace.id] }
 
-        context 'when transferring from a non-existent namespace to an indexed namespace' do
-          before do
+      describe '#perform' do
+        context 'when elasticsearch_limit_indexing is on' do
+          let_it_be(:es_indexed_namespace) do
             create(:elasticsearch_indexed_namespace, namespace: indexed_namespace)
           end
 
-          it 'invalidates cache when an namespace is not found' do
-            expect(Elastic::ProcessInitialBookkeepingService).to receive(:track!).once
-            expect(Elastic::ProcessInitialBookkeepingService).to receive(:backfill_projects!)
-              .with(project, skip_projects: true)
-            expect(ElasticDeleteProjectWorker).to receive(:perform_async)
-              .with(project.id, "project_#{project.id}",
-                { project_only: true, namespace_routing_id: non_existing_record_id })
-            expect(::Gitlab::CurrentSettings)
-              .to receive(:invalidate_elasticsearch_indexes_cache_for_project!)
-              .with(project.id).and_call_original
-
-            worker.perform(project.id, non_existing_record_id, indexed_namespace.id)
-          end
-        end
-
-        context 'when transferring from a non-indexed namespace to an indexed namespace' do
           before do
-            create(:elasticsearch_indexed_namespace, namespace: indexed_namespace)
+            stub_ee_application_setting(elasticsearch_limit_indexing: true)
           end
 
-          it 'invalidates the cache and indexes the project and all associated data and deletes the old project' do
-            expect(Elastic::ProcessInitialBookkeepingService).to receive(:track!).once
-            expect(Elastic::ProcessInitialBookkeepingService).to receive(:backfill_projects!)
-              .with(project, skip_projects: true)
-            expect(ElasticDeleteProjectWorker).to receive(:perform_async)
-              .with(project.id, "project_#{project.id}",
-                { project_only: true, namespace_routing_id: non_indexed_namespace.id })
-            expect(::Gitlab::CurrentSettings)
-              .to receive(:invalidate_elasticsearch_indexes_cache_for_project!)
-              .with(project.id).and_call_original
-
-            worker.perform(project.id, non_indexed_namespace.id, indexed_namespace.id)
-          end
-        end
-
-        context 'when transferring between an indexed namespace to a non-indexed namespace' do
-          # create project in non_indexed_namespace to emulate the successful project transfer to the
-          # non-indexed namespace which would have occurred prior to this worker being invoked
-          let_it_be(:project) { create(:project, namespace: non_indexed_namespace) }
-
-          before do
-            create(:elasticsearch_indexed_namespace, namespace: indexed_namespace)
-          end
-
-          it 'invalidates the cache and removes only the associated data from the index' do
-            expect(Elastic::ProcessInitialBookkeepingService).to receive(:track!).with(project)
-            expect(Elastic::ProcessInitialBookkeepingService).not_to receive(:backfill_projects!)
-            expect(ElasticDeleteProjectWorker).to receive(:perform_async).with(project.id, project.es_id,
-              { namespace_routing_id: project.root_ancestor.id })
-            expect(::Gitlab::CurrentSettings)
-              .to receive(:invalidate_elasticsearch_indexes_cache_for_project!)
+          context 'when transferring from a non-existent namespace to an indexed namespace' do
+            it 'invalidates cache when an namespace is not found' do
+              expect(Elastic::ProcessInitialBookkeepingService).to receive(:track!).once
+              expect(Elastic::ProcessInitialBookkeepingService).to receive(:backfill_projects!)
+                                                                     .with(project, skip_projects: true)
+              expect(ElasticDeleteProjectWorker).to receive(:perform_async)
+                .with(project.id,
+                  "project_#{project.id}",
+                  { project_only: true, namespace_routing_id: non_existing_record_id })
+              expect(::Gitlab::CurrentSettings).to receive(:invalidate_elasticsearch_indexes_cache_for_project!)
                 .with(project.id).and_call_original
+              expect(::Search::Elastic::DeleteWorker).to receive(:perform_async).with({
+                task: :all,
+                project_id: project.id,
+                traversal_id: project.namespace.elastic_namespace_ancestry
+              })
 
-            worker.perform(project.id, non_indexed_namespace.id, indexed_namespace.id)
+              worker.perform(project.id, non_existing_record_id, indexed_namespace.id)
+            end
           end
 
-          context 'when the reindex_projects_to_apply_routing migration is not finished' do
-            before do
-              set_elasticsearch_migration_to(:reindex_projects_to_apply_routing, including: false)
-            end
-
-            it 'tracks with a document reference and deletes without namespace_routing_id' do
-              expect(Elastic::ProcessInitialBookkeepingService).to receive(:track!)
-                .with(an_instance_of(Gitlab::Elastic::DocumentReference))
-              expect(Elastic::ProcessInitialBookkeepingService).not_to receive(:backfill_projects!)
-              expect(ElasticDeleteProjectWorker).to receive(:perform_async).with(project.id, project.es_id)
+          context 'when transferring from a non-indexed namespace to an indexed namespace' do
+            it 'invalidates the cache and indexes the project and all associated data and deletes the old project' do
+              expect(Elastic::ProcessInitialBookkeepingService).to receive(:track!).once
+              expect(Elastic::ProcessInitialBookkeepingService).to receive(:backfill_projects!)
+                                                                     .with(project, skip_projects: true)
+              expect(ElasticDeleteProjectWorker).to receive(:perform_async)
+                .with(project.id,
+                  "project_#{project.id}",
+                  { project_only: true, namespace_routing_id: non_indexed_namespace.id })
               expect(::Gitlab::CurrentSettings)
                 .to receive(:invalidate_elasticsearch_indexes_cache_for_project!)
-                  .with(project.id).and_call_original
+                      .with(project.id).and_call_original
+              expect(::Search::Elastic::DeleteWorker).to receive(:perform_async).with({
+                task: :all,
+                project_id: project.id,
+                traversal_id: project.namespace.elastic_namespace_ancestry
+              })
 
               worker.perform(project.id, non_indexed_namespace.id, indexed_namespace.id)
             end
           end
-        end
 
-        context 'when both namespaces are indexed' do
-          let(:job_args) { [project.id, another_indexed_namespace.id, indexed_namespace.id] }
+          context 'when transferring between an indexed namespace to a non-indexed namespace' do
+            # create project in non_indexed_namespace to emulate the successful project transfer to the
+            # non-indexed namespace which would have occurred prior to this worker being invoked
+            let_it_be(:project) { create(:project, namespace: non_indexed_namespace) }
 
-          let_it_be(:another_indexed_namespace) { create(:group) }
+            it 'invalidates the cache and removes only the associated data from the index' do
+              expect(Elastic::ProcessInitialBookkeepingService).to receive(:track!).with(project)
+              expect(Elastic::ProcessInitialBookkeepingService).not_to receive(:backfill_projects!)
+              expect(ElasticDeleteProjectWorker).to receive(:perform_async).with(project.id, project.es_id,
+                { namespace_routing_id: project.root_ancestor.id })
+              expect(::Gitlab::CurrentSettings)
+                .to receive(:invalidate_elasticsearch_indexes_cache_for_project!)
+                      .with(project.id).and_call_original
+              expect(::Search::Elastic::DeleteWorker).to receive(:perform_async).with({
+                task: :all,
+                project_id: project.id,
+                traversal_id: project.namespace.elastic_namespace_ancestry
+              })
 
-          before do
-            create(:elasticsearch_indexed_namespace, namespace: indexed_namespace)
-            create(:elasticsearch_indexed_namespace, namespace: another_indexed_namespace)
+              worker.perform(project.id, non_indexed_namespace.id, indexed_namespace.id)
+            end
           end
 
-          it 'does not invalidate the cache and indexes the project and associated data' do
-            expect(Elastic::ProcessInitialBookkeepingService).to receive(:track!).once
-            expect(Elastic::ProcessInitialBookkeepingService).to receive(:backfill_projects!)
-              .with(project, skip_projects: true)
-            expect(::Gitlab::CurrentSettings).not_to receive(:invalidate_elasticsearch_indexes_cache_for_project!)
-            expect(ElasticDeleteProjectWorker).to receive(:perform_async)
-              .with(project.id, "project_#{project.id}",
-                { project_only: true, namespace_routing_id: another_indexed_namespace.id })
+          context 'when both namespaces are indexed' do
+            let(:job_args) { [project.id, another_indexed_namespace.id, indexed_namespace.id] }
 
-            worker.perform(project.id, another_indexed_namespace.id, indexed_namespace.id)
-          end
+            let_it_be(:another_indexed_namespace) { create(:group) }
 
-          context 'when the reindex_projects_to_apply_routing migration is not finished' do
             before do
-              set_elasticsearch_migration_to(:reindex_projects_to_apply_routing, including: false)
+              create(:elasticsearch_indexed_namespace, namespace: another_indexed_namespace)
             end
 
-            it 'does not set namespace_routing_id' do
+            it 'does not invalidate the cache and indexes the project and associated data' do
               expect(Elastic::ProcessInitialBookkeepingService).to receive(:track!).once
               expect(Elastic::ProcessInitialBookkeepingService).to receive(:backfill_projects!)
-                .with(project, skip_projects: true)
+                                                                     .with(project, skip_projects: true)
               expect(::Gitlab::CurrentSettings).not_to receive(:invalidate_elasticsearch_indexes_cache_for_project!)
               expect(ElasticDeleteProjectWorker).to receive(:perform_async)
-                .with(project.id, "project_#{project.id}", { project_only: true })
+                .with(project.id,
+                  "project_#{project.id}",
+                  { project_only: true, namespace_routing_id: another_indexed_namespace.id })
+              expect(::Search::Elastic::DeleteWorker).to receive(:perform_async).with({
+                task: :all,
+                project_id: project.id,
+                traversal_id: project.namespace.elastic_namespace_ancestry
+              })
 
               worker.perform(project.id, another_indexed_namespace.id, indexed_namespace.id)
             end
           end
         end
+
+        # in this case both namespaces would be indexed because no limiting is being done
+        context 'when elasticsearch_limit_indexing is off' do
+          before do
+            stub_ee_application_setting(elasticsearch_limit_indexing: false)
+          end
+
+          it 'does not invalidate the cache and indexes the project and associated data and removes old document' do
+            expect(Elastic::ProcessInitialBookkeepingService).to receive(:track!).once
+            expect(Elastic::ProcessInitialBookkeepingService).to receive(:backfill_projects!)
+              .with(project, skip_projects: true)
+            expect(::Gitlab::CurrentSettings).not_to receive(:invalidate_elasticsearch_indexes_cache_for_project!)
+            expect(ElasticDeleteProjectWorker).to receive(:perform_async)
+              .with(project.id,
+                "project_#{project.id}",
+                { project_only: true, namespace_routing_id: non_indexed_namespace.id })
+            expect(::Search::Elastic::DeleteWorker).to receive(:perform_async).with({
+              task: :all,
+              project_id: project.id,
+              traversal_id: project.namespace.elastic_namespace_ancestry
+            })
+
+            worker.perform(project.id, non_indexed_namespace.id, indexed_namespace.id)
+          end
+        end
+      end
+    end
+
+    describe '#delete_old_project' do
+      it 'calls ElasticDeleteProjectWorker with correct parameters' do
+        options = { namespace_routing_id: non_indexed_namespace.id }
+
+        expect(ElasticDeleteProjectWorker).to receive(:perform_async)
+                                                .with(project.id, project.es_id, options)
+
+        worker.send(:delete_old_project, project, non_indexed_namespace.id)
       end
 
-      # in this case both namespaces would be indexed because no limiting is being done
-      context 'when elasticsearch_limit_indexing is off' do
-        before do
-          stub_ee_application_setting(elasticsearch_limit_indexing: false)
-        end
+      it 'calls ElasticDeleteProjectWorker with project_only option when specified' do
+        options = { project_only: true, namespace_routing_id: non_indexed_namespace.id }
 
-        it 'does not invalidate the cache and indexes the project and associated data and removes old document' do
-          expect(Elastic::ProcessInitialBookkeepingService).to receive(:track!).once
-          expect(Elastic::ProcessInitialBookkeepingService).to receive(:backfill_projects!)
-            .with(project, skip_projects: true)
-          expect(::Gitlab::CurrentSettings).not_to receive(:invalidate_elasticsearch_indexes_cache_for_project!)
-          expect(ElasticDeleteProjectWorker).to receive(:perform_async)
-            .with(project.id, "project_#{project.id}",
-              { project_only: true, namespace_routing_id: non_indexed_namespace.id })
+        expect(ElasticDeleteProjectWorker).to receive(:perform_async)
+                                                .with(project.id, project.es_id, options)
 
-          worker.perform(project.id, non_indexed_namespace.id, indexed_namespace.id)
-        end
+        worker.send(:delete_old_project, project, non_indexed_namespace.id, project_only: true)
       end
     end
   end

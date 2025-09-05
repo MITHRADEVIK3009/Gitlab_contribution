@@ -28,6 +28,7 @@ export default {
   provide() {
     return {
       dismissalDescriptions: this.dismissalDescriptions,
+      validityChecksEnabled: this.validityChecksEnabled,
     };
   },
   inject: ['pipeline', 'projectFullPath'],
@@ -40,6 +41,10 @@ export default {
     sbomReportsErrors: {
       type: Array,
       required: true,
+    },
+    validityChecksEnabled: {
+      type: Boolean,
+      required: false,
     },
   },
   data() {
@@ -128,7 +133,7 @@ export default {
       'SecurityReports|Results show vulnerability findings from the latest successful %{helpPageLinkStart}pipeline%{helpPageLinkEnd}.',
     ),
     pageDescriptionHelpLink: helpPagePath(
-      'user/application_security/vulnerability_report/pipeline.html',
+      'user/application_security/detect/security_scanning_results',
     ),
   },
 };

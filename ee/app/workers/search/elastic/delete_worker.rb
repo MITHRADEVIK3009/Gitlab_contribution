@@ -5,16 +5,17 @@ module Search
     class DeleteWorker
       include ApplicationWorker
       include Search::Worker
-      prepend ::Elastic::IndexingControl
       prepend ::Geo::SkipSecondary
 
       sidekiq_options retry: 3
       data_consistency :delayed
       urgency :throttled
       idempotent!
+      pause_control :advanced_search
 
       TASKS = {
-        delete_project_associations: ::Search::Elastic::Delete::ProjectAssociationsService
+        delete_project_work_items: ::Search::Elastic::Delete::ProjectWorkItemsService,
+        delete_project_vulnerabilities: ::Search::Elastic::Delete::VulnerabilityService
       }.freeze
 
       def perform(options = {})

@@ -28,7 +28,7 @@ RSpec.describe Gitlab::GonHelper, feature_category: :shared do
       end
     end
 
-    context 'when HTTP is enabled' do
+    context 'when HTTP is disabled' do
       let(:https) { false }
 
       it 'sets the secure flag to false' do
@@ -79,36 +79,41 @@ RSpec.describe Gitlab::GonHelper, feature_category: :shared do
       end
     end
 
-    context 'when ui_for_organizations feature flag is enabled' do
-      context 'when current_organization is set' do
-        before do
-          allow(::Current).to receive(:organization).and_return(organization)
-        end
+    context 'when current_organization is set', :with_current_organization do
+      subject(:add_gon_variables) { helper.add_gon_variables }
 
-        it 'exposes current_organization' do
-          expect(gon).to receive(:current_organization=).with(
-            organization.slice(:id, :name, :web_url, :avatar_url)
-          )
-
-          helper.add_gon_variables
-        end
+      before do
+        Current.organization = current_organization
       end
 
-      context 'when current_organization is not set' do
-        it 'does not expose current_organization' do
-          expect(gon).not_to receive(:current_organization=)
+      it 'exposes current_organization' do
+        expect(gon).to receive(:current_organization=).with(
+          current_organization.slice(:id, :name, :full_path, :web_url, :avatar_url)
+        )
 
-          helper.add_gon_variables
-        end
+        add_gon_variables
+      end
+
+      it_behaves_like 'internal event not tracked'
+    end
+
+    context 'when current_organization is not set' do
+      it 'does not expose current_organization' do
+        expect(gon).not_to receive(:current_organization=)
+
+        helper.add_gon_variables
       end
     end
 
-    context 'when ui_for_organizations feature flag is disabled' do
-      before do
-        allow(::Current).to receive(:organization).and_return(organization)
-        stub_feature_flags(ui_for_organizations: false)
-      end
+    context 'when ui_for_organizations_enabled? is true' do
+      it 'does expose current_organization' do
+        expect(gon).not_to receive(:current_organization=)
 
+        helper.add_gon_variables
+      end
+    end
+
+    context 'when ui_for_organizations_enabled? is false', :ui_for_organizations_disabled do
       it 'does not expose current_organization' do
         expect(gon).not_to receive(:current_organization=)
 
@@ -166,7 +171,7 @@ RSpec.describe Gitlab::GonHelper, feature_category: :shared do
         .and_return(gon)
     end
 
-    it 'pushes a feature flag to the frontend with the provided value' do
+    it 'pushes a feature flag to the frontend with a true value' do
       expect(gon)
         .to receive(:push)
         .with({ features: { 'myFeatureFlag' => true } }, true)
@@ -174,12 +179,16 @@ RSpec.describe Gitlab::GonHelper, feature_category: :shared do
       helper.push_force_frontend_feature_flag(:my_feature_flag, true)
     end
 
-    it 'pushes a disabled feature flag if provided value is nil' do
+    it 'pushes a feature flag to the frontend with a false value' do
       expect(gon)
         .to receive(:push)
         .with({ features: { 'myFeatureFlag' => false } }, true)
 
-      helper.push_force_frontend_feature_flag(:my_feature_flag, nil)
+      helper.push_force_frontend_feature_flag(:my_feature_flag, false)
+    end
+
+    it 'raises an ArgumentError if argument is not a boolean' do
+      expect { helper.push_force_frontend_feature_flag(:my_feature_flag, Object.new) }.to raise_error ArgumentError
     end
   end
 

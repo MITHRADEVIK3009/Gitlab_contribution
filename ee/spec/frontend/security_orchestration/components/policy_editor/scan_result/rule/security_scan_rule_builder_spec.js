@@ -1,11 +1,10 @@
 import { nextTick } from 'vue';
-import { GlBadge } from '@gitlab/ui';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
 import Api from 'ee/api';
 import BranchExceptionSelector from 'ee/security_orchestration/components/policy_editor/branch_exception_selector.vue';
 import SecurityScanRuleBuilder from 'ee/security_orchestration/components/policy_editor/scan_result/rule/security_scan_rule_builder.vue';
 import RuleMultiSelect from 'ee/security_orchestration/components/policy_editor/rule_multi_select.vue';
-import BranchSelection from 'ee/security_orchestration/components/policy_editor/scan_result/rule/branch_selection.vue';
+import BranchSelection from 'ee/security_orchestration/components/policy_editor/branch_selection.vue';
 import SeverityFilter from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_filters/severity_filter.vue';
 import StatusFilter from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_filters/status_filter.vue';
 import AgeFilter from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_filters/age_filter.vue';
@@ -13,7 +12,7 @@ import AttributeFilters from 'ee/security_orchestration/components/policy_editor
 import ScanTypeSelect from 'ee/security_orchestration/components/policy_editor/scan_result/rule/scan_type_select.vue';
 import ScanFilterSelector from 'ee/security_orchestration/components/policy_editor/scan_filter_selector.vue';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
-import { SEVERITY_LEVELS } from 'ee/security_dashboard/store/constants';
+import { SEVERITY_LEVELS } from 'ee/security_dashboard/constants';
 import {
   securityScanBuildRule,
   SCAN_FINDING,
@@ -68,6 +67,7 @@ describe('SecurityScanRuleBuilder', () => {
       },
       stubs: {
         BranchSelection: true,
+        ScanFilterSelector: true,
       },
     });
   };
@@ -87,7 +87,6 @@ describe('SecurityScanRuleBuilder', () => {
   const findAttributeFilters = () => wrapper.findComponent(AttributeFilters);
   const findScanTypeSelect = () => wrapper.findComponent(ScanTypeSelect);
   const findAgeFilter = () => wrapper.findComponent(AgeFilter);
-  const findScanFilterSelectorBadge = () => findScanFilterSelector().findComponent(GlBadge);
   const findBranchExceptionSelector = () => wrapper.findComponent(BranchExceptionSelector);
 
   beforeEach(() => {
@@ -426,28 +425,48 @@ describe('SecurityScanRuleBuilder', () => {
     it('shows badge on scan filter selector with no previously existing filter', () => {
       factory({ initRule: securityScanBuildRule() });
 
-      expect(findScanFilterSelectorBadge().attributes('title')).toEqual(
-        'Age criteria can only be added for pre-existing vulnerabilities',
-      );
+      expect(
+        findScanFilterSelector().props('customFilterTooltip')(
+          findScanFilterSelector()
+            .props('filters')
+            .find(({ value }) => value === 'age'),
+        ),
+      ).toEqual('Age criteria can only be added for pre-existing vulnerabilities');
     });
 
-    it('has no the badge on scan filter selector with previously existing filter', async () => {
-      factory({ initRule: { ...securityScanBuildRule(), vulnerability_states: ['detected'] } });
-
-      expect(findScanFilterSelectorBadge().exists()).toBe(false);
-
-      await findScanFilterSelector().vm.$emit('select', AGE);
-
-      expect(findScanFilterSelectorBadge().attributes('title')).toEqual(
-        'Only 1 age criteria is allowed',
-      );
-
-      await findAgeFilter().vm.$emit('input', {
-        operator: GREATER_THAN_OPERATOR,
-        value: 1,
-        interval: AGE_DAY,
+    it('has no the badge on scan filter selector with previously existing filter and no age criteria', () => {
+      factory({
+        initRule: {
+          ...securityScanBuildRule(),
+          vulnerability_states: ['detected'],
+        },
       });
-      expect(wrapper.emitted('changed')).toHaveLength(1);
+
+      expect(
+        findScanFilterSelector().props('shouldDisableFilter')(
+          findScanFilterSelector()
+            .props('filters')
+            .find(({ value }) => value === 'age'),
+        ),
+      ).toEqual(false);
+    });
+
+    it('limits age criteria to one for previously existing vulnerabilities', () => {
+      factory({
+        initRule: {
+          ...securityScanBuildRule(),
+          vulnerability_states: ['detected'],
+          vulnerability_age: {},
+        },
+      });
+
+      expect(
+        findScanFilterSelector().props('customFilterTooltip')(
+          findScanFilterSelector()
+            .props('filters')
+            .find(({ value }) => value === 'age'),
+        ),
+      ).toEqual('Only 1 age criteria is allowed');
     });
 
     it('removes age filter when there is no previously existing filter', async () => {

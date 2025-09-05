@@ -96,7 +96,7 @@ describe('ProviderSelectionView', () => {
 
       it('renders the help link', () => {
         expect(findHelpLink().attributes('href')).toBe(
-          '/help/operations/product_analytics/index#onboard-a-gitlab-project',
+          '/help/development/internal_analytics/product_analytics#onboard-a-gitlab-project',
         );
       });
     });
@@ -193,7 +193,7 @@ describe('ProviderSelectionView', () => {
 
         it('should show instance loading state', () => {
           expect(findGlEmptyState().props()).toMatchObject({
-            title: 'Creating your product analytics instance...',
+            title: 'Creating your product analytics instance…',
             svgPath: loadingStateSvgPath,
           });
           expect(findInstanceLoadingState().exists()).toBe(true);

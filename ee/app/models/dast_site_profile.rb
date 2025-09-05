@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
-class DastSiteProfile < Gitlab::Database::SecApplicationRecord
+class DastSiteProfile < ::SecApplicationRecord
   API_SECRETS_KEYS = [Dast::SiteProfileSecretVariable::PASSWORD,
-                      Dast::SiteProfileSecretVariable::REQUEST_HEADERS].freeze
+    Dast::SiteProfileSecretVariable::REQUEST_HEADERS].freeze
 
   include Sanitizable
 
@@ -17,6 +17,7 @@ class DastSiteProfile < Gitlab::Database::SecApplicationRecord
   validates :scan_file_path, length: { maximum: 1024 }
   validates :name, length: { maximum: 255 }, uniqueness: { scope: :project_id }, presence: true
   validates :project_id, :dast_site_id, presence: true
+  validates :optional_variables, json_schema: { filename: "dast_optional_variables" }
 
   validate :dast_site_project_id_fk
   validate :excluded_urls_contains_valid_urls
@@ -31,9 +32,9 @@ class DastSiteProfile < Gitlab::Database::SecApplicationRecord
   before_save :ensure_scan_file_path
   after_destroy :cleanup_dast_site
 
-  enum target_type: { website: 0, api: 1 }
+  enum :target_type, { website: 0, api: 1 }
 
-  enum scan_method: { site: 0, openapi: 1, har: 2, postman: 3, graphql: 4 }, _prefix: true
+  enum :scan_method, { site: 0, openapi: 1, har: 2, postman: 3, graphql: 4 }, prefix: true
 
   delegate :dast_site_validation, to: :dast_site, allow_nil: true
 
@@ -68,6 +69,15 @@ class DastSiteProfile < Gitlab::Database::SecApplicationRecord
         variables.append(key: 'DAST_PASSWORD_FIELD', value: auth_password_field)
         variables.append(key: 'DAST_SUBMIT_FIELD', value: auth_submit_field)
         variables.append(key: 'DAST_API_HTTP_USERNAME', value: auth_username)
+      end
+
+      variables_keys = variables.map(&:key)
+
+      optional_variables.each do |o_v|
+        # Ignore any optional variables that are already defined in variables
+        unless variables_keys.include?(o_v["variable"])
+          variables.append(key: o_v["variable"], value: o_v["value"])
+        end
       end
     end
 
@@ -131,11 +141,7 @@ class DastSiteProfile < Gitlab::Database::SecApplicationRecord
   private
 
   def cleanup_dast_site
-    Gitlab::Database::QueryAnalyzers::PreventCrossDatabaseModification.temporary_ignore_tables_in_transaction(
-      %w[dast_sites], url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478563'
-    ) do
-      dast_site.destroy if dast_site.dast_site_profiles.empty?
-    end
+    dast_site.destroy if dast_site.dast_site_profiles.empty?
   end
 
   def dast_site_project_id_fk
@@ -203,7 +209,9 @@ class DastSiteProfile < Gitlab::Database::SecApplicationRecord
   end
 
   def api_secret_variable(key, value)
-    secret = value.to_runner_variable
+    # In this method, we duplicate the value with a new key. And, we use `dup` to avoid modifying the original value.
+    secret = value.to_hash_variable.dup
+
     secret[:key] = Dast::SiteProfileSecretVariable::API_SCAN_VARIABLES_MAP[key]
     secret
   end

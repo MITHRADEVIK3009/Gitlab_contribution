@@ -19,15 +19,23 @@ module EE
       override :execute
       def execute
         return super unless use_custom_template?
-        return project unless validate_group_template!
+
+        return project unless validate_template_request! && validate_group_template!
 
         override_params = params.dup
         params[:custom_template] = template_project if template_project
 
-        ::Projects::GitlabProjectsImportService.new(current_user, params, override_params).execute
+        ::Projects::GitlabProjectsImportService.new(current_user, params, override_params, import_type: 'gitlab_custom_project_template').execute
       end
 
       private
+
+      def validate_template_request!
+        return true if template_requested?
+
+        project.errors.add(:use_custom_template, 'must be used with template_name or template_project_id')
+        false
+      end
 
       def validate_group_template!
         if subgroup_id && !valid_project_namespace?
@@ -38,8 +46,10 @@ module EE
         return true if template_project.present?
 
         if template_project_id.present?
-          project.errors.add(:template_project_id,
-                             _("%{template_project_id} is unknown or invalid" % { template_project_id: template_project_id }))
+          project.errors.add(
+            :template_project_id,
+            _("%{template_project_id} is unknown or invalid" % { template_project_id: template_project_id })
+          )
         else
           project.errors.add(:template_name, _("'%{template_name}' is unknown or invalid" % { template_name: template_name }))
         end
@@ -49,9 +59,7 @@ module EE
 
       def use_custom_template?
         strong_memoize(:use_custom_template) do
-          template_requested? &&
-            ::Gitlab::Utils.to_boolean(params.delete(:use_custom_template)) &&
-            ::Gitlab::CurrentSettings.custom_project_templates_enabled?
+          ::Gitlab::Utils.to_boolean(params.delete(:use_custom_template)) && ::Gitlab::CurrentSettings.custom_project_templates_enabled?
         end
       end
 

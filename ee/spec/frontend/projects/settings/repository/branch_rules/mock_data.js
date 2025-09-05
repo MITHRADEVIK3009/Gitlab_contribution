@@ -191,6 +191,7 @@ export const branchRulePropsMock = {
   },
   approvalRulesTotal: 1,
   statusChecksTotal: 2,
+  projectPath: 'some/project/path',
 };
 
 export const protectableBranches = ['make-release-umd-bundle', 'main', 'v2.x'];

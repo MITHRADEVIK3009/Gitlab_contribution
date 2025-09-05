@@ -1,23 +1,15 @@
 import { GlCollapsibleListbox, GlListboxItem } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
-import {
-  POLICY_TYPE_FILTER_OPTIONS,
-  VULNERABILITY_MANAGEMENT_FILTER_OPTION,
-} from 'ee/security_orchestration/components/policies/constants';
+import { POLICY_TYPE_FILTER_OPTIONS } from 'ee/security_orchestration/components/policies/constants';
 import TypeFilter from 'ee/security_orchestration/components/policies/filters/type_filter.vue';
 
 describe('TypeFilter component', () => {
   let wrapper;
 
-  const createWrapper = ({ value = '', vulnerabilityManagementPolicyType = true } = {}) => {
+  const createWrapper = ({ value = '' } = {}) => {
     wrapper = shallowMount(TypeFilter, {
       propsData: {
         value,
-      },
-      provide: {
-        glFeatures: {
-          vulnerabilityManagementPolicyType,
-        },
       },
       stubs: {
         GlCollapsibleListbox,
@@ -32,14 +24,8 @@ describe('TypeFilter component', () => {
       createWrapper();
 
       expect(findToggle().props('items')).toMatchObject(
-        Object.values({ ...POLICY_TYPE_FILTER_OPTIONS, ...VULNERABILITY_MANAGEMENT_FILTER_OPTION }),
+        Object.values({ ...POLICY_TYPE_FILTER_OPTIONS }),
       );
-    });
-
-    it('does not pass vulnerability management option when feature flag is disabled', () => {
-      createWrapper({ vulnerabilityManagementPolicyType: false });
-
-      expect(findToggle().props('items')).toMatchObject(Object.values(POLICY_TYPE_FILTER_OPTIONS));
     });
 
     it.each`

@@ -27,6 +27,11 @@ module EE
         field :total_issue_weight, GraphQL::Types::BigInt,
           null: true, description: 'Total weight of all issues in the list, encoded as a string.'
 
+        field :status, ::Types::WorkItems::StatusType,
+          null: true,
+          description: 'Status of the list.',
+          experiment: { milestone: '18.0' }
+
         def milestone
           ::Gitlab::Graphql::Loaders::BatchModelLoader.new(::Milestone, object.milestone_id).find
         end

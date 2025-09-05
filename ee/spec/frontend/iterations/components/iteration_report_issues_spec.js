@@ -13,6 +13,13 @@ import { nextTick } from 'vue';
 import IterationReportIssues from 'ee/iterations/components/iteration_report_issues.vue';
 import { WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
 import WorkItemTypeIcon from '~/work_items/components/work_item_type_icon.vue';
+import WorkItemStatusBadge from 'ee/work_items/components/shared/work_item_status_badge.vue';
+
+jest.mock('ee/work_items/components/shared/work_item_status_badge.vue', () => ({
+  name: 'WorkItemStatusBadge',
+  template: '<div class="work-item-status-badge-mock"></div>',
+  props: ['item'],
+}));
 
 describe('Iterations report issues', () => {
   let wrapper;
@@ -28,6 +35,7 @@ describe('Iterations report issues', () => {
   const defaultProps = {
     fullPath,
     iterationId: `gid://gitlab/Iteration/${id}`,
+    hasInaccessibleIssues: false,
   };
 
   const findGlBadge = () => wrapper.findComponent(GlBadge);
@@ -38,6 +46,8 @@ describe('Iterations report issues', () => {
   const findGlTable = () => wrapper.findComponent(GlTable);
   const findHeading = () => wrapper.find('h4');
   const findSection = () => wrapper.find('section');
+  const findInaccessibleIssuesLabel = () =>
+    wrapper.find('[data-testid="has-inaccessible-issues-label"]');
 
   const mountComponent = ({
     props = defaultProps,
@@ -55,8 +65,25 @@ describe('Iterations report issues', () => {
           queries: { issues: { loading } },
         },
       },
+      provide: {
+        hasStatusFeature: true,
+      },
+      stubs: {
+        WorkItemStatusBadge,
+      },
     });
   };
+
+  it('shows warning about inaccessible confidential issues', () => {
+    mountComponent({
+      props: {
+        ...defaultProps,
+        hasInaccessibleIssues: true,
+      },
+    });
+
+    expect(findInaccessibleIssuesLabel().exists()).toBe(true);
+  });
 
   it('shows spinner while loading', () => {
     mountComponent({
@@ -121,6 +148,11 @@ describe('Iterations report issues', () => {
         labels,
         weight: i,
         type: 'ISSUE',
+        status: {
+          name: i % 2 ? 'In Progress' : 'Open',
+          iconName: i % 2 ? 'status-in-progress' : 'status-open',
+          color: i % 2 ? '#00b140' : '#418644',
+        },
       }));
 
     const findIssues = () => wrapper.findAll('table tbody tr');
@@ -134,7 +166,16 @@ describe('Iterations report issues', () => {
       beforeEach(() => {
         const data = {
           issues: {
-            list: issues,
+            list: issues.map((issue) => ({
+              ...issue,
+              status: issue.status
+                ? {
+                    name: issue.status.name,
+                    iconName: issue.status.iconName,
+                    color: issue.status.color,
+                  }
+                : null,
+            })),
             pageInfo: {
               hasNextPage: true,
               hasPreviousPage: false,
@@ -145,7 +186,13 @@ describe('Iterations report issues', () => {
           },
         };
 
-        mountComponent({ data, mountFunction: mount });
+        mountComponent({
+          data,
+          mountFunction: mount,
+          provide: {
+            hasStatusFeature: true,
+          },
+        });
       });
 
       it('shows issue list in table', () => {
@@ -176,6 +223,16 @@ describe('Iterations report issues', () => {
         expect(findWeightsForIssue(0).text()).toBe('0');
         expect(findWeightsForIssue(5).text()).toBe('5');
         expect(findWeightsForIssue(8).text()).toBe('8');
+      });
+
+      it('shows status badges', () => {
+        const statusBadges = wrapper.findAllComponents(WorkItemStatusBadge);
+        expect(statusBadges).toHaveLength(issues.length);
+        expect(statusBadges.at(0).props().item).toEqual({
+          name: 'Open',
+          iconName: 'status-open',
+          color: '#418644',
+        });
       });
     });
 
@@ -285,7 +342,15 @@ describe('Iterations report issues', () => {
     beforeEach(() => {
       mountComponent({
         props: { ...defaultProps, label },
-        data: { issues: { count } },
+        data: {
+          issues: {
+            pageInfo: {
+              hasNextPage: true,
+              hasPreviousPage: false,
+            },
+            count,
+          },
+        },
       });
     });
 
@@ -326,7 +391,7 @@ describe('Iterations report issues', () => {
     });
 
     it('shows table with grey background', () => {
-      expect(findGlTable().attributes('tbody-tr-class')).toBe('gl-bg-gray-10');
+      expect(findGlTable().attributes('tbody-tr-class')).toBe('gl-bg-subtle');
     });
   });
 

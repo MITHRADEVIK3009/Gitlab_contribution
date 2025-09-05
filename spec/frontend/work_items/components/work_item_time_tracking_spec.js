@@ -17,7 +17,12 @@ describe('WorkItemTimeTracking component', () => {
   const findTimeTrackingBody = () => wrapper.findByTestId('time-tracking-body');
   const getProgressBarTooltip = () => getBinding(findProgressBar().element, 'gl-tooltip');
 
-  const createComponent = ({ canUpdate = true, timeEstimate = 0, totalTimeSpent = 0 } = {}) => {
+  const createComponent = ({
+    canUpdate = true,
+    timeEstimate = 0,
+    totalTimeSpent = 0,
+    provide = {},
+  } = {}) => {
     wrapper = shallowMountExtended(WorkItemTimeTracking, {
       directives: {
         GlModal: createMockDirective('gl-modal'),
@@ -33,6 +38,8 @@ describe('WorkItemTimeTracking component', () => {
       },
       provide: {
         fullPath: 'gitlab-org/gitlab',
+        timeTrackingLimitToHours: false,
+        ...provide,
       },
       stubs: {
         GlSprintf,
@@ -61,8 +68,8 @@ describe('WorkItemTimeTracking component', () => {
     });
 
     it('has a modal directive', () => {
-      expect(getBinding(findAddTimeEntryButton().element, 'gl-modal').value).toBe(
-        'create-timelog-modal',
+      expect(getBinding(findAddTimeEntryButton().element, 'gl-modal').value).toEqual(
+        expect.stringContaining('create-timelog-modal'),
       );
     });
   });
@@ -81,15 +88,15 @@ describe('WorkItemTimeTracking component', () => {
 
     it('allows user to add an estimate by clicking "estimate"', () => {
       expect(findEstimateButton().props('variant')).toBe('link');
-      expect(getBinding(findEstimateButton().element, 'gl-modal').value).toBe(
-        'set-time-estimate-modal',
+      expect(getBinding(findEstimateButton().element, 'gl-modal').value).toEqual(
+        expect.stringContaining('set-time-estimate-modal'),
       );
     });
 
     it('allows user to add a time entry by clicking "time spent"', () => {
       expect(findAddTimeSpentButton().props('variant')).toBe('link');
-      expect(getBinding(findAddTimeSpentButton().element, 'gl-modal').value).toBe(
-        'create-timelog-modal',
+      expect(getBinding(findAddTimeSpentButton().element, 'gl-modal').value).toEqual(
+        expect.stringContaining('create-timelog-modal'),
       );
     });
   });
@@ -106,8 +113,8 @@ describe('WorkItemTimeTracking component', () => {
 
     it('time spent links to time tracking report', () => {
       expect(findViewTimeSpentButton().props('variant')).toBe('link');
-      expect(getBinding(findViewTimeSpentButton().element, 'gl-modal').value).toBe(
-        'time-tracking-report',
+      expect(getBinding(findViewTimeSpentButton().element, 'gl-modal').value).toEqual(
+        expect.stringContaining('time-tracking-modal'),
       );
       expect(getBinding(findViewTimeSpentButton().element, 'gl-tooltip').value).toBe(
         'View time tracking report',
@@ -116,8 +123,8 @@ describe('WorkItemTimeTracking component', () => {
 
     it('shows "Add estimate" button to add estimate', () => {
       expect(findAddEstimateButton().props('variant')).toBe('link');
-      expect(getBinding(findAddEstimateButton().element, 'gl-modal').value).toBe(
-        'set-time-estimate-modal',
+      expect(getBinding(findAddEstimateButton().element, 'gl-modal').value).toEqual(
+        expect.stringContaining('set-time-estimate-modal'),
       );
     });
   });
@@ -141,8 +148,8 @@ describe('WorkItemTimeTracking component', () => {
 
     it('estimate links to "Add estimate" modal', () => {
       expect(findSetEstimateButton().props('variant')).toBe('link');
-      expect(getBinding(findSetEstimateButton().element, 'gl-modal').value).toBe(
-        'set-time-estimate-modal',
+      expect(getBinding(findSetEstimateButton().element, 'gl-modal').value).toEqual(
+        expect.stringContaining('set-time-estimate-modal'),
       );
       expect(getBinding(findSetEstimateButton().element, 'gl-tooltip').value).toBe('Set estimate');
     });
@@ -183,6 +190,21 @@ describe('WorkItemTimeTracking component', () => {
         });
         expect(getProgressBarTooltip().value).toContain('2h over');
       });
+    });
+  });
+
+  describe('when global time tracking hours only preference is turned on', () => {
+    beforeEach(() => {
+      createComponent({
+        timeEstimate: 0,
+        totalTimeSpent: 60 * 60 * 24 * 3 + 60 * 60 * 3,
+        provide: { timeTrackingLimitToHours: true },
+      });
+    });
+
+    it('shows time spent in hours', () => {
+      expect(findTimeTrackingBody().text()).toMatchInterpolatedText('Spent 75h Add estimate');
+      expect(findProgressBar().exists()).toBe(false);
     });
   });
 

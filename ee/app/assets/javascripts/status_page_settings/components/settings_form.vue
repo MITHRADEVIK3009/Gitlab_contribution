@@ -116,7 +116,7 @@ export default {
           class="col-8 col-md-9 mb-3 gl-pl-0"
         >
           <gl-form-input id="status-page-url" v-model="url" />
-          <p class="form-text text-muted">
+          <p class="form-text gl-text-subtle">
             <gl-link target="_blank" :href="statusPageHelpUrl">
               {{ $options.i18n.url.linkText }}
             </gl-link>
@@ -130,7 +130,7 @@ export default {
           class="col-8 col-md-9 mb-3 gl-pl-0"
         >
           <gl-form-input id="status-page-s3-bucket-name" v-model="bucketName" />
-          <p class="form-text text-muted">
+          <p class="form-text gl-text-subtle">
             <gl-sprintf :message="$options.i18n.bucket.helpText">
               <template #docsLink>
                 <gl-link
@@ -138,7 +138,11 @@ export default {
                   href="https://docs.aws.amazon.com/AmazonS3/latest/dev/HostingWebsiteOnS3Setup.html"
                 >
                   <span>{{ $options.i18n.bucket.linkText }}</span>
-                  <gl-icon name="external-link" class="vertical-align-middle" />
+                  <gl-icon
+                    name="external-link"
+                    :aria-label="__('(external link)')"
+                    class="vertical-align-middle"
+                  />
                 </gl-link>
               </template>
             </gl-sprintf>
@@ -156,12 +160,16 @@ export default {
             v-model="region"
             placeholder="example: us-west-2"
           />
-          <p class="form-text text-muted">
+          <p class="form-text gl-text-subtle">
             <gl-sprintf :message="$options.i18n.region.helpText">
               <template #docsLink>
                 <gl-link href="https://github.com/aws/aws-sdk-ruby#configuration" target="_blank">
                   <span>{{ $options.i18n.region.linkText }}</span>
-                  <gl-icon name="external-link" class="vertical-align-middle" />
+                  <gl-icon
+                    name="external-link"
+                    :aria-label="__('(external link)')"
+                    class="vertical-align-middle"
+                  />
                 </gl-link>
               </template>
             </gl-sprintf>
@@ -174,7 +182,7 @@ export default {
           label-for="status-page-aws-access-key"
           class="col-8 col-md-9 mb-3 gl-pl-0"
         >
-          <gl-form-input id="status-page-aws-access-key " v-model="awsAccessKey" />
+          <gl-form-input id="status-page-aws-access-key" v-model="awsAccessKey" />
         </gl-form-group>
 
         <gl-form-group
@@ -183,7 +191,7 @@ export default {
           label-for="status-page-aws-secret-access-key"
           class="col-8 col-md-9 mb-3 gl-pl-0"
         >
-          <gl-form-input id="status-page-aws-secret-access-key " v-model="awsSecretKey" />
+          <gl-form-input id="status-page-aws-secret-access-key" v-model="awsSecretKey" />
         </gl-form-group>
         <gl-button
           ref="submitBtn"

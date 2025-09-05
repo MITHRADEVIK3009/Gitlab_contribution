@@ -8,11 +8,7 @@ module Sidebars
 
         override :link
         def link
-          if Feature.enabled?(:todos_vue_application, context.current_user)
-            vue_dashboard_todos_path
-          else
-            dashboard_todos_path
-          end
+          dashboard_todos_path
         end
 
         override :title
@@ -37,14 +33,13 @@ module Sidebars
 
         override :has_pill?
         def has_pill?
-          pill_count > 0
+          true
         end
 
-        override :pill_count
-        def pill_count
-          context.current_user.todos_pending_count
+        override :pill_count_field
+        def pill_count_field
+          "todos"
         end
-        strong_memoize_attr :pill_count
       end
     end
   end

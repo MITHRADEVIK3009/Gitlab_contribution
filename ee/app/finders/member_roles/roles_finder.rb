@@ -21,19 +21,23 @@ module MemberRoles
     end
 
     def execute
-      return MemberRole.none unless License.feature_available?(:custom_roles)
+      return MemberRole.none unless current_user && License.feature_available?(:custom_roles)
 
       validate_arguments!
 
-      items = MemberRole.all
+      items = member_roles
       items = by_parent(items)
       items = by_id(items)
-      items = for_instance(items)
+      items = by_type(items)
 
       sort(items)
     end
 
     private
+
+    def member_roles
+      MemberRole.non_admin
+    end
 
     def validate_arguments!
       return unless gitlab_com_subscription?
@@ -68,12 +72,19 @@ module MemberRoles
       items.order(order_by => order_direction) # rubocop:disable CodeReuse/ActiveRecord -- simple ordering
     end
 
-    def for_instance(items)
+    def by_type(items)
       return items if gitlab_com_subscription?
 
       return MemberRole.none unless allowed_read_member_role?
 
       items.for_instance
+    end
+
+    # This is used by the AllRolesFinder and AdminRolesFinder subclasses.
+    def can_return_admin_roles?
+      return false if Feature.disabled?(:custom_admin_roles, :instance)
+
+      current_user.can?(:read_admin_role)
     end
 
     def allowed_namespace_ids(items)

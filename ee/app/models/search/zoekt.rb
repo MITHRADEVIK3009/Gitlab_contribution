@@ -2,12 +2,17 @@
 
 module Search
   module Zoekt
+    MissingFeatureError = Class.new(StandardError)
+
     EXPIRED_SUBSCRIPTION_GRACE_PERIOD = 30.days
+    MAX_INDICES_PER_REPLICA = 10
 
     class << self
       include Gitlab::Utils::StrongMemoize
 
       def search?(container)
+        return false unless enabled?
+
         root_namespace_id = fetch_root_namespace_id(container)
         return false unless root_namespace_id
 
@@ -19,29 +24,54 @@ module Search
       end
 
       def index?(container)
+        return false unless licensed_and_indexing_enabled?
+
         root_namespace_id = fetch_root_namespace_id(container)
         return false unless root_namespace_id
 
         Index.for_root_namespace_id(root_namespace_id).exists?
       end
 
-      def enabled_for_user?(user)
+      def licensed_and_indexing_enabled?
+        ::License.feature_available?(:zoekt_code_search) && ::Gitlab::CurrentSettings.zoekt_indexing_enabled?
+      end
+
+      def enabled?
         return false unless ::License.feature_available?(:zoekt_code_search)
         return false unless ::Gitlab::CurrentSettings.zoekt_search_enabled?
+
+        true
+      end
+
+      def enabled_for_user?(user)
+        return false unless enabled?
         return true unless user # anonymous users have access, the final check is the user's preference setting
 
         user.enabled_zoekt?
       end
 
-      def index_async(project_id, _options = {})
+      def feature_available?(feature_name, user = nil, project_id: nil, group_id: nil)
+        feature_class = "Search::Zoekt::Features::#{feature_name.to_s.camelize}".safe_constantize
+        raise MissingFeatureError, "Zoekt feature '#{feature_name}' does not exist" if feature_class.nil?
+
+        feature_class.available?(user, project_id: project_id, group_id: group_id)
+      end
+
+      def index_async(project_id)
+        return false unless licensed_and_indexing_enabled?
+
         IndexingTaskWorker.perform_async(project_id, :index_repo)
       end
 
-      def index_in(delay, project_id, _options = {})
+      def index_in(delay, project_id)
+        return false unless licensed_and_indexing_enabled?
+
         IndexingTaskWorker.perform_async(project_id, :index_repo, { delay: delay })
       end
 
       def delete_async(project_id, root_namespace_id:, node_id: nil)
+        return false unless licensed_and_indexing_enabled?
+
         Router.fetch_nodes_for_indexing(project_id, root_namespace_id: root_namespace_id,
           node_ids: [node_id]).map do |node|
           options = { root_namespace_id: root_namespace_id, node_id: node.id }
@@ -50,6 +80,8 @@ module Search
       end
 
       def delete_in(delay, project_id, root_namespace_id:, node_id: nil)
+        return false unless licensed_and_indexing_enabled?
+
         Router.fetch_nodes_for_indexing(project_id, root_namespace_id: root_namespace_id,
           node_ids: [node_id]).map do |node|
           options = {
@@ -57,6 +89,14 @@ module Search
           }
           IndexingTaskWorker.perform_async(project_id, :delete_repo, options)
         end
+      end
+
+      def bin_path
+        Gitlab.config.zoekt.bin_path
+      end
+
+      def missing_repo?(project)
+        !project.repo_exists? || project.empty_repo?
       end
 
       private

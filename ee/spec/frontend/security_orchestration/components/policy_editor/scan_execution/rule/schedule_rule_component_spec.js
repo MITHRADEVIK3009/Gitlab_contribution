@@ -3,6 +3,7 @@ import { nextTick } from 'vue';
 import mockTimezones from 'test_fixtures/timezones/full.json';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import BaseRuleComponent from 'ee/security_orchestration/components/policy_editor/scan_execution/rule/base_rule_component.vue';
+import DurationSelector from 'ee/security_orchestration/components/policy_editor/shared/duration_selector/duration_selector.vue';
 import ScheduleRuleComponent from 'ee/security_orchestration/components/policy_editor/scan_execution/rule/schedule_rule_component.vue';
 import TimezoneDropdown from '~/vue_shared/components/timezone_dropdown/timezone_dropdown.vue';
 import {
@@ -14,6 +15,11 @@ import {
 } from 'ee/security_orchestration/components/policy_editor/scan_execution/constants';
 import { CRON_DEFAULT_TIME } from 'ee/security_orchestration/components/policy_editor/scan_execution/lib';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
+
+jest.mock('ee/security_orchestration/components/policy_editor/utils', () => ({
+  ...jest.requireActual('ee/security_orchestration/components/policy_editor/utils'),
+  getHostname: jest.fn().mockReturnValue('gitlab.example.com'),
+}));
 
 describe('ScheduleRuleComponent', () => {
   let wrapper;
@@ -42,6 +48,7 @@ describe('ScheduleRuleComponent', () => {
     });
   };
 
+  const findDurationSelector = () => wrapper.findComponent(DurationSelector);
   const findScheduleRuleScopeDropDown = () => wrapper.findByTestId('rule-component-scope');
   const findScheduleRuleTypeDropDown = () => wrapper.findByTestId('rule-component-type');
   const findScheduleRulePeriodDropDown = () => wrapper.findByTestId('rule-component-period');
@@ -195,18 +202,18 @@ describe('ScheduleRuleComponent', () => {
     });
 
     it('should display label for branch scope with host name', () => {
-      expect(findTimezoneLabel().text()).toBe(`on ${window.location.host}`);
+      expect(findTimezoneLabel().text()).toBe('on gitlab.example.com');
     });
 
     it('should display specific label for agent scope', async () => {
       findScheduleRuleScopeDropDown().vm.$emit('select', SCAN_EXECUTION_RULE_SCOPE_AGENT_KEY);
       await nextTick();
 
-      expect(findTimezoneLabel().text()).toBe(`on the Kubernetes agent pod`);
+      expect(findTimezoneLabel().text()).toBe('on the Kubernetes agent pod');
     });
 
     it('should display correct tooltip for branch scope with host name', () => {
-      expect(findTimezoneDropdown().attributes('title')).toBe(`${window.location.host}'s timezone`);
+      expect(findTimezoneDropdown().attributes('title')).toBe("gitlab.example.com's timezone");
     });
 
     it('should display specific tooltip for agent scope', async () => {
@@ -214,6 +221,31 @@ describe('ScheduleRuleComponent', () => {
       await nextTick();
 
       expect(findTimezoneDropdown().attributes('title')).toBe("Kubernetes agent's timezone");
+    });
+  });
+
+  describe('duration selector', () => {
+    it('renders', () => {
+      createComponent();
+      expect(findDurationSelector().props()).toMatchObject({
+        timeWindow: { distribution: 'random' },
+        timeWindowRequired: false,
+      });
+    });
+
+    it('handles duration selection changes', async () => {
+      createComponent();
+      await findDurationSelector().vm.$emit('changed', { distribution: 'random', value: 7200 });
+      expect(wrapper.emitted('changed')).toEqual([
+        [
+          {
+            branches: [],
+            cadence: '0 0 * * *',
+            time_window: { distribution: 'random', value: 7200 },
+            type: 'schedule',
+          },
+        ],
+      ]);
     });
   });
 });

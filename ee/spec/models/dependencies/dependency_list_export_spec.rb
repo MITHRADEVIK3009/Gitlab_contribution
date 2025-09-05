@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency_management do
+  using RSpec::Parameterized::TableSyntax
+
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, group: group) }
   let_it_be(:pipeline) { create(:ci_pipeline, project: project) }
@@ -34,8 +36,6 @@ RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency
     end
 
     describe 'only one exportable can be set' do
-      using RSpec::Parameterized::TableSyntax
-
       let(:expected_error) { { error: 'Only one exportable is required' } }
 
       subject { export.errors.details[:base] }
@@ -45,28 +45,19 @@ RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency
       end
 
       where(:args, :valid) do
-        organization = build_stubbed(:organization)
-        group = build_stubbed(:group, organization: organization)
-        project = build_stubbed(:project, organization: organization, group: group)
+        group = build_stubbed(:group)
+        project = build_stubbed(:project, group: group)
         pipeline = build_stubbed(:ci_pipeline, project: project)
 
         [
-          [{ organization: organization, group: group, project: project, pipeline: pipeline }, false],
-          [{ organization: organization, group: group, project: project, pipeline: nil }, false],
-          [{ organization: organization, group: group, project: nil, pipeline: pipeline }, false],
-          [{ organization: organization, group: group, project: nil, pipeline: nil }, false],
-          [{ organization: organization, group: nil, project: project, pipeline: pipeline }, false],
-          [{ organization: organization, group: nil, project: project, pipeline: nil }, false],
-          [{ organization: organization, group: nil, project: nil, pipeline: pipeline }, false],
-          [{ organization: organization, group: nil, project: nil, pipeline: nil }, true],
-          [{ organization: nil, group: group, project: project, pipeline: pipeline }, false],
-          [{ organization: nil, group: group, project: project, pipeline: nil }, false],
-          [{ organization: nil, group: group, project: nil, pipeline: pipeline }, false],
-          [{ organization: nil, group: group, project: nil, pipeline: nil }, true],
-          [{ organization: nil, group: nil, project: project, pipeline: pipeline }, true],
-          [{ organization: nil, group: nil, project: project, pipeline: nil }, true],
-          [{ organization: nil, group: nil, project: nil, pipeline: pipeline }, true],
-          [{ organization: nil, group: nil, project: nil, pipeline: nil }, false]
+          [{ group: group, project: project, pipeline: pipeline }, false],
+          [{ group: group, project: project, pipeline: nil }, false],
+          [{ group: group, project: nil, pipeline: pipeline }, false],
+          [{ group: group, project: nil, pipeline: nil }, true],
+          [{ group: nil, project: project, pipeline: pipeline }, true],
+          [{ group: nil, project: project, pipeline: nil }, true],
+          [{ group: nil, project: nil, pipeline: pipeline }, true],
+          [{ group: nil, project: nil, pipeline: nil }, false]
         ]
       end
 
@@ -79,6 +70,19 @@ RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency
           it { is_expected.to include(expected_error) }
         end
       end
+    end
+  end
+
+  describe '.expired' do
+    let!(:expired_now) { create(:dependency_list_export, expires_at: Time.zone.now) }
+    let!(:expired_recently) { create(:dependency_list_export, expires_at: 1.hour.ago) }
+    let!(:expiring_soon) { create(:dependency_list_export, expires_at: 1.hour.from_now) }
+    let!(:not_set) { create(:dependency_list_export, expires_at: nil) }
+
+    subject(:expired) { described_class.expired }
+
+    it 'returns only expired exports', :freeze_time do
+      expect(expired).to match_array([expired_now, expired_recently])
     end
   end
 
@@ -132,6 +136,23 @@ RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency
     end
   end
 
+  describe '#completed?' do
+    let(:export) { create(:dependency_list_export, status) }
+
+    where(:status, :expected) do
+      :created  | false
+      :running  | false
+      :finished | true
+      :failed   | true
+    end
+
+    with_them do
+      it 'returns expected value' do
+        expect(export.completed?).to eq(expected)
+      end
+    end
+  end
+
   describe '#retrieve_upload' do
     let(:dependency_list_export) { create(:dependency_list_export, :finished, project: project) }
     let(:relative_path) { dependency_list_export.file.url[1..] }
@@ -175,7 +196,6 @@ RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency
 
   describe '#exportable=' do
     let(:export) { build(:dependency_list_export) }
-    let(:organization) { build_stubbed(:organization) }
 
     after do
       export.project = nil
@@ -186,15 +206,10 @@ RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency
 
     specify { expect { export.exportable = project }.to change { export.project }.to(project) }
     specify { expect { export.exportable = group }.to change { export.group }.to(group) }
-    specify { expect { export.exportable = organization }.to change { export.organization }.to(organization) }
 
     it 'sets pipelines and project when given a pipeline' do
       expect { export.exportable = pipeline }.to change { export.pipeline }.to(pipeline)
         .and change { export.project }.to(pipeline.project)
-    end
-
-    it 'raises when exportable is an unknown type' do
-      expect { export.exportable = nil }.to raise_error(RuntimeError)
     end
   end
 
@@ -206,15 +221,39 @@ RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency
     it { is_expected.to be_an_instance_of(Dependencies::Export::SegmentedExportService) }
   end
 
+  describe '#send_completion_email!' do
+    let_it_be(:export) { build_stubbed(:dependency_list_export) }
+
+    let(:message_delivery) { instance_double(ActionMailer::MessageDelivery) }
+
+    subject(:send_completion_email!) { export.send_completion_email! }
+
+    it 'does not send email' do
+      expect(Sbom::ExportMailer).not_to receive(:completion_email)
+
+      send_completion_email!
+    end
+
+    context 'when send_email is set to true' do
+      let_it_be(:export) { build_stubbed(:dependency_list_export, send_email: true) }
+
+      it 'delivers email using Sbom::ExportMailer' do
+        expect(Sbom::ExportMailer).to receive(:completion_email).with(export).and_return(message_delivery)
+        expect(message_delivery).to receive(:deliver_now)
+
+        send_completion_email!
+      end
+    end
+  end
+
   describe '#schedule_export_deletion' do
     let(:export) { create(:dependency_list_export) }
 
     subject(:schedule_export_deletion) { export.schedule_export_deletion }
 
-    it 'schedules the export deletion' do
-      expect(Dependencies::DestroyExportWorker).to receive(:perform_in).with(1.hour, export.id)
-
-      schedule_export_deletion
+    it 'sets `expires_at`', :freeze_time do
+      expect { schedule_export_deletion }.to change { export.reload.expires_at }
+        .from(nil).to(described_class::EXPIRES_AFTER.from_now)
     end
   end
 
@@ -256,10 +295,23 @@ RSpec.describe Dependencies::DependencyListExport, feature_category: :dependency
     end
   end
 
-  context 'with loose foreign key on dependency_list_exports.organization_id' do
-    it_behaves_like 'cleanup by a loose foreign key' do
-      let_it_be(:parent) { create(:organization) }
-      let_it_be(:model) { create(:dependency_list_export, group: nil, project: nil, author: nil, organization: parent) }
+  describe '#uploads_sharding_key' do
+    it 'returns one of group_id, or porject_id' do
+      parents = { group: nil, project: nil }
+
+      parents.each_key do |parent_type|
+        parent = build_stubbed(parent_type)
+        export = build_stubbed(:dependency_list_export, **parents.merge(parent_type => parent))
+
+        key_name = case parent_type
+                   when :group then :namespace_id
+                   when :project then :project_id
+                   end
+
+        expect(export.uploads_sharding_key).to eq(
+          { namespace_id: nil, project_id: nil }.merge(key_name => parent.id)
+        )
+      end
     end
   end
 end

@@ -16,19 +16,23 @@
       .js-toggle-container.gl-w-full
         %ul.nav.nav-tabs.nav-links.gitlab-tabs.js-group-project-tabs{ role: 'tablist' }
           %li.nav-item{ role: 'presentation' }
-            %a#blank-project-tab.nav-link.active{ href: '#blank-project-pane',
+            %a#blank-project-tab.nav-link.active{ class: 'focus-visible:!gl-focus-inset !gl-rounded-none', href: '#blank-project-pane',
               role: 'tab',
+              'aria-selected': 'true',
               data: { toggle: 'tab', track_action: 'click_tab', track_label: 'blank_project' } }
               %span= s_('ProjectsNew|Create')
           %li.nav-item{ role: 'presentation' }
-            %a#import-project-tab.nav-link{ href: '#import-project-pane',
+            %a#import-project-tab.nav-link{ class: 'focus-visible:!gl-focus-inset !gl-rounded-none', href: '#import-project-pane',
               role: 'tab',
+              'aria-selected': 'false',
               data: { toggle: 'tab', track_action: 'click_tab', track_label: 'import_project' } }
               %span= s_('ProjectsNew|Import')
 
-        .tab-content.gitlab-tab-content.gl-bg-white.js-group-project-tab-contents
+        .tab-content.gitlab-tab-content.gl-bg-default.js-group-project-tab-contents
           #blank-project-pane.tab-pane.js-toggle-container.active{ role: 'tabpanel' }
-            = gitlab_ui_form_for :project_group, url: users_sign_up_groups_path(::Onboarding::Status.glm_tracking_params(params)), html: { class: 'gl-show-field-errors gl-w-full gl-p-4 js-groups-projects-form' } do |f|
+            = gitlab_ui_form_for :project_group,
+              url: users_sign_up_groups_path,
+              html: { class: 'gl-show-field-errors gl-w-full gl-p-4 js-groups-projects-form' } do |f|
               = form_errors(@group, type: "Group")
               = form_errors(@project, type: "Project")
               = render 'layouts/flash'
@@ -49,7 +53,8 @@
 
           #import-project-pane.tab-pane.import-project-pane.js-toggle-container{ role: 'tabpanel' }
             - if import_sources_enabled?
-              = form_tag users_sign_up_groups_path(::Onboarding::Status.glm_tracking_params(params)), class: 'gl-show-field-errors gl-w-full gl-p-4 js-import-project-form' do
+              = form_tag users_sign_up_groups_path,
+                class: 'gl-show-field-errors gl-w-full gl-p-4 js-import-project-form' do
                 = form_errors(@group, type: "Group")
                 = render 'layouts/flash'
 
@@ -64,7 +69,7 @@
                 = submit_tag nil, class: 'gl-hidden'
 
               .js-import-project-buttons
-                = render 'projects/import_project_pane', destination_namespace_id: @namespace&.id
+                = render 'import_project_pane', destination_namespace_id: @group&.id
             - else
               .nothing-here-block
                 %h4= s_('ProjectsNew|No import options available')

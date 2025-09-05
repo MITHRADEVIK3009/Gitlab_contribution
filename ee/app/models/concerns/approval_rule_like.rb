@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# This concern provides shared functionality to the various approval rule models like
+# ApprovalProjectRule, ApprovalGroupRule, and ApprovalMergeRequestRule.
 module ApprovalRuleLike
   extend ActiveSupport::Concern
   include EachBatch
@@ -13,9 +15,11 @@ module ApprovalRuleLike
   NEWLY_DETECTED = 'newly_detected'
   NEW_NEEDS_TRIAGE = 'new_needs_triage'
   NEW_DISMISSED = 'new_dismissed'
+  NAME_LENGTH_LIMIT = 1024
 
   NEWLY_DETECTED_STATUSES = [NEW_NEEDS_TRIAGE, NEW_DISMISSED].freeze
   DEFAULT_VULNERABILITY_STATUSES = [NEW_NEEDS_TRIAGE, NEW_DISMISSED].freeze
+  SCAN_RESULT_POLICY_REPORT_TYPES = %w[scan_finding license_scanning any_merge_request].freeze
 
   included do
     has_and_belongs_to_many :users,
@@ -36,7 +40,7 @@ module ApprovalRuleLike
 
     belongs_to :approval_policy_rule, class_name: 'Security::ApprovalPolicyRule', optional: true
 
-    enum report_type: {
+    enum :report_type, {
       vulnerability: 1, # To be removed after all MRs (related to https://gitlab.com/gitlab-org/gitlab/-/issues/356996) get merged
       license_scanning: 2,
       code_coverage: 3,
@@ -45,12 +49,13 @@ module ApprovalRuleLike
     }
 
     validates :name, presence: true
+    validates :name, length: { maximum: NAME_LENGTH_LIMIT }, if: -> { new_record? || name_changed? }
     validates :approvals_required, numericality: { less_than_or_equal_to: APPROVALS_REQUIRED_MAX, greater_than_or_equal_to: 0 }
     validates :report_type, presence: true, if: :report_approver?
 
     # We should not import Approval Rules when they are created from Security Policies
     validates :orchestration_policy_idx, absence: true, if: :importing?
-    validates :report_type, exclusion: %w[scan_finding license_scanning], if: :importing?
+    validates :report_type, exclusion: SCAN_RESULT_POLICY_REPORT_TYPES, if: :importing?
 
     scope :with_users, -> { preload(:users, :group_users) }
     scope :regular_or_any_approver, -> { where(rule_type: [:regular, :any_approver]) }
@@ -58,11 +63,23 @@ module ApprovalRuleLike
     scope :for_groups, ->(groups) { joins(:groups).where(approval_project_rules_groups: { group_id: groups }) }
     scope :including_scan_result_policy_read, -> { includes(:scan_result_policy_read) }
     scope :with_scan_result_policy_read, -> { where.not(scan_result_policy_id: nil) }
-    scope :exportable, -> { where.not(report_type: %i[scan_finding license_scanning]).or(where(report_type: nil)) } # We are not exporting approval rules that were created from Security Policies
     scope :for_policy_index, ->(policy_idx) { where(orchestration_policy_idx: policy_idx) }
+    scope :exportable, -> { not_from_scan_result_policy } # We are not exporting approval rules that were created from Security Policies
+    scope :from_scan_result_policy, -> { where(report_type: SCAN_RESULT_POLICY_REPORT_TYPES) }
+    scope :not_from_scan_result_policy, -> do
+      where(report_type: nil).or(where.not(report_type: SCAN_RESULT_POLICY_REPORT_TYPES))
+    end
     scope :for_policy_configuration, ->(configuration_id) do
       where(security_orchestration_policy_configuration_id: configuration_id)
     end
+    scope :for_approval_policy_rules, ->(policy_rules) do
+      where(approval_policy_rule: policy_rules)
+    end
+
+    scope :for_merge_requests, ->(merge_requests_ids) do
+      where(merge_request_id: merge_requests_ids)
+    end
+
     scope :by_report_types, ->(report_types) { where(report_type: report_types) }
   end
 
@@ -74,11 +91,11 @@ module ApprovalRuleLike
     nil
   end
 
-  def audit_add
+  def audit_add(_model)
     raise NotImplementedError
   end
 
-  def audit_remove
+  def audit_remove(_model)
     raise NotImplementedError
   end
 
@@ -92,8 +109,13 @@ module ApprovalRuleLike
     return false if filter_inactive_approvers([user]).empty?
 
     relation_exists?(users, column: :id, value: user.id) ||
-      relation_exists?(role_approvers, column: :id, value: user.id) ||
-      relation_exists?(group_members, column: :user_id, value: user.id)
+      relation_exists?(scan_result_policy_read_role_approvers, column: :id, value: user.id) ||
+      relation_exists?(group_members, column: :user_id, value: user.id) ||
+      relation_exists?(code_owner_role_approvers, column: :id, value: user.id)
+  end
+
+  def code_owner_role_approvers
+    User.none
   end
 
   def code_owner?
@@ -126,15 +148,15 @@ module ApprovalRuleLike
   end
 
   def from_scan_result_policy?
-    return true if scan_finding?
-    return true if license_scanning? && scan_result_policy_id.present?
-    return true if any_merge_request?
-
-    false
+    scan_finding? || license_scanning? || any_merge_request?
   end
 
   def policy_name
-    name.gsub(/\s\d+\z/, '')
+    unless scan_result_policy_read.present? && scan_result_policy_read.approval_policy_rule
+      return name.gsub(/\s\d+\z/, '')
+    end
+
+    scan_result_policy_read.approval_policy_rule.security_policy.name
   end
 
   private
@@ -147,16 +169,19 @@ module ApprovalRuleLike
 
   def with_role_approvers
     if users.loaded? && group_users.loaded?
-      users | group_users | role_approvers
+      users | group_users | scan_result_policy_read_role_approvers | code_owner_role_approvers
     else
-      User.from_union([users, group_users, role_approvers])
+      User.from_union([users, group_users, scan_result_policy_read_role_approvers, code_owner_role_approvers])
     end
   end
 
-  def role_approvers
+  def scan_result_policy_read_role_approvers
     return User.none unless scan_result_policy_read
 
-    project.team.members_with_access_levels(scan_result_policy_read.role_approvers)
+    project.team.members_with_access_level_or_custom_roles(
+      levels: scan_result_policy_read.role_approvers,
+      member_role_ids: scan_result_policy_read.custom_role_ids_with_permission
+    )
   end
 
   def filter_inactive_approvers(approvers)

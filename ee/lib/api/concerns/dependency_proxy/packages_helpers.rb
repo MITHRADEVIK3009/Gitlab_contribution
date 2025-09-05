@@ -18,9 +18,19 @@ module API
 
         CALLBACKS_CLASS = Struct.new(:skip_upload, :before_respond_with)
 
-        RESPONSE_HEADERS = { 'Content-Security-Policy' => "default-src 'none'" }.freeze
+        EXTRA_RESPONSE_HEADERS = {
+          'Content-Security-Policy' => "sandbox; default-src 'none'; require-trusted-types-for 'script'",
+          'X-Content-Type-Options' => 'nosniff',
+          'Content-Disposition' => 'attachment'
+        }.freeze
 
-        MAJOR_BROWSERS = %i[webkit firefox ie edge opera chrome].freeze
+        ALLOWED_HEADERS = %w[
+          Content-Type
+          Content-Length
+          X-Checksum-Sha1
+          X-Checksum-Md5
+        ].freeze
+
         WEB_BROWSER_ERROR_MESSAGE = 'This endpoint is not meant to be accessed by a web browser.'
 
         included do
@@ -36,7 +46,7 @@ module API
 
             def dependency_proxy_setting
               setting = project.dependency_proxy_packages_setting
-              external_registry_url_field = "#{package_format}_external_registry_url".to_sym
+              external_registry_url_field = :"#{package_format}_external_registry_url"
               return unless setting.enabled && setting[external_registry_url_field]
 
               return setting if can?(current_user, :read_package, setting)
@@ -79,13 +89,17 @@ module API
                 Gitlab::Workhorse.send_url(
                   remote_package_file_url,
                   headers: remote_url_headers,
-                  response_headers: RESPONSE_HEADERS,
+                  response_headers: EXTRA_RESPONSE_HEADERS,
                   allow_localhost: allow_localhost,
                   allow_redirects: true,
                   timeouts: TIMEOUTS,
                   response_statuses: RESPONSE_STATUSES,
                   ssrf_filter: true,
-                  allowed_uris: allowed_uris
+                  allowed_endpoints: allowed_endpoints,
+                  restrict_forwarded_response_headers: {
+                    enabled: true,
+                    allow_list: ALLOWED_HEADERS
+                  }
                 )
               )
             end
@@ -118,9 +132,13 @@ module API
                   remote_package_file_url,
                   allow_localhost: allow_localhost,
                   upload_config: upload_config,
-                  response_headers: RESPONSE_HEADERS,
+                  response_headers: EXTRA_RESPONSE_HEADERS,
                   ssrf_filter: true,
-                  allowed_uris: allowed_uris
+                  allowed_endpoints: allowed_endpoints,
+                  restrict_forwarded_response_headers: {
+                    enabled: true,
+                    allow_list: ALLOWED_HEADERS
+                  }
                 )
               )
             end
@@ -187,15 +205,17 @@ module API
 
             def require_non_web_browser!
               browser = ::Browser.new(request.user_agent)
-              bad_request!(WEB_BROWSER_ERROR_MESSAGE) if MAJOR_BROWSERS.any? { |b| browser.public_send(:"#{b}?") } # rubocop:disable GitlabSecurity/PublicSend -- Hardcoded list of methods.
+              bad_request!(WEB_BROWSER_ERROR_MESSAGE) if browser.known?
             end
 
             def allow_localhost
               Gitlab.dev_or_test_env? || Gitlab::CurrentSettings.allow_local_requests_from_web_hooks_and_services?
             end
 
-            def allowed_uris
-              ObjectStoreSettings.enabled_endpoint_uris
+            def allowed_endpoints
+              # rubocop:disable Naming/InclusiveLanguage -- existing setting
+              ObjectStoreSettings.enabled_endpoint_uris + Gitlab::CurrentSettings.outbound_local_requests_whitelist
+              # rubocop:enable Naming/InclusiveLanguage
             end
           end
 

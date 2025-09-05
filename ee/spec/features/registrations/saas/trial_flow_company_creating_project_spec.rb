@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Trial flow for user picking company and creating a project', :js, :saas_registration, feature_category: :onboarding do
+RSpec.describe 'Trial flow for user picking company and creating a project', :js, :saas_registration, :with_current_organization, feature_category: :onboarding do
   where(:case_name, :sign_up_method, :tracking_events_key) do
     [
       ['with regular trial sign up', ->(params) { trial_registration_sign_up(params) }, :trial_regular_signup],
@@ -11,8 +11,7 @@ RSpec.describe 'Trial flow for user picking company and creating a project', :js
   end
 
   with_them do
-    it 'registers the user and creates a group and project reaching onboarding', :with_default_organization,
-      :snowplow_micro, :sidekiq_inline do
+    it 'registers the user and creates a group and project reaching onboarding', :snowplow_micro, :sidekiq_inline do
       sign_up_method.call(glm_params)
 
       ensure_onboarding { expect_to_see_welcome_form }
@@ -29,22 +28,20 @@ RSpec.describe 'Trial flow for user picking company and creating a project', :js
       expect_to_see_company_form_failure
 
       # success
-      fill_in_company_form(success: true)
-      click_on 'Continue'
+      resubmit_company_form
 
       ensure_onboarding { expect_to_see_group_and_project_creation_form }
 
       fills_in_group_and_project_creation_form_with_trial
       click_on 'Create project'
 
-      expect_to_be_in_learn_gitlab
+      expect_to_be_in_get_started
       expect(tracking_events_key).to have_all_expected_events
     end
   end
 
   context 'when last name is missing for SSO and has to be filled in' do
-    it 'registers the user, creates a group and project reaching onboarding', :with_default_organization,
-      :sidekiq_inline do
+    it 'registers the user, creates a group and project reaching onboarding', :sidekiq_inline do
       sso_trial_registration_sign_up(name: 'Registering')
 
       ensure_onboarding { expect_to_see_welcome_form }
@@ -58,10 +55,10 @@ RSpec.describe 'Trial flow for user picking company and creating a project', :js
       fill_company_form_fields
       click_on 'Continue'
 
-      expect(page).to have_native_text_validation_message('last_name')
+      expect(page).to have_content('Last name is required')
 
-      # success
-      fill_in_company_form(with_last_name: true, glm: false)
+      # success and only need to fill out last_name, the rest are remembered and filled.
+      fill_in_company_form(with_last_name: true, last_name_only: true)
       click_on 'Continue'
 
       ensure_onboarding { expect_to_see_group_and_project_creation_form }
@@ -69,13 +66,24 @@ RSpec.describe 'Trial flow for user picking company and creating a project', :js
       fills_in_group_and_project_creation_form_with_trial(glm: false)
       click_on 'Create project'
 
-      expect_to_be_in_learn_gitlab
+      expect_to_be_in_get_started
     end
   end
 
+  def resubmit_company_form
+    expect(GitlabSubscriptions::CreateCompanyLeadService).to receive(:new).with(
+      user: user,
+      params: company_params(user)
+    ).and_return(instance_double(GitlabSubscriptions::CreateCompanyLeadService, execute: ServiceResponse.success))
+
+    wait_for_all_requests
+
+    click_on 'Continue'
+  end
+
   def fills_in_welcome_form
-    select 'Software Developer', from: 'user_role'
-    select 'A different reason', from: 'user_registration_objective'
+    select 'Software Developer', from: 'user_onboarding_status_role'
+    select 'A different reason', from: 'user_onboarding_status_registration_objective'
     fill_in 'Why are you signing up? (optional)', with: 'My reason'
 
     choose 'My company or team'
@@ -86,8 +94,8 @@ RSpec.describe 'Trial flow for user picking company and creating a project', :js
 
     page.within(welcome_form_selector) do
       expect(page).to have_content('Role')
-      expect(page).to have_field('user_role', valid: false)
-      expect(page).to have_field('user_setup_for_company_true', valid: false)
+      expect(page).to have_field('user_onboarding_status_role', valid: false)
+      expect(page).to have_field('user_onboarding_status_setup_for_company_true', valid: false)
       expect(page).to have_content('I\'m signing up for GitLab because:')
       expect(page).not_to have_content('What would you like to do?')
       expect(page).to have_content('Who will be using this GitLab trial?')

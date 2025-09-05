@@ -11,11 +11,13 @@ module EE
           enable :read_builds
         end
 
-        condition(:custom_role_enables_admin_runners) do
+        # score needs to be higher than maintainer / owner
+        # so access_level condition is evaluated before any custom_role conditions
+        condition(:custom_role_enables_admin_runners, score: 32) do
           ::Authz::CustomAbility.allowed?(@user, :admin_runners, @subject)
         end
 
-        condition(:custom_role_enables_read_runners) do
+        condition(:custom_role_enables_read_runners, score: 32) do
           ::Authz::CustomAbility.allowed?(@user, :read_runners, @subject)
         end
 
@@ -27,6 +29,15 @@ module EE
         end
 
         rule { custom_role_enables_read_runners }.enable(:read_runner)
+
+        condition(:admin_custom_role_enables_read_admin_cicd, scope: :user) do
+          ::Authz::CustomAbility.allowed?(@user, :read_admin_cicd)
+        end
+
+        rule { admin_custom_role_enables_read_admin_cicd }.policy do
+          enable :read_runner
+          enable :read_builds
+        end
       end
     end
   end

@@ -16,6 +16,12 @@ module EE
 
         super
       end
+
+      def squash_option
+        return unless project.licensed_feature_available?(:branch_rule_squash_options)
+
+        protected_branch.squash_option
+      end
     end
   end
 end

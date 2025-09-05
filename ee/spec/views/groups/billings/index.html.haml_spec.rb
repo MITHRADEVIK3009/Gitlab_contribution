@@ -9,30 +9,36 @@ RSpec.describe 'groups/billings/index', :saas, :aggregate_failures, feature_cate
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group_with_plan, plan: :free_plan) }
   let_it_be(:plans_data) { billing_plans_data.map { |plan| Hashie::Mash.new(plan) } }
-  let(:duo_pro_card_msg) { s_('CodeSuggestions|Introducing the GitLab Duo Pro add-on') }
 
   before do
     stub_signing_key
-    stub_get_billing_account_details
     allow(view).to receive(:current_user).and_return(user)
     assign(:group, group)
     assign(:plans_data, plans_data)
   end
 
-  context 'when the group is the top level' do
-    shared_examples 'without duo pro component' do
-      it 'does not have the duo pro component' do
-        render
+  context 'when the group is a subgroup' do
+    let(:top_level_group) { build(:group) }
 
-        expect(rendered).not_to have_content(duo_pro_card_msg)
-      end
+    before do
+      assign(:top_level_group, top_level_group)
     end
 
-    shared_examples 'with duo pro component' do
-      it 'renders the component' do
+    context 'for the unlimited members trial alert' do
+      it 'does not set content_for :hide_explore_paid_plans_button' do
         render
 
-        expect(rendered).to have_content(duo_pro_card_msg)
+        expect(view.content_for(:hide_explore_paid_plans_button).to_s).not_to eq('true')
+      end
+    end
+  end
+
+  context 'when the group is the top level' do
+    context 'for the unlimited members trial alert' do
+      it 'sets content_for :hide_explore_paid_plans_button to true' do
+        render
+
+        expect(view.content_for(:hide_explore_paid_plans_button).to_s).to eq('true')
       end
     end
 
@@ -94,59 +100,52 @@ RSpec.describe 'groups/billings/index', :saas, :aggregate_failures, feature_cate
         expect(scoped_node).to have_link('Upgrade to Ultimate')
       end
 
+      it 'renders the trusted by section with company logos' do
+        render
+
+        expect(rendered).to have_text('Trusted by')
+
+        expect(rendered).to have_css('img[alt="T-Mobile"][title="T-Mobile"]')
+        expect(rendered).to have_css('img[alt="Goldman Sachs"][title="Goldman Sachs"]')
+        expect(rendered).to have_css('img[alt="Airbus"][title="Airbus"]')
+        expect(rendered).to have_css('img[alt="Lockheed Martin"][title="Lockheed Martin"]')
+        expect(rendered).to have_css('img[alt="Carfax"][title="Carfax"]')
+        expect(rendered).to have_css('img[alt="NVIDIA"][title="NVIDIA"]')
+        expect(rendered).to have_css('img[alt="UBS"][title="UBS"]')
+      end
+
+      it 'applies correct CSS classes for dark mode support' do
+        render
+
+        ["T-Mobile", "Goldman Sachs", "Airbus", "Lockheed Martin", "NVIDIA", "UBS"].each do |name|
+          expect(rendered).to have_css("img[alt='#{name}'].dark\\:gl-invert")
+        end
+
+        expect(rendered).to have_css('img[alt="Carfax"]')
+        expect(rendered).not_to have_css('img[alt="Carfax"].dark\\:gl-invert')
+      end
+
       it 'has tracking items set as expected' do
         render
 
-        expect_to_have_tracking(action: 'render')
-        expect_to_have_tracking(action: 'click_button', label: 'view_all_groups')
+        expect(rendered).to have_tracking(action: 'render')
+        expect(rendered).to have_tracking(action: 'click_button', label: 'view_all_groups')
       end
 
-      it_behaves_like 'without duo pro component'
       it_behaves_like 'with duo enterprise trial alert'
       it_behaves_like 'without ultimate trial cta alert'
-
-      context 'when duo_enterprise_trials is disabled' do
-        before do
-          stub_feature_flags(duo_enterprise_trials: false)
-        end
-
-        it_behaves_like 'without duo enterprise trial alert'
-
-        it 'renders the ultimate trial cta alert' do
-          render
-
-          expect(rendered).to have_link('Start a free Ultimate trial', href: new_trial_path(namespace_id: group.id))
-          expect_to_have_tracking(action: 'click_button', label: 'start_trial')
-        end
-      end
-
-      def expect_to_have_tracking(action:, label: nil)
-        css = "[data-track-action='#{action}']"
-        css += "[data-track-label='#{label}']" if label
-
-        expect(rendered).to have_css(css)
-      end
 
       context 'with an expired trial' do
         let_it_be(:group) do
           create(:group_with_plan,
             plan: :free_plan,
-            trial_starts_on: Time.current,
+            trial: true,
+            trial_starts_on: 1.month.ago,
             trial_ends_on: Date.yesterday)
         end
 
         it_behaves_like 'without ultimate trial cta alert'
-        it_behaves_like 'without duo pro component'
         it_behaves_like 'with duo enterprise trial alert'
-
-        context 'when duo_enterprise_trials is disabled' do
-          before do
-            stub_feature_flags(duo_enterprise_trials: false)
-          end
-
-          it_behaves_like 'without duo enterprise trial alert'
-          it_behaves_like 'without ultimate trial cta alert'
-        end
       end
     end
 
@@ -154,26 +153,30 @@ RSpec.describe 'groups/billings/index', :saas, :aggregate_failures, feature_cate
       let_it_be(:group) do
         create(:group_with_plan,
           plan: :ultimate_trial_plan,
-          trial_starts_on: Time.current,
+          trial: true,
+          trial_starts_on: 1.month.ago,
           trial_ends_on: 10.days.from_now)
       end
 
-      it_behaves_like 'without ultimate trial cta alert'
-      it_behaves_like 'without duo pro component'
-      it_behaves_like 'without duo enterprise trial alert'
+      it 'renders the trusted by section' do
+        render
 
-      context 'when duo_enterprise_trials is disabled' do
-        before do
-          stub_feature_flags(duo_enterprise_trials: false)
-        end
-
-        it_behaves_like 'with duo pro component'
-        it_behaves_like 'without ultimate trial cta alert'
+        expect(rendered).to have_text('Trusted by')
+        expect(rendered).to have_css('img[alt="T-Mobile"]')
+        expect(rendered).to have_css('img[alt="Goldman Sachs"]')
+        expect(rendered).to have_css('img[alt="Airbus"]')
+        expect(rendered).to have_css('img[alt="Lockheed Martin"]')
+        expect(rendered).to have_css('img[alt="Carfax"]')
+        expect(rendered).to have_css('img[alt="NVIDIA"]')
+        expect(rendered).to have_css('img[alt="UBS"]')
       end
+
+      it_behaves_like 'without ultimate trial cta alert'
+      it_behaves_like 'without duo enterprise trial alert'
     end
 
     context 'with a paid plan' do
-      let_it_be(:group) { create(:group_with_plan, plan: :premium_plan) }
+      let_it_be(:group) { create(:group_with_plan, plan: :ultimate_plan) }
 
       it 'renders the billing plans' do
         render
@@ -183,27 +186,7 @@ RSpec.describe 'groups/billings/index', :saas, :aggregate_failures, feature_cate
         expect(rendered).to have_selector('#js-billing-plans')
       end
 
-      context 'with Duo Pro trial link' do
-        it 'renders the link' do
-          render
-
-          expect(rendered).to have_link(
-            'Start a free GitLab Duo Pro trial',
-            href: new_trials_duo_pro_path(namespace_id: group.id)
-          )
-        end
-      end
-
-      it_behaves_like 'with duo pro component'
       it_behaves_like 'with duo enterprise trial alert'
-
-      context 'when duo_enterprise_trials is disabled' do
-        before do
-          stub_feature_flags(duo_enterprise_trials: false)
-        end
-
-        it_behaves_like 'without duo enterprise trial alert'
-      end
     end
 
     context 'when purchasing a plan' do

@@ -47,6 +47,7 @@ describe('RoadmapFilters', () => {
   let apolloProvider;
 
   const createComponent = ({
+    props = {},
     presetType = PRESET_TYPES.MONTHS,
     epicsState = STATUS_ALL,
     sortedBy = mockSortedBy,
@@ -75,9 +76,13 @@ describe('RoadmapFilters', () => {
     });
 
     wrapper = shallowMountExtended(RoadmapFilters, {
+      propsData: {
+        ...props,
+      },
       provide: {
         groupFullPath,
         groupMilestonesPath,
+        hasCustomFieldsFeature: false,
       },
       apolloProvider,
     });
@@ -165,9 +170,17 @@ describe('RoadmapFilters', () => {
         },
         {
           type: TOKEN_TYPE_MY_REACTION,
-          value: { data: 'thumbs_up', operator: '!=' },
+          value: { data: 'thumbsup', operator: '!=' },
         },
       ];
+
+      it('does not render FilteredSearchBar when the viewOnly prop is true', () => {
+        createComponent({
+          props: { viewOnly: true },
+        });
+
+        expect(findFilteredSearchBar().exists()).toBe(false);
+      });
 
       it('component is rendered with correct namespace & recent search key', () => {
         createComponent();
@@ -246,7 +259,7 @@ describe('RoadmapFilters', () => {
             confidential: true,
             'not[authorUsername]': 'John',
             'not[labelName]': ['Feature'],
-            'not[myReactionEmoji]': 'thumbs_up',
+            'not[myReactionEmoji]': 'thumbsup',
           },
         });
 
@@ -261,7 +274,7 @@ describe('RoadmapFilters', () => {
           milestoneTitle: '4.0',
           'not[authorUsername]': 'John',
           'not[labelName]': ['Feature'],
-          'not[myReactionEmoji]': 'thumbs_up',
+          'not[myReactionEmoji]': 'thumbsup',
         };
         createComponent();
 
@@ -300,7 +313,7 @@ describe('RoadmapFilters', () => {
           createComponent();
         });
 
-        it('includes `Author`, `Milestone`, `Confidential`, `Epic`, `Group`, `Label` and `My-Reaction` tokens', () => {
+        it('includes `Author`, `Milestone`, `Confidential`, `Epic`, `Group`, `Label` and `My reaction` tokens', () => {
           expect(findFilteredSearchBar().props('tokens')).toEqual([
             {
               ...mockAuthorTokenConfig,

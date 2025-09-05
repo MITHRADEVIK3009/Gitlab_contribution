@@ -5,6 +5,7 @@ import { s__, __ } from '~/locale';
 import { numberToHumanSize } from '~/lib/utils/number_utils';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import SectionedPercentageBar from '~/usage_quotas/components/sectioned_percentage_bar.vue';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 import {
   EGRESS_TYPE_ARTIFACTS,
   EGRESS_TYPE_REPOSITORY,
@@ -35,7 +36,7 @@ export default {
       thClass: ['gl-whitespace-nowrap'],
     },
   ],
-  components: { GlSkeletonLoader, GlTableLite, GlIcon, GlLink, SectionedPercentageBar },
+  components: { GlSkeletonLoader, GlTableLite, GlIcon, GlLink, SectionedPercentageBar, HelpIcon },
   props: {
     egressNodes: {
       type: Array,
@@ -67,7 +68,7 @@ export default {
           label: __('Artifacts'),
           description: s__('UsageQuota|Pipeline artifacts and job artifacts, created with CI/CD.'),
           icon: 'disk',
-          helpPath: helpPagePath('ci/caching/index', {
+          helpPath: helpPagePath('ci/caching/_index', {
             anchor: 'artifacts',
           }),
           humanSize: numberToHumanSize(this.egressTypesCombined[EGRESS_TYPE_ARTIFACTS]),
@@ -89,7 +90,7 @@ export default {
           label: __('Packages'),
           description: s__('UsageQuota|Code packages and container images.'),
           icon: 'package',
-          helpPath: helpPagePath('user/packages/package_registry/index'),
+          helpPath: helpPagePath('user/packages/package_registry/_index'),
           humanSize: numberToHumanSize(this.egressTypesCombined[EGRESS_TYPE_PACKAGES]),
           value: this.egressTypesCombined[EGRESS_TYPE_PACKAGES],
           formattedValue: numberToHumanSize(this.egressTypesCombined[EGRESS_TYPE_PACKAGES]),
@@ -98,7 +99,7 @@ export default {
           id: EGRESS_TYPE_REGISTRY,
           label: s__('UsageQuota|Registry'),
           description: s__(
-            'UsageQuota|Gitlab-integrated Docker Container Registry for storing Docker Images.',
+            'UsageQuota|Gitlab-integrated Docker container registry for storing Docker Images.',
           ),
           icon: 'disk',
           helpPath: helpPagePath(
@@ -178,7 +179,7 @@ export default {
             <p class="gl-mb-0 gl-font-bold">
               {{ label }}
               <gl-link :href="helpPath" target="_blank">
-                <gl-icon name="question-o" :size="12" />
+                <help-icon />
               </gl-link>
             </p>
             <p class="gl-mb-0">

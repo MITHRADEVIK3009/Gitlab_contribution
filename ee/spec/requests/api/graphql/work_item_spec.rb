@@ -3,29 +3,20 @@
 require 'spec_helper'
 
 RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
-  include GraphqlHelpers
+  incident_url = 'https://gitlab.com/gitlab-org/quality/engineering-productivity/master-broken-incidents/-/issues/15782'
 
-  let_it_be(:group) { create(:group) }
-  let_it_be_with_reload(:project) { create(:project, :private, group: group) }
-  let_it_be(:guest) { create(:user, guest_of: group) }
-  let_it_be(:developer) { create(:user, developer_of: group) }
-  let_it_be(:iteration) { create(:iteration, iterations_cadence: create(:iterations_cadence, group: project.group)) }
-  let_it_be(:project_work_item) do
-    create(:work_item, project: project, description: '- List item', weight: 1, iteration: iteration)
+  include_context 'with work item request context EE'
+
+  let(:current_user) { guest }
+
+  let_it_be(:iteration) do
+    create(:iteration, iterations_cadence: create(:iterations_cadence, group: project.group)).tap do |iteration|
+      work_item.update!(iteration: iteration)
+    end
   end
 
   let_it_be(:group_work_item) do
     create(:work_item, :group_level, namespace: group)
-  end
-
-  let(:current_user) { guest }
-  let(:work_item) { project_work_item }
-  let(:work_item_data) { graphql_data['workItem'] }
-  let(:work_item_fields) { all_graphql_fields_for('WorkItem') }
-  let(:global_id) { work_item.to_gid.to_s }
-
-  let(:query) do
-    graphql_query_for('workItem', { 'id' => global_id }, work_item_fields)
   end
 
   before do
@@ -47,6 +38,12 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
         )
       end
 
+      it 'returns fields based on license availability' do
+        post_graphql(query, current_user: current_user)
+
+        expect(work_item_data['userPermissions']['blockedWorkItems']).to be(true)
+      end
+
       context 'without group level work item license' do
         before do
           stub_licensed_features(epics: false)
@@ -60,6 +57,29 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
             "The resource that you are attempting to access does not exist or you don't have " \
               "permission to perform this action"
           )
+        end
+      end
+    end
+
+    context "for showPlanUpgradePromotion field" do
+      context "when the namespace is in a paid plan" do
+        before do
+          post_graphql(query, current_user: current_user)
+        end
+
+        it "returns false" do
+          expect(work_item_data).to include('showPlanUpgradePromotion' => false)
+        end
+      end
+
+      context "when the namespace is in a free plan" do
+        before do
+          stub_licensed_features(epics: false)
+          post_graphql(query, current_user: current_user)
+        end
+
+        it "returns true" do
+          expect(work_item_data).to include('showPlanUpgradePromotion' => true)
         end
       end
     end
@@ -241,7 +261,7 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
         end
       end
 
-      describe 'status widget' do
+      context 'with verification status widget' do
         let_it_be(:work_item) { create(:work_item, :requirement, project: project) }
 
         let(:work_item_fields) do
@@ -249,8 +269,8 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
             id
             widgets {
               type
-              ... on WorkItemWidgetStatus {
-                status
+              ... on WorkItemWidgetVerificationStatus {
+                verificationStatus
               }
             }
           GRAPHQL
@@ -263,14 +283,14 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
             post_graphql(query, current_user: current_user)
           end
 
-          shared_examples 'response with status information' do
+          shared_examples 'response with verification status information' do
             it 'returns correct data' do
               expect(work_item_data).to include(
                 'id' => work_item.to_gid.to_s,
                 'widgets' => include(
                   hash_including(
-                    'type' => 'STATUS',
-                    'status' => status
+                    'type' => 'VERIFICATION_STATUS',
+                    'verificationStatus' => verification_status
                   )
                 )
               )
@@ -280,22 +300,22 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
           context 'when latest test report status is satisfied' do
             let_it_be(:test_report) { create(:test_report, requirement_issue: work_item, state: :passed) }
 
-            it_behaves_like 'response with status information' do
-              let(:status) { 'satisfied' }
+            it_behaves_like 'response with verification status information' do
+              let(:verification_status) { 'satisfied' }
             end
           end
 
           context 'when latest test report status is failed' do
             let_it_be(:test_report) { create(:test_report, requirement_issue: work_item, state: :failed) }
 
-            it_behaves_like 'response with status information' do
-              let(:status) { 'failed' }
+            it_behaves_like 'response with verification status information' do
+              let(:verification_status) { 'failed' }
             end
           end
 
           context 'with no test report' do
-            it_behaves_like 'response with status information' do
-              let(:status) { 'unverified' }
+            it_behaves_like 'response with verification status information' do
+              let(:verification_status) { 'unverified' }
             end
           end
         end
@@ -307,13 +327,168 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
             post_graphql(query, current_user: current_user)
           end
 
-          it 'returns no status information' do
+          it 'returns no verification status information' do
             expect(work_item_data['widgets']).not_to include(
               hash_including(
-                'type' => 'STATUS'
+                'type' => 'VERIFICATION_STATUS'
               )
             )
           end
+        end
+      end
+
+      describe 'status widget' do
+        let_it_be(:namespace) { group }
+        let_it_be(:custom_status) { create(:work_item_custom_status) }
+
+        let(:work_item_fields) do
+          <<~GRAPHQL
+            id
+            widgets {
+              type
+              ... on WorkItemWidgetStatus {
+                status {
+                  id
+                  name
+                  iconName
+                  color
+                  position
+                }
+              }
+            }
+          GRAPHQL
+        end
+
+        shared_examples 'work item with status widget' do
+          context 'when feature is licensed' do
+            before do
+              stub_licensed_features(work_item_status: true)
+            end
+
+            context 'with current status' do
+              context 'with system-defined status' do
+                let_it_be(:current_status) { create(:work_item_current_status, :system_defined, work_item: work_item) }
+
+                it 'returns system-defined status data' do
+                  post_graphql(query, current_user: current_user)
+
+                  expect(work_item_data).to include(
+                    'id' => work_item.to_gid.to_s,
+                    'widgets' => include(
+                      hash_including(
+                        'type' => 'STATUS',
+                        'status' => {
+                          'id' => 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/1',
+                          'name' => 'To do',
+                          'iconName' => 'status-waiting',
+                          'color' => "#737278",
+                          'position' => 0
+                        }
+                      )
+                    )
+                  )
+                end
+              end
+
+              context 'with custom status' do
+                let_it_be(:lifecycle) do
+                  create(:work_item_custom_lifecycle, namespace: namespace, default_open_status: custom_status)
+                end
+
+                it 'returns custom status data' do
+                  create(:work_item_type_custom_lifecycle,
+                    lifecycle: lifecycle, work_item_type: work_item.work_item_type, namespace: namespace)
+
+                  current_status = create(:work_item_current_status, :custom, custom_status: custom_status,
+                    work_item: work_item)
+
+                  post_graphql(query, current_user: current_user)
+
+                  expect(work_item_data).to include(
+                    'id' => work_item.to_gid.to_s,
+                    'widgets' => include(
+                      hash_including(
+                        'type' => 'STATUS',
+                        'status' => {
+                          'id' => current_status.custom_status.to_gid.to_s,
+                          'name' => custom_status.name,
+                          'iconName' => 'status-waiting',
+                          'color' => "#737278",
+                          'position' => 0
+                        }
+                      )
+                    )
+                  )
+                end
+              end
+            end
+
+            context 'without current status' do
+              it 'returns default status data' do
+                post_graphql(query, current_user: current_user)
+
+                expect(work_item_data).to include(
+                  'id' => work_item.to_gid.to_s,
+                  'widgets' => include(
+                    hash_including(
+                      'type' => 'STATUS',
+                      'status' => {
+                        'id' => 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/1',
+                        'name' => 'To do',
+                        'iconName' => 'status-waiting',
+                        'color' => "#737278",
+                        'position' => 0
+                      }
+                    )
+                  )
+                )
+              end
+            end
+
+            context 'without authorized access' do
+              let(:current_user) { nil }
+
+              it 'returns nil' do
+                post_graphql(query, current_user: current_user)
+
+                expect(work_item_data).to be_blank
+                expect(graphql_errors.first["message"]).to eq(
+                  "The resource that you are attempting to access does not exist or you don't have " \
+                    "permission to perform this action"
+                )
+              end
+            end
+          end
+
+          context 'when feature is unlicensed' do
+            before do
+              stub_licensed_features(work_item_status: false, epics: true)
+
+              post_graphql(query, current_user: current_user)
+            end
+
+            it 'does not return status widget' do
+              expect(work_item_data).not_to include(
+                'widgets' => include(
+                  hash_including(
+                    'type' => 'STATUS'
+                  )
+                )
+              )
+            end
+          end
+        end
+
+        context 'with task' do
+          let_it_be(:work_item) { create(:work_item, :task, project: project) }
+
+          it_behaves_like 'work item with status widget'
+        end
+
+        context 'with issue' do
+          let_it_be(:work_item) { create(:work_item, :issue, project: project) }
+
+          it_behaves_like 'work item with status widget'
         end
       end
 
@@ -786,15 +961,15 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
         let_it_be(:blocked_item) { create(:work_item, project: project) }
         let_it_be(:blocking_item) { create(:work_item, project: project) }
         let_it_be(:link1) do
-          create(:work_item_link, source: project_work_item, target: related_item, link_type: 'relates_to')
+          create(:work_item_link, source: work_item, target: related_item, link_type: 'relates_to')
         end
 
         let_it_be(:link2) do
-          create(:work_item_link, source: project_work_item, target: blocked_item, link_type: 'blocks')
+          create(:work_item_link, source: work_item, target: blocked_item, link_type: 'blocks')
         end
 
         let_it_be(:link3) do
-          create(:work_item_link, source: blocking_item, target: project_work_item, link_type: 'blocks')
+          create(:work_item_link, source: blocking_item, target: work_item, link_type: 'blocks')
         end
 
         let(:filter_type) { 'RELATED' }
@@ -898,16 +1073,28 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
       end
 
       describe 'hierarchy widget' do
-        let_it_be_with_reload(:other_group) { create(:group, :public) }
-        let_it_be(:ancestor1) { create(:work_item, :epic, namespace: other_group) }
-        let_it_be(:ancestor2) { create(:work_item, :epic, namespace: group) }
-        let_it_be(:parent_epic) { create(:work_item, :epic, project: project) }
-        let_it_be(:epic) { create(:work_item, :epic, project: project) }
-        let_it_be(:child_issue1) { create(:work_item, :issue, project: project) }
-        let_it_be(:child_issue2) { create(:work_item, :issue, project: project) }
+        let_it_be(:other_group) { create(:group, :private) }
+        let_it_be(:other_project) { create(:project, group: other_group) }
+
+        let_it_be(:ancestor3) { create(:work_item, :epic, namespace: group) }
+        let_it_be(:private_ancestor) { create(:work_item, :epic, namespace: other_group, work_item_parent: ancestor3) }
+        let_it_be(:ancestor2) { create(:work_item, :epic, namespace: group, work_item_parent: private_ancestor) }
+        let_it_be(:ancestor1) { create(:work_item, :epic, namespace: group, work_item_parent: ancestor2) }
+        let_it_be(:parent_epic) { create(:work_item, :epic, project: project, work_item_parent: ancestor1) }
+        let_it_be(:work_item) { create(:work_item, :epic, project: project, work_item_parent: parent_epic) }
+        let_it_be(:child_issue) { add_child(work_item, :issue, project) }
+        let_it_be(:child_epic) { add_child(work_item, :epic, project) }
+        let_it_be(:child_epic2) { add_child(work_item, :epic, group) }
+        let_it_be(:private_child) { add_child(work_item, :issue, other_project) }
+
+        let(:children_nodes) do
+          <<~GRAPHQL
+            id
+            webUrl
+          GRAPHQL
+        end
 
         let(:current_user) { developer }
-        let(:global_id) { epic.to_gid.to_s }
         let(:work_item_fields) do
           <<~GRAPHQL
             id
@@ -917,12 +1104,7 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
                   id
                   webUrl
                 }
-                children {
-                  nodes {
-                    id
-                    webUrl
-                  }
-                }
+                children { nodes { #{children_nodes} } }
                 ancestors {
                   nodes {
                     id
@@ -934,18 +1116,22 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
         end
 
         before do
-          create(:parent_link, work_item_parent: ancestor2, work_item: ancestor1)
-          create(:parent_link, work_item_parent: ancestor1, work_item: parent_epic)
-          create(:parent_link, work_item_parent: parent_epic, work_item: epic)
-          create(:parent_link, work_item_parent: epic, work_item: child_issue1)
-          create(:parent_link, work_item_parent: epic, work_item: child_issue2)
+          stub_licensed_features(
+            epics: true,
+            subepics: true,
+            issuable_health_status: true,
+            issue_weights: true,
+            iterations: true
+          )
         end
 
-        it 'returns widget information' do
+        it 'returns authorized widget information', quarantine: incident_url do
+          # Allow higher threshold due to complex query with lookahead preloading
+          allow(Gitlab::QueryLimiting).to receive(:threshold).and_return(105)
           post_graphql(query, current_user: current_user)
 
           expect(work_item_data).to include(
-            'id' => epic.to_gid.to_s,
+            'id' => work_item.to_gid.to_s,
             'widgets' => include(
               hash_including(
                 'parent' => {
@@ -955,15 +1141,20 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
                 'children' => { 'nodes' => match_array(
                   [
                     hash_including(
-                      'id' => child_issue1.to_gid.to_s,
-                      'webUrl' => "#{Gitlab.config.gitlab.url}/#{project.full_path}/-/issues/#{child_issue1.iid}"
+                      'id' => child_issue.to_gid.to_s,
+                      'webUrl' => "#{Gitlab.config.gitlab.url}/#{project.full_path}/-/issues/#{child_issue.iid}"
                     ),
                     hash_including(
-                      'id' => child_issue2.to_gid.to_s,
-                      'webUrl' => "#{Gitlab.config.gitlab.url}/#{project.full_path}/-/issues/#{child_issue2.iid}"
+                      'id' => child_epic.to_gid.to_s,
+                      'webUrl' => "#{Gitlab.config.gitlab.url}/#{project.full_path}/-/work_items/#{child_epic.iid}"
+                    ),
+                    hash_including(
+                      'id' => child_epic2.to_gid.to_s,
+                      'webUrl' => "#{Gitlab.config.gitlab.url}/groups/#{group.full_path}/-/epics/#{child_epic2.iid}"
                     )
                   ]) },
                 'ancestors' => { 'nodes' => match_array(
+                  # truncates ancestors up to the last visible one
                   [
                     hash_including('id' => ancestor2.to_gid.to_s),
                     hash_including('id' => ancestor1.to_gid.to_s),
@@ -975,69 +1166,61 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
           )
         end
 
-        it 'avoids N+1 queries', :use_sql_query_cache do
-          post_graphql(query, current_user: current_user) # warm-up
+        context 'with N+1 queries check' do
+          let_it_be(:other_group2) { create(:group, :private) }
+          let_it_be(:other_group3) { create(:group, :private) }
+          let_it_be(:other_project2) { create(:project, :private) }
 
-          control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
-            post_graphql(query, current_user: current_user)
-          end
-          expect_graphql_errors_to_be_empty
-
-          ancestor3 = create(:work_item, :epic, namespace: create(:group))
-          ancestor4 = create(:work_item, :epic, project: create(:project))
-          create(:parent_link, work_item_parent: ancestor4, work_item: ancestor3)
-          create(:parent_link, work_item_parent: ancestor3, work_item: ancestor2)
-
-          expect { post_graphql(query, current_user: current_user) }.not_to exceed_all_query_limit(control)
-        end
-
-        context 'when user does not have access to an ancestor' do
-          let(:work_item_fields) do
-            <<~GRAPHQL
-              widgets {
-                ... on WorkItemWidgetHierarchy {
-                  ancestors {
-                    nodes {
-                      id
-                    }
-                  }
-                }
-              }
-            GRAPHQL
-          end
+          let(:children_nodes) { licensed_widget_fields }
 
           before do
-            other_group.update!(visibility_level: Gitlab::VisibilityLevel::PRIVATE)
+            [other_group, other_group2, other_group3, other_project2].each do |container|
+              container.add_guest(current_user)
+            end
+
+            stub_feature_flags(use_cached_rolled_up_weights: false)
           end
 
-          it 'truncates ancestors up to the last visible one' do
-            post_graphql(query, current_user: current_user)
+          it 'executes limited N+1 queries', :use_sql_query_cache, quarantine: incident_url do
+            # Increase threshold to accommodate additional queries from test setup
+            allow(Gitlab::QueryLimiting).to receive(:threshold).and_return(132)
+            post_graphql(query, current_user: current_user) # warm-up
 
-            expect(work_item_data).to include(
-              'widgets' => include(
-                hash_including(
-                  'ancestors' => { 'nodes' => match_array(
-                    [
-                      hash_including('id' => parent_epic.to_gid.to_s)
-                    ]
-                  ) }
-                )
-              )
-            )
+            control = ActiveRecord::QueryRecorder.new(skip_cached: false) do
+              post_graphql(query, current_user: current_user)
+            end
+            expect_graphql_errors_to_be_empty
+
+            create(:work_item, :epic, namespace: other_group2).tap do |new_ancestor|
+              ancestor3.update!(work_item_parent: new_ancestor)
+            end
+
+            child_issue = add_child(work_item, :issue, other_project2)
+            add_child(child_issue, :task, other_project2)
+            add_child(work_item, :epic, other_project2)
+            add_child(work_item, :epic, other_group3)
+
+            # These fields are pending optimisation
+            # See https://gitlab.com/groups/gitlab-org/-/epics/18837
+            fields_threshold = {
+              rolled_up_counts_by_type: 3,
+              depth_limit_reached_by_type: 12,
+              rolled_up_weight: 3, # can be deleted when removing `use_cached_rolled_up_weights` FF
+              rolled_up_health_status: 4
+            }
+
+            expect { post_graphql(query, current_user: current_user) }
+              .not_to exceed_all_query_limit(control).with_threshold(fields_threshold.values.sum)
+            expect_graphql_errors_to_be_empty
           end
         end
 
         context 'when work item belongs to a user namespace project' do
           let_it_be(:user_namespace_project) { create(:project, namespace: developer.namespace) }
-          let_it_be(:user_project_work_item) { create(:work_item, project: user_namespace_project) }
           let_it_be(:ancestor) { create(:work_item, :epic, project: user_namespace_project) }
+          let_it_be(:work_item) { create(:work_item, project: user_namespace_project, work_item_parent: ancestor) }
 
-          let(:work_item) { user_project_work_item }
-          let(:global_id) { user_project_work_item.to_gid.to_s }
-
-          before do
-            create(:parent_link, work_item_parent: ancestor, work_item: user_project_work_item)
-          end
+          let(:global_id) { work_item.to_gid.to_s }
 
           it 'returns ancestor information' do
             post_graphql(query, current_user: current_user)
@@ -1056,10 +1239,8 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
           end
 
           context 'when user does not have access' do
-            let(:current_user) { guest }
-
             it 'does not return anything' do
-              post_graphql(query, current_user: current_user)
+              post_graphql(query, current_user: guest)
 
               expect(work_item_data).to be_nil
             end
@@ -1100,10 +1281,6 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
             end
 
             context 'when partial ancestors are accessible' do
-              before do
-                other_group.update!(visibility_level: Gitlab::VisibilityLevel::PRIVATE)
-              end
-
               it 'truncates ancestors up to the last visible one' do
                 post_graphql(query, current_user: current_user)
 
@@ -1112,6 +1289,8 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
                     hash_including(
                       'ancestors' => { 'nodes' => match_array(
                         [
+                          hash_including('id' => ancestor2.to_gid.to_s),
+                          hash_including('id' => ancestor1.to_gid.to_s),
                           hash_including('id' => parent_epic.to_gid.to_s)
                         ]
                       ) }
@@ -1122,6 +1301,10 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
             end
 
             context 'when all ancestors are accessible' do
+              before do
+                other_group.update!(visibility_level: Gitlab::VisibilityLevel::PUBLIC)
+              end
+
               it 'shows all ancestors' do
                 post_graphql(query, current_user: current_user)
 
@@ -1130,6 +1313,8 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
                     hash_including(
                       'ancestors' => { 'nodes' => match_array(
                         [
+                          hash_including('id' => ancestor3.to_gid.to_s),
+                          hash_including('id' => private_ancestor.to_gid.to_s),
                           hash_including('id' => ancestor2.to_gid.to_s),
                           hash_including('id' => ancestor1.to_gid.to_s),
                           hash_including('id' => parent_epic.to_gid.to_s)
@@ -1214,9 +1399,6 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
       end
 
       describe 'dates rolledup widget' do
-        let_it_be(:start_date) { 5.days.ago }
-        let_it_be(:due_date) { 5.days.from_now }
-
         context 'with fixed dates' do
           let_it_be(:epic) { create(:work_item, :epic, namespace: group) }
 
@@ -1231,13 +1413,13 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
               }
               widgets {
                 type
-                ... on WorkItemWidgetRolledupDates {
+                ... on WorkItemWidgetStartAndDueDate {
+                  isFixed
+                  rollUp
                   dueDate
-                  dueDateIsFixed
                   dueDateSourcingMilestone { id }
                   dueDateSourcingWorkItem { id }
                   startDate
-                  startDateIsFixed
                   startDateSourcingMilestone { id }
                   startDateSourcingWorkItem { id }
                 }
@@ -1262,13 +1444,13 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
               'id' => epic.to_global_id.to_s,
               'widgets' => include(
                 hash_including(
-                  'type' => 'ROLLEDUP_DATES',
+                  'type' => 'START_AND_DUE_DATE',
+                  'rollUp' => true,
+                  'isFixed' => false,
                   'dueDate' => due_date.to_date.to_s,
-                  'dueDateIsFixed' => false,
                   'dueDateSourcingMilestone' => nil,
                   'dueDateSourcingWorkItem' => nil,
                   'startDate' => start_date.to_date.to_s,
-                  'startDateIsFixed' => false,
                   'startDateSourcingMilestone' => nil,
                   'startDateSourcingWorkItem' => nil
                 )
@@ -1292,13 +1474,13 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
               }
               widgets {
                 type
-                ... on WorkItemWidgetRolledupDates {
+                ... on WorkItemWidgetStartAndDueDate {
+                  rollUp
+                  isFixed
                   dueDate
-                  dueDateIsFixed
                   dueDateSourcingMilestone { id }
                   dueDateSourcingWorkItem { id }
                   startDate
-                  startDateIsFixed
                   startDateSourcingMilestone { id }
                   startDateSourcingWorkItem { id }
                 }
@@ -1323,15 +1505,15 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
               'id' => epic.to_global_id.to_s,
               'widgets' => include(
                 hash_including(
-                  'type' => 'ROLLEDUP_DATES',
+                  'type' => 'START_AND_DUE_DATE',
+                  'rollUp' => true,
+                  'isFixed' => false,
                   'dueDate' => due_date.to_date.to_s,
-                  'dueDateIsFixed' => false,
                   'dueDateSourcingMilestone' => nil,
                   'dueDateSourcingWorkItem' => {
                     'id' => child_work_item.to_global_id.to_s
                   },
                   'startDate' => start_date.to_date.to_s,
-                  'startDateIsFixed' => false,
                   'startDateSourcingMilestone' => nil,
                   'startDateSourcingWorkItem' => {
                     'id' => child_work_item.to_global_id.to_s
@@ -1343,7 +1525,6 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
         end
 
         context 'with dates from milestone' do
-          let_it_be(:milestone) { create(:milestone, project: project, start_date: start_date, due_date: due_date) }
           let_it_be(:epic) { create(:work_item, :epic, namespace: group) }
 
           let(:global_id) { epic.to_gid.to_s }
@@ -1357,13 +1538,13 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
               }
               widgets {
                 type
-                ... on WorkItemWidgetRolledupDates {
+                ... on WorkItemWidgetStartAndDueDate {
+                  rollUp
+                  isFixed
                   dueDate
-                  dueDateIsFixed
                   dueDateSourcingMilestone { id }
                   dueDateSourcingWorkItem { id }
                   startDate
-                  startDateIsFixed
                   startDateSourcingMilestone { id }
                   startDateSourcingWorkItem { id }
                 }
@@ -1388,15 +1569,15 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
               'id' => epic.to_global_id.to_s,
               'widgets' => include(
                 hash_including(
-                  'type' => 'ROLLEDUP_DATES',
+                  'type' => 'START_AND_DUE_DATE',
+                  'rollUp' => true,
+                  'isFixed' => false,
                   'dueDate' => due_date.to_date.to_s,
-                  'dueDateIsFixed' => false,
                   'dueDateSourcingMilestone' => {
                     'id' => milestone.to_global_id.to_s
                   },
                   'dueDateSourcingWorkItem' => nil,
                   'startDate' => start_date.to_date.to_s,
-                  'startDateIsFixed' => false,
                   'startDateSourcingMilestone' => {
                     'id' => milestone.to_global_id.to_s
                   },
@@ -1429,7 +1610,7 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
           end
 
           before_all do
-            feature_flags.each { |ff| create(:feature_flag_issue, issue_id: project_work_item.id, feature_flag: ff) }
+            feature_flags.each { |ff| create(:feature_flag_issue, issue_id: work_item.id, feature_flag: ff) }
           end
 
           before do
@@ -1584,6 +1765,154 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
 
         it_behaves_like 'avoids N+1 queries for processing participants'
       end
+
+      describe 'custom fields widget' do
+        include_context 'with group configured with custom fields'
+
+        let_it_be(:project) { create(:project, group: group) }
+        let_it_be(:work_item) { create(:work_item, work_item_type: issue_type, project: project) }
+
+        let(:work_item_fields) do
+          <<~GRAPHQL
+            id
+            widgets {
+              type
+              ... on WorkItemWidgetCustomFields {
+                customFieldValues {
+                  customField {
+                    id
+                  }
+                  ... on WorkItemTextFieldValue {
+                    value
+                  }
+                  ... on WorkItemNumberFieldValue {
+                    value
+                  }
+                  ... on WorkItemDateFieldValue {
+                    value
+                  }
+                  ... on WorkItemSelectFieldValue {
+                    selectedOptions {
+                      id
+                    }
+                  }
+                }
+              }
+            }
+          GRAPHQL
+        end
+
+        before_all do
+          group.add_guest(guest)
+
+          create(:work_item_text_field_value, work_item: work_item, custom_field: text_field, value: 'text value')
+          create(:work_item_number_field_value, work_item: work_item, custom_field: number_field, value: 10)
+
+          create(:work_item_select_field_value, work_item: work_item, custom_field: select_field,
+            custom_field_select_option: select_option_2)
+
+          create(:work_item_select_field_value, work_item: work_item, custom_field: multi_select_field,
+            custom_field_select_option: multi_select_option_3)
+          create(:work_item_select_field_value, work_item: work_item, custom_field: multi_select_field,
+            custom_field_select_option: multi_select_option_1)
+        end
+
+        before do
+          stub_licensed_features(custom_fields: true)
+        end
+
+        it 'returns widget information' do
+          post_graphql(query, current_user: current_user)
+
+          expect(work_item_data).to include(
+            'id' => work_item.to_gid.to_s,
+            'widgets' => include(
+              hash_including(
+                'type' => 'CUSTOM_FIELDS',
+                'customFieldValues' => [
+                  {
+                    'customField' => { 'id' => select_field.to_gid.to_s },
+                    'selectedOptions' => [
+                      { 'id' => select_option_2.to_gid.to_s }
+                    ]
+                  },
+                  {
+                    'customField' => { 'id' => number_field.to_gid.to_s },
+                    'value' => 10
+                  },
+                  {
+                    'customField' => { 'id' => date_field.to_gid.to_s },
+                    'value' => nil
+                  },
+                  {
+                    'customField' => { 'id' => text_field.to_gid.to_s },
+                    'value' => 'text value'
+                  },
+                  {
+                    'customField' => { 'id' => multi_select_field.to_gid.to_s },
+                    'selectedOptions' => [
+                      { 'id' => multi_select_option_1.to_gid.to_s },
+                      { 'id' => multi_select_option_3.to_gid.to_s }
+                    ]
+                  }
+                ]
+              )
+            )
+          )
+        end
+
+        context 'when only some custom field values are requested' do
+          let(:work_item_fields) do
+            <<~GRAPHQL
+              id
+              widgets {
+                type
+                ... on WorkItemWidgetCustomFields {
+                  customFieldValues(customFieldIds: ["#{text_field.to_gid}", "#{number_field.to_gid}"]) {
+                    customField {
+                      id
+                    }
+                    ... on WorkItemTextFieldValue {
+                      value
+                    }
+                    ... on WorkItemNumberFieldValue {
+                      value
+                    }
+                    ... on WorkItemSelectFieldValue {
+                      selectedOptions {
+                        id
+                      }
+                    }
+                  }
+                }
+              }
+            GRAPHQL
+          end
+
+          it 'only returns requested custom field values' do
+            post_graphql(query, current_user: current_user)
+
+            expect(work_item_data).to include(
+              'id' => work_item.to_gid.to_s,
+              'widgets' => include(
+                hash_including(
+                  'type' => 'CUSTOM_FIELDS',
+                  'customFieldValues' => [
+                    {
+                      'customField' => { 'id' => number_field.to_gid.to_s },
+                      'value' => 10
+                    },
+                    {
+                      'customField' => { 'id' => text_field.to_gid.to_s },
+                      'value' => 'text value'
+                    }
+                  ]
+                )
+              )
+            )
+          end
+        end
+      end
     end
 
     context 'when querying work item type information' do
@@ -1596,7 +1925,7 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
           post_graphql(query, current_user: current_user)
 
           expect(work_item_data['workItemType']).to match(
-            expected_work_item_type_response(work_item.resource_parent, work_item.work_item_type).first
+            expected_work_item_type_response(work_item.resource_parent, current_user, work_item.work_item_type).first
           )
         end
       end
@@ -1608,7 +1937,7 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
           post_graphql(query, current_user: current_user)
 
           expect(work_item_data['workItemType']).to match(
-            expected_work_item_type_response(work_item.resource_parent, work_item.work_item_type).first
+            expected_work_item_type_response(work_item.resource_parent, current_user, work_item.work_item_type).first
           )
         end
       end

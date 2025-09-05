@@ -1,7 +1,8 @@
 import { shallowMount } from '@vue/test-utils';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
-import { GlCollapse, GlBadge, GlPopover, GlLink, GlIcon, GlSprintf } from '@gitlab/ui';
+import { GlCollapse, GlBadge, GlPopover, GlLink, GlSprintf } from '@gitlab/ui';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import CodeOwners, {
@@ -40,7 +41,7 @@ const createComponent = async ({ props = {}, codeOwnersDataMock = codeOwnersMock
       },
       stubs: {
         GlSprintf,
-        GlIcon,
+        HelpIcon,
       },
     }),
   );
@@ -60,7 +61,7 @@ describe('Code owners component', () => {
   const findHelpPopoverTrigger = () => wrapper.findByTestId('help-popover-trigger');
   const findHelpPopover = () => wrapper.findComponent(GlPopover);
   const findHelpPopoverLink = () => findHelpPopover().findComponent(GlLink);
-
+  const findCodeOwnersActions = () => wrapper.findByTestId('code-owners-actions');
   beforeEach(() => createComponent());
 
   describe('Default state', () => {
@@ -85,11 +86,13 @@ describe('Code owners component', () => {
     });
 
     it('renders codeowners list', () => {
-      expect(findCodeOwners().length).toBe(codeOwnersMock.length);
+      expect(findCodeOwners()).toHaveLength(codeOwnersMock.length);
     });
 
     it('renders a popover trigger with question icon', () => {
-      expect(findHelpPopoverTrigger().findComponent(GlIcon).props('name')).toBe('question-o');
+      expect(findHelpPopoverTrigger().findComponent(HelpIcon).attributes('name')).toBe(
+        'question-o',
+      );
       expect(findHelpPopoverTrigger().attributes('aria-label')).toBe(i18n.helpText);
     });
 
@@ -101,6 +104,25 @@ describe('Code owners component', () => {
       });
       expect(findHelpPopoverLink().exists()).toBe(true);
       expect(findHelpPopover().text()).toContain(i18n.helpText);
+    });
+  });
+
+  describe('codeowner actions renders when there are codeowners or the user has access to branch rules', () => {
+    it('when there are codeowners but the user does not have access to branch rules the codeowner actions section is rendered', async () => {
+      await createComponent({
+        props: { canViewBranchRules: false },
+      });
+      expect(findCodeOwnersActions().exists()).toBe(true);
+    });
+
+    it('when there are no codeowners but the user has access to branch rules the codeowner actions section is rendered', async () => {
+      await createComponent({ codeOwnersDataMock: [], props: { canViewBranchRules: true } });
+      expect(findCodeOwnersActions().exists()).toBe(true);
+    });
+
+    it('when the user does not have access to branch rules and there are no codeowners the codeowner actions section is not rendered', async () => {
+      await createComponent({ codeOwnersDataMock: [], props: { canViewBranchRules: false } });
+      expect(findCodeOwnersActions().exists()).toBe(false);
     });
   });
 
@@ -154,7 +176,7 @@ describe('Code owners component', () => {
       await createComponent({ codeOwnersDataMock: codeOwners });
 
       expect(findCollapse().text()).toBe(expectedText);
-      expect(findCodeOwners().length).toBe(expectedCount);
+      expect(findCodeOwners()).toHaveLength(expectedCount);
     },
   );
 });

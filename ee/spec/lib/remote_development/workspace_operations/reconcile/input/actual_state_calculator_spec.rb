@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require 'spec_helper'
+require 'fast_spec_helper'
 
 RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualStateCalculator, feature_category: :workspaces do
   include_context 'with remote development shared fixtures'
@@ -12,7 +12,6 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
 
     context 'with cases parameterized from shared fixtures' do
       where(:previous_actual_state, :current_actual_state, :workspace_exists) do
-        # rubocop:disable Layout/LineLength -- Keep table rows on single lines for readability
         [
           # TODO: https://gitlab.com/gitlab-org/gitlab/-/issues/409783
           #       These are currently taken from only the currently supported cases in
@@ -21,33 +20,38 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
           #       realistic coverage of all possible relevant states.
           #       Note that `nil` is passed when the argument will not be used by
           #       remote_development_shared_contexts.rb
-          [RemoteDevelopment::WorkspaceOperations::States::CREATION_REQUESTED, RemoteDevelopment::WorkspaceOperations::States::STARTING, nil],
-          [RemoteDevelopment::WorkspaceOperations::States::STARTING, RemoteDevelopment::WorkspaceOperations::States::STARTING, false],
-          [RemoteDevelopment::WorkspaceOperations::States::STARTING, RemoteDevelopment::WorkspaceOperations::States::RUNNING, false],
-          [RemoteDevelopment::WorkspaceOperations::States::STARTING, RemoteDevelopment::WorkspaceOperations::States::FAILED, false],
-          [RemoteDevelopment::WorkspaceOperations::States::FAILED, RemoteDevelopment::WorkspaceOperations::States::STARTING, false],
-          [RemoteDevelopment::WorkspaceOperations::States::RUNNING, RemoteDevelopment::WorkspaceOperations::States::FAILED, nil],
-          [RemoteDevelopment::WorkspaceOperations::States::RUNNING, RemoteDevelopment::WorkspaceOperations::States::STOPPING, nil],
-          [RemoteDevelopment::WorkspaceOperations::States::STOPPING, RemoteDevelopment::WorkspaceOperations::States::STOPPED, nil],
-          [RemoteDevelopment::WorkspaceOperations::States::STOPPING, RemoteDevelopment::WorkspaceOperations::States::FAILED, nil],
-          [RemoteDevelopment::WorkspaceOperations::States::STOPPED, RemoteDevelopment::WorkspaceOperations::States::STARTING, nil],
-          [RemoteDevelopment::WorkspaceOperations::States::STOPPED, RemoteDevelopment::WorkspaceOperations::States::STOPPED, true],
-          [RemoteDevelopment::WorkspaceOperations::States::STOPPED, RemoteDevelopment::WorkspaceOperations::States::FAILED, nil],
-          [RemoteDevelopment::WorkspaceOperations::States::STARTING, RemoteDevelopment::WorkspaceOperations::States::STARTING, true],
-          [RemoteDevelopment::WorkspaceOperations::States::STARTING, RemoteDevelopment::WorkspaceOperations::States::RUNNING, true],
-          [RemoteDevelopment::WorkspaceOperations::States::STARTING, RemoteDevelopment::WorkspaceOperations::States::FAILED, true],
-          [RemoteDevelopment::WorkspaceOperations::States::FAILED, RemoteDevelopment::WorkspaceOperations::States::STARTING, true],
-          [RemoteDevelopment::WorkspaceOperations::States::FAILED, RemoteDevelopment::WorkspaceOperations::States::STOPPING, nil],
-          [nil, RemoteDevelopment::WorkspaceOperations::States::FAILED, nil]
+          [states_module::CREATION_REQUESTED, states_module::STARTING, nil],
+          [states_module::STARTING, states_module::STARTING, false],
+          [states_module::STARTING, states_module::RUNNING, false],
+          [states_module::STARTING, states_module::FAILED, false],
+          [states_module::FAILED, states_module::STARTING, false],
+          [states_module::RUNNING, states_module::FAILED, nil],
+          [states_module::RUNNING, states_module::STOPPING, nil],
+          [states_module::STOPPING, states_module::STOPPED, nil],
+          [states_module::STOPPING, states_module::FAILED, nil],
+          [states_module::STOPPED, states_module::STARTING, nil],
+          [states_module::STOPPED, states_module::STOPPED, true],
+          [states_module::STOPPED, states_module::FAILED, nil],
+          [states_module::STARTING, states_module::STARTING, true],
+          [states_module::STARTING, states_module::RUNNING, true],
+          [states_module::STARTING, states_module::FAILED, true],
+          [states_module::FAILED, states_module::STARTING, true],
+          [states_module::FAILED, states_module::STOPPING, nil],
+          [nil, states_module::FAILED, nil]
         ]
-        # rubocop:enable Layout/LineLength
       end
 
       with_them do
         let(:agent) { instance_double("Clusters::Agent", id: 1) } # rubocop:disable RSpec/VerifiedDoubleReference -- We're using the quoted version so we can use fast_spec_helper
 
         let(:workspace) do
-          instance_double("RemoteDevelopment::Workspace", id: 1, name: 'name', namespace: 'namespace', agent: agent) # rubocop:disable RSpec/VerifiedDoubleReference -- We're using the quoted version so we can use fast_spec_helper
+          instance_double(
+            "RemoteDevelopment::Workspace", # rubocop:disable RSpec/VerifiedDoubleReference -- We're using the quoted version so we can use fast_spec_helper
+            id: 1, name: 'name', namespace: 'namespace', agent: agent,
+            actual_state: previous_actual_state,
+            desired_config_generator_version:
+              ::RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::LATEST_VERSION
+          )
         end
 
         let(:latest_k8s_deployment_info) do
@@ -85,9 +89,9 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
 
     context 'when the deployment is completed successfully' do
       context 'when new workspace has been created or existing workspace has been scaled up' do
-        let(:expected_actual_state) { RemoteDevelopment::WorkspaceOperations::States::RUNNING }
+        let(:expected_actual_state) { states_module::RUNNING }
         let(:latest_k8s_deployment_info) do
-          YAML.safe_load(
+          yaml_safe_load_symbolized(
             <<~WORKSPACE_STATUS_YAML
               spec:
                 replicas: 1
@@ -99,7 +103,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
                 - reason: NewReplicaSetAvailable
                   type: Progressing
             WORKSPACE_STATUS_YAML
-          ).deep_symbolize_keys
+          )
         end
 
         it 'returns the expected actual state' do
@@ -109,9 +113,9 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
       end
 
       context 'when existing workspace has been scaled down' do
-        let(:expected_actual_state) { RemoteDevelopment::WorkspaceOperations::States::STOPPED }
+        let(:expected_actual_state) { states_module::STOPPED }
         let(:latest_k8s_deployment_info) do
-          YAML.safe_load(
+          yaml_safe_load_symbolized(
             <<~WORKSPACE_STATUS_YAML
               spec:
                 replicas: 0
@@ -122,7 +126,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
                 - reason: NewReplicaSetAvailable
                   type: Progressing
             WORKSPACE_STATUS_YAML
-          ).deep_symbolize_keys
+          )
         end
 
         it 'returns the expected actual state' do
@@ -132,9 +136,9 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
       end
 
       context 'when status does not contain required information' do
-        let(:expected_actual_state) { RemoteDevelopment::WorkspaceOperations::States::UNKNOWN }
+        let(:expected_actual_state) { states_module::UNKNOWN }
         let(:latest_k8s_deployment_info) do
-          YAML.safe_load(
+          yaml_safe_load_symbolized(
             <<~WORKSPACE_STATUS_YAML
               spec:
                 test: 0
@@ -145,7 +149,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
                 - reason: NewReplicaSetAvailable
                   type: Progressing
             WORKSPACE_STATUS_YAML
-          ).deep_symbolize_keys
+          )
         end
 
         it 'returns the expected actual state' do
@@ -157,9 +161,9 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
 
     context 'when the deployment is in progress' do
       context 'when new workspace has been created' do
-        let(:expected_actual_state) { RemoteDevelopment::WorkspaceOperations::States::STARTING }
+        let(:expected_actual_state) { states_module::STARTING }
         let(:latest_k8s_deployment_info) do
-          YAML.safe_load(
+          yaml_safe_load_symbolized(
             <<~WORKSPACE_STATUS_YAML
               spec:
                 replicas: 1
@@ -168,7 +172,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
                 - reason: NewReplicaSetCreated
                   type: Progressing
             WORKSPACE_STATUS_YAML
-          ).deep_symbolize_keys
+          )
         end
 
         it 'returns the expected actual state' do
@@ -178,9 +182,9 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
       end
 
       context 'when existing workspace has been updated' do
-        let(:expected_actual_state) { RemoteDevelopment::WorkspaceOperations::States::STARTING }
+        let(:expected_actual_state) { states_module::STARTING }
         let(:latest_k8s_deployment_info) do
-          YAML.safe_load(
+          yaml_safe_load_symbolized(
             <<~WORKSPACE_STATUS_YAML
               spec:
                 replicas: 1
@@ -189,7 +193,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
                 - reason: FoundNewReplicaSet
                   type: Progressing
             WORKSPACE_STATUS_YAML
-          ).deep_symbolize_keys
+          )
         end
 
         it 'returns the expected actual state' do
@@ -199,9 +203,9 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
       end
 
       context 'when existing workspace has been scaled up' do
-        let(:expected_actual_state) { RemoteDevelopment::WorkspaceOperations::States::STARTING }
+        let(:expected_actual_state) { states_module::STARTING }
         let(:latest_k8s_deployment_info) do
-          YAML.safe_load(
+          yaml_safe_load_symbolized(
             <<~WORKSPACE_STATUS_YAML
               spec:
                 replicas: 1
@@ -210,7 +214,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
                 - reason: ReplicaSetUpdated
                   type: Progressing
             WORKSPACE_STATUS_YAML
-          ).deep_symbolize_keys
+          )
         end
 
         it 'returns the expected actual state' do
@@ -220,9 +224,9 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
       end
 
       context 'when existing workspace has been scaled down' do
-        let(:expected_actual_state) { RemoteDevelopment::WorkspaceOperations::States::STOPPING }
+        let(:expected_actual_state) { states_module::STOPPING }
         let(:latest_k8s_deployment_info) do
-          YAML.safe_load(
+          yaml_safe_load_symbolized(
             <<~WORKSPACE_STATUS_YAML
               spec:
                 replicas: 0
@@ -231,7 +235,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
                 - reason: ReplicaSetUpdated
                   type: Progressing
             WORKSPACE_STATUS_YAML
-          ).deep_symbolize_keys
+          )
         end
 
         it 'returns the expected actual state' do
@@ -241,9 +245,9 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
       end
 
       context 'when spec replicas is more than 1' do
-        let(:expected_actual_state) { RemoteDevelopment::WorkspaceOperations::States::UNKNOWN }
+        let(:expected_actual_state) { states_module::UNKNOWN }
         let(:latest_k8s_deployment_info) do
-          YAML.safe_load(
+          yaml_safe_load_symbolized(
             <<~WORKSPACE_STATUS_YAML
               spec:
                 replicas: 2
@@ -252,7 +256,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
                 - reason: ReplicaSetUpdated
                   type: Progressing
             WORKSPACE_STATUS_YAML
-          ).deep_symbolize_keys
+          )
         end
 
         it 'returns the expected actual state' do
@@ -262,9 +266,9 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
       end
 
       context 'when status does not contain required information' do
-        let(:expected_actual_state) { RemoteDevelopment::WorkspaceOperations::States::UNKNOWN }
+        let(:expected_actual_state) { states_module::UNKNOWN }
         let(:latest_k8s_deployment_info) do
-          YAML.safe_load(
+          yaml_safe_load_symbolized(
             <<~WORKSPACE_STATUS_YAML
               spec:
                 replicas: 1
@@ -273,7 +277,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
                 - reason: test
                   type: test
             WORKSPACE_STATUS_YAML
-          ).deep_symbolize_keys.to_h
+          ).to_h
         end
 
         it 'returns the expected actual state' do
@@ -285,9 +289,9 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
 
     context 'when the deployment is failed' do
       context 'when new workspace has been created or existing workspace has been scaled up' do
-        let(:expected_actual_state) { RemoteDevelopment::WorkspaceOperations::States::FAILED }
+        let(:expected_actual_state) { states_module::FAILED }
         let(:latest_k8s_deployment_info) do
-          YAML.safe_load(
+          yaml_safe_load_symbolized(
             <<~WORKSPACE_STATUS_YAML
               spec:
                 replicas: 1
@@ -299,7 +303,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
                   type: Progressing
                 unavailableReplicas: 1
             WORKSPACE_STATUS_YAML
-          ).deep_symbolize_keys
+          )
         end
 
         it 'returns the expected actual state' do
@@ -309,9 +313,9 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
       end
 
       context 'when existing scaled down workspace which was failing has been scaled up' do
-        let(:expected_actual_state) { RemoteDevelopment::WorkspaceOperations::States::FAILED }
+        let(:expected_actual_state) { states_module::FAILED }
         let(:latest_k8s_deployment_info) do
-          YAML.safe_load(
+          yaml_safe_load_symbolized(
             <<~WORKSPACE_STATUS_YAML
               spec:
                 replicas: 1
@@ -323,7 +327,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
                   type: Progressing
                 unavailableReplicas: 1
             WORKSPACE_STATUS_YAML
-          ).deep_symbolize_keys
+          )
         end
 
         it 'returns the expected actual state' do
@@ -335,11 +339,11 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
     end
 
     context 'when the deployment status is unknown' do
-      let(:expected_actual_state) { RemoteDevelopment::WorkspaceOperations::States::UNKNOWN }
+      let(:expected_actual_state) { states_module::UNKNOWN }
 
       context 'when spec is missing' do
         let(:latest_k8s_deployment_info) do
-          YAML.safe_load(
+          yaml_safe_load_symbolized(
             <<~WORKSPACE_STATUS_YAML
               test:
                 replicas: 0
@@ -348,7 +352,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
                 - reason: ReplicaSetUpdated
                   type: Progressing
             WORKSPACE_STATUS_YAML
-          ).deep_symbolize_keys
+          )
         end
 
         it 'returns the expected actual state' do
@@ -359,7 +363,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
 
       context 'when spec replicas is missing' do
         let(:latest_k8s_deployment_info) do
-          YAML.safe_load(
+          yaml_safe_load_symbolized(
             <<~WORKSPACE_STATUS_YAML
               spec:
                 test: 0
@@ -368,7 +372,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
                 - reason: ReplicaSetUpdated
                   type: Progressing
             WORKSPACE_STATUS_YAML
-          ).deep_symbolize_keys
+          )
         end
 
         it 'returns the expected actual state' do
@@ -379,12 +383,12 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
 
       context 'when status is missing' do
         let(:latest_k8s_deployment_info) do
-          YAML.safe_load(
+          yaml_safe_load_symbolized(
             <<~WORKSPACE_STATUS_YAML
               spec:
                 replicas: 0
             WORKSPACE_STATUS_YAML
-          ).deep_symbolize_keys
+          )
         end
 
         it 'returns the expected actual state' do
@@ -395,7 +399,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
 
       context 'when status conditions is missing' do
         let(:latest_k8s_deployment_info) do
-          YAML.safe_load(
+          yaml_safe_load_symbolized(
             <<~WORKSPACE_STATUS_YAML
               spec:
                 replicas: 0
@@ -404,7 +408,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
                 - reason: ReplicaSetUpdated
                   type: Progressing
             WORKSPACE_STATUS_YAML
-          ).deep_symbolize_keys
+          )
         end
 
         it 'returns the expected actual state' do
@@ -415,7 +419,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
 
       context 'when status conditions reason is missing' do
         let(:latest_k8s_deployment_info) do
-          YAML.safe_load(
+          yaml_safe_load_symbolized(
             <<~WORKSPACE_STATUS_YAML
               spec:
                 replicas: 0
@@ -423,7 +427,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
                 conditions:
                 - type: Progressing
             WORKSPACE_STATUS_YAML
-          ).deep_symbolize_keys
+          )
         end
 
         it 'returns the expected actual state' do
@@ -434,7 +438,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
 
       context 'when status progressing and available conditions are unrecognized' do
         let(:latest_k8s_deployment_info) do
-          YAML.safe_load(
+          yaml_safe_load_symbolized(
             <<~WORKSPACE_STATUS_YAML
               spec:
                 replicas: 0
@@ -445,7 +449,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
                 - reason: unrecognized
                   type: Progressing
             WORKSPACE_STATUS_YAML
-          ).deep_symbolize_keys
+          )
         end
 
         it 'returns the expected actual state' do
@@ -456,7 +460,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
     end
 
     context 'when termination_progress is Terminating' do
-      let(:expected_actual_state) { RemoteDevelopment::WorkspaceOperations::States::TERMINATING }
+      let(:expected_actual_state) { states_module::TERMINATING }
       let(:termination_progress) do
         RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualStateCalculator::TERMINATING
       end
@@ -472,7 +476,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
     end
 
     context 'when termination_progress is Terminated' do
-      let(:expected_actual_state) { RemoteDevelopment::WorkspaceOperations::States::TERMINATED }
+      let(:expected_actual_state) { states_module::TERMINATED }
       let(:termination_progress) do
         RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualStateCalculator::TERMINATED
       end
@@ -499,7 +503,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
 
       context "and termination_progress is missing" do
         let(:termination_progress) { nil }
-        let(:expected_actual_state) { RemoteDevelopment::WorkspaceOperations::States::ERROR }
+        let(:expected_actual_state) { states_module::ERROR }
 
         it 'returns the expected actual state' do
           expect(
@@ -512,7 +516,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
       end
 
       context "and termination_progress is Terminated" do
-        let(:expected_actual_state) { RemoteDevelopment::WorkspaceOperations::States::TERMINATED }
+        let(:expected_actual_state) { states_module::TERMINATED }
 
         it 'returns the expected actual state' do
           expect(
@@ -527,7 +531,7 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Input::ActualS
       end
 
       context "and termination_progress is Terminating" do
-        let(:expected_actual_state) { RemoteDevelopment::WorkspaceOperations::States::ERROR }
+        let(:expected_actual_state) { states_module::ERROR }
 
         it 'returns the expected actual state' do
           expect(

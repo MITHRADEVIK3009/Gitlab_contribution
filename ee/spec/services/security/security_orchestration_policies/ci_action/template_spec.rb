@@ -117,7 +117,11 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CiAction::Template,
 
         it 'returns prepared CI configuration with Secret Detection scans' do
           expected_configuration = {
-            rules: [{ if: '$CI_COMMIT_BRANCH' }],
+            rules: [
+              { if: '$AST_ENABLE_MR_PIPELINES == "true" && $CI_PIPELINE_SOURCE == "merge_request_event"' },
+              { if: '$AST_ENABLE_MR_PIPELINES == "true" && $CI_OPEN_MERGE_REQUESTS', when: 'never' },
+              { if: '$CI_COMMIT_BRANCH' }
+            ],
             script: ["/analyzer run"],
             tags: ['runner-tag'],
             stage: 'test',
@@ -126,6 +130,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CiAction::Template,
             allow_failure: true,
             artifacts: {
               access: 'developer',
+              paths: ["gl-secret-detection-report.json"],
               reports: {
                 secret_detection: 'gl-secret-detection-report.json'
               }
@@ -133,7 +138,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CiAction::Template,
             variables: {
               GIT_DEPTH: '50',
               SECURE_ANALYZERS_PREFIX: '$CI_TEMPLATE_REGISTRY_HOST/security-products',
-              SECRETS_ANALYZER_VERSION: '6',
+              SECRETS_ANALYZER_VERSION: '7',
               SECRET_DETECTION_IMAGE_SUFFIX: 'suffix',
               SECRET_DETECTION_EXCLUDED_PATHS: '',
               SECRET_DETECTION_HISTORIC_SCAN: 'false'
@@ -181,12 +186,19 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CiAction::Template,
             dependencies: [],
             script: ['gtcs scan'],
             variables: {
-              CS_ANALYZER_IMAGE: "$CI_TEMPLATE_REGISTRY_HOST/security-products/container-scanning:7",
+              CS_ANALYZER_IMAGE: "$CI_TEMPLATE_REGISTRY_HOST/security-products/container-scanning:8",
               GIT_STRATEGY: 'fetch',
               VARIABLE_1: 10,
               CS_SCHEMA_MODEL: 15
             },
             rules: [
+              {
+                if: '$AST_ENABLE_MR_PIPELINES == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && ' \
+                    '$CI_GITLAB_FIPS_MODE == "true" && $CS_ANALYZER_IMAGE !~ /-(fips|ubi)\z/',
+                variables: { CS_IMAGE_SUFFIX: '-fips' }
+              },
+              { if: '$AST_ENABLE_MR_PIPELINES == "true" && $CI_PIPELINE_SOURCE == "merge_request_event"' },
+              { if: '$AST_ENABLE_MR_PIPELINES == "true" && $CI_OPEN_MERGE_REQUESTS', when: 'never' },
               {
                 if: '$CI_COMMIT_BRANCH && ' \
                     '$CI_GITLAB_FIPS_MODE == "true" && $CS_ANALYZER_IMAGE !~ /-(fips|ubi)\z/',
@@ -290,8 +302,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::CiAction::Template,
       it 'returns prepared CI configuration for Dependency Scanning' do
         expected_variables = {
           'SECURE_ANALYZERS_PREFIX' => "$CI_TEMPLATE_REGISTRY_HOST/security-products",
-          'DS_EXCLUDED_PATHS' => "spec, test, tests, tmp",
-          'DS_MAJOR_VERSION' => 5
+          'DS_EXCLUDED_PATHS' => "spec, test, tests, tmp, node_modules",
+          'DS_MAJOR_VERSION' => 6
         }
 
         expect(config[:variables]).to be_nil

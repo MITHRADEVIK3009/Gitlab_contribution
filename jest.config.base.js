@@ -27,19 +27,12 @@ module.exports = (path, options = {}) => {
   const reporters = ['default'];
   const VUE_JEST_TRANSFORMER = USE_VUE_3 ? '@vue/vue3-jest' : '@vue/vue2-jest';
   const setupFilesAfterEnv = [`<rootDir>/${path}/test_setup.js`, 'jest-canvas-mock'];
-  const vueModuleNameMappers = {};
+  const vueModuleNameMappers = {
+    // consume @gitlab-ui from source to allow us to compile in either Vue 2 or Vue 3
+    '@gitlab/ui/dist/charts$': '@gitlab/ui/src/charts',
+    '@gitlab/ui$': '@gitlab/ui/src',
+  };
   const globals = {};
-
-  if (EXPLICIT_VUE_VERSION) {
-    Object.assign(vueModuleNameMappers, {
-      '^@gitlab/ui/dist/([^.]*)$': [
-        '<rootDir>/node_modules/@gitlab/ui/src/$1.vue',
-        '<rootDir>/node_modules/@gitlab/ui/src/$1.js',
-        '<rootDir>/node_modules/@gitlab/ui/dist/$1.js',
-      ],
-      '^@gitlab/ui$': '<rootDir>/node_modules/@gitlab/ui/src/index.js',
-    });
-  }
 
   if (USE_VUE_3) {
     setupFilesAfterEnv.unshift('<rootDir>/spec/frontend/vue_compat_test_setup.js');
@@ -116,6 +109,8 @@ module.exports = (path, options = {}) => {
     '^shared_queries(/.*)$': '<rootDir>/app/graphql/queries$1',
     '^ee_else_ce(/.*)$': '<rootDir>/app/assets/javascripts$1',
     '^jh_else_ce(/.*)$': '<rootDir>/app/assets/javascripts$1',
+    '^jh_else_ee(/.*)$':
+      '<rootDir>/app/assets/javascripts/vue_shared/components/empty_component.js',
     '^any_else_ce(/.*)$': '<rootDir>/app/assets/javascripts$1',
     '^helpers(/.*)$': '<rootDir>/spec/frontend/__helpers__$1',
     '^vendor(/.*)$': '<rootDir>/vendor/assets/javascripts$1',
@@ -204,6 +199,7 @@ module.exports = (path, options = {}) => {
   const transformIgnoreNodeModules = [
     'vue-test-utils-compat',
     '@gitlab/ui',
+    '@gitlab/duo-ui',
     '@gitlab/favicon-overlay',
     '@gitlab/cluster-client',
     '@gitlab/web-ide',
@@ -216,6 +212,7 @@ module.exports = (path, options = {}) => {
     'monaco-marker-data-provider',
     'monaco-worker-manager',
     'fast-mersenne-twister',
+    'pdfjs-dist',
     'prosemirror-markdown',
     'marked',
     'fault',
@@ -254,7 +251,7 @@ module.exports = (path, options = {}) => {
     transform: {
       '^.+\\.(gql|graphql)$': './spec/frontend/__helpers__/graphql_transformer.js',
       '^.+_worker\\.js$': './spec/frontend/__helpers__/web_worker_transformer.js',
-      '^.+\\.js$': 'babel-jest',
+      '^.+\\.m?js$': 'babel-jest',
       '^.+\\.vue$': VUE_JEST_TRANSFORMER,
       'spec/frontend/editor/schema/ci/yaml_tests/.+\\.(yml|yaml)$':
         './spec/frontend/__helpers__/yaml_transformer.js',

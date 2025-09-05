@@ -21,14 +21,14 @@ RSpec.describe Namespaces::Storage::LimitAlertComponentBuilder, :saas, feature_c
         enforce_namespace_storage_limit(group)
       end
 
-      it 'builds a LimitAlertComponent' do
-        is_expected.to be_instance_of(Namespaces::Storage::LimitAlertComponent)
+      it 'builds a NamespaceLimit::AlertComponent' do
+        is_expected.to be_instance_of(Namespaces::Storage::NamespaceLimit::AlertComponent)
       end
     end
 
     context 'when repository limit is enforced' do
-      it 'builds a RepositoryLimitAlertComponent' do
-        is_expected.to be_instance_of(Namespaces::Storage::RepositoryLimitAlertComponent)
+      it 'builds a RepositoryLimit::AlertComponent' do
+        is_expected.to be_instance_of(Namespaces::Storage::RepositoryLimit::AlertComponent)
       end
     end
   end

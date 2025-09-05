@@ -3,18 +3,20 @@ import { GlAlert, GlLink, GlSprintf } from '@gitlab/ui';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import LocalStorageSync from '~/vue_shared/components/local_storage_sync.vue';
 import { s__ } from '~/locale';
+import { ACTION_LIMIT } from 'ee/security_orchestration/components/policies/constants';
 
 export default {
+  ACTION_LIMIT,
   SCAN_EXECUTION_ACTION_LIMIT_PATH: helpPagePath(
     'user/application_security/policies/scan_execution_policies',
   ),
   BANNER_STORAGE_KEY: 'security_policies_exceeding_actions_18',
   i18n: {
     bannerTitle: s__(
-      'SecurityOrchestration|Maximum action limit for scan execution policies will be enabled in 18.0',
+      'SecurityOrchestration|Maximum action limit for scan execution policies exceeded',
     ),
     bannerDescription: s__(
-      'SecurityOrchestration|SecurityOrchestration|Scan execution policies with more than %{maxCount} actions detected. Those policies will not work after GitLab 18.0 (May 15, 2025). Before then you must edit these policies to reduce the number of actions.',
+      'SecurityOrchestration|A scan execution policy exceeds the limit of %{maxCount} actions per policy. Remove or separate out actions across multiple policies to reduce the number of actions in one policy.',
     ),
   },
   name: 'ExceedingActionsBanner',
@@ -24,7 +26,6 @@ export default {
     GlSprintf,
     LocalStorageSync,
   },
-  inject: ['maxScanExecutionPolicyActions'],
   data() {
     return {
       alertDismissed: false,
@@ -49,8 +50,9 @@ export default {
   <local-storage-sync v-model="alertDismissed" :storage-key="$options.BANNER_STORAGE_KEY">
     <gl-alert
       v-if="!alertDismissed"
-      :title="$options.i18n.bannerTitle"
       :dismissible="true"
+      :title="$options.i18n.bannerTitle"
+      variant="danger"
       @dismiss="dismissAlert"
     >
       <p class="gl-mb-0">
@@ -61,7 +63,7 @@ export default {
             }}</gl-link>
           </template>
           <template #maxCount>
-            {{ maxScanExecutionPolicyActions }}
+            {{ $options.ACTION_LIMIT }}
           </template>
         </gl-sprintf>
       </p>

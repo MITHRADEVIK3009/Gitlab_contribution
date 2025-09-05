@@ -1,6 +1,7 @@
 import { isUndefined } from 'lodash';
 import { TYPENAME_GROUP, TYPENAME_PROJECT } from '~/graphql_shared/constants';
 import { nMonthsBefore } from '~/lib/utils/datetime_utility';
+import { TREND_STYLE_DESC } from 'ee/analytics/dashboards/constants';
 
 const METRIC_IDENTIFIERS = [
   'lead_time_for_changes',
@@ -217,7 +218,7 @@ export const mockComparativeTableData = [
       value: 'Lead time for changes',
       identifier: 'lead_time_for_changes',
     },
-    invertTrendColor: true,
+    trendStyle: TREND_STYLE_DESC,
     thisMonth: {
       value: '0.5 d',
       change: -0.8611111111111112,
@@ -236,7 +237,7 @@ export const mockComparativeTableData = [
       value: 'Time to restore service',
       identifier: 'time_to_restore_service',
     },
-    invertTrendColor: true,
+    trendStyle: TREND_STYLE_DESC,
     thisMonth: {
       value: '0.05 d',
       change: -0.9974999999999999,
@@ -255,7 +256,7 @@ export const mockComparativeTableData = [
       value: 'Change failure rate',
       identifier: 'change_failure_rate',
     },
-    invertTrendColor: true,
+    trendStyle: TREND_STYLE_DESC,
     thisMonth: {
       value: '0.005%',
       change: -0.99875,
@@ -274,7 +275,7 @@ export const mockComparativeTableData = [
       value: 'Lead time',
       identifier: 'lead_time',
     },
-    invertTrendColor: true,
+    trendStyle: TREND_STYLE_DESC,
     lastMonth: {
       change: 1,
       value: '4.0 d',
@@ -293,7 +294,7 @@ export const mockComparativeTableData = [
       value: 'Cycle time',
       identifier: 'cycle_time',
     },
-    invertTrendColor: true,
+    trendStyle: TREND_STYLE_DESC,
     lastMonth: {
       change: 0,
       value: '-',
@@ -428,7 +429,7 @@ export const mockComparativeTableData = [
       identifier: 'vulnerability_critical',
       value: 'Critical vulnerabilities over time',
     },
-    invertTrendColor: true,
+    trendStyle: TREND_STYLE_DESC,
     lastMonth: {
       change: null,
       value: 0,
@@ -447,7 +448,7 @@ export const mockComparativeTableData = [
       identifier: 'vulnerability_high',
       value: 'High vulnerabilities over time',
     },
-    invertTrendColor: true,
+    trendStyle: TREND_STYLE_DESC,
     lastMonth: {
       change: null,
       value: 3,
@@ -578,102 +579,6 @@ export const mockLastVulnerabilityCountData = {
   low: 4,
 };
 
-export const mockDoraMetricsResponseData = {
-  metrics: [
-    {
-      date: null,
-      deployment_frequency: 23.75,
-      change_failure_rate: 0.056578947368421055,
-      lead_time_for_changes: 23508,
-      time_to_restore_service: 72080,
-      __typename: 'DoraMetric',
-    },
-  ],
-  __typename: 'Dora',
-};
-
-export const mockFlowMetricsResponseData = {
-  issues: {
-    unit: null,
-    value: 10,
-    identifier: 'issues',
-    links: [],
-    title: 'New issues',
-    __typename: 'ValueStreamAnalyticsMetric',
-  },
-  issues_completed: {
-    unit: 'issues',
-    value: 109,
-    identifier: 'issues_completed',
-    links: [
-      {
-        label: 'Dashboard',
-        name: 'Issues Completed',
-        docsLink: null,
-        url: '/groups/toolbox/-/issues_analytics',
-        __typename: 'ValueStreamMetricLinkType',
-      },
-      {
-        label: 'Go to docs',
-        name: 'Issues Completed',
-        docsLink: true,
-        url: '/help/user/analytics/index#definitions',
-        __typename: 'ValueStreamMetricLinkType',
-      },
-    ],
-    title: 'Issues Completed',
-    __typename: 'ValueStreamAnalyticsMetric',
-  },
-  cycle_time: {
-    unit: 'days',
-    value: null,
-    identifier: 'cycle_time',
-    links: [],
-    title: 'Cycle time',
-    __typename: 'ValueStreamAnalyticsMetric',
-  },
-  lead_time: {
-    unit: 'days',
-    value: 10,
-    identifier: 'lead_time',
-    links: [
-      {
-        label: 'Dashboard',
-        name: 'Lead time',
-        docsLink: null,
-        url: '/groups/test-graphql-dora/-/issues_analytics',
-        __typename: 'ValueStreamMetricLinkType',
-      },
-      {
-        label: 'Go to docs',
-        name: 'Lead time',
-        docsLink: true,
-        url: '/help/user/analytics/index#definitions',
-        __typename: 'ValueStreamMetricLinkType',
-      },
-    ],
-    title: 'Lead time',
-    __typename: 'ValueStreamAnalyticsMetric',
-  },
-  deploys: {
-    unit: null,
-    value: 751,
-    identifier: 'deploys',
-    links: [],
-    title: 'Deploys',
-    __typename: 'ValueStreamAnalyticsMetric',
-  },
-  median_time_to_merge: {
-    unit: 'days',
-    value: '0.3',
-    identifier: 'median_time_to_merge',
-    links: [],
-    title: 'Time to Merge',
-    __typename: 'ValueStreamAnalyticsMetric',
-  },
-  __typename: 'GroupValueStreamAnalyticsFlowMetrics',
-};
-
 export const mockMergeRequestsResponseData = {
   merge_request_throughput: 10,
   __typename: 'MergeRequestConnection',
@@ -684,6 +589,17 @@ export const mockContributorCountResponseData = {
   count: 4,
   recordedAt: '2024-01-11T19:11:05Z',
   __typename: 'ValueStreamDashboardCount',
+};
+
+export const mockAggregatedPipelineMetricsResponseData = {
+  pipelineCount: 100,
+  pipelineSuccessCount: 50,
+  pipelineFailedCount: 25,
+  durationStatistics: {
+    pipelineDurationMedian: 39600,
+    __typename: 'CiDurationStatistics',
+  },
+  __typename: 'PipelineAnalyticsPeriod',
 };
 
 export const MOCK_LABELS = [
@@ -718,8 +634,7 @@ export const filterLabelsGroupQuery = `query ($fullPath: ID!) {
       }
     }
   }
-}
-`;
+}`;
 
 export const filterLabelsProjectQuery = `query ($fullPath: ID!) {
   namespace: project(fullPath: $fullPath) {
@@ -739,19 +654,24 @@ export const filterLabelsProjectQuery = `query ($fullPath: ID!) {
       }
     }
   }
-}
-`;
+}`;
 
 export const mockGroup = {
   id: 'gid://gitlab/Group/10',
   name: 'Group 10',
+  fullName: 'Group 10',
   webUrl: 'gdk.test/groups/group-10',
+  avatarUrl: 'avatar.png',
+  visibility: 'Public',
   __typename: TYPENAME_GROUP,
 };
 
 export const mockProject = {
   id: 'gid://gitlab/Project/20',
   name: 'Project 20',
+  fullName: 'Group 10 / Project 20',
   webUrl: 'gdk.test/group-10/project-20',
+  avatarUrl: 'avatar.png',
+  visibility: 'Private',
   __typename: TYPENAME_PROJECT,
 };

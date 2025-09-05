@@ -13,8 +13,9 @@ module Gitlab
     #
     # Returns an Array containing all the Groups, including their preloaded
     # plans.
-    # rubocop: disable CodeReuse/ActiveRecord
     def preload(groups)
+      return groups unless ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+
       groups_relation = activerecord_relation(groups)
 
       return if groups_relation.null_relation?
@@ -25,16 +26,14 @@ module Gitlab
 
       all_plan_ids = Set.new
 
-      # A Hash that for every group ID maps _all_ the plan IDs this group has
-      # access to.
       plans_map = groups_and_ancestors
-        .each_with_object(Hash.new { |h, k| h[k] = [] }) do |group, hash|
+        .each_with_object({}) do |group, hash|
           current = group
 
           while current
 
             if (plan_id = current.hosted_plan_id)
-              hash[group.id] << plan_id
+              hash[group.id] = plan_id
               all_plan_ids << plan_id
             end
 
@@ -44,12 +43,12 @@ module Gitlab
 
       # Grab all the plans for all the Groups, using only a single query.
       plans = Plan
-        .where(id: all_plan_ids.to_a)
+        .id_in(all_plan_ids.to_a)
         .index_by(&:id)
 
       # Assign all the plans to the groups that have access to them.
       groups.each do |group|
-        group.memoized_plans = plans_map[group.id].map { |id| plans[id] }
+        group.actual_plan = plans[plans_map[group.id]]
       end
     end
 
@@ -68,9 +67,8 @@ module Gitlab
       if groups.is_a?(ActiveRecord::Relation)
         groups
       else
-        Group.where(id: groups)
+        Group.id_in(groups)
       end
     end
-    # rubocop: enable CodeReuse/ActiveRecord
   end
 end

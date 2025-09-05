@@ -1,36 +1,33 @@
+import GroupsListItemPlanBadge from 'ee_component/vue_shared/components/groups_list/groups_list_item_plan_badge.vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
-import waitForPromises from 'helpers/wait_for_promises';
 import GroupsListItem from '~/vue_shared/components/groups_list/groups_list_item.vue';
-import GroupListItemInactiveBadge from 'ee_component/vue_shared/components/groups_list/group_list_item_inactive_badge.vue';
+import waitForPromises from 'helpers/wait_for_promises';
+import { stubComponent } from 'helpers/stub_component';
 import { groups } from 'jest/vue_shared/components/groups_list/mock_data';
 
-describe('GroupsListItemEE', () => {
+describe('GroupsListItem', () => {
   let wrapper;
 
   const [group] = groups;
 
-  const defaultProps = { group };
+  const defaultPropsData = { group };
 
-  const createComponent = ({ props = {} } = {}) => {
+  const createComponent = ({ propsData = {} } = {}) => {
     wrapper = shallowMountExtended(GroupsListItem, {
-      propsData: { ...defaultProps, ...props },
+      propsData: { ...defaultPropsData, ...propsData },
+      stubs: {
+        GroupsListItemPlanBadge: stubComponent(GroupsListItemPlanBadge),
+      },
     });
   };
 
-  const findInactiveBadge = () => wrapper.findComponent(GroupListItemInactiveBadge);
+  it('renders plan badge and passes group prop', async () => {
+    createComponent();
 
-  describe('GroupListItemInactiveBadgeEE', () => {
-    it('does not render inactive badge when import is not resolved', () => {
-      createComponent();
+    await waitForPromises();
 
-      expect(findInactiveBadge().exists()).toBe(false);
-    });
-
-    it('renders inactive badge once import is resolved', async () => {
-      createComponent();
-      await waitForPromises();
-
-      expect(findInactiveBadge().exists()).toBe(true);
+    expect(wrapper.findComponent(GroupsListItemPlanBadge).props()).toEqual({
+      group,
     });
   });
 });

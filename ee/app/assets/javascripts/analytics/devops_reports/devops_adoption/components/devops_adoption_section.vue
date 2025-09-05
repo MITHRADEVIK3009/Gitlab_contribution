@@ -46,10 +46,6 @@ export default {
       type: Array,
       required: true,
     },
-    searchTerm: {
-      type: String,
-      required: true,
-    },
     isLoadingGroups: {
       type: Boolean,
       required: true,
@@ -66,7 +62,7 @@ export default {
   <gl-loading-icon v-if="isLoading" size="lg" class="gl-my-5" />
   <div v-else-if="hasEnabledNamespaceData" class="gl-mt-3">
     <div class="gl-mb-3" data-testid="tableHeader">
-      <p class="gl-text-gray-400">
+      <p class="gl-text-subtle">
         <gl-sprintf :message="$options.i18n.tableHeaderText">
           <template #timestamp>{{ timestamp }}</template>
         </gl-sprintf>
@@ -74,7 +70,6 @@ export default {
 
       <devops-adoption-add-dropdown
         class="gl-mb-3 md:gl-hidden"
-        :search-term="searchTerm"
         :groups="groups"
         :enabled-namespaces="enabledNamespaces"
         :is-loading-groups="isLoadingGroups"

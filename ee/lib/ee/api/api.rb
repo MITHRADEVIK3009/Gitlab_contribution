@@ -6,15 +6,18 @@ module EE
       extend ActiveSupport::Concern
 
       prepended do
-        use ::Gitlab::Middleware::IpRestrictor
-
         mount ::EE::API::GroupBoards
 
+        mount ::API::AdminMemberRoles
         mount ::API::Admin::Search::Zoekt
         mount ::API::Admin::Search::Migrations
+        mount ::API::Admin::Security::CompliancePolicySettings
+        mount ::API::Admin::DataManagement
         mount ::API::AuditEvents
         mount ::API::Clusters::AgentUrlConfigurations
         mount ::API::ProjectApprovalRules
+        mount ::API::ProjectSecuritySettings
+        mount ::API::GroupSecuritySettings
         mount ::API::GroupApprovalRules
         mount ::API::StatusChecks
         mount ::API::ProjectApprovalSettings
@@ -35,6 +38,7 @@ module EE
         mount ::API::License
         mount ::API::ProjectMirror
         mount ::API::ProjectPushRule
+        mount ::API::RemoteDevelopment::API
         mount ::API::GroupPushRule
         mount ::API::MergeTrains
         mount ::API::MemberRoles
@@ -44,6 +48,7 @@ module EE
         mount ::API::MergeRequestDependencies
         mount ::API::Scim::GroupScim
         mount ::API::Scim::InstanceScim
+        mount ::API::Manage::Groups
         mount ::API::ServiceAccounts
         mount ::API::ManagedLicenses
         mount ::API::ProjectApprovals
@@ -51,6 +56,7 @@ module EE
         mount ::API::Vulnerabilities
         mount ::API::VulnerabilityFindings
         mount ::API::VulnerabilityIssueLinks
+        mount ::API::VulnerabilityArchiveExports
         mount ::API::VulnerabilityExports
         mount ::API::MergeRequestApprovalRules
         mount ::API::ProjectAliases
@@ -69,12 +75,22 @@ module EE
         mount ::API::GroupProtectedBranches
         mount ::API::DependencyListExports
         mount ::API::GroupServiceAccounts
+        mount ::API::GroupEnterpriseUsers
         mount ::API::Ai::Llm::GitCommand
         mount ::API::Ai::DuoWorkflows::Workflows
+        mount ::API::Ai::DuoWorkflows::WorkflowsInternal
+        mount ::API::Ai::ThirdPartyAgents
         mount ::API::CodeSuggestions
         mount ::API::Chat
         mount ::API::DuoCodeReview
         mount ::API::SecurityScans
+        mount ::API::ComplianceExternalControls
+        mount ::API::Security::VulnerabilityScanning::SbomScans
+        mount ::API::VirtualRegistries::Packages::Maven::Registries
+        mount ::API::VirtualRegistries::Packages::Maven::Upstreams
+        mount ::API::VirtualRegistries::Packages::Maven::RegistryUpstreams
+        mount ::API::VirtualRegistries::Packages::Maven::Cache::Entries
+        mount ::API::VirtualRegistries::Packages::Maven::Endpoints
 
         mount ::API::Internal::AppSec::Dast::SiteValidations
         mount ::API::Internal::Search::Zoekt

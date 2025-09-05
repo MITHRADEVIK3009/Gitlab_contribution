@@ -2,27 +2,35 @@
 stage: Package
 group: Package Registry
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+title: Composer API
 ---
 
-# Composer API
+{{< details >}}
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
 
-This is the API documentation for [Composer Packages](../../user/packages/composer_repository/index.md).
+{{< /details >}}
 
-WARNING:
+This is the API documentation for [Composer Packages](../../user/packages/composer_repository/_index.md).
+
+{{< alert type="warning" >}}
+
 This API is used by the [Composer package manager client](https://getcomposer.org/)
 and is generally not meant for manual consumption.
 
-For instructions on how to upload and install Composer packages from the GitLab
-package registry, see the [Composer package registry documentation](../../user/packages/composer_repository/index.md).
+{{< /alert >}}
 
-NOTE:
+For instructions on how to upload and install Composer packages from the GitLab
+package registry, see the [Composer package registry documentation](../../user/packages/composer_repository/_index.md).
+
+{{< alert type="note" >}}
+
 These endpoints do not adhere to the standard API authentication methods.
-See the [Composer Package Registry documentation](../../user/packages/composer_repository/index.md)
+See the [Composer package registry documentation](../../user/packages/composer_repository/_index.md)
 for details on which headers and token types are supported. Undocumented authentication methods might be removed in the future.
+
+{{< /alert >}}
 
 ## Base repository request
 
@@ -37,7 +45,8 @@ GET group/:id/-/packages/composer/packages
 | `id`      | string | yes      | The ID or full path of the group. |
 
 ```shell
-curl --user <username>:<personal_access_token> "https://gitlab.example.com/api/v4/group/1/-/packages/composer/packages"
+curl --user <username>:<personal_access_token> \
+  --url "https://gitlab.example.com/api/v4/group/1/-/packages/composer/packages"
 ```
 
 Example response:
@@ -61,7 +70,7 @@ This endpoint is used by Composer V1 and V2. To see the V2-specific response, in
 ```shell
 curl --user <username>:<personal_access_token> \
      --header "User-Agent: Composer/2" \
-     "https://gitlab.example.com/api/v4/group/1/-/packages/composer/packages"
+     --url "https://gitlab.example.com/api/v4/group/1/-/packages/composer/packages"
 ```
 
 Example response:
@@ -88,7 +97,8 @@ GET group/:id/-/packages/composer/p/:sha
 | `sha`     | string | yes | The provider SHA, provided by the Composer [base request](#base-repository-request). |
 
 ```shell
-curl --user <username>:<personal_access_token> "https://gitlab.example.com/api/v4/group/1/-/packages/composer/p/082df4a5035f8725a12i4a3d2da5e6aaa966d06843d0a5c6d499313810427bd6"
+curl --user <username>:<personal_access_token> \
+  --url "https://gitlab.example.com/api/v4/group/1/-/packages/composer/p/082df4a5035f8725a12i4a3d2da5e6aaa966d06843d0a5c6d499313810427bd6"
 ```
 
 Example response:
@@ -123,7 +133,8 @@ the table:
 | `sha`          | string | yes      | The SHA digest of the package, provided by the [V1 packages list](#v1-packages-list). |
 
 ```shell
-curl --user <username>:<personal_access_token> "https://gitlab.example.com/api/v4/group/1/-/packages/composer/my-org/my-composer-package%245c873497cdaa82eda35af5de24b789be92dfb6510baf117c42f03899c166b6e7"
+curl --user <username>:<personal_access_token> \
+  --url "https://gitlab.example.com/api/v4/group/1/-/packages/composer/my-org/my-composer-package%245c873497cdaa82eda35af5de24b789be92dfb6510baf117c42f03899c166b6e7"
 ```
 
 Example response:
@@ -187,7 +198,8 @@ GET group/:id/-/packages/composer/p2/:package_name
 | `package_name` | string | yes      | The name of the package. |
 
 ```shell
-curl --user <username>:<personal_access_token> "https://gitlab.example.com/api/v4/group/1/-/packages/composer/p2/my-org/my-composer-package"
+curl --user <username>:<personal_access_token> \
+  --url "https://gitlab.example.com/api/v4/group/1/-/packages/composer/p2/my-org/my-composer-package"
 ```
 
 Example response:
@@ -253,7 +265,8 @@ POST projects/:id/packages/composer
 
 ```shell
 curl --request POST --user <username>:<personal_access_token> \
-     --data tag=v1.0.0 "https://gitlab.example.com/api/v4/projects/1/packages/composer"
+     --data tag=v1.0.0 \
+     --url "https://gitlab.example.com/api/v4/projects/1/packages/composer"
 ```
 
 Example response:
@@ -281,13 +294,15 @@ GET projects/:id/packages/composer/archives/:package_name
 | `sha`          | string | yes      | The target SHA of the requested package version. |
 
 ```shell
-curl --user <username>:<personal_access_token> "https://gitlab.example.com/api/v4/projects/1/packages/composer/archives/my-org/my-composer-package.zip?sha=673594f85a55fe3c0eb45df7bd2fa9d95a1601ab"
+curl --user <username>:<personal_access_token> \
+  --url "https://gitlab.example.com/api/v4/projects/1/packages/composer/archives/my-org/my-composer-package.zip?sha=673594f85a55fe3c0eb45df7bd2fa9d95a1601ab"
 ```
 
 Write the output to file:
 
 ```shell
-curl --user <username>:<personal_access_token> "https://gitlab.example.com/api/v4/projects/1/packages/composer/archives/my-org/my-composer-package.zip?sha=673594f85a55fe3c0eb45df7bd2fa9d95a1601ab" >> package.tar.gz
+curl --user <username>:<personal_access_token> \
+  --url "https://gitlab.example.com/api/v4/projects/1/packages/composer/archives/my-org/my-composer-package.zip?sha=673594f85a55fe3c0eb45df7bd2fa9d95a1601ab" >> package.tar.gz
 ```
 
 This writes the downloaded file to `package.tar.gz` in the current directory.

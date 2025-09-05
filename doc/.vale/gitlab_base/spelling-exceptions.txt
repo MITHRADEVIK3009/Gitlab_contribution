@@ -2,6 +2,7 @@ accessor
 accessors
 ACLs
 Adafruit
+Agentic
 Airbnb
 Airtable
 Akismet
@@ -74,6 +75,7 @@ Azure
 B-tree
 backfilling
 backfills
+backoff
 backport
 backported
 backporting
@@ -113,6 +115,7 @@ Buildah
 Buildkite
 buildpack
 buildpacks
+Buildx
 bundler
 bundlers
 burndown
@@ -171,6 +174,7 @@ CMKs
 CNAs
 CNs
 Cobertura
+Codeberg
 Codeception
 Codecov
 codenames
@@ -182,8 +186,10 @@ Coinbase
 colocate
 colocated
 colocating
-commit's
+Colorama
 Command Palette
+commit's
+committer's
 CommonMark
 compilable
 composable
@@ -221,7 +227,9 @@ CTAs
 CTEs
 CUnit
 customappsso
+CVE
 CVEs
+CVSS
 CWEs
 cybersecurity
 CycloneDX
@@ -249,6 +257,7 @@ deduplicated
 deduplicates
 deduplicating
 deduplication
+Deepin
 delegators
 deliverables
 denormalization
@@ -305,6 +314,7 @@ dogfooding
 dogfoods
 DOMPurify
 dotenv
+dotfiles
 doublestar
 downvoted
 downvotes
@@ -327,9 +337,11 @@ enqueued
 enqueues
 enricher
 enrichers
+Entra
 enum
 enums
 Enviroments
+EPSS
 ESLint
 ESXi
 ETag
@@ -373,6 +385,7 @@ Flutterwave
 Flycheck
 focusable
 Forgerock
+Forky
 formatters
 Fortanix
 Fortinet
@@ -391,6 +404,8 @@ Gemojione
 getter
 getters
 gettext
+gibibyte
+gibibytes
 GIDs
 gists
 Git
@@ -411,6 +426,7 @@ GLQL's
 Gmail
 Godep
 Golang
+Goldmark
 Gollum
 Google
 goroutine
@@ -509,7 +525,9 @@ kaniko
 Karma
 Kata
 KCachegrind
+keepalive
 Kerberos
+KEV
 Keycloak
 keyless
 keyset
@@ -518,6 +536,8 @@ keystore
 keytab
 keytabs
 Kibana
+kibibyte
+kibibytes
 Kinesis
 Klar
 Knative
@@ -533,6 +553,9 @@ Kucoin
 Kustomization
 Kustomize
 kwargs
+LangChain
+LangGraph
+LangSmith
 Laravel
 LaunchDarkly
 ldapsearch
@@ -542,6 +565,7 @@ Lemmy
 libFuzzer
 Libgcrypt
 Libravatar
+LinuxMint
 liveness
 LLM
 LLMs
@@ -560,6 +584,7 @@ Lookbook
 lookups
 loopback
 LSP
+Lts
 Lua
 Lucene
 Lucidchart
@@ -580,6 +605,9 @@ matchers
 Matomo
 Mattermost
 mbox
+mebibyte
+mebibytes
+megarepo
 memoization
 memoize
 memoized
@@ -643,6 +671,7 @@ nosniff
 noteable
 noteables
 npm
+NTFSSecurity
 NuGet
 nullability
 nullable
@@ -656,7 +685,6 @@ offboarded
 offboarding
 offboards
 OIDs
-OKRs
 OKRs
 Okta
 OLM
@@ -674,6 +702,7 @@ OSs
 OTel
 outdent
 Overcommit
+Packagecloud
 Packagist
 packfile
 packfiles
@@ -761,6 +790,7 @@ pseudonymizer
 Pulumi
 Puma
 Pumble
+Pylint
 PyPI
 pytest
 Python
@@ -906,6 +936,8 @@ SHAs
 shfmt
 Shippo
 Shopify
+shortcode
+shortcodes
 Sidekiq
 Sigstore
 Silverlight
@@ -1059,6 +1091,7 @@ triaged
 triages
 triaging
 Trivy
+Trixie
 Truststore
 truthy
 Twilio
@@ -1070,6 +1103,11 @@ Ubuntu
 Udemy
 UI
 UIDs
+ulimit
+Ulyana
+Ulyssa
+Uma
+Una
 unapplied
 unapprove
 unapproved
@@ -1166,6 +1204,7 @@ unstashing
 unsynced
 unsynchronized
 untarred
+untrack
 untracked
 untrusted
 unverified
@@ -1224,7 +1263,9 @@ worktree
 worktrees
 Worldline
 Xcode
+Xenial
 Xeon
+Xerus
 XPath
 Yandex
 YouTrack

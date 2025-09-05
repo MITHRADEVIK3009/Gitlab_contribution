@@ -14,6 +14,7 @@ query groupVulnerabilities(
   $scannerId: [VulnerabilitiesScannerID!]
   $state: [VulnerabilityState!]
   $dismissalReason: [VulnerabilityDismissalReason!]
+  $identifierName: String
   $sort: VulnerabilitySort
   $hasIssues: Boolean
   $hasResolution: Boolean
@@ -23,6 +24,9 @@ query groupVulnerabilities(
   $vetEnabled: Boolean = false
   $clusterAgentId: [ClustersAgentID!]
   $owaspTopTen: [VulnerabilityOwaspTop10!]
+  $owaspTopTen2021: [VulnerabilityOwasp2021Top10!]
+  $includeSeverityOverrides: Boolean = false
+  $reachability: ReachabilityType
 ) {
   group(fullPath: $fullPath) {
     id
@@ -46,6 +50,9 @@ query groupVulnerabilities(
       hasAiResolution: $hasAiResolution
       clusterAgentId: $clusterAgentId
       owaspTopTen: $owaspTopTen
+      owaspTopTen2021: $owaspTopTen2021
+      identifierName: $identifierName
+      reachability: $reachability
     ) {
       nodes {
         ...VulnerabilityFragment

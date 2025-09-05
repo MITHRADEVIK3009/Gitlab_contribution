@@ -3,55 +3,72 @@
 require 'spec_helper'
 
 RSpec.describe ::Ci::Runners::UnregisterRunnerService, '#execute', feature_category: :runner do
-  let(:audit_service) { instance_double(::AuditEvents::UnregisterRunnerAuditEventService) }
+  let_it_be(:group) { create(:group) }
+
   let(:current_user) { nil }
   let(:token) { 'abc123' }
+  let(:expected_message) do
+    if runner.contacted_at.nil?
+      'Unregistered %{runner_type} CI runner, never contacted'
+    else
+      'Unregistered %{runner_type} CI runner, last contacted %{runner_contacted_at}'
+    end
+  end
 
-  subject { described_class.new(runner, current_user || token).execute }
+  let(:expected_audit_kwargs) do
+    {
+      name: 'ci_runner_unregistered',
+      message: expected_message,
+      runner_contacted_at: runner.contacted_at
+    }
+  end
+
+  subject(:execute) { described_class.new(runner, current_user || token).execute }
+
+  shared_examples 'a service logging a runner audit event' do
+    it 'logs an audit event with the instance scope' do
+      expect_next_instance_of(
+        ::AuditEvents::RunnerAuditEventService,
+        runner, expected_author, expected_token_scope, **expected_audit_kwargs
+      ) do |service|
+        expect(service).to receive(:track_event).once.and_call_original
+      end
+
+      expect(execute).to be_success
+    end
+  end
 
   context 'on an instance runner' do
     let(:runner) { create(:ci_runner) }
+    let(:expected_author) { token }
+    let(:expected_token_scope) { an_instance_of(::Gitlab::Audit::InstanceScope) }
 
-    it 'logs an audit event with the instance scope' do
-      expect(audit_service).to receive(:track_event).once.and_return('track_event_return_value')
-      expect(::AuditEvents::UnregisterRunnerAuditEventService).to receive(:new)
-        .with(runner, token, nil)
-        .once.and_return(audit_service)
-
-      subject
-    end
+    it_behaves_like 'a service logging a runner audit event'
   end
 
   context 'on a group runner' do
-    let(:group) { create(:group) }
     let(:runner) { create(:ci_runner, :group, groups: [group]) }
-    let(:current_user) { build(:user) }
+    let(:current_user) { create(:user) }
+    let(:expected_author) { current_user }
+    let(:expected_token_scope) { group }
 
-    it 'logs an audit event with the group scope' do
-      expect(audit_service).to receive(:track_event).once.and_return('track_event_return_value')
-      expect(::AuditEvents::UnregisterRunnerAuditEventService).to receive(:new)
-        .with(runner, current_user, group)
-        .once.and_return(audit_service)
-
-      subject
-    end
+    it_behaves_like 'a service logging a runner audit event'
   end
 
   context 'on a project runner' do
-    let(:project1) { create(:project) }
-    let(:project2) { create(:project) }
-    let(:runner) { create(:ci_runner, :project, projects: [project1, project2]) }
+    let(:projects) { create_list(:project, 2, namespace: group) }
+    let(:runner) { create(:ci_runner, :project, projects: projects) }
 
-    it 'logs an audit event per project' do
-      expect(audit_service).to receive(:track_event).twice.and_return('track_event_return_value')
-      expect(::AuditEvents::UnregisterRunnerAuditEventService).to receive(:new)
-        .with(runner, token, project1)
-        .once.and_return(audit_service)
-      expect(::AuditEvents::UnregisterRunnerAuditEventService).to receive(:new)
-        .with(runner, token, project2)
-        .once.and_return(audit_service)
+    it 'logs an audit event for each project' do
+      projects.each do |project|
+        expect_next_instance_of(
+          ::AuditEvents::RunnerAuditEventService, runner, token, project, **expected_audit_kwargs
+        ) do |service|
+          expect(service).to receive(:track_event).once.and_call_original
+        end
+      end
 
-      subject
+      execute
     end
   end
 end

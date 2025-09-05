@@ -8,12 +8,14 @@ module Geo
       ::GroupWikiRepository
     end
 
-    def self.git_access_class
-      ::Gitlab::GitAccessWiki
+    # @return [String] human-readable title.
+    def self.replicable_title
+      s_('Geo|Group Wiki Repository')
     end
 
-    def self.no_repo_message
-      git_access_class.error_message(:no_group_repo)
+    # @return [String] pluralized human-readable title.
+    def self.replicable_title_plural
+      s_('Geo|Group Wiki Repositories')
     end
 
     override :housekeeping_enabled?

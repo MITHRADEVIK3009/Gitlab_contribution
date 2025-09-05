@@ -3,6 +3,7 @@ import { GlFormGroup, GlFormSelect } from '@gitlab/ui';
 import countriesQuery from 'ee/subscriptions/graphql/queries/countries.query.graphql';
 import statesQuery from 'ee/subscriptions/graphql/queries/states.query.graphql';
 import autofocusonshow from '~/vue_shared/directives/autofocusonshow';
+import { __ } from '~/locale';
 import {
   COUNTRIES_WITH_STATES_ALLOWED,
   LEADS_COUNTRY_LABEL,
@@ -49,17 +50,35 @@ export default {
     stateSelectPrompt: TRIAL_STATE_PROMPT,
   },
   computed: {
-    countryClass() {
-      return this.trackActionForErrors ? 'js-track-error-gl-select' : '';
+    trackClass() {
+      return this.trackActionForErrors ? 'js-track-error' : '';
     },
     countryOptionsWithDefault() {
-      return [
-        {
-          name: this.$options.i18n.countrySelectPrompt,
-          id: '',
-        },
-        ...this.countries,
+      const topCountries = [
+        { id: 'US', name: __('United States of America') },
+        { id: 'GB', name: __('United Kingdom') },
+        { id: 'CA', name: __('Canada') },
+        { id: 'DE', name: __('Germany') },
+        { id: 'FR', name: __('France') },
       ];
+
+      const separator = {
+        id: 'separator',
+        name: '──────────',
+        disabled: true,
+      };
+
+      const initialOption = {
+        name: this.$options.i18n.countrySelectPrompt,
+        id: '',
+      };
+
+      const topCountryIds = topCountries.map((country) => country.id);
+      const remainingCountries = this.countries.filter(
+        (country) => !topCountryIds.includes(country.id),
+      );
+
+      return [initialOption, ...topCountries, separator, ...remainingCountries];
     },
     stateRequired() {
       return COUNTRIES_WITH_STATES_ALLOWED.includes(this.selectedCountry);
@@ -126,7 +145,8 @@ export default {
         id="country"
         v-model="selectedCountry"
         name="country"
-        :class="countryClass"
+        class="gl-field-error-anchor"
+        :select-class="trackClass"
         :options="countryOptionsWithDefault"
         value-field="id"
         text-field="name"
@@ -137,21 +157,24 @@ export default {
       />
     </gl-form-group>
     <gl-form-group
-      v-if="showState"
+      :class="{ 'gl-hidden': !showState }"
       :label="$options.i18n.stateLabel"
       label-size="sm"
       label-for="state"
+      data-testid="state-form-group"
     >
       <gl-form-select
         id="state"
         v-model="selectedState"
         v-autofocusonshow
         name="state"
+        class="gl-field-error-anchor"
+        :select-class="trackClass"
         :options="stateOptionsWithDefault"
         value-field="id"
         text-field="name"
         data-testid="state-dropdown"
-        :required="required"
+        :required="showState"
         @change="selected"
       />
     </gl-form-group>

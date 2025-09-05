@@ -8,7 +8,10 @@ import { CURRENT_DATE } from '../audit_events/constants';
 import {
   FRAMEWORKS_FILTER_TYPE_FRAMEWORK,
   FRAMEWORKS_FILTER_TYPE_PROJECT,
+  FRAMEWORKS_FILTER_TYPE_GROUP,
+  FRAMEWORKS_FILTER_TYPE_PROJECT_STATUS,
   GRAPHQL_FRAMEWORK_TYPE,
+  UNKNOWN_CONTROL_LABEL,
 } from './constants';
 
 export const isTopLevelGroup = (groupPath, rootPath) => groupPath === rootPath;
@@ -40,33 +43,53 @@ export const buildDefaultViolationsFilterParams = (queryString) => ({
   ...queryToObject(queryString, { gatherArrays: true }),
 });
 
+export function mapFiltersToGraphQLVariables(filters) {
+  return filters.reduce((result, filter) => {
+    const { type, value } = filter;
+    const updatedResult = { ...result };
+
+    if (type === FRAMEWORKS_FILTER_TYPE_PROJECT) {
+      updatedResult.project = value.data;
+    } else if (type === FRAMEWORKS_FILTER_TYPE_GROUP) {
+      updatedResult.groupPath = value.data;
+    } else if (type === FRAMEWORKS_FILTER_TYPE_FRAMEWORK) {
+      if (value.operator === '!=') {
+        updatedResult.frameworksNot = [...(updatedResult.frameworksNot || []), value.data];
+      } else {
+        updatedResult.frameworks = [...(updatedResult.frameworks || []), value.data];
+      }
+    }
+
+    return updatedResult;
+  }, {});
+}
+
 export function mapFiltersToUrlParams(filters) {
+  const normalizedFilters = mapFiltersToGraphQLVariables(filters);
   const urlParams = {};
 
-  const projectFilter = filters.find((filter) => filter.type === FRAMEWORKS_FILTER_TYPE_PROJECT);
-
-  if (projectFilter) {
-    urlParams.project = projectFilter.value.data;
+  if (normalizedFilters.project) {
+    urlParams.project = normalizedFilters.project;
   }
 
-  const frameworkFilters = filters.filter(
-    (filter) => filter.type === FRAMEWORKS_FILTER_TYPE_FRAMEWORK,
+  if (normalizedFilters.groupPath) {
+    urlParams.group = normalizedFilters.groupPath;
+  }
+
+  const projectStatusFilter = filters.find(
+    (filter) => filter.type === FRAMEWORKS_FILTER_TYPE_PROJECT_STATUS,
   );
 
-  const frameworksInclude = frameworkFilters
-    .filter((filter) => filter.value.operator !== '!=')
-    .map((filter) => filter.value.data);
-
-  const frameworksExclude = frameworkFilters
-    .filter((filter) => filter.value.operator === '!=')
-    .map((filter) => filter.value.data);
-
-  if (frameworksInclude.length > 0) {
-    urlParams['framework[]'] = frameworksInclude;
+  if (projectStatusFilter) {
+    urlParams.project_status = projectStatusFilter.value.data;
   }
 
-  if (frameworksExclude.length > 0) {
-    urlParams['not[framework][]'] = frameworksExclude;
+  if (normalizedFilters.frameworks?.length > 0) {
+    urlParams['framework[]'] = normalizedFilters.frameworks;
+  }
+
+  if (normalizedFilters.frameworksNot?.length > 0) {
+    urlParams['not[framework][]'] = normalizedFilters.frameworksNot;
   }
 
   return urlParams;
@@ -74,9 +97,10 @@ export function mapFiltersToUrlParams(filters) {
 
 export function mapQueryToFilters(queryParams) {
   const filters = [];
-  const { project } = queryParams;
+  const { project, group } = queryParams;
   const frameworks = queryParams['framework[]'];
   const notFrameworks = queryParams['not[framework][]'];
+  const projectStatus = queryParams.project_status;
 
   const getFrameworkFilters = (params, operator) => {
     const frameworksArray = Array.isArray(params) ? params : [params];
@@ -103,13 +127,41 @@ export function mapQueryToFilters(queryParams) {
     });
   }
 
+  if (group) {
+    filters.push({
+      type: FRAMEWORKS_FILTER_TYPE_GROUP,
+      value: { data: group, operator: 'matches' },
+    });
+  }
+
+  if (projectStatus) {
+    filters.push({
+      type: FRAMEWORKS_FILTER_TYPE_PROJECT_STATUS,
+      value: { data: projectStatus, operator: '=' },
+    });
+  }
+
   return filters;
 }
 
-export const checkFilterForChange = ({ currentFilters = {}, newFilters = {} }) => {
-  const filterKeys = ['project', 'framework[]', 'not[framework][]'];
-
+export const checkFilterForChange = ({
+  currentFilters = {},
+  newFilters = {},
+  filterKeys = ['project', 'framework[]', 'not[framework][]', 'group', 'project_status'],
+}) => {
   return filterKeys.some((key) => !isEqual(currentFilters[key], newFilters[key]));
+};
+
+export const checkGraphQLFilterForChange = ({ currentFilters = {}, newFilters = {} }) => {
+  const filterKeys = [
+    FRAMEWORKS_FILTER_TYPE_PROJECT,
+    'frameworks',
+    'frameworksNot',
+    FRAMEWORKS_FILTER_TYPE_GROUP,
+    'groupPath',
+  ];
+
+  return checkFilterForChange({ currentFilters, newFilters, filterKeys });
 };
 
 export function mapStandardsAdherenceQueryToFilters(filters) {
@@ -133,4 +185,31 @@ export const isGraphqlFieldMissingError = (error, field) => {
       e?.message?.startsWith(`Field '${field}' doesn't exist on type`),
     ),
   );
+};
+
+export const getControls = (requirementControlNodes, complianceRequirementControls) => {
+  if (!requirementControlNodes?.length) {
+    return [];
+  }
+  try {
+    return requirementControlNodes
+      .map((control) => {
+        if (!['internal', 'external'].includes(control.controlType)) {
+          return null;
+        }
+        const matchingGitLabControl = complianceRequirementControls.find(
+          (gitLabControl) => gitLabControl.id === control.name,
+        );
+        return {
+          ...control,
+          displayValue:
+            control.controlType === 'external'
+              ? control.externalControlName
+              : matchingGitLabControl?.name || UNKNOWN_CONTROL_LABEL,
+        };
+      })
+      .filter(Boolean);
+  } catch (error) {
+    return [];
+  }
 };

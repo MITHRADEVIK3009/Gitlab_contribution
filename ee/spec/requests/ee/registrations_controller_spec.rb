@@ -11,7 +11,7 @@ RSpec.describe RegistrationsController, :with_current_organization, type: :reque
 
   before do
     allow(::Gitlab::ApplicationRateLimiter).to receive(:throttled?).and_return(false)
-    allow(::Arkose::Settings).to receive(:enabled?).and_return(false)
+    allow(::AntiAbuse::IdentityVerification::Settings).to receive(:arkose_enabled?).and_return(false)
   end
 
   describe 'GET #new' do
@@ -227,7 +227,7 @@ RSpec.describe RegistrationsController, :with_current_organization, type: :reque
             expect_snowplow_event(
               category: 'Gitlab::Tracking::Helpers::InvalidUserErrorEvent',
               action: 'track_free_registration_error',
-              label: 'email_has_already_been_taken'
+              label: 'failed_creating_user'
             )
           end
         end
@@ -250,6 +250,25 @@ RSpec.describe RegistrationsController, :with_current_organization, type: :reque
           created_user = User.find_by(email: user_attrs[:email])
           expect(created_user.onboarding_in_progress).to be_truthy
         end
+
+        context 'and the user is eligible to be an enterprise user', :saas do
+          let_it_be(:pages_domain) { create(:pages_domain, project: create(:project, group: create(:group))) }
+          let_it_be(:user_attrs) do
+            build_stubbed(:user)
+              .slice(:first_name, :last_name, :username, :password).merge(email: "example@#{pages_domain.domain}")
+          end
+
+          before do
+            stub_licensed_features(domain_verification: true)
+          end
+
+          it 'does not set onboarding' do
+            create_user
+
+            created_user = User.find_by(email: user_attrs[:email])
+            expect(created_user.onboarding_in_progress).to be_falsey
+          end
+        end
       end
 
       context 'when onboarding feature is not available' do
@@ -263,11 +282,14 @@ RSpec.describe RegistrationsController, :with_current_organization, type: :reque
     end
 
     describe 'phone verification service daily transaction limit check' do
-      it 'is executed' do
-        service = PhoneVerification::Users::RateLimitService
-        expect(service).to receive(:assume_user_high_risk_if_daily_limit_exceeded!).with(an_instance_of(User))
-
+      it 'sets high risk attribute when phone verification limit is exceeded' do
+        allow(Gitlab::ApplicationRateLimiter).to receive(:peek)
+          .with(:soft_phone_verification_transactions_limit, scope: nil)
+          .and_return(true)
         create_user
+        expect(
+          User.last.custom_attributes.find_by_value('Phone verification daily transaction limit exceeded')
+        ).not_to be_nil
       end
     end
 
@@ -278,9 +300,9 @@ RSpec.describe RegistrationsController, :with_current_organization, type: :reque
 
       context 'when user signup cap is exceeded on an ultimate license' do
         before do
-          allow(Gitlab::CurrentSettings).to receive(:new_user_signups_cap).and_return(1)
-          create(:group_member, :developer)
+          stub_ee_application_setting(new_user_signups_cap: 1)
 
+          create(:group_member, :developer)
           license = create(:license, plan: License::ULTIMATE_PLAN)
           allow(License).to receive(:current).and_return(license)
         end
@@ -290,6 +312,42 @@ RSpec.describe RegistrationsController, :with_current_organization, type: :reque
 
           user = User.find_by(email: user_attrs[:email])
           expect(user).to be_active
+        end
+      end
+    end
+
+    describe 'block seat overages' do
+      context 'when there are no seats remaining on a premium license' do
+        before do
+          stub_ee_application_setting(seat_control: ::EE::ApplicationSetting::SEAT_CONTROL_BLOCK_OVERAGES)
+
+          create(:user, :developer)
+          license = create(:license, plan: License::PREMIUM_PLAN, seats: 1)
+          allow(License).to receive(:current).and_return(license)
+        end
+
+        it 'prevents new user registration' do
+          create_user
+
+          expect(flash[:alert]).to eq('There are no seats left on your GitLab instance. ' \
+            'Please contact your GitLab administrator.')
+          expect(User.count).to eq(1)
+        end
+      end
+
+      context 'when there are no seats remaining on an ultimate license' do
+        before do
+          stub_ee_application_setting(seat_control: ::EE::ApplicationSetting::SEAT_CONTROL_BLOCK_OVERAGES)
+
+          create(:user, :developer)
+          license = create(:license, plan: License::ULTIMATE_PLAN, seats: 1)
+          allow(License).to receive(:current).and_return(license)
+        end
+
+        it 'allows new user registration' do
+          create_user
+
+          expect(User.count).to eq(2)
         end
       end
     end

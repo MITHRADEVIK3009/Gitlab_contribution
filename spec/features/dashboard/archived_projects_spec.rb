@@ -2,8 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Dashboard Archived Project', feature_category: :groups_and_projects do
-  let_it_be(:user) { create :user }
+RSpec.describe 'Dashboard Archived Project', :js, :with_current_organization, feature_category: :groups_and_projects do
+  let_it_be(:user) { create(:user, organization: current_organization) }
   let_it_be(:project) { create :project }
   let_it_be(:archived_project) { create(:project, :archived) }
   let_it_be(:archived_project_2) { create(:project, :archived) }
@@ -17,7 +17,8 @@ RSpec.describe 'Dashboard Archived Project', feature_category: :groups_and_proje
   before do
     sign_in(user)
 
-    visit dashboard_projects_path
+    visit member_dashboard_projects_path
+    wait_for_requests
   end
 
   it 'renders non archived projects' do

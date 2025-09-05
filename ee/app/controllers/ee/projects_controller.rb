@@ -10,8 +10,6 @@ module EE
       include GitlabSubscriptions::SeatCountAlert
 
       before_action :log_download_export_audit_event, only: [:download_export]
-      before_action :log_archive_audit_event, only: [:archive]
-      before_action :log_unarchive_audit_event, only: [:unarchive]
 
       before_action only: :show do
         @seat_count_data = generate_seat_count_alert_data(@project)
@@ -19,51 +17,9 @@ module EE
 
       before_action do
         push_licensed_feature(:remote_development)
-      end
-
-      feature_category :groups_and_projects, [:restore]
-    end
-
-    def restore
-      return access_denied! unless can?(current_user, :remove_project, project)
-
-      result = ::Projects::RestoreService.new(project, current_user, {}).execute
-
-      if result[:status] == :success
-        flash[:notice] = format(_("Project '%{project_name}' has been successfully restored."), project_name: project.full_name)
-
-        redirect_to(edit_project_path(project))
-      else
-        flash.now[:alert] = result[:message]
-
-        render_edit
-      end
-    end
-
-    override :destroy
-    def destroy
-      return super unless License.feature_available?(:adjourned_deletion_for_projects_and_groups)
-      return super unless project.adjourned_deletion_configured?
-      return super if project.marked_for_deletion_at? && params[:permanently_delete].present?
-
-      return access_denied! unless can?(current_user, :remove_project, project)
-
-      result = ::Projects::MarkForDeletionService.new(project, current_user, {}).execute
-
-      if result[:status] == :success
-        date = permanent_deletion_date_formatted(project, project.marked_for_deletion_at)
-        flash[:notice] = _("Project '%{project_name}' will be deleted on %{date}") % { date: date, project_name: project.full_name }
-
-        if project.licensed_feature_available?(:adjourned_deletion_for_projects_and_groups)
-          redirect_to(project_path(project), status: :found)
-        else
-          redirect_to dashboard_projects_path, status: :found
-        end
-
-      else
-        flash.now[:alert] = result[:message]
-
-        render_edit
+        push_frontend_feature_flag(:repository_lock_information, @project)
+        push_frontend_feature_flag(:use_duo_context_exclusion, @project)
+        push_frontend_feature_flag(:duo_workflow_in_ci, current_user)
       end
     end
 
@@ -98,7 +54,6 @@ module EE
       attributes = %i[
         prevent_merge_without_jira_issue
         cve_id_request_enabled
-        duo_features_enabled
         product_analytics_data_collector_host
         cube_api_base_url
         cube_api_key
@@ -109,8 +64,20 @@ module EE
         attributes << :only_allow_merge_if_all_status_checks_passed
       end
 
+      if project&.licensed_ai_features_available? && ::Feature.enabled?(:use_duo_context_exclusion, project)
+        attributes << { duo_context_exclusion_settings: { exclusion_rules: [] } }
+      end
+
       if project&.licensed_feature_available?(:security_orchestration_policies)
         attributes << :spp_repository_pipeline_access
+      end
+
+      if project&.licensed_feature_available?(:ai_workflows)
+        attributes << :duo_remote_flows_enabled
+      end
+
+      unless project&.project_setting&.duo_features_enabled_locked?
+        attributes << :duo_features_enabled
       end
 
       super + attributes
@@ -143,6 +110,10 @@ module EE
 
       if project&.feature_available?(:project_level_analytics_dashboard)
         attrs << { analytics_dashboards_pointer_attributes: [:id, :target_project_id, :_destroy] }
+      end
+
+      if ::Ai::AmazonQ.connected?
+        attrs << :amazon_q_auto_review_enabled
       end
 
       if allow_mirror_params?
@@ -210,14 +181,6 @@ module EE
       return if current_user.can_admin_all_resources? && ::Gitlab::CurrentSettings.silent_admin_exports_enabled?
 
       log_audit_event(message: 'Export file download started', event_type: 'project_export_file_download_started')
-    end
-
-    def log_archive_audit_event
-      log_audit_event(message: 'Project archived', event_type: 'project_archived')
-    end
-
-    def log_unarchive_audit_event
-      log_audit_event(message: 'Project unarchived', event_type: 'project_unarchived')
     end
   end
 end

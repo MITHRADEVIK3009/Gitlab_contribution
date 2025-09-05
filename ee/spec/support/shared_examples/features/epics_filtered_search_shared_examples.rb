@@ -17,12 +17,12 @@ RSpec.shared_examples 'filtered search bar' do |tokens, sort_options, current_so
     "Epic" => 1,
 
     # Count must be at least 3 as `None` & `Any` are available by default
-    "My-Reaction" => 3
+    "My reaction" => 3
   }
 
   def select_token(token_name)
     page.find('input.gl-filtered-search-term-input').click
-    click_link token_name
+    click_button token_name
     page.first('.gl-filtered-search-suggestion').click
   end
 

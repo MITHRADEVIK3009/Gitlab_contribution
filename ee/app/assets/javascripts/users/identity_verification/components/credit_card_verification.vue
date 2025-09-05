@@ -27,6 +27,7 @@ export default {
     'creditCardVerifyCaptchaPath',
     'creditCard',
     'offerPhoneNumberExemption',
+    'isLWRExperimentCandidate',
   ],
   props: {
     requireChallenge: {
@@ -50,9 +51,6 @@ export default {
     };
   },
   computed: {
-    loadingStyle() {
-      return { height: `${this.$options.zuoraFormHeight}px` };
-    },
     isSubmitButtonDisabled() {
       return (
         this.disableSubmitButton ||
@@ -60,6 +58,9 @@ export default {
         this.hasLoadError ||
         this.isRelatedToBannedUser
       );
+    },
+    wrapperClasses() {
+      return { 'gl-mt-6': this.isLWRExperimentCandidate };
     },
   },
   methods: {
@@ -151,7 +152,7 @@ export default {
 };
 </script>
 <template>
-  <div class="gl-flex gl-flex-col">
+  <div class="gl-flex gl-flex-col" :class="wrapperClasses">
     <zuora
       ref="zuora"
       :current-user-id="currentUserId"
@@ -164,8 +165,8 @@ export default {
       @success="handleValidationSuccess"
     />
 
-    <div class="gl-mx-4 gl-mt-4 gl-flex gl-text-sm gl-text-secondary">
-      <gl-icon class="gl-mr-2 gl-mt-2 gl-shrink-0" name="information-o" :size="14" />
+    <div class="gl-mx-4 gl-mt-4 gl-flex gl-text-sm gl-text-subtle">
+      <gl-icon class="gl-mr-2 gl-mt-2 gl-shrink-0" name="information-o" :size="16" variant="info" />
 
       <div>
         <p class="gl-mb-2">{{ $options.i18n.formInfo }}</p>
@@ -205,6 +206,7 @@ export default {
       block
       variant="link"
       class="gl-mt-5 gl-text-sm"
+      data-testid="verify-with-phone-btn"
       @click="$emit('exemptionRequested')"
       >{{ $options.i18n.verifyWithPhone }}</gl-button
     >

@@ -66,6 +66,11 @@ export default {
       required: false,
       default: '',
     },
+    totalIterationIssueCount: {
+      type: Number,
+      required: true,
+      default: 0,
+    },
   },
   data() {
     return {
@@ -86,6 +91,14 @@ export default {
     },
     labelsWithoutIssues() {
       return this.selectedLabels.filter((label) => !label.hasIssues);
+    },
+    hasInaccessibleIssues() {
+      // If issueCount is null or if totalIterationIssueCount is null or 0, we can skip this and return false
+      if (this.issueCount !== null && this.totalIterationIssueCount) {
+        return this.issueCount < this.totalIterationIssueCount;
+      }
+
+      return false;
     },
   },
   methods: {
@@ -138,10 +151,10 @@ export default {
     <gl-tab title="Issues">
       <template #title>
         <h3 class="gl-m-0 gl-text-base">{{ __('Issues') }}</h3>
-        <gl-badge class="gl-ml-2" variant="muted">{{ issueCount }}</gl-badge>
+        <gl-badge class="gl-ml-2" variant="neutral">{{ issueCount }}</gl-badge>
       </template>
 
-      <div class="card gl-flex gl-flex-row gl-flex-wrap gl-bg-gray-10 gl-px-4">
+      <div class="card gl-flex gl-flex-row gl-flex-wrap gl-bg-subtle gl-px-4">
         <div class="gl-my-3 gl-mr-4">
           <label for="iteration-group-by">{{ __('Group by') }}</label>
           <gl-form-select
@@ -197,6 +210,7 @@ export default {
         class="gl-mb-6"
         :full-path="fullPath"
         :has-scoped-labels-feature="hasScopedLabelsFeature"
+        :has-inaccessible-issues="hasInaccessibleIssues"
         :iteration-id="iterationId"
         :label="label"
         :namespace-type="namespaceType"
@@ -208,6 +222,7 @@ export default {
         v-show="!selectedLabels.length"
         :full-path="fullPath"
         :has-scoped-labels-feature="hasScopedLabelsFeature"
+        :has-inaccessible-issues="hasInaccessibleIssues"
         :iteration-id="iterationId"
         :namespace-type="namespaceType"
         @issuesUpdate="handleIssuesUpdate"

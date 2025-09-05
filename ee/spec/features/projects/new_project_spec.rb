@@ -9,6 +9,7 @@ RSpec.describe 'New project', :js, feature_category: :importers do
   let(:premium_plan) { create(:license, plan: License::PREMIUM_PLAN) }
 
   before do
+    stub_feature_flags(new_project_creation_form: false)
     stub_application_setting(import_sources: Gitlab::ImportSources.values)
 
     sign_in(user)
@@ -81,7 +82,7 @@ RSpec.describe 'New project', :js, feature_category: :importers do
     end
 
     shared_examples 'CI/CD for GitHub' do
-      it 'creates CI/CD project from GitHub', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/455603' do
+      it 'creates CI/CD project from GitHub' do
         visit new_project_path
         click_link 'Run CI/CD for external repository'
 
@@ -132,6 +133,8 @@ RSpec.describe 'New project', :js, feature_category: :importers do
         # frontend polls the import status constantly.
         find(:button, 'Connect').click
 
+        click_button 'Continue import'
+
         expect(page).to have_text('Complete')
 
         created_project = Project.last
@@ -140,8 +143,7 @@ RSpec.describe 'New project', :js, feature_category: :importers do
         expect(created_project.project_feature).not_to be_issues_enabled
       end
 
-      it 'stays on GitHub import page after access token failure',
-        quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/455603' do
+      it 'stays on GitHub import page after access token failure' do
         visit new_project_path
         click_link 'Run CI/CD for external repository'
 
@@ -156,7 +158,7 @@ RSpec.describe 'New project', :js, feature_category: :importers do
         fill_in 'personal_access_token', with: 'unauthorized-fake-token'
         click_button 'Authenticate'
 
-        expect(page).to have_text('Access denied to your GitHub account.')
+        expect(page).to have_text('Wrong credentials')
         expect(page).to have_current_path(new_import_github_path(ci_cd_only: true))
       end
     end
@@ -177,7 +179,7 @@ RSpec.describe 'New project', :js, feature_category: :importers do
       end
 
       it '"Import project" tab creates projects with features enabled' do
-        stub_request(:get, "http://foo.git/info/refs?service=git-upload-pack").to_return(status: 200, body: "001e# service=git-upload-pack", headers: { 'Content-Type': 'application/x-git-upload-pack-advertisement' })
+        allow(Gitlab::GitalyClient::RemoteService).to receive(:exists?).with('http://foo.git').and_return(true)
 
         visit new_project_path
         click_link 'Import project'
@@ -210,8 +212,8 @@ RSpec.describe 'New project', :js, feature_category: :importers do
         click_link 'Run CI/CD for external repository'
 
         page.within '#ci-cd-project-pane' do
-          stub_request(:get, "http://foo.git/info/refs?service=git-upload-pack")
-            .to_return(status: 200, body: "001e# service=git-upload-pack", headers: { 'Content-Type': 'application/x-git-upload-pack-advertisement' })
+          allow(Gitlab::GitalyClient::RemoteService).to receive(:exists?).with('http://foo.git').and_return(true)
+
           find('.js-import-git-toggle-button').click
 
           fill_in 'project_import_url', with: 'http://foo.git'

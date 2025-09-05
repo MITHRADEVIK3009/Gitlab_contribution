@@ -15,7 +15,7 @@ RSpec.describe Mutations::Ci::JobTokenScope::AddGroupOrProject, feature_category
     let_it_be(:target_project) { create(:project) }
     let_it_be(:target_project_path) { target_project.full_path }
 
-    let_it_be(:policies) { %w[read_project read_package] }
+    let_it_be(:policies) { %w[read_deployments read_packages] }
 
     let_it_be(:current_user) { create(:user) }
 
@@ -33,8 +33,8 @@ RSpec.describe Mutations::Ci::JobTokenScope::AddGroupOrProject, feature_category
       {
         project_path: project.full_path,
         target_path: target.full_path,
-        job_token_policies: policies,
-        direction: :inbound
+        default_permissions: false,
+        job_token_policies: policies
       }
     end
 
@@ -51,7 +51,7 @@ RSpec.describe Mutations::Ci::JobTokenScope::AddGroupOrProject, feature_category
 
       let(:expected_audit_message) do
         "Group #{target_group_path} was added to list of allowed groups for #{project_path}, " \
-          "with job token permissions: read_project, read_package"
+          "with default permissions: false, job token policies: read_deployments, read_packages"
       end
 
       let(:event_name) { 'secure_ci_job_token_group_added' }
@@ -67,27 +67,11 @@ RSpec.describe Mutations::Ci::JobTokenScope::AddGroupOrProject, feature_category
         resolver
       end
 
-      context 'when feature-flag `add_policies_to_ci_job_token` is disabled' do
-        let(:expected_audit_message) do
-          "Group #{target_group_path} was added to list of allowed groups for #{project_path}"
-        end
-
-        before do
-          stub_feature_flags(add_policies_to_ci_job_token: false)
-        end
-
-        it 'logs an audit event without job token policies' do
-          expect(::Gitlab::Audit::Auditor).to receive(:audit).with(hash_including(expected_audit_context))
-
-          resolver
-        end
-      end
-
       context 'when service returns an error' do
         it 'does not log an audit event' do
           expect_next_instance_of(::Ci::JobTokenScope::AddGroupService) do |service|
             expect(service)
-              .to receive(:validate_group_add!)
+              .to receive(:validate_source_project_and_target_group_access!)
             .with(project, target_group, current_user)
             .and_raise(ActiveRecord::RecordNotUnique)
           end
@@ -104,7 +88,7 @@ RSpec.describe Mutations::Ci::JobTokenScope::AddGroupOrProject, feature_category
 
       let(:expected_audit_message) do
         "Project #{target_project_path} was added to inbound list of allowed projects for #{project_path}, " \
-          "with job token permissions: read_project, read_package"
+          "with default permissions: false, job token policies: read_deployments, read_packages"
       end
 
       let(:event_name) { 'secure_ci_job_token_project_added' }
@@ -118,22 +102,6 @@ RSpec.describe Mutations::Ci::JobTokenScope::AddGroupOrProject, feature_category
         expect(::Gitlab::Audit::Auditor).to receive(:audit).with(hash_including(expected_audit_context))
 
         resolver
-      end
-
-      context 'when feature-flag `add_policies_to_ci_job_token` is disabled' do
-        let(:expected_audit_message) do
-          "Project #{target_project_path} was added to inbound list of allowed projects for #{project_path}"
-        end
-
-        before do
-          stub_feature_flags(add_policies_to_ci_job_token: false)
-        end
-
-        it 'logs an audit event without job token policies' do
-          expect(::Gitlab::Audit::Auditor).to receive(:audit).with(hash_including(expected_audit_context))
-
-          resolver
-        end
       end
     end
   end

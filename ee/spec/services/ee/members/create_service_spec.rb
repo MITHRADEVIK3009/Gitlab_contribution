@@ -8,7 +8,7 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
   let_it_be(:project, reload: true) { create(:project, group: root_ancestor) }
   let_it_be(:subgroup) { create(:group, parent: root_ancestor) }
   let_it_be(:subgroup_project) { create(:project, group: subgroup) }
-  let_it_be(:project_users) { create_list(:user, 2) }
+  let_it_be(:project_users, reload: true) { create_list(:user, 2) }
 
   let(:invites) { project_users.map(&:id).join(',') }
   let(:params) do
@@ -97,20 +97,27 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
 
   context 'streaming audit event' do
     let(:group) { root_ancestor }
-    let(:params) do
-      {
-        user_id: project_users.first.id,
-        access_level: Gitlab::Access::GUEST,
-        invite_source: '_invite_source_'
-      }
-    end
+    let(:user_added) { project_users.first }
+    let(:invites) { user_added.id }
 
     it 'audits event with name' do
       expect(::Gitlab::Audit::Auditor).to receive(:audit).with(
-        hash_including(name: "member_created")
-      ).and_call_original
+        hash_including(
+          name: 'member_created',
+          author: user,
+          scope: project,
+          target: user_added,
+          target_details: user_added.name,
+          message: 'Membership created',
+          additional_details: hash_including(
+            add: 'user_access',
+            as: 'Default role: Guest',
+            member_role_id: nil
+          )
+        )
+      )
 
-      subject
+      execute_service
     end
 
     include_examples 'sends streaming audit event'
@@ -155,7 +162,7 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
 
       context 'when user has finished the welcome step' do
         before do
-          onboarding_user.update!(onboarding_in_progress: true)
+          onboarding_user.update!(onboarding_status_role: 0, onboarding_in_progress: true)
         end
 
         it 'finishes onboarding' do
@@ -167,7 +174,7 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
 
       context 'when user has not finished the welcome step' do
         before do
-          onboarding_user.update!(role: nil, onboarding_in_progress: true)
+          onboarding_user.update!(onboarding_in_progress: true)
         end
 
         it 'does not finish onboarding' do
@@ -196,148 +203,6 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
           expect do
             execute_service
           end.not_to change { user.reset.onboarding_in_progress }
-        end
-      end
-    end
-  end
-
-  context 'when auto assigning a duo pro seat' do
-    subject(:execute_service) { described_class.new(user, params).execute }
-
-    let_it_be(:group) { root_ancestor }
-    let_it_be(:source) { group }
-    let_it_be(:new_user) { create(:user) }
-    let_it_be(:add_on) { create(:gitlab_subscription_add_on) }
-    let_it_be(:add_on_purchase) do
-      create(:gitlab_subscription_add_on_purchase, quantity: 50, namespace: group, add_on: add_on)
-    end
-
-    let(:params) do
-      {
-        user_id: new_user.id,
-        access_level: Gitlab::Access::GUEST,
-        invite_source: '_invite_source_',
-        source: source
-      }
-    end
-
-    before_all do
-      group.add_owner(user)
-    end
-
-    context 'when enable_auto_assign_gitlab_duo_pro_seats setting is disabled' do
-      before do
-        group.namespace_settings.update!(enable_auto_assign_gitlab_duo_pro_seats: false)
-      end
-
-      it 'does not assign a duo pro seat to the new member' do
-        expect(add_on_purchase.assigned_users.count).to eq(0)
-
-        execute_service
-
-        expect(add_on_purchase.assigned_users.count).to eq(0)
-      end
-    end
-
-    context 'when enable_auto_assign_gitlab_duo_pro_seats setting is enabled' do
-      before do
-        group.namespace_settings.update!(enable_auto_assign_gitlab_duo_pro_seats: true)
-      end
-
-      it 'assigns a duo pro seat to the new member' do
-        expect(add_on_purchase.assigned_users.count).to eq(0)
-
-        execute_service
-
-        expect(add_on_purchase.assigned_users.count).to eq(1)
-        expect(add_on_purchase.assigned_users.map(&:user)).to eq([new_user])
-      end
-
-      context 'with multiple members added' do
-        let(:params) do
-          {
-            user_id: invites,
-            access_level: Gitlab::Access::GUEST,
-            invite_source: '_invite_source_',
-            source: source
-          }
-        end
-
-        it 'assigns a duo pro seat to all new members' do
-          expect(add_on_purchase.assigned_users.count).to eq(0)
-
-          execute_service
-
-          expect(add_on_purchase.assigned_users.count).to eq(project_users.count)
-        end
-      end
-
-      context 'when no more duo pro seats are avilable' do
-        let_it_be(:assigned_user) { create(:user) }
-
-        before_all do
-          add_on_purchase.update!(quantity: 1)
-          create(:gitlab_subscription_user_add_on_assignment, add_on_purchase: add_on_purchase, user: assigned_user)
-        end
-
-        it 'does not change the count of assigned users' do
-          expect(add_on_purchase.assigned_users.count).to eq(1)
-
-          expect do
-            execute_service
-          end.not_to change { add_on_purchase.assigned_users.count }
-        end
-      end
-
-      context 'when the feature flag is disabled' do
-        before do
-          stub_feature_flags(auto_assign_gitlab_duo_pro_seats: false)
-        end
-
-        it 'does not assign a duo pro seat to the new member' do
-          expect(add_on_purchase.assigned_users.count).to eq(0)
-
-          execute_service
-
-          expect(add_on_purchase.assigned_users.count).to eq(0)
-        end
-      end
-
-      context 'when top level namespace is not a group' do
-        it 'does not assign a duo pro seat to the new member' do
-          expect(add_on_purchase.assigned_users.count).to eq(0)
-
-          allow(root_ancestor).to receive(:group_namespace?).and_return(false)
-
-          execute_service
-
-          expect(add_on_purchase.assigned_users.count).to eq(0)
-        end
-      end
-
-      context 'when user is member of a subgroup' do
-        let_it_be(:source) { create(:group, parent: group) }
-
-        it 'assigns a duo pro seat to the new member' do
-          expect(add_on_purchase.assigned_users.count).to eq(0)
-
-          execute_service
-
-          expect(add_on_purchase.assigned_users.count).to eq(1)
-          expect(add_on_purchase.assigned_users.map(&:user)).to eq([new_user])
-        end
-      end
-
-      context 'when user is member of a project' do
-        let_it_be(:source) { create(:project, namespace: group) }
-
-        it 'assigns a duo pro seat to the new member' do
-          expect(add_on_purchase.assigned_users.count).to eq(0)
-
-          execute_service
-
-          expect(add_on_purchase.assigned_users.count).to eq(1)
-          expect(add_on_purchase.assigned_users.map(&:user)).to eq([new_user])
         end
       end
     end
@@ -427,7 +292,6 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
       before do
         stub_ee_application_setting(dashboard_limit: 3)
         stub_ee_application_setting(dashboard_limit_enabled: dashboard_limit_enabled)
-        stub_feature_flags(block_seat_overages: false)
       end
 
       subject(:execute_service) { described_class.new(user, params.merge({ source: invited_group })).execute }
@@ -489,8 +353,8 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
     end
   end
 
-  context 'when assigning a member role' do
-    let_it_be(:member_role) { create(:member_role, :guest, namespace: root_ancestor) }
+  context 'when assigning a member role', feature_category: :permissions do
+    let_it_be(:member_role) { create(:member_role, :guest, namespace: root_ancestor, name: 'Custom role') }
 
     before do
       params[:member_role_id] = member_role.id
@@ -508,6 +372,53 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
 
         expect(member.member_role).to eq(member_role)
         expect(member.access_level).to eq(Member::GUEST)
+      end
+
+      context 'streaming audit event' do
+        let(:invites) { project_users.first.id }
+
+        it 'audits event with member_role_id' do
+          expect(::Gitlab::Audit::Auditor).to receive(:audit).with(
+            hash_including(
+              name: 'member_created',
+              additional_details: hash_including(
+                add: 'user_access',
+                as: 'Custom role: Custom role',
+                member_role_id: member_role.id
+              )
+            )
+          )
+
+          execute_service
+        end
+      end
+
+      context "member's Authz::UserGroupMembeRole records" do
+        let_it_be(:group) { root_ancestor }
+        let_it_be(:new_user) { create(:user) }
+
+        let(:params) do
+          {
+            user_id: new_user.id,
+            access_level: Gitlab::Access::GUEST,
+            source: group,
+            member_role_id: member_role.id,
+            invite_source: '_invite_source_'
+          }
+        end
+
+        subject(:execute_service) { described_class.new(user, params).execute }
+
+        before do
+          group.add_owner(user)
+        end
+
+        it 'enqueues an ::Authz::UserGroupMemberRoles::UpdateForGroupWorker job' do
+          expect(::Authz::UserGroupMemberRoles::UpdateForGroupWorker)
+            .to receive(:perform_async)
+
+          execute_service
+        end
       end
     end
 
@@ -579,6 +490,31 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
 
         execute_service
       end
+
+      context 'when email is of existing user' do
+        let(:invites) { project_users.map(&:email) }
+
+        it 'does not reject membership update for already billable user on billable role' do
+          project_member_a = project.add_developer(project_users.first)
+          project_member_b = project.add_developer(project_users.second)
+          params[:access_level] = ::Gitlab::Access::MAINTAINER
+
+          execute_service
+
+          expect(project_member_a.reload.access_level).to eq ::Gitlab::Access::MAINTAINER
+          expect(project_member_b.reload.access_level).to eq ::Gitlab::Access::MAINTAINER
+        end
+      end
+    end
+
+    context 'when we invite a bot user' do
+      let(:invites) { create(:user, :bot).id }
+
+      it 'does not reject bot users' do
+        params[:access_level] = ::Gitlab::Access::DEVELOPER
+
+        expect { execute_service }.to change { project.members.count }.by(1)
+      end
     end
 
     it 'adds guest users even if there are no seats available' do
@@ -616,6 +552,80 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
         status: :error,
         message: "#{user.username}: Member namespace must be in same hierarchy as custom role's namespace"
       })
+    end
+  end
+
+  context 'with block seat overages enabled for self-managed' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:owner) { create(:user) }
+    let_it_be_with_refind(:group) { create(:group) }
+    let_it_be_with_refind(:project) { create(:project, group: group) }
+
+    let(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
+    let(:available_seats) { 1 }
+    let(:seat_control_block_overages) { 2 }
+    let(:seat_control_off) { 0 }
+
+    before_all do
+      project.add_maintainer(user)
+    end
+
+    before do
+      group.add_owner(owner)
+      stub_licensed_features(custom_roles: true)
+      stub_application_setting(seat_control: seat_control_block_overages)
+      allow(License).to receive(:current).and_return(license)
+      allow(License).to receive_message_chain(:current, :seats).and_return(available_seats)
+    end
+
+    it 'adds guest users even if there are no seats available' do
+      params[:access_level] = Gitlab::Access::GUEST
+
+      expect { execute_service }.to change { project.members.count }.by(2)
+    end
+
+    it 'rejects members with billable roles when no seats are available' do
+      params[:access_level] = Gitlab::Access::DEVELOPER
+
+      expect { execute_service }.not_to change { project.members.count }
+      expect(execute_service[:status]).to eq(:error)
+      expect(execute_service[:reason]).to eq(:seat_limit_exceeded_error)
+    end
+
+    context 'with custom roles' do
+      it 'rejects members with a billable custom role when there are no seats available' do
+        custom_role = create(:member_role, :instance, :billable)
+        params[:member_role_id] = custom_role.id
+
+        expect { execute_service }.not_to change { project.members.count }
+        expect(execute_service[:status]).to eq(:error)
+        expect(execute_service[:reason]).to eq(:seat_limit_exceeded_error)
+      end
+    end
+
+    context 'when license excludes guests from active count' do
+      let(:license) { create(:license, plan: License::PREMIUM_PLAN) }
+      let(:invites) { ['email@example.com'] }
+
+      it 'rejects guest user invite even if there are seats available' do
+        params[:access_level] = Gitlab::Access::GUEST
+
+        expect { execute_service }.not_to change { project.members.count }
+        expect(execute_service[:status]).to eq(:error)
+        expect(execute_service[:reason]).to eq(:seat_limit_exceeded_error)
+      end
+    end
+
+    context 'when setting is disabled' do
+      before do
+        stub_application_setting(seat_control: seat_control_off)
+      end
+
+      it 'adds members even when no seats are available' do
+        params[:access_level] = Gitlab::Access::DEVELOPER
+
+        expect { execute_service }.to change { project.members.count }.by(2)
+      end
     end
   end
 
@@ -677,14 +687,6 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
       end
     end
 
-    context 'when feature is disabled' do
-      before do
-        stub_feature_flags(member_promotion_management: false)
-      end
-
-      it { expect { execute_service }.to change { project.members.count }.by(2) }
-    end
-
     context 'when setting is disabled' do
       before do
         stub_application_setting(enable_member_promotion_management: false)
@@ -702,7 +704,11 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
     context 'queues member for admin approval' do
       it { expect { execute_service }.not_to change { project.members.count } }
 
-      it { expect { execute_service }.to change { ::Members::MemberApproval.count }.by(2) }
+      it do
+        expect { execute_service }.to change {
+          ::GitlabSubscriptions::MemberManagement::MemberApproval.count
+        }.by(2)
+      end
 
       it 'returns queued_users in the response' do
         expect(execute_service).to eq({
@@ -765,14 +771,6 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
           end
 
           it_behaves_like 'triggers event', 1
-        end
-
-        context 'when feature is disabled' do
-          before do
-            stub_feature_flags(member_promotion_management: false)
-          end
-
-          it_behaves_like 'does not trigger event'
         end
 
         context 'when setting is disabled' do

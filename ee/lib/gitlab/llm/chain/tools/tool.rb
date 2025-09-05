@@ -13,6 +13,8 @@ module Gitlab
           DESCRIPTION = 'Base Tool description'
           EXAMPLE = 'Example description'
 
+          DEFAULT_PROMPT_VERSION = '^1.0.0'
+
           attr_reader :context, :options
 
           delegate :resource, :resource=, to: :context
@@ -40,7 +42,7 @@ module Gitlab
 
           def execute(&block)
             return already_used_answer if already_used?
-            return not_found unless authorize
+            return not_authorized unless authorize
 
             perform(&block)
           rescue ::Gitlab::AiGateway::ForbiddenError => e
@@ -56,8 +58,7 @@ module Gitlab
           end
 
           def current_resource?(resource_identifier_type, resource_name)
-            resource_identifier_type == 'current' &&
-              context.resource.class.name.underscore.tr('/', '_') == resource_name.tr(' ', '_')
+            resource_identifier_type == 'current' && context_resource_class_name == resource_name.tr(' ', '_')
           end
 
           def projects_from_context
@@ -100,8 +101,17 @@ module Gitlab
             Answer.error_answer(context: context, content: content, error_code: "M3003")
           end
 
-          def error_with_message(content, error_code:)
-            Answer.error_answer(context: context, content: content, error_code: error_code)
+          def not_authorized
+            log_info(message: 'No access to Duo Chat',
+              event_name: 'permission_denied',
+              ai_component: 'abstraction_layer',
+              ai_error_code: 'M3004')
+
+            not_found
+          end
+
+          def error_with_message(content, error_code:, source: "tool")
+            Answer.error_answer(context: context, content: content, error_code: error_code, source: source)
           end
 
           def already_used_answer
@@ -142,14 +152,22 @@ module Gitlab
             options
           end
 
+          def prompt_version
+            DEFAULT_PROMPT_VERSION
+          end
+
           def access_forbidden(_error)
             content = <<~MESSAGE
               I'm sorry, this question is not supported in your Duo Pro subscription. You might consider upgrading to Duo Enterprise. Selected tool: #{self.class.name}
 
-              [View a list of questions and the related subscriptions](#{::Gitlab::Routing.url_helpers.help_page_url('ee/user/gitlab_duo_chat_examples.md')}).
+              [View a list of questions and the related subscriptions](#{::Gitlab::Routing.url_helpers.help_page_url('user/gitlab_duo_chat/examples.md')}).
             MESSAGE
 
             Answer.error_answer(context: context, content: content, error_code: "M3005")
+          end
+
+          def context_resource_class_name
+            ::Gitlab::Utils.param_key(context.resource.class)
           end
         end
       end

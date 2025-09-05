@@ -12,6 +12,9 @@ RSpec.describe API::DependencyProxy::Packages::Maven, :aggregate_failures, featu
     create(:dependency_proxy_packages_setting, :maven, project: project)
   end
 
+  let(:sha1_checksum_header) { ::API::Helpers::Packages::Maven::SHA1_CHECKSUM_HEADER }
+  let(:md5_checksum_header) { ::API::Helpers::Packages::Maven::MD5_CHECKSUM_HEADER }
+
   describe 'GET /api/v4/projects/:project_id/dependency_proxy/packages/maven/*path/:file_name' do
     let(:path) { 'foo/bar/1.2.3' }
     let(:file_name) { 'foo.bar-1.2.3.pom' }
@@ -123,6 +126,10 @@ RSpec.describe API::DependencyProxy::Packages::Maven, :aggregate_failures, featu
         }
 
         shared_examples 'tracking an internal event' do |from_cache: false|
+          before do
+            allow(::Gitlab::InternalEvents).to receive(:track_event)
+          end
+
           it 'tracks an internal event' do
             event_name = if from_cache
                            'dependency_proxy_packages_maven_file_pulled_from_cache'
@@ -199,6 +206,26 @@ RSpec.describe API::DependencyProxy::Packages::Maven, :aggregate_failures, featu
               it_behaves_like 'returning response status', params[:expected_status] if params[:expected_status]
               it_behaves_like 'tracking an internal event', from_cache: true if params[:expected_status] == :ok
               it_behaves_like params[:shared_example] if params[:shared_example]
+
+              if params[:expected_status] == :ok
+                it 'returns the correct checksums' do
+                  subject
+
+                  expect(response).to have_gitlab_http_status(:ok)
+                  expect(response.headers[sha1_checksum_header]).to be_an_instance_of(String)
+                  expect(response.headers[md5_checksum_header]).to be_an_instance_of(String)
+                end
+
+                context 'with FIPS mode', :fips_mode do
+                  it 'returns the correct checksums' do
+                    subject
+
+                    expect(response).to have_gitlab_http_status(:ok)
+                    expect(response.headers[sha1_checksum_header]).to be_an_instance_of(String)
+                    expect(response.headers[md5_checksum_header]).to be_nil
+                  end
+                end
+              end
             end
           end
 
@@ -258,7 +285,14 @@ RSpec.describe API::DependencyProxy::Packages::Maven, :aggregate_failures, featu
             it_behaves_like 'pulling non existing files', can_write_package_files: false
 
             context 'when doing a request to an external registry' do
-              let(:allowed_uris) { ObjectStoreSettings.enabled_endpoint_uris }
+              let(:enabled_endpoint_uris) { [URI('192.168.1.1')] }
+              let(:outbound_local_requests_allowlist) { ['127.0.0.1'] }
+              let(:allowed_endpoints) { enabled_endpoint_uris + outbound_local_requests_allowlist }
+
+              before do
+                allow(ObjectStoreSettings).to receive(:enabled_endpoint_uris).and_return(enabled_endpoint_uris)
+                stub_application_setting(outbound_local_requests_whitelist: outbound_local_requests_allowlist)
+              end
 
               it 'uses SSRF filter' do
                 allow(Gitlab::Workhorse).to receive(:send_url)
@@ -267,7 +301,7 @@ RSpec.describe API::DependencyProxy::Packages::Maven, :aggregate_failures, featu
 
                 expect(Gitlab::Workhorse).to have_received(:send_url).with(
                   an_instance_of(String),
-                  a_hash_including(allow_localhost: true, ssrf_filter: true, allowed_uris: allowed_uris)
+                  a_hash_including(allow_localhost: true, ssrf_filter: true, allowed_endpoints: allowed_endpoints)
                 )
               end
             end
@@ -403,6 +437,14 @@ RSpec.describe API::DependencyProxy::Packages::Maven, :aggregate_failures, featu
           end
         end
       end
+
+      it_behaves_like 'updating personal access token last used' do
+        let_it_be(:package) { create(:maven_package, project: project) }
+        let(:package_file) { package.package_files.with_format('pom').take }
+        let(:path) { package.maven_metadatum.path }
+        let(:file_name) { package_file.file_name }
+        let(:headers) { basic_auth_header(user.username, personal_access_token.token) }
+      end
     end
 
     context 'with invalid parameters' do
@@ -467,7 +509,7 @@ RSpec.describe API::DependencyProxy::Packages::Maven, :aggregate_failures, featu
           expect(Gitlab::Workhorse).to have_received(:send_dependency).with(
             an_instance_of(Hash),
             a_string_matching(%r{sandbox.test/#{path}/#{file_name}}),
-            a_hash_including(:upload_config)
+            a_hash_including(:upload_config, :restrict_forwarded_response_headers)
           )
         end
       end
@@ -515,25 +557,30 @@ RSpec.describe API::DependencyProxy::Packages::Maven, :aggregate_failures, featu
         it_behaves_like 'returning response status', :forbidden
       end
 
-      described_class::MAJOR_BROWSERS.each do |browser|
-        context "when accessing with a #{browser} browser" do
-          before do
-            allow_next_instance_of(::Browser) do |b|
-              allow(b).to receive("#{browser}?").and_return(true)
-            end
+      context "when accessing with a browser" do
+        before do
+          allow_next_instance_of(::Browser) do |b|
+            allow(b).to receive(:known?).and_return(true)
           end
+        end
 
-          it 'returns a bad request response' do
-            api_request
+        it 'returns a bad request response' do
+          api_request
 
-            expect(response).to have_gitlab_http_status(:bad_request)
-            expect(response.body).to include(described_class::WEB_BROWSER_ERROR_MESSAGE)
-          end
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(response.body).to include(described_class::WEB_BROWSER_ERROR_MESSAGE)
         end
       end
 
       context 'when doing a request to an external registry' do
-        let(:allowed_uris) { ObjectStoreSettings.enabled_endpoint_uris }
+        let(:enabled_endpoint_uris) { [URI('192.168.1.1')] }
+        let(:outbound_local_requests_allowlist) { ['127.0.0.1'] }
+        let(:allowed_endpoints) { enabled_endpoint_uris + outbound_local_requests_allowlist }
+
+        before do
+          allow(ObjectStoreSettings).to receive(:enabled_endpoint_uris).and_return(enabled_endpoint_uris)
+          stub_application_setting(outbound_local_requests_whitelist: outbound_local_requests_allowlist)
+        end
 
         it 'uses SSRF filter' do
           allow(Gitlab::Workhorse).to receive(:send_dependency)
@@ -543,7 +590,7 @@ RSpec.describe API::DependencyProxy::Packages::Maven, :aggregate_failures, featu
           expect(Gitlab::Workhorse).to have_received(:send_dependency).with(
             an_instance_of(Hash),
             an_instance_of(String),
-            a_hash_including(allow_localhost: true, ssrf_filter: true, allowed_uris: allowed_uris)
+            a_hash_including(allow_localhost: true, ssrf_filter: true, allowed_endpoints: allowed_endpoints)
           )
         end
       end

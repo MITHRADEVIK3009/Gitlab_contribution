@@ -28,10 +28,6 @@ export default {
     },
   },
   props: {
-    projectAnalyticsSettingsPath: {
-      type: String,
-      required: true,
-    },
     projectSettings: {
       type: Object,
       required: true,
@@ -82,12 +78,12 @@ export default {
 };
 </script>
 <template>
-  <div class="gl-flex gl-w-full gl-gap-6 gl-rounded-base gl-border-solid gl-border-gray-100 gl-p-6">
+  <div class="gl-flex gl-w-full gl-gap-6 gl-rounded-base gl-border-solid gl-border-default gl-p-6">
     <div class="gl-hidden gl-shrink-0 md:gl-block">
       <img class="gl-dark-invert-keep-hue" :src="$options.CloudUserIllustrationPath" :alt="''" />
     </div>
     <div class="gl-flex gl-w-full gl-grow gl-flex-col">
-      <h3 class="text-4 gl-mt-0">
+      <h3 class="gl-mt-0">
         {{ s__('ProductAnalytics|Self-managed provider') }}
       </h3>
       <p class="gl-mb-6">

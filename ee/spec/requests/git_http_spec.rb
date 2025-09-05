@@ -34,12 +34,12 @@ RSpec.describe 'Git HTTP requests', feature_category: :source_code_management do
       let(:env) { { spnego_request_token: 'opaque_request_token' } }
 
       before do
-        allow_any_instance_of(Repositories::GitHttpController).to receive(:allow_kerberos_auth?).and_return(true)
+        allow_any_instance_of(::Repositories::GitHttpController).to receive(:allow_kerberos_auth?).and_return(true)
       end
 
       context "when authentication fails because of invalid Kerberos token" do
         before do
-          allow_any_instance_of(Repositories::GitHttpController).to receive(:spnego_credentials!).and_return(nil)
+          allow_any_instance_of(::Repositories::GitHttpController).to receive(:spnego_credentials!).and_return(nil)
         end
 
         it "responds with status 401 Unauthorized" do
@@ -51,7 +51,7 @@ RSpec.describe 'Git HTTP requests', feature_category: :source_code_management do
 
       context "when authentication fails because of unknown Kerberos identity" do
         before do
-          allow_any_instance_of(Repositories::GitHttpController).to receive(:spnego_credentials!).and_return("mylogin@FOO.COM")
+          allow_any_instance_of(::Repositories::GitHttpController).to receive(:spnego_credentials!).and_return("mylogin@FOO.COM")
         end
 
         it "responds with status 401 Unauthorized" do
@@ -63,7 +63,7 @@ RSpec.describe 'Git HTTP requests', feature_category: :source_code_management do
 
       context "when authentication succeeds" do
         before do
-          allow_any_instance_of(Repositories::GitHttpController).to receive(:spnego_credentials!).and_return("mylogin@FOO.COM")
+          allow_any_instance_of(::Repositories::GitHttpController).to receive(:spnego_credentials!).and_return("mylogin@FOO.COM")
           user.identities.create!(provider: "kerberos", extern_uid: "mylogin@FOO.COM")
         end
 
@@ -102,7 +102,7 @@ RSpec.describe 'Git HTTP requests', feature_category: :source_code_management do
           end
 
           it "complies with RFC4559" do
-            allow_any_instance_of(Repositories::GitHttpController).to receive(:spnego_response_token).and_return("opaque_response_token")
+            allow_any_instance_of(::Repositories::GitHttpController).to receive(:spnego_response_token).and_return("opaque_response_token")
             download(path, **env) do |response|
               expect(response.headers['WWW-Authenticate'].split("\n")).to include("Negotiate #{::Base64.strict_encode64('opaque_response_token')}")
             end
@@ -117,7 +117,7 @@ RSpec.describe 'Git HTTP requests', feature_category: :source_code_management do
           end
 
           it "complies with RFC4559" do
-            allow_any_instance_of(Repositories::GitHttpController).to receive(:spnego_response_token).and_return("opaque_response_token")
+            allow_any_instance_of(::Repositories::GitHttpController).to receive(:spnego_response_token).and_return("opaque_response_token")
             download(path, **env) do |response|
               expect(response.headers['WWW-Authenticate'].split("\n")).to include("Negotiate #{::Base64.strict_encode64('opaque_response_token')}")
             end
@@ -188,6 +188,53 @@ RSpec.describe 'Git HTTP requests', feature_category: :source_code_management do
 
       it_behaves_like 'pulls are allowed'
       it_behaves_like 'pushes are allowed'
+    end
+  end
+
+  context 'when personal access tokens are disabled by enterprise group' do
+    let_it_be(:enterprise_group) { create(:group, namespace_settings: create(:namespace_settings, disable_personal_access_tokens: true)) }
+    let_it_be(:project) { create(:project, :repository, :private, group: enterprise_group) }
+
+    let_it_be(:enterprise_user_of_the_group) { create(:enterprise_user, enterprise_group: enterprise_group) }
+    let_it_be(:enterprise_user_of_another_group) { create(:enterprise_user) }
+
+    let(:path) { "#{project.full_path}.git" }
+    let(:access_token) { create(:personal_access_token, user: user) }
+    let(:env) { { user: user.username, password: access_token.token } }
+
+    before do
+      stub_saas_features(disable_personal_access_tokens: true)
+      stub_licensed_features(disable_personal_access_tokens: true)
+
+      project.add_developer(enterprise_user_of_the_group)
+      project.add_developer(enterprise_user_of_another_group)
+    end
+
+    context 'for non-enterprise users of the group' do
+      context 'when username and personal access token are provided' do
+        let(:user) { enterprise_user_of_another_group }
+
+        it_behaves_like 'pulls are allowed'
+        it_behaves_like 'pushes are allowed'
+      end
+    end
+
+    context 'for enterprise users of the group' do
+      context 'when username and personal access token are provided' do
+        let(:user) { enterprise_user_of_the_group }
+
+        it 'responds with status 401 Unauthorized for pull action' do
+          download(path, **env) do |response|
+            expect(response).to have_gitlab_http_status(:unauthorized)
+          end
+        end
+
+        it 'responds with status 401 Unauthorized for push action' do
+          upload(path, **env) do |response|
+            expect(response).to have_gitlab_http_status(:unauthorized)
+          end
+        end
+      end
     end
   end
 

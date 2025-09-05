@@ -4,21 +4,24 @@ module EE
   module Issuable
     module DestroyService
       extend ::Gitlab::Utils::Override
+      include ::Security::SecurityOrchestrationPolicies::PolicySyncState::Callbacks
 
       private
 
       override :before_destroy
       def before_destroy(issuable)
+        super
+
         return unless issuable.is_a?(MergeRequest)
 
-        ::Audit::MergeRequestBeforeDestroyAuditor.new(issuable, current_user).execute
+        ::MergeRequests::MergeRequestBeforeDestroyAuditor.new(issuable, current_user).execute
       end
 
       override :after_destroy
       def after_destroy(issuable)
         log_audit_event(issuable)
         track_usage_ping_epic_destroyed(issuable) if issuable.is_a?(Epic)
-
+        update_policy_sync_state(issuable)
         super
       end
 
@@ -33,7 +36,7 @@ module EE
         return unless current_user
 
         if issuable.is_a?(MergeRequest)
-          ::Audit::MergeRequestDestroyAuditor.new(issuable, current_user).execute
+          ::MergeRequests::MergeRequestDestroyAuditor.new(issuable, current_user).execute
         else
           issuable_name = issuable.is_a?(Issue) ? issuable.work_item_type.name : issuable.class.name
 
@@ -49,6 +52,12 @@ module EE
 
           ::Gitlab::Audit::Auditor.audit(audit_context)
         end
+      end
+
+      def update_policy_sync_state(issuable)
+        return unless issuable.is_a?(MergeRequest)
+
+        finish_merge_request_worker_policy_sync(issuable.id)
       end
     end
   end

@@ -163,7 +163,7 @@ RSpec.describe BillingPlansHelper, :saas, feature_category: :subscription_manage
       end
 
       context 'when no last_seat_refresh_at is available' do
-        it { is_expected.to be nil }
+        it { is_expected.to be_nil }
       end
     end
   end
@@ -280,11 +280,6 @@ RSpec.describe BillingPlansHelper, :saas, feature_category: :subscription_manage
 
     let(:plan) { double('Plan', id: 'plan-id') }
 
-    before do
-      stub_feature_flags(migrate_purchase_flows_for_existing_customers: false)
-      stub_feature_flags(migrate_purchase_flows_for_new_customers: false)
-    end
-
     it 'builds correct gitlab url with some source' do
       user = create(:user)
 
@@ -292,7 +287,7 @@ RSpec.describe BillingPlansHelper, :saas, feature_category: :subscription_manage
       allow(helper).to receive(:params).and_return({ source: 'some_source' })
 
       expect(helper.plan_purchase_url(group, plan))
-        .to include "/-/subscriptions/new?namespace_id=#{group.id}&plan_id=plan-id&source=some_source"
+        .to eq("#{Gitlab::Routing.url_helpers.subscription_portal_new_subscription_url}?gl_namespace_id=#{group.id}&plan_id=plan-id&source=some_source")
     end
 
     it 'builds correct url for the old purchase flow' do
@@ -458,43 +453,6 @@ RSpec.describe BillingPlansHelper, :saas, feature_category: :subscription_manage
     end
   end
 
-  describe '#show_start_free_trial_messages?' do
-    using RSpec::Parameterized::TableSyntax
-
-    let(:namespace) { build(:namespace) }
-
-    context 'with duo_enterprise_trials feature flag enabled' do
-      before do
-        allow(namespace).to receive(:free_personal?).and_return(false)
-        allow(namespace).to receive(:eligible_for_trial?).and_return(true)
-      end
-
-      it 'returns false' do
-        expect(helper.show_start_free_trial_messages?(namespace)).to be(false)
-      end
-    end
-
-    context 'with duo_enterprise_trials feature flag disabled' do
-      where(:free_personal, :eligible_for_trial, :expected) do
-        false | true  | true
-        true  | true  | false
-        false | false | false
-      end
-
-      with_them do
-        before do
-          allow(namespace).to receive(:free_personal?).and_return(free_personal)
-          allow(namespace).to receive(:eligible_for_trial?).and_return(eligible_for_trial)
-          stub_feature_flags(duo_enterprise_trials: false)
-        end
-
-        it 'returns correct boolean value' do
-          expect(helper.show_start_free_trial_messages?(namespace)).to eql(expected)
-        end
-      end
-    end
-  end
-
   describe '#billing_upgrade_button_data' do
     let(:plan) { double('Plan', code: '_code_') }
     let(:data) do
@@ -511,20 +469,6 @@ RSpec.describe BillingPlansHelper, :saas, feature_category: :subscription_manage
     end
   end
 
-  describe '#start_free_trial_data' do
-    let(:data) do
-      {
-        track_action: 'click_button',
-        track_label: 'start_trial',
-        testid: 'start-your-free-trial-button'
-      }
-    end
-
-    it 'has expected data' do
-      expect(helper.start_free_trial_data).to eq data
-    end
-  end
-
   describe '#add_namespace_plan_to_group_instructions' do
     let_it_be(:current_user) { create :user }
 
@@ -536,99 +480,109 @@ RSpec.describe BillingPlansHelper, :saas, feature_category: :subscription_manage
       it 'instructs to move the project to a group' do
         create(:group).add_owner current_user
 
-        expect(helper.add_namespace_plan_to_group_instructions).to eq 'Then <a href="/help/user/project/settings/index.md#transfer-a-project-to-another-namespace" target="_blank" rel="noopener noreferrer">move any projects</a> you wish to use with your subscription to that group.'
+        expect(helper.add_namespace_plan_to_group_instructions).to eq 'Then <a href="/help/user/project/working_with_projects.md#transfer-a-project" target="_blank" rel="noopener noreferrer" data-track-action="click_link_move_any_projects" data-track-experiment="user_billing_pricing_information" data-track-property="[]">move any projects</a> you wish to use with your subscription to that group.'
       end
     end
 
     context 'without a group' do
       it 'instructs to create a group then move the project to a group' do
-        expect(helper.add_namespace_plan_to_group_instructions).to eq 'You don&#39;t have any groups. You&#39;ll need to <a href="/groups/new#create-group-pane">create one</a> and <a href="/help/user/project/settings/index.md#transfer-a-project-to-another-namespace" target="_blank" rel="noopener noreferrer">move your projects to it</a>.'
+        expect(helper.add_namespace_plan_to_group_instructions).to eq 'You don&#39;t have any groups. You&#39;ll need to <a href="/groups/new#create-group-pane">create one</a> and <a href="/help/user/project/working_with_projects.md#transfer-a-project" target="_blank" rel="noopener noreferrer">move your projects to it</a>.'
       end
     end
   end
 
-  describe '#show_duo_enterprise_trial_alert?' do
-    let_it_be(:namespace) { build(:namespace) }
+  describe '#user_billing_data_attributes' do
+    let_it_be(:current_user) { create(:user) }
+    let_it_be(:free_group) { create(:group, name: 'Free Group') }
+    let_it_be(:trial_group) { create(:group, name: 'Trial Group') }
 
-    shared_examples 'available plan' do
-      it { is_expected.to be(true) }
+    let(:premium_plan) { double('Plan', code: ::Plan::PREMIUM, id: 1) }
+    let(:ultimate_plan) { double('Plan', code: ::Plan::ULTIMATE, id: 2) }
+    let(:plans_data) { [premium_plan, ultimate_plan] }
 
-      context 'when duo_enterprise_trials is disabled' do
-        before do
-          stub_feature_flags(duo_enterprise_trials: false)
-        end
+    before_all do
+      free_group.add_owner(current_user)
+      trial_group.add_owner(current_user)
 
-        it { is_expected.to be(false) }
-      end
+      create(:gitlab_subscription, namespace: free_group, hosted_plan: create(:free_plan))
+      create(:gitlab_subscription, :active_trial, namespace: trial_group)
+    end
 
-      context 'when Duo Enterprise add-on purchase' do
-        before do
-          allow(finder)
-            .to receive(:no_add_on_purchase_for_namespace?)
-            .with(namespace)
-            .and_return(no_add_on)
-        end
+    before do
+      allow(helper).to receive(:current_user).and_return(current_user)
+    end
 
-        context 'when there is add-on' do
-          let(:no_add_on) { false }
+    subject { helper.user_billing_data_attributes(plans_data) }
 
-          it { is_expected.to be(false) }
-        end
+    context 'when validating input' do
+      context 'when plans_data is nil' do
+        let(:plans_data) { nil }
 
-        context 'when there is no add-on' do
-          let(:no_add_on) { true }
-
-          it { is_expected.to be(true) }
+        it 'returns empty groups array' do
+          expect(subject).to eq({ groups: [] })
         end
       end
-    end
 
-    subject { helper.show_duo_enterprise_trial_alert?(namespace) }
+      context 'when plans_data is empty array' do
+        let(:plans_data) { [] }
 
-    context 'when ultimate plan' do
-      before do
-        build(:gitlab_subscription, :ultimate, namespace: namespace)
+        it 'returns empty groups array' do
+          expect(subject).to eq({ groups: [] })
+        end
       end
 
-      it_behaves_like 'available plan' do
-        let(:finder) { GitlabSubscriptions::DuoEnterprise }
-      end
-    end
+      context 'when plans_data does not contain a premium plan' do
+        let(:plans_data) { [ultimate_plan] }
 
-    context 'when premium plan' do
-      before do
-        build(:gitlab_subscription, :premium, namespace: namespace)
-      end
-
-      it_behaves_like 'available plan' do
-        let(:finder) { GitlabSubscriptions::Duo }
+        it 'returns empty groups array' do
+          expect(subject).to eq({ groups: [] })
+        end
       end
     end
 
-    context 'when free plan' do
-      before do
-        build(:gitlab_subscription, :free, namespace: namespace)
-      end
-
-      it_behaves_like 'available plan' do
-        let(:finder) { GitlabSubscriptions::DuoEnterprise }
-      end
+    it 'returns user billing data with free and trial groups' do
+      expect(subject[:groups]).to contain_exactly(
+        {
+          id: free_group.id,
+          name: 'Free Group',
+          trial_active: false,
+          group_billings_href: group_billings_path(free_group),
+          upgrade_to_premium_href: plan_purchase_url(free_group, premium_plan)
+        },
+        {
+          id: trial_group.id,
+          name: 'Trial Group',
+          trial_active: true,
+          group_billings_href: group_billings_path(trial_group),
+          upgrade_to_premium_href: plan_purchase_url(trial_group, premium_plan)
+        }
+      )
+      expect(subject[:dashboardGroupsHref]).to eq(dashboard_groups_path)
     end
 
-    context 'when ultimate trial plan' do
-      before do
-        build(:gitlab_subscription, :ultimate_trial, :active_trial, namespace: namespace)
-      end
+    context 'when user has no owned groups' do
+      let(:current_user) { create(:user) }
 
-      it { is_expected.to be(false) }
+      it 'returns empty groups array' do
+        expect(subject[:groups]).to be_empty
+        expect(subject[:dashboardGroupsHref]).to eq(dashboard_groups_path)
+      end
     end
+  end
 
-    context 'when gold plan' do
-      before do
-        build(:gitlab_subscription, :gold, namespace: namespace)
-      end
+  describe '#trusted_by_logos' do
+    it 'returns the expected logos array' do
+      expected = [
+        { name: 'T-Mobile', path: 'marketing/t-mobile.svg' },
+        { name: 'Goldman Sachs', path: 'marketing/goldman-sachs.svg' },
+        { name: 'Airbus', path: 'marketing/airbus.svg' },
+        { name: 'Lockheed Martin', path: 'marketing/lockheed-martin.svg' },
+        { name: 'Carfax', path: 'marketing/carfax.svg', no_invert: true },
+        { name: 'NVIDIA', path: 'marketing/nvidia.svg' },
+        { name: 'UBS', path: 'marketing/ubs.svg' }
+      ]
 
-      it { is_expected.to be(false) }
+      expect(helper.trusted_by_logos).to eq(expected)
     end
   end
 end

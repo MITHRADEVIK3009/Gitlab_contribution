@@ -14,13 +14,9 @@ export default {
       type: String,
       required: true,
     },
-    emptyIllustrationUrl: {
-      type: String,
-      required: true,
-    },
   },
   tableFields: [
-    { key: 'environment', label: __('Environment'), sortable: true },
+    { key: 'environment', label: __('Environment'), sortable: true, isRowHeader: true },
     { key: 'gcp_region', label: __('Region'), sortable: true },
   ],
   i18n: {

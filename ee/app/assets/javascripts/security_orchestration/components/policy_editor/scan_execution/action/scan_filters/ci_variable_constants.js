@@ -1,3 +1,4 @@
+import { uniq } from 'lodash';
 import {
   SAST_SHORT_NAME,
   DAST_SHORT_NAME,
@@ -10,7 +11,7 @@ import {
 /* eslint-disable @gitlab/require-i18n-strings */
 
 // These options apply to all analyzers.
-const COMMON_OPTIONS = ['SECURE_LOG_LEVEL'];
+const COMMON_OPTIONS = ['SECURE_LOG_LEVEL', 'AST_ENABLE_MR_PIPELINES'];
 
 // These options apply to both SAST and SAST-IaC.
 const SAST_COMMON_OPTIONS = ['SAST_IMAGE_SUFFIX', 'SAST_ANALYZER_IMAGE_TAG'];
@@ -110,6 +111,8 @@ export const OPTIONS = {
     'DS_PIP_VERSION',
     'DS_REMEDIATE_TIMEOUT',
     'DS_REMEDIATE',
+    'DS_ENFORCE_NEW_ANALYZER',
+    'DS_STATIC_REACHABILITY_ENABLED',
     'SECURE_ANALYZERS_PREFIX',
   ],
   [CONTAINER_SCANNING_NAME]: [
@@ -143,3 +146,5 @@ export const OPTIONS = {
     'SECRET_DETECTION_RULESET_GIT_REFERENCE',
   ],
 };
+
+export const FLAT_LIST_OPTIONS = uniq(Object.values(OPTIONS).flat());

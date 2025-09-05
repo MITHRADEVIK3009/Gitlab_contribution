@@ -23,12 +23,12 @@ RSpec.describe Gitlab::Analytics::CycleAnalytics::DataCollector, feature_categor
 
   def aggregate_vsa_data(group)
     Analytics::CycleAnalytics::DataLoaderService.new(
-      group: group,
+      namespace: group,
       model: Issue
     ).execute
 
     Analytics::CycleAnalytics::DataLoaderService.new(
-      group: group,
+      namespace: group,
       model: MergeRequest
     ).execute
   end
@@ -674,6 +674,23 @@ RSpec.describe Gitlab::Analytics::CycleAnalytics::DataCollector, feature_categor
 
         it_behaves_like 'custom Value Stream Analytics Stage'
       end
+
+      context 'between MR created and MR last approved time' do
+        let(:start_event_identifier) { :merge_request_created }
+        let(:end_event_identifier) { :merge_request_last_approved_at }
+
+        def create_data_for_start_event(example_class)
+          create(:merge_request,
+            source_project: example_class.project,
+            allow_broken: true)
+        end
+
+        def create_data_for_end_event(mr, _example_class)
+          create(:merge_request_approval_metrics, merge_request: mr)
+        end
+
+        it_behaves_like 'custom Value Stream Analytics Stage'
+      end
     end
   end
 
@@ -681,7 +698,7 @@ RSpec.describe Gitlab::Analytics::CycleAnalytics::DataCollector, feature_categor
     let(:aggregated_data_collector_enabled) { true }
 
     it_behaves_like 'test various start and end event combinations' do
-      let_it_be(:group) { create(:group, :with_organization) }
+      let_it_be(:group) { create(:group) }
       let_it_be(:group_value_stream) { create(:cycle_analytics_value_stream, namespace: group) }
       let_it_be(:project) { create(:project, :repository, namespace: group) }
       let_it_be(:label) { create(:group_label, group: group) }
@@ -712,7 +729,7 @@ RSpec.describe Gitlab::Analytics::CycleAnalytics::DataCollector, feature_categor
     end
 
     context 'when filter parameters are given' do
-      let_it_be(:group) { create(:group, :with_organization) }
+      let_it_be(:group) { create(:group) }
       let_it_be(:project1) { create(:project, :repository, namespace: group) }
       let_it_be(:project2) { create(:project, :repository, namespace: group) }
       let_it_be(:stage) do

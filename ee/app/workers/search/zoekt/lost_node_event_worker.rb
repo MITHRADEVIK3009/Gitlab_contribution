@@ -4,18 +4,19 @@ module Search
   module Zoekt
     class LostNodeEventWorker
       include Gitlab::EventStore::Subscriber
-      include Search::Worker
+      include Search::Zoekt::EventWorker
       prepend ::Geo::SkipSecondary
 
       idempotent!
-      deduplicate :until_executed
+
+      defer_on_database_health_signal :gitlab_main, [:zoekt_nodes, :zoekt_indices, :zoekt_repositories], 10.minutes
 
       BATCH_SIZE = 10_000
 
       def handle_event(event)
         return false unless Search::Zoekt::Node.marking_lost_enabled?
 
-        node = Node.find_by_id(event.data[:zoekt_node_id])
+        node = Node.for_search.find_by_id(event.data[:zoekt_node_id])
         return unless node
         return unless node.lost?
 

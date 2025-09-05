@@ -38,6 +38,7 @@ describe('EEInviteModalBase', () => {
     data: {
       group: {
         id: 12345,
+        name: 'Root Group',
         gitlabSubscriptionsPreviewBillableUserChange: {
           willIncreaseOverage: true,
           newBillableUserCount: 2,
@@ -52,15 +53,15 @@ describe('EEInviteModalBase', () => {
 
   const createComponent = ({
     props = {},
-    glFeatures = {},
     overageMembersModalAvailable = true,
-    customRoleForGroupLinkEnabled = false,
+    inviteWithCustomRoleEnabled = false,
     queryHandler = defaultReconciliationMock,
+    getBillableUserCountChangesQueryHandler = defaultBillableMock,
     showModal = true,
   } = {}) => {
     const mockCustomersDotClient = createMockClient([[getReconciliationStatus, queryHandler]]);
     const mockGitlabClient = createMockClient([
-      [getBillableUserCountChanges, defaultBillableMock],
+      [getBillableUserCountChanges, getBillableUserCountChangesQueryHandler],
       [getGroupMemberRoles, groupMemberRolesResponse],
       [getProjectMemberRoles, projectMemberRolesResponse],
     ]);
@@ -78,9 +79,9 @@ describe('EEInviteModalBase', () => {
       },
       apolloProvider: mockApollo,
       provide: {
-        glFeatures,
         overageMembersModalAvailable,
-        customRoleForGroupLinkEnabled,
+        inviteWithCustomRoleEnabled,
+        rootGroupPath: 'root-group',
       },
       stubs: {
         GlSprintf,
@@ -189,20 +190,15 @@ describe('EEInviteModalBase', () => {
     });
 
     describe('when `isGroupInvite` is true', () => {
-      it('skips fetching', async () => {
-        createComponent({ props: { isGroupInvite: true } });
-        await waitForPromises();
-
-        expect(groupMemberRolesResponse).toHaveBeenCalledTimes(0);
-        expect(projectMemberRolesResponse).toHaveBeenCalledTimes(0);
-      });
-
-      describe('when customRoleForGroupLinkEnabled is true', () => {
-        it('fetches custom roles', async () => {
+      describe('when inviteWithCustomRoleEnabled is true', () => {
+        it('fetches custom roles when modal is shown', async () => {
           createComponent({
             props: { isGroupInvite: true },
-            customRoleForGroupLinkEnabled: true,
+            inviteWithCustomRoleEnabled: true,
           });
+
+          expect(groupMemberRolesResponse).toHaveBeenCalledTimes(0);
+          expect(projectMemberRolesResponse).toHaveBeenCalledTimes(0);
 
           await waitForPromises();
 
@@ -211,12 +207,15 @@ describe('EEInviteModalBase', () => {
         });
       });
 
-      describe('when customRoleForGroupLinkEnabled is false', () => {
-        it('fetches custom roles', async () => {
+      describe('when inviteWithCustomRoleEnabled is false', () => {
+        it('does not fetch custom roles even when modal is shown', async () => {
           createComponent({
             props: { isGroupInvite: true },
-            customRoleForGroupLinkEnabled: false,
+            inviteWithCustomRoleEnabled: false,
           });
+
+          expect(groupMemberRolesResponse).toHaveBeenCalledTimes(0);
+          expect(projectMemberRolesResponse).toHaveBeenCalledTimes(0);
 
           await waitForPromises();
 
@@ -285,7 +284,6 @@ describe('EEInviteModalBase', () => {
       beforeEach(async () => {
         createComponent({
           props: { defaultAccessLevel: 10, defaultMemberRoleId: 100, newUsersToInvite: [123] },
-          glFeatures: { overageMembersModal: true },
           overageMembersModalAvailable: true,
         });
         await waitForPromises();
@@ -312,7 +310,6 @@ describe('EEInviteModalBase', () => {
       beforeEach(async () => {
         createComponent({
           props: { defaultAccessLevel: 10, defaultMemberRoleId: 100, newUsersToInvite: [123] },
-          glFeatures: { overageMembersModal: true },
           overageMembersModalAvailable: false,
         });
         await waitForPromises();
@@ -330,12 +327,11 @@ describe('EEInviteModalBase', () => {
     });
   });
 
-  describe('with overageMembersModal feature flag and a group to invite, and invite is clicked', () => {
+  describe('with a group to invite, and invite is clicked', () => {
     describe('when overageMembersModalAvailable is true', () => {
       beforeEach(async () => {
         createComponent({
           props: { newGroupToInvite: 123, rootGroupId: '54321' },
-          glFeatures: { overageMembersModal: true },
           overageMembersModalAvailable: true,
         });
         clickInviteButton();
@@ -345,7 +341,7 @@ describe('EEInviteModalBase', () => {
 
       it('calls graphql API and passes correct parameters', () => {
         expect(defaultBillableMock).toHaveBeenCalledWith({
-          fullPath: 'mygroup',
+          fullPath: 'root-group',
           addGroupId: 123,
           addUserEmails: [],
           addUserIds: [],
@@ -356,11 +352,44 @@ describe('EEInviteModalBase', () => {
       });
     });
 
+    describe('when getBillableUserCountChanges query fails', () => {
+      beforeEach(async () => {
+        createComponent({
+          props: { newGroupToInvite: 123, rootGroupId: '54321' },
+          overageMembersModalAvailable: true,
+          getBillableUserCountChangesQueryHandler: jest.fn().mockRejectedValueOnce(),
+        });
+        clickInviteButton();
+        await nextTick();
+        await waitForPromises();
+      });
+
+      it('emits submit one time', () => {
+        expect(wrapper.emitted('submit')).toHaveLength(1);
+      });
+    });
+
+    describe('when getBillableUserCountChanges is successful with invalid data structure', () => {
+      beforeEach(async () => {
+        createComponent({
+          props: { newGroupToInvite: 123, rootGroupId: '54321' },
+          overageMembersModalAvailable: true,
+          getBillableUserCountChangesQueryHandler: jest.fn().mockResolvedValueOnce({}),
+        });
+        clickInviteButton();
+        await nextTick();
+        await waitForPromises();
+      });
+
+      it('emits submit one time', () => {
+        expect(wrapper.emitted('submit')).toHaveLength(1);
+      });
+    });
+
     describe('when overageMembersModalAvailable is false', () => {
       beforeEach(async () => {
         createComponent({
           props: { newGroupToInvite: 123, rootGroupId: '54321' },
-          glFeatures: { overageMembersModal: true },
           overageMembersModalAvailable: false,
         });
         clickInviteButton();
@@ -375,11 +404,10 @@ describe('EEInviteModalBase', () => {
     });
   });
 
-  describe('with overageMembersModal feature flag, overageMembersModalAvailable is true, and invite is clicked', () => {
+  describe('with overageMembersModalAvailable is true, and invite is clicked', () => {
     beforeEach(async () => {
       createComponent({
         props: { newUsersToInvite: [123] },
-        glFeatures: { overageMembersModal: true },
         overageMembersModalAvailable: true,
       });
       clickInviteButton();
@@ -412,7 +440,7 @@ describe('EEInviteModalBase', () => {
 
     it('shows the info text', () => {
       expect(findModal().text()).toContain(
-        'Your subscription includes 1 seat. If you continue, the _name_ group will have 2 seats in use and will be billed for the overage.',
+        'Your subscription includes 1 seat. If you continue, the Root Group group will have 2 seats in use and will be billed for the overage.',
       );
     });
 
@@ -434,12 +462,27 @@ describe('EEInviteModalBase', () => {
     });
   });
 
+  describe('when invite is clicked and hasErrorDuringInvite is true', () => {
+    beforeEach(async () => {
+      createComponent({
+        props: { newUsersToInvite: [123], hasErrorDuringInvite: true },
+        overageMembersModalAvailable: true,
+      });
+      clickInviteButton();
+      await waitForPromises();
+    });
+
+    it('does not show the overage modal', () => {
+      expect(findInitialModalContent().isVisible()).toBe(true);
+      expect(findOverageModalContent().isVisible()).toBe(false);
+    });
+  });
+
   describe.each([true, false])(
     'when the group is not eligible to show overage and overageMembersModalAvailable is %s',
     (overageMembersModalAvailable) => {
       beforeEach(async () => {
         createComponent({
-          glFeatures: { overageMembersModal: true },
           overageMembersModalAvailable,
           queryHandler: generateReconciliationResponse(false),
         });
@@ -462,7 +505,6 @@ describe('EEInviteModalBase', () => {
   describe('when group eligibility API request fails', () => {
     beforeEach(async () => {
       createComponent({
-        glFeatures: { overageMembersModal: true },
         queryHandler: jest.fn().mockRejectedValue(new Error('GraphQL error')),
       });
 
@@ -490,7 +532,7 @@ describe('EEInviteModalBase', () => {
     it('does not show in initial modal', () => {
       createComponent({
         props: { newUsersToInvite: [123] },
-        glFeatures: { overageMembersModal: true, overageMembersModalAvailable: true },
+        overageMembersModalAvailable: true,
       });
 
       expect(findModal().props('title')).toBe(propsDataCE.modalTitle);
@@ -500,7 +542,6 @@ describe('EEInviteModalBase', () => {
     it('does not show after invite if invalidFeedbackMessage prop is not passed', async () => {
       createComponent({
         props: { newUsersToInvite: [123] },
-        glFeatures: { overageMembersModal: true },
         overageMembersModalAvailable: true,
       });
 
@@ -514,7 +555,6 @@ describe('EEInviteModalBase', () => {
     it('shows if invalidFeedbackMessage prop is passed', () => {
       createComponent({
         props: { newUsersToInvite: [123], invalidFeedbackMessage: 'invalid message' },
-        glFeatures: { overageMembersModal: true },
         overageMembersModalAvailable: true,
       });
 

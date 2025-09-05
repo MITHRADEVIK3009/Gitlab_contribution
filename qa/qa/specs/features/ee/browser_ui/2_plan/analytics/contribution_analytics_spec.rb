@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Plan' do
-    describe 'Contribution Analytics', :blocking, product_group: :optimize do
+  RSpec.describe 'Plan', feature_category: :value_stream_management do
+    describe 'Contribution Analytics' do
       let(:group) { create(:group, path: "contribution_anayltics-#{SecureRandom.hex(8)}") }
 
       let(:project) { create(:project, name: 'contribution_analytics', group: group) }
@@ -15,7 +15,11 @@ module QA
         Flow::Login.sign_in
 
         issue.visit!
-        Page::Project::Issue::Show.perform(&:click_close_issue_button)
+
+        work_item_enabled = Page::Project::Issue::Show.perform(&:work_item_enabled?)
+        show_page_type = work_item_enabled ? Page::Project::WorkItem::Show : Page::Project::Issue::Show
+
+        show_page_type.perform(&:click_close_issue_button)
 
         mr.visit!
         Page::MergeRequest::Show.perform(&:merge!)

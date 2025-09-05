@@ -17,17 +17,22 @@ module EE
             repository_menu_item: [
               :admin_push_rules,
               :manage_deploy_tokens,
-              :admin_protected_branch
+              :admin_protected_branch,
+              :manage_protected_tags
             ],
             merge_requests_menu_item: [
               :manage_merge_request_settings
             ],
             ci_cd_menu_item: [
               :admin_cicd_variables,
-              :admin_runner
+              :admin_protected_environments,
+              :admin_runners
             ],
             integrations_menu_item: [
               :admin_integrations
+            ],
+            webhooks_menu_item: [
+              :read_web_hook
             ]
           }.freeze
 
@@ -41,7 +46,9 @@ module EE
           end
 
           def analytics_menu_item
-            return ::Sidebars::NilMenuItem.new(item_id: :analytics) if context.project.personal?
+            unless product_analytics_settings_allowed?(context.project)
+              return ::Sidebars::NilMenuItem.new(item_id: :analytics)
+            end
 
             ::Sidebars::MenuItem.new(
               title: _('Analytics'),

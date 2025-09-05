@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 module Ci
   class AuthJobFinder
     AuthError = Class.new(StandardError)
@@ -10,11 +11,11 @@ module Ci
       @token = token
     end
 
-    def execute!
+    def execute!(allow_canceling: false)
       find_job_by_token.tap do |job|
         next unless job
 
-        validate_job!(job)
+        validate_job!(job, allow_canceling)
 
         job.user.set_ci_job_token_scope!(job) if job.user
       end
@@ -30,11 +31,26 @@ module Ci
     attr_reader :token
 
     def find_job_by_token
-      ::Ci::Build.find_by_token(token)
+      jwt = ::Ci::JobToken::Jwt.decode(token)
+      if jwt&.job
+        link_composite_identity!(jwt)
+        jwt.job
+      else
+        # TODO: Remove fallback finder when feature flag `ci_job_token_jwt` is removed
+        ::Ci::Build.find_by_token(token)
+      end
     end
 
-    def validate_job!(job)
-      validate_running_job!(job)
+    def link_composite_identity!(jwt)
+      return unless jwt.scoped_user
+
+      # We prefer not to use `link_from_job` when we have the JWT because
+      # the JWT is the source of truth.
+      ::Gitlab::Auth::Identity.fabricate(jwt.job.user)&.link!(jwt.scoped_user)
+    end
+
+    def validate_job!(job, allow_canceling)
+      validate_running_job!(job, allow_canceling)
       validate_job_not_erased!(job)
       validate_project_presence!(job)
 
@@ -43,8 +59,8 @@ module Ci
       true
     end
 
-    def validate_running_job!(job)
-      raise NotRunningJobError, 'Job is not running' unless job.running?
+    def validate_running_job!(job, allow_canceling)
+      raise NotRunningJobError, 'Job is not running' unless job.running? || (allow_canceling && job.canceling?)
     end
 
     def validate_job_not_erased!(job)

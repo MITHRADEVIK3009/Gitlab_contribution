@@ -2,39 +2,88 @@
 
 require 'spec_helper'
 
-RSpec.describe ApprovalMergeRequestRulePolicy do
-  let(:merge_request) { create(:merge_request) }
-  let(:approval_rule) { create(:approval_merge_request_rule, merge_request: merge_request) }
+RSpec.describe ApprovalMergeRequestRulePolicy, feature_category: :source_code_management do
+  let_it_be_with_refind(:project) { create(:project, :private, disable_overriding_approvers_per_merge_request: false) }
+  let_it_be(:merge_request) { create(:merge_request, source_project: project) }
+  let_it_be(:maintainer) { create(:user, maintainer_of: project) }
+  let_it_be(:developer) { create(:user, developer_of: project) }
 
-  def permissions(user, approval_rule)
-    described_class.new(user, approval_rule)
-  end
+  let(:user) { developer }
+  let(:approval_rule) { build(:approval_merge_request_rule, merge_request: merge_request) }
 
-  context 'when user can update merge request' do
-    it 'allows updating approval rule' do
-      expect(permissions(merge_request.author, approval_rule)).to be_allowed(:edit_approval_rule)
-    end
+  subject(:permissions) { described_class.new(user, approval_rule) }
 
-    context 'when rule is any-approval' do
-      let(:approval_rule) { build(:any_approver_rule, merge_request: merge_request) }
+  describe 'edit_approval_rule permission' do
+    context 'when approval rule is user_defined' do
+      before do
+        allow(approval_rule).to receive(:user_defined?).and_return(true)
+      end
 
-      it 'allows updating approval rule' do
-        expect(permissions(merge_request.author, approval_rule)).to be_allowed(:edit_approval_rule)
+      context 'and user can update_approvers' do
+        let(:user) { maintainer }
+
+        it { is_expected.to be_allowed(:edit_approval_rule) }
+      end
+
+      context 'and user cannot update_approvers' do
+        let(:user) { developer }
+
+        it { is_expected.not_to be_allowed(:edit_approval_rule) }
+      end
+
+      context 'when ensure_consistent_editing_rule is off' do
+        before do
+          stub_feature_flags(ensure_consistent_editing_rule: false)
+        end
+
+        context 'when user can update merge request' do
+          let(:user) { developer }
+
+          it { is_expected.to be_allowed(:edit_approval_rule) }
+        end
+
+        context 'when user cannot update merge request' do
+          let(:user) { create(:user) }
+
+          it { is_expected.not_to be_allowed(:edit_approval_rule) }
+        end
       end
     end
 
-    context 'when rule is not user editable' do
-      let(:approval_rule) { create(:code_owner_rule, merge_request: merge_request) }
-
-      it 'disallows updating approval rule' do
-        expect(permissions(merge_request.author, approval_rule)).to be_disallowed(:edit_approval_rule)
+    context 'when approval rule is not user_defined' do
+      before do
+        allow(approval_rule).to receive(:user_defined?).and_return(false)
       end
-    end
-  end
 
-  context 'when user cannot update merge request' do
-    it 'disallows updating approval rule' do
-      expect(permissions(create(:user), approval_rule)).to be_disallowed(:edit_approval_rule)
+      context 'and user can update_approvers' do
+        let(:user) { maintainer }
+
+        it { is_expected.not_to be_allowed(:edit_approval_rule) }
+      end
+
+      context 'and user cannot update_approvers' do
+        let(:user) { developer }
+
+        it { is_expected.not_to be_allowed(:edit_approval_rule) }
+      end
+
+      context 'when ensure_consistent_editing_rule is off' do
+        before do
+          stub_feature_flags(ensure_consistent_editing_rule: false)
+        end
+
+        context 'when user can update merge request' do
+          let(:user) { developer }
+
+          it { is_expected.not_to be_allowed(:edit_approval_rule) }
+        end
+
+        context 'when user cannot update merge request' do
+          let(:user) { create(:user) }
+
+          it { is_expected.not_to be_allowed(:edit_approval_rule) }
+        end
+      end
     end
   end
 end

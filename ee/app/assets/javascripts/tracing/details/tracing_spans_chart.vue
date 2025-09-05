@@ -158,13 +158,13 @@ export default {
               v-if="hasError(index)"
               data-testid="span-details-error-icon"
               name="status-alert"
-              class="gl-mr-3 gl-text-red-500"
+              class="gl-mr-3 gl-text-danger"
             />
           </div>
 
           <div class="gl-flex gl-flex-col gl-truncate">
-            <gl-truncate class="gl-font-bold gl-text-primary" :text="span.operation" with-tooltip />
-            <gl-truncate class="gl-text-secondary" :text="span.service" with-tooltip />
+            <gl-truncate class="gl-font-bold gl-text-default" :text="span.operation" with-tooltip />
+            <gl-truncate class="gl-text-subtle" :text="span.service" with-tooltip />
           </div>
         </div>
 
@@ -177,7 +177,7 @@ export default {
           <span
             data-testid="span-duration-value"
             :style="durationValueStyle(span)"
-            class="gl-text-secondary"
+            class="gl-text-subtle"
             >{{ durationValue(span) }}</span
           >
         </div>

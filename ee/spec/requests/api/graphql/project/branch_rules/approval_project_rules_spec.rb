@@ -23,7 +23,7 @@ RSpec.describe 'getting approval project rules for a branch rule', feature_categ
   let(:approval_project_rule_data) { approval_project_rules_data.first }
   let(:branch_rules_data) { graphql_data_at('project', 'branchRules', 'nodes') }
   let(:approval_project_rules_data) do
-    graphql_data_at('project', 'branchRules', 'nodes', 0, 'approvalRules', 'nodes')
+    graphql_data_at('project', 'branchRules', 'nodes', 1, 'approvalRules', 'nodes')
   end
 
   let(:query) do

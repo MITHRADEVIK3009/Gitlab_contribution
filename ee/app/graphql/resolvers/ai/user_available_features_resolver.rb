@@ -10,6 +10,7 @@ module Resolvers
         return [] unless duo_chat_enabled?
 
         ::Ai::AdditionalContext::DUO_CHAT_CONTEXT_CATEGORIES.values
+          .select { |category| category_enabled?(category) }
           .map { |category| "include_#{category}_context" }
           .select { |service_name| current_user.allowed_to_use?(:chat, service_name: service_name.to_sym) }
       end
@@ -17,11 +18,15 @@ module Resolvers
       private
 
       def duo_chat_enabled?
-        # rubocop:disable Gitlab/FeatureFlagWithoutActor -- The flag is used without an actor here
         # ee/app/graphql/resolvers/ai/user_chat_access_resolver.rb we have the same pattern
-        Feature.enabled?(:ai_duo_chat_switch, type: :ops) &&
-          Ability.allowed?(current_user, :access_duo_chat)
-        # rubocop:enable Gitlab/FeatureFlagWithoutActor
+        ::Gitlab::Llm::Chain::Utils::ChatAuthorizer.user(user: current_user).allowed?
+      end
+
+      def category_enabled?(category)
+        already_enabled_context = %w[file snippet user_rule].freeze
+        return true if already_enabled_context.include?(category)
+
+        Feature.enabled?(:"duo_include_context_#{category}", current_user)
       end
     end
   end

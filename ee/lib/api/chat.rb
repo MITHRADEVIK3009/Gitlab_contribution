@@ -8,12 +8,14 @@ module API
 
     allow_access_with_scope :ai_features
 
-    AVAILABLE_RESOURCES = %w[issue epic group project merge_request commit build].freeze
+    AVAILABLE_RESOURCES = %w[issue epic group project merge_request commit build work_item].freeze
     RESOURCE_TYPE_MAPPING = { 'build' => 'Ci::Build' }.freeze
 
     before do
       authenticate!
+      set_current_organization
 
+      Feature.enabled?(:duo_evaluation_ready, :instance) # no-op
       not_found! unless Feature.enabled?(:access_rest_chat, current_user)
     end
 
@@ -91,7 +93,8 @@ module API
 
           not_found! unless user_allowed?(resource)
 
-          ai_response = ::Gitlab::Duo::Chat::Completions.new(current_user, resource: resource)
+          ai_response = ::Gitlab::Duo::Chat::Completions.new(current_user, organization: ::Current.organization,
+            resource: resource)
                                                         .execute(safe_params: safe_params)
 
           present ai_response.response_body

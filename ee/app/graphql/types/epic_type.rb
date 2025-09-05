@@ -29,6 +29,8 @@ module Types
 
     field :id, GraphQL::Types::ID, null: false, description: 'ID of the epic.'
 
+    field :work_item_id, ::Types::GlobalIDType[::WorkItem], null: false, description: 'ID of the corresponding work item for a legacy epic.'
+
     field :iid, GraphQL::Types::String, null: false, description: 'Internal ID of the epic.'
 
     field :state, EpicStateEnum, null: false, description: 'State of the epic.'
@@ -122,7 +124,7 @@ module Types
       null: false, method: :group_epic_url, description: 'Web URL of the epic.'
 
     field :relation_path, GraphQL::Types::String,
-      null: true, method: :group_epic_link_path,
+      null: true,
       description: 'URI path of the epic-issue relationship.'
 
     field :relative_position, GraphQL::Types::Int,
@@ -168,25 +170,28 @@ module Types
 
     field :color, GraphQL::Types::String,
       null: true,
-      description: 'Color of the epic. Returns `null` if `epic_color_highlight` feature flag is disabled.'
+      description: 'Color of the epic.'
 
     field :text_color, GraphQL::Types::String,
       null: true,
-      description: 'Text color generated for the epic. Returns `null` ' \
-                   'if `epic_color_highlight` feature flag is disabled.'
+      description: 'Text color generated for the epic.'
 
     field :blocked, GraphQL::Types::Boolean,
       null: true, description: 'Indicates the epic is blocked.'
 
     field :blocking_count, GraphQL::Types::Int,
       null: true, complexity: 5,
-      description: 'Count of epics that this epic is blocking.'
+      description: 'Count of epics that the epic is blocking.'
 
     field :blocked_by_count, GraphQL::Types::Int,
-      null: true, description: 'Count of epics blocking this epic.'
+      null: true, description: 'Count of epics blocking the epic.'
 
     field :blocked_by_epics, ::Types::EpicType.connection_type,
-      null: true, complexity: 5, description: 'Epics blocking this epic.'
+      null: true, complexity: 5, description: 'Epics blocking the epic.'
+
+    field :linked_work_items, ::Types::WorkItems::LinkedItemType.connection_type,
+      null: true, complexity: 5, resolver: Resolvers::WorkItems::LinkedItemsResolver,
+      description: 'Work items linked to the epic.', extras: [:lookahead]
 
     field :default_project_for_issue_creation, Types::ProjectType,
       null: true, resolver: ::Resolvers::Epics::DefaultProjectForIssueCreationResolver,
@@ -259,17 +264,22 @@ module Types
       object.blocked_by_epics_for(current_user)
     end
 
-    def color
-      object.color if Feature.enabled?(:epic_color_highlight, object.group)
-    end
-
-    def text_color
-      object.text_color if Feature.enabled?(:epic_color_highlight, object.group)
-    end
-
     # preloading target for events
     def events
       object.events.with_target
+    end
+
+    def relation_path
+      return unless object.parent
+
+      # The URL pointed to an internal controller endpoint.
+      # We no longer have the EpicLinksController or routes, so we need to build the URL statically
+      # to not break the REST API.
+      "#{::Gitlab::Routing.url_helpers.group_epic_path(object.parent.group, object.parent.iid)}/links/#{object.id}"
+    end
+
+    def work_item_id
+      object.work_item.to_gid
     end
   end
 end

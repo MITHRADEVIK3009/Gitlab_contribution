@@ -52,17 +52,14 @@ module EE
 
       private
 
+      def create_from_template?
+        super || ::Gitlab::Utils.to_boolean(params[:use_custom_template])
+      end
+
       attr_reader :mirror, :mirror_trigger_builds
 
       def remove_unallowed_params
         params.delete(:repository_size_limit) unless current_user&.can_admin_all_resources?
-      end
-
-      override :validate_import_permissions
-      def validate_import_permissions
-        return if project.gitlab_custom_project_template_import?
-
-        super
       end
 
       override :after_create_actions
@@ -77,6 +74,7 @@ module EE
 
         return unless project.group
 
+        reset_duo_features_to_inherit_from_namespace
         run_compliance_standards_checks
         sync_group_scan_result_policies
         create_security_policy_project_bot
@@ -90,6 +88,15 @@ module EE
             mirror_user_id: current_user.id
           )
         end
+      end
+
+      override :execute_hooks
+      def execute_hooks
+        super
+        return unless project.has_active_hooks?(:project_hooks)
+
+        hook_data = ::Gitlab::HookData::ProjectBuilder.new(project).build(:create)
+        project.execute_hooks(hook_data, :project_hooks)
       end
 
       def create_security_policy_configuration_if_exists
@@ -113,8 +120,7 @@ module EE
         configurations = group_security_orchestration_policy_configurations
 
         configurations.each do |configuration|
-          ::Security::ProcessScanResultPolicyWorker.perform_async(project.id, configuration.id)
-          ::Security::SyncProjectPoliciesWorker.perform_async(project.id, configuration.id) if configuration.persist_policies?
+          ::Security::SyncProjectPoliciesWorker.perform_async(project.id, configuration.id)
         end
       end
 
@@ -131,28 +137,9 @@ module EE
 
       # rubocop: disable CodeReuse/ActiveRecord
       def create_predefined_push_rule
-        return unless project.feature_available?(:push_rules)
-        return unless predefined_push_rule.present?
-
-        log_info(predefined_push_rule)
-        push_rule = predefined_push_rule.dup.tap { |predefined_rule| predefined_rule.is_sample = false }
-        override_push_rule(push_rule) if security_policy_target.present?
-        project.push_rule = push_rule
-        project.project_setting.update(push_rule: push_rule)
-      end
-
-      def predefined_push_rule
-        if project.group
-          project.group.predefined_push_rule
-        else
-          PushRule.global
-        end
-      end
-
-      def override_push_rule(push_rule)
-        push_rule.commit_message_regex = nil
-        push_rule.commit_message_negative_regex = nil
-        push_rule.branch_name_regex = nil
+        PushRules::CreatePredefinedRuleService
+          .new(container: project)
+          .execute(override_push_rule: security_policy_target.present?)
       end
 
       def set_default_compliance_framework
@@ -218,6 +205,20 @@ module EE
         }
 
         ::Gitlab::Audit::Auditor.audit(audit_context)
+      end
+
+      def reset_duo_features_to_inherit_from_namespace
+        # The project_settings table has a database default of `true` for duo_features_enabled,
+        # but new projects should inherit the actual value from their parent group
+        inherited_value = project.group.duo_features_enabled
+
+        return if inherited_value # no need to update from default if inherited value will be `true`
+
+        # Check if the setting is locked by an ancestor before attempting to update
+        # If locked, the cascading framework will handle inheritance automatically
+        return if project.project_setting.duo_features_enabled_locked_by_ancestor?
+
+        project.project_setting.update!(duo_features_enabled: inherited_value)
       end
     end
   end

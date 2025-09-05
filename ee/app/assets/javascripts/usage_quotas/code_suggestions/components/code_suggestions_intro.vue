@@ -19,7 +19,7 @@ import {
   VIEW_ADMIN_CODE_SUGGESTIONS_PAGELOAD,
 } from 'ee/usage_quotas/code_suggestions/constants';
 import HandRaiseLeadButton from 'ee/hand_raise_leads/hand_raise_lead/components/hand_raise_lead_button.vue';
-import apolloProvider from 'ee/subscriptions/buy_addons_shared/graphql';
+import apolloProvider from 'ee/subscriptions/graphql/graphql';
 import SubscriptionActivationModal from 'ee/admin/subscriptions/show/components/subscription_activation_modal.vue';
 import { addActivationCode, subscriptionTypes } from 'ee/admin/subscriptions/show/constants';
 import Tracking, { InternalEvents } from '~/tracking';
@@ -73,7 +73,6 @@ export default {
     isFreeNamespace: { default: false },
     duoProActiveTrialEndDate: { default: null },
     buySubscriptionPath: { default: null },
-    isStandalonePage: { default: false },
   },
   props: {
     subscription: {
@@ -166,7 +165,6 @@ export default {
     <gl-alert
       v-if="showPostTrialForFreeNamespace && !isAlertDismissed"
       class="gl-mb-9"
-      :class="{ '-gl-mt-3': !isStandalonePage }"
       variant="danger"
       :title="$options.i18n.postTrialAlertTitle"
       data-testid="duo-pro-post-trial-alert"

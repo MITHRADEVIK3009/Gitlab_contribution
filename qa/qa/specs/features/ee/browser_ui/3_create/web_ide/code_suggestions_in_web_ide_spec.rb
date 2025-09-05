@@ -2,19 +2,21 @@
 
 module QA
   # This test requires several feature flags, user settings, and instance configuration.
-  # See https://docs.gitlab.com/ee/development/code_suggestions/#code-suggestions-development-setup
-  RSpec.describe 'Create', product_group: :code_creation do
+  # See https://docs.gitlab.com/ee/development/ai_features/code_suggestions/#code-suggestions-development-setup
+  RSpec.describe 'Create', feature_category: :code_suggestions do
     describe 'Code Suggestions in Web IDE' do
       include_context "Web IDE test prep"
-      let(:project) { create(:project, :with_readme, name: 'webide-code-suggestions-project') }
+
+      let(:api_client) { Runtime::User::Store.default_api_client }
+      let(:project) { create(:project, :with_readme, name: 'webide-code-suggestions-project', api_client: api_client) }
       let(:file_name) { 'new_file.rb' }
       let(:prompt_data) { 'def reverse_string' }
 
       before do
-        create(:commit, project: project, actions: [
+        create(:commit, project: project, api_client: api_client, actions: [
           { action: 'create', file_path: file_name, content: '# test' }
         ])
-        load_web_ide(file_name)
+        load_web_ide(file_name: file_name)
       end
 
       shared_examples 'a code generation suggestion' do |testcase|
@@ -71,7 +73,11 @@ module QA
       end
 
       context 'on GitLab.com', :smoke, :external_ai_provider,
-        only: { pipeline: %i[staging staging-canary canary production] } do
+        only: { pipeline: %i[staging staging-canary canary production] },
+        quarantine: {
+          issue: 'https://gitlab.com/gitlab-org/gitlab-vscode-extension/-/issues/1948',
+          type: :bug
+        } do
         it_behaves_like 'a code generation suggestion',
           'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/425756'
 
@@ -80,24 +86,37 @@ module QA
       end
 
       context 'on Self-managed', :orchestrated do
+        let(:api_client) { Runtime::User::Store.admin_api_client }
+        let(:user) { Runtime::User::Store.admin_user }
+
         context 'with a valid license' do
-          context 'with a Duo Pro add-on' do
-            context 'when seat is assigned', :blocking, :ai_gateway do
+          context 'with a Duo Enterprise add-on' do
+            context 'when seat is assigned', :ai_gateway do
               it_behaves_like 'a code completion suggestion',
                 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/439625'
             end
 
-            context 'when seat is not assigned', :blocking, :ai_gateway_no_seat_assigned do
-              it_behaves_like 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/451486'
+            context 'when seat is not assigned', :ai_gateway_no_seat_assigned, quarantine: {
+              issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/547883',
+              type: :flaky
+            } do
+              # Code suggestions is included with Duo Core
+              it_behaves_like 'a code completion suggestion',
+                'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/451486'
             end
           end
 
-          context 'with no Duo Pro add-on', :blocking, :ai_gateway_no_add_on do
-            it_behaves_like 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/452450'
+          context 'with no Duo Enterprise add-on', :ai_gateway_no_add_on, quarantine: {
+            issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/547883',
+            type: :flaky
+          } do
+            # Code suggestions is included with Duo Core
+            it_behaves_like 'a code completion suggestion',
+              'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/452450'
           end
         end
 
-        context 'with no license', :blocking, :ai_gateway_no_license do
+        context 'with no license', :ai_gateway_no_license do
           it_behaves_like 'unauthorized', 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/448662'
         end
       end

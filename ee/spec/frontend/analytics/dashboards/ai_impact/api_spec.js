@@ -2,34 +2,30 @@ import { extractGraphqlAiData } from 'ee/analytics/dashboards/ai_impact/api';
 
 describe('AI impact dashboard api', () => {
   describe('extractGraphqlAiData', () => {
-    const buildResult = ({ value = '-', tooltip = 'No data' } = {}) => ({
-      code_suggestions_usage_rate: {
-        identifier: 'code_suggestions_usage_rate',
-        value,
-        tooltip,
-      },
+    const buildResponse = (
+      [codeSuggestionsContributorsCount, codeContributorsCount],
+      [codeSuggestionsAcceptedCount, codeSuggestionsShownCount],
+      duoChatContributorsCount,
+      rootCauseAnalysisUsersCount,
+      duoAssignedUsersCount,
+      // eslint-disable-next-line max-params
+    ) => ({
+      codeSuggestionsContributorsCount,
+      codeContributorsCount,
+      codeSuggestionsAcceptedCount,
+      codeSuggestionsShownCount,
+      duoChatContributorsCount,
+      duoAssignedUsersCount,
+      rootCauseAnalysisUsersCount,
     });
 
-    it('returns `-` and `No data` tooltip when the payload is undefined', () => {
-      expect(extractGraphqlAiData()).toEqual(buildResult());
+    it.each([
+      buildResponse([undefined, 5], [undefined, 4], undefined, undefined, 3),
+      buildResponse([2, undefined], [3, undefined], 4, 10, undefined),
+      buildResponse([5, 10], [3, 4], 7, 5, 8),
+      buildResponse([0, 10], [0, 20], 0, 0, 50),
+    ])('extracts data correctly when response is %s', (response) => {
+      expect(extractGraphqlAiData(response)).toMatchSnapshot();
     });
-
-    it.each`
-      codeSuggestionsContributorsCount | codeContributorsCount | result
-      ${undefined}                     | ${5}                  | ${buildResult()}
-      ${5}                             | ${undefined}          | ${buildResult()}
-      ${5}                             | ${10}                 | ${buildResult({ value: 50, tooltip: '5/10' })}
-      ${0}                             | ${12}                 | ${buildResult({ value: 0, tooltip: '0/12' })}
-    `(
-      'extracts correct data when codeSuggestionsContributorsCount: $codeSuggestionsContributorsCount and codeContributorsCount: $codeContributorsCount',
-      ({ codeSuggestionsContributorsCount, codeContributorsCount, result }) => {
-        expect(
-          extractGraphqlAiData({
-            codeSuggestionsContributorsCount,
-            codeContributorsCount,
-          }),
-        ).toEqual(result);
-      },
-    );
   });
 });

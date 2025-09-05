@@ -4,7 +4,6 @@ module EE
   module BoardsHelper
     extend ::Gitlab::Utils::Override
 
-    # rubocop:disable Metrics/AbcSize
     override :board_data
     def board_data
       show_feature_promotion = @project && show_promotions? &&
@@ -37,7 +36,9 @@ module EE
         milestone_lists_available: current_board_parent.feature_available?(:board_milestone_lists).to_s,
         assignee_lists_available: current_board_parent.feature_available?(:board_assignee_lists).to_s,
         scoped_labels: current_board_parent.feature_available?(:scoped_labels)&.to_s,
-        scoped_issue_board_feature_enabled: current_board_parent.feature_available?(:scoped_issue_board).to_s
+        scoped_issue_board_feature_enabled: current_board_parent.feature_available?(:scoped_issue_board).to_s,
+        status_lists_available: current_board_parent.feature_available?(:board_status_lists).to_s,
+        work_item_status_available: current_board_parent.feature_available?(:work_item_status).to_s
       }
     end
 
@@ -47,10 +48,12 @@ module EE
         epic_feature_available: current_board_namespace.feature_available?(:epics).to_s,
         iteration_feature_available: current_board_namespace.feature_available?(:iterations).to_s,
         health_status_feature_available: current_board_namespace.feature_available?(:issuable_health_status).to_s,
-        sub_epics_feature_available: current_board_namespace.feature_available?(:subepics).to_s
+        sub_epics_feature_available: current_board_namespace.feature_available?(:subepics).to_s,
+        has_linked_items_epics_feature: current_board_namespace.licensed_feature_available?(:linked_items_epics).to_s,
+        has_okrs_feature: current_board_parent.licensed_feature_available?(:okrs).to_s,
+        has_custom_fields_feature: current_board_namespace.licensed_feature_available?(:custom_fields).to_s
       }
     end
-    # rubocop:enable Metrics/AbcSize
 
     def can_create_epic?
       return can?(current_user, :create_epic, current_board_namespace).to_s if board.is_a?(::Boards::EpicBoard)

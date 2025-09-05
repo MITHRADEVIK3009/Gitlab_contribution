@@ -6,7 +6,12 @@ import {
 import { AI_METRICS } from '~/analytics/shared/constants';
 import fetch from 'ee/analytics/analytics_dashboards/data_sources/ai_impact_over_time';
 import { defaultClient } from 'ee/analytics/analytics_dashboards/graphql/client';
-import { LAST_WEEK, LAST_30_DAYS, LAST_180_DAYS } from 'ee/dora/components/static_data/shared';
+import {
+  LAST_WEEK,
+  LAST_30_DAYS,
+  LAST_180_DAYS,
+} from 'ee/analytics/dora/components/static_data/shared';
+import { AI_IMPACT_OVER_TIME_METRICS } from 'ee/analytics/dashboards/ai_impact/constants';
 
 describe('AI Impact Over Time Data Source', () => {
   let res;
@@ -59,7 +64,7 @@ describe('AI Impact Over Time Data Source', () => {
     });
 
     describe('setVisualizationOverrides callback', () => {
-      describe.each(Object.values(AI_METRICS))('for %s metric', (metric) => {
+      describe.each(Object.keys(AI_IMPACT_OVER_TIME_METRICS))('for %s metric', (metric) => {
         let mockSetVisualizationOverrides;
 
         describe.each`
@@ -118,6 +123,7 @@ describe('AI Impact Over Time Data Source', () => {
         ${AI_METRICS.CODE_SUGGESTIONS_USAGE_RATE}      | ${'62.5'}
         ${AI_METRICS.CODE_SUGGESTIONS_ACCEPTANCE_RATE} | ${'40.0'}
         ${AI_METRICS.DUO_CHAT_USAGE_RATE}              | ${'50.0'}
+        ${AI_METRICS.DUO_USAGE_RATE}                   | ${'30.0'}
       `('can override the metric with `$metric`', async ({ metric, result }) => {
         res = await mockQuery(LAST_WEEK, { metric });
 

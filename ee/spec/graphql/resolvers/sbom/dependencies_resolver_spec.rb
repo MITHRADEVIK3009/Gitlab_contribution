@@ -21,10 +21,18 @@ RSpec.describe Resolvers::Sbom::DependenciesResolver, feature_category: :vulnera
   let_it_be(:occurrence_2) { create(:sbom_occurrence, component: component_2, project: project_1) }
   let_it_be(:occurrence_3) { create(:sbom_occurrence, component: component_2, project: project_2) }
 
-  subject { sync(resolve_dependencies(args: args)) }
+  subject(:sync_resolve) { sync(resolve_dependencies(args: args)) }
+
+  shared_examples 'supports filtering by component name' do
+    let(:args) { { component_names: [component_1.name] } }
+
+    it { is_expected.to match_array([occurrence_1]) }
+  end
 
   context 'when given a project' do
     let(:project_or_namespace) { project_1 }
+
+    it_behaves_like 'supports filtering by component name'
 
     context 'when given component_ids' do
       let(:args) do
@@ -34,11 +42,21 @@ RSpec.describe Resolvers::Sbom::DependenciesResolver, feature_category: :vulnera
       end
 
       it { is_expected.to match_array([occurrence_1]) }
+
+      it "triggers an internal event" do
+        expect { sync_resolve }.to trigger_internal_events('called_dependency_api').with(
+          user: user,
+          project: project_1,
+          additional_properties: { label: 'graphql' }
+        )
+      end
     end
   end
 
   context 'when given a namespace' do
     let(:project_or_namespace) { namespace }
+
+    it_behaves_like 'supports filtering by component name'
 
     context 'when given component_ids' do
       let(:args) do
@@ -48,6 +66,14 @@ RSpec.describe Resolvers::Sbom::DependenciesResolver, feature_category: :vulnera
       end
 
       it { is_expected.to match_array([occurrence_2, occurrence_3]) }
+
+      it "triggers an internal event" do
+        expect { sync_resolve }.to trigger_internal_events('called_dependency_api').with(
+          user: user,
+          namespace: namespace,
+          additional_properties: { label: 'graphql' }
+        )
+      end
     end
   end
 

@@ -9,17 +9,22 @@ module Geo
     MODEL_CLASS = ::Project
     MODEL_FOREIGN_KEY = :project_id
 
-    ignore_column :force_to_redownload, remove_with: '16.11', remove_after: '2024-03-21'
-
     belongs_to :project, class_name: 'Project'
 
+    # Returns whether the project repository is out-of-date on this site
+    #
+    # The return value must be cached in RequestStore to ensure a consistent request
+    #
     # @return [Boolean] whether the project repository is out-of-date on this site
     def self.repository_out_of_date?(project_id, synchronous_request_required = false)
       return false unless ::Gitlab::Geo.secondary_with_primary?
 
-      registry = find_or_initialize_by(project_id: project_id)
+      cache_key = "geo_repository_out_of_date:#{project_id}:#{synchronous_request_required}"
 
-      registry.repository_out_of_date?(synchronous_request_required)
+      Gitlab::SafeRequestStore.fetch(cache_key) do
+        registry = find_or_initialize_by(project_id: project_id)
+        registry.repository_out_of_date?(synchronous_request_required)
+      end
     end
 
     # @return [Boolean] whether the project repository is out-of-date on this site
@@ -33,12 +38,7 @@ module Geo
       end
 
       return out_of_date("it has never been synced") unless last_synced_at
-
-      if Feature.enabled?(:geo_relax_criteria_for_proxying_git_fetch, project)
-        return out_of_date("verification failed") if verification_failed?
-      else
-        return out_of_date("not verified yet") unless verification_succeeded?
-      end
+      return out_of_date("not verified yet") unless verification_succeeded?
 
       # Relatively expensive check
       return synchronous_pipeline_check if synchronous_request_required

@@ -92,7 +92,7 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
 
       context 'when spdx_identifier is too long' do
         # max length derived from `pm_licenses`.`spdx_identifier` column
-        let(:licenses) { [mit.merge(spdx_identifier: 'X' * 51)] }
+        let(:licenses) { [mit.merge(spdx_identifier: 'X' * 256)] }
 
         it { is_expected.to be_invalid }
       end
@@ -302,9 +302,9 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
             apache_and_mit_occurrence.licenses,
             apache_and_mpl_occurrence.licenses,
             apache_occurrence.licenses,
+            occurrence_license_without_spdx_id.licenses,
             mit_and_mpl_occurrence.licenses,
-            mit_occurrence.licenses,
-            occurrence_license_without_spdx_id.licenses
+            mit_occurrence.licenses
           ])
         end
       end
@@ -314,9 +314,9 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
 
         it 'returns the sorted records' do
           expect(relation.map(&:licenses)).to eq([
-            occurrence_license_without_spdx_id.licenses,
             mit_occurrence.licenses,
             mit_and_mpl_occurrence.licenses,
+            occurrence_license_without_spdx_id.licenses,
             apache_occurrence.licenses,
             apache_and_mpl_occurrence.licenses,
             apache_and_mit_occurrence.licenses
@@ -357,12 +357,66 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     end
   end
 
+  describe '.filter_by_component_version_ids' do
+    let_it_be(:occurrence_1) { create(:sbom_occurrence) }
+    let_it_be(:occurrence_2) { create(:sbom_occurrence) }
+
+    it 'returns records filtered by component version IDs' do
+      expect(described_class.filter_by_component_version_ids([occurrence_1.component_version_id])).to eq([occurrence_1])
+    end
+  end
+
+  describe '.filter_by_non_component_version_ids' do
+    let_it_be(:occurrence_1) { create(:sbom_occurrence) }
+    let_it_be(:occurrence_2) { create(:sbom_occurrence) }
+
+    it 'returns records filtered by component version IDs' do
+      expect(described_class.filter_by_non_component_version_ids(
+        [occurrence_1.component_version_id])).to eq([occurrence_2])
+    end
+  end
+
+  describe '.filter_by_component_versions' do
+    let_it_be(:occurrence_1) { create(:sbom_occurrence) }
+    let_it_be(:occurrence_2) { create(:sbom_occurrence) }
+
+    it 'returns records filtered by component versions' do
+      expect(described_class.filter_by_component_versions(
+        [occurrence_1.component_version.version])).to eq([occurrence_1])
+    end
+  end
+
+  describe '.filter_by_non_component_versions' do
+    let_it_be(:occurrence_1) { create(:sbom_occurrence) }
+    let_it_be(:occurrence_2) { create(:sbom_occurrence) }
+
+    it 'returns records filtered by component versions' do
+      expect(described_class.filter_by_non_component_versions(
+        [occurrence_1.component_version.version])).to eq([occurrence_2])
+    end
+  end
+
   describe '.filter_by_source_types' do
     let_it_be(:container_scanning_occurrence) { create(:sbom_occurrence, :os_occurrence) }
     let_it_be(:dependency_scanning_occurrence) { create(:sbom_occurrence) }
 
     it 'returns records filtered by source name' do
       expect(described_class.filter_by_source_types([:container_scanning])).to eq([container_scanning_occurrence])
+    end
+  end
+
+  describe '.filter_by_source_id' do
+    let_it_be(:sbom_source_1) { create(:sbom_source) }
+    let_it_be(:sbom_source_2) { create(:sbom_source) }
+    let_it_be(:occurrence_1) { create(:sbom_occurrence, source: sbom_source_1) }
+    let_it_be(:occurrence_2) { create(:sbom_occurrence, source: sbom_source_2) }
+
+    it 'returns records filtered by source_id' do
+      expect(described_class.filter_by_source_id(sbom_source_1.id)).to eq([occurrence_1])
+    end
+
+    it 'returns an empty array if no records match the source_id' do
+      expect(described_class.filter_by_source_id(non_existing_record_id)).to eq([])
     end
   end
 
@@ -373,7 +427,7 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     let_it_be(:occurrence_2) { create(:sbom_occurrence, :mit) }
     let_it_be(:occurrence_3) { create(:sbom_occurrence, :mpl_2) }
     let_it_be(:occurrence_4) { create(:sbom_occurrence, :apache_2, :mpl_2) }
-    let_it_be(:occurrence_5) { create(:sbom_occurrence) }
+    let_it_be(:occurrence_5) { create(:sbom_occurrence, :unknown) }
 
     where(:input, :expected) do
       %w[MIT MPL-2.0]     | [ref(:occurrence_2), ref(:occurrence_3), ref(:occurrence_4)]
@@ -383,7 +437,7 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     end
 
     with_them do
-      it 'returns expected output for each input' do
+      it "returns the expected occurrences" do
         expect(described_class.by_licenses(input)).to match_array(expected)
       end
     end
@@ -396,7 +450,7 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     let_it_be(:occurrence_2) { create(:sbom_occurrence, :mit) }
     let_it_be(:occurrence_3) { create(:sbom_occurrence, :mpl_2) }
     let_it_be(:occurrence_4) { create(:sbom_occurrence, :apache_2, :mpl_2) }
-    let_it_be(:occurrence_5) { create(:sbom_occurrence) }
+    let_it_be(:occurrence_5) { create(:sbom_occurrence, :unknown) }
 
     where(:input, :expected) do
       %w[MIT MPL-2.0]     | [ref(:occurrence_2), ref(:occurrence_3)]
@@ -406,7 +460,7 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     end
 
     with_them do
-      it 'returns expected output for each input' do
+      it "returns the expected occurrences" do
         expect(described_class.by_primary_license(input)).to match_array(expected)
       end
     end
@@ -571,77 +625,57 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
     end
   end
 
-  describe ".visible_to" do
-    subject(:visible_to) { described_class.visible_to(user) }
+  describe '.filter_by_reachability' do
+    let(:filter_values) { [:in_use] }
 
-    let_it_be(:group_a) { create(:group) }
-    let_it_be(:group_b) { create(:group) }
-    let_it_be(:group_c) { create(:group) }
-    let_it_be(:project_a) { create(:project, group: group_a) }
-    let_it_be(:project_b) { create(:project, group: group_b) }
-    let_it_be(:project_c) { create(:project, group: group_c) }
+    subject(:filter_by_reachability) { described_class.filter_by_reachability(filter_values) }
 
-    let_it_be(:occurrence_a) { create(:sbom_occurrence, project: project_a) }
-    let_it_be(:occurrence_b) { create(:sbom_occurrence, project: project_b) }
-    let_it_be(:occurrence_c) { create(:sbom_occurrence, project: project_c) }
+    it { is_expected.to be_empty }
 
-    context "when admin", :enable_admin_mode do
-      let_it_be(:user) { create(:user, :admin) }
+    context 'with existing records' do
+      let_it_be(:occurrence_in_use) { create(:sbom_occurrence, reachability: :in_use) }
+      let_it_be(:occurrence_unknown) { create(:sbom_occurrence, reachability: :unknown) }
+      let_it_be(:occurrence_not_found) { create(:sbom_occurrence, reachability: :not_found) }
 
-      it "returns all occurrences" do
-        expect(subject).to match_array([
-          occurrence_a,
-          occurrence_b,
-          occurrence_c
-        ])
+      it { is_expected.to match_array(occurrence_in_use) }
+
+      context 'with multiple filter values' do
+        let(:filter_values) { [:in_use, :not_found] }
+
+        it { is_expected.to match_array([occurrence_in_use, occurrence_not_found]) }
       end
     end
+  end
 
-    context "when a direct member" do
-      using RSpec::Parameterized::TableSyntax
-
-      where(:role, :resources, :expected_occurrences) do
-        :guest | [ref(:project_a)] | [ref(:occurrence_a)]
-        :reporter | [ref(:group_a)] | [ref(:occurrence_a)]
-        :developer | [ref(:project_a), ref(:project_c)] | [ref(:occurrence_a), ref(:occurrence_c)]
-        :developer | [ref(:group_a)] | [ref(:occurrence_a)]
-        :developer | [ref(:group_a), ref(:project_b)] | [ref(:occurrence_a), ref(:occurrence_b)]
-        :maintainer | [ref(:project_b)] | [ref(:occurrence_b)]
-        :owner | [ref(:group_a)] | [ref(:occurrence_a)]
-      end
-
-      with_them do
-        let(:user) { create(:user) }
-
-        before do
-          resources.each do |resource|
-            resource.add_member(user, role)
-          end
-        end
-
-        it { is_expected.to match_array(expected_occurrences) }
-      end
+  describe '.filter_by_vulnerability_id' do
+    let(:filter_values) { [vulnerability_1.id] }
+    let_it_be(:vulnerability_1) { create(:vulnerability) }
+    let_it_be(:occurrence_1) { create(:sbom_occurrence) }
+    let_it_be(:occ_vuln_1) do
+      create(:sbom_occurrences_vulnerability, vulnerability: vulnerability_1, occurrence: occurrence_1)
     end
 
-    context "when a member of a custom role with :read_dependency enabled" do
-      let_it_be(:user) { create(:user) }
-      let_it_be(:role) { create(:member_role, :read_dependency, namespace: group_a) }
+    subject(:filter_by_vulnerability_id) { described_class.filter_by_vulnerability_id(filter_values) }
 
-      context "on a project level" do
-        let_it_be(:membership) { create(:project_member, :guest, source: project_b, member_role: role, user: user) }
+    it { is_expected.to match_array([occurrence_1]) }
 
-        it { is_expected.to match_array([occurrence_b]) }
+    context 'with unrelated records' do
+      let_it_be(:vulnerability_2) { create(:vulnerability) }
+      let_it_be(:occurrence_2) { create(:sbom_occurrence) }
+      let_it_be(:occ_vuln_2) do
+        create(:sbom_occurrences_vulnerability, vulnerability: vulnerability_2, occurrence: occurrence_2)
       end
 
-      context "on a group level" do
-        let_it_be(:membership) { create(:group_member, :guest, source: group_a, member_role: role, user: user) }
+      it { is_expected.to match_array([occurrence_1]) }
+    end
+  end
 
-        it { is_expected.to match_array([occurrence_a]) }
-      end
+  describe '.for_project' do
+    let_it_be(:occurrence_1) { create(:sbom_occurrence) }
+    let_it_be(:occurrence_2) { create(:sbom_occurrence) }
 
-      context "when the role is not assigned" do
-        it { is_expected.to be_empty }
-      end
+    it 'returns records filtered by project_id' do
+      expect(described_class.for_project(occurrence_1.project)).to eq([occurrence_1])
     end
   end
 
@@ -698,6 +732,42 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
           occurrence_on_project_on_child_2
         ])
       end
+    end
+  end
+
+  describe '.with_dependency_paths_existence' do
+    let_it_be(:occurrence_1) { create(:sbom_occurrence) }
+    let_it_be(:occurrence_2) { create(:sbom_occurrence) }
+    let_it_be(:occurrence_3) { create(:sbom_occurrence) }
+    let_it_be(:graph_path_1) { create(:sbom_graph_path, descendant: occurrence_1, ancestor: occurrence_2) }
+    let_it_be(:graph_path_2) { create(:sbom_graph_path, descendant: occurrence_3, ancestor: occurrence_2) }
+
+    it 'correctly identifies occurrences with dependency paths' do
+      expect(described_class.with_dependency_paths_existence.order_by_id.map(&:has_dependency_paths)).to eq(
+        [true, false, true]
+      )
+    end
+
+    it 'adds has_dependency_paths to attributes' do
+      occurrence = described_class.with_dependency_paths_existence.order_by_id.first
+      expect(occurrence.attributes.key?('has_dependency_paths')).to be true
+    end
+
+    it 'avoids n+1 queries' do
+      # control query
+      control = ActiveRecord::QueryRecorder.new do
+        described_class.with_dependency_paths_existence.map(&:has_dependency_paths)
+      end
+
+      # create 2 more occurrences and paths
+      2.times do
+        occ = create(:sbom_occurrence)
+        create(:sbom_graph_path, descendant: occ, ancestor: occurrence_2)
+      end
+
+      expect do
+        described_class.with_dependency_paths_existence.map(&:has_dependency_paths)
+      end.not_to exceed_query_limit(control)
     end
   end
 
@@ -773,6 +843,42 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
       end
     end
 
+    describe '#purl' do
+      let(:occurrence) { build(:sbom_occurrence, component: component) }
+
+      subject(:purl) { occurrence.purl }
+
+      context 'when component has no purl_type' do
+        let(:component) { build(:sbom_component, purl_type: nil) }
+
+        it { is_expected.to be_nil }
+      end
+
+      context 'when component has a namspace' do
+        let(:component) { build(:sbom_component, purl_type: :maven, name: 'foo/bar/bin') }
+
+        it 'initializes purl with namespace and name' do
+          expect(purl).to be_a(::Sbom::PackageUrl)
+          expect(purl.type).to eq('maven')
+          expect(purl.namespace).to eq('foo/bar')
+          expect(purl.name).to eq('bin')
+          expect(purl.version).to eq(occurrence.version)
+        end
+      end
+
+      context 'when component does not have a namespace' do
+        let(:component) { build(:sbom_component, purl_type: :maven, name: 'foo') }
+
+        it 'initializes purl without namepsace' do
+          expect(purl).to be_a(::Sbom::PackageUrl)
+          expect(purl.type).to eq('maven')
+          expect(purl.namespace).to be_empty
+          expect(purl.name).to eq('foo')
+          expect(purl.version).to eq(occurrence.version)
+        end
+      end
+    end
+
     describe '#location' do
       subject(:location) { occurrence.location }
 
@@ -793,6 +899,18 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
 
         it 'returns location data including ancestors' do
           expect(location[:ancestors]).to eq(ancestors)
+        end
+
+        context 'when ancestors contains empty hash' do
+          let(:ancestors) { [{ 'name' => 'name', 'version' => 'version' }, {}] }
+
+          it 'returns location data including ancestors' do
+            expect(location[:ancestors]).to eq(ancestors)
+          end
+
+          it 'returns top_level set to true' do
+            expect(location[:top_level]).to be true
+          end
         end
       end
 
@@ -827,6 +945,24 @@ RSpec.describe Sbom::Occurrence, type: :model, feature_category: :dependency_man
             }
           )
         end
+      end
+    end
+  end
+
+  describe '#has_dependency_paths?' do
+    let_it_be(:occurrence_1) { create(:sbom_occurrence) }
+    let_it_be(:occurrence_2) { create(:sbom_occurrence) }
+    let_it_be(:graph_path_1) { create(:sbom_graph_path, descendant: occurrence_1, ancestor: occurrence_2) }
+
+    it 'returns true if the occurrence is a descendant in sbom_graph_paths' do
+      expect(occurrence_1.has_dependency_paths?).to be(true)
+    end
+
+    context 'when the attribute is already calculated using with_dependency_paths_existence scope' do
+      let_it_be(:occ) { described_class.with_dependency_paths_existence.order_by_id.first }
+
+      it 'does not make additional database queries' do
+        expect { occ.has_dependency_paths? }.not_to make_queries_matching(/sbom_graph_paths/)
       end
     end
   end

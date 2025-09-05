@@ -2,7 +2,7 @@
 
 class ReindexNotesToUpdateAnalyzer < Elastic::Migration
   def migrate
-    Elastic::ReindexingTask.create!(targets: %w[Note], options: { skip_pending_migrations_check: true })
+    Search::Elastic::ReindexingTask.create!(targets: %w[Note], options: { skip_pending_migrations_check: true })
   end
 
   def completed?
@@ -10,4 +10,4 @@ class ReindexNotesToUpdateAnalyzer < Elastic::Migration
   end
 end
 
-ReindexNotesToUpdateAnalyzer.prepend ::Elastic::MigrationObsolete
+ReindexNotesToUpdateAnalyzer.prepend ::Search::Elastic::MigrationObsolete

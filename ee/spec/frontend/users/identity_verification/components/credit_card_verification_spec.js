@@ -1,7 +1,7 @@
 import { GlSprintf, GlLink } from '@gitlab/ui';
-import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
 import { nextTick } from 'vue';
+import axios from '~/lib/utils/axios_utils';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { stubComponent } from 'helpers/stub_component';
@@ -35,7 +35,7 @@ describe('CreditCardVerification', () => {
 
   const findZuora = () => wrapper.findComponent(Zuora);
   const findSubmitButton = () => wrapper.find('[type="submit"]');
-  const findPhoneExemptionLink = () => wrapper.findByText('Verify with a phone number instead?');
+  const findPhoneExemptionLink = () => wrapper.findByTestId('verify-with-phone-btn');
   const findCaptcha = () => wrapper.findComponent(Captcha);
 
   const createComponent = ({ provide, props } = { provide: {}, props: {} }) => {
@@ -48,6 +48,7 @@ describe('CreditCardVerification', () => {
           userId: 927,
         },
         offerPhoneNumberExemption: true,
+        isLWRExperimentCandidate: false,
         ...provide,
       },
       propsData: { completed: false, ...props },
@@ -345,6 +346,20 @@ describe('CreditCardVerification', () => {
 
         expect(findSubmitButton().props('disabled')).toBe(true);
       });
+    });
+  });
+
+  describe('with lightweight_trial_registration_redesign experiment', () => {
+    it('does not change styling when in control group', () => {
+      createComponent();
+
+      expect(wrapper.classes()).not.toContain('gl-mt-6');
+    });
+
+    it('changes styling when in candidate group', () => {
+      createComponent({ provide: { isLWRExperimentCandidate: true } });
+
+      expect(wrapper.classes()).toContain('gl-mt-6');
     });
   });
 });

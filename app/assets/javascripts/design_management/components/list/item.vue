@@ -72,17 +72,17 @@ export default {
       const icons = {
         creation: {
           name: 'file-addition-solid',
-          classes: 'gl-text-green-500',
+          classes: 'gl-fill-icon-success',
           tooltip: __('Added in this version'),
         },
         modification: {
           name: 'file-modified-solid',
-          classes: 'gl-text-blue-500',
+          classes: 'gl-fill-icon-info',
           tooltip: __('Modified in this version'),
         },
         deletion: {
           name: 'file-deletion-solid',
-          classes: 'gl-text-red-500',
+          classes: 'gl-fill-icon-danger',
           tooltip: __('Archived in this version'),
         },
       };
@@ -136,19 +136,15 @@ export default {
       params: { id: filename },
       query: $route.query,
     }"
-    class="gl-text-default hover:gl-text-default"
+    class="gl-block gl-rounded-base gl-text-default hover:gl-text-default focus:gl-focus"
   >
     <gl-card
-      class="js-design-list-item design-list-item gl-mb-0"
+      class="js-design-list-item design-list-item gl-mb-0 gl-border-section hover:gl-border-strong"
       header-class="gl-p-0 gl-flex gl-grow gl-items-center gl-justify-center gl-overflow-hidden gl-relative gl-rounded-t-base"
-      body-class="gl-p-0 gl-flex gl-w-full gl-bg-default gl-py-3 gl-px-4 gl-rounded-base"
+      body-class="gl-p-0 gl-flex gl-bg-section gl-w-full gl-bg-default gl-py-3 gl-px-4 gl-rounded-base"
     >
       <template #header>
-        <div
-          v-if="icon.name"
-          data-testid="design-event"
-          class="gl-absolute gl-right-3 gl-top-3 gl-mr-1"
-        >
+        <div v-if="icon.name" data-testid="design-event" class="gl-absolute gl-right-4 gl-top-3">
           <span :title="icon.tooltip" :aria-label="icon.tooltip">
             <gl-icon
               :name="icon.name"
@@ -167,12 +163,7 @@ export default {
           @appear="onAppear"
         >
           <gl-loading-icon v-if="showLoadingSpinner" size="md" />
-          <gl-icon
-            v-else-if="showImageErrorIcon"
-            name="media-broken"
-            class="text-secondary"
-            :size="32"
-          />
+          <gl-icon v-else-if="showImageErrorIcon" name="media-broken" :size="32" variant="subtle" />
           <img
             v-show="showImage"
             :src="imageLink"
@@ -186,15 +177,15 @@ export default {
       </template>
 
       <template #default>
-        <div class="str-truncated-100 gl-flex gl-flex-col" data-testid="design-file-name">
+        <div class="gl-flex gl-flex-col gl-truncate" data-testid="design-file-name">
           <span
             v-gl-tooltip
-            class="str-truncated-100 gl-font-semibold"
+            class="gl-truncate gl-text-sm"
             :data-testid="`design-img-filename-${id}`"
             :title="filename"
             >{{ filename }}</span
           >
-          <span v-if="updatedAt" class="str-truncated-100">
+          <span v-if="updatedAt" class="gl-truncate">
             {{ __('Updated') }} <timeago :time="updatedAt" tooltip-placement="bottom" />
           </span>
         </div>

@@ -38,18 +38,23 @@ module EE
       end
 
       override :after_close
-      def after_close(issue, closed_via: nil, notifications: true, system_note: true)
+      def after_close(issue, status, closed_via: nil, notifications: true, system_note: true)
+        issue.run_after_commit_or_now do
+          ::Gitlab::EventStore.publish(
+            ::WorkItems::WorkItemClosedEvent.new(data: {
+              id: issue.id,
+              namespace_id: issue.namespace_id
+            })
+          )
+        end
+
+        update_status_after_state_change(issue, status)
+
         return super unless issue.synced_epic
 
         super
         # Creating a system note changes `updated_at` for the issue
         issue.synced_epic.update_column(:updated_at, issue.updated_at)
-        ::Gitlab::EventStore.publish(
-          ::WorkItems::WorkItemUpdatedEvent.new(data: {
-            id: issue.id,
-            namespace_id: issue.namespace_id
-          })
-        )
       end
     end
   end

@@ -23,6 +23,10 @@ export const COMPLIANCE_FRAMEWORKS_DESCRIPTION = (projectsCount) =>
     projectsCount,
   );
 
+export const COMPLIANCE_FRAMEWORKS_DESCRIPTION_OVER_MAX_NUMBER_OF_PROJECTS = s__(
+  `SecurityOrchestration|%{pageSize}+ projects which have compliance framework:`,
+);
+
 export const COMPLIANCE_FRAMEWORKS_DESCRIPTION_NO_PROJECTS = s__(
   'SecurityOrchestration|This applies to following compliance frameworks:',
 );
@@ -30,13 +34,6 @@ export const COMPLIANCE_FRAMEWORKS_DESCRIPTION_NO_PROJECTS = s__(
 export const STATUS_TITLE = s__('SecurityOrchestration|Status');
 
 export const SUMMARY_TITLE = s__('SecurityOrchestration|Summary');
-
-export const INHERITED_LABEL = s__(
-  'SecurityOrchestration|This policy is inherited from %{namespace}',
-);
+export const CONFIGURATION_TITLE = s__('SecurityOrchestration|Configuration');
 
 export const INHERITED_SHORT_LABEL = s__('SecurityOrchestration|This policy is inherited');
-
-export const GROUP_TYPE_LABEL = s__('SecurityOrchestration|This is a group-level policy');
-
-export const PROJECT_TYPE_LABEL = s__('SecurityOrchestration|This is a project-level policy');

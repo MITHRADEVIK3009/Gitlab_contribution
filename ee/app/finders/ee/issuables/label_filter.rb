@@ -20,7 +20,7 @@ module EE
 
       override :target_label_links_query
       def target_label_links_query(target_model, base_target_model, label_ids)
-        return super if project.present?
+        return super if parent.is_a?(Project)
         # Note that this is only correct for as long as we do not show issues/work items of type Epic
         # in issues list pages, otherwise this will resul in returning incomplete results when filtering by labels as
         # for Epic WorkItems labels can be linked either to legacy Epic records or Epic WorkItem records, by the
@@ -29,7 +29,6 @@ module EE
         # - labels writes delegated from epic to epic work item: https://gitlab.com/gitlab-org/gitlab/-/issues/465725
         # - back-fill epic label links to work item label links: https://gitlab.com/groups/gitlab-org/-/epics/13021
         return super unless %w[Epic WorkItem].include?(target_model.name)
-        return super unless group&.epic_and_work_item_associations_unification_enabled?
 
         multi_target_label_links_query(base_target_model, label_ids)
       end
@@ -62,7 +61,7 @@ module EE
 
         labels = ::Label
           .from_union(relations, remove_duplicates: false)
-          .reorder(nil)
+          .without_order
           .pluck(:title, :id)
 
         group_by_prefix(labels, scoped_label_prefixes).values

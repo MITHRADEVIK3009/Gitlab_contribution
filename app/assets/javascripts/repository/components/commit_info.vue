@@ -1,5 +1,5 @@
 <script>
-import { GlTooltipDirective, GlLink, GlButton } from '@gitlab/ui';
+import { GlTooltipDirective, GlLink, GlButton, GlSprintf } from '@gitlab/ui';
 import { __, sprintf } from '~/locale';
 import SafeHtml from '~/vue_shared/directives/safe_html';
 import defaultAvatarUrl from 'images/no_avatar.png';
@@ -15,6 +15,7 @@ export default {
     GlButton,
     GlLink,
     UserAvatarImage,
+    GlSprintf,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -51,6 +52,12 @@ export default {
     truncateAuthorName() {
       return typeof this.span === 'number' && this.span < 3;
     },
+    isCommitterDifferentFromAuthor() {
+      return (
+        this.commit.authorName !== this.commit.committerName ||
+        this.commit.authorEmail !== this.commit.committerEmail
+      );
+    },
   },
   methods: {
     toggleShowDescription() {
@@ -63,13 +70,16 @@ export default {
   },
   i18n: {
     toggleCommitDescription: __('Toggle commit description'),
-    authored: __('authored'),
+    authoredOnly: __('%{author} authored %{authoredDate}'),
+    authoredAndCommitted: __(
+      '%{author} authored %{authoredDate} and %{committer} committed %{committedDate}',
+    ),
   },
 };
 </script>
 
 <template>
-  <div class="well-segment commit gl-flex gl-min-h-8 gl-w-full gl-p-2">
+  <div class="well-segment commit gl-flex gl-w-full !gl-px-5 !gl-py-4">
     <user-avatar-link
       v-if="commit.author"
       :link-href="commit.author.webPath"
@@ -103,7 +113,7 @@ export default {
             :title="$options.i18n.toggleCommitDescription"
             :aria-label="$options.i18n.toggleCommitDescription"
             :selected="showDescription"
-            class="text-expander !gl-ml-0"
+            class="!gl-ml-0"
             icon="ellipsis_h"
             @click="toggleShowDescription"
           />
@@ -113,19 +123,60 @@ export default {
           :class="{ 'gl-inline-flex': truncateAuthorName }"
           data-testid="committer"
         >
-          <gl-link
-            v-if="commit.author"
-            :href="commit.author.webPath"
-            class="commit-author-link js-user-link"
-            :class="{ 'gl-inline-block gl-truncate': truncateAuthorName }"
+          <gl-sprintf
+            v-if="commit.committerName && isCommitterDifferentFromAuthor"
+            :message="$options.i18n.authoredAndCommitted"
           >
-            {{ commit.author.name }}</gl-link
-          >
-          <template v-else>
-            {{ commit.authorName }}
-          </template>
-          {{ $options.i18n.authored }}
-          <timeago-tooltip :time="commit.authoredDate" tooltip-placement="bottom" />
+            <template #author>
+              <gl-link
+                v-if="commit.author"
+                :href="commit.author.webPath"
+                class="commit-author-link js-user-link"
+                :class="{ 'gl-inline-block gl-truncate': truncateAuthorName }"
+              >
+                {{ commit.author.name }}</gl-link
+              >
+              <template v-else>
+                {{ commit.authorName }}
+              </template>
+            </template>
+
+            <template #authoredDate>
+              <timeago-tooltip :time="commit.authoredDate" tooltip-placement="bottom" />
+            </template>
+
+            <template #committer>
+              <user-avatar-image
+                v-if="commit.committerAvatarUrl"
+                class="gl-mx-1 gl-my-2"
+                :img-src="commit.committerAvatarUrl"
+                :size="16"
+              />
+              {{ commit.committerName }}
+            </template>
+
+            <template #committedDate>
+              <timeago-tooltip :time="commit.committedDate" tooltip-placement="bottom" />
+            </template>
+          </gl-sprintf>
+
+          <gl-sprintf v-else :message="$options.i18n.authoredOnly">
+            <template #author>
+              <gl-link
+                v-if="commit.author"
+                :href="commit.author.webPath"
+                class="commit-author-link js-user-link"
+                :class="{ 'gl-inline-block gl-truncate': truncateAuthorName }"
+              >
+                {{ commit.author.name }}</gl-link
+              >
+              <template v-else>{{ commit.authorName }}</template>
+            </template>
+
+            <template #authoredDate>
+              <timeago-tooltip :time="commit.authoredDate" tooltip-placement="bottom" />
+            </template>
+          </gl-sprintf>
         </div>
         <pre
           v-if="commitDescription"

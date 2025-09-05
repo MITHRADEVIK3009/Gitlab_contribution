@@ -3,7 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe Security::StoreScansService, feature_category: :vulnerability_management do
-  let_it_be(:pipeline) { create(:ci_pipeline) }
+  let_it_be(:user) { create(:user) }
+  let_it_be(:pipeline) { create(:ci_pipeline, user: user) }
 
   describe '.execute' do
     let(:mock_service_object) { instance_double(described_class, execute: true) }
@@ -27,8 +28,10 @@ RSpec.describe Security::StoreScansService, feature_category: :vulnerability_man
 
     let_it_be(:sast_build) { create(:ee_ci_build, pipeline: pipeline) }
     let_it_be(:dast_build) { create(:ee_ci_build, pipeline: pipeline) }
+    let_it_be(:cyclonedx_build) { create(:ee_ci_build, :success, pipeline: pipeline) }
     let_it_be(:sast_artifact) { create(:ee_ci_job_artifact, :sast, job: sast_build) }
     let_it_be(:dast_artifact) { create(:ee_ci_job_artifact, :dast, job: dast_build) }
+    let_it_be(:cyclonedx_artifact) { create(:ee_ci_job_artifact, :cyclonedx, job: cyclonedx_build) }
 
     subject(:store_group_of_artifacts) { service_object.execute }
 
@@ -36,8 +39,10 @@ RSpec.describe Security::StoreScansService, feature_category: :vulnerability_man
       allow(Security::StoreSecurityReportsByProjectWorker).to receive(:perform_async)
       allow(ScanSecurityReportSecretsWorker).to receive(:perform_async)
       allow(Security::StoreGroupedScansService).to receive(:execute)
+      allow(Security::StoreGroupedSbomScansService).to receive(:execute)
+      allow(Security::SecretDetection::GitlabTokenVerificationWorker).to receive(:perform_async)
 
-      stub_licensed_features(sast: true, dast: false)
+      stub_licensed_features(sast: true, dast: false, dependency_scanning: true)
     end
 
     context 'when the pipeline already has a purged security scan' do
@@ -70,8 +75,58 @@ RSpec.describe Security::StoreScansService, feature_category: :vulnerability_man
           it 'executes only for artifacts where the feature is available' do
             store_group_of_artifacts
 
-            expect(Security::StoreGroupedScansService).to have_received(:execute).with([sast_artifact])
-            expect(Security::StoreGroupedScansService).not_to have_received(:execute).with([dast_artifact])
+            expect(Security::StoreGroupedScansService).to have_received(:execute).with([sast_artifact], pipeline,
+              'sast')
+            expect(Security::StoreGroupedScansService).not_to have_received(:execute).with([dast_artifact], pipeline,
+              'dast')
+            expect(Security::StoreGroupedScansService).not_to have_received(:execute)
+              .with([cyclonedx_artifact], pipeline, 'dependency_scanning')
+          end
+        end
+
+        context 'for Security::StoreGroupedSbomScansService' do
+          it 'executes only for artifacts where the feature is available' do
+            store_group_of_artifacts
+
+            expect(Security::StoreGroupedSbomScansService).not_to have_received(:execute)
+              .with([sast_artifact], pipeline, 'sast')
+            expect(Security::StoreGroupedSbomScansService).not_to have_received(:execute)
+              .with([dast_artifact], pipeline, 'dast')
+          end
+
+          it 'executes cyclonedx artifacts' do
+            store_group_of_artifacts
+
+            expect(Security::StoreGroupedSbomScansService).to have_received(:execute)
+              .with([cyclonedx_artifact], pipeline, 'dependency_scanning')
+          end
+
+          context 'with cyclonedx from a container scanning job' do
+            let_it_be(:cyclonedx_cs_build) { create(:ee_ci_build, pipeline: pipeline) }
+            let_it_be(:cyclonedx_cs_artifact) do
+              create(:ee_ci_job_artifact, :cyclonedx_container_scanning, job: cyclonedx_cs_build)
+            end
+
+            it 'does not execute container scanning cyclonedx artifact' do
+              store_group_of_artifacts
+
+              expect(Security::StoreGroupedSbomScansService).not_to have_received(:execute)
+                .with([cyclonedx_cs_artifact], pipeline, 'container_scanning')
+              expect(Security::StoreGroupedSbomScansService).to have_received(:execute)
+                .with([cyclonedx_artifact], pipeline, 'dependency_scanning')
+            end
+
+            context 'when there is a created dependency scan' do
+              let_it_be(:dependency_scan) do
+                create(:security_scan, build: cyclonedx_cs_build, scan_type: :dependency_scanning, status: :created)
+              end
+
+              it 'deletes the scan' do
+                expect { store_group_of_artifacts }.to change {
+                  Security::Scan.exists?(dependency_scan.id)
+                }.from(true).to(false)
+              end
+            end
           end
         end
 
@@ -229,6 +284,93 @@ RSpec.describe Security::StoreScansService, feature_category: :vulnerability_man
             end
           end
         end
+
+        context 'for Security::SecretDetection::GitlabTokenVerificationWorker' do
+          shared_examples 'does not schedule token status updates' do
+            it 'does not schedule the `GitlabTokenVerificationWorker`' do
+              store_group_of_artifacts
+
+              expect(Security::SecretDetection::GitlabTokenVerificationWorker).not_to have_received(:perform_async)
+            end
+          end
+
+          describe 'scheduling the `GitlabTokenVerificationWorker`' do
+            context 'when validity_checks FF is disabled' do
+              before do
+                stub_feature_flags(validity_checks: false)
+              end
+
+              include_examples 'does not schedule token status updates'
+            end
+
+            context 'when validity_checks FF is enabled' do
+              before do
+                stub_feature_flags(validity_checks: true)
+              end
+
+              context 'when validity_checks_security_finding_status FF is disabled' do
+                before do
+                  stub_feature_flags(validity_checks_security_finding_status: false)
+                end
+
+                include_examples 'does not schedule token status updates'
+              end
+
+              context 'when validity_checks_security_finding_status FF is enabled' do
+                before do
+                  stub_feature_flags(validity_checks_security_finding_status: true)
+                end
+
+                context 'when validity checks is disabled for the project' do
+                  before do
+                    pipeline.project.security_setting.update!(validity_checks_enabled: false)
+                  end
+
+                  include_examples 'does not schedule token status updates'
+                end
+
+                context 'when no secret detection security scans exist for the pipeline' do
+                  before do
+                    pipeline.project.security_setting.update!(validity_checks_enabled: true)
+                  end
+
+                  include_examples 'does not schedule token status updates'
+                end
+
+                context 'when pipeline is on the default branch' do
+                  let_it_be(:scan) { create(:security_scan, scan_type: :secret_detection, build: sast_build) }
+                  let_it_be(:finding) { create(:security_finding, scan: scan) }
+
+                  before do
+                    pipeline.project.security_setting.update!(validity_checks_enabled: true)
+                    allow(pipeline).to receive(:default_branch?).and_return(true)
+                  end
+
+                  include_examples 'does not schedule token status updates'
+                end
+
+                context 'when all conditions are met' do
+                  let_it_be(:scan) { create(:security_scan, scan_type: :secret_detection, build: sast_build) }
+                  let_it_be(:finding) { create(:security_finding, scan: scan) }
+
+                  before do
+                    allow(pipeline).to receive(:default_branch?).and_return(false)
+                    stub_feature_flags(validity_checks_security_finding_status: true)
+                    stub_feature_flags(validity_checks: true)
+                    pipeline.project.security_setting.update!(validity_checks_enabled: true)
+                  end
+
+                  it 'schedules the `GitlabTokenVerificationWorker`' do
+                    store_group_of_artifacts
+
+                    expect(Security::SecretDetection::GitlabTokenVerificationWorker)
+                      .to have_received(:perform_async).with(pipeline.id)
+                  end
+                end
+              end
+            end
+          end
+        end
       end
 
       context 'when StoreGroupedScansService.execute return false' do
@@ -282,6 +424,71 @@ RSpec.describe Security::StoreScansService, feature_category: :vulnerability_man
         end
 
         it_behaves_like 'executes service and workers'
+      end
+
+      context 'when StoreGroupedoSbomScansService.execute return true' do
+        before do
+          allow(Security::StoreGroupedSbomScansService).to receive(:execute).and_return(true)
+        end
+
+        it_behaves_like 'executes service and workers'
+      end
+
+      context 'with two artifacts related to the same job' do
+        let_it_be(:pipeline) { create(:ci_pipeline, user: user) }
+        let_it_be(:build) { create(:ee_ci_build, :success, pipeline: pipeline) }
+        let_it_be(:cyclonedx_artifact) { create(:ee_ci_job_artifact, :cyclonedx, job: build) }
+        let_it_be(:dependency_scanning_artifact) { create(:ee_ci_job_artifact, :dependency_scanning, job: build) }
+        let_it_be(:cyclonedx_findings_count) { 1 }
+        let_it_be(:ds_findings_count) { 4 }
+        let_it_be(:affected_package) do
+          create(:pm_affected_package, purl_type: :npm, package_name: 'yargs-parser', affected_range: "<9.1")
+        end
+
+        let_it_be(:security_report) { dependency_scanning_artifact.security_report }
+
+        before do
+          allow(Security::StoreGroupedScansService).to receive(:execute).and_call_original
+          allow(Security::StoreGroupedSbomScansService).to receive(:execute).and_call_original
+        end
+
+        it 'creates deduplicated security findings for both artifacts' do
+          expect { store_group_of_artifacts }.to change {
+            Security::Finding.deduplicated.count
+          }.by(ds_findings_count + cyclonedx_findings_count)
+        end
+
+        context 'with different artifacts with findings with similar uuid' do
+          before do
+            # rubocop:disable RSpec/AnyInstanceOf -- not the next instance
+            allow_any_instance_of(EE::Ci::JobArtifact).to receive(:security_report).and_return(security_report)
+            # rubocop:enable RSpec/AnyInstanceOf
+          end
+
+          it 'does not created cyclonedx related findings' do
+            expect { store_group_of_artifacts }.to change { Security::Finding.count }.by(ds_findings_count)
+          end
+        end
+      end
+
+      context 'with different jobs with the same cyclonedx related findings' do
+        let_it_be(:build) { create(:ee_ci_build, :success, pipeline: pipeline) }
+        let_it_be(:cyclonedx_artifact) { create(:ee_ci_job_artifact, :cyclonedx, job: build) }
+        let_it_be(:cyclonedx_findings_count) { 1 }
+        let_it_be(:affected_package) do
+          create(:pm_affected_package, purl_type: :npm, package_name: 'yargs-parser', affected_range: "<9.1")
+        end
+
+        before do
+          allow(Security::StoreGroupedScansService).to receive(:execute).and_call_original
+          allow(Security::StoreGroupedSbomScansService).to receive(:execute).and_call_original
+        end
+
+        it 'creates only unique security findings' do
+          expect { store_group_of_artifacts }.to change {
+            Security::Finding.deduplicated.count
+          }.by(cyclonedx_findings_count)
+        end
       end
     end
   end

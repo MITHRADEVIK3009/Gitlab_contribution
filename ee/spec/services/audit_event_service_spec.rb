@@ -6,14 +6,33 @@ RSpec.describe AuditEventService, :request_store, feature_category: :audit_event
   let(:project) { build_stubbed(:project) }
   let_it_be(:user) { create(:user, current_sign_in_ip: '192.168.68.104') }
   let_it_be(:project_member) { create(:project_member, user: user, expires_at: 1.day.from_now) }
-
   let(:request_ip_address) { '127.0.0.1' }
-
   let(:details) { { action: :destroy } }
   let(:service) { described_class.new(user, project, details) }
 
   before do
     allow(Gitlab::RequestContext.instance).to receive(:client_ip).and_return(request_ip_address)
+  end
+
+  describe '#initialize' do
+    context 'when scope is valid' do
+      let(:entity) { Gitlab::Audit::InstanceScope.new }
+
+      it 'initializes without error' do
+        expect { described_class.new(user, entity) }.not_to raise_error
+      end
+    end
+
+    context 'with invalid scope' do
+      let(:entity) { create(:user_namespace) }
+
+      it 'raises ArgumentError' do
+        expect { described_class.new(user, entity) }.to raise_error(
+          ArgumentError,
+          "Invalid scope class: Namespaces::UserNamespace"
+        )
+      end
+    end
   end
 
   describe '#for_member' do
@@ -436,14 +455,13 @@ RSpec.describe AuditEventService, :request_store, feature_category: :audit_event
 
   describe '#for_project' do
     let(:current_user) { create(:user) }
+    let(:event) { service.security_event }
     let(:project) { create(:project) }
     let(:options) { { action: action } }
 
     before do
       stub_licensed_features(extended_audit_events: true, admin_audit_log: true)
     end
-
-    let(:event) { service.security_event }
 
     subject(:service) { described_class.new(current_user, project, options).for_project }
 
@@ -705,6 +723,81 @@ RSpec.describe AuditEventService, :request_store, feature_category: :audit_event
 
         event
       end
+    end
+  end
+
+  describe '#unauth_security_event' do
+    before do
+      stub_licensed_features(extended_audit_events: true)
+      allow(Gitlab::Database).to receive(:read_write?).and_return(true)
+    end
+
+    context 'when the feature flag is enabled' do
+      let(:new_audit_event) { build(:audit_events_user_audit_event) }
+      let(:new_events) { [new_audit_event] }
+
+      before do
+        stub_feature_flags(stream_audit_events_from_new_tables: true)
+        allow(service).to receive(:log_to_new_tables).and_return(new_events)
+      end
+
+      it 'returns the new audit event when feature flag is enabled' do
+        event = service.unauth_security_event
+
+        expect(event).to eq(new_audit_event)
+      end
+
+      it 'logs to new tables when event is persisted' do
+        expect(service).to receive(:log_to_new_tables).with(
+          array_including(an_instance_of(AuditEvent)),
+          'AuditEvent'
+        )
+
+        service.unauth_security_event
+      end
+
+      context 'for AuditEvents::ComplianceViolationScheduler' do
+        before do
+          allow(service).to receive(:log_to_new_tables).and_call_original
+        end
+
+        it 'calls AuditEvents::ComplianceViolationScheduler' do
+          expect(AuditEvents::ComplianceViolationScheduler).to receive(:new).and_call_original
+
+          service.unauth_security_event
+        end
+      end
+    end
+
+    context 'when the feature flag is disabled' do
+      let(:audit_event) { create(:audit_event) }
+      let(:new_audit_event) { build(:audit_events_user_audit_event) }
+      let(:new_events) { [new_audit_event] }
+
+      before do
+        stub_feature_flags(stream_audit_events_from_new_tables: false)
+        allow(service).to receive(:log_to_new_tables).and_return(new_events)
+      end
+
+      it 'returns the original audit event' do
+        allow(AuditEvent).to receive(:create).and_return(audit_event)
+
+        event = service.unauth_security_event
+
+        expect(event).to eq(audit_event)
+      end
+    end
+
+    it 'does not create an event when not enabled' do
+      stub_licensed_features(extended_audit_events: false)
+
+      expect { service.unauth_security_event }.not_to change(AuditEvent, :count)
+    end
+
+    it 'does not create an event when running on a read-only database' do
+      allow(Gitlab::Database).to receive(:read_write?).and_return(false)
+
+      expect { service.unauth_security_event }.not_to change(AuditEvent, :count)
     end
   end
 end

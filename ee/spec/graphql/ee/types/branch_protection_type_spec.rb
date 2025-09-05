@@ -12,8 +12,10 @@ RSpec.describe GitlabSchema.types['BranchProtection'], feature_category: :source
       merge_access_levels
       push_access_levels
       unprotect_access_levels
+      modification_blocked_by_policy
+      is_group_level
     ]
   end
 
-  specify { is_expected.to have_graphql_fields(fields).only }
+  it { is_expected.to have_graphql_fields(fields).only }
 end

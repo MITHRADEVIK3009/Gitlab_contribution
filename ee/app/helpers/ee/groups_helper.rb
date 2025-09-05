@@ -4,8 +4,6 @@ module EE
   module GroupsHelper
     extend ::Gitlab::Utils::Override
     include ::Gitlab::Utils::StrongMemoize
-    include ::GitlabSubscriptions::CodeSuggestionsHelper
-    include ::Subscriptions::HandRaiseLeadsHelper
     include ::Nav::GitlabDuoSettingsPage
 
     def size_limit_message_for_group(group)
@@ -23,42 +21,11 @@ module EE
       })
     end
 
-    override :can_admin_service_accounts?
-    def can_admin_service_accounts?(group)
-      Ability.allowed?(current_user, :admin_service_accounts, group)
-    end
-
-    override :remove_group_message
-    def remove_group_message(group, permanently_remove)
-      return super if permanently_remove
-      return super unless group.licensed_feature_available?(:adjourned_deletion_for_projects_and_groups)
-      return super if group.marked_for_deletion?
-      return super unless group.adjourned_deletion?
-
-      date = permanent_deletion_date_formatted(group, Time.now.utc)
-
-      _("The contents of this group, its subgroups and projects will be permanently deleted after %{deletion_adjourned_period} days on %{date}. After this point, your data cannot be recovered.") %
-        { date: date, deletion_adjourned_period: deletion_adjourned_period }
-    end
-
-    def immediately_remove_group_message(group)
-      message = _('This action will %{strongOpen}permanently remove%{strongClose} %{codeOpen}%{group}%{codeClose} %{strongOpen}immediately%{strongClose}.')
-
-      ERB::Util.html_escape(message) % {
-        group: group.path,
-        strongOpen: '<strong>'.html_safe,
-        strongClose: '</strong>'.html_safe,
-        codeOpen: '<code>'.html_safe,
-        codeClose: '</code>'.html_safe
-      }
-    end
-
-    def permanent_deletion_date_formatted(group, date)
-      group.permanent_deletion_date(date).strftime('%F')
-    end
-
-    def deletion_adjourned_period
-      ::Gitlab::CurrentSettings.deletion_adjourned_period
+    def show_plan_indicator?(group)
+      ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions) &&
+        ::Feature.enabled?(:group_page_plan_indicator, group) &&
+        group.root? &&
+        (group.has_free_or_no_subscription? || group.trial?)
     end
 
     def show_discover_group_security?(group)
@@ -100,11 +67,28 @@ module EE
         seat_usage_export_path: group_seat_usage_path(group, format: :csv),
         subscription_history_href: subscription_history_group_usage_quotas_path(group),
         add_seats_href: add_seats_url(group),
-        has_no_subscription: group.has_free_or_no_subscription?.to_s,
         max_free_namespace_seats: ::Namespaces::FreeUserCap.dashboard_limit,
         explore_plans_path: group_billings_path(group),
-        enforcement_free_user_cap_enabled: ::Namespaces::FreeUserCap::Enforcement.new(group).enforce_cap?.to_s
+        enforcement_free_user_cap_enabled: ::Namespaces::FreeUserCap::Enforcement.new(group).enforce_cap?.to_s,
+        trial_duration: ::GitlabSubscriptions::TrialDurationService.new.execute
       }
+    end
+
+    def duo_home_app_data(group)
+      settings = group.namespace_settings
+
+      {
+        duo_seat_utilization_path: group_settings_gitlab_duo_seat_utilization_index_path(group),
+        duo_availability: settings.duo_availability.to_s,
+        experiment_features_enabled: settings.experiment_features_enabled.to_s,
+        prompt_cache_enabled: group.namespace_settings.model_prompt_cache_enabled.to_s,
+        are_experiment_settings_allowed: group.experiment_settings_allowed?.to_s,
+        are_prompt_cache_settings_allowed: group.prompt_cache_settings_allowed?.to_s,
+        duo_configuration_path: group_settings_gitlab_duo_configuration_index_path(group),
+        are_duo_core_features_enabled: settings.duo_core_features_enabled.to_s,
+        model_switching_enabled: can?(current_user, :admin_group_model_selection, group).to_s,
+        model_switching_path: group_settings_gitlab_duo_model_selection_index_path(group)
+      }.merge(code_suggestions_usage_app_data(group))
     end
 
     def code_suggestions_usage_app_data(group)
@@ -112,11 +96,12 @@ module EE
         full_path: group.full_path,
         group_id: group.id,
         add_duo_pro_href: duo_pro_url(group),
-        duo_pro_bulk_user_assignment_available: duo_pro_bulk_user_assignment_available?(group).to_s,
+        duo_pro_bulk_user_assignment_available: 'true',
         hand_raise_lead: code_suggestions_usage_app_hand_raise_lead_data,
         is_free_namespace: group.has_free_or_no_subscription?.to_s,
-        buy_subscription_path: group_billings_path(group)
-      }.merge(duo_pro_trial_link(group), active_duo_trial_data(group), active_subscription_data(group))
+        buy_subscription_path: group_billings_path(group),
+        duo_page_path: group_settings_gitlab_duo_path(group)
+      }.merge(duo_pro_trial_link(group), active_duo_add_on_data(group), active_subscription_data(group))
     end
 
     def active_subscription_data(group)
@@ -134,22 +119,24 @@ module EE
       end
     end
 
-    def active_duo_trial_data(group)
-      active_duo_trial_add_on = group.subscription_add_on_purchases.for_duo_pro_or_duo_enterprise.active.trial.first
+    def active_duo_add_on_data(group)
+      active_duo_add_on = group.subscription_add_on_purchases.for_duo_pro_or_duo_enterprise.active.first
 
-      return {} unless active_duo_trial_add_on
+      return {} unless active_duo_add_on
+
+      duo_add_on_end_date = if active_duo_add_on.trial?
+                              active_duo_add_on.expires_on
+                            else
+                              # When the purchase is not a trial, we add the 14-day grace
+                              # period to expires_on. For displaying purposes, we subtract
+                              # the grace period to show the correct end date.
+                              active_duo_add_on.expires_on - SUBSCRIPTION_GRACE_PERIOD
+                            end
 
       {
-        duo_active_trial_start_date: active_duo_trial_add_on.started_at,
-        duo_active_trial_end_date: active_duo_trial_add_on.expires_on
-      }
-    end
-
-    def product_analytics_usage_quota_app_data(group)
-      {
-        namespace_path: group.full_path,
-        empty_state_illustration_path: image_path('illustrations/empty-state/empty-dashboard-md.svg'),
-        product_analytics_enabled: ::Gitlab::CurrentSettings.product_analytics_enabled?.to_s
+        duo_add_on_is_trial: active_duo_add_on.trial?.to_s,
+        duo_add_on_start_date: active_duo_add_on.started_at,
+        duo_add_on_end_date: duo_add_on_end_date
       }
     end
 
@@ -165,10 +152,8 @@ module EE
       when :transfer
         ::Feature.enabled?(:data_transfer_monitoring, group) &&
           License.feature_available?(:transfer_usage_quotas)
-      when :product_analytics
-        License.feature_available?(:product_analytics_usage_quotas)
       when :pages
-        License.feature_available?(:pages_multiple_versions)
+        group.root_ancestor == group && License.feature_available?(:pages_multiple_versions)
       else
         false
       end
@@ -186,19 +171,35 @@ module EE
 
     def pages_deployments_app_data(group)
       limit = group.actual_limits.active_versioned_pages_deployments_limit_by_namespace
+      count_by_project = ::PagesDeployment.count_versioned_deployments_for(
+        group.all_projects.with_namespace_domain_pages,
+        limit,
+        group_by_project: true
+      )
 
       {
         full_path: group.full_path,
-        deployments_count: ::PagesDeployment.count_versioned_deployments_for(group, limit),
-        deployments_limit: limit
+        deployments_count: count_by_project.values.sum,
+        deployments_limit: limit,
+        # rubocop: disable CodeReuse/ActiveRecord -- Limited re-usability for this pluck
+        deployments_by_project: group.all_projects.with_namespace_domain_pages.pluck(:id, :name).map do |id, name|
+          {
+            name: name,
+            count: count_by_project[id]
+          }
+        end.to_json
+        # rubocop: enable CodeReuse/ActiveRecord
       }
     end
 
     private
 
+    SUBSCRIPTION_GRACE_PERIOD = 14.days
+    private_constant :SUBSCRIPTION_GRACE_PERIOD
+
     def duo_pro_trial_link(group)
       if GitlabSubscriptions::DuoPro.no_add_on_purchase_for_namespace?(group) &&
-          GitlabSubscriptions::DuoPro.namespace_eligible?(group, current_user)
+          GitlabSubscriptions::DuoPro.namespace_eligible?(group)
         return { duo_pro_trial_href: new_trials_duo_pro_path(namespace_id: group.id) }
       end
 

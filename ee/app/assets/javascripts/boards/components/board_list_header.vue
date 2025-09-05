@@ -33,9 +33,11 @@ export default {
     },
   },
   computed: {
+    // eslint-disable-next-line vue/no-unused-properties  -- This component inherits from `BoardListHeaderFoss` which calls `countIcon()` internally
     countIcon() {
       return this.isEpicBoard ? 'epic' : 'issues';
     },
+    // eslint-disable-next-line vue/no-unused-properties  -- This component inherits from `BoardListHeaderFoss` which calls `itemsTooltipLabel()` internally
     itemsTooltipLabel() {
       const { maxIssueCount } = this.list;
       if (maxIssueCount > 0) {
@@ -49,6 +51,7 @@ export default {
         ? n__(`%d epic`, `%d epics`, this.itemsCount)
         : n__(`%d issue`, `%d issues`, this.itemsCount);
     },
+    // eslint-disable-next-line vue/no-unused-properties  -- This component inherits from `BoardListHeaderFoss` which calls `weightCountToolTip()` internally
     weightCountToolTip() {
       if (!this.weightFeatureAvailable) {
         return null;
@@ -60,10 +63,10 @@ export default {
     },
     totalIssueWeight() {
       if (this.isEpicBoard) {
-        return this.boardList?.metadata?.totalWeight || 0;
+        return parseInt(this.boardList?.metadata?.totalWeight, 10) || 0;
       }
 
-      return this.boardList?.totalIssueWeight;
+      return parseInt(this.boardList?.totalIssueWeight, 10);
     },
   },
   watch: {

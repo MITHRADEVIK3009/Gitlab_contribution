@@ -1,116 +1,142 @@
 <script>
-import { GlBadge, GlButton, GlTableLite, GlSprintf, GlLabel, GlPagination } from '@gitlab/ui';
-import { updateHistory, getParameterByName, setUrlParams } from '~/lib/utils/url_utility';
+import {
+  GlButton,
+  GlEmptyState,
+  GlIcon,
+  GlLabel,
+  GlLoadingIcon,
+  GlLink,
+  GlTableLite,
+  GlKeysetPagination,
+} from '@gitlab/ui';
+import EmptySecretsSvg from '@gitlab/svgs/dist/illustrations/chat-sm.svg?url';
+import { helpPagePath } from '~/helpers/help_page_helper';
 import { __, s__ } from '~/locale';
+import { fetchPolicies } from '~/lib/graphql';
+import { createAlert } from '~/alert';
 import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import TimeAgo from '~/vue_shared/components/time_ago_tooltip.vue';
 import UserDate from '~/vue_shared/components/user_date.vue';
 import { convertEnvironmentScope } from '~/ci/common/private/ci_environments_dropdown';
-import getSecretsQuery from '../../graphql/queries/client/get_secrets.query.graphql';
+import getProjectSecretsQuery from '../../graphql/queries/get_project_secrets.query.graphql';
 import {
   DETAILS_ROUTE_NAME,
   EDIT_ROUTE_NAME,
-  INITIAL_PAGE,
   NEW_ROUTE_NAME,
   PAGE_SIZE,
   SCOPED_LABEL_COLOR,
-  SECRET_STATUS,
-  UNSCOPED_LABEL_COLOR,
 } from '../../constants';
-import SecretActionsCell from './secret_actions_cell.vue';
+import SecretDeleteModal from '../secret_delete_modal.vue';
+import ActionsCell from './secret_actions_cell.vue';
 
 export default {
   name: 'SecretsTable',
   components: {
-    GlBadge,
-    GlButton,
+    ActionsCell,
     CrudComponent,
-    GlTableLite,
-    GlSprintf,
+    GlButton,
+    GlEmptyState,
+    GlIcon,
+    GlKeysetPagination,
     GlLabel,
-    GlPagination,
+    GlLoadingIcon,
+    GlLink,
+    GlTableLite,
+    SecretDeleteModal,
     TimeAgo,
     UserDate,
-    SecretActionsCell,
   },
   props: {
-    isGroup: {
-      type: Boolean,
-      required: true,
-    },
     fullPath: {
       type: String,
       required: true,
     },
+    pageSize: {
+      type: Number,
+      required: false,
+      default: PAGE_SIZE,
+    },
   },
   data() {
     return {
-      secrets: null,
-      page: INITIAL_PAGE,
+      secrets: [],
+      secretToDelete: '',
+      showDeleteModal: false,
+      endCursor: null,
+      startCursor: null,
+      secretsCursor: {},
     };
   },
   apollo: {
     secrets: {
-      query: getSecretsQuery,
+      query: getProjectSecretsQuery,
       variables() {
-        return this.queryVariables;
+        return {
+          projectPath: this.fullPath,
+          limit: this.pageSize,
+          ...this.secretsCursor,
+        };
       },
-      update(data) {
-        if (this.isGroup) {
-          return data.group?.secrets;
-        }
-        return data.project?.secrets;
+      update({ projectSecrets: { edges, pageInfo } }) {
+        this.endCursor = pageInfo?.hasNextPage ? pageInfo.endCursor : null;
+        this.startCursor = pageInfo?.hasPreviousPage ? pageInfo.startCursor : null;
+        return edges.map((e) => e.node) || [];
       },
+      error() {
+        createAlert({
+          message: s__('Secrets|An error occurred while fetching secrets. Please try again.'),
+        });
+      },
+      fetchPolicy: fetchPolicies.NETWORK_ONLY,
     },
   },
   computed: {
-    queryVariables() {
-      return {
-        fullPath: this.fullPath,
-        isGroup: this.isGroup,
-        offset: (this.page - 1) * PAGE_SIZE,
-        limit: PAGE_SIZE,
-      };
+    hasNextPage() {
+      return this.endCursor !== null;
     },
-    secretsCount() {
-      return this.secrets?.count || 0;
+    hasPreviousPage() {
+      return this.startCursor !== null;
     },
-    secretsNodes() {
-      return this.secrets?.nodes || [];
+    isLoading() {
+      return this.$apollo.queries.secrets.loading;
+    },
+    showEmptyState() {
+      return this.secrets.length === 0;
     },
     showPagination() {
-      return this.secretsCount > PAGE_SIZE;
+      return this.hasPreviousPage || this.hasNextPage;
     },
-  },
-  created() {
-    this.updateQueryParamsFromUrl();
-
-    window.addEventListener('popstate', this.updateQueryParamsFromUrl);
-  },
-  destroyed() {
-    window.removeEventListener('popstate', this.updateQueryParamsFromUrl);
   },
   methods: {
-    getDetailsRoute: (id) => ({ name: DETAILS_ROUTE_NAME, params: { id } }),
-    getEditRoute: (id) => ({ name: EDIT_ROUTE_NAME, params: { id } }),
-    isScopedLabel(label) {
-      return label.includes('::');
+    deleteSecret(secretName) {
+      this.secretToDelete = secretName;
+      this.showDeleteModal = true;
     },
-    getLabelBackgroundColor(label) {
-      return this.isScopedLabel(label) ? SCOPED_LABEL_COLOR : UNSCOPED_LABEL_COLOR;
-    },
+    getDetailsRoute: (secretName) => ({ name: DETAILS_ROUTE_NAME, params: { secretName } }),
+    getEditRoute: (secretName) => ({ name: EDIT_ROUTE_NAME, params: { secretName } }),
     environmentLabelText(environment) {
       const environmentText = convertEnvironmentScope(environment);
       return `${__('env')}::${environmentText}`;
     },
-    updateQueryParamsFromUrl() {
-      this.page = Number(getParameterByName('page')) || INITIAL_PAGE;
+    handleNextPage() {
+      this.secretsCursor = {
+        after: this.endCursor,
+        before: null,
+      };
     },
-    handlePageChange(page) {
-      this.page = page;
-      updateHistory({
-        url: setUrlParams({ page }),
-      });
+    handlePrevPage() {
+      this.secretsCursor = {
+        after: null,
+        before: this.startCursor,
+      };
+    },
+    hideModal() {
+      this.secretToDelete = '';
+      this.showDeleteModal = false;
+    },
+    refetchSecrets() {
+      this.$apollo.queries.secrets.refetch();
+      this.hideModal();
     },
   },
   fields: [
@@ -131,44 +157,63 @@ export default {
       label: s__('Secrets|Created'),
     },
     {
-      key: 'status',
-      label: s__('Secrets|Status'),
-    },
-    {
       key: 'actions',
       label: '',
       tdClass: 'gl-text-right !gl-p-3',
     },
   ],
+  EmptySecretsSvg,
+  LEARN_MORE_LINK: helpPagePath('ci/secrets/secrets_manager/_index'),
   NEW_ROUTE_NAME,
-  PAGE_SIZE,
   SCOPED_LABEL_COLOR,
-  SECRET_STATUS,
 };
 </script>
 <template>
   <div>
-    <h1 class="page-title gl-text-size-h-display">{{ s__('Secrets|Secrets') }}</h1>
+    <h1 class="page-title gl-text-size-h-display">
+      {{ s__('Secrets|Secrets') }}
+    </h1>
     <p>
-      <gl-sprintf
-        :message="
-          s__(
-            'Secrets|Secrets represent sensitive information your CI job needs to complete work. This sensitive information can be items like API tokens, database credentials, or private keys. Unlike CI/CD variables, which are always presented to a job, secrets must be explicitly required by a job.',
-          )
-        "
-      />
+      {{
+        s__(
+          'Secrets|Secrets can be items like API tokens, database credentials, or private keys. Unlike CI/CD variables, secrets must be explicitly requested by a job.',
+        )
+      }}
+      <gl-link :href="$options.LEARN_MORE_LINK">
+        {{ __('Learn more.') }}
+      </gl-link>
     </p>
-
-    <crud-component :title="s__('Secrets|Stored secrets')" icon="lock" :count="secretsCount">
+    <gl-loading-icon v-if="isLoading" size="lg" class="gl-mt-5" />
+    <gl-empty-state
+      v-else-if="showEmptyState"
+      :title="s__('Secrets|Secure your sensitive information')"
+      :description="
+        s__(
+          'Secrets|Use the Secrets Manager to store your sensitive credentials, and then safely use them in your processes.',
+        )
+      "
+      :svg-path="$options.EmptySecretsSvg"
+    >
+      <template #actions>
+        <gl-button :to="$options.NEW_ROUTE_NAME">
+          {{ s__('Secrets|New secret') }}
+        </gl-button>
+      </template>
+    </gl-empty-state>
+    <crud-component v-else :title="s__('Secrets|Stored secrets')">
       <template #actions>
         <gl-button size="small" :to="$options.NEW_ROUTE_NAME" data-testid="new-secret-button">
           {{ s__('Secrets|New secret') }}
         </gl-button>
       </template>
 
-      <gl-table-lite :fields="$options.fields" :items="secretsNodes" stacked="md" class="gl-mb-0">
-        <template #cell(name)="{ item: { id, name, labels, environment } }">
-          <router-link data-testid="secret-details-link" :to="getDetailsRoute(id)" class="gl-block">
+      <gl-table-lite :fields="$options.fields" :items="secrets" stacked="md" class="gl-mb-0">
+        <template #cell(name)="{ item: { name, branch, environment } }">
+          <router-link
+            data-testid="secret-details-link"
+            :to="getDetailsRoute(name)"
+            class="gl-block"
+          >
             {{ name }}
           </router-link>
           <gl-label
@@ -176,17 +221,14 @@ export default {
             :background-color="$options.SCOPED_LABEL_COLOR"
             scoped
           />
-          <gl-label
-            v-for="label in labels"
-            :key="label"
-            :title="label"
-            :background-color="getLabelBackgroundColor(label)"
-            :scoped="isScopedLabel(label)"
-            class="gl-mr-3 gl-mt-3"
-          />
+          <code>
+            <gl-icon name="branch" :size="12" class="gl-mr-1" />
+            {{ branch }}
+          </code>
         </template>
         <template #cell(lastAccessed)="{ item: { lastAccessed } }">
-          <time-ago :time="lastAccessed" data-testid="secret-last-accessed" />
+          <time-ago v-if="lastAccessed" :time="lastAccessed" data-testid="secret-last-accessed" />
+          <span v-else>{{ __('N/A') }}</span>
         </template>
         <template #cell(expiration)="{ item: { expiration } }">
           <user-date :date="expiration" data-testid="secret-expiration" />
@@ -194,28 +236,33 @@ export default {
         <template #cell(createdAt)="{ item: { createdAt } }">
           <user-date :date="createdAt" data-testid="secret-created-at" />
         </template>
-        <template #cell(status)="{ item: { status } }">
-          <gl-badge
-            :icon="$options.SECRET_STATUS[status].icon"
-            :variant="$options.SECRET_STATUS[status].variant"
-          >
-            {{ $options.SECRET_STATUS[status].text }}
-          </gl-badge>
-        </template>
-        <template #cell(actions)="{ item: { id } }">
-          <secret-actions-cell :details-route="getEditRoute(id)" />
+        <template #cell(actions)="{ item: { name } }">
+          <actions-cell
+            :edit-route="getEditRoute(name)"
+            :secret-name="name"
+            @delete-secret="deleteSecret"
+          />
         </template>
       </gl-table-lite>
 
       <template v-if="showPagination" #pagination>
-        <gl-pagination
-          :value="page"
-          :per-page="$options.PAGE_SIZE"
-          :total-items="secretsCount"
-          align="center"
-          @input="handlePageChange"
+        <gl-keyset-pagination
+          :has-previous-page="hasPreviousPage"
+          :has-next-page="hasNextPage"
+          :start-cursor="startCursor"
+          :end-cursor="endCursor"
+          @prev="handlePrevPage"
+          @next="handleNextPage"
         />
       </template>
     </crud-component>
+    <secret-delete-modal
+      :full-path="fullPath"
+      :secret-name="secretToDelete"
+      :show-modal="showDeleteModal"
+      @hide="hideModal"
+      @refetch-secrets="refetchSecrets"
+      v-on="$listeners"
+    />
   </div>
 </template>

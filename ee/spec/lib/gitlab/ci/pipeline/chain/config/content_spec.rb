@@ -9,7 +9,7 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content, feature_category:
   let(:pipeline) { build(:ci_pipeline, project: project) }
   let(:content) { nil }
   let(:source) { :push }
-  let(:command) { Gitlab::Ci::Pipeline::Chain::Command.new(project: project, content: content, source: source) }
+  let(:command) { Gitlab::Ci::Pipeline::Chain::Command.new(project: project, origin_ref: project.default_branch_or_main, content: content, source: source) }
   let(:content_result) do
     <<~EOY
     ---
@@ -26,7 +26,6 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content, feature_category:
       step.perform!
 
       expect(pipeline.config_source).not_to eq 'compliance_source'
-      expect(pipeline.pipeline_config.content).not_to eq(content_result)
       expect(command.config_content).not_to eq(content_result)
     end
   end
@@ -36,7 +35,6 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content, feature_category:
       step.perform!
 
       expect(pipeline.config_source).to eq 'compliance_source'
-      expect(pipeline.pipeline_config.content).to eq(content_result)
       expect(command.config_content).to eq(content_result)
       expect(command.pipeline_config.internal_include_prepended?).to eq(true)
     end
@@ -68,7 +66,7 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content, feature_category:
         it_behaves_like 'does include compliance pipeline configuration content'
 
         context 'when pipeline is downstream of a bridge' do
-          let(:command) { Gitlab::Ci::Pipeline::Chain::Command.new(project: project, content: content, source: source, bridge: create(:ci_bridge)) }
+          let(:command) { Gitlab::Ci::Pipeline::Chain::Command.new(project: project, origin_ref: project.default_branch_or_main, content: content, source: source, bridge: create(:ci_bridge)) }
 
           it_behaves_like 'does include compliance pipeline configuration content'
 
@@ -124,9 +122,8 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content, feature_category:
   end
 
   context 'when there are execution policy pipelines' do
-    let_it_be(:project) { create(:project) }
+    let_it_be(:project) { create(:project, :auto_devops_disabled) }
     let(:ci_config_path) { nil }
-    let(:execution_policy_pipelines) { build_list(:pipeline_execution_policy_pipeline, 2) }
 
     let(:config_content_result) do
       <<~EOY
@@ -138,24 +135,34 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content, feature_category:
       EOY
     end
 
+    let(:apply_config_override) { false }
+
     before do
-      command.execution_policy_pipelines = execution_policy_pipelines
+      pipeline_execution_context = instance_double(
+        Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext,
+        has_execution_policy_pipelines?: true,
+        applying_config_override?: apply_config_override
+      )
+
+      command.pipeline_policy_context = instance_double(
+        Gitlab::Ci::Pipeline::ExecutionPolicies::PipelineContext,
+        pipeline_execution_context: pipeline_execution_context
+      )
     end
 
     it 'forces the pipeline creation' do
       step.perform!
 
       expect(pipeline.config_source).to eq 'pipeline_execution_policy_forced'
-      expect(pipeline.pipeline_config.content).to eq(config_content_result)
       expect(command.config_content).to eq(config_content_result)
       expect(command.pipeline_config.internal_include_prepended?).to eq(false)
     end
 
     context 'and a policy uses the override_project_ci strategy' do
-      let_it_be(:project) { create(:project) }
+      let_it_be(:project) { create(:project, :auto_devops_disabled) }
 
       let(:blob) { fake_blob(path: '.gitlab-ci.yml', data: project_content) }
-      let(:execution_policy_pipelines) { build_list(:pipeline_execution_policy_pipeline, 2, :override_project_ci) }
+      let(:apply_config_override) { true }
 
       let(:project_content) do
         <<~EOY
@@ -174,7 +181,6 @@ RSpec.describe ::Gitlab::Ci::Pipeline::Chain::Config::Content, feature_category:
       it 'does not include the project CI/CD configuration' do
         step.perform!
 
-        expect(pipeline.pipeline_config.content).to eq(config_content_result)
         expect(command.config_content).to eq(config_content_result)
       end
 

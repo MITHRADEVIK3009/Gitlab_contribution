@@ -3,10 +3,9 @@
 require 'spec_helper'
 
 RSpec.describe Sbom::DependenciesFinder, feature_category: :dependency_management do
-  let_it_be(:organization) { create(:organization) }
-  let_it_be(:group) { create(:group, organization: organization) }
+  let_it_be(:group) { create(:group) }
   let_it_be(:subgroup) { create(:group, parent: group) }
-  let_it_be(:project) { create(:project, organization: organization, group: subgroup) }
+  let_it_be(:project) { create(:project, group: subgroup) }
 
   let_it_be(:occurrence_1) do
     create(:sbom_occurrence, :mit, packager_name: 'nuget', project: project, highest_severity: 'low')
@@ -25,7 +24,7 @@ RSpec.describe Sbom::DependenciesFinder, feature_category: :dependency_managemen
   end
 
   shared_examples 'filter and sorting' do
-    subject(:dependencies) { described_class.new(project_or_group, current_user: nil, params: params).execute }
+    subject(:dependencies) { described_class.new(dependable, current_user: nil, params: params).execute }
 
     context 'without params' do
       let_it_be(:params) { {} }
@@ -170,17 +169,36 @@ RSpec.describe Sbom::DependenciesFinder, feature_category: :dependency_managemen
         end
       end
 
-      context 'when filtered by component IDs' do
-        let_it_be(:params) do
-          {
-            component_ids: [occurrence_1.component_id]
-          }
-        end
+      context 'when filtered by component versions' do
+        context 'when version filtering feature flag is enabled' do
+          context 'when negated filter present' do
+            let_it_be(:params) do
+              {
+                not: { component_versions: [occurrence_1.component_version.version] }
+              }
+            end
 
-        it 'returns only records corresponding to the filter' do
-          component_ids = dependencies.map(&:component_id)
+            it 'returns only records corresponding to the filter' do
+              component_version_ids = dependencies.map(&:component_version_id)
 
-          expect(component_ids).to eq([occurrence_1.component_id])
+              expect(component_version_ids).to match_array([occurrence_2.component_version_id,
+                occurrence_3.component_version_id])
+            end
+          end
+
+          context 'when negated filter is not present' do
+            let_it_be(:params) do
+              {
+                component_versions: [occurrence_1.component_version.version]
+              }
+            end
+
+            it 'returns only records corresponding to the filter' do
+              component_version_ids = dependencies.map(&:component_version_id)
+
+              expect(component_version_ids).to eq([occurrence_1.component_version_id])
+            end
+          end
         end
       end
 
@@ -232,7 +250,7 @@ RSpec.describe Sbom::DependenciesFinder, feature_category: :dependency_managemen
   end
 
   context 'with project' do
-    let(:project_or_group) { project }
+    let(:dependable) { project }
 
     include_examples 'filter and sorting'
 
@@ -279,37 +297,28 @@ RSpec.describe Sbom::DependenciesFinder, feature_category: :dependency_managemen
   end
 
   context 'with group' do
-    let(:project_or_group) { group }
+    let(:dependable) { group }
 
     include_examples 'filter and sorting'
     include_examples 'group with project_id filters'
   end
 
   context 'with subgroup' do
-    let(:project_or_group) { subgroup }
+    let(:dependable) { subgroup }
 
     include_examples 'filter and sorting'
     include_examples 'group with project_id filters'
   end
 
-  context 'with organization' do
-    let(:project_or_group) { organization }
+  context 'with vulnerability' do
+    let(:dependable) { create(:vulnerability, project: project) }
+
+    before do
+      occurrence_1.vulnerabilities << dependable
+      occurrence_2.vulnerabilities << dependable
+      occurrence_3.vulnerabilities << dependable
+    end
 
     include_examples 'filter and sorting'
-
-    context 'with current user' do
-      subject(:dependencies) { described_class.new(organization, current_user: current_user).execute }
-
-      let_it_be(:current_user) { create(:user) }
-      let_it_be(:other_project) do
-        create(:project, organization: organization, group: group).tap do |project|
-          project.add_developer(current_user)
-        end
-      end
-
-      let_it_be(:visible_occurrence) { create(:sbom_occurrence, project: other_project) }
-
-      it { is_expected.to match_array([visible_occurrence]) }
-    end
   end
 end

@@ -22,8 +22,8 @@ module Gitlab
           owner_lines = entries.map(&:owner_line)
           extractor = Gitlab::CodeOwners::ReferenceExtractor.new(owner_lines)
 
-          UsersLoader.new(@project, extractor).load_to(entries)
-          GroupsLoader.new(@project, extractor).load_to(entries)
+          UsersLoader.new(@project, names: extractor.names, emails: extractor.emails).load_to(entries)
+          GroupsLoader.new(@project, names: extractor.names).load_to(entries)
 
           entries
         end
@@ -31,7 +31,7 @@ module Gitlab
 
       def members
         strong_memoize(:members) do
-          entries.flat_map(&:all_users).uniq
+          entries.flat_map { |entry| entry.all_users(@project) }.uniq
         end
       end
 
@@ -82,7 +82,7 @@ module Gitlab
             label: error.message.to_s,
             project: @project,
             extra: {
-              file_path: error.path,
+              file_path: code_owners_file.path,
               line_number: error.line_number
             }
           )

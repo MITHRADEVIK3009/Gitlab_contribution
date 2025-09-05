@@ -26,9 +26,12 @@ RSpec.describe 'AiAction for Summarize New Merge Request', :saas, feature_catego
     end
   end
 
+  include_context 'with duo enterprise addon'
+
   before do
     stub_ee_application_setting(should_check_namespace_plan: true)
     stub_licensed_features(summarize_new_merge_request: true, ai_features: true, experimental_features: true)
+    allow(Ability).to receive(:allowed?).and_call_original
     group.namespace_settings.update!(experiment_features_enabled: true)
   end
 
@@ -47,20 +50,6 @@ RSpec.describe 'AiAction for Summarize New Merge Request', :saas, feature_catego
     post_graphql_mutation(mutation, current_user: current_user)
 
     expect(graphql_mutation_response(:ai_action)['errors']).to eq([])
-  end
-
-  context 'when ai_global_switch feature flag is disabled' do
-    before do
-      stub_feature_flags(ai_global_switch: false)
-    end
-
-    it 'returns nil' do
-      expect(Llm::CompletionWorker).not_to receive(:perform_for)
-
-      post_graphql_mutation(mutation, current_user: current_user)
-
-      expect(fresh_response_data['errors'][0]['message']).to eq("required feature flag is disabled.")
-    end
   end
 
   context 'when experiment_features_enabled disabled' do

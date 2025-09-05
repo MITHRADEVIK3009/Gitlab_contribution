@@ -2,77 +2,44 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Project', :js, feature_category: :groups_and_projects do
-  describe 'immediately deleting a project marked for deletion' do
-    let(:project) { create(:project, marked_for_deletion_at: Date.current) }
-    let(:user) { project.first_owner }
+RSpec.describe 'Project', :js, :with_current_organization, feature_category: :groups_and_projects do
+  def confirm_deletion(project)
+    fill_in 'confirm_name_input', with: project.path_with_namespace
+    click_button 'Yes, delete project'
+    wait_for_requests
+  end
+
+  def deletion_date
+    (Time.now.utc + ::Gitlab::CurrentSettings.deletion_adjourned_period.days).strftime('%F')
+  end
+
+  describe 'delete project' do
+    let_it_be(:user) { create(:user, organization: current_organization) }
+    let_it_be(:group) { create(:group, :public, owners: user) }
+    let_it_be(:project) { create(:project, group: group) }
 
     before do
-      stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-
+      stub_application_setting(deletion_adjourned_period: 7)
       sign_in user
       visit edit_project_path(project)
     end
 
-    it 'deletes the project immediately', :sidekiq_inline do
-      expect { remove_with_confirm('Delete project', project.path_with_namespace, 'Yes, delete project') }.to change { Project.count }.by(-1)
+    it 'deletes project delayed and is restorable', :freeze_time do
+      deletion_adjourned_period = ::Gitlab::CurrentSettings.deletion_adjourned_period
 
-      expect(page).to have_content "Project '#{project.full_name}' is being deleted."
-      expect(Project.all.count).to be_zero
-    end
+      expect(page).to have_content("This action will place this project, including all its resources, in a pending deletion state for #{deletion_adjourned_period} days, and delete it permanently on #{deletion_date}.")
 
-    def remove_with_confirm(button_text, confirm_with, confirm_button_text = 'Confirm')
-      click_button button_text
-      fill_in 'confirm_name_input', with: confirm_with
-      click_button confirm_button_text
-    end
-  end
+      click_button "Delete project"
 
-  describe 'delete project container text' do
-    let_it_be(:group_settings) { create(:namespace_settings) }
-    let_it_be(:group) { create(:group, :public, namespace_settings: group_settings) }
-    let_it_be(:project) { create(:project, group: group) }
-    let_it_be(:user) { create(:user) }
+      expect(page).to have_content("This project can be restored until #{deletion_date}.")
 
-    context 'when `feature_available_on_instance` is enabled' do
-      before do
-        stub_application_setting(deletion_adjourned_period: 7)
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
-        group.add_member(user, Gitlab::Access::OWNER)
+      confirm_deletion(project)
 
-        sign_in user
-        visit edit_project_path(project)
-      end
+      expect(page).to have_content("This project is pending deletion, and will be deleted on #{deletion_date}. Repository and other project resources are read-only.")
 
-      it 'renders the marked for removal message' do
-        freeze_time do
-          deletion_date = (Time.now.utc + ::Gitlab::CurrentSettings.deletion_adjourned_period.days).strftime('%F')
+      visit inactive_dashboard_projects_path
 
-          expect(page).to have_content("This action deletes #{project.path_with_namespace} on #{deletion_date} and everything this project contains.")
-
-          click_button "Delete project"
-
-          expect(page).to have_content("This project can be restored until #{deletion_date}.")
-        end
-      end
-    end
-
-    context 'when `feature_available_on_instance` is disabled' do
-      before do
-        stub_application_setting(deletion_adjourned_period: 7)
-        group.add_member(user, Gitlab::Access::OWNER)
-
-        sign_in user
-        visit edit_project_path(project)
-      end
-
-      it 'renders the permanently delete message' do
-        expect(page).to have_content("This action deletes #{project.path_with_namespace} and everything this project contains. There is no going back.")
-
-        click_button "Delete project"
-
-        expect(page).not_to have_content(/This project can be restored/)
-      end
+      expect(page).to have_content(project.name_with_namespace)
     end
   end
 

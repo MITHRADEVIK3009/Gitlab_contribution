@@ -1,5 +1,8 @@
-import { __ } from '~/locale';
+import { GlFilteredSearchToken } from '@gitlab/ui';
+import { __, s__ } from '~/locale';
 import { helpPagePath } from '~/helpers/help_page_helper';
+import { SORT_DIRECTION } from 'ee/geo_shared/constants';
+import { OPERATORS_IS } from '~/vue_shared/components/filtered_search_bar/constants';
 
 export const FILTER_STATES = {
   ALL: {
@@ -37,11 +40,11 @@ export const STATUS_ICON_NAMES = {
 };
 
 export const STATUS_ICON_CLASS = {
-  [FILTER_STATES.STARTED.value]: 'gl-text-orange-500',
-  [FILTER_STATES.SYNCED.value]: 'gl-text-green-500',
-  [FILTER_STATES.PENDING.value]: 'gl-text-orange-500',
-  [FILTER_STATES.FAILED.value]: 'gl-text-red-500',
-  [DEFAULT_STATUS]: 'gl-text-gray-500',
+  [FILTER_STATES.STARTED.value]: 'gl-text-warning',
+  [FILTER_STATES.SYNCED.value]: 'gl-text-success',
+  [FILTER_STATES.PENDING.value]: 'gl-text-warning',
+  [FILTER_STATES.FAILED.value]: 'gl-text-danger',
+  [DEFAULT_STATUS]: 'gl-text-subtle',
 };
 
 export const DEFAULT_SEARCH_DELAY = 500;
@@ -62,5 +65,144 @@ export const DEFAULT_PAGE_SIZE = 20;
 export const GEO_BULK_ACTION_MODAL_ID = 'geo-bulk-action';
 
 export const GEO_TROUBLESHOOTING_LINK = helpPagePath(
-  'administration/geo/replication/troubleshooting.md',
+  'administration/geo/replication/troubleshooting/_index.md',
 );
+
+export const GEO_FEEDBACK_BANNER_DISMISSED_KEY = 'geo_feedback_banner_dismissed';
+
+const GEO_SHARED_STATUS_STATES = {
+  PENDING: {
+    title: s__('Geo|Pending'),
+    value: 'pending',
+    order: 0,
+  },
+  STARTED: {
+    title: s__('Geo|Started'),
+    value: 'started',
+    order: 1,
+  },
+  FAILED: {
+    title: s__('Geo|Failed'),
+    value: 'failed',
+    order: 3,
+  },
+  UNKNOWN: {
+    title: s__('Geo|Unknown'),
+    value: null,
+    order: 5,
+  },
+};
+
+export const REPLICATION_STATUS_STATES = {
+  ...GEO_SHARED_STATUS_STATES,
+  SYNCED: {
+    title: s__('Geo|Synced'),
+    value: 'synced',
+    order: 2,
+  },
+};
+
+export const VERIFICATION_STATUS_STATES = {
+  ...GEO_SHARED_STATUS_STATES,
+  SUCCEEDED: {
+    title: s__('Geo|Succeeded'),
+    value: 'succeeded',
+    order: 2,
+  },
+  DISABLED: {
+    title: s__('Geo|Disabled'),
+    value: 'disabled',
+    order: 4,
+  },
+};
+
+export const REPLICATION_STATUS_STATES_ARRAY = Object.values(REPLICATION_STATUS_STATES).sort(
+  (a, b) => a.order - b.order,
+);
+
+export const VERIFICATION_STATUS_STATES_ARRAY = Object.values(VERIFICATION_STATUS_STATES).sort(
+  (a, b) => a.order - b.order,
+);
+
+export const TOKEN_TYPES = {
+  REPLICABLE_TYPE: 'replicable_type',
+  IDS: 'ids',
+  REPLICATION_STATUS: 'replication_status',
+  VERIFICATION_STATUS: 'verification_status',
+};
+
+export const FILTERED_SEARCH_TOKENS = [
+  {
+    title: s__('Geo|Replication status'),
+    type: TOKEN_TYPES.REPLICATION_STATUS,
+    icon: 'substitute',
+    token: GlFilteredSearchToken,
+    operators: OPERATORS_IS,
+    unique: true,
+    options: REPLICATION_STATUS_STATES_ARRAY,
+  },
+  {
+    title: s__('Geo|Verification status'),
+    type: TOKEN_TYPES.VERIFICATION_STATUS,
+    icon: 'check-circle',
+    token: GlFilteredSearchToken,
+    operators: OPERATORS_IS,
+    unique: true,
+    options: VERIFICATION_STATUS_STATES_ARRAY,
+  },
+];
+
+export const BULK_ACTIONS = [
+  {
+    id: 'geo-bulk-action-resync',
+    action: ACTION_TYPES.RESYNC_ALL,
+    text: s__('Geo|Resync all'),
+    icon: 'retry',
+    modal: {
+      title: s__('Geo|Resync all %{type}'),
+      description: s__(
+        'Geo|This will resync all %{type}. It may take some time to complete. Are you sure you want to continue?',
+      ),
+    },
+  },
+  {
+    id: 'geo-bulk-action-reverify',
+    action: ACTION_TYPES.REVERIFY_ALL,
+    text: s__('Geo|Reverify all'),
+    modal: {
+      title: s__('Geo|Reverify all %{type}'),
+      description: s__(
+        'Geo|This will reverify all %{type}. It may take some time to complete. Are you sure you want to continue?',
+      ),
+    },
+  },
+];
+
+export const DEFAULT_CURSOR = {
+  before: '',
+  after: '',
+  first: DEFAULT_PAGE_SIZE,
+  last: null,
+};
+
+export const SORT_OPTIONS = {
+  ID: {
+    text: s__('Geo|Registry ID'),
+    value: 'id',
+  },
+  LAST_SYNCED_AT: {
+    text: s__('Geo|Last synced at'),
+    value: 'last_synced_at',
+  },
+  LAST_VERIFIED_AT: {
+    text: s__('Geo|Last verified at'),
+    value: 'verified_at',
+  },
+};
+
+export const DEFAULT_SORT = {
+  value: SORT_OPTIONS.ID.value,
+  direction: SORT_DIRECTION.ASC,
+};
+
+export const SORT_OPTIONS_ARRAY = Object.values(SORT_OPTIONS);

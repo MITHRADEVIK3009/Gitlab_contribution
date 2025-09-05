@@ -1,70 +1,65 @@
-import { GlBadge, GlTableLite, GlLabel, GlPagination } from '@gitlab/ui';
-import Vue from 'vue';
+import {
+  GlButton,
+  GlDisclosureDropdownItem,
+  GlEmptyState,
+  GlKeysetPagination,
+  GlLoadingIcon,
+  GlLink,
+  GlTableLite,
+} from '@gitlab/ui';
+import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import { RouterLinkStub } from '@vue/test-utils';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
-import setWindowLocation from 'helpers/set_window_location_helper';
 import waitForPromises from 'helpers/wait_for_promises';
-import {
-  NEW_ROUTE_NAME,
-  DETAILS_ROUTE_NAME,
-  EDIT_ROUTE_NAME,
-  INITIAL_PAGE,
-  PAGE_SIZE,
-  ENTITY_GROUP,
-} from 'ee/ci/secrets/constants';
+import { PAGE_SIZE } from 'ee/ci/secrets/constants';
 import SecretsTable from 'ee/ci/secrets/components/secrets_table/secrets_table.vue';
 import SecretActionsCell from 'ee/ci/secrets/components/secrets_table/secret_actions_cell.vue';
-import { cacheConfig } from 'ee/ci/secrets/graphql/settings';
-import getSecretsQuery from 'ee/ci/secrets/graphql/queries/client/get_secrets.query.graphql';
-import { mockGroupSecretsData, mockProjectSecretsData } from 'ee/ci/secrets/mock_data';
+import SecretDeleteModal from 'ee/ci/secrets/components/secret_delete_modal.vue';
+import getProjectSecrets from 'ee/ci/secrets/graphql/queries/get_project_secrets.query.graphql';
+import getSecretManagerStatusQuery from 'ee/ci/secrets/graphql/queries/get_secret_manager_status.query.graphql';
+import { mockEmptySecrets, mockProjectSecretsData } from '../../mock_data';
 
 Vue.use(VueApollo);
 
 describe('SecretsTable component', () => {
   let wrapper;
   let apolloProvider;
-  let resolverMock;
+  let mockProjectSecretsResponse;
+  let mockSecretManagerStatus;
 
+  const findDeleteModal = () => wrapper.findComponent(SecretDeleteModal);
+  const findEmptyState = () => wrapper.findComponent(GlEmptyState);
+  const findEmptyStateButton = () => findEmptyState().findComponent(GlButton);
+  const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
+  const findLearnMoreLink = () => wrapper.findComponent(GlLink);
   const findNewSecretButton = () => wrapper.findByTestId('new-secret-button');
   const findSecretsTable = () => wrapper.findComponent(GlTableLite);
   const findSecretsTableRows = () => findSecretsTable().find('tbody').findAll('tr');
-  const findSecretsCount = () => wrapper.findByTestId('crud-count');
   const findSecretDetailsLink = () => wrapper.findByTestId('secret-details-link');
-  const findSecretLabels = () => findSecretsTableRows().at(0).findAllComponents(GlLabel);
-  const findSecretLastAccessed = () => wrapper.findByTestId('secret-last-accessed');
-  const findSecretExpires = () => wrapper.findByTestId('secret-expiration');
-  const findSecretCreatedAt = () => wrapper.findByTestId('secret-created-at');
-  const findSecretStatus = (index) => wrapper.findAllComponents(GlBadge).at(index);
   const findSecretActionsCell = () => wrapper.findComponent(SecretActionsCell);
-  const findPagination = () => wrapper.findComponent(GlPagination);
+  const findPagination = () => wrapper.findComponent(GlKeysetPagination);
 
-  const createComponent = async ({
-    entity = 'group',
-    secretsMockData = mockGroupSecretsData,
-  } = {}) => {
-    const mockPaginatedSecretsData = ({ offset, limit }) => ({
-      data: {
-        [entity]: {
-          id: `${entity}Id`,
-          fullPath: `path/to/${entity}`,
-          secrets: {
-            count: secretsMockData.length,
-            nodes: secretsMockData.slice(offset, offset + limit),
-          },
-        },
-      },
-    });
+  const findDeleteButton = (index) =>
+    wrapper
+      .findAllComponents(SecretActionsCell)
+      .at(index)
+      .findAllComponents(GlDisclosureDropdownItem)
+      .at(1)
+      .find('button');
 
-    resolverMock = jest.fn().mockImplementation(mockPaginatedSecretsData);
-
-    apolloProvider = createMockApollo([[getSecretsQuery, resolverMock]], undefined, cacheConfig);
+  const createComponent = async ({ props, isLoading = false } = {}) => {
+    const handlers = [
+      [getSecretManagerStatusQuery, mockSecretManagerStatus],
+      [getProjectSecrets, mockProjectSecretsResponse],
+    ];
+    apolloProvider = createMockApollo(handlers);
 
     wrapper = mountExtended(SecretsTable, {
       propsData: {
-        fullPath: `path/to/${entity}`,
-        isGroup: entity === ENTITY_GROUP,
+        fullPath: `path/to/project`,
+        ...props,
       },
       apolloProvider,
       stubs: {
@@ -72,152 +67,244 @@ describe('SecretsTable component', () => {
       },
     });
 
-    await waitForPromises();
+    if (!isLoading) {
+      await waitForPromises();
+    }
   };
+
+  const mockPaginatedProjectSecrets = ({
+    offset = 0,
+    limit = PAGE_SIZE,
+    startCursor = null,
+    endCursor = null,
+  } = {}) => ({
+    data: {
+      projectSecrets: {
+        edges: mockProjectSecretsData,
+        nodes: mockProjectSecretsData.slice(offset, offset + limit),
+        pageInfo: {
+          endCursor,
+          hasNextPage: Boolean(endCursor),
+          hasPreviousPage: Boolean(startCursor),
+          startCursor,
+          __typename: 'PageInfo',
+        },
+        __typename: 'ProjectSecretConnection',
+      },
+    },
+  });
+
+  beforeEach(() => {
+    mockProjectSecretsResponse = jest.fn();
+    mockSecretManagerStatus = jest.fn();
+
+    mockProjectSecretsResponse = jest.fn().mockResolvedValue(mockPaginatedProjectSecrets());
+  });
 
   afterEach(() => {
     apolloProvider = null;
   });
 
-  describe.each`
-    entity       | secretsMockData
-    ${'group'}   | ${mockGroupSecretsData}
-    ${'project'} | ${mockProjectSecretsData}
-  `('$entity secrets table', ({ entity, secretsMockData }) => {
-    const secret = secretsMockData[0];
-
-    beforeEach(async () => {
-      await createComponent({ entity, secretsMockData });
+  describe('when secrets query is loading', () => {
+    beforeEach(() => {
+      createComponent({ isLoading: true });
     });
 
-    it('shows a total count of secrets', () => {
-      expect(findSecretsCount().text()).toBe(`${secretsMockData.length}`);
+    it('shows loading icon', () => {
+      expect(findLoadingIcon().exists()).toBe(true);
+    });
+
+    it('does not show empty state or table', () => {
+      expect(findEmptyState().exists()).toBe(false);
+      expect(findSecretsTable().exists()).toBe(false);
+    });
+  });
+
+  describe('when secrets are fetched', () => {
+    const secret = mockProjectSecretsData[0].node;
+
+    beforeEach(async () => {
+      await createComponent();
+    });
+
+    it('does not show the empty state or loading icon', () => {
+      expect(findEmptyState().exists()).toBe(false);
+      expect(findLoadingIcon().exists()).toBe(false);
     });
 
     it('shows a link to the new secret page', () => {
-      expect(findNewSecretButton().attributes('to')).toBe(NEW_ROUTE_NAME);
+      expect(findNewSecretButton().props('to')).toBe('new');
     });
 
     it('renders a table of secrets', () => {
       expect(findSecretsTable().exists()).toBe(true);
-      expect(findSecretsTableRows().length).toBe(PAGE_SIZE);
+      expect(findSecretsTableRows()).toHaveLength(mockProjectSecretsData.length);
     });
 
     it('shows the secret name as a link to the secret details', () => {
       expect(findSecretDetailsLink().text()).toBe(secret.name);
       expect(findSecretDetailsLink().props('to')).toMatchObject({
-        name: DETAILS_ROUTE_NAME,
-        params: { id: secret.id },
+        name: 'details',
+        params: { secretName: secret.name },
       });
-    });
-
-    it.each([0, 0])('shows the labels for a secret', (labelIndex) => {
-      expect(findSecretLabels().at(labelIndex).props()).toMatchObject({
-        title: 'env::production',
-      });
-    });
-
-    it('shows when the secret was last accessed', () => {
-      expect(findSecretLastAccessed().props('time')).toBe(secret.lastAccessed);
-    });
-
-    it('shows when the secret expires', () => {
-      expect(findSecretExpires().props('date')).toBe(secret.expiration);
-    });
-
-    it('shows when the secret was created', () => {
-      expect(findSecretCreatedAt().props('date')).toBe(secret.createdAt);
-    });
-
-    it.each`
-      index | text               | variant      | icon
-      ${0}  | ${'Enabled'}       | ${'success'} | ${'status-active'}
-      ${1}  | ${'Disabled'}      | ${'neutral'} | ${'status-failed'}
-      ${2}  | ${'Expiring soon'} | ${'warning'} | ${'status-alert'}
-      ${3}  | ${'Expired'}       | ${'danger'}  | ${'status-cancelled'}
-    `('shows $text secret status', ({ index, text, variant, icon }) => {
-      expect(findSecretStatus(index).text()).toBe(text);
-      expect(findSecretStatus(index).props('variant')).toBe(variant);
-      expect(findSecretStatus(index).props('icon')).toBe(icon);
     });
 
     it('passes correct props to actions cell', () => {
       expect(findSecretActionsCell().props()).toMatchObject({
-        detailsRoute: {
-          name: EDIT_ROUTE_NAME,
-          params: { id: secret.id },
-        },
+        secretName: secret.name,
       });
+    });
+
+    it('hides the delete secret modal', () => {
+      expect(findDeleteModal().props('showModal')).toBe(false);
+    });
+
+    it('renders learn more link', () => {
+      expect(findLearnMoreLink().attributes('href')).toBe(
+        '/help/ci/secrets/secrets_manager/_index',
+      );
+    });
+  });
+
+  describe('when there are no secrets', () => {
+    beforeEach(async () => {
+      mockProjectSecretsResponse = jest.fn().mockResolvedValue(mockEmptySecrets);
+      await createComponent();
+    });
+
+    it('shows empty state', () => {
+      expect(findEmptyState().exists()).toBe(true);
+    });
+
+    it('does not show table or loading icon', () => {
+      expect(findSecretsTable().exists()).toBe(false);
+      expect(findLoadingIcon().exists()).toBe(false);
+    });
+
+    it('renders link to secret form', () => {
+      expect(findEmptyStateButton().attributes('href')).toBe('new');
     });
   });
 
   describe('pagination', () => {
     it.each`
-      secretsCount     | description          | paginationShouldExist
-      ${PAGE_SIZE - 1} | ${'does not render'} | ${false}
-      ${PAGE_SIZE + 1} | ${'renders'}         | ${true}
+      startCursor | endCursor | description          | paginationShouldExist
+      ${'MQ'}     | ${'NQ'}   | ${'renders'}         | ${true}
+      ${'MQ'}     | ${null}   | ${'renders'}         | ${true}
+      ${null}     | ${'NQ'}   | ${'renders'}         | ${true}
+      ${null}     | ${null}   | ${'does not render'} | ${false}
     `(
-      '$description when there are $secretsCount secrets',
-      async ({ secretsCount, paginationShouldExist }) => {
-        await createComponent({
-          secretsMockData: mockGroupSecretsData.slice(0, secretsCount),
-        });
+      '$description when there are startCursor = $startCursor and endCursor = $endCursor',
+      async ({ startCursor, endCursor, paginationShouldExist }) => {
+        mockProjectSecretsResponse.mockResolvedValue(
+          mockPaginatedProjectSecrets({
+            startCursor,
+            endCursor,
+          }),
+        );
+
+        await createComponent();
 
         expect(findPagination().exists()).toBe(paginationShouldExist);
+
+        if (paginationShouldExist) {
+          expect(findPagination().props('startCursor')).toBe(startCursor);
+          expect(findPagination().props('endCursor')).toBe(endCursor);
+          expect(findPagination().props('hasPreviousPage')).toBe(Boolean(startCursor));
+          expect(findPagination().props('hasNextPage')).toBe(Boolean(endCursor));
+        }
       },
     );
 
-    it('starts on initial page by default', async () => {
-      await createComponent();
-
-      expect(findPagination().props('value')).toBe(INITIAL_PAGE);
-    });
-
-    it('starts on page from URL when provided', async () => {
-      const page = 2;
-      setWindowLocation(`?page=${page}`);
-      await createComponent();
-
-      expect(findPagination().props('value')).toBe(2);
-      expect(resolverMock).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          offset: (page - 1) * PAGE_SIZE,
-          limit: PAGE_SIZE,
+    it('calls query with the correct parameters when moving between pages', async () => {
+      // initial call
+      mockProjectSecretsResponse.mockResolvedValue(
+        mockPaginatedProjectSecrets({
+          startCursor: null,
+          endCursor: 'Mw',
         }),
       );
+
+      await createComponent({ props: { pageSize: 3 } });
+
+      expect(mockProjectSecretsResponse).toHaveBeenCalledWith({
+        projectPath: 'path/to/project',
+        limit: 3,
+      });
+
+      // next page
+      mockProjectSecretsResponse.mockResolvedValue(
+        mockPaginatedProjectSecrets({
+          startCursor: 'MQ',
+          endCursor: 'NA',
+        }),
+      );
+
+      findPagination().vm.$emit('next');
+      await waitForPromises();
+      await nextTick();
+
+      expect(mockProjectSecretsResponse).toHaveBeenCalledWith({
+        after: 'Mw',
+        before: null,
+        projectPath: 'path/to/project',
+        limit: 3,
+      });
+
+      // previous page
+      findPagination().vm.$emit('prev');
+      await waitForPromises();
+      await nextTick();
+
+      expect(mockProjectSecretsResponse).toHaveBeenCalledWith({
+        after: null,
+        before: 'MQ',
+        projectPath: 'path/to/project',
+        limit: 3,
+      });
+    });
+  });
+
+  describe('delete secret modal', () => {
+    describe('when deleting a secret', () => {
+      beforeEach(async () => {
+        await createComponent();
+
+        findDeleteButton(0).trigger('click');
+        await nextTick();
+      });
+
+      it('shows delete modal when clicking on "Delete" action', () => {
+        expect(findDeleteModal().props('showModal')).toBe(true);
+      });
+
+      it('refetches secrets and hides modal when secret is deleted', async () => {
+        expect(mockProjectSecretsResponse).toHaveBeenCalledTimes(1);
+
+        findDeleteModal().vm.$emit('refetch-secrets');
+        await nextTick();
+
+        expect(findDeleteModal().props('showModal')).toBe(false);
+        expect(mockProjectSecretsResponse).toHaveBeenCalledTimes(2);
+      });
     });
 
-    describe('page changes', () => {
+    describe('when re-opening the modal', () => {
       beforeEach(async () => {
-        jest.spyOn(window.history, 'pushState');
         await createComponent();
       });
 
-      it.each`
-        fromPage | toPage
-        ${1}     | ${2}
-        ${2}     | ${1}
-      `('updates when going from page $fromPage to $toPage', async ({ fromPage, toPage }) => {
-        findPagination().vm.$emit('input', fromPage);
-        findPagination().vm.$emit('input', toPage);
+      it('resets the secret name', async () => {
+        findDeleteButton(0).trigger('click');
+        await nextTick();
 
-        // pushes page change to browser history
-        expect(window.history.pushState).toHaveBeenCalledWith(
-          {},
-          '',
-          `http://test.host/?page=${toPage}`,
-        );
+        expect(findDeleteModal().props('secretName')).toBe('SECRET_1');
 
-        await waitForPromises();
+        findDeleteModal().vm.$emit('hide');
+        findDeleteButton(1).trigger('click');
+        await nextTick();
 
-        // updates secrets data in table and page in pagination
-        expect(findPagination().props('value')).toBe(toPage);
-        expect(resolverMock).toHaveBeenLastCalledWith(
-          expect.objectContaining({
-            offset: (toPage - 1) * PAGE_SIZE,
-            limit: PAGE_SIZE,
-          }),
-        );
+        expect(findDeleteModal().props('secretName')).toBe('SECRET_2');
       });
     });
   });

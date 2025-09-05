@@ -8,13 +8,18 @@ RSpec.describe Ci::JobArtifact, feature_category: :geo_replication do
 
   let_it_be(:job) { create(:ci_build) }
 
-  include_examples 'a replicable model with a separate table for verification state' do
+  include_examples 'a verifiable model with a separate table for verification state' do
     before do
       stub_artifacts_object_storage
     end
 
-    let(:verifiable_model_record) { build(:ci_job_artifact, job: job, partition_id: job.partition_id) } # add extra params if needed to make sure the record is included in `available_verifiables`
-    let(:unverifiable_model_record) { build(:ci_job_artifact, :remote_store, job: job, partition_id: job.partition_id) } # add extra params if needed to make sure the record is NOT included in `available_verifiables`
+    let(:verifiable_model_record) do
+      build(:ci_job_artifact, job: job, partition_id: job.partition_id)
+    end
+
+    let(:unverifiable_model_record) do
+      build(:ci_job_artifact, :remote_store, job: job, partition_id: job.partition_id)
+    end
   end
 
   describe '#destroy' do
@@ -64,7 +69,9 @@ RSpec.describe Ci::JobArtifact, feature_category: :geo_replication do
 
     context 'when given an unrecognized report type' do
       it 'raises error' do
-        expect { described_class.file_types_for_report(:blah) }.to raise_error(ArgumentError, "Unrecognized report type: blah")
+        expect do
+          described_class.file_types_for_report(:blah)
+        end.to raise_error(ArgumentError, "Unrecognized report type: blah")
       end
     end
   end
@@ -179,6 +186,13 @@ RSpec.describe Ci::JobArtifact, feature_category: :geo_replication do
 
         it { is_expected.to eq([secret_detection_artifact]) }
       end
+
+      context 'when the provided file_types is cyclonedx' do
+        let(:file_types) { 'cyclonedx' }
+        let(:cyclonedx_artifact) { create(:ee_ci_job_artifact, :cyclonedx) }
+
+        it { is_expected.to eq([cyclonedx_artifact]) }
+      end
     end
 
     context 'when the file_types parameter is not provided' do
@@ -214,8 +228,6 @@ RSpec.describe Ci::JobArtifact, feature_category: :geo_replication do
   end
 
   describe '.associated_file_types_for' do
-    using RSpec::Parameterized::TableSyntax
-
     subject { described_class.associated_file_types_for(file_type) }
 
     where(:file_type, :result) do
@@ -293,7 +305,7 @@ RSpec.describe Ci::JobArtifact, feature_category: :geo_replication do
     end
   end
 
-  describe '#replicables_for_current_secondary' do
+  describe '.replicables_for_current_secondary' do
     # Selective sync is configured relative to the job artifact's project.
     #
     # Permutations of sync_object_storage combined with object-stored-artifacts
@@ -386,6 +398,7 @@ RSpec.describe Ci::JobArtifact, feature_category: :geo_replication do
         :cluster_image_scanning | true
         :dast                   | true
         :coverage_fuzzing       | true
+        :cyclonedx              | true
       end
 
       with_them do
@@ -416,7 +429,10 @@ RSpec.describe Ci::JobArtifact, feature_category: :geo_replication do
       end
 
       let(:mock_parser) { double(:parser, parse!: true) }
-      let(:expected_parser_args) { ['sast', instance_of(String), instance_of(::Gitlab::Ci::Reports::Security::Report), { signatures_enabled: false, validate: validate }] }
+      let(:expected_parser_args) do
+        ['sast', instance_of(String), instance_of(::Gitlab::Ci::Reports::Security::Report),
+          { signatures_enabled: false, validate: validate }]
+      end
 
       context 'when validate is false' do
         let(:validate) { false }
@@ -438,6 +454,18 @@ RSpec.describe Ci::JobArtifact, feature_category: :geo_replication do
         end
       end
     end
+
+    context 'with cyclonedx' do
+      let(:job_artifact) { create(:ee_ci_job_artifact, :cyclonedx, job: job) }
+
+      it 'considers multiple reports via Sbom::Reports' do
+        expect(::Gitlab::VulnerabilityScanning::SecurityReportBuilder).to receive(:new)
+          .with(sbom_reports: be_a(::Gitlab::Ci::Reports::Sbom::Reports), project: job.project, pipeline: job.pipeline)
+          .and_call_original
+
+        security_report
+      end
+    end
   end
 
   describe '#clear_security_report' do
@@ -457,6 +485,92 @@ RSpec.describe Ci::JobArtifact, feature_category: :geo_replication do
       # This entity class receives the call twice
       # because of the way MergeReportsService is implemented.
       expect(::Gitlab::Ci::Reports::Security::Report).to have_received(:new).twice
+    end
+  end
+
+  describe '.create_verification_details_for' do
+    let_it_be(:job_with_partition) { create(:ci_build, partition_id: 100) }
+    let_it_be(:artifact1) { create(:ci_job_artifact, :archive, job: job_with_partition, partition_id: 100) }
+    let_it_be(:artifact2) { create(:ci_job_artifact, :junit, job: job_with_partition, partition_id: 100) }
+
+    context 'when creating verification details for multiple artifacts' do
+      it 'creates verification state records without duplicates' do
+        primary_keys = [artifact1.id, artifact2.id]
+
+        expect { described_class.create_verification_details_for(primary_keys) }
+          .to change { Geo::JobArtifactState.count }.by(2)
+
+        # Verify the records were created with correct attributes
+        state1 = Geo::JobArtifactState.find_by(job_artifact_id: artifact1.id, partition_id: 100)
+        state2 = Geo::JobArtifactState.find_by(job_artifact_id: artifact2.id, partition_id: 100)
+
+        expect(state1).to be_present
+        expect(state2).to be_present
+        expect(state1.partition_id).to eq(100)
+        expect(state2.partition_id).to eq(100)
+      end
+
+      it 'handles duplicate creation attempts gracefully' do
+        primary_keys = [artifact1.id, artifact2.id]
+
+        # First call should create records
+        expect { described_class.create_verification_details_for(primary_keys) }
+          .to change { Geo::JobArtifactState.count }.by(2)
+
+        # Second call with same keys should not raise error or create duplicates
+        expect { described_class.create_verification_details_for(primary_keys) }
+          .not_to change { Geo::JobArtifactState.count }
+
+        # Verify no constraint violations occurred
+        expect(Geo::JobArtifactState.where(job_artifact_id: [artifact1.id, artifact2.id]).count).to eq(2)
+      end
+
+      it 'handles mixed scenarios with existing and new records' do
+        # Create verification state for first artifact only
+        described_class.create_verification_details_for([artifact1.id])
+        expect(Geo::JobArtifactState.count).to eq(1)
+
+        # Now try to create for both (one existing, one new)
+        primary_keys = [artifact1.id, artifact2.id]
+        expect { described_class.create_verification_details_for(primary_keys) }
+          .to change { Geo::JobArtifactState.count }.by(1)
+
+        expect(Geo::JobArtifactState.count).to eq(2)
+      end
+
+      it 'prevents database constraint violations when attempting to insert duplicates' do
+        primary_keys = [artifact1.id]
+
+        # Create initial record
+        described_class.create_verification_details_for(primary_keys)
+        expect(Geo::JobArtifactState.count).to eq(1)
+
+        # This test would fail without the unique_by parameter, as it would attempt
+        # to insert a duplicate record and raise a database constraint violation.
+        # With unique_by: [:job_artifact_id, :partition_id], the duplicate is ignored.
+        expect { described_class.create_verification_details_for(primary_keys) }
+          .not_to raise_error
+
+        expect(Geo::JobArtifactState.count).to eq(1)
+      end
+
+      context 'demonstrating the need for unique_by parameter' do
+        it 'shows that insert_all without unique_by fails when duplicates exist' do
+          # Create the initial record using the method
+          described_class.create_verification_details_for([artifact1.id])
+
+          # Try to insert the same record directly without unique_by
+          rows = [{ job_artifact_id: artifact1.id, partition_id: artifact1.partition_id }]
+
+          # This fails because Rails doesn't know how to handle the conflict
+          expect { Geo::JobArtifactState.insert_all(rows) }
+            .to raise_error(ArgumentError, /No unique index found/)
+
+          # But with unique_by (as used in the actual method), it works
+          expect { Geo::JobArtifactState.insert_all(rows, unique_by: %i[job_artifact_id partition_id]) }
+            .not_to raise_error
+        end
+      end
     end
   end
 end

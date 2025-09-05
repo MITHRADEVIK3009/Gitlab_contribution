@@ -1,12 +1,12 @@
 <script>
-import { GlButton, GlLink } from '@gitlab/ui';
+import { GlButton } from '@gitlab/ui';
 
 export default {
   name: 'PipelineNavControls',
   components: {
     GlButton,
-    GlLink,
   },
+  inject: ['pipelinesAnalyticsPath'],
   props: {
     isResetCacheButtonLoading: {
       type: Boolean,
@@ -23,11 +23,6 @@ export default {
       required: false,
       default: null,
     },
-    pipelinesAnalyticsPath: {
-      type: String,
-      required: false,
-      default: null,
-    },
   },
   methods: {
     onClickResetCache() {
@@ -38,14 +33,14 @@ export default {
 </script>
 <template>
   <div class="nav-controls">
-    <gl-link
+    <gl-button
       v-if="pipelinesAnalyticsPath"
-      class="gl-mb-3 gl-block gl-whitespace-nowrap gl-text-center md:gl-mb-0 md:gl-mr-3"
       :href="pipelinesAnalyticsPath"
       data-testid="view-analytics-link"
+      variant="link"
     >
       {{ s__('Pipelines|View analytics') }}
-    </gl-link>
+    </gl-button>
 
     <gl-button
       v-if="resetCachePath"

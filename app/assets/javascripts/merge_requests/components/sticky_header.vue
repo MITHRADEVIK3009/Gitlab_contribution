@@ -7,8 +7,7 @@ import {
   GlIcon,
   GlTooltipDirective,
 } from '@gitlab/ui';
-// eslint-disable-next-line no-restricted-imports
-import { mapGetters, mapState } from 'vuex';
+import { mapState } from 'pinia';
 import { __ } from '~/locale';
 import SafeHtml from '~/vue_shared/directives/safe_html';
 import { shouldDisableShortcuts } from '~/behaviors/shortcuts/shortcuts_toggle';
@@ -24,8 +23,11 @@ import DiscussionCounter from '~/notes/components/discussion_counter.vue';
 import TodoWidget from '~/sidebar/components/todo_toggle/sidebar_todo_widget.vue';
 import SubscriptionsWidget from '~/sidebar/components/subscriptions/sidebar_subscriptions_widget.vue';
 import ClipboardButton from '~/vue_shared/components/clipboard_button.vue';
+import SubmitReviewButton from '~/batch_comments/components/submit_review_button.vue';
+import { badgeState } from '~/merge_requests/badge_state';
+import { useMrNotes } from '~/mr_notes/store/legacy_mr_notes';
+import { useNotes } from '~/notes/store/legacy_notes';
 import titleSubscription from '../queries/title.subscription.graphql';
-import { badgeState } from './merge_request_header.vue';
 
 export default {
   TYPE_MERGE_REQUEST,
@@ -53,6 +55,7 @@ export default {
     },
   },
   components: {
+    SubmitReviewButton,
     GlIntersectionObserver,
     GlLink,
     GlSprintf,
@@ -71,6 +74,7 @@ export default {
   },
   mixins: [glFeatureFlagsMixin()],
   inject: {
+    defaultBranchName: { default: '' },
     projectPath: { default: null },
     sourceProjectPath: { default: null },
     title: { default: '' },
@@ -78,7 +82,17 @@ export default {
     blocksMerge: { default: false },
   },
   props: {
+    canResolveDiscussion: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
     isImported: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    isDraft: {
       type: Boolean,
       required: false,
       default: false,
@@ -96,11 +110,12 @@ export default {
     };
   },
   computed: {
-    ...mapGetters(['getNoteableData', 'discussionTabCounter']),
-    ...mapState({
-      activeTab: (state) => state.page.activeTab,
-      doneFetchingBatchDiscussions: (state) => state.notes.doneFetchingBatchDiscussions,
-    }),
+    ...mapState(useNotes, [
+      'getNoteableData',
+      'discussionTabCounter',
+      'doneFetchingBatchDiscussions',
+    ]),
+    ...mapState(useMrNotes, ['activeTab']),
     badgeState() {
       return badgeState;
     },
@@ -132,6 +147,9 @@ export default {
         ? description
         : sanitize(`${description} <kbd class="flat gl-ml-1" aria-hidden=true>b</kbd>`);
     },
+    shouldShowTargetCopyButton() {
+      return this.getNoteableData.target_branch !== this.defaultBranchName;
+    },
   },
   watch: {
     discussionTabCounter(val) {
@@ -156,12 +174,12 @@ export default {
 
 <template>
   <gl-intersection-observer
-    class="gl-relative -gl-top-5"
+    class="merge-request-sticky-header-wrapper gl-relative -gl-top-5"
     @appear="setStickyHeaderVisible(false)"
     @disappear="setStickyHeaderVisible(true)"
   >
     <div
-      class="issue-sticky-header merge-request-sticky-header gl-border-b gl-fixed gl-hidden gl-flex-col gl-justify-end gl-bg-default md:gl-flex"
+      class="issue-sticky-header merge-request-sticky-header gl-border-b gl-fixed gl-hidden gl-flex-col gl-justify-end gl-bg-default @md/panel:gl-flex"
       :class="{ 'gl-invisible': !isStickyHeaderVisible }"
     >
       <div
@@ -169,15 +187,19 @@ export default {
         :class="{ 'container-limited': !isFluidLayout }"
       >
         <div class="gl-flex gl-w-full gl-items-center gl-gap-2">
-          <status-badge :issuable-type="$options.TYPE_MERGE_REQUEST" :state="badgeState.state" />
-          <imported-badge v-if="isImported" :importable-type="$options.TYPE_MERGE_REQUEST" />
+          <status-badge
+            :issuable-type="$options.TYPE_MERGE_REQUEST"
+            :state="badgeState.state"
+            :is-draft="isDraft"
+          />
+          <imported-badge v-if="isImported" />
           <a
             v-safe-html:[$options.safeHtmlConfig]="titleHtml"
             href="#top"
-            class="gl-my-0 gl-ml-1 gl-mr-2 gl-hidden gl-overflow-hidden gl-text-ellipsis gl-whitespace-nowrap gl-font-bold gl-text-default lg:gl-block"
+            class="gl-my-0 gl-ml-1 gl-mr-2 gl-hidden gl-overflow-hidden gl-text-ellipsis gl-whitespace-nowrap gl-font-bold gl-text-default @lg/panel:gl-block"
           ></a>
           <div class="gl-flex gl-items-center">
-            <gl-sprintf :message="__('%{source} %{copyButton} into %{target}')">
+            <gl-sprintf :message="__('%{source} %{copyButton} into %{target} %{targetCopyButton}')">
               <template #copyButton>
                 <clipboard-button
                   tooltip-placement="bottom"
@@ -192,7 +214,7 @@ export default {
                 <gl-link
                   :title="getNoteableData.source_branch"
                   :href="getNoteableData.source_branch_path"
-                  class="gl-mt-2 gl-max-w-26 gl-truncate gl-rounded-base gl-bg-blue-50 gl-px-2 gl-text-sm gl-font-monospace"
+                  class="ref-container gl-mt-2 gl-max-w-26 gl-truncate gl-rounded-base gl-px-2 gl-text-sm gl-font-monospace"
                   data-testid="source-branch"
                 >
                   <span
@@ -206,11 +228,22 @@ export default {
                   {{ sourceBranch }}
                 </gl-link>
               </template>
+              <template #targetCopyButton>
+                <clipboard-button
+                  v-if="shouldShowTargetCopyButton"
+                  tooltip-placement="bottom"
+                  :title="__('Copy branch name')"
+                  :text="getNoteableData.target_branch"
+                  size="small"
+                  category="tertiary"
+                  class="gl-mx-1"
+                />
+              </template>
               <template #target>
                 <gl-link
                   :title="getNoteableData.target_branch"
                   :href="getNoteableData.target_branch_path"
-                  class="gl-ml-2 gl-mt-2 gl-max-w-26 gl-truncate gl-rounded-base gl-bg-blue-50 gl-px-2 gl-text-sm !gl-text-link gl-font-monospace"
+                  class="ref-container gl-ml-2 gl-mt-2 gl-max-w-26 gl-truncate gl-rounded-base gl-px-2 gl-text-sm gl-font-monospace"
                 >
                   {{ getNoteableData.target_branch }}
                 </gl-link>
@@ -218,7 +251,7 @@ export default {
             </gl-sprintf>
           </div>
         </div>
-        <div class="gl-flex gl-w-full">
+        <div class="gl-flex gl-w-full gl-justify-between">
           <ul
             class="merge-request-tabs nav-tabs nav nav-links gl-m-0 gl-flex gl-flex-nowrap gl-border-b-0 gl-p-0"
           >
@@ -229,7 +262,7 @@ export default {
             >
               <gl-link :href="tab[2]" :data-action="tab[0]" class="!gl-py-4" @click="visitTab">
                 {{ tab[1] }}
-                <gl-badge variant="muted">
+                <gl-badge variant="neutral">
                   <template v-if="index === 0 && discussionCounter !== 0">
                     {{ discussionCounter }}
                   </template>
@@ -240,9 +273,13 @@ export default {
               </gl-link>
             </li>
           </ul>
-          <div class="gl-ml-auto gl-hidden gl-items-center lg:gl-flex">
-            <discussion-counter :blocks-merge="blocksMerge" hide-options />
-            <div v-if="isSignedIn" :class="{ 'gl-flex gl-gap-3': isNotificationsTodosButtons }">
+          <div class="gl-hidden gl-items-center gl-gap-3 @lg/panel:gl-flex">
+            <discussion-counter
+              :blocks-merge="blocksMerge"
+              :can-resolve-discussion="canResolveDiscussion"
+              hide-options
+            />
+            <template v-if="isSignedIn">
               <todo-widget
                 :issuable-id="issuableId"
                 :issuable-iid="issuableIid"
@@ -255,7 +292,8 @@ export default {
                 :full-path="projectPath"
                 issuable-type="merge_request"
               />
-            </div>
+            </template>
+            <submit-review-button />
           </div>
         </div>
       </div>

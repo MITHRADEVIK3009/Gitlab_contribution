@@ -23,6 +23,10 @@ RSpec.describe ProtectedBranch, feature_category: :source_code_management do
         .to have_and_belong_to_many(:external_status_checks)
         .class_name('::MergeRequests::ExternalStatusCheck')
     end
+
+    it { is_expected.to have_one(:squash_option) }
+    it { is_expected.to have_one(:merge_request_approval_setting) }
+    it { is_expected.to accept_nested_attributes_for(:squash_option) }
   end
 
   shared_examples 'uniqueness validation' do |access_level_class|
@@ -134,6 +138,44 @@ RSpec.describe ProtectedBranch, feature_category: :source_code_management do
 
   it_behaves_like 'uniqueness validation', ProtectedBranch::MergeAccessLevel
   it_behaves_like 'uniqueness validation', ProtectedBranch::PushAccessLevel
+
+  describe 'squash options validation' do
+    context 'when squash options are being created' do
+      before do
+        protected_branch.squash_option_attributes = { project: project, protected_branch: protected_branch }
+      end
+
+      context 'and name also changes to wildcard' do
+        before do
+          protected_branch.name = '*'
+        end
+
+        it 'is invalid' do
+          expect(protected_branch).to be_invalid
+          expect(protected_branch.errors.full_messages).to match_array([
+            'Squash option protected branch cannot be a wildcard'
+          ])
+        end
+      end
+    end
+
+    context 'when squash options exist' do
+      let!(:squash_option) { create :branch_rule_squash_option, project: project, protected_branch: protected_branch }
+
+      context 'and name changes to wildcard' do
+        before do
+          protected_branch.name = '*'
+        end
+
+        it 'is invalid' do
+          expect(protected_branch).to be_invalid
+          expect(protected_branch.errors.full_messages).to match_array([
+            'Squash option can only be configured for exact match branch rules'
+          ])
+        end
+      end
+    end
+  end
 
   describe "#code_owner_approval_required" do
     context "when the attr code_owner_approval_required is true" do
@@ -391,6 +433,95 @@ RSpec.describe ProtectedBranch, feature_category: :source_code_management do
         context 'when protected branch is created on project level' do
           it { is_expected.not_to be_allow_force_push }
         end
+      end
+    end
+  end
+
+  describe '#modification_blocked_by_policy?' do
+    subject(:result) { protected_branch.modification_blocked_by_policy? }
+
+    before do
+      project.repository.add_branch(project.creator, branch_name, 'HEAD')
+    end
+
+    context 'with project-level protected branch' do
+      let(:project) { create(:project, :repository) }
+      let(:protected_branch) { create(:protected_branch, project: project) }
+      let(:policy_configuration) { create(:security_orchestration_policy_configuration, project: project) }
+
+      context 'without blocking approval policy' do
+        let(:approval_policies) { [] }
+
+        it { is_expected.to be(false) }
+      end
+
+      include_context 'with approval policy blocking protected branches' do
+        let(:branch_name) { protected_branch.name }
+
+        it { is_expected.to be(true) }
+
+        context 'without feature available' do
+          before do
+            stub_licensed_features(security_orchestration_policies: false)
+          end
+
+          it { is_expected.to be(false) }
+        end
+
+        context 'with mismatching name' do
+          let(:branch_name) { protected_branch.name.reverse }
+
+          it { is_expected.to be(false) }
+        end
+
+        context 'when protected branch is not backed by git ref' do
+          before do
+            project.repository.delete_branch(branch_name)
+          end
+
+          after do
+            project.repository.add_branch(project.creator, branch_name, 'HEAD')
+          end
+
+          it { is_expected.to be(true) }
+        end
+      end
+    end
+
+    context 'with group-level protected branch' do
+      let(:group) { create(:group) }
+      let(:project) { create(:project, :repository, group: group) }
+      let(:protected_branch) { create(:protected_branch, :group_level, group: group) }
+      let(:policy_configuration) { create(:security_orchestration_policy_configuration, :namespace, namespace: group) }
+
+      context 'without blocking approval policy' do
+        let(:approval_policies) { [] }
+
+        it { is_expected.to be(false) }
+      end
+
+      include_context 'with approval policy blocking group-level protected branches' do
+        let(:branch_name) { protected_branch.name }
+
+        it { is_expected.to be(true) }
+
+        context 'without feature available' do
+          before do
+            stub_licensed_features(security_orchestration_policies: false)
+          end
+
+          it { is_expected.to be(false) }
+        end
+      end
+
+      context 'when excepted' do
+        let(:approval_policy) do
+          build(:approval_policy,
+            branch_type: 'protected',
+            approval_settings: { block_group_branch_modification: { enabled: true, exceptions: [{ id: group.id }] } })
+        end
+
+        it { is_expected.to be(false) }
       end
     end
   end

@@ -11,6 +11,7 @@ RSpec.describe AntiAbuse::BanDuplicateUsersWorker, :clean_gitlab_redis_shared_st
   # The banned user cannot be instantiated as banned because validators prevent users from
   # being created that have similar characteristics of previously banned users.
   before do
+    stub_application_setting(enforce_email_subaddress_restrictions: true)
     banned_user.ban!
   end
 
@@ -24,7 +25,7 @@ RSpec.describe AntiAbuse::BanDuplicateUsersWorker, :clean_gitlab_redis_shared_st
       let_it_be(:enterprise_group) { create(:group) }
 
       before do
-        create(:user_detail, user: duplicate_user, enterprise_group_id: enterprise_group.id)
+        duplicate_user.update!(enterprise_group_id: enterprise_group.id)
       end
 
       it_behaves_like 'does not ban the duplicate user'

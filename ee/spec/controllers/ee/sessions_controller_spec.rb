@@ -82,30 +82,73 @@ RSpec.describe SessionsController, :geo, feature_category: :system_access do
           }
         }
 
-        expect(Audit::UnauthenticatedSecurityEventAuditor).to receive(:new).with('foo@bar.com').and_call_original
+        expect(::Authn::UnauthenticatedSecurityEventAuditor).to receive(:new).with('foo@bar.com').and_call_original
         expect(Gitlab::Audit::Auditor).to receive(:audit).with(audit_context).and_call_original
 
         get(:new, params: { user: { login: 'foo@bar.com' } })
+      end
+
+      it 'creates audit event with unknown login when login param is nil' do
+        expect(::Authn::UnauthenticatedSecurityEventAuditor).to receive(:new).with('unknown').and_call_original
+
+        get(:new, params: { user: { login: nil } })
+      end
+
+      it 'creates audit event with unknown login when login param is empty' do
+        expect(::Authn::UnauthenticatedSecurityEventAuditor).to receive(:new).with('unknown').and_call_original
+
+        get(:new, params: { user: { login: '' } })
+      end
+
+      it 'creates audit event with login when user exists' do
+        expect(::Authn::UnauthenticatedSecurityEventAuditor).to receive(:new).with('test@example.com').and_call_original
+
+        get(:new, params: { user: { login: 'test@example.com' } })
+      end
+
+      context 'when 2FA login fails' do
+        let(:user) { create(:user, :two_factor) }
+
+        before do
+          # We create an initial request to authenticate the user, creating a session, to test the 2FA failure
+          post(:create, params: { user: { login: user.username, password: user.password } })
+          session[:otp_user_id] = user.id
+        end
+
+        it 'creates failed authentication audit event for invalid OTP' do
+          expect(::Authn::UnauthenticatedSecurityEventAuditor).to receive(:new).with(user).and_call_original
+
+          get(:new, params: { user: { login: user.login, otp_attempt: 'invalid' } })
+        end
       end
     end
   end
 
   describe '#create', :saas do
     context 'with wrong credentials' do
-      context 'when is a trial form' do
-        it 'redirects to new trial sign in page' do
-          post :create, params: { trial: true, user: { login: 'foo@bar.com', password: '11111' } }
-
-          expect(response).to render_template("trial_registrations/new")
-        end
-      end
-
       context 'when is a regular form' do
         it 'redirects to the regular sign in page' do
           post :create, params: { user: { login: 'foo@bar.com', password: '11111' } }
 
           expect(response).to render_template("devise/sessions/new")
         end
+      end
+    end
+
+    context 'when Exposed-Credential-Check header is present for successful login' do
+      let(:user) { create(:user) }
+      let(:operation) { post(:create, params: { user: { login: user.username, password: user.password } }) }
+
+      before do
+        request.headers['Exposed-Credential-Check'] = '1'
+      end
+
+      it 'calls Users::CompromisedPasswords::DetectAndNotifyService' do
+        expect(::Users::CompromisedPasswords::DetectAndNotifyService).to receive(:new)
+          .with(user, user.password, anything)
+          .and_call_original
+
+        operation
       end
     end
 

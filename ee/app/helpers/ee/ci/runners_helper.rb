@@ -8,8 +8,8 @@ module EE
 
       BUY_PIPELINE_MINUTES_NOTIFICATION_DOT = 'buy_pipeline_minutes_notification_dot'
 
-      override :admin_runners_data_attributes
-      def admin_runners_data_attributes
+      override :admin_runners_app_data
+      def admin_runners_app_data
         attributes = super
 
         if License.feature_available?(:runner_performance_insights)
@@ -65,7 +65,7 @@ module EE
         strong_memoize(:show_out_of_pipeline_minutes_notification) do
           next unless project&.persisted? || namespace&.persisted?
 
-          ::Ci::Minutes::Notification.new(project, namespace).show?(current_user)
+          ::Ci::Minutes::Notification.new(project, namespace).show_callout?(current_user)
         end
       end
     end

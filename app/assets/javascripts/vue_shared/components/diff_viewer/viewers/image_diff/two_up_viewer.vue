@@ -24,6 +24,11 @@ export default {
       required: false,
       default: 0,
     },
+    encodePath: {
+      type: Boolean,
+      required: false,
+      default: true,
+    },
   },
 };
 </script>
@@ -35,14 +40,16 @@ export default {
       :file-size="oldSize"
       :render-info="true"
       inner-css-classes="frame deleted"
-      class="wrap w-50"
+      :encode-path="encodePath"
+      class="wrap !gl-w-1/2"
     />
     <image-viewer
       :path="newPath"
       :file-size="newSize"
       :render-info="true"
       :inner-css-classes="['frame', 'added']"
-      class="wrap w-50"
+      :encode-path="encodePath"
+      class="wrap !gl-w-1/2"
     >
       <template #image-overlay="{ renderedWidth, renderedHeight }">
         <slot

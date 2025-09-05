@@ -21,7 +21,9 @@ module Gitlab
               imported_from: imported_from
             }.merge(resource_event_belongs_to(issue_event))
 
-            ResourceLabelEvent.create!(attrs)
+            created_event = ResourceLabelEvent.create!(attrs)
+
+            push_reference(project, created_event, :user_id, issue_event[:actor]&.id)
           end
 
           def label_finder

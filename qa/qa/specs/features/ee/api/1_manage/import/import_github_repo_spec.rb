@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Manage', product_group: :import_and_integrate do
+  RSpec.describe 'Manage', feature_category: :importers do
     describe 'GitHub import' do
       include_context 'with github import'
 
@@ -10,8 +10,7 @@ module QA
           QA::Support::Helpers::ImportSource.enable('github')
         end
 
-        it 'imports repo push rules',
-          :blocking, testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/379494' do
+        it 'imports repo push rules', testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/379494' do
           expect_project_import_finished_successfully
 
           aggregate_failures do

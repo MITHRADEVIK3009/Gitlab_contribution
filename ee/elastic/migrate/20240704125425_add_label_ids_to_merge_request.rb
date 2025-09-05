@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class AddLabelIdsToMergeRequest < Elastic::Migration
-  include Elastic::MigrationUpdateMappingsHelper
+  include ::Search::Elastic::MigrationUpdateMappingsHelper
 
   DOCUMENT_TYPE = MergeRequest
 
@@ -11,3 +11,5 @@ class AddLabelIdsToMergeRequest < Elastic::Migration
     { label_ids: { type: 'keyword' } }
   end
 end
+
+AddLabelIdsToMergeRequest.prepend ::Search::Elastic::MigrationObsolete

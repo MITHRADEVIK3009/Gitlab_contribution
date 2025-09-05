@@ -1,6 +1,6 @@
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
-import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import { mountExtended, shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import CountryOrRegionSelector from 'ee/trials/components/country_or_region_selector.vue';
 import {
@@ -15,7 +15,7 @@ Vue.use(VueApollo);
 describe('CountryOrRegionSelector', () => {
   let wrapper;
 
-  const createComponent = (props = {}) => {
+  const createComponent = (props = {}, mountFn = shallowMountExtended) => {
     const mockResolvers = {
       Query: {
         countries() {
@@ -27,7 +27,7 @@ describe('CountryOrRegionSelector', () => {
       },
     };
 
-    return shallowMountExtended(CountryOrRegionSelector, {
+    return mountFn(CountryOrRegionSelector, {
       apolloProvider: createMockApollo([], mockResolvers),
       propsData: {
         country: COUNTRY_WITH_STATES,
@@ -57,27 +57,69 @@ describe('CountryOrRegionSelector', () => {
         wrapper = createComponent({ trackActionForErrors: '_trackActionForErrors_' });
       });
 
-      it('adds track error class for country selector', () => {
-        expect(findFormInput('country-dropdown').attributes('class')).toContain('js-track-error');
+      it('adds an error tracking class to the country and state selectors', () => {
+        expect(findFormInput('country-dropdown').props('selectClass')).toContain('js-track-error');
+        expect(findFormInput('state-dropdown').props('selectClass')).toContain('js-track-error');
+      });
+    });
+
+    describe('with 5 default countries at the top', () => {
+      beforeEach(() => {
+        wrapper = createComponent({}, mountExtended);
+      });
+
+      it('renders the top 5 countries at the beginning of the dropdown', () => {
+        const options = findFormInput('country-dropdown').props('options');
+
+        expect(options[0].name).toBe('Select a country or region');
+        expect(options[0].id).toBe('');
+
+        expect(options[1].id).toBe('US');
+        expect(options[1].name).toBe('United States of America');
+
+        expect(options[2].id).toBe('GB');
+        expect(options[2].name).toBe('United Kingdom');
+
+        expect(options[3].id).toBe('CA');
+        expect(options[3].name).toBe('Canada');
+
+        expect(options[4].id).toBe('DE');
+        expect(options[4].name).toBe('Germany');
+
+        expect(options[5].id).toBe('FR');
+        expect(options[5].name).toBe('France');
+
+        expect(options[6].id).toBe('separator');
+        expect(options[6].disabled).toBe(true);
+      });
+
+      it('does not repeat countries', () => {
+        const countryDropdown = findFormInput('country-dropdown');
+        const options = countryDropdown.props('options');
+        const countryIds = options.map((option) => option.id);
+        const uniqueIds = new Set(countryIds);
+
+        expect(uniqueIds.size).toBe(countryIds.length);
       });
     });
   });
 
   describe.each`
-    country | display
-    ${'US'} | ${true}
-    ${'CA'} | ${true}
-    ${'NL'} | ${false}
-  `('Country & State handling', ({ country, display }) => {
+    country | hidden   | required
+    ${'US'} | ${false} | ${'true'}
+    ${'CA'} | ${false} | ${'true'}
+    ${'NL'} | ${true}  | ${undefined}
+  `('Country & State handling', ({ country, hidden, required }) => {
     describe(`when provided country is set to ${country}`, () => {
       beforeEach(() => {
         wrapper = createComponent({ country });
       });
 
-      it(`should${display ? '' : ' not'} render the state`, async () => {
+      it(`should${hidden ? ' not' : ''} render the state`, async () => {
         await nextTick();
 
-        expect(findFormInput('state-dropdown').exists()).toBe(display);
+        expect(findFormInput('state-form-group').classes('gl-hidden')).toBe(hidden);
+        expect(findFormInput('state-dropdown').attributes('required')).toBe(required);
       });
     });
   });

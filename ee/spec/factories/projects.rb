@@ -41,9 +41,22 @@ FactoryBot.modify do
       end
     end
 
+    trait :with_vulnerability_statistic do
+      after(:create) do |project|
+        create(:vulnerability_statistic, project: project)
+      end
+    end
+
     trait :with_security_scans do
       after(:create) do |project|
         create_list(:security_scan, 2, project: project)
+      end
+    end
+
+    trait :with_analyzer_statuses do
+      after(:create) do |project|
+        create(:analyzer_project_status, status: :success, analyzer_type: :sast, project: project)
+        create(:analyzer_project_status, status: :failed, analyzer_type: :dast, project: project)
       end
     end
 
@@ -134,6 +147,58 @@ FactoryBot.modify do
           project.creator,
           '.gitlab/analytics/dashboards/visualizations/cube_bar_chart.yaml',
           File.open(Rails.root.join('ee/spec/fixtures/product_analytics/cube_bar_chart.yaml')).read,
+          message: 'test',
+          branch_name: 'master'
+        )
+      end
+    end
+
+    trait :with_product_analytics_dashboard_with_inline_visualization do
+      repository
+
+      after(:create) do |project|
+        project.repository.create_file(
+          project.creator,
+          '.gitlab/analytics/dashboards/dashboard_example_inline_vis/dashboard_example_inline_vis.yaml',
+          File.open(Rails.root.join('ee/spec/fixtures/product_analytics/dashboard_example_inline_vis.yaml')).read,
+          message: 'test',
+          branch_name: 'master'
+        )
+      end
+    end
+
+    trait :with_product_analytics_dashboard_with_inline_visualization_no_slug do
+      repository
+
+      after(:create) do |project|
+        dashboard = 'dashboard_example_inline_vis_no_slug'
+        project.repository.create_file(
+          project.creator,
+          ".gitlab/analytics/dashboards/#{dashboard}/#{dashboard}.yaml",
+          File.open(Rails.root.join("ee/spec/fixtures/product_analytics/#{dashboard}.yaml")).read,
+          message: 'test',
+          branch_name: 'master'
+        )
+      end
+    end
+
+    trait :with_product_analytics_dashboard_with_invalid_panel_tooltip do
+      repository
+
+      after(:create) do |project|
+        dashboard = 'dashboard_example_invalid_panel_tooltip'
+        project.repository.create_file(
+          project.creator,
+          ".gitlab/analytics/dashboards/#{dashboard}/#{dashboard}.yaml",
+          File.open(Rails.root.join("ee/spec/fixtures/product_analytics/#{dashboard}.yaml")).read,
+          message: 'test',
+          branch_name: 'master'
+        )
+
+        project.repository.create_file(
+          project.creator,
+          '.gitlab/analytics/dashboards/visualizations/cube_line_chart.yaml',
+          File.open(Rails.root.join('ee/spec/fixtures/product_analytics/cube_line_chart.yaml')).read,
           message: 'test',
           branch_name: 'master'
         )

@@ -49,7 +49,7 @@ export const APPROVAL_SETTINGS_I18N = {
 };
 
 export const PROJECT_APPROVAL_SETTINGS_LABELS_I18N = {
-  authorApprovalLabel: s__('ApprovalSettings|Prevent approval by author'),
+  authorApprovalLabel: s__('ApprovalSettings|Prevent approval by merge request creator'),
   preventMrApprovalRuleEditLabel: s__(
     'ApprovalSettings|Prevent editing approval rules in merge requests',
   ),
@@ -70,7 +70,7 @@ export const PROJECT_APPROVAL_SETTINGS_LABELS_I18N = {
 export const GROUP_APPROVAL_SETTINGS_LABELS_I18N = {
   ...PROJECT_APPROVAL_SETTINGS_LABELS_I18N,
   preventMrApprovalRuleEditLabel: s__(
-    'ApprovalSettings|Prevent editing approval rules in projects and merge requests.',
+    'ApprovalSettings|Prevent editing approval rules in projects and merge requests',
   ),
 };
 
@@ -96,6 +96,7 @@ export const APPROVAL_DIALOG_I18N = {
     branchesRequired: __('Please select a valid target branch'),
     ruleNameTaken: __('Rule name is already taken.'),
     ruleNameMissing: __('Please provide a name'),
+    ruleNameTooLong: __('Please enter a name with less than %{number} characters.'),
   },
 };
 

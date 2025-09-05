@@ -76,8 +76,8 @@ export default {
 </script>
 
 <template>
-  <div v-if="message" class="pt-2 pb-2 pl-3 plr-3 merge-train-position-indicator">
-    <div class="media-body gl-text-secondary">
+  <div v-if="message" class="plr-3 merge-train-position-indicator !gl-pb-3 !gl-pl-5 !gl-pt-3">
+    <div class="media-body gl-text-subtle">
       {{ message }}
       <gl-link v-if="mergeTrainsPath" :href="mergeTrainsPath">
         {{ s__('mrWidget|View merge train details.') }}

@@ -29,11 +29,11 @@ describe('User invites', () => {
 
     describe('Initial state', () => {
       it('creates input field', () => {
-        expect(inputs().length).toBe(1);
+        expect(inputs()).toHaveLength(1);
       });
 
       it('does not set a value', () => {
-        expect(inputs().at(0).attributes('value')).toBe(undefined);
+        expect(inputs().at(0).props('value')).toBe('');
       });
     });
 
@@ -45,11 +45,11 @@ describe('User invites', () => {
       });
 
       it('creates 3 input fields', () => {
-        expect(inputs().length).toBe(3);
+        expect(inputs()).toHaveLength(3);
       });
 
       it.each([0, 1, 2])('restores the value of the passed emails', (index) => {
-        expect(inputs().at(index).attributes('value')).toBe(emails[index]);
+        expect(inputs().at(index).props('value')).toBe(emails[index]);
       });
     });
 
@@ -64,11 +64,11 @@ describe('User invites', () => {
       });
 
       it('adds an input field', () => {
-        expect(inputs().length).toBe(2);
+        expect(inputs()).toHaveLength(2);
       });
 
       it.each([0, 1])('does not set a value', (index) => {
-        expect(inputs().at(index).attributes('value')).toBe(undefined);
+        expect(inputs().at(index).props('value')).toBe('');
       });
 
       it('sets the focus to the new input field', () => {
@@ -81,7 +81,7 @@ describe('User invites', () => {
     it('number of initial inputs can be configured', () => {
       createComponent({ initialEmailInputs: 2 });
 
-      expect(inputs().length).toBe(2);
+      expect(inputs()).toHaveLength(2);
     });
 
     it('placeholder can be configured', () => {

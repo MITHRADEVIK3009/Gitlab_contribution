@@ -19,21 +19,39 @@ RSpec.describe "Merge request > User sees security widget",
       sast: true
     )
 
+    stub_feature_flags(mr_reports_tab: false)
+    stub_feature_flags(vulnerability_partial_scans: false)
+
     project.add_developer(user)
     sign_in(user)
   end
 
-  it "shows the security widget" do
-    visit(merge_request_path)
+  context "when there are changes in the vulnerabilities detected" do
+    let(:vuln_text) { "New Medium Test finding" }
 
-    page.within(mr_widget_app_selector) do
-      expect(page).to have_content(
-        "Security scanning detected 5 new potential vulnerabilities"
+    before do
+      create(
+        :security_scan,
+        :latest_successful,
+        :with_findings,
+        project: project,
+        pipeline: merge_request.head_pipeline,
+        scan_type: 'sast'
       )
+    end
 
-      click_on 'Show details'
+    it "shows the security widget" do
+      visit(merge_request_path)
 
-      expect(page).to have_content 'Hard coded key'
+      page.within(mr_widget_app_selector) do
+        expect(page).to have_content(
+          "Security scanning detected 5 new potential vulnerabilities"
+        )
+
+        click_on 'Show details'
+
+        expect(page).to have_content(vuln_text)
+      end
     end
   end
 

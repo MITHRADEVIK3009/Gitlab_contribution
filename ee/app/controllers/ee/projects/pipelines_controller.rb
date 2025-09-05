@@ -11,10 +11,22 @@ module EE
 
         before_action :authorize_read_licenses!, only: [:licenses, :license_count]
         before_action do
-          push_frontend_feature_flag(:dora_charts_forecast, project.namespace)
-          push_frontend_feature_flag(:use_holt_winters_forecast_for_deployment_frequency, project)
-          push_frontend_feature_flag(:vulnerability_code_flow, project)
-          push_frontend_feature_flag(:pipeline_vulnerability_code_flow, project)
+          push_frontend_feature_flag(:vulnerability_report_type_scanner_filter)
+          push_frontend_feature_flag(:validity_checks_security_finding_status, project)
+        end
+
+        before_action only: [:charts] do
+          push_frontend_feature_flag(:dora_metrics_dashboard, project.group)
+        end
+
+        before_action only: [:show, :security] do
+          if ::Feature.enabled?(:pipeline_security_ai_vr, project)
+            push_frontend_ability(
+              ability: :resolve_vulnerability_with_ai,
+              resource: project,
+              user: current_user
+            )
+          end
         end
 
         feature_category :software_composition_analysis, [:licenses, :license_count]

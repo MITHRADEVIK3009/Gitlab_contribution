@@ -48,7 +48,7 @@ export default {
   data() {
     return {
       frameworkSearchQuery: '',
-      currentSelectedFrameworks: [...this.selected],
+      currentSelectedFrameworks: [],
     };
   },
   apollo: {
@@ -84,6 +84,14 @@ export default {
           value: entry.id,
           extraAttrs: {},
         }));
+    },
+  },
+  watch: {
+    selected: {
+      handler(newValue) {
+        this.currentSelectedFrameworks = [...newValue];
+      },
+      immediate: true,
     },
   },
   methods: {
@@ -141,6 +149,7 @@ export default {
     role="button"
     tabindex="0"
     fluid-width
+    class="gl-text-left"
     @select="handleSelect"
     @hidden="updateFrameworks"
     @search="frameworkSearchQuery = $event"
@@ -148,13 +157,13 @@ export default {
     <template v-if="$scopedSlots.toggle" #toggle><slot name="toggle"></slot></template>
     <template #list-item="{ item }">
       <div class="gl-mr-2">
-        <framework-badge :show-popover="false" :framework="getFrameworkById(item.value)" />
+        <framework-badge popover-mode="hidden" :framework="getFrameworkById(item.value)" />
       </div>
     </template>
     <template #footer>
       <div
         v-if="isFrameworkCreatingEnabled"
-        class="gl-flex gl-flex-col gl-border-t-1 gl-border-t-gray-100 !gl-p-2 !gl-pt-0 gl-border-t-solid"
+        class="gl-flex gl-flex-col gl-border-t-1 gl-border-t-default !gl-p-2 !gl-pt-0 gl-border-t-solid"
       >
         <gl-button
           category="tertiary"

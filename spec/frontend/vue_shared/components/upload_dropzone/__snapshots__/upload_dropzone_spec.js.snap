@@ -5,7 +5,7 @@ exports[`Upload dropzone component correctly overrides description and drop mess
   class="gl-relative gl-w-full"
 >
   <button
-    class="card gl-h-full gl-items-center gl-justify-center gl-mb-0 gl-px-5 gl-py-4 gl-w-full upload-dropzone-border upload-dropzone-card"
+    class="gl-bg-default gl-border-0 gl-h-full gl-items-center gl-justify-center gl-mb-0 gl-px-5 gl-py-4 gl-rounded-base gl-w-full upload-dropzone-border upload-dropzone-card"
     type="button"
   >
     <div
@@ -14,6 +14,7 @@ exports[`Upload dropzone component correctly overrides description and drop mess
     >
       <gl-animated-upload-icon-stub
         class="gl-mb-3"
+        variant="current"
       />
       <p
         class="gl-mb-0"
@@ -36,20 +37,9 @@ exports[`Upload dropzone component correctly overrides description and drop mess
     name="upload-dropzone-fade"
   >
     <div
-      class="card gl-absolute gl-flex gl-h-full gl-items-center gl-justify-center gl-p-4 gl-w-full upload-dropzone-border upload-dropzone-overlay"
+      class="gl-absolute gl-flex gl-h-full gl-items-center gl-justify-center gl-p-4 gl-w-full upload-dropzone-border upload-dropzone-overlay"
       style="display: none;"
     >
-      <div
-        class="gl-max-w-1/2 gl-text-center"
-        style="display: none;"
-      >
-        <h3>
-          Oh no!
-        </h3>
-        <span>
-          You are trying to upload something other than an image. Please upload a .png, .jpg, .jpeg, .gif, .bmp, .tiff or .ico.
-        </span>
-      </div>
       <div
         class="gl-max-w-1/2 gl-text-center"
       >
@@ -70,7 +60,7 @@ exports[`Upload dropzone component when dragging renders correct template when d
   class="gl-relative gl-w-full"
 >
   <button
-    class="card gl-h-full gl-items-center gl-justify-center gl-mb-0 gl-px-5 gl-py-4 gl-w-full upload-dropzone-border upload-dropzone-card"
+    class="gl-bg-default gl-border-0 gl-h-full gl-items-center gl-justify-center gl-mb-0 gl-px-5 gl-py-4 gl-rounded-base gl-w-full upload-dropzone-border upload-dropzone-card"
     type="button"
   >
     <div
@@ -79,6 +69,7 @@ exports[`Upload dropzone component when dragging renders correct template when d
     >
       <gl-animated-upload-icon-stub
         class="gl-mb-3"
+        variant="current"
       />
       <p
         class="gl-mb-0"
@@ -103,20 +94,9 @@ exports[`Upload dropzone component when dragging renders correct template when d
     name="upload-dropzone-fade"
   >
     <div
-      class="card gl-absolute gl-flex gl-h-full gl-items-center gl-justify-center gl-p-4 gl-w-full upload-dropzone-border upload-dropzone-overlay"
+      class="gl-absolute gl-flex gl-h-full gl-items-center gl-justify-center gl-p-4 gl-w-full upload-dropzone-border upload-dropzone-overlay"
       style=""
     >
-      <div
-        class="gl-max-w-1/2 gl-text-center"
-        style="display: none;"
-      >
-        <h3>
-          Oh no!
-        </h3>
-        <span>
-          You are trying to upload something other than an image. Please upload a .png, .jpg, .jpeg, .gif, .bmp, .tiff or .ico.
-        </span>
-      </div>
       <div
         class="gl-max-w-1/2 gl-text-center"
       >
@@ -137,7 +117,7 @@ exports[`Upload dropzone component when dragging renders correct template when d
   class="gl-relative gl-w-full"
 >
   <button
-    class="card gl-h-full gl-items-center gl-justify-center gl-mb-0 gl-px-5 gl-py-4 gl-w-full upload-dropzone-border upload-dropzone-card"
+    class="gl-bg-default gl-border-0 gl-h-full gl-items-center gl-justify-center gl-mb-0 gl-px-5 gl-py-4 gl-rounded-base gl-w-full upload-dropzone-border upload-dropzone-card"
     type="button"
   >
     <div
@@ -146,6 +126,7 @@ exports[`Upload dropzone component when dragging renders correct template when d
     >
       <gl-animated-upload-icon-stub
         class="gl-mb-3"
+        variant="current"
       />
       <p
         class="gl-mb-0"
@@ -170,20 +151,9 @@ exports[`Upload dropzone component when dragging renders correct template when d
     name="upload-dropzone-fade"
   >
     <div
-      class="card gl-absolute gl-flex gl-h-full gl-items-center gl-justify-center gl-p-4 gl-w-full upload-dropzone-border upload-dropzone-overlay"
+      class="gl-absolute gl-flex gl-h-full gl-items-center gl-justify-center gl-p-4 gl-w-full upload-dropzone-border upload-dropzone-overlay"
       style=""
     >
-      <div
-        class="gl-max-w-1/2 gl-text-center"
-        style="display: none;"
-      >
-        <h3>
-          Oh no!
-        </h3>
-        <span>
-          You are trying to upload something other than an image. Please upload a .png, .jpg, .jpeg, .gif, .bmp, .tiff or .ico.
-        </span>
-      </div>
       <div
         class="gl-max-w-1/2 gl-text-center"
       >
@@ -204,7 +174,7 @@ exports[`Upload dropzone component when dragging renders correct template when d
   class="gl-relative gl-w-full"
 >
   <button
-    class="card gl-h-full gl-items-center gl-justify-center gl-mb-0 gl-px-5 gl-py-4 gl-w-full upload-dropzone-border upload-dropzone-card"
+    class="gl-bg-default gl-border-0 gl-h-full gl-items-center gl-justify-center gl-mb-0 gl-px-5 gl-py-4 gl-rounded-base gl-w-full upload-dropzone-border upload-dropzone-card"
     type="button"
   >
     <div
@@ -213,6 +183,7 @@ exports[`Upload dropzone component when dragging renders correct template when d
     >
       <gl-animated-upload-icon-stub
         class="gl-mb-3"
+        variant="current"
       />
       <p
         class="gl-mb-0"
@@ -237,29 +208,17 @@ exports[`Upload dropzone component when dragging renders correct template when d
     name="upload-dropzone-fade"
   >
     <div
-      class="card gl-absolute gl-flex gl-h-full gl-items-center gl-justify-center gl-p-4 gl-w-full upload-dropzone-border upload-dropzone-overlay"
+      class="gl-absolute gl-flex gl-h-full gl-items-center gl-justify-center gl-p-4 gl-w-full upload-dropzone-border upload-dropzone-overlay"
       style=""
     >
       <div
         class="gl-max-w-1/2 gl-text-center"
-        style=""
       >
         <h3>
           Oh no!
         </h3>
         <span>
           You are trying to upload something other than an image. Please upload a .png, .jpg, .jpeg, .gif, .bmp, .tiff or .ico.
-        </span>
-      </div>
-      <div
-        class="gl-max-w-1/2 gl-text-center"
-        style="display: none;"
-      >
-        <h3>
-          Incoming!
-        </h3>
-        <span>
-          Drop your files to start your upload.
         </span>
       </div>
     </div>
@@ -272,7 +231,7 @@ exports[`Upload dropzone component when dragging renders correct template when d
   class="gl-relative gl-w-full"
 >
   <button
-    class="card gl-h-full gl-items-center gl-justify-center gl-mb-0 gl-px-5 gl-py-4 gl-w-full upload-dropzone-border upload-dropzone-card"
+    class="gl-bg-default gl-border-0 gl-h-full gl-items-center gl-justify-center gl-mb-0 gl-px-5 gl-py-4 gl-rounded-base gl-w-full upload-dropzone-border upload-dropzone-card"
     type="button"
   >
     <div
@@ -281,6 +240,7 @@ exports[`Upload dropzone component when dragging renders correct template when d
     >
       <gl-animated-upload-icon-stub
         class="gl-mb-3"
+        variant="current"
       />
       <p
         class="gl-mb-0"
@@ -305,29 +265,17 @@ exports[`Upload dropzone component when dragging renders correct template when d
     name="upload-dropzone-fade"
   >
     <div
-      class="card gl-absolute gl-flex gl-h-full gl-items-center gl-justify-center gl-p-4 gl-w-full upload-dropzone-border upload-dropzone-overlay"
+      class="gl-absolute gl-flex gl-h-full gl-items-center gl-justify-center gl-p-4 gl-w-full upload-dropzone-border upload-dropzone-overlay"
       style=""
     >
       <div
         class="gl-max-w-1/2 gl-text-center"
-        style=""
       >
         <h3>
           Oh no!
         </h3>
         <span>
           You are trying to upload something other than an image. Please upload a .png, .jpg, .jpeg, .gif, .bmp, .tiff or .ico.
-        </span>
-      </div>
-      <div
-        class="gl-max-w-1/2 gl-text-center"
-        style="display: none;"
-      >
-        <h3>
-          Incoming!
-        </h3>
-        <span>
-          Drop your files to start your upload.
         </span>
       </div>
     </div>
@@ -340,7 +288,7 @@ exports[`Upload dropzone component when dragging renders correct template when d
   class="gl-relative gl-w-full"
 >
   <button
-    class="card gl-h-full gl-items-center gl-justify-center gl-mb-0 gl-px-5 gl-py-4 gl-w-full upload-dropzone-border upload-dropzone-card"
+    class="gl-bg-default gl-border-0 gl-h-full gl-items-center gl-justify-center gl-mb-0 gl-px-5 gl-py-4 gl-rounded-base gl-w-full upload-dropzone-border upload-dropzone-card"
     type="button"
   >
     <div
@@ -349,6 +297,7 @@ exports[`Upload dropzone component when dragging renders correct template when d
     >
       <gl-animated-upload-icon-stub
         class="gl-mb-3"
+        variant="current"
       />
       <p
         class="gl-mb-0"
@@ -373,12 +322,11 @@ exports[`Upload dropzone component when dragging renders correct template when d
     name="upload-dropzone-fade"
   >
     <div
-      class="card gl-absolute gl-flex gl-h-full gl-items-center gl-justify-center gl-p-4 gl-w-full upload-dropzone-border upload-dropzone-overlay"
+      class="gl-absolute gl-flex gl-h-full gl-items-center gl-justify-center gl-p-4 gl-w-full upload-dropzone-border upload-dropzone-overlay"
       style="display: none;"
     >
       <div
         class="gl-max-w-1/2 gl-text-center"
-        style=""
       >
         <h3>
           Oh no!
@@ -387,15 +335,66 @@ exports[`Upload dropzone component when dragging renders correct template when d
           You are trying to upload something other than an image. Please upload a .png, .jpg, .jpeg, .gif, .bmp, .tiff or .ico.
         </span>
       </div>
-      <div
-        class="gl-max-w-1/2 gl-text-center"
-        style="display: none;"
+    </div>
+  </transition-stub>
+</div>
+`;
+
+exports[`Upload dropzone component when dragging with design upload overlay enabled renders component with requires classes when design upload overlay is true 1`] = `
+<div
+  class="gl-w-full"
+>
+  <button
+    class="gl-bg-default gl-border-0 gl-h-full gl-items-center gl-justify-center gl-mb-0 gl-px-5 gl-py-4 gl-rounded-base gl-w-full upload-dropzone-border upload-dropzone-card"
+    type="button"
+  >
+    <div
+      class="gl-flex gl-flex-col gl-items-center gl-justify-center gl-text-center"
+      data-testid="dropzone-area"
+    >
+      <gl-animated-upload-icon-stub
+        class="gl-mb-3"
+        variant="current"
+      />
+      <p
+        class="gl-mb-0"
+        data-testid="upload-text"
       >
-        <h3>
-          Incoming!
-        </h3>
-        <span>
-          Drop your files to start your upload.
+        Drop or
+        <gl-link-stub>
+          upload
+        </gl-link-stub>
+        files to attach
+      </p>
+    </div>
+  </button>
+  <input
+    accept="image/*"
+    class="hide"
+    multiple=""
+    name="upload_file"
+    type="file"
+  />
+  <transition-stub
+    name="upload-dropzone-fade"
+  >
+    <div
+      class="design-upload-dropzone-overlay gl-absolute gl-flex gl-h-full gl-items-center gl-justify-center gl-p-4 gl-w-full gl-z-200"
+      style=""
+    >
+      <div
+        class="gl-absolute gl-bg-feedback-strong gl-bottom-6 gl-flex gl-items-center gl-px-3 gl-py-2 gl-rounded-base gl-shadow-sm gl-text-feedback-strong"
+        data-testid="design-upload-overlay"
+      >
+        <gl-animated-upload-icon-stub
+          ison="true"
+          name="upload"
+          variant="current"
+        />
+        <span
+          class="gl-ml-2"
+        >
+          Drop your images to start the upload.
         </span>
       </div>
     </div>
@@ -408,7 +407,7 @@ exports[`Upload dropzone component when no slot provided renders default dropzon
   class="gl-relative gl-w-full"
 >
   <button
-    class="card gl-h-full gl-items-center gl-justify-center gl-mb-0 gl-px-5 gl-py-4 gl-w-full upload-dropzone-border upload-dropzone-card"
+    class="gl-bg-default gl-border-0 gl-h-full gl-items-center gl-justify-center gl-mb-0 gl-px-5 gl-py-4 gl-rounded-base gl-w-full upload-dropzone-border upload-dropzone-card"
     type="button"
   >
     <div
@@ -417,6 +416,7 @@ exports[`Upload dropzone component when no slot provided renders default dropzon
     >
       <gl-animated-upload-icon-stub
         class="gl-mb-3"
+        variant="current"
       />
       <p
         class="gl-mb-0"
@@ -441,20 +441,9 @@ exports[`Upload dropzone component when no slot provided renders default dropzon
     name="upload-dropzone-fade"
   >
     <div
-      class="card gl-absolute gl-flex gl-h-full gl-items-center gl-justify-center gl-p-4 gl-w-full upload-dropzone-border upload-dropzone-overlay"
+      class="gl-absolute gl-flex gl-h-full gl-items-center gl-justify-center gl-p-4 gl-w-full upload-dropzone-border upload-dropzone-overlay"
       style="display: none;"
     >
-      <div
-        class="gl-max-w-1/2 gl-text-center"
-        style="display: none;"
-      >
-        <h3>
-          Oh no!
-        </h3>
-        <span>
-          You are trying to upload something other than an image. Please upload a .png, .jpg, .jpeg, .gif, .bmp, .tiff or .ico.
-        </span>
-      </div>
       <div
         class="gl-max-w-1/2 gl-text-center"
       >
@@ -481,20 +470,9 @@ exports[`Upload dropzone component when slot provided renders dropzone with slot
     name="upload-dropzone-fade"
   >
     <div
-      class="card gl-absolute gl-flex gl-h-full gl-items-center gl-justify-center gl-p-4 gl-w-full upload-dropzone-border upload-dropzone-overlay"
+      class="gl-absolute gl-flex gl-h-full gl-items-center gl-justify-center gl-p-4 gl-w-full upload-dropzone-border upload-dropzone-overlay"
       style="display: none;"
     >
-      <div
-        class="gl-max-w-1/2 gl-text-center"
-        style="display: none;"
-      >
-        <h3>
-          Oh no!
-        </h3>
-        <span>
-          You are trying to upload something other than an image. Please upload a .png, .jpg, .jpeg, .gif, .bmp, .tiff or .ico.
-        </span>
-      </div>
       <div
         class="gl-max-w-1/2 gl-text-center"
       >

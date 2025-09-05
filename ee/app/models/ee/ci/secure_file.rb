@@ -14,8 +14,8 @@ module EE
       prepended do
         include ::Geo::ReplicableModel
         include ::Geo::VerifiableModel
+        include ::Geo::ReplicableCiArtifactable
         include ::Gitlab::SQL::Pattern
-        include Artifactable
 
         delegate(*::Geo::VerificationState::VERIFICATION_METHODS, to: :ci_secure_file_state)
 
@@ -23,8 +23,6 @@ module EE
 
         has_one :ci_secure_file_state, autosave: false, inverse_of: :ci_secure_file,
           class_name: 'Geo::CiSecureFileState', foreign_key: :ci_secure_file_id
-
-        after_save :save_verification_details
 
         scope :with_verification_state, ->(state) {
                                           joins(:ci_secure_file_state).where(
@@ -48,11 +46,6 @@ module EE
 
         def verification_state_object
           ci_secure_file_state
-        end
-
-        def log_geo_deleted_event
-          # Keep empty for now. Should be addressed in future
-          # by https://gitlab.com/gitlab-org/gitlab/-/issues/259694
         end
       end
 

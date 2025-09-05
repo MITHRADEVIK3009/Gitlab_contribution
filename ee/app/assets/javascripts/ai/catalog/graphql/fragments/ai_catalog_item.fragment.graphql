@@ -1,0 +1,17 @@
+fragment BaseAiCatalogItem on AiCatalogItem {
+  id
+  createdAt
+  itemType
+  description
+  name
+  public
+  updatedAt
+  latestVersion {
+    id
+    updatedAt
+  }
+  userPermissions {
+    adminAiCatalogItem
+  }
+  __typename
+}

@@ -25,10 +25,6 @@ module CredentialsInventoryHelper
     License.feature_available?(:credentials_inventory)
   end
 
-  def resource_access_tokens_available?
-    false
-  end
-
   def gpg_keys_available?
     false
   end
@@ -41,11 +37,27 @@ module CredentialsInventoryHelper
     raise NotImplementedError, "#{self.class} does not implement #{__method__}"
   end
 
+  def default_sort_order
+    'expires_asc'
+  end
+
+  def default_filters
+    [
+      :state, :revoked,
+      :created_before, :created_after, :expires_before, :expires_after, :last_used_before, :last_used_after,
+      :search, :sort, :owner_type
+    ]
+  end
+
   def user_detail_path(user)
     raise NotImplementedError, "#{self.class} does not implement #{__method__}"
   end
 
   def personal_access_token_revoke_path(token)
+    raise NotImplementedError, "#{self.class} does not implement #{__method__}"
+  end
+
+  def resource_access_token_revoke_path(token)
     raise NotImplementedError, "#{self.class} does not implement #{__method__}"
   end
 end

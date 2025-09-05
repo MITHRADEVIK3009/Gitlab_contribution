@@ -16,8 +16,8 @@ RSpec.describe Resolvers::ComplianceManagement::SecurityPolicies::ScanResultPoli
   end
 
   let(:policy_scope) { { compliance_frameworks: [{ id: framework.id }] } }
-  let(:policy) { build(:scan_result_policy, name: 'Enforce approvals', policy_scope: policy_scope) }
-  let(:policy_content) { { scan_result_policy: [policy] } }
+  let(:policy) { build(:approval_policy, name: 'Enforce approvals', policy_scope: policy_scope) }
+  let(:policy_content) { { approval_policy: [policy] } }
 
   describe '#resolve' do
     subject(:resolve_policies) do
@@ -31,15 +31,6 @@ RSpec.describe Resolvers::ComplianceManagement::SecurityPolicies::ScanResultPoli
     end
 
     context 'when user is authorized' do
-      let(:merged_policy) do
-        policy.merge({
-          config: policy_configuration,
-          project: project,
-          namespace: nil,
-          inherited: false
-        })
-      end
-
       let(:expected_response) do
         [
           {
@@ -56,17 +47,32 @@ RSpec.describe Resolvers::ComplianceManagement::SecurityPolicies::ScanResultPoli
               including_groups: [],
               excluding_groups: []
             },
-            yaml: YAML.dump(policy.deep_stringify_keys),
+            yaml: YAML.dump({
+              name: policy[:name],
+              description: policy[:description],
+              enabled: policy[:enabled],
+              policy_scope: policy[:policy_scope],
+              actions: policy[:actions],
+              rules: policy[:rules],
+              approval_settings: policy[:approval_settings],
+              fallback_behavior: policy[:fallback_behavior],
+              metadata: policy[:metadata],
+              policy_tuning: policy[:policy_tuning],
+              bypass_settings: policy[:bypass_settings]
+            }.compact.deep_stringify_keys),
             updated_at: policy_configuration.policy_last_updated_at,
+            action_approvers: [{ all_groups: [], groups: [], roles: [], users: [], custom_roles: [] }],
             user_approvers: [],
             all_group_approvers: [],
-            deprecated_properties: deprecated_properties,
+            deprecated_properties: [],
             role_approvers: [],
+            custom_roles: [],
             source: {
               inherited: false,
               namespace: nil,
               project: project
-            }
+            },
+            csp: false
           }
         ]
       end
@@ -83,22 +89,8 @@ RSpec.describe Resolvers::ComplianceManagement::SecurityPolicies::ScanResultPoli
         end
       end
 
-      context 'when the policy type is scan_result_policy' do
-        let(:deprecated_properties) { ['scan_result_policy'] }
-
-        it 'returns the policy' do
-          expect(resolve_policies).to match_array(expected_response)
-        end
-      end
-
-      context 'when the policy type is approval_policy' do
-        let(:policy) { build(:approval_policy, name: 'Enforce approvals', policy_scope: policy_scope) }
-        let(:policy_content) { { approval_policy: [policy] } }
-        let(:deprecated_properties) { [] }
-
-        it 'returns the policy' do
-          expect(resolve_policies).to match_array(expected_response)
-        end
+      it 'returns the policy' do
+        expect(resolve_policies).to match_array(expected_response)
       end
     end
   end

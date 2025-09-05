@@ -168,8 +168,8 @@ RSpec.describe Groups::AutocompleteService, feature_category: :groups_and_projec
   end
 
   describe '#vulnerability' do
-    let_it_be_with_refind(:project) { create(:project, group: group) }
-    let_it_be(:vulnerability) { create(:vulnerability, :with_finding, project: project) }
+    let_it_be_with_refind(:project) { create(:project, group: group).tap(&:mark_as_vulnerable!) }
+    let_it_be(:vulnerability) { create(:vulnerability, :with_read, project: project) }
     let_it_be(:guest) { create(:user) }
 
     let(:autocomplete_user) { user }
@@ -223,7 +223,7 @@ RSpec.describe Groups::AutocompleteService, feature_category: :groups_and_projec
 
         it 'returns available commands' do
           available_commands = [
-            :todo, :unsubscribe, :react, :shrug, :tableflip, :cc, :title, :close,
+            :todo, :unsubscribe, :react, :shrug, :tableflip, :title, :close,
             :child_epic, :remove_child_epic, :parent_epic, :remove_parent_epic, :confidential
           ]
 
@@ -238,7 +238,7 @@ RSpec.describe Groups::AutocompleteService, feature_category: :groups_and_projec
 
         it 'returns available commands' do
           available_commands = [
-            :todo, :unsubscribe, :react, :shrug, :tableflip, :cc, :title, :close, :confidential
+            :todo, :unsubscribe, :react, :shrug, :tableflip, :title, :close, :confidential
           ]
 
           expect(subject.commands(epic).map { |c| c[:name] }).to match_array(available_commands)

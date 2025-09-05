@@ -1,4 +1,5 @@
 # frozen_string_literal: true
+
 require 'spec_helper'
 
 RSpec.describe Packages::GroupPackagesFinder, feature_category: :package_registry do
@@ -8,6 +9,7 @@ RSpec.describe Packages::GroupPackagesFinder, feature_category: :package_registr
   let_it_be_with_reload(:group) { create(:group) }
   let_it_be_with_reload(:project) { create(:project, namespace: group, builds_access_level: ProjectFeature::PRIVATE, merge_requests_access_level: ProjectFeature::PRIVATE) }
 
+  let(:service) { described_class.new(user, group, params) }
   let(:add_user_to_group) { true }
 
   before do
@@ -17,7 +19,7 @@ RSpec.describe Packages::GroupPackagesFinder, feature_category: :package_registr
   describe '#execute' do
     let(:params) { { exclude_subgroups: false } }
 
-    subject { described_class.new(user, group, params).execute }
+    subject { service.execute }
 
     shared_examples 'with package type' do |package_type|
       let(:params) { { exclude_subgroups: false, package_type: package_type } }
@@ -74,12 +76,12 @@ RSpec.describe Packages::GroupPackagesFinder, feature_category: :package_registr
             :developer  | :public  | :private | :all
             :maintainer | :public  | :private | :all
             :anonymous  | :private | :enabled | :none
-            :guest      | :private | :enabled | :none
+            :guest      | :private | :enabled | :all
             :reporter   | :private | :enabled | :all
             :developer  | :private | :enabled | :all
             :maintainer | :private | :enabled | :all
             :anonymous  | :private | :private | :none
-            :guest      | :private | :private | :none
+            :guest      | :private | :private | :all
             :reporter   | :private | :private | :all
             :developer  | :private | :private | :all
             :maintainer | :private | :private | :all
@@ -117,12 +119,36 @@ RSpec.describe Packages::GroupPackagesFinder, feature_category: :package_registr
           end
         end
 
+        context 'when allow_guest_plus_roles_to_pull_packages is disabled' do
+          let(:add_user_to_group) { false }
+
+          before do
+            subgroup.update!(visibility: 'private')
+            group.update!(visibility: 'private')
+
+            project.add_guest(user)
+            subproject.add_guest(user)
+
+            stub_feature_flags(allow_guest_plus_roles_to_pull_packages: false)
+          end
+
+          %w[enabled private].each do |repository_visibility|
+            context "when repository visiblity #{repository_visibility}" do
+              before do
+                project.update!(visibility: 'private', repository_access_level: repository_visibility)
+                subproject.update!(visibility: 'private', repository_access_level: repository_visibility)
+              end
+
+              it { is_expected.to match_array([]) }
+            end
+          end
+        end
+
         context 'deploy tokens' do
           let(:add_user_to_group) { false }
 
           context 'group deploy token' do
-            let_it_be(:deploy_token_for_group) { create(:deploy_token, :group, read_package_registry: true) }
-            let_it_be(:group_deploy_token) { create(:group_deploy_token, deploy_token: deploy_token_for_group, group: group) }
+            let_it_be(:deploy_token_for_group) { create(:deploy_token, :group, read_package_registry: true, groups: [group.reload]) }
 
             let(:user) { deploy_token_for_group }
 
@@ -134,8 +160,7 @@ RSpec.describe Packages::GroupPackagesFinder, feature_category: :package_registr
           end
 
           context 'project deploy token' do
-            let_it_be(:deploy_token_for_project) { create(:deploy_token, read_package_registry: true) }
-            let_it_be(:project_deploy_token) { create(:project_deploy_token, deploy_token: deploy_token_for_project, project: subproject) }
+            let_it_be(:deploy_token_for_project) { create(:deploy_token, read_package_registry: true, projects: [subproject]) }
 
             let(:user) { deploy_token_for_project }
 
@@ -252,12 +277,10 @@ RSpec.describe Packages::GroupPackagesFinder, feature_category: :package_registr
     end
 
     context 'group has package of all types' do
-      package_types.each do |pt| # rubocop:disable RSpec/UselessDynamicDefinition -- `pt` used in `let`
-        let_it_be("package_#{pt}") { create("#{pt}_package", project: project) }
-      end
+      package_types.each do |type| # rubocop:disable RSpec/UselessDynamicDefinition -- `type` used in `let`
+        let_it_be("package_#{type}") { create("#{type}_package", project: project) }
 
-      package_types.each do |package_type|
-        it_behaves_like 'with package type', package_type
+        it_behaves_like 'with package type', type
       end
     end
 
@@ -283,6 +306,16 @@ RSpec.describe Packages::GroupPackagesFinder, feature_category: :package_registr
       let(:params) { { package_type: 'invalid_type' } }
 
       it { expect { subject }.to raise_exception(described_class::InvalidPackageTypeError) }
+    end
+
+    context 'when packages_class is not Packages::Package' do
+      let(:params) { { packages_class: ::Packages::TerraformModule::Package, package_type: :terraform_module } }
+
+      it 'does not call filter_by_package_type' do
+        expect(Packages::Package).not_to receive(:with_package_type)
+
+        subject
+      end
     end
   end
 end

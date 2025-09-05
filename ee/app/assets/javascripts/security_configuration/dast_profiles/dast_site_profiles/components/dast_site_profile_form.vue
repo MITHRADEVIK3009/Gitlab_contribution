@@ -14,10 +14,10 @@ import { initFormField } from 'ee/security_configuration/utils';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { serializeFormObject } from '~/lib/utils/forms';
 import { __, s__, n__, sprintf } from '~/locale';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import BaseDastProfileForm from '../../components/base_dast_profile_form.vue';
 import dastProfileFormMixin from '../../dast_profile_form_mixin';
 import TooltipIcon from '../../dast_scanner_profiles/components/tooltip_icon.vue';
+import DastVariablesFormGroup from '../../components/dast_variables_form_group.vue';
 import {
   MAX_CHAR_LIMIT_EXCLUDED_URLS,
   MAX_CHAR_LIMIT_REQUEST_HEADERS,
@@ -78,6 +78,7 @@ export default {
   components: {
     BaseDastProfileForm,
     DastSiteAuthSection,
+    DastVariablesFormGroup,
     GlFormGroup,
     GlFormInput,
     GlFormRadioGroup,
@@ -89,7 +90,7 @@ export default {
     GlIcon,
     GlPopover,
   },
-  mixins: [dastProfileFormMixin(), glFeatureFlagsMixin()],
+  mixins: [dastProfileFormMixin()],
   data() {
     const {
       name = '',
@@ -101,6 +102,7 @@ export default {
       targetType = TARGET_TYPES.WEBSITE.value,
       scanMethod = null,
       scanFilePath = '',
+      optionalVariables = [],
     } = this.profile;
 
     const form = {
@@ -122,19 +124,21 @@ export default {
         targetType: initFormField({ value: targetType, skipValidation: true }),
         scanMethod: initFormField({ value: scanMethod, skipValidation: true }),
         scanFilePath: initFormField({ value: scanFilePath, skipValidation: true }),
+        optionalVariables: initFormField({
+          value: optionalVariables,
+          required: false,
+          skipValidation: true,
+        }),
       },
     };
 
     return {
       form,
       authSection: { fields: auth },
+      // eslint-disable-next-line vue/no-unused-properties -- initialFormValues is used in dastProfileFormMixin.
       initialFormValues: serializeFormObject(form.fields),
-      tokenId: null,
-      token: null,
       targetTypesOptions: Object.values(TARGET_TYPES),
-      showAPIFilePath: false,
       scanMethodOptions: Object.values(SCAN_METHODS),
-      SCAN_METHODS,
     };
   },
   computed: {
@@ -180,6 +184,10 @@ export default {
       }
       return authFields;
     },
+    optionalVariables() {
+      const variables = this.form.fields.optionalVariables.value;
+      return variables.map(({ variable, value }) => ({ variable, value }));
+    },
     isGraphQlMethod() {
       return this.form.fields.scanMethod.value === SCAN_METHODS.GRAPHQL.value;
     },
@@ -213,6 +221,7 @@ export default {
           requestHeaders,
         }),
         ...(this.isTargetAPI && { scanMethod, scanFilePath }),
+        optionalVariables: this.optionalVariables,
       };
     },
     showWarningTextForTargetUrl() {
@@ -406,7 +415,8 @@ export default {
             <gl-icon
               id="request-headers-info"
               name="information-o"
-              class="gl-ml-2 gl-align-text-bottom gl-text-gray-400"
+              class="gl-ml-2 gl-align-text-bottom"
+              variant="subtle"
             />
             <gl-popover
               data-testid="request-headers-tooltip"
@@ -452,5 +462,7 @@ export default {
       :is-edit-mode="isEdit"
       :stacked="stacked"
     />
+
+    <dast-variables-form-group v-model="form.fields.optionalVariables.value" class="gl-mb-6" />
   </base-dast-profile-form>
 </template>

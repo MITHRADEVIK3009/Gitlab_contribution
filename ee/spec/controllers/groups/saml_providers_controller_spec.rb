@@ -90,7 +90,7 @@ RSpec.describe Groups::SamlProvidersController, feature_category: :system_access
       end
 
       it 'has the SCIM token URL when it exists' do
-        create(:scim_oauth_access_token, group: group)
+        create(:group_scim_auth_access_token, group: group)
         group.add_owner(user)
 
         subject

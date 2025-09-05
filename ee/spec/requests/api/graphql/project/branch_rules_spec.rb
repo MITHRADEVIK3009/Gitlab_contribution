@@ -40,6 +40,14 @@ RSpec.describe 'getting list of branch rules for a project', feature_category: :
             branchRules {
               nodes {
                 matchingBranchesCount
+                squashOption{
+                  option
+                }
+                externalStatusChecks{
+                  nodes{
+                    name
+                  }
+                }
               }
             }
           }
@@ -57,7 +65,7 @@ RSpec.describe 'getting list of branch rules for a project', feature_category: :
         end
 
         # Verify the response includes the field
-        expect_n_matching_branches_count_fields(1)
+        expect_n_matching_branches_count_fields(2)
 
         create(:protected_branch, project: project)
         create(:protected_branch, name: '*', project: project)
@@ -67,7 +75,7 @@ RSpec.describe 'getting list of branch rules for a project', feature_category: :
           post_graphql(query, current_user: current_user, variables: variables)
         end.not_to exceed_all_query_limit(control)
 
-        expect_n_matching_branches_count_fields(4)
+        expect_n_matching_branches_count_fields(5)
       end
 
       def expect_n_matching_branches_count_fields(count)
@@ -177,7 +185,9 @@ RSpec.describe 'getting list of branch rules for a project', feature_category: :
               'matchingBranchesCount' => branch_rule_a.matching_branches_count,
               'branchProtection' => {
                 "allowForcePush" => false,
-                "codeOwnerApprovalRequired" => false
+                "codeOwnerApprovalRequired" => false,
+                "modificationBlockedByPolicy" => false,
+                "isGroupLevel" => false
               },
               'createdAt' => branch_rule_a.created_at.iso8601,
               'updatedAt' => branch_rule_a.updated_at.iso8601,
@@ -193,7 +203,9 @@ RSpec.describe 'getting list of branch rules for a project', feature_category: :
               'matchingBranchesCount' => branch_rule_b.matching_branches_count,
               'branchProtection' => {
                 "allowForcePush" => false,
-                "codeOwnerApprovalRequired" => false
+                "codeOwnerApprovalRequired" => false,
+                "modificationBlockedByPolicy" => false,
+                "isGroupLevel" => false
               },
               'createdAt' => branch_rule_b.created_at.iso8601,
               'updatedAt' => branch_rule_b.updated_at.iso8601,
@@ -230,7 +242,9 @@ RSpec.describe 'getting list of branch rules for a project', feature_category: :
                 'matchingBranchesCount' => group_branch_rule.matching_branches_count,
                 'branchProtection' => {
                   "allowForcePush" => false,
-                  "codeOwnerApprovalRequired" => false
+                  "codeOwnerApprovalRequired" => false,
+                  "modificationBlockedByPolicy" => false,
+                  "isGroupLevel" => true
                 },
                 'createdAt' => group_branch_rule.created_at.iso8601,
                 'updatedAt' => group_branch_rule.updated_at.iso8601,

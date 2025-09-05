@@ -52,6 +52,11 @@ export default {
       required: false,
       default: true,
     },
+    isSystemNote: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   computed: {
     noteId() {
@@ -64,7 +69,7 @@ export default {
 <template>
   <div :id="noteId" class="gl-flex gl-items-center">
     <div class="circle-icon-container gl-shrink-0 gl-self-start" :class="iconClass">
-      <gl-icon :size="16" :name="iconName" />
+      <gl-icon :size="16" :name="iconName" variant="subtle" />
     </div>
     <div class="gl-ml-5 gl-grow" data-testid="event-item-content">
       <note-header
@@ -72,6 +77,7 @@ export default {
         :author="author"
         :created-at="createdAt"
         :show-spinner="false"
+        :is-system-note="isSystemNote"
         class="gl-pb-0 gl-pl-0"
       >
         <slot name="header-message"><template v-if="createdAt">&middot;</template></slot>

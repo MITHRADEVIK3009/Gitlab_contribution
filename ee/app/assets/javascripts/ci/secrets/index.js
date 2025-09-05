@@ -1,30 +1,27 @@
+import { GlToast } from '@gitlab/ui';
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import createDefaultClient from '~/lib/graphql';
 import { injectVueAppBreadcrumbs } from '~/lib/utils/breadcrumbs';
-import { TYPENAME_GROUP, TYPENAME_PROJECT } from '~/graphql_shared/constants';
-import { convertToGraphQLId } from '~/graphql_shared/utils';
-import { resolvers, cacheConfig } from './graphql/settings';
-import getSecretsQuery from './graphql/queries/client/get_secrets.query.graphql';
-
 import createRouter from './router';
-
 import SecretsApp from './components/secrets_app.vue';
 import SecretsBreadcrumbs from './components/secrets_breadcrumbs.vue';
-
-import { mockGroupSecretsData, mockProjectSecretsData } from './mock_data';
+import { ENTITY_GROUP, ENTITY_PROJECT } from './constants';
 
 Vue.use(VueApollo);
+Vue.use(GlToast);
 
 const apolloProvider = new VueApollo({
-  defaultClient: createDefaultClient(resolvers, { cacheConfig }),
+  defaultClient: createDefaultClient(),
 });
 
 // eslint-disable-next-line max-params
 const initSecretsApp = (el, app, props, basePath) => {
   const router = createRouter(basePath, props);
 
-  injectVueAppBreadcrumbs(router, SecretsBreadcrumbs);
+  if (window.location.href.includes(basePath)) {
+    injectVueAppBreadcrumbs(router, SecretsBreadcrumbs);
+  }
 
   return new Vue({
     el,
@@ -44,24 +41,9 @@ export const initGroupSecretsApp = () => {
     return false;
   }
 
-  const { groupPath, groupId, basePath } = el.dataset;
+  const { groupPath, basePath } = el.dataset;
 
-  apolloProvider.clients.defaultClient.cache.writeQuery({
-    query: getSecretsQuery,
-    variables: { fullPath: groupPath, isGroup: true },
-    data: {
-      group: {
-        id: convertToGraphQLId(TYPENAME_GROUP, groupId),
-        fullPath: groupPath,
-        secrets: {
-          count: mockGroupSecretsData.length,
-          nodes: mockGroupSecretsData,
-        },
-      },
-    },
-  });
-
-  return initSecretsApp(el, SecretsApp, { groupPath, groupId }, basePath);
+  return initSecretsApp(el, SecretsApp, { entity: ENTITY_GROUP, fullPath: groupPath }, basePath);
 };
 
 export const initProjectSecretsApp = () => {
@@ -71,22 +53,12 @@ export const initProjectSecretsApp = () => {
     return false;
   }
 
-  const { projectPath, projectId, basePath } = el.dataset;
+  const { projectPath, basePath } = el.dataset;
 
-  apolloProvider.clients.defaultClient.cache.writeQuery({
-    query: getSecretsQuery,
-    variables: { fullPath: projectPath, isProject: true },
-    data: {
-      project: {
-        id: convertToGraphQLId(TYPENAME_PROJECT, projectId),
-        fullPath: projectPath,
-        secrets: {
-          count: mockProjectSecretsData.length,
-          nodes: mockProjectSecretsData,
-        },
-      },
-    },
-  });
-
-  return initSecretsApp(el, SecretsApp, { projectPath, projectId }, basePath);
+  return initSecretsApp(
+    el,
+    SecretsApp,
+    { entity: ENTITY_PROJECT, fullPath: projectPath },
+    basePath,
+  );
 };

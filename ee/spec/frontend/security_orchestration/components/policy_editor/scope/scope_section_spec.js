@@ -1,4 +1,4 @@
-import Vue from 'vue';
+import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import { GlAlert, GlSprintf, GlIcon } from '@gitlab/ui';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
@@ -13,13 +13,14 @@ import ScopeSectionAlert from 'ee/security_orchestration/components/policy_edito
 import getSppLinkedProjectsGroups from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_groups.graphql';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import {
-  PROJECTS_WITH_FRAMEWORK,
   ALL_PROJECTS_IN_GROUP,
+  CSP_SCOPE_TYPE_LISTBOX_ITEMS,
+  CSP_SCOPE_TYPE_WITHOUT_GROUP_LISTBOX_ITEMS,
+  PROJECTS_WITH_FRAMEWORK,
   SPECIFIC_PROJECTS,
   EXCEPT_PROJECTS,
   WITHOUT_EXCEPTIONS,
   PROJECT_SCOPE_TYPE_LISTBOX_ITEMS,
-  PROJECT_TO_GROUP_SCOPE_TYPE_LISTBOX_ITEMS,
   ALL_PROJECTS_IN_LINKED_GROUPS,
 } from 'ee/security_orchestration/components/policy_editor/scope/constants';
 import {
@@ -68,11 +69,12 @@ describe('PolicyScope', () => {
         ...propsData,
       },
       provide: {
-        existingPolicy: null,
-        namespaceType: NAMESPACE_TYPES.GROUP,
-        namespacePath: 'gitlab-org',
-        rootNamespacePath: 'gitlab-org-root',
         assignedPolicyProject: defaultAssignedPolicyProject,
+        designatedAsCsp: false,
+        existingPolicy: null,
+        namespacePath: 'gitlab-org',
+        namespaceType: NAMESPACE_TYPES.GROUP,
+        rootNamespacePath: 'gitlab-org-root',
         ...provide,
       },
       stubs: {
@@ -331,21 +333,8 @@ describe('PolicyScope', () => {
       });
 
       describe('project level with policy group scope', () => {
-        it('does not renders group selector when SPP has linked items but flag is disabled', async () => {
-          await createComponentForSPP();
-
-          await findProjectScopeTypeDropdown().vm.$emit('select', ALL_PROJECTS_IN_LINKED_GROUPS);
-          expect(findScopeGroupSelector().exists()).toBe(false);
-        });
-
         it('renders group selector when SPP has linked items', async () => {
-          await createComponentForSPP({
-            provide: {
-              glFeatures: {
-                policyGroupScopeProject: true,
-              },
-            },
-          });
+          await createComponentForSPP();
 
           await findProjectScopeTypeDropdown().vm.$emit('select', ALL_PROJECTS_IN_LINKED_GROUPS);
           expect(findScopeGroupSelector().exists()).toBe(true);
@@ -353,13 +342,7 @@ describe('PolicyScope', () => {
         });
 
         it('selects policy group scope on project level for SPP', async () => {
-          await createComponentForSPP({
-            provide: {
-              glFeatures: {
-                policyGroupScopeProject: true,
-              },
-            },
-          });
+          await createComponentForSPP();
 
           await findProjectScopeTypeDropdown().vm.$emit('select', ALL_PROJECTS_IN_LINKED_GROUPS);
           await findScopeGroupSelector().vm.$emit('changed', {
@@ -375,13 +358,10 @@ describe('PolicyScope', () => {
           ]);
         });
 
-        it('does not renders group selector when SPP has no linked items but flag is enabled', async () => {
+        it('does not render group selector when SPP has no linked items', async () => {
           createComponent({
             provide: {
               namespaceType: NAMESPACE_TYPES.PROJECT,
-              glFeatures: {
-                policyGroupScopeProject: true,
-              },
             },
           });
 
@@ -552,33 +532,30 @@ describe('PolicyScope', () => {
   describe('namespace', () => {
     it.each`
       namespaceType              | expectedResult
-      ${NAMESPACE_TYPES.GROUP}   | ${'gitlab-org'}
+      ${NAMESPACE_TYPES.GROUP}   | ${'gitlab-org-root'}
       ${NAMESPACE_TYPES.PROJECT} | ${'gitlab-org-root'}
-    `(
-      'queries different namespaces on group and project level',
-      async ({ namespaceType, expectedResult }) => {
-        createComponent({
-          provide: {
-            namespaceType,
-          },
-          handler: mockLinkedSppItemsResponse({
-            projects: [
-              { id: '1', name: 'name1', fullPath: 'fullPath1' },
-              { id: '2', name: 'name2', fullPath: 'fullPath2' },
-            ],
-            groups: [
-              { id: '1', name: 'name1', fullPath: 'fullPath1', descendantGroups: { nodes: [] } },
-              { id: '2', name: 'name2', fullPath: 'fullPath2', descendantGroups: { nodes: [] } },
-            ],
-          }),
-        });
+    `('queries different namespaces on $namespaceType level', async ({ namespaceType }) => {
+      createComponent({
+        provide: {
+          namespaceType,
+        },
+        handler: mockLinkedSppItemsResponse({
+          projects: [
+            { id: '1', name: 'name1', fullPath: 'fullPath1' },
+            { id: '2', name: 'name2', fullPath: 'fullPath2' },
+          ],
+          groups: [
+            { id: '1', name: 'name1', fullPath: 'fullPath1', descendantGroups: { nodes: [] } },
+            { id: '2', name: 'name2', fullPath: 'fullPath2', descendantGroups: { nodes: [] } },
+          ],
+        }),
+      });
 
-        await waitForPromises();
-        await findProjectScopeTypeDropdown().vm.$emit('select', SPECIFIC_PROJECTS);
+      await waitForPromises();
+      await findProjectScopeTypeDropdown().vm.$emit('select', SPECIFIC_PROJECTS);
 
-        expect(findScopeProjectSelector().props('groupFullPath')).toBe(expectedResult);
-      },
-    );
+      expect(findScopeProjectSelector().exists()).toBe(true);
+    });
   });
 
   describe('error message and validation', () => {
@@ -660,20 +637,13 @@ describe('PolicyScope', () => {
   describe('policy group scope', () => {
     describe('initial selection', () => {
       beforeEach(() => {
-        createComponent({
-          provide: {
-            glFeatures: {
-              policyGroupScope: true,
-            },
-          },
-        });
+        createComponent();
       });
 
       it('has group scope type in scope dropdown', () => {
-        expect(findProjectScopeTypeDropdown().props('items')).toEqual([
-          ...PROJECT_SCOPE_TYPE_LISTBOX_ITEMS,
-          ...PROJECT_TO_GROUP_SCOPE_TYPE_LISTBOX_ITEMS,
-        ]);
+        expect(findProjectScopeTypeDropdown().props('items')).toEqual(
+          PROJECT_SCOPE_TYPE_LISTBOX_ITEMS,
+        );
       });
 
       it('should select including groups', async () => {
@@ -681,9 +651,6 @@ describe('PolicyScope', () => {
 
         expect(findScopeProjectSelector().exists()).toBe(false);
         expect(findScopeGroupSelector().exists()).toBe(true);
-        expect(findScopeGroupSelector().props('fullPath')).toBe(
-          defaultAssignedPolicyProject.fullPath,
-        );
 
         findScopeGroupSelector().vm.$emit('changed', {
           groups: {
@@ -746,11 +713,6 @@ describe('PolicyScope', () => {
               },
             },
           },
-          provide: {
-            glFeatures: {
-              policyGroupScope: true,
-            },
-          },
         });
 
         expect(findScopeGroupSelector().exists()).toBe(true);
@@ -764,11 +726,6 @@ describe('PolicyScope', () => {
               groups: {
                 including: [{ id: 1 }, { id: 2 }],
               },
-            },
-          },
-          provide: {
-            glFeatures: {
-              policyGroupScope: true,
             },
           },
         });
@@ -791,11 +748,6 @@ describe('PolicyScope', () => {
               projects: {
                 excluding: [{ id: 1 }, { id: 2 }],
               },
-            },
-          },
-          provide: {
-            glFeatures: {
-              policyGroupScope: true,
             },
           },
         });
@@ -823,15 +775,66 @@ describe('PolicyScope', () => {
               },
             },
           },
-          provide: {
-            glFeatures: {
-              policyGroupScope: true,
-            },
-          },
         });
 
         expect(findScopeGroupSelector().exists()).toBe(true);
         expect(findScopeProjectSelector().exists()).toBe(false);
+      });
+    });
+  });
+
+  describe('global compliance security policies group', () => {
+    describe('scope type selection', () => {
+      beforeEach(() => {
+        createComponent({ provide: { designatedAsCsp: true } });
+      });
+
+      it('renders CSP scope dropdown items', () => {
+        expect(findProjectScopeTypeDropdown().props('items')).toEqual(
+          CSP_SCOPE_TYPE_WITHOUT_GROUP_LISTBOX_ITEMS,
+        );
+      });
+
+      it('displays CSP scope text as toggle text', () => {
+        expect(findProjectScopeTypeDropdown().props('toggleText')).toBe(
+          'all projects in this instance',
+        );
+      });
+
+      it('renders ALL_PROJECTS_IN_GROUP as default selected value', () => {
+        expect(findProjectScopeTypeDropdown().props('selected')).toBe(ALL_PROJECTS_IN_GROUP);
+      });
+
+      it('displays exception dropdown by default', () => {
+        expect(findScopeProjectSelector().exists()).toBe(true);
+      });
+    });
+
+    it('shows CSP group scope dropdown items if groups are present', () => {
+      createComponent({
+        propsData: { policyScope: { groups: { including: [{ id: 3 }] } } },
+        provide: { designatedAsCsp: true },
+      });
+
+      expect(findProjectScopeTypeDropdown().props('items')).toEqual(CSP_SCOPE_TYPE_LISTBOX_ITEMS);
+    });
+
+    describe('scope selection behavior', () => {
+      it('renders exception dropdown when CSP instance scope is selected', () => {
+        createComponent({ provide: { designatedAsCsp: true } });
+
+        findProjectScopeTypeDropdown().vm.$emit('select', ALL_PROJECTS_IN_GROUP);
+
+        expect(findScopeProjectSelector().exists()).toBe(true);
+      });
+
+      it('updates toggle text when scope changes in CSP context', async () => {
+        createComponent({ provide: { designatedAsCsp: true } });
+
+        findProjectScopeTypeDropdown().vm.$emit('select', SPECIFIC_PROJECTS);
+        await nextTick();
+
+        expect(findProjectScopeTypeDropdown().props('toggleText')).toBe('specific projects');
       });
     });
   });

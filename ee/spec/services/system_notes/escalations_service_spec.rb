@@ -12,7 +12,7 @@ RSpec.describe SystemNotes::EscalationsService, feature_category: :incident_mana
   let_it_be(:escalation_policy) { create(:incident_management_escalation_policy, project: project) }
 
   describe '#notify_via_escalation' do
-    subject { described_class.new(noteable: noteable, project: project).notify_via_escalation([user, user_2], escalation_policy: escalation_policy, type: type) }
+    subject { described_class.new(noteable: noteable, container: project).notify_via_escalation([user, user_2], escalation_policy: escalation_policy, type: type) }
 
     let_it_be(:noteable) { create(:alert_management_alert, project: project) }
     let_it_be(:type) { :alert }
@@ -21,7 +21,7 @@ RSpec.describe SystemNotes::EscalationsService, feature_category: :incident_mana
       let(:action) { 'new_alert_added' }
     end
 
-    it 'posts the correct text to the system note', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/484424' do
+    it 'posts the correct text to the system note' do
       expect(subject.note).to match("notified #{user.to_reference} and #{user_2.to_reference} of this #{type} via escalation policy **#{escalation_policy.name}**")
     end
   end
@@ -32,7 +32,7 @@ RSpec.describe SystemNotes::EscalationsService, feature_category: :incident_mana
 
     subject do
       described_class
-      .new(noteable: noteable, project: project)
+      .new(noteable: noteable, container: project)
       .start_escalation(escalation_policy, user)
     end
 
@@ -40,7 +40,7 @@ RSpec.describe SystemNotes::EscalationsService, feature_category: :incident_mana
       let(:action) { 'paging_started' }
     end
 
-    it 'posts the correct text to the system note', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/484427' do
+    it 'posts the correct text to the system note' do
       expect(subject.note).to match("paged escalation policy [#{escalation_policy.name}](#{project_incident_management_escalation_policies_path(project)})")
     end
   end

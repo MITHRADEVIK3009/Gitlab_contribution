@@ -27,10 +27,18 @@ module GitlabSubscriptions
         user_ids_to_delete = user_ids_with_delete_priority.first(overage_count)
 
         user_ids_to_delete.each_slice(BATCH_SIZE) do |user_ids|
-          removed_seats_count += add_on_purchase.assigned_users.by_user(user_ids).delete_all
+          deletable_assigned_users = add_on_purchase.assigned_users.by_user(user_ids)
+          count = deletable_assigned_users.count
+          removed_seats_count += count
+
+          log_reconcile_user_add_on_assignments_deletion(user_ids)
+
+          # rubocop:disable Cop/DestroyAll -- callbacks required
+          deletable_assigned_users.destroy_all
+          # rubocop:enable Cop/DestroyAll
 
           cache_keys = user_ids.map do |user_id|
-            format(User::DUO_PRO_ADD_ON_CACHE_KEY, user_id: user_id)
+            User.duo_pro_cache_key_formatted(user_id)
           end
 
           Gitlab::Instrumentation::RedisClusterValidator.allow_cross_slot_commands do
@@ -64,12 +72,22 @@ module GitlabSubscriptions
         ).execute.then(&:payload)
       end
 
+      def log_reconcile_user_add_on_assignments_deletion(user_ids)
+        Gitlab::AppLogger.info(
+          message: 'ReconcileSeatOverageService destroyed UserAddOnAssignments',
+          user_ids: user_ids.to_a,
+          add_on: add_on_purchase.add_on.name,
+          add_on_purchase: add_on_purchase.id,
+          namespace: add_on_purchase.namespace&.path
+        )
+      end
+
       def log_event(deleted_count)
         Gitlab::AppLogger.info(
-          message: 'AddOnPurchase seat overage was reconciled',
+          message: 'ReconcileSeatOverageService removed AddOnPurchase seat overage',
           deleted_overage_count: deleted_count,
           add_on: add_on_purchase.add_on.name,
-          add_on_purchase_id: add_on_purchase.id
+          add_on_purchase: add_on_purchase.id
         )
       end
     end

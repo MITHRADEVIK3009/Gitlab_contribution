@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe GitlabSchema.types['Group'], feature_category: :groups_and_projects do
+  using RSpec::Parameterized::TableSyntax
+
   describe 'nested epic request' do
     it { expect(described_class).to have_graphql_field(:epicsEnabled) }
     it { expect(described_class).to have_graphql_field(:epic) }
@@ -15,8 +17,11 @@ RSpec.describe GitlabSchema.types['Group'], feature_category: :groups_and_projec
   it { expect(described_class).to have_graphql_field(:iteration_cadences) }
   it { expect(described_class).to have_graphql_field(:vulnerabilities) }
   it { expect(described_class).to have_graphql_field(:vulnerability_scanners) }
+  it { expect(described_class).to have_graphql_field(:vulnerability_namespace_statistic) }
+  it { expect(described_class).to have_graphql_field(:vulnerability_severities_count) }
   it { expect(described_class).to have_graphql_field(:vulnerabilities_count_by_day) }
   it { expect(described_class).to have_graphql_field(:vulnerability_grades) }
+  it { expect(described_class).to have_graphql_field(:analyzer_statuses) }
   it { expect(described_class).to have_graphql_field(:code_coverage_activities) }
   it { expect(described_class).to have_graphql_field(:stats) }
   it { expect(described_class).to have_graphql_field(:billable_members_count) }
@@ -30,6 +35,7 @@ RSpec.describe GitlabSchema.types['Group'], feature_category: :groups_and_projec
   it { expect(described_class).to have_graphql_field(:project_compliance_standards_adherence) }
   it { expect(described_class).to have_graphql_field(:amazon_s3_configurations) }
   it { expect(described_class).to have_graphql_field(:member_roles) }
+  it { expect(described_class).to have_graphql_field(:standard_role) }
   it { expect(described_class).to have_graphql_field(:standard_roles) }
   it { expect(described_class).to have_graphql_field(:pending_members) }
   it { expect(described_class).to have_graphql_field(:value_streams) }
@@ -38,16 +44,23 @@ RSpec.describe GitlabSchema.types['Group'], feature_category: :groups_and_projec
   it { expect(described_class).to have_graphql_field(:value_stream_analytics) }
   it { expect(described_class).to have_graphql_field(:duo_features_enabled) }
   it { expect(described_class).to have_graphql_field(:lock_duo_features_enabled) }
-  it { expect(described_class).to have_graphql_field(:marked_for_deletion_on) }
   it { expect(described_class).to have_graphql_field(:ai_metrics) }
   it { expect(described_class).to have_graphql_field(:ai_usage_data) }
   it { expect(described_class).to have_graphql_field(:ai_user_metrics) }
-  it { expect(described_class).to have_graphql_field(:is_adjourned_deletion_enabled) }
-  it { expect(described_class).to have_graphql_field(:permanent_deletion_date) }
   it { expect(described_class).to have_graphql_field(:pending_member_approvals) }
+  it { expect(described_class).to have_graphql_field(:compliance_framework_coverage_summary) }
   it { expect(described_class).to have_graphql_field(:dependencies) }
   it { expect(described_class).to have_graphql_field(:components) }
   it { expect(described_class).to have_graphql_field(:custom_fields) }
+  it { expect(described_class).to have_graphql_field(:compliance_requirement_coverage) }
+  it { expect(described_class).to have_graphql_field(:project_compliance_requirements_status) }
+  it { expect(described_class).to have_graphql_field(:component_versions) }
+  it { expect(described_class).to have_graphql_field(:compliance_requirement_control_coverage) }
+  it { expect(described_class).to have_graphql_field(:maven_virtual_registries) }
+  it { expect(described_class).to have_graphql_field(:security_metrics) }
+  it { expect(described_class).to have_graphql_field(:project_compliance_violations) }
+  it { expect(described_class).to have_graphql_field(:compliance_frameworks_needing_attention) }
+  it { expect(described_class).to have_graphql_field(:web_based_commit_signing_enabled) }
 
   describe 'components' do
     let_it_be(:guest) { create(:user) }
@@ -206,6 +219,149 @@ RSpec.describe GitlabSchema.types['Group'], feature_category: :groups_and_projec
     end
   end
 
+  describe 'vulnerability_identifier_search' do
+    subject(:search_results) do
+      GitlabSchema.execute(query, context: { current_user: current_user }).as_json
+    end
+
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, namespace: group) }
+    let_it_be(:user) { create(:user) }
+    let_it_be(:other_user) { create(:user) }
+
+    let_it_be(:identifier) do
+      create(:vulnerabilities_identifier, project: project, external_type: 'cwe', name: 'CWE-23')
+    end
+
+    let_it_be(:vulnerability_statistic) do
+      create(:vulnerability_statistic, project: project)
+    end
+
+    let(:query) do
+      %(
+        query {
+          group(fullPath: "#{group.full_path}") {
+            vulnerabilityIdentifierSearch(name: "cwe") {
+            }
+          }
+        }
+      )
+    end
+
+    before do
+      stub_licensed_features(security_dashboard: true, dependency_scanning: true)
+      group.add_developer(user)
+    end
+
+    context 'when the user has access' do
+      let(:current_user) { user }
+
+      it 'returns the matching search result' do
+        results = search_results.dig('data', 'group', 'vulnerabilityIdentifierSearch')
+        expect(results).to contain_exactly(identifier.name)
+      end
+    end
+
+    context 'when user do not have access' do
+      let(:current_user) { other_user }
+
+      it 'returns nil' do
+        results = search_results.dig('data', 'group', 'vulnerabilityIdentifierSearch')
+        expect(results).to be_nil
+      end
+    end
+  end
+
+  describe 'vulnerability_namespace_statistic' do
+    subject(:search_results) do
+      GitlabSchema.execute(query, context: { current_user: user }).as_json
+    end
+
+    let_it_be(:group) { create(:group) }
+    let_it_be(:user) { create(:user) }
+
+    let(:query) do
+      <<~GQL
+        query {
+          group(fullPath: "#{group.full_path}") {
+            vulnerabilityNamespaceStatistic {
+              updatedAt
+            }
+          }
+        }
+      GQL
+    end
+
+    before do
+      group.add_maintainer(user)
+    end
+
+    context 'when feature is available' do
+      it 'returns data' do
+        stub_licensed_features(security_inventory: true)
+
+        results = search_results.dig('data', 'group', 'vulnerabilityNamespaceStatistic')
+        expect(results.present?).to eq(true)
+      end
+    end
+
+    context 'when feature is not available' do
+      it 'returns nil' do
+        stub_licensed_features(security_inventory: false)
+
+        results = search_results.dig('data', 'group', 'vulnerabilityNamespaceStatistic')
+        expect(results).to be_nil
+      end
+    end
+  end
+
+  describe 'analyzer_statuses' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:group_analyzer_statuses) { create(:analyzer_namespace_status, namespace: group) }
+    let_it_be(:user) { create(:user) }
+
+    where(:user_role, :licensed_feature, :data_expected) do
+      :guest      | false | false
+      :guest      | true  | false
+      :developer  | false | false
+      :developer  | true  | true
+      :reporter   | false | false
+      :reporter   | true  | false
+      :maintainer | false | false
+      :maintainer | true  | true
+      :owner      | false | false
+      :owner      | true  | true
+    end
+
+    with_them do
+      let(:query) do
+        <<~GQL
+          query {
+            group(fullPath: "#{group.full_path}") {
+              analyzerStatuses {
+                analyzerType
+              }
+            }
+          }
+        GQL
+      end
+
+      before do
+        stub_licensed_features(security_inventory: licensed_feature)
+        group.add_member(user, user_role)
+      end
+
+      subject(:search_results) do
+        GitlabSchema.execute(query, context: { current_user: user }).as_json
+      end
+
+      it 'returns data only when expected' do
+        results = search_results.dig('data', 'group', 'analyzerStatuses')
+        expect(results.present?).to be(data_expected)
+      end
+    end
+  end
+
   describe '#epics_enabled?' do
     let_it_be(:current_user) { create(:user) }
     let_it_be(:group) { create(:group) }
@@ -330,78 +486,54 @@ RSpec.describe GitlabSchema.types['Group'], feature_category: :groups_and_projec
   describe 'dora field' do
     subject { described_class.fields['dora'] }
 
-    it { is_expected.to have_graphql_type(Types::DoraType) }
+    it { is_expected.to have_graphql_type(Types::Analytics::Dora::GroupDoraType) }
   end
 
-  describe 'group adjourned deletion fields', feature_category: :groups_and_projects do
-    let_it_be(:user) { create(:user) }
-    let_it_be(:pending_delete_group) { create(:group_with_deletion_schedule, marked_for_deletion_on: Time.current) }
+  describe 'component_versions' do
+    subject { described_class.fields['componentVersions'] }
 
+    it { is_expected.to have_non_null_graphql_type(::Types::Sbom::ComponentVersionType.connection_type) }
+    it { is_expected.to have_graphql_resolver(::Resolvers::Sbom::ComponentVersionResolver) }
+
+    it { is_expected.to include_graphql_arguments(:component_name) }
+  end
+
+  describe 'maven virtual registries' do
+    let_it_be(:current_user) { create(:user) }
+    let_it_be(:group) { create(:group, :private) }
+    let_it_be(:registry) { create(:virtual_registries_packages_maven_registry, group: group) }
     let_it_be(:query) do
       %(
         query {
-          group(fullPath: "#{pending_delete_group.full_path}") {
-            markedForDeletionOn
-            isAdjournedDeletionEnabled
-            permanentDeletionDate
+          group(fullPath: "#{group.full_path}") {
+            mavenVirtualRegistries {
+              nodes {
+                id
+                name
+              }
+            }
           }
         }
       )
     end
 
+    subject(:query_result) { GitlabSchema.execute(query, context: { current_user: current_user }).as_json }
+
     before do
-      pending_delete_group.add_developer(user)
+      group.add_member(current_user, Gitlab::Access::MAINTAINER)
+      stub_config(dependency_proxy: { enabled: true })
+      stub_licensed_features(packages_virtual_registry: true)
     end
 
-    subject(:group_data) do
-      result = GitlabSchema.execute(query, context: { current_user: user }).as_json
-      {
-        marked_for_deletion_on: result.dig('data', 'group', 'markedForDeletionOn'),
-        is_adjourned_deletion_enabled: result.dig('data', 'group', 'isAdjournedDeletionEnabled'),
-        permanent_deletion_date: result.dig('data', 'group', 'permanentDeletionDate')
-      }
-    end
-
-    context 'with adjourned deletion disabled' do
+    context 'with the maven virtual registry feature flag turned off' do
       before do
-        allow_next_found_instance_of(Group) do |group|
-          allow(group).to receive(:adjourned_deletion?).and_return(false)
-        end
+        stub_feature_flags(maven_virtual_registry: false)
       end
 
-      it 'marked_for_deletion_on returns nil' do
-        expect(group_data[:marked_for_deletion_on]).to be_nil
-      end
+      it 'returns null for the maven registries field' do
+        maven_registries = query_result.dig(*%w[data group mavenVirtualRegistries])
 
-      it 'is_adjourned_deletion_enabled returns false' do
-        expect(group_data[:is_adjourned_deletion_enabled]).to be false
-      end
-
-      it 'permanent_deletion_date returns nil' do
-        expect(group_data[:permanent_deletion_date]).to be_nil
-      end
-    end
-
-    context 'with adjourned deletion enabled' do
-      before do
-        allow_next_found_instance_of(Group) do |group|
-          allow(group).to receive(:adjourned_deletion?).and_return(true)
-        end
-      end
-
-      it 'marked_for_deletion_on returns correct date' do
-        marked_for_deletion_on_time = Time.zone.parse(group_data[:marked_for_deletion_on])
-
-        expect(marked_for_deletion_on_time).to eq(pending_delete_group.marked_for_deletion_on.iso8601)
-      end
-
-      it 'is_adjourned_deletion_enabled returns true' do
-        expect(group_data[:is_adjourned_deletion_enabled]).to be true
-      end
-
-      it 'permanent_deletion_date returns correct date' do
-        expect(group_data[:permanent_deletion_date]).to \
-          eq(pending_delete_group.permanent_deletion_date(Time.now.utc).strftime('%F'))
+        expect(maven_registries).to be_nil
       end
     end
   end

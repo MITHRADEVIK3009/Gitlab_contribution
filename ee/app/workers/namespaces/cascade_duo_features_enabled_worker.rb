@@ -19,22 +19,7 @@ module Namespaces
       group = Group.find(group_id)
       duo_features_enabled = group.namespace_settings.duo_features_enabled
 
-      projects = group.all_projects
-      subgroups = group.self_and_descendants
-
-      projects.each_batch do |batch|
-        project_ids_to_update = batch.pluck_primary_key
-        ProjectSetting.for_projects(project_ids_to_update)
-                      .duo_features_set(!duo_features_enabled)
-                      .update_all(duo_features_enabled: duo_features_enabled)
-      end
-
-      subgroups.each_batch do |batch|
-        namespace_ids = batch.pluck_primary_key
-        NamespaceSetting.for_namespaces(namespace_ids)
-                        .duo_features_set(!duo_features_enabled)
-                        .update_all(duo_features_enabled: duo_features_enabled)
-      end
+      ::Ai::CascadeDuoFeaturesEnabledService.new(duo_features_enabled).cascade_for_group(group)
     end
   end
 end

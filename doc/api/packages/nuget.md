@@ -2,27 +2,35 @@
 stage: Package
 group: Package Registry
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+title: NuGet API
 ---
 
-# NuGet API
+{{< details >}}
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** GitLab.com, Self-managed, GitLab Dedicated
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
 
-This is the API documentation for [NuGet Packages](../../user/packages/nuget_repository/index.md).
+{{< /details >}}
 
-WARNING:
+This is the API documentation for [NuGet Packages](../../user/packages/nuget_repository/_index.md).
+
+{{< alert type="warning" >}}
+
 This API is used by the [NuGet package manager client](https://www.nuget.org/)
 and is generally not meant for manual consumption.
 
-For instructions on how to upload and install NuGet packages from the GitLab
-Package Registry, see the [NuGet package registry documentation](../../user/packages/nuget_repository/index.md).
+{{< /alert >}}
 
-NOTE:
+For instructions on how to upload and install NuGet packages from the GitLab
+package registry, see the [NuGet package registry documentation](../../user/packages/nuget_repository/_index.md).
+
+{{< alert type="note" >}}
+
 These endpoints do not adhere to the standard API authentication methods.
-See the [NuGet package registry documentation](../../user/packages/nuget_repository/index.md)
+See the [NuGet package registry documentation](../../user/packages/nuget_repository/_index.md)
 for details on which headers and token types are supported. Undocumented authentication methods might be removed in the future.
+
+{{< /alert >}}
 
 ## Package index
 
@@ -38,7 +46,8 @@ GET projects/:id/packages/nuget/download/:package_name/index
 | `package_name` | string | yes      | The name of the package. |
 
 ```shell
-curl --user <username>:<personal_access_token> "https://gitlab.example.com/api/v4/projects/1/packages/nuget/download/MyNuGetPkg/index"
+curl --user <username>:<personal_access_token> \
+  --url "https://gitlab.example.com/api/v4/projects/1/packages/nuget/download/MyNuGetPkg/index"
 ```
 
 Example response:
@@ -67,20 +76,33 @@ GET projects/:id/packages/nuget/download/:package_name/:package_version/:package
 | `package_filename`| string | yes      | The name of the file. |
 
 ```shell
-curl --user <username>:<personal_access_token> "https://gitlab.example.com/api/v4/projects/1/packages/nuget/download/MyNuGetPkg/1.3.0.17/mynugetpkg.1.3.0.17.nupkg"
+curl --user <username>:<personal_access_token> \
+  --url "https://gitlab.example.com/api/v4/projects/1/packages/nuget/download/MyNuGetPkg/1.3.0.17/mynugetpkg.1.3.0.17.nupkg"
 ```
 
 Write the output to a file:
 
 ```shell
-curl --user <username>:<personal_access_token> "https://gitlab.example.com/api/v4/projects/1/packages/nuget/download/MyNuGetPkg/1.3.0.17/mynugetpkg.1.3.0.17.nupkg" > MyNuGetPkg.1.3.0.17.nupkg
+curl --user <username>:<personal_access_token> \
+  --url "https://gitlab.example.com/api/v4/projects/1/packages/nuget/download/MyNuGetPkg/1.3.0.17/mynugetpkg.1.3.0.17.nupkg" > MyNuGetPkg.1.3.0.17.nupkg
 ```
 
 This writes the downloaded file to `MyNuGetPkg.1.3.0.17.nupkg` in the current directory.
 
+{{< alert type="note" >}}
+
+This API returns a `404` status when you use [group endpoints](#group-level). Use the NuGet package manager CLI to
+[install packages](../../user/packages/nuget_repository/_index.md#install-a-package) with group endpoints to avoid this error.
+
+{{< /alert >}}
+
 ## Upload a package file
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/416404) in GitLab 16.2 for NuGet v2 feed.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/416404) in GitLab 16.2 for NuGet v2 feed.
+
+{{< /history >}}
 
 Upload a NuGet package file:
 
@@ -109,7 +131,7 @@ Upload a NuGet package file:
   curl --request PUT \
       --form 'package=@path/to/mynugetpkg.1.3.0.17.nupkg' \
       --user <username>:<personal_access_token> \
-      "https://gitlab.example.com/api/v4/projects/1/packages/nuget/"
+      --url "https://gitlab.example.com/api/v4/projects/1/packages/nuget/"
   ```
 
 - For NuGet v2 feed:
@@ -118,7 +140,7 @@ Upload a NuGet package file:
   curl --request PUT \
       --form 'package=@path/to/mynugetpkg.1.3.0.17.nupkg' \
       --user <username>:<personal_access_token> \
-      "https://gitlab.example.com/api/v4/projects/1/packages/nuget/v2"
+      --url "https://gitlab.example.com/api/v4/projects/1/packages/nuget/v2"
   ```
 
 ## Upload a symbol package file
@@ -140,7 +162,7 @@ PUT projects/:id/packages/nuget/symbolpackage
 curl --request PUT \
      --form 'package=@path/to/mynugetpkg.1.3.0.17.snupkg' \
      --user <username>:<personal_access_token> \
-     "https://gitlab.example.com/api/v4/projects/1/packages/nuget/symbolpackage"
+     --url "https://gitlab.example.com/api/v4/projects/1/packages/nuget/symbolpackage"
 ```
 
 ## Route prefix
@@ -206,7 +228,11 @@ Example response:
 
 ### V3 source feed/protocol
 
-> - [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/214674) to be public in GitLab 16.1.
+{{< history >}}
+
+- [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/214674) to be public in GitLab 16.1.
+
+{{< /history >}}
 
 Returns a list of available API resources.
 Authentication is not required:
@@ -218,7 +244,7 @@ GET <route-prefix>/index
 Example Request:
 
 ```shell
-curl "https://gitlab.example.com/api/v4/projects/1/packages/nuget/index"
+curl --url "https://gitlab.example.com/api/v4/projects/1/packages/nuget/index"
 ```
 
 Example response:
@@ -292,7 +318,8 @@ GET <route-prefix>/metadata/:package_name/index
 | `package_name` | string | yes      | The name of the package. |
 
 ```shell
-curl --user <username>:<personal_access_token> "https://gitlab.example.com/api/v4/projects/1/packages/nuget/metadata/MyNuGetPkg/index"
+curl --user <username>:<personal_access_token> \
+  --url "https://gitlab.example.com/api/v4/projects/1/packages/nuget/metadata/MyNuGetPkg/index"
 ```
 
 Example response:
@@ -343,7 +370,8 @@ GET <route-prefix>/metadata/:package_name/:package_version
 | `package_version` | string | yes      | The version of the package. |
 
 ```shell
-curl --user <username>:<personal_access_token> "https://gitlab.example.com/api/v4/projects/1/packages/nuget/metadata/MyNuGetPkg/1.3.0.17"
+curl --user <username>:<personal_access_token> \
+  --url "https://gitlab.example.com/api/v4/projects/1/packages/nuget/metadata/MyNuGetPkg/1.3.0.17"
 ```
 
 Example response:
@@ -383,7 +411,8 @@ GET <route-prefix>/query
 | `prerelease` | boolean | no       | Include prerelease versions. Defaults to `true` if no value is supplied. |
 
 ```shell
-curl --user <username>:<personal_access_token> "https://gitlab.example.com/api/v4/projects/1/packages/nuget/query?q=MyNuGet"
+curl --user <username>:<personal_access_token> \
+  --url "https://gitlab.example.com/api/v4/projects/1/packages/nuget/query?q=MyNuGet"
 ```
 
 Example response:
@@ -417,7 +446,11 @@ Example response:
 
 ## Delete service
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/38275) in GitLab 16.5.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/38275) in GitLab 16.5.
+
+{{< /history >}}
 
 Delete a NuGet package:
 
@@ -434,7 +467,7 @@ DELETE projects/:id/packages/nuget/:package_name/:package_version
 ```shell
 curl --request DELETE \
      --user <username>:<personal_access_token> \
-     "https://gitlab.example.com/api/v4/projects/1/packages/nuget/MyNuGetPkg/1.3.0.17"
+     --url "https://gitlab.example.com/api/v4/projects/1/packages/nuget/MyNuGetPkg/1.3.0.17"
 ```
 
 Possible request responses:
@@ -448,7 +481,11 @@ Possible request responses:
 
 ## Download a debugging symbol file `.pdb`
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/416178) in GitLab 16.7.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/416178) in GitLab 16.7.
+
+{{< /history >}}
 
 Download a debugging symbol file (`.pdb`):
 
@@ -463,13 +500,15 @@ GET <route-prefix>/symbolfiles/:file_name/:signature/:file_name
 | `Symbolchecksum` | string | yes      | Required header. The checksum of the file. |
 
 ```shell
-curl --header "Symbolchecksum: SHA256:<file_checksum>" "https://gitlab.example.com/api/v4/projects/1/packages/nuget/symbolfiles/:file_name/:signature/:file_name"
+curl --header "Symbolchecksum: SHA256:<file_checksum>" \
+  --url "https://gitlab.example.com/api/v4/projects/1/packages/nuget/symbolfiles/:file_name/:signature/:file_name"
 ```
 
 Write the output to a file:
 
 ```shell
-curl --header "Symbolchecksum: SHA256:<file_checksum>" "https://gitlab.example.com/api/v4/projects/1/packages/nuget/symbolfiles/mynugetpkg.pdb/k813f89485474661234z7109cve5709eFFFFFFFF/mynugetpkg.pdb" > mynugetpkg.pdb
+curl --header "Symbolchecksum: SHA256:<file_checksum>" \
+  --url "https://gitlab.example.com/api/v4/projects/1/packages/nuget/symbolfiles/mynugetpkg.pdb/k813f89485474661234z7109cve5709eFFFFFFFF/mynugetpkg.pdb" > mynugetpkg.pdb
 ```
 
 Possible request responses:
@@ -483,7 +522,11 @@ Possible request responses:
 
 ## V2 Feed Metadata Endpoints
 
-> - Introduced in GitLab 16.3.
+{{< history >}}
+
+- Introduced in GitLab 16.3.
+
+{{< /history >}}
 
 ### $metadata endpoint
 
@@ -494,7 +537,7 @@ GET <route-prefix>/v2/$metadata
 ```
 
 ```shell
-curl "https://gitlab.example.com/api/v4/projects/1/packages/nuget/v2/$metadata"
+curl --url "https://gitlab.example.com/api/v4/projects/1/packages/nuget/v2/$metadata"
 ```
 
 Example response:
@@ -536,7 +579,11 @@ Example response:
 
 ### OData package entry endpoints
 
-> - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/127667) in GitLab 16.4.
+{{< history >}}
+
+- [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/127667) in GitLab 16.4.
+
+{{< /history >}}
 
 | Endpoint | Description |
 | -------- | ----------- |
@@ -545,7 +592,7 @@ Example response:
 | `GET projects/:id/packages/nuget/v2/Packages(Id='<package_name>',Version='<package_version>')` | Returns an OData XML document containing information about the package with the given name and version. |
 
 ```shell
-curl "https://gitlab.example.com/api/v4/projects/1/packages/nuget/v2/Packages(Id='mynugetpkg',Version='1.0.0')"
+curl --url "https://gitlab.example.com/api/v4/projects/1/packages/nuget/v2/Packages(Id='mynugetpkg',Version='1.0.0')"
 ```
 
 Example response:
@@ -562,14 +609,17 @@ Example response:
  </entry>
 ```
 
-NOTE:
+{{< alert type="note" >}}
+
 GitLab doesn't receive an authentication token for the `Packages()` and
 `FindPackagesByID()` endpoints, so the latest version of the package
 cannot be returned. You must provide the version when you install
 or upgrade a package with the NuGet v2 feed.
 
+{{< /alert >}}
+
 ```shell
-curl "https://gitlab.example.com/api/v4/projects/1/packages/nuget/v2/Packages()?$filter=(tolower(Id) eq 'mynugetpkg')"
+curl --url "https://gitlab.example.com/api/v4/projects/1/packages/nuget/v2/Packages()?$filter=(tolower(Id) eq 'mynugetpkg')"
 ```
 
 Example response:

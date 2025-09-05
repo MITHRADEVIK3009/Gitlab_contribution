@@ -5,6 +5,8 @@ module EE
     extend ActiveSupport::Concern
 
     prepended do
+      include ::Gitlab::Utils::StrongMemoize
+
       condition(:operations_dashboard_available) do
         License.feature_available?(:operations_dashboard)
       end
@@ -13,20 +15,12 @@ module EE
         License.feature_available?(:pages_size_limit)
       end
 
-      condition(:adjourned_project_deletion_available) do
-        License.feature_available?(:adjourned_deletion_for_projects_and_groups)
-      end
-
       condition(:export_user_permissions_available) do
         ::License.feature_available?(:export_user_permissions)
       end
 
       condition(:top_level_group_creation_enabled) do
-        if ::Gitlab.com?
-          ::Feature.enabled?(:top_level_group_creation_enabled, type: :ops)
-        else
-          true
-        end
+        ::Gitlab::CurrentSettings.top_level_group_creation_enabled?
       end
 
       condition(:clickhouse_main_database_available) do
@@ -61,49 +55,40 @@ module EE
 
       condition(:code_suggestions_enabled_for_user) do
         next false unless @user
-        next true if @user.allowed_to_use?(:code_suggestions)
 
-        next false unless ::Ai::FeatureSetting.code_suggestions_self_hosted?
-
-        @user.allowed_to_use?(:code_suggestions, service_name: :self_hosted_models)
+        @user.allowed_to_use?(:code_suggestions)
       end
 
-      condition(:glab_ask_git_command_enabled) do
-        ::Gitlab::CurrentSettings.duo_features_enabled?
+      condition(:ai_features_banned) do
+        ::Gitlab::CurrentSettings.duo_never_on?
       end
 
       condition(:user_allowed_to_use_glab_ask_git_command) do
         @user.allowed_to_use?(:glab_ask_git_command, licensed_feature: :glab_ask_git_command)
       end
 
-      rule { glab_ask_git_command_enabled & user_allowed_to_use_glab_ask_git_command }.policy do
+      rule { ~ai_features_banned & user_allowed_to_use_glab_ask_git_command }.policy do
         enable :access_glab_ask_git_command
       end
 
-      condition(:duo_chat_enabled) do
-        next true if ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
-        next false unless ::License.feature_available?(:ai_chat)
-
-        if duo_chat_self_hosted?
-          self_hosted_models_available_for?(@user)
-        elsif duo_chat_free_access_was_cut_off?
-          duo_chat.allowed_for?(@user)
-        else # Before service start date
-          ::Gitlab::CurrentSettings.duo_features_enabled?
-        end
+      condition(:duo_chat_enabled_for_user) do
+        @user.allowed_to_use?(:duo_chat)
       end
 
-      condition(:user_allowed_to_use_chat) do
-        next false unless @user
-        next true unless ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
+      condition(:duo_agentic_chat_enabled) do
+        ::Feature.enabled?(:duo_agentic_chat, @user)
+      end
 
-        if duo_chat_self_hosted?
-          self_hosted_models_available_for?(@user)
-        elsif duo_chat_free_access_was_cut_off?
-          duo_chat.allowed_for?(@user)
-        else
-          @user.any_group_with_ai_chat_available?
-        end
+      condition(:instance_with_self_hosted_duo) do
+        ::Ai::Setting.self_hosted?
+      end
+
+      condition(:agentic_chat_on_self_hosted_duo_not_configured_via_feature_setting) do
+        Ai::FeatureSetting.duo_agent_platform.self_hosted.empty?
+      end
+
+      condition(:agentic_chat_on_self_hosted_duo_feature_flag_disabled) do
+        ::Feature.disabled?(:self_hosted_agent_platform, :instance)
       end
 
       condition(:user_belongs_to_paid_namespace) do
@@ -120,11 +105,14 @@ module EE
         ::License.feature_available?(:default_roles_assignees)
       end
 
-      condition(:user_allowed_to_manage_ai_settings) do
+      condition(:user_allowed_to_manage_self_hosted_models_settings) do
         next false if ::Feature.disabled?(:allow_self_hosted_features_for_com) &&
           ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
 
-        ::License.current&.paid? # Replace with license :ai_self_hosted_model for GA
+        next false if ::Gitlab::CurrentSettings.gitlab_dedicated_instance?
+
+        (::License.current&.ultimate? || ::License.current&.premium?) &&
+          ::GitlabSubscriptions::AddOnPurchase.for_self_managed.for_duo_enterprise.active.exists?
       end
 
       condition(:x_ray_available) do
@@ -141,6 +129,23 @@ module EE
         License.feature_available?(:remote_development)
       end
 
+      condition(:has_admin_custom_role, scope: :user) do
+        MemberRole.all_customizable_admin_permission_keys.any? do |ability|
+          custom_role_ability(@user).allowed?(ability)
+        end
+      end
+
+      MemberRole.all_customizable_admin_permission_keys.each do |ability|
+        desc "Admin custom role that enables #{ability.to_s.tr('_', ' ')}"
+        condition(:"custom_role_enables_#{ability}") do
+          custom_role_ability(@user).allowed?(ability)
+        end
+      end
+
+      condition(:duo_core_features_available) do
+        License.duo_core_features_available?
+      end
+
       rule { ~anonymous & remote_development_feature_licensed }.policy do
         enable :access_workspaces_feature
       end
@@ -151,23 +156,27 @@ module EE
       end
 
       rule { admin }.policy do
-        enable :read_licenses
         enable :destroy_licenses
+        enable :manage_subscription
+        enable :read_admin_subscription
         enable :read_all_geo
         enable :read_all_workspaces
-        enable :manage_subscription
-        enable :read_jobs_statistics
-        enable :read_runner_usage
         enable :read_cloud_connector_status
+        enable :read_jobs_statistics
+        enable :read_licenses
+        enable :read_runner_usage
+        enable :manage_ldap_admin_links
       end
 
-      rule { admin & user_allowed_to_manage_ai_settings }.policy do
-        enable :manage_ai_settings
+      rule { admin & user_allowed_to_manage_self_hosted_models_settings }.policy do
+        enable :manage_self_hosted_models_settings
       end
 
       rule { admin & custom_roles_allowed }.policy do
         enable :admin_member_role
         enable :view_member_roles
+        enable :read_admin_role
+        enable :create_admin_role
       end
 
       rule { admin & default_roles_assignees_allowed }.policy do
@@ -197,10 +206,6 @@ module EE
         prevent :create_group_with_default_branch_protection
       end
 
-      rule { adjourned_project_deletion_available }.policy do
-        enable :list_removable_projects
-      end
-
       rule { export_user_permissions_available & admin }.enable :export_user_permissions
 
       rule { can?(:create_group) }.enable :create_group_via_api
@@ -210,36 +215,85 @@ module EE
         enable :admin_instance_external_audit_events
       end
 
-      rule { code_suggestions_licensed & code_suggestions_enabled_for_user }.enable :access_code_suggestions
+      rule do
+        code_suggestions_licensed & ~ai_features_banned & code_suggestions_enabled_for_user
+      end.enable :access_code_suggestions
 
-      rule { user_allowed_to_use_chat & duo_chat_enabled }.enable :access_duo_chat
+      rule { duo_chat_enabled_for_user & ~ai_features_banned }.enable :access_duo_chat
+      rule { can?(:access_duo_chat) & duo_agentic_chat_enabled }.enable :access_duo_agentic_chat
+      # We do not want to expose the "Agentic mode (Beta)" toggle to self-hosted Duo customers
+      # until we build the ability to configure self-hosted models for Agentic chat.
+      # Until then, Agentic chat won't work for Self Hosted Duo customers, and they can only
+      # use Classic Duo Chat.
+      rule do
+        instance_with_self_hosted_duo &
+          agentic_chat_on_self_hosted_duo_feature_flag_disabled
+      end.prevent :access_duo_agentic_chat
+
+      rule do
+        instance_with_self_hosted_duo &
+          agentic_chat_on_self_hosted_duo_not_configured_via_feature_setting
+      end.prevent :access_duo_agentic_chat
 
       rule { runner_upgrade_management_available | user_belongs_to_paid_namespace }.enable :read_runner_upgrade_status
 
       rule { security_policy_bot }.policy do
         enable :access_git
       end
-    end
 
-    def duo_chat_free_access_was_cut_off?
-      if ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
-        duo_chat_free_access_was_cut_off_for_gitlab_com?
-      else
-        duo_chat_free_access_was_cut_off_for_sm?
+      rule { has_admin_custom_role }.policy do
+        enable :access_admin_area
+        enable :read_application_statistics
       end
-    end
 
-    def duo_chat_free_access_was_cut_off_for_gitlab_com?
-      !duo_chat.free_access? || user.belongs_to_group_requires_licensed_seat_for_chat?
-    end
+      rule { custom_role_enables_read_admin_cicd }.policy do
+        enable :read_admin_cicd
+      end
 
-    def duo_chat_free_access_was_cut_off_for_sm?
-      ::Feature.enabled?(:duo_chat_requires_licensed_seat_sm) ||
-        !duo_chat.free_access?
-    end
+      rule { custom_role_enables_read_admin_monitoring }.policy do
+        enable :read_admin_background_migrations
+        enable :read_admin_gitaly_servers
+        enable :read_admin_health_check
+        enable :read_admin_system_information
+      end
 
-    def duo_chat
-      CloudConnector::AvailableServices.find_by_name(:duo_chat)
+      rule { custom_role_enables_read_admin_subscription }.policy do
+        enable :read_admin_subscription
+        enable :read_billable_member
+        enable :read_licenses
+      end
+
+      rule { custom_role_enables_read_admin_users }.policy do
+        enable :read_admin_users
+      end
+
+      rule { custom_role_enables_read_admin_groups }.policy do
+        enable :read_admin_groups
+      end
+
+      rule { custom_role_enables_read_admin_projects }.policy do
+        enable :read_admin_projects
+      end
+
+      rule { admin & duo_core_features_available }.policy do
+        enable :manage_duo_core_settings
+      end
+
+      condition(:third_party_agents_enabled) do
+        ::Feature.enabled?(:agent_platform_claude_code, @user)
+      end
+
+      condition(:direct_access_enabled) do
+        !::Gitlab::CurrentSettings.disabled_direct_code_suggestions
+      end
+
+      condition(:allowed_to_use_model_proxy, scope: :user) do
+        @user.allowed_to_use?(:duo_agent_platform, service_name: :ai_gateway_model_provider_proxy)
+      end
+
+      rule { third_party_agents_enabled & direct_access_enabled & allowed_to_use_model_proxy }.policy do
+        enable :duo_generate_direct_access_token
+      end
     end
 
     # Check whether a user is allowed to use Duo Chat powered by self-hosted models
@@ -247,12 +301,10 @@ module EE
       ::Ai::FeatureSetting.find_by_feature(:duo_chat)&.self_hosted?
     end
 
-    def self_hosted_models_available_for?(user)
-      service = CloudConnector::AvailableServices.find_by_name(:self_hosted_models)
-      return false unless service
-      return service.allowed_for?(user) if ::Feature.enabled?(:self_hosted_models_beta_ended, user)
-
-      service.free_access? || service.allowed_for?(user)
+    def custom_role_ability(user)
+      strong_memoize_with(:custom_role_ability, user) do
+        ::Authz::CustomAbility.new(user)
+      end
     end
   end
 end

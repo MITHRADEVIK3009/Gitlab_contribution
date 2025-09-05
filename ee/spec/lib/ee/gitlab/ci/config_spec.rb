@@ -61,12 +61,47 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
 
     let_it_be(:policies_repository) { create(:project, :repository) }
     let_it_be(:security_orchestration_policy_configuration) { create(:security_orchestration_policy_configuration, project: project, security_policy_management_project: policies_repository) }
-    let_it_be(:policy_yaml) { build(:orchestration_policy_yaml, scan_execution_policy: [build(:scan_execution_policy)]) }
+    let_it_be(:policy) { build(:scan_execution_policy) }
+    let_it_be(:policy_yaml) { build(:orchestration_policy_yaml, scan_execution_policy: [policy]) }
+    let_it_be(:db_policy) do
+      create(:security_policy, :scan_execution_policy, linked_projects: [project], content: policy.slice(:actions),
+        security_orchestration_policy_configuration: security_orchestration_policy_configuration)
+    end
 
     let(:pipeline) { build(:ci_pipeline, project: project, ref: ref) }
-    let(:pipeline_policy_context) { nil }
+    let(:command) do
+      Gitlab::Ci::Pipeline::Chain::Command.new(
+        project: project,
+        source: source,
+        origin_ref: project.default_branch_or_main
+      )
+    end
 
-    subject(:config) { described_class.new(ci_yml, pipeline: pipeline, project: project, source: source, pipeline_policy_context: pipeline_policy_context) }
+    let(:sha_context) do
+      Gitlab::Ci::Pipeline::ShaContext.new(
+        before: command.before_sha,
+        after: command.after_sha,
+        source: command.source_sha,
+        checkout: command.checkout_sha,
+        target: command.target_sha
+      )
+    end
+
+    let(:pipeline_policy_context) do
+      Gitlab::Ci::Pipeline::ExecutionPolicies::PipelineContext.new(
+        project: project,
+        source: command.source,
+        current_user: command.current_user,
+        ref: command.ref,
+        sha_context: sha_context,
+        variables_attributes: command.variables_attributes,
+        chat_data: command.chat_data,
+        merge_request: command.merge_request,
+        schedule: command.schedule
+      )
+    end
+
+    subject(:config) { described_class.new(ci_yml, pipeline: pipeline, project: project, pipeline_policy_context: pipeline_policy_context) }
 
     before do
       allow_next_instance_of(Repository) do |repository|
@@ -102,6 +137,32 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
             expect(config.to_hash).to eq(
               stages: [".pre", "build", "test", "deploy", "dast", ".post"],
               sample_job: { script: ["echo 'test'"] },
+              variables: Security::SecurityOrchestrationPolicies::ScanPipelineService::TOP_LEVEL_VARIABLES,
+              'dast-on-demand-0': { allow_failure: true, script: 'echo "Error during On-Demand Scan execution: Dast site profile was not provided" && false' }
+            )
+          end
+        end
+
+        context 'when project CI configuration contains top-level variables' do
+          let_it_be(:ci_yml) do
+            <<-EOS
+            variables:
+              FOO: 'bar'
+
+            sample_job:
+              script:
+              - echo 'test'
+            EOS
+          end
+
+          let_it_be(:top_level_variables) { Security::SecurityOrchestrationPolicies::ScanPipelineService::TOP_LEVEL_VARIABLES }
+          let_it_be(:expected_variables) { top_level_variables.merge(FOO: 'bar') }
+
+          it 'retains top-level variables' do
+            expect(config.to_hash).to eq(
+              stages: [".pre", "build", "test", "deploy", "dast", ".post"],
+              sample_job: { script: ["echo 'test'"] },
+              variables: expected_variables,
               'dast-on-demand-0': { allow_failure: true, script: 'echo "Error during On-Demand Scan execution: Dast site profile was not provided" && false' }
             )
           end
@@ -120,20 +181,21 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
                 stage: 'dast',
                 image: { name: '$SECURE_ANALYZERS_PREFIX/dast:$DAST_VERSION$DAST_IMAGE_SUFFIX' },
                 variables: {
-                  DAST_VERSION: 5,
+                  DAST_VERSION: 6,
                   SECURE_ANALYZERS_PREFIX: '$CI_TEMPLATE_REGISTRY_HOST/security-products',
+                  DAST_IMAGE_SUFFIX: '',
                   GIT_STRATEGY: 'none'
                 },
                 allow_failure: true,
                 script: ['/analyze'],
-                artifacts: { access: 'developer', reports: { dast: 'gl-dast-report.json' } },
+                artifacts: { access: 'developer', paths: ["gl-dast-*.*"], reports: { dast: 'gl-dast-report.json' }, when: 'always' },
                 dast_configuration: {
                   site_profile: dast_site_profile.name,
                   scanner_profile: dast_scanner_profile.name
                 },
                 rules: [
                   { if: '$CI_GITLAB_FIPS_MODE == "true"', variables: { DAST_IMAGE_SUFFIX: "-fips" } },
-                  { if: '$CI_GITLAB_FIPS_MODE != "true"', variables: { DAST_IMAGE_SUFFIX: "" } }
+                  { when: 'on_success' }
                 ]
               }
             }
@@ -185,18 +247,10 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
             end
           end
 
-          context 'when in execution_policy_mode' do
-            let(:pipeline_policy_context) do
-              Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext.new(project: project, command: command)
-            end
+          context 'when in creating_policy_pipeline? is true' do
+            include_context 'with pipeline policy context'
 
-            let(:command) do
-              Gitlab::Ci::Pipeline::Chain::Command.new(
-                project: project,
-                execution_policy_dry_run: true,
-                execution_policy_pipelines: []
-              )
-            end
+            let(:creating_policy_pipeline) { true }
 
             it 'does not modify the config' do
               expect(config.to_hash).not_to have_key(:'dast-on-demand-0')
@@ -215,11 +269,11 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
     end
   end
 
-  describe '#inject_pipeline_execution_policy_stages' do
+  describe '#enforce_pipeline_execution_policy_stages' do
     subject(:config) { described_class.new(ci_yml, project: project, pipeline_policy_context: pipeline_policy_context) }
 
-    include_context 'with pipeline policy context'
-
+    let_it_be(:project) { create(:project, :repository) }
+    let(:default_stages) { %w[.pre build test deploy .post] }
     let(:ci_yml) do
       YAML.dump(
         rspec: {
@@ -228,43 +282,63 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
       )
     end
 
-    it 'does not inject the reserved stages by default' do
-      expect(config.stages).to contain_exactly('.pre', 'build', 'deploy', 'test', '.post')
-    end
+    context 'without pipeline_policy_context' do
+      let(:pipeline_policy_context) { nil }
 
-    shared_examples_for 'injects reserved policy stages' do
-      let(:default_stages) { %w[.pre build test deploy .post] }
-
-      it 'injects reserved stages into yaml_processor_result' do
-        expect(config.stages).to eq(['.pipeline-policy-pre', *default_stages, '.pipeline-policy-post'])
-      end
-
-      context 'when the config already specifies reserved stages' do
-        let(:ci_yml) do
-          YAML.dump(
-            stages: ['.pipeline-policy-pre', *default_stages, '.pipeline-policy-post'],
-            rspec: {
-              script: 'rspec'
-            }
-          )
-        end
-
-        it 'does not inject the reserved stages multiple times' do
-          expect(config.stages).to eq(['.pipeline-policy-pre', *default_stages, '.pipeline-policy-post'])
-        end
+      it 'does not inject the policy stages' do
+        expect(config.stages).to match_array(default_stages)
       end
     end
 
-    context 'when execution_policy_mode is true' do
-      let(:execution_policy_dry_run) { true }
+    context 'with pipeline_policy_context' do
+      include_context 'with pipeline policy context'
 
-      it_behaves_like 'injects reserved policy stages'
-    end
+      shared_examples_for 'uses policy context to enforce stages' do
+        it 'uses policy context to enforce the stages' do
+          expect(pipeline_policy_context.pipeline_execution_context)
+            .to receive(:enforce_stages!).with(
+              config: an_instance_of(Hash)
+            ).and_call_original
 
-    context 'when execution_policy_pipelines are present' do
-      let(:execution_policy_pipelines) { build_list(:pipeline_execution_policy_pipeline, 2) }
+          config.stages
+        end
 
-      it_behaves_like 'injects reserved policy stages'
+        it 're-raises errors as ConfigError' do
+          expect(pipeline_policy_context.pipeline_execution_context)
+            .to receive(:enforce_stages!).with(
+              config: an_instance_of(Hash)
+            ).and_raise(Gitlab::Ci::Config::StagesMerger::InvalidStageConditionError.new('invalid stage condition'))
+
+          expect { config.stages }.to raise_error Gitlab::Ci::Config::ConfigError, 'invalid stage condition'
+        end
+      end
+
+      context 'when building policy pipeline' do
+        let(:creating_policy_pipeline) { true }
+
+        it_behaves_like 'uses policy context to enforce stages'
+      end
+
+      context 'when execution_policy_pipelines are present' do
+        let(:execution_policy_pipelines) { build_list(:pipeline_execution_policy_pipeline, 2) }
+
+        it_behaves_like 'uses policy context to enforce stages'
+
+        context 'when stages are injected before .pre' do
+          let(:ci_yml) do
+            YAML.dump(
+              stages: %w[test .pre],
+              rspec: {
+                script: 'rspec'
+              }
+            )
+          end
+
+          it 'rearranges the .pre stage' do
+            expect(config.stages).to eq(%w[.pipeline-policy-pre .pre test .post .pipeline-policy-post])
+          end
+        end
+      end
     end
   end
 end

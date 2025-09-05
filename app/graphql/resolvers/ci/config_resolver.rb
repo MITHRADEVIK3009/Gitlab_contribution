@@ -6,7 +6,7 @@ module Resolvers
       include Gitlab::Graphql::Authorize::AuthorizeResource
       include ResolvesProject
 
-      type Types::Ci::Config::ConfigType, null: true
+      type Types::Ci::LegacyConfig::ConfigType, null: true
       description <<~MD
         Linted and processed contents of a CI config.
         Should not be requested more than once per request.
@@ -32,7 +32,7 @@ module Resolvers
 
       argument :skip_verify_project_sha, GraphQL::Types::Boolean,
         required: false,
-        alpha: { milestone: '16.5' },
+        experiment: { milestone: '16.5' },
         description: "If the provided `sha` is found in the project's repository but is not " \
           "associated with a Git reference (a detached commit), the verification fails and a " \
           "validation error is returned. Otherwise, verification passes, even if the `sha` is " \
@@ -41,10 +41,14 @@ module Resolvers
       def resolve(project_path:, content:, sha: nil, dry_run: false, skip_verify_project_sha: false)
         project = authorized_find!(project_path: project_path)
 
+        if Feature.enabled?(:ci_restrict_cookie_auth_linting, project) && !::Current.token_info
+          raise_resource_not_available_error!('This query requires API authentication')
+        end
+
         result = ::Gitlab::Ci::Lint
           .new(project: project, current_user: context[:current_user], sha: sha,
             verify_project_sha: !skip_verify_project_sha)
-          .validate(content, dry_run: dry_run)
+          .legacy_validate(content, dry_run: dry_run)
 
         response(result)
       rescue GRPC::InvalidArgument => e

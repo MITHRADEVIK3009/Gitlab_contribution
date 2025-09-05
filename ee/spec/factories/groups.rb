@@ -18,6 +18,29 @@ FactoryBot.modify do
     trait(:wiki_enabled) { wiki_access_level { ProjectFeature::ENABLED } }
     trait(:wiki_disabled) { wiki_access_level { ProjectFeature::DISABLED } }
     trait(:wiki_private) { wiki_access_level { ProjectFeature::PRIVATE } }
+    trait :model_prompt_cache_enabled do
+      after(:create) do |group|
+        group.namespace_settings.update!(model_prompt_cache_enabled: true)
+      end
+    end
+
+    trait :model_prompt_cache_disabled do
+      after(:create) do |group|
+        group.namespace_settings.update!(model_prompt_cache_enabled: false)
+      end
+    end
+
+    trait :with_duo_default_on do
+      namespace_settings { association(:namespace_settings, duo_availability: 'default_on') }
+    end
+
+    trait :with_duo_default_off do
+      namespace_settings { association(:namespace_settings, duo_availability: 'default_off') }
+    end
+
+    trait :with_duo_never_on do
+      namespace_settings { association(:namespace_settings, duo_availability: 'never_on') }
+    end
   end
 end
 
@@ -59,21 +82,6 @@ FactoryBot.define do
     end
   end
 
-  factory :group_with_deletion_schedule, parent: :group do
-    transient do
-      deleting_user { association(:user) }
-      marked_for_deletion_on { Date.current }
-    end
-
-    after(:create) do |group, evaluator|
-      create(:group_deletion_schedule,
-        group: group,
-        deleting_user: evaluator.deleting_user,
-        marked_for_deletion_on: evaluator.marked_for_deletion_on
-      )
-    end
-  end
-
   factory :group_with_managed_accounts, parent: :group do
     after(:create) do |group, evaluator|
       create(:saml_provider,
@@ -85,6 +93,7 @@ FactoryBot.define do
   factory :group_with_plan, parent: :group do
     transient do
       plan { :free_plan }
+      trial { false }
       trial_starts_on { nil }
       trial_ends_on { nil }
     end
@@ -95,7 +104,7 @@ FactoryBot.define do
           :gitlab_subscription,
           namespace: group,
           hosted_plan: create(evaluator.plan),
-          trial: evaluator.trial_ends_on.present?,
+          trial: evaluator.trial,
           trial_starts_on: evaluator.trial_starts_on,
           trial_ends_on: evaluator.trial_ends_on
         )

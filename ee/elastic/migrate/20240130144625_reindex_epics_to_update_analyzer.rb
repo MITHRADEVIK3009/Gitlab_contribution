@@ -2,7 +2,7 @@
 
 class ReindexEpicsToUpdateAnalyzer < Elastic::Migration
   def migrate
-    Elastic::ReindexingTask.create!(targets: %w[Epic], options: { skip_pending_migrations_check: true })
+    Search::Elastic::ReindexingTask.create!(targets: %w[Epic], options: { skip_pending_migrations_check: true })
   end
 
   def completed?
@@ -10,4 +10,4 @@ class ReindexEpicsToUpdateAnalyzer < Elastic::Migration
   end
 end
 
-ReindexEpicsToUpdateAnalyzer.prepend ::Elastic::MigrationObsolete
+ReindexEpicsToUpdateAnalyzer.prepend ::Search::Elastic::MigrationObsolete

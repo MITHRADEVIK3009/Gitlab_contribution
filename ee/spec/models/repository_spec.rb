@@ -61,14 +61,12 @@ RSpec.describe Repository, feature_category: :source_code_management do
     let(:url) { "http://example.com" }
 
     it 'fetches the URL without creating a remote' do
-      stub_feature_flags(lfs_sync_before_branch_updates: false)
-
       expect(repository)
         .to receive(:fetch_remote)
-        .with(url, refmap: ['+refs/heads/*:refs/remotes/upstream/*'], ssh_auth: nil, forced: true, check_tags_changed: true, check_repo_changed: false, lfs_sync_before_branch_updates: false)
+        .with(url, refmap: ['+refs/heads/*:refs/remotes/upstream/*'], ssh_auth: nil, forced: true)
         .and_return(nil)
 
-      repository.fetch_upstream(url, forced: true, check_tags_changed: true)
+      repository.fetch_upstream(url, forced: true)
     end
   end
 
@@ -120,7 +118,7 @@ RSpec.describe Repository, feature_category: :source_code_management do
 
   describe '#keep_around' do
     let(:sha) { sample_commit.id }
-    let(:event) { instance_double('Repositories::KeepAroundRefsCreatedEvent') }
+    let(:event) { instance_double('::Repositories::KeepAroundRefsCreatedEvent') }
     let(:event_data) { { project_id: project.id } }
 
     context 'on a Geo primary' do
@@ -130,7 +128,7 @@ RSpec.describe Repository, feature_category: :source_code_management do
 
       context 'when a single SHA is passed' do
         it 'publishes Repositories::KeepAroundRefsCreatedEvent' do
-          allow(Repositories::KeepAroundRefsCreatedEvent)
+          allow(::Repositories::KeepAroundRefsCreatedEvent)
             .to receive(:new)
             .with(data: event_data)
             .and_return(event)
@@ -148,7 +146,7 @@ RSpec.describe Repository, feature_category: :source_code_management do
 
       context 'when multiple SHAs are passed' do
         it 'publishes exactly one Repositories::KeepAroundRefsCreatedEvent' do
-          allow(Repositories::KeepAroundRefsCreatedEvent)
+          allow(::Repositories::KeepAroundRefsCreatedEvent)
             .to receive(:new)
             .with(data: event_data)
             .and_return(event)
@@ -172,7 +170,7 @@ RSpec.describe Repository, feature_category: :source_code_management do
 
       context 'when multiple SHAs are passed' do
         it 'publishes a Repositories::KeepAroundRefsCreatedEvent' do
-          allow(Repositories::KeepAroundRefsCreatedEvent)
+          allow(::Repositories::KeepAroundRefsCreatedEvent)
             .to receive(:new)
             .with(data: event_data)
             .and_return(event)
@@ -192,7 +190,7 @@ RSpec.describe Repository, feature_category: :source_code_management do
         it 'does not publish a Repositories::KeepAroundRefsCreatedEvent' do
           allow(Gitlab::EventStore).to receive(:publish)
 
-          expect(Gitlab::EventStore).not_to have_received(:publish).with(instance_of(Repositories::KeepAroundRefsCreatedEvent))
+          expect(Gitlab::EventStore).not_to have_received(:publish).with(instance_of(::Repositories::KeepAroundRefsCreatedEvent))
 
           repository.keep_around(nil, source: 'repository_spec')
         end
@@ -217,8 +215,8 @@ RSpec.describe Repository, feature_category: :source_code_management do
     it 'requests the CODOWNER blobs in batch in the correct order' do
       expect(repository).to receive(:blobs_at)
                               .with([%w[master CODEOWNERS],
-                                     %w[master docs/CODEOWNERS],
-                                     %w[master .gitlab/CODEOWNERS]])
+                                %w[master docs/CODEOWNERS],
+                                %w[master .gitlab/CODEOWNERS]])
                               .and_call_original
 
       repository.code_owners_blob(ref: 'master')
@@ -372,12 +370,28 @@ RSpec.describe Repository, feature_category: :source_code_management do
         .not_to change { project.default_branch }
     end
 
-    it 'does not raise error when repository does not exist' do
-      allow(repository).to receive(:find_remote_root_ref)
-        .with(url, auth)
-        .and_raise(Gitlab::Git::Repository::NoRepository)
+    context 'when project repo is missing' do
+      before do
+        allow(repository).to receive(:find_remote_root_ref)
+          .with(url, auth)
+          .and_raise(Gitlab::Git::Repository::NoRepository)
+      end
 
-      expect { repository.update_root_ref(url, auth) }.not_to raise_error
+      it 'logs a message' do
+        expect(Gitlab::AppLogger)
+          .to receive(:info)
+          .with(/Error updating root ref for repository/)
+
+        repository.update_root_ref(url, auth)
+      end
+
+      it 'returns nil when NoRepository exception is raised' do
+        expect(repository.update_root_ref(url, auth)).to be_nil
+      end
+
+      it 'does not raise error' do
+        expect { repository.update_root_ref(url, auth) }.not_to raise_error
+      end
     end
 
     def stub_find_remote_root_ref(repository, ref:)
@@ -408,6 +422,130 @@ RSpec.describe Repository, feature_category: :source_code_management do
 
     with_them do
       it { expect(repository.group).to eq(expected_value) }
+    end
+  end
+
+  describe '#commit_files' do
+    let(:target_sha) { repository.commit.sha }
+    let(:expected_params) do
+      [
+        user, # user
+        'master', # branch_name
+        'commit message', # commit_message
+        [], # actions
+        'author email', # author_email
+        'author name', # author_name
+        nil, # start_branch_name
+        nil, # start_repository
+        true, # force
+        nil, # start_sha
+        expected_sign, # sign
+        target_sha # target_sha
+      ]
+    end
+
+    let(:params) do
+      {
+        branch_name: 'master',
+        message: 'commit message',
+        author_name: 'author name',
+        author_email: 'author email',
+        actions: [],
+        force: true
+      }
+    end
+
+    subject(:commit_files) do
+      repository.commit_files(user, **params)
+    end
+
+    using RSpec::Parameterized::TableSyntax
+    where(
+      :repositories_web_based_commit_signing,
+      :web_based_commit_signing_enabled,
+      :use_web_based_commit_signing_enabled,
+      :expected_sign) do
+      true  | false | true  | false
+      true  | true  | true  | true
+      true  | false | false | true
+      true  | true  | false | true
+      false | false | true  | true
+      false | true  | true  | true
+      false | false | false | true
+      false | true  | false | true
+    end
+
+    with_them do
+      before do
+        stub_saas_features(repositories_web_based_commit_signing: repositories_web_based_commit_signing)
+        stub_feature_flags(use_web_based_commit_signing_enabled: use_web_based_commit_signing_enabled)
+      end
+
+      context 'when repository belongs to a project' do
+        let_it_be_with_refind(:project) { create(:project, :repository) }
+        let(:user) { project.owner }
+
+        before do
+          project.web_based_commit_signing_enabled = web_based_commit_signing_enabled
+        end
+
+        it 'calls UserCommitFiles with the expected value for sign' do
+          expect_next_instance_of(Gitlab::GitalyClient::OperationService) do |client|
+            expect(client).to receive(:user_commit_files).with(*expected_params)
+          end
+
+          commit_files
+        end
+      end
+
+      context 'when repository belongs to a group' do
+        let_it_be_with_refind(:group_wiki) { create(:group_wiki_repository) }
+        let_it_be(:group) { group_wiki.group }
+        let_it_be(:user) { create(:user, owner_of: group) }
+        let(:repository) { group_wiki.repository }
+        let(:target_sha) { Gitlab::Git::SHA1_BLANK_SHA }
+
+        before do
+          group.namespace_settings.update!(web_based_commit_signing_enabled: web_based_commit_signing_enabled)
+        end
+
+        it 'calls UserCommitFiles with the expected value for sign' do
+          expect_next_instance_of(Gitlab::GitalyClient::OperationService) do |client|
+            expect(client).to receive(:user_commit_files).with(*expected_params)
+          end
+
+          commit_files
+        end
+      end
+    end
+
+    context 'when repository does not belong to group or project' do
+      let_it_be_with_refind(:personal_snippet) { create(:personal_snippet, :repository) }
+      let(:user) { personal_snippet.author }
+      let(:repository) { personal_snippet.repository }
+      let(:target_sha) { repository.commit.sha }
+
+      where(:repositories_web_based_commit_signing, :use_web_based_commit_signing_enabled, :expected_sign) do
+        true  | true  | false
+        true  | false | false
+        false | true  | true
+        false | false | true
+      end
+
+      before do
+        stub_saas_features(repositories_web_based_commit_signing: repositories_web_based_commit_signing)
+        stub_feature_flags(use_web_based_commit_signing_enabled: use_web_based_commit_signing_enabled)
+      end
+
+      with_them do
+        it 'calls UserCommitFiles with the expected value for sign' do
+          expect_next_instance_of(Gitlab::GitalyClient::OperationService) do |client|
+            expect(client).to receive(:user_commit_files).with(*expected_params)
+          end
+
+          commit_files
+        end
+      end
     end
   end
 end

@@ -17,20 +17,18 @@ module Analytics
       }
     end
 
-    # rubocop: disable CodeReuse/ActiveRecord
     def line_counts_data
       {
         added_lines: raw_diff_files.sum(&:added_lines),
         removed_lines: raw_diff_files.sum(&:removed_lines)
       }
     end
-    # rubocop: enable CodeReuse/ActiveRecord
 
     # rubocop: disable CodeReuse/ActiveRecord
     def first_comment_at
       merge_request.related_notes.by_humans
         .where.not(author_id: merge_request.author_id)
-        .fresh.first&.created_at
+        .order_created_at_id_asc.first&.created_at
     end
     # rubocop: enable CodeReuse/ActiveRecord
 

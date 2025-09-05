@@ -2,14 +2,15 @@
 
 require "spec_helper"
 
-RSpec.describe 'AiAction for chat', :saas, feature_category: :shared do
+RSpec.describe 'AiAction for chat', :saas, :with_current_organization, feature_category: :shared do
   include GraphqlHelpers
 
   let_it_be_with_reload(:group) { create(:group_with_plan, :public, plan: :ultimate_plan) }
   let_it_be(:project) { create(:project, :public, group: group) }
-  let_it_be(:current_user) { create(:user, developer_of: [project, group]) }
+  let_it_be(:current_user) { create(:user, organizations: [current_organization], developer_of: [project, group]) }
   let_it_be(:resource) { create(:issue, project: project) }
-  let(:params) { { chat: { resource_id: resource&.to_gid, content: "summarize" } } }
+  let_it_be(:thread) { create(:ai_conversation_thread, user: current_user, organization: current_organization) }
+  let(:params) { { chat: { resource_id: resource&.to_gid, content: "summarize" }, thread_id: thread.to_gid } }
 
   let(:mutation) do
     graphql_mutation(:ai_action, params) do
@@ -19,7 +20,43 @@ RSpec.describe 'AiAction for chat', :saas, feature_category: :shared do
     end
   end
 
+  before do
+    # Since this doesn't go through a request flow, we need to manually set Current.organization
+    Current.organization = current_organization
+  end
+
   include_context 'with ai features enabled for group'
+
+  it 'logs GraphQL mutation query and variables' do
+    expect_next_instance_of(Mutations::Ai::Action) do |mutation|
+      expect(mutation).to receive(:log_conditional_info).with(
+        instance_of(User),
+        hash_including(
+          graphql_query_string: instance_of(String),
+          graphql_variables: instance_of(Hash)
+        )
+      )
+    end
+
+    post_graphql_mutation(mutation, current_user: current_user)
+  end
+
+  context 'when expanded_ai_logging feature flag is disabled' do
+    before do
+      stub_feature_flags(expanded_ai_logging: false)
+    end
+
+    it 'does not log GraphQL mutation query and variables' do
+      expect_next_instance_of(Mutations::Ai::Action) do |mutation|
+        expect(mutation).to receive(:log_conditional_info).with(
+          instance_of(User),
+          hash_excluding(:graphql_query_string, :graphql_variables)
+        )
+      end
+
+      post_graphql_mutation(mutation, current_user: current_user)
+    end
+  end
 
   context 'when resource is nil' do
     let(:resource) { nil }
@@ -30,7 +67,8 @@ RSpec.describe 'AiAction for chat', :saas, feature_category: :shared do
           user: current_user,
           resource: resource,
           ai_action: :chat,
-          content: "summarize"),
+          content: "summarize",
+          thread: thread),
         hash_including(referer_url: nil)
       )
 
@@ -45,7 +83,8 @@ RSpec.describe 'AiAction for chat', :saas, feature_category: :shared do
           user: current_user,
           resource: resource,
           ai_action: :chat,
-          content: "summarize"),
+          content: "summarize",
+          thread: thread),
         hash_including(referer_url: nil)
       )
 
@@ -64,25 +103,14 @@ RSpec.describe 'AiAction for chat', :saas, feature_category: :shared do
           user: current_user,
           resource: resource,
           ai_action: :chat,
-          content: "summarize"),
+          content: "summarize",
+          thread: thread),
         hash_including(referer_url: nil)
       )
 
       post_graphql_mutation(mutation, current_user: current_user)
 
       expect(graphql_mutation_response(:ai_action)['errors']).to eq([])
-    end
-  end
-
-  context 'when ai_duo_chat_switch feature flag is disabled' do
-    before do
-      stub_feature_flags(ai_duo_chat_switch: false)
-    end
-
-    it 'returns nil' do
-      expect(Llm::CompletionWorker).not_to receive(:perform_for)
-
-      post_graphql_mutation(mutation, current_user: current_user)
     end
   end
 
@@ -120,7 +148,8 @@ RSpec.describe 'AiAction for chat', :saas, feature_category: :shared do
     end
 
     let(:params) do
-      { chat: { resource_id: resource&.to_gid, content: "summarize", additional_context: additional_context } }
+      { chat: { resource_id: resource&.to_gid, content: "summarize", additional_context: additional_context },
+        thread_id: thread.to_gid }
     end
 
     it 'successfully performs a chat request' do
@@ -150,7 +179,7 @@ RSpec.describe 'AiAction for chat', :saas, feature_category: :shared do
 
       post_graphql_mutation(mutation, current_user: current_user)
 
-      last_message = Gitlab::Llm::ChatStorage.new(current_user).messages.last
+      last_message = Gitlab::Llm::ChatStorage.new(current_user, nil, thread).messages.last
       expect(last_message.extras['additional_context']).to eq(expected_additional_context.map(&:stringify_keys))
     end
   end

@@ -7,8 +7,9 @@ query projectScanResultPolicies(
 ) {
   namespace: project(fullPath: $fullPath) {
     id
-    scanResultPolicies(relationship: $relationship) {
+    scanResultPolicies(relationship: $relationship, includeUnscoped: false) {
       nodes {
+        csp
         name
         yaml
         editPath
@@ -18,17 +19,23 @@ query projectScanResultPolicies(
           ...PolicyScope
         }
         deprecatedProperties
-        userApprovers {
-          id
-          name
-          webUrl
+        actionApprovers {
+          allGroups {
+            id
+            webUrl
+            fullPath
+          }
+          customRoles {
+            id
+            name
+          }
+          roles
+          users {
+            id
+            webUrl
+            name
+          }
         }
-        allGroupApprovers {
-          id
-          fullPath
-          webUrl
-        }
-        roleApprovers
         source {
           ...SecurityPolicySource
         }

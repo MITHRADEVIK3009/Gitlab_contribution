@@ -10,7 +10,7 @@ module GitlabSubscriptions
       end
 
       def namespaces_eligible_for_trial
-        Users::AddOnTrialEligibleNamespacesFinder.new(user, add_on: :duo_pro).execute
+        Users::AddOnTrialEligibleNamespacesFinder.new(user, add_on: :duo).execute
       end
 
       override :product_interaction
@@ -18,15 +18,19 @@ module GitlabSubscriptions
         'duo_pro_trial'
       end
 
-      override :tracking_prefix
-      def tracking_prefix
-        'duo_pro'
+      override :trial_user_params
+      def trial_user_params
+        # We override here as we use a general add on lead service currently
+        # GitlabSubscriptions::Trials::CreateAddOnLeadService.
+        params = super
+        params[:add_on_name] = 'code_suggestions'
+
+        params
       end
 
-      override :apply_trial_params
-      def apply_trial_params
-        # TODO: remove with duo_enterprise_trials cleanup
-        super.merge(user: user)
+      override :tracking_prefix
+      def tracking_prefix
+        'duo_pro_'
       end
     end
   end

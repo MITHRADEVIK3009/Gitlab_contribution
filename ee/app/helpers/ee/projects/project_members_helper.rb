@@ -7,13 +7,14 @@ module EE
 
       override :project_members_app_data
       def project_members_app_data(
-        project, members:, invited:, access_requests:, include_relations:, search:, pending_members_count:
+        project, members:, invited:, access_requests:, include_relations:, search:,
+        pending_members_count:
       )
         super.merge(
           manage_member_roles_path: manage_member_roles_path(project),
-          promotion_request: { total_items: pending_members_count },
           can_approve_access_requests: can_approve_access_requests(project),
-          namespace_user_limit: ::Namespaces::FreeUserCap.dashboard_limit
+          namespace_user_limit: ::Namespaces::FreeUserCap.dashboard_limit,
+          promotion_request: { enabled: member_promotion_management_enabled?, total_items: pending_members_count }
         )
       end
 
@@ -24,6 +25,15 @@ module EE
       end
 
       def project_member_header_subtext(project)
+        unless can?(current_user, :invite_project_members, project)
+          if ::Gitlab::Saas.feature_available?(:group_disable_invite_members)
+            return cannot_invite_member_subtext(project.name, "group owner")
+          end
+
+          return  cannot_invite_member_subtext(project.name, "instance administrator")
+
+        end
+
         if project.group &&
             ::Namespaces::FreeUserCap::Enforcement.new(project.root_ancestor).enforce_cap? &&
             can?(current_user, :admin_group_member, project.root_ancestor)
@@ -41,6 +51,15 @@ module EE
         end
 
         super + custom_role_options
+      end
+
+      private
+
+      def cannot_invite_member_subtext(project_name, actor)
+        safe_format(
+          _("You cannot invite a new member to %{strong_start}%{project_name}%{strong_end}. " \
+            "User invitations are disabled by the %{actor}."),
+          tag_pair(tag.strong, :strong_start, :strong_end), project_name: project_name, actor: actor)
       end
     end
   end

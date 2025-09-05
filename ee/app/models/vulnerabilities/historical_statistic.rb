@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class HistoricalStatistic < Gitlab::Database::SecApplicationRecord
+  class HistoricalStatistic < ::SecApplicationRecord
     include EachBatch
 
     self.table_name = 'vulnerability_historical_statistics'
@@ -18,12 +18,12 @@ module Vulnerabilities
     validates :unknown, numericality: { greater_than_or_equal_to: 0 }
     validates :info, numericality: { greater_than_or_equal_to: 0 }
 
-    enum letter_grade: Vulnerabilities::Statistic.letter_grades
+    enum :letter_grade, Vulnerabilities::Statistic.letter_grades
 
     scope :older_than, ->(days:) { where('"vulnerability_historical_statistics"."date" < now() - interval ?', "#{days} days") }
     scope :between_dates, ->(start_date, end_date) { where(arel_table[:date].between(start_date..end_date)) }
-    scope :for_project, ->(project) { where(project: project).allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/474140') }
-    scope :by_projects, ->(values) { where(project_id: values).allow_cross_joins_across_databases(url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/474140') }
+    scope :for_project, ->(project) { where(project: project) }
+    scope :by_projects, ->(values) { where(project_id: values) }
     scope :aggregated_by_date, -> do
       select(
         arel_table[:date],

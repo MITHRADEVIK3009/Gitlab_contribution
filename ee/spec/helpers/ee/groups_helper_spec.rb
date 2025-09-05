@@ -7,7 +7,7 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
 
   let(:owner) { create(:user, group_view: :security_dashboard) }
   let(:current_user) { owner }
-  let(:group) { create(:group, :private) }
+  let(:group) { create(:group, :private, name: 'Test Group') }
 
   before do
     allow(helper).to receive(:current_user) { current_user }
@@ -68,189 +68,30 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
   end
 
-  describe '#permanent_deletion_date_formatted' do
-    let_it_be(:group) { create(:group) }
-    let(:date) { 2.days.from_now }
+  describe '#show_plan_indicator?' do
+    using RSpec::Parameterized::TableSyntax
 
-    subject { helper.permanent_deletion_date_formatted(group, date) }
-
-    before do
-      stub_application_setting(deletion_adjourned_period: 5)
+    where(
+      :gitlab_com_subscriptions, :feature_flag_enabled, :root_group, :free_or_no_subscription, :trial, :expected_result
+    ) do
+      true  | true  | true  | true  | false | true
+      false | true  | true  | true  | false | false
+      true  | false | true  | true  | false | false
+      true  | true  | false | true  | false | false
+      true  | true  | true  | false | false | false
     end
 
-    it 'returns the sum of the date passed as argument and the deletion_adjourned_period set in application setting' do
-      expected_date = date + 5.days
-
-      expect(subject).to eq(expected_date.strftime('%F'))
-    end
-  end
-
-  describe '#remove_group_message' do
-    let(:delayed_deletion_message) { "The contents of this group, its subgroups and projects will be permanently deleted after" }
-    let(:permanent_deletion_message) { ["You are about to delete the group #{group.name}", "After you delete a group, you <strong>cannot</strong> restore it or its components."] }
-
-    subject { helper.remove_group_message(group, false) }
-
-    shared_examples 'permanent deletion message' do
-      it 'returns the message related to permanent deletion' do
-        expect(subject).to include(*permanent_deletion_message)
-      end
-    end
-
-    shared_examples 'delayed deletion message' do
-      it 'returns the message related to delayed deletion' do
-        expect(subject).to include(delayed_deletion_message)
-      end
-    end
-
-    context 'delayed deletion feature is available' do
+    with_them do
       before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: true)
+        stub_saas_features(gitlab_com_subscriptions: gitlab_com_subscriptions)
+        stub_feature_flags(group_page_plan_indicator: feature_flag_enabled)
+        allow(group)
+          .to receive_messages(root?: root_group, has_free_or_no_subscription?: free_or_no_subscription, trial?: trial)
       end
 
-      it_behaves_like 'delayed deletion message'
+      subject { helper.show_plan_indicator?(group) }
 
-      context 'group is already marked for deletion' do
-        before do
-          create(:group_deletion_schedule, group: group, marked_for_deletion_on: Date.current)
-        end
-
-        it_behaves_like 'permanent deletion message'
-      end
-
-      context 'when group delay deletion is enabled' do
-        before do
-          stub_application_setting(delayed_group_deletion: true)
-        end
-
-        it_behaves_like 'delayed deletion message'
-      end
-
-      context 'when group delay deletion is disabled' do
-        before do
-          stub_application_setting(delayed_group_deletion: false)
-        end
-
-        it_behaves_like 'delayed deletion message'
-      end
-
-      context 'when group delay deletion is enabled and adjourned deletion period is 0' do
-        before do
-          stub_application_setting(delayed_group_deletion: true)
-          stub_application_setting(deletion_adjourned_period: 0)
-        end
-
-        it_behaves_like 'permanent deletion message'
-      end
-
-      context "group has not been marked for deletion" do
-        let(:group) { build(:group) }
-
-        context "'permanently_remove' argument is set to 'true'" do
-          it "displays permanent deletion message" do
-            allow(group).to receive(:licensed_feature_available?).with(:adjourned_deletion_for_projects_and_groups).and_return(true)
-            allow(group).to receive(:marked_for_deletion?).and_return(false)
-            allow(group).to receive(:adjourned_deletion?).and_return(true)
-
-            expect(subject).to include(delayed_deletion_message)
-            expect(helper.remove_group_message(group, true)).to include(*permanent_deletion_message)
-          end
-        end
-      end
-    end
-
-    context 'delayed deletion feature is not available' do
-      before do
-        stub_licensed_features(adjourned_deletion_for_projects_and_groups: false)
-      end
-
-      it_behaves_like 'permanent deletion message'
-    end
-  end
-
-  describe '#additional_removed_items' do
-    let(:group) { build(:group) }
-
-    it 'returns a list of subgroups, active projects, and archived projects when all exist' do
-      allow(group).to receive_message_chain(:children, :page, :total_count_with_limit).and_return(2)
-      allow(group).to receive_message_chain(:all_projects, :non_archived, :page, :total_count_with_limit).and_return(5)
-      allow(group).to receive_message_chain(:all_projects, :archived, :page, :total_count_with_limit).and_return(3)
-
-      group_children = '<span> This action will also delete:</span><ul>' \
-                       '<li>2 subgroups</li>' \
-                       '<li>5 active projects</li>' \
-                       '<li>3 archived projects</li>' \
-                       '</ul>'
-
-      expect(helper.additional_removed_items(group)).to eq(group_children)
-    end
-
-    it 'returns a 100+ count of subgroups, active projects, and archived projects when many exists' do
-      allow(group).to receive_message_chain(:children, :page, :total_count_with_limit).and_return(101)
-      allow(group).to receive_message_chain(:all_projects, :non_archived, :page, :total_count_with_limit).and_return(101)
-      allow(group).to receive_message_chain(:all_projects, :archived, :page, :total_count_with_limit).and_return(101)
-
-      group_children = '<span> This action will also delete:</span><ul>' \
-                       '<li>100+ subgroups</li>' \
-                       '<li>100+ active projects</li>' \
-                       '<li>100+ archived projects</li>' \
-                       '</ul>'
-
-      expect(helper.additional_removed_items(group)).to eq(group_children)
-    end
-
-    it 'returns a list of only subgroups' do
-      allow(group).to receive_message_chain(:children, :page, :total_count_with_limit).and_return(2)
-      allow(group).to receive_message_chain(:all_projects, :non_archived, :page, :total_count_with_limit).and_return(0)
-      allow(group).to receive_message_chain(:all_projects, :archived, :page, :total_count_with_limit).and_return(0)
-
-      group_children = '<span> This action will also delete:</span><ul>' \
-                       '<li>2 subgroups</li>' \
-                       '</ul>'
-
-      expect(helper.additional_removed_items(group)).to eq(group_children)
-    end
-
-    it 'returns a list of only active projects' do
-      allow(group).to receive_message_chain(:children, :page, :total_count_with_limit).and_return(0)
-      allow(group).to receive_message_chain(:all_projects, :non_archived, :page, :total_count_with_limit).and_return(5)
-      allow(group).to receive_message_chain(:all_projects, :archived, :page, :total_count_with_limit).and_return(0)
-
-      group_children = '<span> This action will also delete:</span><ul>' \
-                       '<li>5 active projects</li>' \
-                       '</ul>'
-
-      expect(helper.additional_removed_items(group)).to eq(group_children)
-    end
-
-    it 'returns a list of only archived projects' do
-      allow(group).to receive_message_chain(:children, :page, :total_count_with_limit).and_return(0)
-      allow(group).to receive_message_chain(:all_projects, :non_archived, :page, :total_count_with_limit).and_return(0)
-      allow(group).to receive_message_chain(:all_projects, :archived, :page, :total_count_with_limit).and_return(3)
-
-      group_children = '<span> This action will also delete:</span><ul>' \
-                       '<li>3 archived projects</li>' \
-                       '</ul>'
-
-      expect(helper.additional_removed_items(group)).to eq(group_children)
-    end
-
-    it 'does not return a list when there are no subgroups or projects' do
-      allow(group).to receive_message_chain(:children, :page, :total_count_with_limit).and_return(0)
-      allow(group).to receive_message_chain(:all_projects, :non_archived, :page, :total_count_with_limit).and_return(0)
-      allow(group).to receive_message_chain(:all_projects, :archived, :page, :total_count_with_limit).and_return(0)
-
-      group_children = ''
-
-      expect(helper.additional_removed_items(group)).to eq(group_children)
-    end
-  end
-
-  describe '#immediately_remove_group_message' do
-    subject { helper.immediately_remove_group_message(group) }
-
-    it 'returns the message related to immediate deletion' do
-      expect(subject).to match(/permanently remove.*#{group.path}.*immediately/)
+      it { is_expected.to eq(expected_result) }
     end
   end
 
@@ -412,10 +253,10 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
         seat_usage_export_path: group_seat_usage_path(group, format: :csv),
         add_seats_href: subscription_portal_add_extra_seats_url(group.id),
         subscription_history_href: subscription_history_group_usage_quotas_path(group),
-        has_no_subscription: group.has_free_or_no_subscription?.to_s,
         max_free_namespace_seats: 10,
         explore_plans_path: group_billings_path(group),
-        enforcement_free_user_cap_enabled: 'false'
+        enforcement_free_user_cap_enabled: 'false',
+        trial_duration: 30
       }
     end
 
@@ -449,6 +290,58 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
   end
 
+  describe '#duo_home_app_data' do
+    let(:namespace_settings) { group.namespace_settings }
+
+    subject(:duo_home_app_data) { helper.duo_home_app_data(group) }
+
+    before do
+      allow(helper).to receive(:code_suggestions_usage_app_data).and_return({ code_suggestions: 'data' })
+    end
+
+    it 'returns a hash with expected values and merges the result of code_suggestions_usage_app_data' do
+      namespace_settings.update!(
+        duo_availability: 'default_on',
+        experiment_features_enabled: true,
+        duo_core_features_enabled: true
+      )
+
+      expect(helper.duo_home_app_data(group)).to eq({
+        duo_seat_utilization_path: '/groups/test_group/-/settings/gitlab_duo/seat_utilization',
+        duo_availability: 'default_on',
+        experiment_features_enabled: 'true',
+        prompt_cache_enabled: 'true',
+        duo_configuration_path: '/groups/test_group/-/settings/gitlab_duo/configuration',
+        code_suggestions: 'data',
+        are_experiment_settings_allowed: 'true',
+        are_prompt_cache_settings_allowed: 'true',
+        are_duo_core_features_enabled: 'true',
+        model_switching_enabled: 'true',
+        model_switching_path: '/groups/test_group/-/settings/gitlab_duo/model_selection'
+      })
+    end
+
+    context 'with disabled duo_core_features_enabled' do
+      before do
+        namespace_settings.update!(duo_core_features_enabled: false)
+      end
+
+      it 'sets Duo Core flag to false' do
+        expect(helper.duo_home_app_data(group)).to include(are_duo_core_features_enabled: 'false')
+      end
+    end
+
+    context 'with feature flag ai_model_switching set to false' do
+      before do
+        stub_feature_flags(ai_model_switching: false)
+      end
+
+      it 'sets model_switching_enabled to false' do
+        expect(helper.duo_home_app_data(group)).to include(model_switching_enabled: 'false')
+      end
+    end
+  end
+
   describe '#code_suggestions_usage_app_data' do
     subject(:code_suggestions_usage_app_data) { helper.code_suggestions_usage_app_data(group) }
 
@@ -464,7 +357,8 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
         add_duo_pro_href: ::Gitlab::Routing.url_helpers.subscription_portal_add_saas_duo_pro_seats_url(group.id),
         hand_raise_lead: helper.code_suggestions_usage_app_hand_raise_lead_data,
         is_free_namespace: group.has_free_or_no_subscription?.to_s,
-        buy_subscription_path: group_billings_path(group)
+        buy_subscription_path: group_billings_path(group),
+        duo_page_path: group_settings_gitlab_duo_path(group)
       }.merge(trial_link)
     end
 
@@ -472,29 +366,10 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
       allow(GitlabSubscriptions::DuoPro)
         .to receive(:no_add_on_purchase_for_namespace?).with(group).and_return(include_trial_link)
       allow(GitlabSubscriptions::DuoPro)
-        .to receive(:namespace_eligible?).with(group, current_user).and_return(include_trial_link)
+        .to receive(:namespace_eligible?).with(group).and_return(include_trial_link)
     end
 
     context 'when duo pro bulk assignment is available' do
-      before do
-        allow(helper).to receive(:duo_pro_bulk_user_assignment_available?).and_return(true)
-      end
-
-      it { is_expected.to eql(data.merge(duo_pro_bulk_user_assignment_available: 'true')) }
-    end
-
-    context 'when duo pro bulk assignment is not available' do
-      before do
-        allow(helper).to receive(:duo_pro_bulk_user_assignment_available?).and_return(false)
-      end
-
-      it { is_expected.to eql(data.merge(duo_pro_bulk_user_assignment_available: 'false')) }
-    end
-
-    context 'when duo_enterprise_trials is disabled' do
-      let(:include_trial_link) { false }
-      let(:trial_link) { {} }
-
       it { is_expected.to eql(data.merge(duo_pro_bulk_user_assignment_available: 'true')) }
     end
   end
@@ -522,55 +397,39 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
   end
 
-  describe '#active_duo_trial_data' do
-    context 'when an active duo trial exists' do
-      let(:trial_add_on) { create(:gitlab_subscription_add_on_purchase, :gitlab_duo_pro, :trial, namespace: group) }
+  describe '#active_duo_add_on_data' do
+    context 'when an active duo add on is a trial' do
+      let(:trial_add_on) { create(:gitlab_subscription_add_on_purchase, :duo_pro, :trial, namespace: group) }
 
       it 'returns the trial start date and end date' do
         trial_add_on
 
-        expect(helper.active_duo_trial_data(group)).to eq({
-          duo_active_trial_start_date: trial_add_on.started_at,
-          duo_active_trial_end_date: trial_add_on.expires_on
+        expect(helper.active_duo_add_on_data(group)).to eq({
+          duo_add_on_is_trial: 'true',
+          duo_add_on_start_date: trial_add_on.started_at,
+          duo_add_on_end_date: trial_add_on.expires_on
         })
       end
     end
 
-    context 'when an active duo trial does not exist' do
+    context 'when an active duo add on is not a trial' do
+      let(:add_on) { create(:gitlab_subscription_add_on_purchase, :duo_pro, namespace: group) }
+
+      it 'returns the trial start date and end date' do
+        add_on
+
+        expect(helper.active_duo_add_on_data(group)).to eq({
+          duo_add_on_is_trial: 'false',
+          duo_add_on_start_date: add_on.started_at,
+          duo_add_on_end_date: add_on.expires_on - ::EE::GroupsHelper.const_get(:SUBSCRIPTION_GRACE_PERIOD, false)
+        })
+      end
+    end
+
+    context 'when an active duo add on does not exist' do
       it 'returns empty' do
-        expect(helper.active_duo_trial_data(group)).to eq({})
+        expect(helper.active_duo_add_on_data(group)).to eq({})
       end
-    end
-  end
-
-  describe '#product_analytics_usage_quota_app_data' do
-    subject(:product_analytics_usage_quota_app_data) { helper.product_analytics_usage_quota_app_data(group) }
-
-    before do
-      allow(helper).to receive(:image_path).and_return('illustrations/empty-state/empty-dashboard-md.svg')
-    end
-
-    let(:data) do
-      {
-        namespace_path: group.full_path,
-        empty_state_illustration_path: "illustrations/empty-state/empty-dashboard-md.svg"
-      }
-    end
-
-    context 'when product analytics is disabled' do
-      before do
-        stub_application_setting(product_analytics_enabled?: false)
-      end
-
-      it { is_expected.to eql(data.merge({ product_analytics_enabled: "false" })) }
-    end
-
-    context 'when product analytics is enabled' do
-      before do
-        stub_application_setting(product_analytics_enabled?: true)
-      end
-
-      it { is_expected.to eql(data.merge({ product_analytics_enabled: "true" })) }
     end
   end
 
@@ -651,16 +510,75 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
         it { expect(helper.show_usage_quotas_tab?(group, :transfer)).to eq(result) }
       end
     end
+  end
 
-    context 'when on product analytics tab' do
-      where(license_feature_available: [true, false])
+  describe '#can_invite_group_member?' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:group) { create(:group) }
 
-      with_them do
+    before do
+      allow(helper).to receive(:current_user).and_return(user)
+    end
+
+    context 'when licensed feature is not available' do
+      before do
+        stub_licensed_features(disable_invite_members: false)
+      end
+
+      context  'when application setting to disable_invite_members is enabled' do
         before do
-          stub_licensed_features(product_analytics_usage_quotas: license_feature_available)
+          stub_application_setting(disable_invite_members: true)
         end
 
-        it { expect(helper.show_usage_quotas_tab?(group, :product_analytics)).to eq(license_feature_available) }
+        it 'returns true for the group owner' do
+          group.add_owner(user)
+
+          expect(helper.can_invite_group_member?(group)).to be(true)
+        end
+
+        it 'returns false for non group owner' do
+          group.add_developer(user)
+
+          expect(helper.can_invite_group_member?(group)).to be(false)
+        end
+
+        it 'returns true for admin user', :enable_admin_mode do
+          user.update_attribute(:admin, true)
+
+          expect(helper.can_invite_group_member?(group)).to be(true)
+        end
+      end
+    end
+
+    context 'when licensed feature is available' do
+      before do
+        stub_licensed_features(disable_invite_members: true)
+      end
+
+      context  'when application setting to disable_invite_members is enabled' do
+        before do
+          stub_application_setting(disable_invite_members: true)
+        end
+
+        it 'returns false for the group owner' do
+          group.add_owner(user)
+
+          expect(helper.can_invite_group_member?(group)).to be(false)
+        end
+
+        context 'when user is admin' do
+          before do
+            user.update_attribute(:admin, true)
+          end
+
+          it 'returns false for instance admin without admin mode' do
+            expect(helper.can_invite_group_member?(group)).to be(false)
+          end
+
+          it 'returns true for instance admin with admin mode', :enable_admin_mode do
+            expect(helper.can_invite_group_member?(group)).to be(true)
+          end
+        end
       end
     end
   end
@@ -712,18 +630,6 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
   end
 
-  describe '#can_admin_service_accounts?', feature_category: :user_management do
-    it 'returns true when current_user can admin members' do
-      stub_licensed_features(service_accounts: true)
-
-      expect(helper.can_admin_service_accounts?(group)).to be(true)
-    end
-
-    it 'returns false when current_user can not admin members' do
-      expect(helper.can_admin_service_accounts?(group)).to be(false)
-    end
-  end
-
   describe '#access_level_roles_user_can_assign' do
     subject { helper.access_level_roles_user_can_assign(group, roles) }
 
@@ -765,11 +671,16 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
 
   describe '#pages_deployments_app_data' do
     let_it_be(:group) { create(:group) }
-    let_it_be(:project) { create(:project, group: group) }
+    let_it_be(:project) { create(:project, namespace: group) }
+    let_it_be(:project2) { create(:project, namespace: group) }
 
     before_all do
       project.actual_limits.update!(active_versioned_pages_deployments_limit_by_namespace: 100)
+      project2.actual_limits.update!(active_versioned_pages_deployments_limit_by_namespace: 100)
+      project.project_setting.update!(pages_unique_domain_enabled: false)
+      project2.project_setting.update!(pages_unique_domain_enabled: true, pages_unique_domain: 'example.com')
       create(:pages_deployment, project: project, path_prefix: '/foo')
+      create(:pages_deployment, project: project2, path_prefix: '/foo')
     end
 
     it 'returns expected hash' do
@@ -777,7 +688,13 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
         {
           full_path: group.full_path,
           deployments_count: 1,
-          deployments_limit: 100
+          deployments_limit: 100,
+          deployments_by_project: [
+            {
+              name: project.name,
+              count: 1
+            }
+          ].to_json
         }
       )
     end

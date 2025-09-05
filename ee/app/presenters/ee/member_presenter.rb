@@ -47,9 +47,9 @@ module EE
           name: member_role.name,
           description: member_role.description,
           occupies_seat: member_role.occupies_seat,
-          permissions: member_role.enabled_permission_items.values.map do |permission|
+          permissions: member_role.enabled_permissions(current_user).values.map do |permission|
             {
-              name: permission[:name].humanize,
+              name: permission[:title],
               description: permission[:description]
             }
           end
@@ -57,9 +57,9 @@ module EE
       end
     end
 
-    delegator_override :member_role_description
+    override :member_role_description
     def member_role_description
-      member_role&.description
+      member_role&.description || super
     end
 
     def access_level_for_export

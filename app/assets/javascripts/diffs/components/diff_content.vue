@@ -1,7 +1,6 @@
 <script>
 import { GlLoadingIcon, GlButton } from '@gitlab/ui';
-// eslint-disable-next-line no-restricted-imports
-import { mapActions, mapGetters, mapState } from 'vuex';
+import { mapActions, mapState } from 'pinia';
 import { sprintf } from '~/locale';
 import { createAlert } from '~/alert';
 import { mapParallel } from 'ee_else_ce/diffs/components/diff_row_utils';
@@ -14,6 +13,8 @@ import NoPreviewViewer from '~/vue_shared/components/diff_viewer/viewers/no_prev
 import NotDiffableViewer from '~/vue_shared/components/diff_viewer/viewers/not_diffable.vue';
 import NoteForm from '~/notes/components/note_form.vue';
 import eventHub from '~/notes/event_hub';
+import { useLegacyDiffs } from '~/diffs/stores/legacy_diffs';
+import { useNotes } from '~/notes/store/legacy_notes';
 import { IMAGE_DIFF_POSITION_TYPE } from '../constants';
 import { SAVING_THE_COMMENT_FAILED, SOMETHING_WENT_WRONG } from '../i18n';
 import { getDiffMode } from '../store/utils';
@@ -55,11 +56,20 @@ export default {
       required: false,
       default: null,
     },
+    autosaveKey: {
+      type: String,
+      required: false,
+      default: '',
+    },
   },
   computed: {
-    ...mapState('diffs', ['projectPath']),
-    ...mapGetters('diffs', ['isInlineView', 'getCommentFormForDiffFile', 'diffLines']),
-    ...mapGetters(['getNoteableData', 'noteableType', 'getUserData']),
+    ...mapState(useLegacyDiffs, [
+      'projectPath',
+      'isInlineView',
+      'getCommentFormForDiffFile',
+      'diffLines',
+    ]),
+    ...mapState(useNotes, ['getNoteableData', 'noteableType']),
     diffMode() {
       return getDiffMode(this.diffFile);
     },
@@ -89,9 +99,6 @@ export default {
     },
     diffFileHash() {
       return this.diffFile.file_hash;
-    },
-    author() {
-      return this.getUserData;
     },
     mappedLines() {
       const {
@@ -127,7 +134,7 @@ export default {
     });
   },
   methods: {
-    ...mapActions('diffs', ['saveDiffDiscussion', 'closeDiffFileCommentForm']),
+    ...mapActions(useLegacyDiffs, ['saveDiffDiscussion', 'closeDiffFileCommentForm']),
     handleSaveNote(note, parentElement, errorCallback) {
       this.saveDiffDiscussion({
         note,
@@ -171,12 +178,13 @@ export default {
           :diff-lines="mappedLines"
           :help-page-path="helpPagePath"
           :inline="isInlineView"
+          :autosave-key="autosaveKey"
         />
-        <gl-loading-icon v-if="diffFile.renderingLines" size="lg" class="mt-3" />
+        <gl-loading-icon v-if="diffFile.renderingLines" size="lg" class="!gl-mt-5" />
       </template>
       <div
         v-else-if="isWhitespaceOnly"
-        class="gl-flex gl-h-13 gl-items-center gl-justify-center gl-bg-gray-10"
+        class="gl-flex gl-h-13 gl-items-center gl-justify-center gl-bg-subtle"
         data-testid="diff-whitespace-only-state"
       >
         {{ __('Contains only whitespace changes.') }}
@@ -230,6 +238,7 @@ export default {
           <diff-file-drafts
             :file-hash="diffFileHash"
             :position-type="$options.IMAGE_DIFF_POSITION_TYPE"
+            :autosave-key="autosaveKey"
             class="diff-file-discussions"
           />
           <note-form

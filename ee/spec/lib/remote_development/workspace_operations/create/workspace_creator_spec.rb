@@ -2,6 +2,7 @@
 
 require 'spec_helper'
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::WorkspaceCreator, feature_category: :workspaces do
   include ResultMatchers
 
@@ -13,37 +14,35 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::WorkspaceCreato
   let_it_be(:personal_access_token) { create(:personal_access_token, user: user) }
   let(:random_string) { 'abcdef' }
   let(:devfile_path) { '.devfile.yaml' }
-  let(:devfile_yaml) { example_devfile }
-  let(:processed_devfile) { YAML.safe_load(example_flattened_devfile) }
-  let(:desired_state) { RemoteDevelopment::WorkspaceOperations::States::RUNNING }
-  let(:processed_devfile_yaml) { YAML.safe_load(example_processed_devfile) }
+  let(:devfile_yaml) { example_devfile_yaml }
+  let(:processed_devfile) { example_flattened_devfile }
+  let(:desired_state) { states_module::RUNNING }
 
-  let(:workspace_root) { '/projects' }
   let(:params) do
     {
       agent: agent,
       user: user,
       project: project,
-      max_hours_before_termination: 24,
       desired_state: desired_state,
-      devfile_ref: 'main',
+      project_ref: 'main',
       devfile_path: devfile_path
     }
   end
 
   let(:context) do
+    namespace_prefix = create_constants_module::NAMESPACE_PREFIX
     {
       params: params,
-      current_user: user,
+      user: user,
       devfile_yaml: devfile_yaml,
       processed_devfile: processed_devfile,
       personal_access_token: personal_access_token,
       workspace_name: "workspace-#{agent.id}-#{user.id}-#{random_string}",
-      workspace_namespace: "gl-rd-ns-#{agent.id}-#{user.id}-#{random_string}",
+      workspace_namespace: "#{namespace_prefix}-#{agent.id}-#{user.id}-#{random_string}",
       volume_mounts: {
         data_volume: {
-          name: "gl-workspace-data",
-          path: workspace_root
+          name: create_constants_module::WORKSPACE_DATA_VOLUME_NAME,
+          path: workspace_operations_constants_module::WORKSPACE_DATA_VOLUME_PATH
         }
       }
     }
@@ -66,7 +65,8 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::WorkspaceCreato
     it 'creates the workspace with the right url components' do
       expect(result).to be_ok_result do |message|
         message => { workspace: RemoteDevelopment::Workspace => workspace }
-        expected_url = "https://60001-#{workspace.name}.#{agent.unversioned_latest_workspaces_agent_config.dns_zone}" \
+        expected_url = "https://#{create_constants_module::WORKSPACE_EDITOR_PORT}-#{workspace.name}." \
+          "#{agent.unversioned_latest_workspaces_agent_config.dns_zone}/" \
           "?folder=%2Fprojects%2F#{project.path}"
         expect(workspace.url).to eq(expected_url)
       end

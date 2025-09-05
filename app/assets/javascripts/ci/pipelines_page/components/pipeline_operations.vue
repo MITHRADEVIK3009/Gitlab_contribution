@@ -34,6 +34,9 @@ export default {
     };
   },
   computed: {
+    fullPath() {
+      return this.pipeline?.project?.full_path.slice(1);
+    },
     hasActions() {
       return (
         this.pipeline?.details?.has_manual_actions || this.pipeline?.details?.has_scheduled_actions
@@ -80,6 +83,7 @@ export default {
 
 <template>
   <div class="gl-text-right">
+    <slot name="duo-workflow-action"></slot>
     <pipeline-stop-modal
       :pipeline="pipelineToCancel"
       :show-confirmation-modal="showConfirmationModal"
@@ -91,12 +95,13 @@ export default {
       <pipelines-manual-actions
         v-if="hasActions"
         :iid="pipeline.iid"
+        :full-path="fullPath"
         @refresh-pipeline-table="$emit('refresh-pipelines-table')"
       />
 
       <gl-button
         v-if="pipeline.flags.retryable"
-        v-gl-tooltip.hover
+        v-gl-tooltip
         :aria-label="$options.BUTTON_TOOLTIP_RETRY"
         :title="$options.BUTTON_TOOLTIP_RETRY"
         :disabled="isRetrying"
@@ -111,7 +116,7 @@ export default {
 
       <gl-button
         v-if="pipeline.flags.cancelable"
-        v-gl-tooltip.hover
+        v-gl-tooltip
         :aria-label="$options.BUTTON_TOOLTIP_CANCEL"
         :title="$options.BUTTON_TOOLTIP_CANCEL"
         :loading="isCanceling"

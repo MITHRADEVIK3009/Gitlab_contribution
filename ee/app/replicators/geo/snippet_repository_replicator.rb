@@ -8,12 +8,14 @@ module Geo
       ::SnippetRepository
     end
 
-    def self.git_access_class
-      ::Gitlab::GitAccessSnippet
+    # @return [String] human-readable title.
+    def self.replicable_title
+      s_('Geo|Snippet Repository')
     end
 
-    def self.no_repo_message
-      git_access_class.error_message(:no_repo)
+    # @return [String] pluralized human-readable title.
+    def self.replicable_title_plural
+      s_('Geo|Snippet Repositories')
     end
 
     override :housekeeping_enabled?

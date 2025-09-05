@@ -1,7 +1,7 @@
 <script>
 import { GlFormGroup, GlFormInput, GlTooltipDirective, GlFormCheckbox } from '@gitlab/ui';
 
-import { GlBreakpointInstance as bp } from '@gitlab/ui/dist/utils';
+import { GlBreakpointInstance as bp } from '@gitlab/ui/src/utils';
 import { debounce } from 'lodash';
 // eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions } from 'vuex';
@@ -10,7 +10,6 @@ import { getGroupPathAvailability } from '~/rest_api';
 import { __, s__ } from '~/locale';
 import axios from '~/lib/utils/axios_utils';
 import { slugify, convertUnicodeToAscii } from '~/lib/utils/text_utility';
-import GitlabExperiment from '~/experimentation/components/gitlab_experiment.vue';
 import { DEFAULT_GROUP_PATH, DEFAULT_PROJECT_PATH } from '../constants';
 import ProjectTemplateSelector from './project_template_selector.vue';
 
@@ -21,7 +20,6 @@ export default {
     GlFormGroup,
     GlFormInput,
     GlFormCheckbox,
-    GitlabExperiment,
     ProjectTemplateSelector,
   },
   directives: {
@@ -171,7 +169,7 @@ export default {
       <gl-form-group
         class="group-name-holder col-sm-12"
         :label="$options.i18n.groupNameLabel"
-        label-for="group_name"
+        :label-for="groupInputAttr('group_name')"
       >
         <gl-form-input
           v-if="groupPersisted && !importGroup"
@@ -221,7 +219,7 @@ export default {
       <gl-form-group
         class="project-name col-sm-12"
         :label="$options.i18n.projectNameLabel"
-        label-for="project_name"
+        label-for="blank_project_name"
       >
         <gl-form-input
           id="blank_project_name"
@@ -240,16 +238,12 @@ export default {
       </gl-form-group>
     </div>
 
-    <gitlab-experiment name="project_templates_during_registration">
-      <template #candidate>
-        <div v-if="!importGroup" class="row">
-          <project-template-selector
-            :selected-template-name="selectedTemplateName"
-            @select="selectTemplate"
-          />
-        </div>
-      </template>
-    </gitlab-experiment>
+    <div v-if="!importGroup" class="row">
+      <project-template-selector
+        :selected-template-name="selectedTemplateName"
+        @select="selectTemplate"
+      />
+    </div>
 
     <p class="form-text gl-text-center">{{ $options.i18n.urlHeader }}</p>
 

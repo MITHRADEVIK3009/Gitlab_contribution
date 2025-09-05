@@ -24,6 +24,10 @@ module EE
           options_with_owner.merge(MINIMAL_ACCESS_HASH)
         end
 
+        def options_for_custom_roles
+          options_with_minimal_access.tap { |options| options.delete('Owner') }
+        end
+
         def values_with_minimal_access
           options_with_minimal_access.values
         end
@@ -32,11 +36,30 @@ module EE
         def human_access(access, member_role = nil)
           member_role&.name || options_with_minimal_access.key(access)
         end
+
+        override :human_access_with_none
+        def human_access_with_none(access, member_role = nil)
+          human_access(access, member_role) || super
+        end
+
+        override :option_descriptions
+        def option_descriptions
+          super.merge({
+            ::Gitlab::Access::MINIMAL_ACCESS => s_('MemberRole|The Minimal Access role is for users who need the ' \
+              'least amount of access into groups and projects. You can assign this role as a default, before giving ' \
+              'a user another role with more permissions.')
+          })
+        end
       end
 
       override :human_access
       def human_access
         ::Gitlab::Access.human_access(access_field, member_role)
+      end
+
+      override :human_access_with_none
+      def human_access_with_none
+        ::Gitlab::Access.human_access_with_none(access_field, member_role)
       end
 
       override :human_access_labeled

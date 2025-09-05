@@ -8,6 +8,7 @@ FactoryBot.define do
     orchestration_policy_idx { 0 }
     match_on_inclusion_license { true }
     sequence :rule_idx
+    custom_roles { [] }
 
     trait :prevent_pushing_and_force_pushing do
       project_approval_settings { { prevent_pushing_and_force_pushing: true } }
@@ -47,6 +48,10 @@ FactoryBot.define do
 
     trait :fail_closed do
       fallback_behavior { { fail: "closed" } }
+    end
+
+    trait :targeting_commits do
+      commits { :any }
     end
   end
 end

@@ -16,11 +16,18 @@ module Types
 
       alias_method :runner, :object
 
+      # NOTE: instance runners are exposed by default to any authenticated user,
+      # remember to protect any sensitive fields
       field :access_level, ::Types::Ci::RunnerAccessLevelEnum, null: false,
         description: 'Access level of the runner.'
       field :active, GraphQL::Types::Boolean, null: false,
-        description: 'Indicates the runner is allowed to receive jobs.',
-        deprecated: { reason: 'Use paused', milestone: '14.8' }
+        description: "Indicates the runner is allowed to receive jobs.",
+        deprecated: {
+          reason: 'Use `paused`. ' \
+            "This field is the inverse of `paused` and has no relationship to the runner's job execution status. " \
+            "For more details, see `jobExecutionStatus`",
+          milestone: '14.8'
+        }
       field :admin_url, GraphQL::Types::String, null: true,
         description: 'Admin URL of the runner. Only available for administrators.'
       field :contacted_at, Types::TimeType, null: true,
@@ -33,7 +40,10 @@ module Types
       field :creation_method, Types::Ci::RunnerCreationMethodEnum, null: true,
         method: :registration_type,
         description: 'Type of runner registration.',
-        alpha: { milestone: '17.0' }
+        experiment: { milestone: '17.0' }
+      field :creation_state, Types::Ci::RunnerCreationStateEnum, null: true,
+        description: 'Runner creation state. Used to determine if a runner has been registered ' \
+          'and has contacted the GitLab instance.'
       field :description, GraphQL::Types::String, null: true,
         description: 'Description of the runner.'
       field :edit_admin_url, GraphQL::Types::String, null: true,
@@ -41,10 +51,10 @@ module Types
       field :ephemeral_authentication_token, GraphQL::Types::String, null: true,
         description: 'Ephemeral authentication token used for runner manager registration. Only available for the creator of the runner for a limited time during registration.',
         authorize: :read_ephemeral_token,
-        alpha: { milestone: '15.9' }
+        experiment: { milestone: '15.9' }
       field :ephemeral_register_url, GraphQL::Types::String, null: true,
         description: 'URL of the registration page of the runner manager. Only available for the creator of the runner for a limited time during registration.',
-        alpha: { milestone: '15.11' }
+        experiment: { milestone: '15.11' }
       field :groups, null: true,
         resolver: ::Resolvers::Ci::RunnerGroupsResolver,
         description: 'Groups the runner is associated with. For group runners only.'
@@ -57,9 +67,8 @@ module Types
       field :job_execution_status,
         Types::Ci::RunnerJobExecutionStatusEnum,
         null: true,
-        description: 'Job execution status of the runner.',
-        alpha: { milestone: '15.7' }
-      field :jobs, ::Types::Ci::JobType.connection_type, null: true,
+        description: 'Job execution status of the runner.'
+      field :jobs, ::Types::Ci::JobInterface.connection_type, null: true,
         description: 'Jobs assigned to the runner. This field can only be resolved for one runner in any single request.',
         authorize: :read_builds,
         resolver: ::Resolvers::Ci::RunnerJobsResolver
@@ -72,13 +81,13 @@ module Types
         resolver: Resolvers::Ci::RunnerManagersResolver
       field :maximum_timeout, GraphQL::Types::Int, null: true,
         description: 'Maximum timeout (in seconds) for jobs processed by the runner.'
-      field :owner_project, ::Types::ProjectType, null: true,
+      field :owner_project, ::Types::Projects::ProjectInterface, null: true,
         description: 'Project that owns the runner. For project runners only.',
         resolver: ::Resolvers::Ci::RunnerOwnerProjectResolver
       field :paused, GraphQL::Types::Boolean, null: false,
         description: 'Indicates the runner is paused and not available to run jobs.'
       field :project_count, GraphQL::Types::Int, null: true,
-        description: 'Number of projects that the runner is associated with.'
+        description: 'Number of projects that the runner is associated with. The count includes projects that might not be visible to the current user.'
       field :projects,
         ::Types::ProjectType.connection_type,
         null: true,
@@ -99,7 +108,8 @@ module Types
       field :tag_list, [GraphQL::Types::String], null: true,
         description: 'Tags associated with the runner.'
       field :token_expires_at, Types::TimeType, null: true,
-        description: 'Runner token expiration time.'
+        description: 'Runner token expiration time.',
+        authorize: :read_runner_sensitive_data
 
       markdown_field :maintenance_note_html, null: true
 
@@ -108,11 +118,11 @@ module Types
       end
 
       def admin_url
-        Gitlab::Routing.url_helpers.admin_runner_url(runner) if can_admin_runners?
+        Gitlab::Routing.url_helpers.admin_runner_url(runner) if can_read_all_runners?
       end
 
       def edit_admin_url
-        Gitlab::Routing.url_helpers.edit_admin_runner_url(runner) if can_admin_runners?
+        Gitlab::Routing.url_helpers.edit_admin_runner_url(runner) if can_admin_all_runners?
       end
 
       def ephemeral_register_url
@@ -129,7 +139,7 @@ module Types
       end
 
       def register_admin_url
-        return unless can_admin_runners? && runner.registration_available?
+        return unless can_admin_all_runners? && runner.registration_available?
 
         Gitlab::Routing.url_helpers.register_admin_runner_url(runner)
       end
@@ -163,8 +173,12 @@ module Types
 
       private
 
-      def can_admin_runners?
+      def can_admin_all_runners?
         context[:current_user]&.can_admin_all_resources?
+      end
+
+      def can_read_all_runners?
+        context[:current_user]&.can?(:read_admin_cicd)
       end
     end
   end

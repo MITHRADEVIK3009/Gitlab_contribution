@@ -1,3 +1,5 @@
+@use "sass:map";
+
 .notes {
   display: block;
   list-style: none;
@@ -29,13 +31,8 @@
 
       .timeline-content {
         margin-left: $note-spacing-left;
-        @apply gl-border gl-rounded-base;
+        @apply gl-bg-section gl-border gl-border-section gl-rounded-lg;
         padding: $gl-padding-4 $gl-padding-8;
-
-        // stylelint-disable-next-line gitlab/no-gl-class
-        .gl-dark & {
-          @apply gl-bg-strong gl-border-default;
-        }
       }
 
       .note-header-info {
@@ -64,26 +61,17 @@
 
             .timeline-content {
               margin-left: $note-spacing-left;
-              @apply gl-border gl-border-b-subtle gl-rounded-t-base;
+              @apply gl-bg-section gl-border gl-border-b-subtle dark:gl-border-section gl-rounded-t-lg;
               padding: $gl-padding-4 $gl-padding-8;
-
-              // stylelint-disable-next-line gitlab/no-gl-class
-              .gl-dark & {
-                @apply gl-bg-strong gl-border-default;
-              }
             }
           }
 
           &:not(:first-of-type) .timeline-entry-inner {
             margin-left: $note-spacing-left;
-            @apply gl-bg-subtle gl-border-l gl-border-r;
+            @apply gl-bg-subtle gl-border-l gl-border-l-section gl-border-r gl-border-r-section;
 
             .timeline-content {
-              padding: $gl-padding-8 $gl-padding-8 $gl-padding-8 18px;
-            }
-
-            .timeline-discussion-body-footer {
-              padding: 0 $gl-padding-8 0;
+              @apply gl-p-3 gl-pl-5;
             }
 
             .timeline-avatar {
@@ -96,13 +84,13 @@
           }
 
           &:last-of-type .timeline-entry-inner {
-            @apply gl-border-b gl-rounded-b-base;
+            @apply gl-border-b gl-rounded-b-lg;
           }
         }
       }
 
       .discussion-reply-holder {
-        @apply gl-border-1 gl-border-solid gl-border-default gl-border-t-0;
+        @apply gl-border gl-border-section gl-border-t-0;
         @apply gl-bg-subtle;
       }
     }
@@ -242,7 +230,7 @@
 .discussion-header,
 .note-header-info {
   a {
-    color: var(--gl-text-color-default);
+    @apply gl-text-default;
 
     &:hover,
     &.hover {
@@ -260,7 +248,7 @@
   }
 
   .author-link {
-    @apply gl-text-primary;
+    @apply gl-text-default;
   }
 
   // Prevent flickering of link when hovering between `author-name-link` and `.author-username-link`
@@ -292,16 +280,10 @@
 
   .timeline-content {
     padding: $gl-padding-8 !important;
-    @apply gl-border gl-rounded-base;
-
-    // stylelint-disable-next-line gitlab/no-gl-class
-    .gl-dark & {
-      @apply gl-bg-strong gl-border-b;
-    }
+    @apply gl-bg-section gl-border gl-border-section gl-rounded-lg;
 
     &.expanded {
-      // Render border invisible
-      border-bottom: 1px solid var(--gl-background-color-subtle);
+      @apply gl-border-b-0;
       border-bottom-left-radius: 0;
       border-bottom-right-radius: 0;
     }
@@ -327,7 +309,7 @@
 }
 
 .note {
-  @include notes-media('max', map-get($grid-breakpoints, sm) - 1) {
+  @include notes-media('max', map.get($grid-breakpoints, sm) - 1) {
     .note-header {
       .note-actions > :first-child {
         margin-left: 0;
@@ -351,11 +333,13 @@
 }
 
 .note-headline-light,
-.discussion-headline-light {
+.discussion-headline-light,
+.note-timestamp time {
   @apply gl-text-subtle;
 }
 
-.discussion-headline-light a {
+.discussion-headline-light a,
+.note-timestamp:hover time {
   @apply gl-text-link;
 }
 
@@ -389,5 +373,17 @@
 
   .discussion-form-container {
     padding: $gl-padding;
+  }
+}
+
+// container queries for work item note contents. Only applies to work item notes.
+.work-item-notes .note-container-query-wrapper {
+  container-name: note-container;
+  container-type: inline-size;
+
+  @container note-container (max-width: #{$breakpoint-sm}) {
+    .note-hidden-xs {
+      @apply gl-hidden;
+    }
   }
 }

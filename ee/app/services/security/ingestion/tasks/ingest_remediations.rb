@@ -18,7 +18,7 @@ module Security
         # The remediations are ingested via a Bulk Insert. This requires a new class to avoid implementing the
         # Carrierwave file upload instrumentation, as this doesn't work with the BulkInsertSafe module.
         # Context: https://gitlab.com/gitlab-org/gitlab/-/issues/362169
-        class RemediationBulkInsertProxy < Gitlab::Database::SecApplicationRecord
+        class RemediationBulkInsertProxy < ::SecApplicationRecord
           include BulkInsertSafe
           include ShaAttribute
 
@@ -116,13 +116,18 @@ module Security
         end
 
         def update_vulnerability_reads
-          Vulnerabilities::Read
-            .by_vulnerabilities(vulnerability_ids_for_remediations(unfound_remediations))
-            .update_all(has_remediations: false)
+          unfound_reads = Vulnerabilities::Read.by_vulnerabilities(
+            vulnerability_ids_for_remediations(unfound_remediations))
+          unfound_reads.update_all(has_remediations: false)
 
-          Vulnerabilities::Read
-            .by_vulnerabilities(vulnerability_ids_for_remediations(found_remediations))
-            .update_all(has_remediations: true)
+          found_reads = Vulnerabilities::Read.by_vulnerabilities(
+            vulnerability_ids_for_remediations(found_remediations))
+          found_reads.update_all(has_remediations: true)
+
+          SecApplicationRecord.current_transaction.after_commit do
+            ::Vulnerabilities::BulkEsOperationService.new(unfound_reads).execute(&:itself)
+            ::Vulnerabilities::BulkEsOperationService.new(found_reads).execute(&:itself)
+          end
         end
 
         def new_report_remediations

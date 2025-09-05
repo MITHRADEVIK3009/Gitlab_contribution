@@ -1,15 +1,16 @@
-import { GlBadge, GlButton, GlLink, GlSkeletonLoader, GlLoadingIcon } from '@gitlab/ui';
-import { mount } from '@vue/test-utils';
+import { GlBadge, GlLink, GlSkeletonLoader, GlLoadingIcon } from '@gitlab/ui';
 import { nextTick } from 'vue';
+import { mountExtended } from 'helpers/vue_test_utils_helper';
 import DependenciesTable from 'ee/dependencies/components/dependencies_table.vue';
 import DependencyLicenseLinks from 'ee/dependencies/components/dependency_license_links.vue';
 import DependencyVulnerabilities from 'ee/dependencies/components/dependency_vulnerabilities.vue';
 import DependencyLocationCount from 'ee/dependencies/components/dependency_location_count.vue';
 import DependencyProjectCount from 'ee/dependencies/components/dependency_project_count.vue';
 import DependencyLocation from 'ee/dependencies/components/dependency_location.vue';
-import { DEPENDENCIES_TABLE_I18N, NAMESPACE_ORGANIZATION } from 'ee/dependencies/constants';
+import { DEPENDENCIES_TABLE_I18N } from 'ee/dependencies/constants';
 import stubChildren from 'helpers/stub_children';
 import waitForPromises from 'helpers/wait_for_promises';
+import DependencyPathDrawer from 'ee/dependencies/components/dependency_path_drawer.vue';
 import { makeDependency } from './utils';
 
 describe('DependenciesTable component', () => {
@@ -22,11 +23,10 @@ describe('DependenciesTable component', () => {
     namespaceType: 'project',
     endpoint: 'endpoint',
     locationsEndpoint: 'endpoint',
-    belowGroupLimit: true,
   };
 
   const createComponent = ({ propsData, provide } = {}) => {
-    wrapper = mount(DependenciesTable, {
+    wrapper = mountExtended(DependenciesTable, {
       propsData: { vulnerabilityInfo: {}, ...propsData },
       stubs: {
         ...stubChildren(DependenciesTable),
@@ -35,16 +35,21 @@ describe('DependenciesTable component', () => {
         DependencyProjectCount: false,
         DependencyLocationCount: false,
       },
-      provide: { ...basicAppProps, ...provide },
+      provide: {
+        ...basicAppProps,
+        ...provide,
+      },
     });
   };
 
   const findTableRows = () => wrapper.findAll('tbody > tr');
-  const findRowToggleButtons = () => wrapper.findAllComponents(GlButton);
+  const findRowToggleButtons = () => wrapper.findAllByTestId('row-toggle-button');
   const findDependencyVulnerabilities = () => wrapper.findComponent(DependencyVulnerabilities);
   const findDependencyLocation = () => wrapper.findComponent(DependencyLocation);
   const findDependencyLocationCount = () => wrapper.findComponent(DependencyLocationCount);
   const findDependencyProjectCount = () => wrapper.findComponent(DependencyProjectCount);
+  const findDependencyPathButtons = () => wrapper.findAllByTestId('dependency-path-button');
+  const findDependencyPathDrawer = () => wrapper.findComponent(DependencyPathDrawer);
   const findDependencyLicenseLinks = (licenseCell) =>
     licenseCell.findComponent(DependencyLicenseLinks);
   const normalizeWhitespace = (string) => string.replace(/\s+/g, ' ');
@@ -121,17 +126,6 @@ describe('DependenciesTable component', () => {
     expect(projectCell.text()).toContain(projectCount.toString());
   };
 
-  const expectOrganizationDependencyRow = (rowWrapper, dependency) => {
-    const [componentCell, packagerCell, locationCell] = rowWrapper.findAll('td').wrappers;
-
-    expect(normalizeWhitespace(componentCell.text())).toBe(
-      `${dependency.name} ${dependency.version}`,
-    );
-
-    expect(packagerCell.text()).toBe(dependency.packager);
-    expect(locationCell.text()).toContain(dependency.location.path);
-  };
-
   describe('given the table is loading', () => {
     let dependencies;
 
@@ -157,7 +151,7 @@ describe('DependenciesTable component', () => {
   describe('given an empty list of dependencies', () => {
     describe.each`
       namespaceType | expectedLabels
-      ${'project'}  | ${['Component', 'Packager', 'Location', 'License', '' /* the last column has no heading, so the label is just an empty string */]}
+      ${'project'}  | ${['Component', 'Packager', 'Location', 'License', 'Vulnerabilities']}
       ${'group'}    | ${['Component', 'Packager', 'Location', 'License', 'Projects']}
     `('with namespaceType set to "$namespaceType"', ({ namespaceType, expectedLabels }) => {
       beforeEach(() => {
@@ -298,7 +292,7 @@ describe('DependenciesTable component', () => {
         const dependency = dependencies[rowIndexWithVulnerabilities];
         const vulnerabilities = vulnerabilityInfo[dependency.occurrenceId];
         const badge = findTableRows().at(rowIndexWithVulnerabilities).findComponent(GlBadge);
-        badge.trigger('click');
+        badge.vm.$emit('click');
 
         return nextTick().then(() => {
           expect(findDependencyVulnerabilities().props()).toEqual({
@@ -327,38 +321,6 @@ describe('DependenciesTable component', () => {
         await waitForPromises();
         expect(loadingIcon().exists()).toBe(true);
       });
-    });
-  });
-
-  describe('with dependencies that do not have an occurrence count', () => {
-    let dependencies;
-
-    beforeEach(() => {
-      dependencies = [
-        makeDependency({
-          name: 'actioncable',
-          version: '7.0.6',
-          packager: 'bundler',
-          location: {
-            blobPath:
-              '/a-group/a-project/-/blob/f67dc4c5466304d6cbe1ecdd18196283447f1a34/Gemfile.lock',
-            path: 'Gemfile.lock',
-          },
-        }),
-      ];
-
-      createComponent({
-        propsData: {
-          dependencies,
-          isLoading: false,
-        },
-        provide: { namespaceType: NAMESPACE_ORGANIZATION },
-      });
-    });
-
-    it('renders a row for each dependency', () => {
-      const rows = findTableRows();
-      expectOrganizationDependencyRow(rows.at(0), dependencies[0]);
     });
   });
 
@@ -426,6 +388,88 @@ describe('DependenciesTable component', () => {
       const packagerCell = rows.at(0).findAll('td').at(1);
 
       expect(packagerCell.text()).toBe(DEPENDENCIES_TABLE_I18N.unknown);
+    });
+  });
+
+  describe('dependency paths', () => {
+    describe('for project level when there is location data', () => {
+      const dependency = makeDependency({
+        occurrenceId: 1,
+      });
+
+      beforeEach(() => {
+        createComponent({
+          propsData: {
+            dependencies: [dependency],
+            isLoading: false,
+          },
+        });
+      });
+
+      it('passes the correct prop to the DependencyPathDrawer component when triggered', async () => {
+        const { name, version } = dependency;
+
+        findDependencyLocation().vm.$emit('click-dependency-path');
+
+        await nextTick();
+
+        expect(findDependencyPathDrawer().props()).toMatchObject({
+          showDrawer: true,
+          component: { name, version },
+          occurrenceId: 1,
+        });
+      });
+    });
+
+    describe('for group level when there is occurrenceCount data', () => {
+      const dependency = makeDependency({
+        componentId: 1,
+        occurrenceCount: 2,
+        occurrenceId: 1,
+        project: { full_path: 'full_path', name: 'name' },
+      });
+
+      beforeEach(() => {
+        createComponent({
+          propsData: {
+            dependencies: [dependency],
+            isLoading: false,
+          },
+        });
+      });
+
+      it('does not display the dependency path button', () => {
+        expect(findDependencyPathButtons()).toHaveLength(0);
+      });
+
+      it('passes the correct props and only locations with dependency paths to the DependencyPathDrawer component when triggered', async () => {
+        const { name, version } = dependency;
+        const emittedItem = [
+          {
+            project: { name: 'emitted-project', full_path: 'group-1/emitted-project' },
+            occurrence_id: 1,
+            has_dependency_paths: true,
+          },
+          {
+            project: { name: 'emitted-project-2', full_path: 'group-1/emitted-project-2' },
+            occurrence_id: 2,
+            has_dependency_paths: false,
+          },
+        ];
+
+        findDependencyLocationCount().vm.$emit('click-dependency-path', emittedItem);
+
+        await nextTick();
+
+        expect(findDependencyPathDrawer().props()).toMatchObject({
+          showDrawer: true,
+          component: { name, version },
+          dropdownItems: [
+            { value: 1, text: 'emitted-project', fullPath: 'group-1/emitted-project' },
+          ],
+          occurrenceId: 1,
+        });
+      });
     });
   });
 });

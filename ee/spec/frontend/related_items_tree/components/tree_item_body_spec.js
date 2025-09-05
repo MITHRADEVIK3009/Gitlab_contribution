@@ -246,9 +246,8 @@ describe('RelatedItemsTree', () => {
             item: { ...mockItem, state: STATUS_OPEN },
           });
 
-          expect(findIssueIcon().attributes('class')).toContain(
-            'issue-token-state-icon-open gl-text-green-500',
-          );
+          expect(findIssueIcon().attributes('class')).toContain('issue-token-state-icon');
+          expect(findIssueIcon().attributes('variant')).toBe('success');
         });
 
         it('applies correct icon styling when `item.blocked` value is `true`', () => {
@@ -256,7 +255,7 @@ describe('RelatedItemsTree', () => {
             item: { ...mockItem, blocked: true },
           });
 
-          expect(findIssueIcon().attributes('class')).toContain('gl-text-red-500');
+          expect(findIssueIcon().attributes('variant')).toBe('danger');
         });
 
         it('applies correct icon styling when `item.state` value is `closed`', () => {
@@ -264,9 +263,8 @@ describe('RelatedItemsTree', () => {
             item: { ...mockItem, state: STATUS_CLOSED },
           });
 
-          expect(findIssueIcon().attributes('class')).toContain(
-            'issue-token-state-icon-closed gl-text-blue-500',
-          );
+          expect(findIssueIcon().attributes('class')).toContain('issue-token-state-icon');
+          expect(findIssueIcon().attributes('variant')).toBe('info');
         });
       });
 
@@ -375,10 +373,6 @@ describe('RelatedItemsTree', () => {
         expect(findAllIcons().at(0).props('name')).toBe('issues');
       });
 
-      it('renders item state tooltip for large screens', () => {
-        expect(findStateTooltip().at(0).props('state')).toBe(mockItem.state);
-      });
-
       it('renders item path in tooltip for large screens', () => {
         const path = 'gitlab-org/gitlab-shell#8';
 
@@ -396,10 +390,6 @@ describe('RelatedItemsTree', () => {
       it('renders item link', () => {
         expect(findLink().attributes('href')).toBe(mockItem.webPath);
         expect(findLink().text()).toBe(mockItem.title);
-      });
-
-      it('renders item state tooltip for medium and small screens', () => {
-        expect(findStateTooltip().at(0).props('state')).toBe(mockItem.state);
       });
 
       it('renders item milestone when it has milestone', () => {

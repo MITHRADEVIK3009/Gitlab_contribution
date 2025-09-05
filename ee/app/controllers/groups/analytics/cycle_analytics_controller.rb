@@ -13,8 +13,7 @@ class Groups::Analytics::CycleAnalyticsController < Groups::Analytics::Applicati
 
   before_action do
     push_licensed_feature(:group_level_analytics_dashboard) if group_feature?(:group_level_analytics_dashboard)
-
-    push_frontend_feature_flag(:vsa_standalone_settings_page, @group)
+    push_frontend_feature_flag(:vsa_stage_time_scatter_chart, @group)
 
     render_403 unless can?(current_user, :read_cycle_analytics, @group)
   end
@@ -52,7 +51,7 @@ class Groups::Analytics::CycleAnalyticsController < Groups::Analytics::Applicati
                     end
   end
 
-  alias_method :tracking_namespace_source, :load_group
+  alias_method :tracking_namespace_source, :group
   alias_method :tracking_project_source, :load_project
 
   def group_feature?(feature)

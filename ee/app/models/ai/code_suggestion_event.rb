@@ -2,62 +2,60 @@
 
 module Ai
   class CodeSuggestionEvent < ApplicationRecord
-    include PartitionedTable
-    include UsageEvent
+    include EachBatch
+    include BaseUsageEvent
 
     self.table_name = "ai_code_suggestion_events"
-    self.clickhouse_table_name = "code_suggestion_usages"
-    self.primary_key = :id
+    self.clickhouse_table_name = "code_suggestion_events"
 
-    partitioned_by :timestamp, strategy: :monthly, retain_for: 3.months
+    populate_sharding_key(:organization_id) { Gitlab::Current::Organization.new(user: user).organization&.id }
 
-    EVENTS = {
-      'code_suggestions_requested' => 1, # old data https://gitlab.com/gitlab-org/gitlab/-/issues/462809
-      'code_suggestion_shown_in_ide' => 2,
-      'code_suggestion_accepted_in_ide' => 3,
-      'code_suggestion_rejected_in_ide' => 4,
-      'code_suggestion_direct_access_token_refresh' => 5 # old data https://gitlab.com/gitlab-org/gitlab/-/issues/462809
-    }.freeze
+    enum :event, {
+      code_suggestions_requested: 1, # old data https://gitlab.com/gitlab-org/gitlab/-/issues/462809
+      code_suggestion_shown_in_ide: 2,
+      code_suggestion_accepted_in_ide: 3,
+      code_suggestion_rejected_in_ide: 4,
+      code_suggestion_direct_access_token_refresh: 5 # old data https://gitlab.com/gitlab-org/gitlab/-/issues/462809
+    }
 
-    PAYLOAD_ATTRIBUTES = %w[language suggestion_size unique_tracking_id].freeze
-
-    attribute :timestamp, :datetime, default: -> { DateTime.current }
-
-    enum event: EVENTS
-
-    belongs_to :user
     belongs_to :organization, class_name: 'Organizations::Organization'
 
-    validates :user_id, :timestamp, :organization_id, presence: true
-    validates :payload, json_schema: { filename: "code_suggestion_event" }
-    validate :validate_recent_timestamp, on: :create
+    validates :organization_id, presence: true
 
-    before_validation :populate_organization_id
+    # Uses IN operator optimization to increase query efficiency
+    def self.for(resource)
+      namespace_ids_scope =
+        if resource.is_a?(Project)
+          Namespace.where(id: resource.project_namespace_id).select(:id)
+        else
+          resource.all_projects.select(:project_namespace_id)
+        end
+
+      # We filter by "timestamp <= Time.current" to skip scanning table future partitions
+      recent_events_scope = where(timestamp: ...Time.current).order(timestamp: :desc, id: :desc)
+
+      # Finds events where the namespace_path ends with the given namespace ID
+      # Example: "1/2/3" matches namespace_id 3
+      array_mapping_scope =
+        ->(id_expression) {
+          where(Arel.sql("(substring(namespace_path FROM '([0-9]+)[^0-9]*$'))::bigint").eq(id_expression))
+        }
+
+      Gitlab::Pagination::Keyset::InOperatorOptimization::QueryBuilder.new(
+        scope: recent_events_scope,
+        array_scope: namespace_ids_scope,
+        array_mapping_scope: array_mapping_scope,
+        finder_query: ->(_, id_expression) { where(arel_table[:id].eq(id_expression)) }
+      ).execute
+    end
 
     def to_clickhouse_csv_row
       super.merge({
         unique_tracking_id: payload['unique_tracking_id'],
         suggestion_size: payload['suggestion_size'],
-        language: payload['language']
+        language: payload['language'],
+        branch_name: payload['branch_name']
       })
-    end
-
-    def store_to_pg
-      return false unless valid?
-
-      Ai::UsageEventWriteBuffer.add(self.class.name, attributes.compact)
-    end
-
-    private
-
-    def populate_organization_id
-      self.organization_id = user.namespace&.organization_id if user
-    end
-
-    def validate_recent_timestamp
-      return unless timestamp && timestamp < self.class.partitioning_strategy.retain_for.ago
-
-      errors.add(:timestamp, _('must be 3 months old at the most'))
     end
   end
 end

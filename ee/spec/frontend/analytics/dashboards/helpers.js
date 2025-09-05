@@ -1,11 +1,7 @@
+import { BUCKETING_INTERVAL_ALL } from '~/analytics/shared/graphql/constants';
+import { MERGE_REQUESTS_STATE_MERGED } from 'ee/analytics/dashboards/graphql/constants';
+import { toYmd } from '~/analytics/shared/utils';
 import {
-  BUCKETING_INTERVAL_ALL,
-  MERGE_REQUESTS_STATE_MERGED,
-} from 'ee/analytics/dashboards/graphql/constants';
-import * as utils from '~/analytics/shared/utils';
-import {
-  mockDoraMetricsResponseData,
-  mockFlowMetricsResponseData,
   mockLastVulnerabilityCountData,
   mockMergeRequestsResponseData,
   mockContributorCountResponseData,
@@ -19,36 +15,36 @@ export const doraMetricsParamsHelper = ({
 }) => ({
   interval,
   fullPath,
-  startDate: start.toISOString(),
-  endDate: end.toISOString(),
+  startDate: toYmd(start),
+  endDate: toYmd(end),
 });
 
 export const flowMetricsParamsHelper = ({ start, end, fullPath = '', labelNames = [] }) => ({
   fullPath,
-  startDate: start.toISOString(),
-  endDate: end.toISOString(),
+  startDate: toYmd(start),
+  endDate: toYmd(end),
   labelNames,
 });
 
 // For the vulnerabilities request we just query for the last date in the time period
 export const vulnerabilityParamsHelper = ({ fullPath, end }) => ({
   fullPath,
-  startDate: utils.toYmd(end),
-  endDate: utils.toYmd(end),
+  startDate: toYmd(end),
+  endDate: toYmd(end),
 });
 
 export const mergeRequestsParamsHelper = ({ start, end, fullPath = '', labelNames = [] }) => ({
   fullPath,
-  startDate: utils.toYmd(start),
-  endDate: utils.toYmd(end),
+  startDate: toYmd(start),
+  endDate: toYmd(end),
   state: MERGE_REQUESTS_STATE_MERGED,
   labelNames,
 });
 
 export const contributorCountParamsHelper = ({ fullPath = '', start, end }) => ({
   fullPath,
-  startDate: utils.toYmd(start),
-  endDate: utils.toYmd(end),
+  startDate: toYmd(start),
+  endDate: toYmd(end),
 });
 
 export const mockGraphqlVulnerabilityResponse = (
@@ -61,22 +57,6 @@ export const mockGraphqlVulnerabilityResponse = (
         id: 'fake-vulnerability-request',
         vulnerabilitiesCountByDay: { nodes: [mockDataResponse] },
       },
-    },
-  });
-
-export const mockGraphqlFlowMetricsResponse = (mockDataResponse = mockFlowMetricsResponseData) =>
-  jest.fn().mockResolvedValue({
-    data: {
-      project: null,
-      group: { id: 'fake-flow-metrics-request', flowMetrics: mockDataResponse },
-    },
-  });
-
-export const mockGraphqlDoraMetricsResponse = (mockDataResponse = mockDoraMetricsResponseData) =>
-  jest.fn().mockResolvedValue({
-    data: {
-      project: null,
-      group: { id: 'fake-dora-metrics-request', dora: mockDataResponse },
     },
   });
 
@@ -95,6 +75,7 @@ export const mockGraphqlContributorCountResponse = (
 ) =>
   jest.fn().mockResolvedValue({
     data: {
+      project: null,
       group: { id: 'fake-contributor-count-request', contributors: mockDataResponse },
     },
   });

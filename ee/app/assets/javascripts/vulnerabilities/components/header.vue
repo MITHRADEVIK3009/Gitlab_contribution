@@ -1,19 +1,24 @@
 <script>
-import { GlLoadingIcon, GlTooltipDirective as GlTooltip } from '@gitlab/ui';
+import { GlModalDirective, GlTooltipDirective, GlButton, GlDisclosureDropdown } from '@gitlab/ui';
 import { v4 as uuidv4 } from 'uuid';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import glAbilitiesMixin from '~/vue_shared/mixins/gl_abilities_mixin';
+import toast from '~/vue_shared/plugins/global_toast';
 import { sendDuoChatCommand } from 'ee/ai/utils';
 import vulnerabilityStateMutations from 'ee/security_dashboard/graphql/mutate_vulnerability_state';
+import vulnerabilitiesSeverityOverrideMutation from 'ee/security_dashboard/graphql/mutations/vulnerabilities_severity_override.mutation.graphql';
 import StatusBadge from 'ee/vue_shared/security_reports/components/status_badge.vue';
 import { createAlert } from '~/alert';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import { TYPENAME_USER, TYPENAME_VULNERABILITY } from '~/graphql_shared/constants';
+import { BV_SHOW_MODAL } from '~/lib/utils/constants';
 import axios from '~/lib/utils/axios_utils';
 import { convertObjectPropsToSnakeCase } from '~/lib/utils/common_utils';
 import download from '~/lib/utils/downloader';
 import { visitUrl } from '~/lib/utils/url_utility';
 import UsersCache from '~/lib/utils/users_cache';
-import { s__ } from '~/locale';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import { sprintf, s__ } from '~/locale';
 import aiResponseSubscription from 'ee/graphql_shared/subscriptions/ai_completion_response.subscription.graphql';
 import aiResolveVulnerability from '../graphql/ai_resolve_vulnerability.mutation.graphql';
 import { VULNERABILITY_STATE_OBJECTS, FEEDBACK_TYPES } from '../constants';
@@ -21,7 +26,11 @@ import { normalizeGraphQLVulnerability, normalizeGraphQLLastStateTransition } fr
 import ResolutionAlert from './resolution_alert.vue';
 import StatusDescription from './status_description.vue';
 import VulnerabilityActionsDropdown from './vulnerability_actions_dropdown.vue';
-import VulnerabilityStateDropdown from './vulnerability_state_dropdown.vue';
+import StateModal from './state_modal.vue';
+import SeverityModal from './severity_modal.vue';
+
+export const VULNERABILITY_STATE_MODAL_ID = 'vulnerability-state-modal';
+export const VULNERABILITY_SEVERITY_MODAL_ID = 'vulnerability-severity-modal';
 
 export const CREATE_MR_AI_ACTION = {
   name: s__('ciReport|Resolve with merge request'),
@@ -46,17 +55,20 @@ export const CLIENT_SUBSCRIPTION_ID = uuidv4();
 export default {
   name: 'VulnerabilityHeader',
   components: {
-    GlLoadingIcon,
+    GlButton,
+    GlDisclosureDropdown,
     StatusBadge,
     ResolutionAlert,
     StatusDescription,
-    VulnerabilityStateDropdown,
+    StateModal,
+    SeverityModal,
     VulnerabilityActionsDropdown,
   },
   directives: {
-    GlTooltip,
+    GlTooltip: GlTooltipDirective,
+    GlModal: GlModalDirective,
   },
-  mixins: [glAbilitiesMixin()],
+  mixins: [glAbilitiesMixin(), glFeatureFlagMixin()],
   props: {
     vulnerability: {
       type: Object,
@@ -80,9 +92,6 @@ export default {
         this.hasRemediation
       );
     },
-    hasIssue() {
-      return Boolean(this.vulnerability.issueFeedback?.issueIid);
-    },
     hasRemediation() {
       return this.vulnerability.remediations?.[0]?.diff?.length > 0;
     },
@@ -97,6 +106,9 @@ export default {
         this.glAbilities.resolveVulnerabilityWithAi && this.vulnerability.aiResolutionAvailable
       );
     },
+    showSeverityModal() {
+      return !this.glFeatures.hideVulnerabilitySeverityOverride;
+    },
     canExplainWithAi() {
       return (
         this.glAbilities.explainVulnerabilityWithAi && this.vulnerability.aiExplanationAvailable
@@ -108,14 +120,29 @@ export default {
         this.vulnerability.state !== VULNERABILITY_STATE_OBJECTS.resolved.state
       );
     },
-    initialDismissalReason() {
+    dismissalReason() {
       return this.vulnerability.stateTransitions?.at(-1)?.dismissalReason;
     },
-    disabledChangeState() {
-      return !this.vulnerability.canAdmin;
+    latestComment() {
+      return this.vulnerability.stateTransitions?.at(-1)?.comment;
+    },
+    canAdminVulnerability() {
+      return this.vulnerability.canAdmin;
     },
     vulnerabilityGraphqlId() {
       return convertToGraphQLId(TYPENAME_VULNERABILITY, this.vulnerability.id);
+    },
+    editVulnerabilityActions() {
+      return [
+        {
+          text: s__('SecurityReports|Change status'),
+          action: () => this.$root.$emit(BV_SHOW_MODAL, VULNERABILITY_STATE_MODAL_ID),
+        },
+        {
+          text: s__('SecurityReports|Change severity'),
+          action: () => this.$root.$emit(BV_SHOW_MODAL, VULNERABILITY_SEVERITY_MODAL_ID),
+        },
+      ];
     },
   },
   watch: {
@@ -179,7 +206,7 @@ export default {
     },
   },
   methods: {
-    async changeVulnerabilityState({ action, dismissalReason }) {
+    async changeVulnerabilityState({ action, dismissalReason, comment }) {
       this.isLoadingVulnerability = true;
 
       try {
@@ -188,6 +215,7 @@ export default {
           variables: {
             id: convertToGraphQLId(TYPENAME_VULNERABILITY, this.vulnerability.id),
             dismissalReason,
+            comment,
           },
         });
         const [queryName] = Object.keys(data);
@@ -199,13 +227,52 @@ export default {
         });
       } catch (error) {
         createAlert({
-          message: {
-            error,
-            captureError: true,
-            message: s__(
-              'VulnerabilityManagement|Something went wrong, could not update vulnerability state.',
-            ),
+          error,
+          captureError: true,
+          message: s__(
+            'VulnerabilityManagement|Something went wrong, could not update vulnerability state.',
+          ),
+        });
+      } finally {
+        this.isLoadingVulnerability = false;
+      }
+    },
+    async changeVulnerabilitySeverity({ newSeverity, comment }) {
+      this.isLoadingVulnerability = true;
+
+      try {
+        const {
+          data: {
+            vulnerabilitiesSeverityOverride: {
+              vulnerabilities: [{ severity }],
+            },
           },
+        } = await this.$apollo.mutate({
+          mutation: vulnerabilitiesSeverityOverrideMutation,
+          variables: {
+            vulnerabilityIds: [convertToGraphQLId(TYPENAME_VULNERABILITY, this.vulnerability.id)],
+            severity: newSeverity.toUpperCase(),
+            comment,
+          },
+        });
+
+        this.$emit('vulnerability-severity-change', {
+          ...this.vulnerability,
+          severity: severity.toLowerCase(),
+        });
+        toast(
+          sprintf(s__('VulnerabilityManagement|Vulnerability set to %{severity} severity'), {
+            severity: severity.toLowerCase(),
+          }),
+        );
+      } catch (error) {
+        Sentry.captureException(error);
+        createAlert({
+          error,
+          captureError: true,
+          message: s__(
+            'VulnerabilityManagement|Something went wrong, could not update vulnerability severity.',
+          ),
         });
       } finally {
         this.isLoadingVulnerability = false;
@@ -242,7 +309,6 @@ export default {
       const {
         reportType: category,
         pipeline: { sourceBranch },
-        projectFingerprint,
         uuid,
       } = this.vulnerability;
 
@@ -253,7 +319,6 @@ export default {
           vulnerability_feedback: {
             feedback_type: FEEDBACK_TYPES.MERGE_REQUEST,
             category,
-            project_fingerprint: projectFingerprint,
             finding_uuid: uuid,
             vulnerability_data: {
               ...convertObjectPropsToSnakeCase(this.vulnerability),
@@ -296,6 +361,8 @@ export default {
       this.errorAlert = createAlert({ message: error });
     },
   },
+  VULNERABILITY_STATE_MODAL_ID,
+  VULNERABILITY_SEVERITY_MODAL_ID,
 };
 </script>
 
@@ -322,13 +389,33 @@ export default {
       </div>
 
       <div class="detail-page-header-actions gl-flex gl-flex-wrap gl-items-center gl-gap-3">
-        <label class="gl-mb-0">{{ __('Status') }}</label>
-        <gl-loading-icon v-if="isLoadingVulnerability" size="sm" class="gl-inline" />
-        <vulnerability-state-dropdown
-          v-else
+        <template v-if="showSeverityModal">
+          <gl-disclosure-dropdown
+            :disabled="!canAdminVulnerability"
+            :toggle-text="s__('SecurityReports|Edit vulnerability')"
+            :items="editVulnerabilityActions"
+            :loading="isLoadingVulnerability"
+            data-testid="edit-vulnerability-dropdown"
+          />
+          <severity-modal
+            :modal-id="$options.VULNERABILITY_SEVERITY_MODAL_ID"
+            :severity="vulnerability.severity"
+            @change="changeVulnerabilitySeverity"
+          />
+        </template>
+        <template v-else>
+          <gl-button
+            v-gl-modal="$options.VULNERABILITY_STATE_MODAL_ID"
+            :disabled="!canAdminVulnerability || isLoadingVulnerability"
+            data-testid="change-status-btn"
+            >{{ s__('SecurityReports|Change status') }}</gl-button
+          >
+        </template>
+        <state-modal
+          :modal-id="$options.VULNERABILITY_STATE_MODAL_ID"
           :state="vulnerability.state"
-          :dismissal-reason="initialDismissalReason"
-          :disabled="disabledChangeState"
+          :dismissal-reason="dismissalReason"
+          :comment="latestComment"
           @change="changeVulnerabilityState"
         />
         <vulnerability-actions-dropdown
@@ -338,6 +425,7 @@ export default {
           :show-resolve-with-ai="canResolveWithAi"
           :show-explain-with-ai="canExplainWithAi"
           :ai-resolution-enabled="vulnerability.aiResolutionEnabled"
+          :show-public-project-warning="vulnerability.belongsToPublicProject"
           @create-merge-request="createMergeRequest"
           @download-patch="downloadPatch"
           @explain-vulnerability="explainVulnerability"

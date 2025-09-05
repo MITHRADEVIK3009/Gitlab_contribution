@@ -2,15 +2,25 @@
 
 module Onboarding
   class StatusCreateService
-    def initialize(params, session, user, step_url)
+    include Groups::EnterpriseUsers::Associable
+    include Gitlab::Experiment::Dsl
+
+    CURRENT_VERSION = 1
+    LIGHTWEIGHT_REGISTRATION_EXPERIMENT_VERSION = 2
+
+    def initialize(params, user_return_to, user, step_url)
       @params = params
-      @session = session
+      @user_return_to = user_return_to
       @user = user
       @step_url = step_url
     end
 
     def execute
       return ServiceResponse.error(message: 'Onboarding is not enabled', payload: payload) unless ::Onboarding.enabled?
+
+      if user_eligible_or_already_enterprise_user?
+        return ServiceResponse.error(message: 'User is not eligible due to Enterprise group', payload: payload)
+      end
 
       if user.update(user_attributes)
         ServiceResponse.success(payload: payload)
@@ -21,7 +31,7 @@ module Onboarding
 
     private
 
-    attr_reader :params, :session, :user, :step_url
+    attr_reader :params, :user_return_to, :user, :step_url
 
     def payload
       # Need to reset here since onboarding_status doesn't live on the user record, but in user_details.
@@ -31,11 +41,22 @@ module Onboarding
 
     def user_attributes
       {
-        onboarding_in_progress: true,
+        onboarding_in_progress: onboarding_in_progress,
         onboarding_status_step_url: step_url,
         onboarding_status_initial_registration_type: registration_type,
-        onboarding_status_registration_type: registration_type
+        onboarding_status_registration_type: registration_type,
+        onboarding_status_glm_content: glm_content,
+        onboarding_status_glm_source: glm_source
       }
+    end
+
+    def onboarding_in_progress
+      return true unless trial_registration_type?
+
+      experiment(:lightweight_trial_registration_redesign, actor: user) do |e|
+        e.control { true }
+        e.candidate { false }
+      end.run
     end
 
     def registration_type
@@ -63,14 +84,24 @@ module Onboarding
     end
 
     def base_stored_user_location_path
-      return unless stored_user_location
+      return unless user_return_to
 
-      URI.parse(stored_user_location).path
+      URI.parse(user_return_to).path
     end
 
-    def stored_user_location
-      # side effect free look at devise store_location_for(:user)
-      session['user_return_to']
+    def glm_content
+      sanitize_and_truncate(params[:glm_content])
+    end
+
+    def glm_source
+      sanitize_and_truncate(params[:glm_source])
+    end
+
+    def sanitize_and_truncate(value)
+      return if value.blank?
+
+      # Value below is fairly arbitrary at this point, but matches how we think about text value in db columns.
+      ActionController::Base.helpers.sanitize(value.to_s).truncate(255)
     end
 
     def free_registration_type?

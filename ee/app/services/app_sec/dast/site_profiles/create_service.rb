@@ -17,7 +17,7 @@ module AppSec
         def execute(name:, target_url:, **params)
           return ServiceResponse.error(message: _('Insufficient permissions')) unless allowed?
 
-          ApplicationRecord.transaction do
+          SecApplicationRecord.transaction do
             @dast_site = ::AppSec::Dast::Sites::FindOrCreateService.new(project,
               current_user).execute!(url: target_url)
             params.merge!(project: project, dast_site: dast_site, name: name).compact!
@@ -47,11 +47,7 @@ module AppSec
         end
 
         def associate_dast_site_validation!
-          Gitlab::Database::QueryAnalyzers::PreventCrossDatabaseModification.temporary_ignore_tables_in_transaction(
-            %w[dast_sites], url: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478563'
-          ) do
-            dast_site.update!(dast_site_validation_id: dast_site_validation.id)
-          end
+          dast_site.update!(dast_site_validation_id: dast_site_validation.id)
         end
 
         def create_secret_variable!(key, value)

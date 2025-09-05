@@ -105,8 +105,7 @@ RSpec.describe 'runnerGoogleCloudProvisioning', feature_category: :runner do
         graphql_data_at(GraphqlHelpers.fieldnamerize(parent_field), 'runnerCloudProvisioning', 'provisioningSteps')
       end
 
-      it 'returns provisioning steps', :aggregate_failures,
-        quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/444738' do
+      it 'returns provisioning steps', :aggregate_failures do
         request
         expect_graphql_errors_to_be_empty
 
@@ -141,7 +140,7 @@ RSpec.describe 'runnerGoogleCloudProvisioning', feature_category: :runner do
         context 'when user does not have permissions to create runner' do
           before do
             allow(Ability).to receive(:allowed?).and_call_original
-            allow(Ability).to receive(:allowed?).with(current_user, :create_runner, anything).and_return(false)
+            allow(Ability).to receive(:allowed?).with(current_user, :create_runners, anything).and_return(false)
           end
 
           it 'returns an error' do
@@ -180,7 +179,7 @@ RSpec.describe 'runnerGoogleCloudProvisioning', feature_category: :runner do
     context 'when user is not a maintainer or higher' do
       let(:current_user) { create(:user, developer_of: container) }
 
-      it { is_expected.to be nil }
+      it { is_expected.to be_nil }
     end
 
     context 'when SaaS feature is not enabled' do
@@ -188,7 +187,7 @@ RSpec.describe 'runnerGoogleCloudProvisioning', feature_category: :runner do
         stub_saas_features(google_cloud_support: false)
       end
 
-      it { is_expected.to be nil }
+      it { is_expected.to be_nil }
     end
   end
 end

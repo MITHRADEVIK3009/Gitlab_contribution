@@ -8,7 +8,6 @@ import {
 } from '~/security_configuration/constants';
 
 const SECURITY_CONFIGURATION_PATH = 'foo/bar';
-const PROJECT_FULL_PATH = 'namespace/project';
 
 describe('Security training promo component', () => {
   let wrapper;
@@ -21,7 +20,6 @@ describe('Security training promo component', () => {
   } = {}) => {
     wrapper = shallowMount(SecurityTrainingPromo, {
       propsData: {
-        projectFullPath: PROJECT_FULL_PATH,
         securityConfigurationPath: SECURITY_CONFIGURATION_PATH,
       },
       scopedSlots: {
@@ -43,12 +41,14 @@ describe('Security training promo component', () => {
     it('passes expected slot props to child', () => {
       createComponent();
 
-      expect(defaultScopedSlotSpy).toHaveBeenLastCalledWith({
-        buttonLink: `${SECURITY_CONFIGURATION_PATH}?tab=vulnerability-management`,
-        buttonText: SecurityTrainingPromo.i18n.buttonText,
-        dismiss: expect.any(Function),
-        trackCTAClick: expect.any(Function),
-      });
+      expect(defaultScopedSlotSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          buttonLink: `${SECURITY_CONFIGURATION_PATH}?tab=vulnerability-management`,
+          buttonText: SecurityTrainingPromo.i18n.buttonText,
+          dismiss: expect.any(Function),
+          trackCTAClick: expect.any(Function),
+        }),
+      );
     });
 
     it('should render the slot content', () => {

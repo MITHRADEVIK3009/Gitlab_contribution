@@ -41,18 +41,6 @@ module Gitlab
             licenses.find { |license| license.name.casecmp?(name) }
           end
 
-          def violates?(software_license_policies)
-            policies_with_matching_license_name = software_license_policies.denied.with_license_by_name(license_names)
-            policies_with_matching_spdx_id = software_license_policies.denied.by_spdx(licenses.map(&:id).compact)
-            policies_with_matching_spdx_id.or(policies_with_matching_license_name).exists?
-          end
-
-          def violates_for_licenses?(software_license_policies, ids, names)
-            policies_with_matching_license_name = software_license_policies.denied.with_license_by_name(names)
-            policies_with_matching_spdx_id = software_license_policies.denied.by_spdx(ids)
-            policies_with_matching_spdx_id.or(policies_with_matching_license_name).exists?
-          end
-
           def diff_with(other_report)
             base = self.licenses
             head = other_report&.licenses || []
@@ -64,7 +52,45 @@ module Gitlab
             }
           end
 
+          def diff_with_including_new_dependencies_for_unchanged_licenses(other_report)
+            base = self.licenses
+            head = other_report&.licenses || []
+
+            diff_with(other_report).tap do |licenses|
+              add_new_dependencies_for_unchanged_licenses(base, head, licenses)
+            end
+          end
+
           private
+
+          def add_new_dependencies_for_unchanged_licenses(base, head, licenses)
+            licenses[:unchanged].each do |license|
+              new_dependencies_for_existing_license = new_dependencies_for_existing_license(base, head, license)
+              next unless new_dependencies_for_existing_license.present?
+
+              licenses[:added] << new_license_with_dependencies(license, new_dependencies_for_existing_license)
+            end
+          end
+
+          def new_dependencies_for_existing_license(base, head, license)
+            license_name = license.name
+            head_license = head.find { |license| license.name == license_name }
+            base_license = base.find { |license| license.name == license_name }
+            return unless head_license && base_license
+
+            head_license_dependencies = head_license.dependencies || Set.new
+            base_license_dependencies = base_license.dependencies || Set.new
+            head_license_dependencies - base_license_dependencies
+          end
+
+          def new_license_with_dependencies(license, new_dependencies_for_existing_license)
+            ::Gitlab::Ci::Reports::LicenseScanning::License.new(id: license.id, name: license.name,
+              url: license.url).tap do |new_license|
+              new_dependencies_for_existing_license.each do |dependency|
+                new_license.add_dependency(**dependency.instance_values.with_indifferent_access)
+              end
+            end
+          end
 
           attr_reader :found_licenses
         end

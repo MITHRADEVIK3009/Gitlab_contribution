@@ -7,6 +7,8 @@ module Projects
     Error = Class.new(StandardError)
     UpdateError = Class.new(Error)
 
+    MAX_NUMBER_TO_PROCESS_SPECIFIC_REVISIONS = 100
+
     def execute
       return error("The import URL is invalid.") if import_url_invalid?
 
@@ -27,7 +29,7 @@ module Projects
       end
 
       fetch_result = update_tags do
-        project.fetch_mirror(forced: true, check_tags_changed: true, check_repo_changed: true)
+        project.fetch_mirror(forced: true)
       end
 
       update_lfs_objects_and_branches(fetch_result)
@@ -43,35 +45,81 @@ module Projects
     end
 
     def update_lfs_objects_and_branches(fetch_result)
-      if ::Feature.enabled?(:lfs_sync_before_branch_updates, project) && fetch_result.try(:repo_changed)
-        # If project.fetch_mirror() indicates the 'repo changed', let's sync LFS
-        # objects _before_ we call #update_branches() so there's no race
-        # condition where branches have been updated but LFS objects are still
-        # being fetched and stored.
-        #
-        # We also need to check `Gitaly::FetchRemoteResponse` to ensure it knows
-        # about the `repo_changed` field, as the necessary Gitaly work may not
-        # be merged yet.
-        #
-        update_lfs_objects
-      end
+      update_lfs_objects if fetch_result.repo_changed
 
-      # Update git branches from project.fetch_mirror()'s work
       update_branches
-
-      if !::Feature.enabled?(:lfs_sync_before_branch_updates, project) || !fetch_result.respond_to?(:repo_changed)
-        # We also need to check `Gitaly::FetchRemoteResponse` to ensure it knows
-        # about the `repo_changed` field, as the necessary Gitaly work may not
-        # be merged yet. In the event `Gitaly::FetchRemoteResponse` doesn't
-        # know about the `repo_changed` field, we call update_lfs_objects() here
-        # only after update_branches() has been called, which was the prior logic
-        # order.
-        #
-        update_lfs_objects
-      end
     end
 
     private
+
+    def update_lfs_objects
+      return unless project.lfs_enabled?
+
+      if Feature.enabled?(:mirroring_lfs_optimization, project)
+        @local_branches = get_local_branches
+        updated_revisions = get_updated_revisions
+        return if updated_revisions.nil?
+
+        result = Projects::LfsPointers::LfsImportService.new(project, current_user, { updated_revisions: updated_revisions }).execute
+      else
+        result = Projects::LfsPointers::LfsImportService.new(project).execute
+      end
+
+      if result[:status] == :error
+        Gitlab::Metrics::Lfs.update_objects_error_rate.increment(error: true, labels: {})
+        log_error(result[:message])
+        # Uncomment once https://gitlab.com/gitlab-org/gitlab-foss/issues/61834 is closed
+        # raise UpdateError, result[:message]
+      else
+        Gitlab::Metrics::Lfs.update_objects_error_rate.increment(error: false, labels: {})
+      end
+    end
+
+    def get_updated_revisions
+      return ['--all'] if @local_branches.empty?
+
+      changed_revisions = calculate_changed_revisions
+      return if changed_revisions.empty?
+
+      if changed_revisions.size > MAX_NUMBER_TO_PROCESS_SPECIFIC_REVISIONS
+        return ['--all']
+      end
+
+      changed_revisions
+    end
+
+    def calculate_changed_revisions
+      get_remote_branches.filter_map do |name, remote_sha|
+        next if skip_branch?(name)
+
+        local_sha = @local_branches[name]
+
+        if local_sha.nil?
+          "refs/remotes/upstream/#{name}"
+        elsif local_sha != remote_sha
+          "#{local_sha}..#{remote_sha}"
+        else
+          nil
+        end
+      end
+    end
+
+    def map_branches_to_targets(branch_collection)
+      branches = {}
+      branch_collection.each do |branch|
+        branches[branch.name.to_s] = branch.target
+      end
+      branches
+    end
+
+    def get_remote_branches
+      # Not calling upstream_branches to avoid memoization overhead
+      map_branches_to_targets(project.repository.remote_branches(::Repository::MIRROR_REMOTE))
+    end
+
+    def get_local_branches
+      map_branches_to_targets(project.repository.branches)
+    end
 
     def import_url_invalid?
       project.import_url && Gitlab::HTTP_V2::UrlBlocker.blocked_url?(
@@ -180,21 +228,6 @@ module Projects
       "#{Gitlab::Git::TAG_REF_PREFIX}#{tag.name}"
     end
 
-    def update_lfs_objects
-      return unless project.lfs_enabled?
-
-      result = Projects::LfsPointers::LfsImportService.new(project).execute
-
-      if result[:status] == :error
-        Gitlab::Metrics::Lfs.update_objects_error_rate.increment(error: true, labels: {})
-        log_error(result[:message])
-        # Uncomment once https://gitlab.com/gitlab-org/gitlab-foss/issues/61834 is closed
-        # raise UpdateError, result[:message]
-      else
-        Gitlab::Metrics::Lfs.update_objects_error_rate.increment(error: false, labels: {})
-      end
-    end
-
     def handle_diverged_branch(upstream, local, branch_name, errors)
       if project.mirror_overwrites_diverged_branches?
         newrev = upstream.dereferenced_target.sha
@@ -213,11 +246,11 @@ module Projects
     end
 
     def run_housekeeping
-      service = Repositories::HousekeepingService.new(project)
+      service = ::Repositories::HousekeepingService.new(project)
 
       service.increment!
       service.execute if service.needed?
-    rescue Repositories::HousekeepingService::LeaseTaken
+    rescue ::Repositories::HousekeepingService::LeaseTaken
       # best-effort
     end
 

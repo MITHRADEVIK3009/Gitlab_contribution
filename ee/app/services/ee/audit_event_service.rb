@@ -120,7 +120,14 @@ module EE
 
       event = ::AuditEvent.create(payload)
 
-      log_to_new_tables([event], event.class.to_s) if event.persisted?
+      new_events = log_to_new_tables([event], event.class.to_s) if event.persisted?
+      new_event = new_events.first
+
+      if ::Gitlab::Audit::FeatureFlags.stream_from_new_tables?(new_event.entity)
+        event = new_event
+      else
+        event
+      end
 
       event
     end
@@ -223,9 +230,9 @@ module EE
 
     override :build_event
     def build_event
-      event = super
-      event.entity = @entity
-      event
+      super.tap do |event|
+        event.entity = @entity
+      end
     end
 
     def for_custom_model(model:, target_details:, target_id:)

@@ -1,43 +1,55 @@
-import { GlEmptyState } from '@gitlab/ui';
+import Vue from 'vue';
+import VueApollo from 'vue-apollo';
+import { GlCollapse, GlEmptyState } from '@gitlab/ui';
 import { uniqueId } from 'lodash';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
 import waitForPromises from 'helpers/wait_for_promises';
+import createMockApollo from 'helpers/mock_apollo_helper';
+import getSppLinkedProjectsGroups from 'ee/security_orchestration/graphql/queries/get_spp_linked_projects_groups.graphql';
 import SettingsSection from 'ee/security_orchestration/components/policy_editor/scan_result/settings/settings_section.vue';
-import FallbackSection from 'ee/security_orchestration/components/policy_editor/scan_result/fallback_section.vue';
+import FallbackAndEdgeCasesSection from 'ee/security_orchestration/components/policy_editor/scan_result/advanced_settings/fallback_and_edge_cases_section.vue';
 import {
   CLOSED,
   OPEN,
-} from 'ee/security_orchestration/components/policy_editor/scan_result/constants';
+} from 'ee/security_orchestration/components/policy_editor/scan_result/advanced_settings/constants';
 import ScanFilterSelector from 'ee/security_orchestration/components/policy_editor/scan_filter_selector.vue';
 import EditorLayout from 'ee/security_orchestration/components/policy_editor/editor_layout.vue';
+import BotCommentAction from 'ee/security_orchestration/components/policy_editor/scan_result/action/bot_message_action.vue';
 import {
   ACTION_LISTBOX_ITEMS,
+  BLOCK_GROUP_BRANCH_MODIFICATION,
   BOT_MESSAGE_TYPE,
+  WARN_TYPE,
   buildApprovalAction,
   buildBotMessageAction,
   DISABLED_BOT_MESSAGE_ACTION,
   SCAN_FINDING,
-  DEFAULT_SCAN_RESULT_POLICY,
-  DEFAULT_SCAN_RESULT_POLICY_WITH_SCOPE,
   getInvalidBranches,
   REQUIRE_APPROVAL_TYPE,
+  DEFAULT_SCAN_RESULT_POLICY,
+  DEFAULT_SCAN_RESULT_POLICY_WITH_SCOPE_WITH_GROUP_SETTINGS,
 } from 'ee/security_orchestration/components/policy_editor/scan_result/lib';
 import EditorComponent from 'ee/security_orchestration/components/policy_editor/scan_result/editor_component.vue';
+import PolicyExceptions from 'ee/security_orchestration/components/policy_editor/scan_result/advanced_settings/policy_exceptions/policy_exceptions.vue';
 import {
   DEFAULT_ASSIGNED_POLICY_PROJECT,
   NAMESPACE_TYPES,
-  USER_TYPE,
 } from 'ee/security_orchestration/constants';
 import {
   mockDefaultBranchesScanResultManifest,
   mockDefaultBranchesScanResultObject,
+  mockDefaultBranchesScanResultObjectWithoutBotAction,
   mockDeprecatedScanResultManifest,
   mockDeprecatedScanResultObject,
+  mockWarnActionScanResultObject,
+  mockFallbackInvalidScanResultManifest,
+  mockDefaultBranchesScanResultManifestNewFormat,
+  mockDefaultBranchesScanResultManifestWithWrapper,
 } from 'ee_jest/security_orchestration/mocks/mock_scan_result_policy_data';
 import {
-  unsupportedManifest,
   APPROVAL_POLICY_DEFAULT_POLICY,
-  APPROVAL_POLICY_DEFAULT_POLICY_WITH_SCOPE,
+  APPROVAL_POLICY_DEFAULT_POLICY_WITH_SCOPE_WITH_GROUP_SETTINGS,
   ASSIGNED_POLICY_PROJECT,
 } from 'ee_jest/security_orchestration/mocks/mock_data';
 import {
@@ -50,14 +62,16 @@ import {
   REMOVE_APPROVALS_WITH_NEW_COMMIT,
   REQUIRE_PASSWORD_TO_APPROVE,
 } from 'ee/security_orchestration/components/policy_editor/scan_result/lib/settings';
-import { removeIdsFromPolicy } from 'ee/security_orchestration/components/policy_editor/utils';
 import {
-  SECURITY_POLICY_ACTIONS,
-  PARSING_ERROR_MESSAGE,
-} from 'ee/security_orchestration/components/policy_editor/constants';
-import DimDisableContainer from 'ee/security_orchestration/components/policy_editor/dim_disable_container.vue';
+  policyBodyToYaml,
+  removeIdsFromPolicy,
+} from 'ee/security_orchestration/components/policy_editor/utils';
+import { SECURITY_POLICY_ACTIONS } from 'ee/security_orchestration/components/policy_editor/constants';
 import ActionSection from 'ee/security_orchestration/components/policy_editor/scan_result/action/action_section.vue';
 import RuleSection from 'ee/security_orchestration/components/policy_editor/scan_result/rule/rule_section.vue';
+import { mockLinkedSppItemsResponse } from 'ee_jest/security_orchestration/mocks/mock_apollo';
+import { fromYaml } from 'ee/security_orchestration/components/utils';
+import { POLICY_TYPE_COMPONENT_OPTIONS } from 'ee/security_orchestration/components/constants';
 import { goToRuleMode } from '../policy_editor_helper';
 
 jest.mock('lodash/uniqueId');
@@ -72,17 +86,30 @@ describe('EditorComponent', () => {
   const defaultProjectPath = 'path/to/project';
   const policyEditorEmptyStateSvgPath = 'path/to/svg';
   const scanPolicyDocumentationPath = 'path/to/docs';
-  const scanResultPolicyApprovers = {
-    user: [{ id: 1, username: 'the.one', state: 'active' }],
-    group: [],
-    role: [],
+
+  const defaultGroups = [
+    { id: '1', name: 'name1', fullPath: 'fullPath1', descendantGroups: { nodes: [] } },
+  ];
+
+  const createMockApolloProvider = (handler) => {
+    Vue.use(VueApollo);
+    return createMockApollo([[getSppLinkedProjectsGroups, handler]]);
   };
 
-  const factory = ({ propsData = {}, provide = {} } = {}) => {
+  const factory = ({
+    propsData = {},
+    provide = {},
+    handler = mockLinkedSppItemsResponse(),
+  } = {}) => {
     wrapper = shallowMountExtended(EditorComponent, {
+      directives: {
+        GlTooltip: createMockDirective('gl-tooltip'),
+      },
+      apolloProvider: createMockApolloProvider(handler),
       propsData: {
         assignedPolicyProject: DEFAULT_ASSIGNED_POLICY_PROJECT,
         errorSources: [],
+        selectedPolicyType: POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter,
         isCreating: false,
         isDeleting: false,
         isEditing: false,
@@ -95,17 +122,26 @@ describe('EditorComponent', () => {
         namespacePath: defaultProjectPath,
         namespaceType: NAMESPACE_TYPES.PROJECT,
         scanPolicyDocumentationPath,
-        scanResultPolicyApprovers,
         ...provide,
       },
     });
   };
 
-  const factoryWithExistingPolicy = ({ policy = {}, provide = {}, hasActions = true } = {}) => {
+  const factoryWithExistingPolicy = ({
+    policy = {},
+    provide = {},
+    handler,
+    hasActions = true,
+    hasRules = true,
+  } = {}) => {
     const existingPolicy = { ...mockDefaultBranchesScanResultObject };
 
     if (!hasActions) {
       delete existingPolicy.actions;
+    }
+
+    if (!hasRules) {
+      delete existingPolicy.rules;
     }
 
     return factory({
@@ -115,25 +151,29 @@ describe('EditorComponent', () => {
         isEditing: true,
       },
       provide,
+      handler,
     });
   };
 
+  const findDisabledSection = (section) => wrapper.findByTestId(`disabled-${section}`);
   const findEmptyState = () => wrapper.findComponent(GlEmptyState);
-  const findFallbackSection = () => wrapper.findComponent(FallbackSection);
+  const findFallbackAndEdgeCasesSection = () => wrapper.findComponent(FallbackAndEdgeCasesSection);
   const findPolicyEditorLayout = () => wrapper.findComponent(EditorLayout);
   const findActionSection = () => wrapper.findComponent(ActionSection);
   const findAllActionSections = () => wrapper.findAllComponents(ActionSection);
   const findAddRuleButton = () => wrapper.findByTestId('add-rule');
-  const findAllDisabledComponents = () => wrapper.findAllComponents(DimDisableContainer);
+  const findTooltip = () =>
+    getBinding(wrapper.findByTestId('add-rule-wrapper').element, 'gl-tooltip');
   const findAllRuleSections = () => wrapper.findAllComponents(RuleSection);
   const findSettingsSection = () => wrapper.findComponent(SettingsSection);
   const findEmptyActionsAlert = () => wrapper.findByTestId('empty-actions-alert');
   const findScanFilterSelector = () => wrapper.findComponent(ScanFilterSelector);
-
-  const verifiesParsingError = () => {
-    expect(findPolicyEditorLayout().props('hasParsingError')).toBe(true);
-    expect(findPolicyEditorLayout().attributes('parsingerror')).toBe(PARSING_ERROR_MESSAGE);
-  };
+  const findBotCommentAction = () => wrapper.findComponent(BotCommentAction);
+  const findBotCommentActions = () => wrapper.findAllComponents(BotCommentAction);
+  const findWarnAction = () => wrapper.findByTestId('warn-action');
+  const findAdvancedSectionButton = () => wrapper.findByTestId('collapse-button');
+  const findCollapseSection = () => wrapper.findComponent(GlCollapse);
+  const findPolicyExceptions = () => wrapper.findComponent(PolicyExceptions);
 
   beforeEach(() => {
     getInvalidBranches.mockClear();
@@ -150,17 +190,18 @@ describe('EditorComponent', () => {
   describe('rendering', () => {
     it.each`
       namespaceType              | policy
-      ${NAMESPACE_TYPES.GROUP}   | ${APPROVAL_POLICY_DEFAULT_POLICY_WITH_SCOPE}
+      ${NAMESPACE_TYPES.GROUP}   | ${APPROVAL_POLICY_DEFAULT_POLICY_WITH_SCOPE_WITH_GROUP_SETTINGS}
       ${NAMESPACE_TYPES.PROJECT} | ${APPROVAL_POLICY_DEFAULT_POLICY}
     `('should render default policy for a $namespaceType', ({ namespaceType, policy }) => {
       factory({ provide: { namespaceType } });
       expect(findPolicyEditorLayout().props('policy')).toStrictEqual(policy);
       expect(findPolicyEditorLayout().props('hasParsingError')).toBe(false);
+      expect(findPolicyExceptions().exists()).toBe(true);
     });
 
     it.each`
       namespaceType              | manifest
-      ${NAMESPACE_TYPES.GROUP}   | ${DEFAULT_SCAN_RESULT_POLICY_WITH_SCOPE}
+      ${NAMESPACE_TYPES.GROUP}   | ${DEFAULT_SCAN_RESULT_POLICY_WITH_SCOPE_WITH_GROUP_SETTINGS}
       ${NAMESPACE_TYPES.PROJECT} | ${DEFAULT_SCAN_RESULT_POLICY}
     `(
       'should use the correct default policy yaml for a $namespaceType',
@@ -193,10 +234,12 @@ describe('EditorComponent', () => {
         factoryWithExistingPolicy();
         expect(findEmptyActionsAlert().exists()).toBe(false);
         expect(findPolicyEditorLayout().props('yamlEditorValue')).toBe(
-          mockDefaultBranchesScanResultManifest,
+          mockDefaultBranchesScanResultManifestWithWrapper,
         );
+
         expect(findAllRuleSections()).toHaveLength(1);
-        expect(findAllActionSections()).toHaveLength(2);
+        expect(findAllActionSections()).toHaveLength(1);
+        expect(findBotCommentActions()).toHaveLength(1);
       });
 
       it('displays a scan result policy', () => {
@@ -206,7 +249,86 @@ describe('EditorComponent', () => {
           mockDeprecatedScanResultManifest,
         );
         expect(findAllRuleSections()).toHaveLength(1);
-        expect(findAllActionSections()).toHaveLength(2);
+        expect(findAllActionSections()).toHaveLength(1);
+        expect(findBotCommentActions()).toHaveLength(1);
+      });
+    });
+
+    describe('warn action', () => {
+      it('does not display the warn action without a warn action', () => {
+        factory();
+        expect(findWarnAction().exists()).toBe(false);
+      });
+
+      it('does not display the warn action with the feature flag off', () => {
+        factoryWithExistingPolicy({ policy: mockWarnActionScanResultObject });
+        expect(findWarnAction().exists()).toBe(false);
+      });
+
+      it('displays the warn action', () => {
+        factoryWithExistingPolicy({
+          provide: { glFeatures: { securityPolicyApprovalWarnMode: true } },
+          policy: mockWarnActionScanResultObject,
+        });
+        expect(findWarnAction().exists()).toBe(true);
+      });
+
+      it('updates the policy actions to be empty on removal of warn mode', async () => {
+        factoryWithExistingPolicy({
+          provide: { glFeatures: { securityPolicyApprovalWarnMode: true } },
+          policy: mockWarnActionScanResultObject,
+        });
+        await findWarnAction().vm.$emit('remove');
+        expect(findWarnAction().exists()).toBe(false);
+        expect(findAllActionSections()).toHaveLength(0);
+      });
+
+      it('replaces policy actions with a new action when warn mode action is present', async () => {
+        factoryWithExistingPolicy({
+          provide: { glFeatures: { securityPolicyApprovalWarnMode: true } },
+          policy: mockWarnActionScanResultObject,
+        });
+        expect(findWarnAction().exists()).toBe(true);
+        await findScanFilterSelector().vm.$emit('select', BOT_MESSAGE_TYPE);
+        expect(findAllActionSections()).toHaveLength(0);
+        expect(findWarnAction().exists()).toBe(false);
+        expect(findBotCommentAction().exists()).toBe(true);
+      });
+
+      it('replaces policy actions with warn mode actions on addition', async () => {
+        await factory({ provide: { glFeatures: { securityPolicyApprovalWarnMode: true } } });
+        expect(findBotCommentAction().exists()).toBe(true);
+        await findScanFilterSelector().vm.$emit('select', WARN_TYPE);
+        expect(findBotCommentAction().exists()).toBe(false);
+        expect(findAllActionSections()).toHaveLength(1);
+        expect(findWarnAction().exists()).toBe(true);
+      });
+    });
+
+    describe('advanced section', () => {
+      beforeEach(async () => {
+        await factory();
+      });
+
+      it('renders the collapse button with the correct text', () => {
+        const collapseButton = findAdvancedSectionButton();
+        expect(collapseButton.exists()).toBe(true);
+        expect(collapseButton.text()).toContain('Advanced');
+      });
+
+      it('initializes with the collapse section closed', () => {
+        expect(findCollapseSection().props('visible')).toBe(false);
+        expect(findAdvancedSectionButton().props('icon')).toBe('chevron-right');
+      });
+
+      it('toggles the collapse section when the button is clicked', async () => {
+        const collapseButton = findAdvancedSectionButton();
+        await collapseButton.vm.$emit('click');
+        expect(findCollapseSection().props('visible')).toBe(true);
+        expect(collapseButton.props('icon')).toBe('chevron-down');
+        await collapseButton.vm.$emit('click');
+        expect(findCollapseSection().props('visible')).toBe(false);
+        expect(collapseButton.props('icon')).toBe('chevron-right');
       });
     });
   });
@@ -249,13 +371,23 @@ describe('EditorComponent', () => {
         expect(findAllRuleSections()).toHaveLength(rulesCount + 1);
       });
 
-      it('hides add button when the limit of five rules has been reached', () => {
+      it('shows correct label for add rule button', () => {
+        factory();
+        expect(findAddRuleButton().text()).toBe('Add new rule');
+        expect(findAddRuleButton().props('disabled')).toBe(false);
+        expect(findTooltip().value.disabled).toBe(true);
+      });
+
+      it('disables add button when the limit of 5 rules has been reached', () => {
         const limit = 5;
         const { id, ...rule } = mockDefaultBranchesScanResultObject.rules[0];
-        uniqueId.mockRestore();
         factoryWithExistingPolicy({ policy: { rules: [rule, rule, rule, rule, rule] } });
         expect(findAllRuleSections()).toHaveLength(limit);
-        expect(findAddRuleButton().exists()).toBe(false);
+        expect(findAddRuleButton().props('disabled')).toBe(true);
+        expect(findTooltip().value).toMatchObject({
+          disabled: false,
+          title: 'You can add a maximum of 5 rules.',
+        });
       });
 
       it('updates an existing rule', async () => {
@@ -290,7 +422,7 @@ describe('EditorComponent', () => {
       describe('rendering', () => {
         describe.each`
           namespaceType              | manifest
-          ${NAMESPACE_TYPES.GROUP}   | ${DEFAULT_SCAN_RESULT_POLICY_WITH_SCOPE}
+          ${NAMESPACE_TYPES.GROUP}   | ${DEFAULT_SCAN_RESULT_POLICY_WITH_SCOPE_WITH_GROUP_SETTINGS}
           ${NAMESPACE_TYPES.PROJECT} | ${DEFAULT_SCAN_RESULT_POLICY}
         `('$namespaceType', ({ namespaceType, manifest }) => {
           it('should use the correct default policy yaml for a $namespaceType', () => {
@@ -301,7 +433,8 @@ describe('EditorComponent', () => {
           it('displays the approver action and the add action button on the group-level', () => {
             factory({ provide: { namespaceType } });
             expect(findActionSection().exists()).toBe(true);
-            expect(findAllActionSections()).toHaveLength(2);
+            expect(findAllActionSections()).toHaveLength(1);
+            expect(findBotCommentActions()).toHaveLength(1);
           });
         });
 
@@ -314,32 +447,44 @@ describe('EditorComponent', () => {
               },
             });
             expect(findAllActionSections()).toHaveLength(0);
-            expect(findScanFilterSelector().props('filters')).toEqual(ACTION_LISTBOX_ITEMS);
+            expect(findScanFilterSelector().props('filters')).toEqual(ACTION_LISTBOX_ITEMS());
           });
 
           it('displays a bot message action section if there is no bot message action in the policy', () => {
-            factoryWithExistingPolicy({ policy: mockDefaultBranchesScanResultObject });
-            const actionSections = findAllActionSections();
-            expect(actionSections).toHaveLength(2);
-            expect(actionSections.at(1).props('initAction')).toEqual(
-              expect.objectContaining({ type: BOT_MESSAGE_TYPE, enabled: true }),
-            );
+            factoryWithExistingPolicy({
+              policy: mockDefaultBranchesScanResultObjectWithoutBotAction,
+            });
+            expect(findBotCommentActions()).toHaveLength(1);
           });
         });
       });
 
       describe('add', () => {
-        it('hides the scan filter selector by default, when all action types are used', () => {
+        it('displays the rule selector with approver option, when all bot message is selected', () => {
           factoryWithExistingPolicy({ policy: mockDefaultBranchesScanResultObject });
-          expect(findScanFilterSelector().exists()).toBe(false);
+          expect(findScanFilterSelector().exists()).toBe(true);
+          expect(
+            findScanFilterSelector().props('customFilterTooltip')({ value: BOT_MESSAGE_TYPE }),
+          ).toBe('Merge request approval policies allow a maximum 1 bot message action.');
+          expect(
+            findScanFilterSelector().props('shouldDisableFilter')({ value: REQUIRE_APPROVAL_TYPE }),
+          ).toBe(false);
+          expect(findScanFilterSelector().props('filters')).toEqual([
+            { value: REQUIRE_APPROVAL_TYPE, text: 'Require Approvers' },
+            { value: BOT_MESSAGE_TYPE, text: 'Send bot message' },
+          ]);
         });
 
         it('shows the scan filter selector if there are action types not shown', async () => {
           factoryWithExistingPolicy({ policy: mockDefaultBranchesScanResultObject });
           await findAllActionSections().at(0).vm.$emit('remove');
           expect(findScanFilterSelector().exists()).toBe(true);
+          expect(
+            findScanFilterSelector().props('customFilterTooltip')({ value: REQUIRE_APPROVAL_TYPE }),
+          ).toBe('Merge request approval policies allow a maximum of 5 approver actions.');
           expect(findScanFilterSelector().props('filters')).toEqual([
             { text: 'Require Approvers', value: REQUIRE_APPROVAL_TYPE },
+            { text: 'Send bot message', value: BOT_MESSAGE_TYPE },
           ]);
         });
 
@@ -355,20 +500,87 @@ describe('EditorComponent', () => {
             expect.objectContaining(disabledAction),
           ]);
           await findScanFilterSelector().vm.$emit('select', BOT_MESSAGE_TYPE);
-          expect(findAllActionSections()).toHaveLength(1);
+          expect(findAllActionSections()).toHaveLength(0);
+          expect(findBotCommentActions()).toHaveLength(1);
           const { id, ...action } = buildBotMessageAction();
           expect(findPolicyEditorLayout().props('policy').actions).toEqual([
             expect.objectContaining(action),
           ]);
+        });
+
+        it('adds an action when there are no other actions in the policy', async () => {
+          factoryWithExistingPolicy({ hasActions: false });
+          expect(findAllActionSections()).toHaveLength(0);
+          await findScanFilterSelector().vm.$emit('select', REQUIRE_APPROVAL_TYPE);
+          expect(findAllActionSections()).toHaveLength(1);
+        });
+
+        it('adds multiple approval rules', async () => {
+          factoryWithExistingPolicy({ policy: mockDefaultBranchesScanResultObject });
+
+          expect(findAllActionSections()).toHaveLength(1);
+          expect(findBotCommentActions()).toHaveLength(1);
+
+          await findScanFilterSelector().vm.$emit('select', REQUIRE_APPROVAL_TYPE);
+
+          expect(findAllActionSections()).toHaveLength(2);
+          expect(findBotCommentActions()).toHaveLength(1);
+
+          await findScanFilterSelector().vm.$emit('select', REQUIRE_APPROVAL_TYPE);
+
+          expect(findAllActionSections()).toHaveLength(3);
+          expect(findBotCommentActions()).toHaveLength(1);
+        });
+
+        it('add maximum of 5 approval actions', async () => {
+          factoryWithExistingPolicy({ policy: mockDefaultBranchesScanResultObject });
+
+          expect(findAllActionSections()).toHaveLength(1);
+
+          await findScanFilterSelector().vm.$emit('select', REQUIRE_APPROVAL_TYPE);
+          expect(findAllActionSections()).toHaveLength(2);
+
+          await findScanFilterSelector().vm.$emit('select', REQUIRE_APPROVAL_TYPE);
+          expect(findAllActionSections()).toHaveLength(3);
+
+          await findScanFilterSelector().vm.$emit('select', REQUIRE_APPROVAL_TYPE);
+          expect(findAllActionSections()).toHaveLength(4);
+
+          await findScanFilterSelector().vm.$emit('select', REQUIRE_APPROVAL_TYPE);
+          expect(findAllActionSections()).toHaveLength(5);
+
+          await findScanFilterSelector().vm.$emit('select', REQUIRE_APPROVAL_TYPE);
+          expect(findAllActionSections()).toHaveLength(5);
+        });
+
+        describe('multiple approval actions', () => {
+          it('allows to add multiple approver actions', () => {
+            factoryWithExistingPolicy({
+              policy: mockDefaultBranchesScanResultObject,
+            });
+
+            expect(findScanFilterSelector().exists()).toBe(true);
+
+            expect(
+              findScanFilterSelector().props('shouldDisableFilter')({
+                value: REQUIRE_APPROVAL_TYPE,
+              }),
+            ).toBe(false);
+            expect(
+              findScanFilterSelector().props('customFilterTooltip')({
+                value: REQUIRE_APPROVAL_TYPE,
+              }),
+            ).toBe('Merge request approval policies allow a maximum of 5 approver actions.');
+          });
         });
       });
 
       describe('remove', () => {
         it('removes the approver action', async () => {
           factory();
-          expect(findAllActionSections()).toHaveLength(2);
-          await findActionSection().vm.$emit('remove');
           expect(findAllActionSections()).toHaveLength(1);
+          await findActionSection().vm.$emit('remove');
+          expect(findAllActionSections()).toHaveLength(0);
           expect(findPolicyEditorLayout().props('policy').actions).not.toContainEqual(
             buildApprovalAction(),
           );
@@ -376,9 +588,11 @@ describe('EditorComponent', () => {
 
         it('disables the bot message action', async () => {
           factory();
-          expect(findAllActionSections()).toHaveLength(2);
-          await findActionSection().vm.$emit('changed', DISABLED_BOT_MESSAGE_ACTION);
           expect(findAllActionSections()).toHaveLength(1);
+          expect(findBotCommentActions()).toHaveLength(1);
+          await findBotCommentAction().vm.$emit('changed', DISABLED_BOT_MESSAGE_ACTION);
+          expect(findAllActionSections()).toHaveLength(1);
+          expect(findBotCommentActions()).toHaveLength(0);
           expect(findPolicyEditorLayout().props('policy').actions).toContainEqual(
             DISABLED_BOT_MESSAGE_ACTION,
           );
@@ -392,11 +606,11 @@ describe('EditorComponent', () => {
           );
           await findAllActionSections().at(0).vm.$emit('remove');
           await findScanFilterSelector().vm.$emit('select', REQUIRE_APPROVAL_TYPE);
+
           expect(removeIdsFromPolicy(findPolicyEditorLayout().props('policy')).actions).toEqual([
-            { type: BOT_MESSAGE_TYPE, enabled: true },
             { approvals_required: 1, type: REQUIRE_APPROVAL_TYPE },
+            { type: BOT_MESSAGE_TYPE, enabled: true },
           ]);
-          expect(findActionSection().props('existingApprovers')).toEqual({});
         });
       });
 
@@ -416,22 +630,9 @@ describe('EditorComponent', () => {
           expect(findActionSection().props('initAction')).toEqual(UPDATED_ACTION);
         });
 
-        it('updates the policy approvers', async () => {
-          const newApprover = ['owner'];
-
-          await findActionSection().vm.$emit('updateApprovers', {
-            ...scanResultPolicyApprovers,
-            role: newApprover,
-          });
-
-          expect(findActionSection().props('existingApprovers')).toMatchObject({
-            role: newApprover,
-          });
-        });
-
         it('creates an error when the action section emits one', async () => {
           await findActionSection().vm.$emit('error');
-          verifiesParsingError();
+          expect(findDisabledSection('actions').props('disabled')).toBe(true);
         });
       });
     });
@@ -449,27 +650,20 @@ describe('EditorComponent', () => {
         removeIdsFromPolicy(mockDefaultBranchesScanResultObject),
       );
     });
-
-    it('disables all rule mode related components when the yaml is invalid', async () => {
-      await findPolicyEditorLayout().vm.$emit('update-yaml', unsupportedManifest);
-
-      expect(findAllDisabledComponents().at(0).props('disabled')).toBe(true);
-      expect(findAllDisabledComponents().at(1).props('disabled')).toBe(true);
-    });
   });
 
   describe('modifying a policy', () => {
     it.each`
       status                           | action                            | event              | factoryFn                    | yamlEditorValue
-      ${'creating a new policy'}       | ${undefined}                      | ${'save-policy'}   | ${factory}                   | ${DEFAULT_SCAN_RESULT_POLICY}
-      ${'updating an existing policy'} | ${undefined}                      | ${'save-policy'}   | ${factoryWithExistingPolicy} | ${mockDefaultBranchesScanResultManifest}
-      ${'deleting an existing policy'} | ${SECURITY_POLICY_ACTIONS.REMOVE} | ${'remove-policy'} | ${factoryWithExistingPolicy} | ${mockDefaultBranchesScanResultManifest}
+      ${'creating a new policy'}       | ${undefined}                      | ${'save-policy'}   | ${factory}                   | ${policyBodyToYaml(fromYaml({ manifest: DEFAULT_SCAN_RESULT_POLICY, type: POLICY_TYPE_COMPONENT_OPTIONS.approval.urlParameter }))}
+      ${'updating an existing policy'} | ${undefined}                      | ${'save-policy'}   | ${factoryWithExistingPolicy} | ${mockDefaultBranchesScanResultManifestNewFormat}
+      ${'deleting an existing policy'} | ${SECURITY_POLICY_ACTIONS.REMOVE} | ${'remove-policy'} | ${factoryWithExistingPolicy} | ${mockDefaultBranchesScanResultManifestNewFormat}
     `('emits "save" when $status', async ({ action, event, factoryFn, yamlEditorValue }) => {
       factoryFn();
       findPolicyEditorLayout().vm.$emit(event);
       await waitForPromises();
       expect(wrapper.emitted('save')).toEqual([
-        [{ action, isActiveRuleMode: true, policy: yamlEditorValue }],
+        [{ action, isRuleMode: true, policy: yamlEditorValue }],
       ]);
     });
 
@@ -494,93 +688,11 @@ describe('EditorComponent', () => {
   describe('yaml mode validation errors', () => {
     it('creates an error for invalid yaml', async () => {
       factory();
-
-      await findPolicyEditorLayout().vm.$emit('update-yaml', 'invalid manifest');
-
-      verifiesParsingError();
-    });
-
-    it('creates an error when policy scanners are invalid', async () => {
-      factoryWithExistingPolicy({ policy: { rules: [{ scanners: ['cluster_image_scanning'] }] } });
-
-      await goToRuleMode(findPolicyEditorLayout);
-      verifiesParsingError();
-    });
-
-    it('creates an error when policy severity_levels are invalid', async () => {
-      factoryWithExistingPolicy({ policy: { rules: [{ severity_levels: ['non-existent'] }] } });
-
-      await goToRuleMode(findPolicyEditorLayout);
-      verifiesParsingError();
-    });
-
-    it('creates an error when vulnerabilities_allowed are invalid', async () => {
-      factoryWithExistingPolicy({ policy: { rules: [{ vulnerabilities_allowed: 'invalid' }] } });
-
-      await goToRuleMode(findPolicyEditorLayout);
-      verifiesParsingError();
-    });
-
-    it('creates an error when vulnerability_states are invalid', async () => {
-      factoryWithExistingPolicy({ policy: { rules: [{ vulnerability_states: ['invalid'] }] } });
-
-      await goToRuleMode(findPolicyEditorLayout);
-      verifiesParsingError();
-    });
-
-    it('creates an error when vulnerability_age is invalid', async () => {
-      factoryWithExistingPolicy({
-        policy: { rules: [{ vulnerability_age: { operator: 'invalid' } }] },
-      });
-
-      await goToRuleMode(findPolicyEditorLayout);
-      verifiesParsingError();
-    });
-
-    it('creates an error when vulnerability_attributes are invalid', async () => {
-      factoryWithExistingPolicy({
-        policy: { rules: [{ vulnerability_attributes: [{ invalid: true }] }] },
-      });
-
-      await goToRuleMode(findPolicyEditorLayout);
-      verifiesParsingError();
-    });
-
-    describe('existing approvers', () => {
-      const existingPolicyWithUserId = {
-        actions: [
-          buildBotMessageAction(),
-          { type: REQUIRE_APPROVAL_TYPE, approvals_required: 1, user_approvers_ids: [1] },
-        ],
-      };
-
-      const existingUserApprover = {
-        user: [{ id: 1, username: 'the.one', state: 'active', type: USER_TYPE }],
-      };
-      const nonExistingUserApprover = {
-        user: [{ id: 2, username: 'the.two', state: 'active', type: USER_TYPE }],
-      };
-
-      it.each`
-        title         | policy                      | approver                   | output
-        ${'does not'} | ${{}}                       | ${existingUserApprover}    | ${false}
-        ${'does'}     | ${{}}                       | ${nonExistingUserApprover} | ${true}
-        ${'does not'} | ${existingPolicyWithUserId} | ${existingUserApprover}    | ${false}
-        ${'does'}     | ${existingPolicyWithUserId} | ${nonExistingUserApprover} | ${true}
-      `(
-        '$title create an error when the policy does not match existing approvers',
-        async ({ policy, approver, output }) => {
-          factoryWithExistingPolicy({
-            policy,
-            provide: {
-              scanResultPolicyApprovers: approver,
-            },
-          });
-
-          await goToRuleMode(findPolicyEditorLayout);
-          expect(findPolicyEditorLayout().props('hasParsingError')).toBe(output);
-        },
-      );
+      await findPolicyEditorLayout().vm.$emit('update-yaml', 'invalid: manifest:');
+      expect(findDisabledSection('actions').props('disabled')).toBe(true);
+      expect(findDisabledSection('rules').props('disabled')).toBe(true);
+      expect(findDisabledSection('settings').props('disabled')).toBe(true);
+      expect(findFallbackAndEdgeCasesSection().props('hasError')).toBe(true);
     });
   });
 
@@ -613,16 +725,16 @@ describe('EditorComponent', () => {
   });
 
   describe('settings section', () => {
-    describe('settings', () => {
-      const defaultProjectApprovalConfiguration = {
-        [PREVENT_PUSHING_AND_FORCE_PUSHING]: true,
-        [BLOCK_BRANCH_MODIFICATION]: true,
-        [PREVENT_APPROVAL_BY_AUTHOR]: true,
-        [PREVENT_APPROVAL_BY_COMMIT_AUTHOR]: true,
-        [REMOVE_APPROVALS_WITH_NEW_COMMIT]: true,
-        [REQUIRE_PASSWORD_TO_APPROVE]: false,
-      };
+    const defaultProjectApprovalConfiguration = {
+      [PREVENT_PUSHING_AND_FORCE_PUSHING]: true,
+      [BLOCK_BRANCH_MODIFICATION]: true,
+      [PREVENT_APPROVAL_BY_AUTHOR]: true,
+      [PREVENT_APPROVAL_BY_COMMIT_AUTHOR]: true,
+      [REMOVE_APPROVALS_WITH_NEW_COMMIT]: true,
+      [REQUIRE_PASSWORD_TO_APPROVE]: false,
+    };
 
+    describe('settings', () => {
       beforeEach(() => {
         factory();
       });
@@ -679,6 +791,12 @@ describe('EditorComponent', () => {
 
     describe('empty policy alert', () => {
       const settingsPolicy = { approval_settings: { [BLOCK_BRANCH_MODIFICATION]: true } };
+      const groupBranchModificationSettingsPolicy = {
+        actions: [{ type: BOT_MESSAGE_TYPE, enabled: false }],
+        approval_settings: {
+          [BLOCK_GROUP_BRANCH_MODIFICATION]: { enabled: true, exceptions: [{ id: 1 }] },
+        },
+      };
       const disabledBotPolicy = { actions: [{ type: BOT_MESSAGE_TYPE, enabled: false }] };
       const disabledBotPolicyWithSettings = {
         approval_settings: { [BLOCK_BRANCH_MODIFICATION]: true },
@@ -686,16 +804,17 @@ describe('EditorComponent', () => {
       };
 
       describe.each`
-        title                                                       | policy                           | hasActions | hasAlert | alertVariant
-        ${'has require approval action and settings'}               | ${settingsPolicy}                | ${true}    | ${false} | ${''}
-        ${'has require approval action but does not have settings'} | ${{}}                            | ${true}    | ${false} | ${''}
-        ${'has settings but does not have actions'}                 | ${settingsPolicy}                | ${false}   | ${true}  | ${'warning'}
-        ${'does not have actions or settings'}                      | ${{}}                            | ${false}   | ${true}  | ${'warning'}
-        ${'has disabled bot action and has settings'}               | ${disabledBotPolicyWithSettings} | ${true}    | ${true}  | ${'warning'}
-        ${'has disabled bot action but does not have settings'}     | ${disabledBotPolicy}             | ${true}    | ${true}  | ${'danger'}
-      `('$title', ({ policy, hasActions, hasAlert, alertVariant }) => {
+        title                                                              | policy                                   | hasActions | hasRules | hasAlert | alertVariant
+        ${'has require approval action, settings and rules'}               | ${settingsPolicy}                        | ${true}    | ${true}  | ${false} | ${''}
+        ${'has require approval action and rules but no settings'}         | ${{}}                                    | ${true}    | ${true}  | ${false} | ${''}
+        ${'has settings but does not have actions, nor rules'}             | ${settingsPolicy}                        | ${false}   | ${false} | ${true}  | ${'warning'}
+        ${'does not have actions or settings'}                             | ${{}}                                    | ${false}   | ${true}  | ${true}  | ${'warning'}
+        ${'has disabled bot action and has settings'}                      | ${disabledBotPolicyWithSettings}         | ${true}    | ${true}  | ${true}  | ${'warning'}
+        ${'has disabled bot action but does not have settings'}            | ${disabledBotPolicy}                     | ${true}    | ${true}  | ${true}  | ${'danger'}
+        ${'has disabled bot action and group branch modification setting'} | ${groupBranchModificationSettingsPolicy} | ${true}    | ${true}  | ${true}  | ${'warning'}
+      `('$title', ({ policy, hasActions, hasRules, hasAlert, alertVariant }) => {
         beforeEach(() => {
-          factoryWithExistingPolicy({ policy, hasActions });
+          factoryWithExistingPolicy({ policy, hasActions, hasRules });
         });
 
         it('renders the alert appropriately', () => {
@@ -706,25 +825,188 @@ describe('EditorComponent', () => {
         });
       });
     });
+
+    describe('linked groups', () => {
+      describe('graphql request', () => {
+        it('fetches when namespace type is project', async () => {
+          const mockRequestHandler = mockLinkedSppItemsResponse();
+          factory({ handler: mockRequestHandler });
+          await waitForPromises();
+          expect(mockRequestHandler).toHaveBeenCalledWith({ fullPath: defaultProjectPath });
+        });
+
+        it('does not fetch when namespace type is group', async () => {
+          const mockRequestHandler = mockLinkedSppItemsResponse();
+          factory({
+            provide: { namespaceType: NAMESPACE_TYPES.GROUP },
+            handler: mockRequestHandler,
+          });
+          await waitForPromises();
+          expect(mockRequestHandler).not.toHaveBeenCalled();
+        });
+      });
+
+      it('updates the settings if groups are linked', async () => {
+        factory({ handler: mockLinkedSppItemsResponse({ groups: defaultGroups }) });
+        await waitForPromises();
+        expect(findSettingsSection().props('settings')).toEqual({
+          ...defaultProjectApprovalConfiguration,
+          [BLOCK_GROUP_BRANCH_MODIFICATION]: true,
+        });
+        expect(findPolicyEditorLayout().props('yamlEditorValue')).toContain(
+          `${BLOCK_GROUP_BRANCH_MODIFICATION}: true`,
+        );
+      });
+
+      it('does not update the settings if groups are not linked', async () => {
+        factory({ handler: mockLinkedSppItemsResponse() });
+        await waitForPromises();
+        expect(findSettingsSection().props('settings')).toEqual(
+          defaultProjectApprovalConfiguration,
+        );
+        expect(findPolicyEditorLayout().props('yamlEditorValue')).not.toContain(
+          BLOCK_GROUP_BRANCH_MODIFICATION,
+        );
+      });
+
+      it('does not change existing policy settings', async () => {
+        const blockGroupBranchModificationSetting = {
+          [BLOCK_GROUP_BRANCH_MODIFICATION]: {
+            enabled: true,
+            exceptions: [{ id: 1 }],
+          },
+        };
+        factoryWithExistingPolicy({
+          policy: {
+            approval_settings: blockGroupBranchModificationSetting,
+          },
+          handler: mockLinkedSppItemsResponse({ groups: defaultGroups }),
+        });
+        await waitForPromises();
+        expect(findSettingsSection().props('settings')).toMatchObject(
+          blockGroupBranchModificationSetting,
+        );
+      });
+
+      it('adds settings for an existing policy without settings', async () => {
+        factoryWithExistingPolicy({
+          handler: mockLinkedSppItemsResponse({ groups: defaultGroups }),
+        });
+        await waitForPromises();
+        expect(findSettingsSection().props('settings')).toMatchObject({
+          [BLOCK_GROUP_BRANCH_MODIFICATION]: true,
+        });
+      });
+    });
   });
 
-  describe('fallback section', () => {
-    it('renders the fallback section with "property: closed" for a policy without fallback section', () => {
+  describe('fallback and edge cases section', () => {
+    it('renders the section without properties in the yaml', () => {
       factory();
-      expect(findFallbackSection().props()).toEqual({
-        disabled: false,
-        property: CLOSED,
-      });
+      expect(findFallbackAndEdgeCasesSection().props('policy')).toMatchObject(
+        expect.objectContaining({
+          fallback_behavior: { fail: CLOSED },
+        }),
+      );
     });
 
     it('renders the fallback section with the fallback property in the yaml', () => {
       factoryWithExistingPolicy({
         policy: { fallback_behavior: { fail: OPEN } },
       });
-      expect(findFallbackSection().props()).toEqual({
-        disabled: false,
-        property: OPEN,
+      expect(findFallbackAndEdgeCasesSection().props('policy')).toMatchObject(
+        expect.objectContaining({
+          fallback_behavior: { fail: OPEN },
+        }),
+      );
+    });
+
+    it('handles update event', () => {
+      factory();
+      findFallbackAndEdgeCasesSection().vm.$emit('changed', 'fallback_behavior', {
+        fail: OPEN,
       });
+      expect(findFallbackAndEdgeCasesSection().props('policy')).toMatchObject(
+        expect.objectContaining({
+          fallback_behavior: { fail: OPEN },
+        }),
+      );
+    });
+
+    it('clears the fallback parsing error on update', async () => {
+      factory();
+      expect(findFallbackAndEdgeCasesSection().props('hasError')).toBe(false);
+      await findPolicyEditorLayout().vm.$emit('update-yaml', mockFallbackInvalidScanResultManifest);
+      expect(findFallbackAndEdgeCasesSection().props('hasError')).toBe(true);
+      await findFallbackAndEdgeCasesSection().vm.$emit('changed', 'fallback_behavior', {
+        fail: OPEN,
+      });
+      expect(findFallbackAndEdgeCasesSection().props('hasError')).toBe(false);
+    });
+  });
+
+  describe('bypass options', () => {
+    it('renders bypass policy exceptions', () => {
+      factory();
+
+      expect(findPolicyExceptions().exists()).toBe(true);
+    });
+  });
+
+  describe('new yaml format with type as a wrapper', () => {
+    beforeEach(() => {
+      factory();
+    });
+
+    it('renders default yaml in new format', () => {
+      expect(findPolicyEditorLayout().props('yamlEditorValue')).toBe(DEFAULT_SCAN_RESULT_POLICY);
+    });
+
+    it('converts new policy format to old policy format when saved', async () => {
+      findPolicyEditorLayout().vm.$emit('save-policy');
+      await waitForPromises();
+
+      expect(wrapper.emitted('save')).toEqual([
+        [
+          {
+            action: undefined,
+            isRuleMode: true,
+            policy: `name: ''
+description: ''
+enabled: true
+rules:
+  - type: ''
+actions:
+  - type: require_approval
+    approvals_required: 1
+  - type: send_bot_message
+    enabled: true
+approval_settings:
+  block_branch_modification: true
+  prevent_pushing_and_force_pushing: true
+  prevent_approval_by_author: true
+  prevent_approval_by_commit_author: true
+  remove_approvals_with_new_commit: true
+  require_password_to_approve: false
+fallback_behavior:
+  fail: closed
+type: approval_policy
+`,
+          },
+        ],
+      ]);
+    });
+  });
+
+  describe('advanced editor', () => {
+    it('enables advanced editor mode', () => {
+      factory({
+        propsData: {
+          advancedEditorEnabled: true,
+        },
+      });
+
+      expect(findPolicyEditorLayout().props('advancedEditorEnabled')).toBe(true);
     });
   });
 });

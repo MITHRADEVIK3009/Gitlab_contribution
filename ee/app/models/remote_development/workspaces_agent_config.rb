@@ -8,10 +8,7 @@ module RemoteDevelopment
     include Sortable
 
     UNLIMITED_QUOTA = -1
-    MINIMUM_HOURS_BEFORE_TERMINATION = 1
-    # NOTE: see the following issue for the reasoning behind this value being the hard maximum termination limit:
-    #      https://gitlab.com/gitlab-org/gitlab/-/issues/471994
-    MAXIMUM_HOURS_BEFORE_TERMINATION = 8760
+    MIN_HOURS_BEFORE_TERMINATION = 1
 
     has_paper_trail versions: {
       class_name: 'RemoteDevelopment::WorkspacesAgentConfigVersion'
@@ -25,58 +22,120 @@ module RemoteDevelopment
     has_many :workspaces, through: :agent, source: :workspaces
 
     validates :agent, presence: true
-    validates :dns_zone, hostname: true
+    validates :dns_zone, hostname: { allow_numeric_hostname: true }
     validates :enabled, inclusion: { in: [true, false] }
 
     validates :network_policy_egress,
-      json_schema: { filename: 'workspaces_agent_configs_network_policy_egress' }
+      json_schema: { filename: 'workspaces_agent_configs_network_policy_egress', size_limit: 64.kilobytes }
     validates :network_policy_egress, 'remote_development/network_policy_egress': true
     validates :default_resources_per_workspace_container,
-      json_schema: { filename: 'workspaces_agent_configs_workspace_container_resources' }
+      json_schema: { filename: 'workspaces_agent_configs_workspace_container_resources', size_limit: 64.kilobytes }
     validates :default_resources_per_workspace_container, 'remote_development/workspace_container_resources': true
     validates :max_resources_per_workspace,
-      json_schema: { filename: 'workspaces_agent_configs_workspace_container_resources' }
+      json_schema: { filename: 'workspaces_agent_configs_workspace_container_resources', size_limit: 64.kilobytes }
     validates :max_resources_per_workspace, 'remote_development/workspace_container_resources': true
     validates :workspaces_quota, numericality: { only_integer: true, greater_than_or_equal_to: UNLIMITED_QUOTA }
     validates :workspaces_per_user_quota,
       numericality: { only_integer: true, greater_than_or_equal_to: UNLIMITED_QUOTA }
-    validates :max_hours_before_termination_limit,
-      numericality: {
-        only_integer: true, greater_than_or_equal_to: :default_max_hours_before_termination,
-        less_than_or_equal_to: MAXIMUM_HOURS_BEFORE_TERMINATION
-      }
-    validates :default_max_hours_before_termination,
-      numericality: {
-        only_integer: true, greater_than_or_equal_to: MINIMUM_HOURS_BEFORE_TERMINATION,
-        less_than_or_equal_to: :max_hours_before_termination_limit
-      }
     validates :allow_privilege_escalation, inclusion: { in: [true, false] }
     validates :use_kubernetes_user_namespaces, inclusion: { in: [true, false] }
     validates :default_runtime_class, 'remote_development/default_runtime_class': true
+    validates :shared_namespace, 'remote_development/shared_namespace': true
     validates :annotations, 'remote_development/annotations': true
     validates :labels, 'remote_development/labels': true
 
     validates :image_pull_secrets,
-      json_schema: { filename: 'workspaces_agent_configs_image_pull_secrets', detail_errors: true }
+      json_schema: {
+        filename: 'workspaces_agent_configs_image_pull_secrets', detail_errors: true, size_limit: 64.kilobytes
+      }
     validates :image_pull_secrets, 'remote_development/image_pull_secrets': true
 
+    validates :max_active_hours_before_stop,
+      numericality: {
+        only_integer: true, greater_than_or_equal_to: 1,
+        less_than_or_equal_to: WorkspaceOperations::MaxHoursBeforeTermination::MAX_HOURS_BEFORE_TERMINATION
+      }
+    validates :max_stopped_hours_before_termination,
+      numericality: {
+        only_integer: true, greater_than_or_equal_to: 1,
+        less_than_or_equal_to: WorkspaceOperations::MaxHoursBeforeTermination::MAX_HOURS_BEFORE_TERMINATION
+      }
+
+    validate :validate_sum_of_delayed_termination_fields_does_not_exceed_max_hours_before_termination_limit
+
     validate :validate_allow_privilege_escalation
+
+    validate :validate_image_pull_secrets_namespace
+
+    validate :validate_max_resources_per_workspace
 
     scope :by_cluster_agent_ids, ->(ids) { where(cluster_agent_id: ids) }
 
     private
 
+    # @return [void]
+    def validate_sum_of_delayed_termination_fields_does_not_exceed_max_hours_before_termination_limit
+      max_hours_before_termination = WorkspaceOperations::MaxHoursBeforeTermination::MAX_HOURS_BEFORE_TERMINATION
+
+      return if max_active_hours_before_stop + max_stopped_hours_before_termination <= max_hours_before_termination
+
+      msg = "Sum of max_active_hours_before_stop and max_stopped_hours_before_termination must not exceed " \
+        "%{maximum_hours_before_termination} hours"
+
+      errors.add(:base, format(_(msg), maximum_hours_before_termination: max_hours_before_termination))
+
+      nil
+    end
+
     # allow_privilege_escalation is allowed to be set to true only if
     # - either use_kubernetes_user_namespaces is true
     # - or default_runtime_class is set to a non-empty value
     # This ensures that unsafe usage of allow_privilege_escalation is not allowed.
+    # @return [void]
     def validate_allow_privilege_escalation
-      return if allow_privilege_escalation == false
-      return if use_kubernetes_user_namespaces == true || default_runtime_class.present?
+      return unless allow_privilege_escalation
+      return if use_kubernetes_user_namespaces || default_runtime_class.present?
 
       msg = 'can be true only if either use_kubernetes_user_namespaces is true or default_runtime_class is non-empty'
       errors.add(:allow_privilege_escalation, format(_(msg)))
-      false
+
+      nil
+    end
+
+    # image_pull_secrets should all have the same namespace when shared_namespace is specified
+    # The value should be the same as shared_namespace in such a case.
+    # @return [void]
+    def validate_image_pull_secrets_namespace
+      return if shared_namespace.blank? || image_pull_secrets.blank?
+
+      invalid_secrets = image_pull_secrets.select do |secret|
+        secret['namespace'].present? && secret['namespace'] != shared_namespace
+      end
+
+      return if invalid_secrets.empty?
+
+      errors.add(
+        :image_pull_secrets,
+        format(
+          _("image_pull_secrets.namespace and shared_namespace must match if shared_namespace is specified")
+        )
+      )
+      nil
+    end
+
+    # max_resources_per_workspace must be an empty hash if shared_namespace is specified
+    # @return [void]
+    def validate_max_resources_per_workspace
+      return if shared_namespace.blank?
+      return if max_resources_per_workspace.nil? || max_resources_per_workspace.empty?
+
+      errors.add(
+        :max_resources_per_workspace,
+        format(
+          _("max_resources_per_workspace must be an empty hash if shared_namespace is specified")
+        )
+      )
+      nil
     end
   end
 end

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Organizations, feature_category: :cell do
+RSpec.describe API::Organizations, feature_category: :organization do
   include WorkhorseHelpers
 
   let(:user) { create(:user) }
@@ -68,7 +68,7 @@ RSpec.describe API::Organizations, feature_category: :cell do
 
     context 'when feature flag is disabled' do
       before do
-        stub_feature_flags(allow_organization_creation: false)
+        stub_feature_flags(organization_switching: false)
       end
 
       it 'returns forbidden' do

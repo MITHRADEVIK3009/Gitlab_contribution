@@ -15,8 +15,10 @@ import RefSelector from '~/ref/components/ref_selector.vue';
 import {
   INJECT,
   OVERRIDE,
+  SCHEDULE,
   SUFFIX_ON_CONFLICT,
   SUFFIX_NEVER,
+  DEPRECATED_INJECT,
 } from 'ee/security_orchestration/components/policy_editor/pipeline_execution/constants';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
 
@@ -25,15 +27,15 @@ describe('CodeBlockFilePath', () => {
 
   const PROJECT_ID = 'gid://gitlab/Project/29';
 
-  const createComponent = ({ propsData = {}, provide = {}, stubs = {} } = {}) => {
+  const createComponent = ({ propsData = {}, provide = {}, includeStubs = true } = {}) => {
+    const stubs = includeStubs ? { GlSprintf } : {};
+
     wrapper = shallowMountExtended(CodeBlockFilePath, {
       propsData: {
+        strategy: INJECT,
         ...propsData,
       },
-      stubs: {
-        GlSprintf,
-        ...stubs,
-      },
+      stubs,
       provide: {
         namespacePath: 'gitlab-org',
         namespaceType: NAMESPACE_TYPES.GROUP,
@@ -44,8 +46,8 @@ describe('CodeBlockFilePath', () => {
   };
 
   const findFormInput = () => wrapper.findComponent(GlFormInput);
-  const findFormInputGroup = () => wrapper.findComponent(GlFormInputGroup);
-  const findFormGroup = () => wrapper.findComponent(GlFormGroup);
+  const findFilePathInput = () => wrapper.findComponent(GlFormInputGroup);
+  const findFilePathWrapper = () => wrapper.findComponent(GlFormGroup);
   const findGlSprintf = () => wrapper.findComponent(GlSprintf);
   const findIcon = () => wrapper.findComponent(GlIcon);
   const findGroupProjectsDropdown = () => wrapper.findComponent(GroupProjectsDropdown);
@@ -62,9 +64,9 @@ describe('CodeBlockFilePath', () => {
     });
 
     it('renders file path', () => {
-      expect(findFormGroup().exists()).toBe(true);
-      expect(findFormInputGroup().exists()).toBe(true);
-      expect(findFormInputGroup().attributes().disabled).toBe('true');
+      expect(findFilePathWrapper().exists()).toBe(true);
+      expect(findFilePathInput().exists()).toBe(true);
+      expect(findFilePathInput().attributes().disabled).toBe('true');
       expect(findTruncate().props('text')).toBe('No project selected');
     });
 
@@ -78,52 +80,71 @@ describe('CodeBlockFilePath', () => {
     });
   });
 
-  it('renders message for "inject" pipeline execution policy', () => {
-    createComponent({
-      propsData: { isPipelineExecution: true },
-      stubs: { GlSprintf: false },
-    });
+  it('renders message for "inject_policy"', () => {
+    createComponent({ includeStubs: false });
     expect(findGlSprintf().attributes('message')).toBe(
       '%{strategySelector}into the %{boldStart}.gitlab-ci.yml%{boldEnd} with the following %{boldStart}pipeline execution file%{boldEnd} from %{projectSelector}',
     );
   });
 
-  it('renders message for "override" pipeline execution policy', () => {
-    createComponent({
-      propsData: { strategy: OVERRIDE, isPipelineExecution: true },
-      stubs: { GlSprintf: false },
-    });
+  it('renders message for "inject_ci"', () => {
+    createComponent({ propsData: { strategy: DEPRECATED_INJECT }, includeStubs: false });
+    expect(findGlSprintf().attributes('message')).toBe(
+      '%{strategySelector}into the %{boldStart}.gitlab-ci.yml%{boldEnd} with the following %{boldStart}pipeline execution file%{boldEnd} from %{projectSelector}',
+    );
+  });
+
+  it('renders message for "override_project_ci"', () => {
+    createComponent({ propsData: { strategy: OVERRIDE }, includeStubs: false });
     expect(findGlSprintf().attributes('message')).toBe(
       '%{strategySelector}the %{boldStart}.gitlab-ci.yml%{boldEnd} with the following %{boldStart}pipeline execution file%{boldEnd} from %{projectSelector}',
     );
   });
 
-  it('renders icon tooltip message for inject pipeline execution policy', () => {
-    createComponent({ propsData: { isPipelineExecution: true } });
-    expect(findIcon().attributes('title')).toBe(
-      'The content of this pipeline execution YAML file is injected into the .gitlab-ci.yml file of the target project. All GitLab CI/CD features are supported.',
+  it('renders message for "schedule"', () => {
+    createComponent({ propsData: { strategy: SCHEDULE }, includeStubs: false });
+    expect(findGlSprintf().attributes('message')).toBe(
+      '%{strategySelector} pipeline file to run from %{projectSelector}',
     );
   });
 
-  it('renders icon tooltip message for override pipeline execution policy', () => {
-    createComponent({
-      propsData: { strategy: OVERRIDE, isPipelineExecution: true },
+  describe('information icon', () => {
+    it('renders the help icon', () => {
+      createComponent();
+      expect(findIcon().exists()).toBe(true);
     });
-    expect(findIcon().attributes('title')).toBe(
-      'The content of this pipeline execution YAML file overrides the .gitlab-ci.yml file of the target project. All GitLab CI/CD features are supported.',
-    );
+
+    it('renders icon tooltip message for "inject_policy"', () => {
+      createComponent();
+      expect(findIcon().attributes('title')).toBe(
+        'The content of this pipeline execution YAML file is injected into the .gitlab-ci.yml file of the target project. All GitLab CI/CD features are supported.',
+      );
+    });
+
+    it('renders icon tooltip message for "inject_ci"', () => {
+      createComponent({ propsData: { strategy: DEPRECATED_INJECT } });
+      expect(findIcon().attributes('title')).toBe(
+        'The content of this pipeline execution YAML file is injected into the .gitlab-ci.yml file of the target project. Custom stages used in the pipeline execution YAML are ignored, unless they are defined in the `.gitlab-ci.yml` file of the target project. All GitLab CI/CD features are supported.',
+      );
+    });
+
+    it('renders icon tooltip message for "override_project_ci"', () => {
+      createComponent({ propsData: { strategy: OVERRIDE } });
+      expect(findIcon().attributes('title')).toBe(
+        'The content of this pipeline execution YAML file overrides the .gitlab-ci.yml file of the target project. All GitLab CI/CD features are supported.',
+      );
+    });
+
+    it('renders icon tooltip message for "schedule"', () => {
+      createComponent({ propsData: { strategy: SCHEDULE } });
+      expect(findIcon().attributes('title')).toBe(
+        'The content of this pipeline execution YAML file of the target project is run at the scheduled time. All GitLab CI/CD features are supported.',
+      );
+    });
   });
 
-  it('renders the help icon', () => {
-    createComponent({ propsData: { isPipelineExecution: true } });
-    expect(findIcon().exists()).toBe(true);
-  });
-
-  it('renders pipeline execution ref selector', () => {
-    createComponent({
-      propsData: { isPipelineExecution: true },
-      stubs: { GlSprintf: false },
-    });
+  it('renders ref selector', () => {
+    createComponent();
     expect(findRefSelector().exists()).toBe(false);
     expect(findPipelineExecutionRefSelector().exists()).toBe(true);
   });
@@ -148,7 +169,7 @@ describe('CodeBlockFilePath', () => {
         },
       });
 
-      expect(findFormInputGroup().attributes('value')).toBe('filePath');
+      expect(findFilePathInput().attributes('value')).toBe('filePath');
     });
 
     it('has fallback values', () => {
@@ -164,9 +185,7 @@ describe('CodeBlockFilePath', () => {
     });
 
     it('renders selected override', () => {
-      createComponent({
-        propsData: { strategy: OVERRIDE, isPipelineExecution: true },
-      });
+      createComponent({ propsData: { strategy: OVERRIDE } });
       expect(findStrategySelector().props('strategy')).toBe(OVERRIDE);
     });
   });
@@ -205,13 +224,13 @@ describe('CodeBlockFilePath', () => {
     it('can select file path', () => {
       createComponent();
 
-      findFormInputGroup().vm.$emit('input', 'file-path');
+      findFilePathInput().vm.$emit('input', 'file-path');
 
       expect(wrapper.emitted('update-file-path')).toEqual([['file-path']]);
     });
 
-    it('can select strategy for pipeline execution policy', () => {
-      createComponent({ propsData: { strategy: INJECT, isPipelineExecution: true } });
+    it('can select strategy', () => {
+      createComponent({ propsData: { strategy: INJECT } });
       findStrategySelector().vm.$emit('select', OVERRIDE);
       expect(wrapper.emitted('select-strategy')).toEqual([[OVERRIDE]]);
     });
@@ -236,20 +255,12 @@ describe('CodeBlockFilePath', () => {
   });
 
   describe('validation', () => {
-    it('is valid by default', () => {
-      createComponent({ propsData: { selectedProject: { id: PROJECT_ID } } });
-      expect(findRefSelector().props('state')).toBe(true);
-      expect(findFormInputGroup().attributes('state')).toBe(undefined);
-      expect(findFormGroup().attributes('state')).toBe(undefined);
-    });
-
     describe('project and ref selectors', () => {
       it.each`
         title                                                         | filePath | doesFileExist | output
+        ${'is valid when the file path is not provided'}              | ${null}  | ${false}      | ${true}
         ${'is valid when the file at the file path exists'}           | ${'ref'} | ${true}       | ${true}
         ${'is invalid when the file at the file path does not exist'} | ${'ref'} | ${false}      | ${false}
-        ${'is valid when the file path is not provided'}              | ${null}  | ${true}       | ${true}
-        ${'is valid when the file path is not provided'}              | ${null}  | ${false}      | ${true}
       `('$title', ({ filePath, doesFileExist, output }) => {
         createComponent({
           propsData: {
@@ -266,10 +277,9 @@ describe('CodeBlockFilePath', () => {
     describe('file path selector', () => {
       it.each`
         title                                                         | filePath | doesFileExist | state        | message
+        ${'is valid when the file path is not provided initially'}    | ${null}  | ${false}      | ${'true'}    | ${"The file path can't be empty"}
         ${'is valid when the file exists at the file path'}           | ${'ref'} | ${true}       | ${'true'}    | ${''}
         ${'is invalid when the file does not exist at the file path'} | ${'ref'} | ${false}      | ${undefined} | ${"The file at that project, ref, and path doesn't exist"}
-        ${'is invalid when the file path is not provided'}            | ${null}  | ${true}       | ${undefined} | ${"The file path can't be empty"}
-        ${'is invalid when the file path is not provided'}            | ${null}  | ${false}      | ${undefined} | ${"The file path can't be empty"}
       `('$title', ({ filePath, doesFileExist, state, message }) => {
         createComponent({
           propsData: {
@@ -277,9 +287,24 @@ describe('CodeBlockFilePath', () => {
             doesFileExist,
           },
         });
-        expect(findFormInputGroup().attributes('state')).toBe(state);
-        expect(findFormGroup().attributes('state')).toBe(state);
-        expect(findFormGroup().attributes('invalid-feedback')).toBe(message);
+        expect(findFilePathInput().attributes('state')).toBe(state);
+        expect(findFilePathWrapper().attributes('state')).toBe(state);
+        expect(findFilePathWrapper().attributes('invalid-feedback')).toBe(message);
+      });
+
+      it('is invalid when the file path is empty and has been modified by the user', async () => {
+        createComponent({
+          propsData: {
+            filePath: null,
+            doesFileExist: false,
+          },
+        });
+        await findFilePathInput().vm.$emit('input', '');
+        expect(findFilePathInput().attributes('state')).toBe(undefined);
+        expect(findFilePathWrapper().attributes('state')).toBe(undefined);
+        expect(findFilePathWrapper().attributes('invalid-feedback')).toBe(
+          "The file path can't be empty",
+        );
       });
     });
 

@@ -48,10 +48,11 @@ module Epics
       epic_params = epic.attributes
                         .slice('title', 'description', 'start_date', 'end_date', 'confidential')
 
-      CreateService.new(
+      ::WorkItems::LegacyEpics::CreateService.new(
         group: project.group,
         current_user: current_user,
-        params: epic_params).execute_without_rate_limiting
+        params: epic_params
+      ).execute_without_rate_limiting
     end
 
     # rubocop: disable CodeReuse/ActiveRecord
@@ -71,7 +72,7 @@ module Epics
     def create_epic_issue_link(issue, epic)
       link_params = { target_issuable: issue, skip_epic_dates_update: true }
 
-      EpicIssues::CreateService.new(epic, current_user, link_params).execute
+      ::WorkItems::LegacyEpics::EpicIssues::CreateService.new(epic, current_user, link_params).execute
     end
 
     def destroy_epic_issue_link(issue, epic)

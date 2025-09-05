@@ -15,17 +15,13 @@ RSpec.describe 'shared/billings/_billing_plan.html.haml', :saas do
 
   shared_examples 'contains the default page features' do
     it 'contains the feature link' do
-      comparison_url = ::Gitlab::Routing.url_helpers.subscriptions_comparison_url
+      comparison_url = ::Gitlab::Routing.url_helpers.promo_pricing_url(path: '/gitlab-com/feature-comparison')
 
       expect(rendered).to have_link "See all #{plan.name} features", href: comparison_url
     end
 
     it 'contains tracking' do
-      css = "[data-track-action='click_link']"
-      css += "[data-track-label='plan_features']"
-      css += "[data-track-property='#{plan.code}']"
-
-      expect(rendered).to have_css(css)
+      expect(rendered).to have_tracking(action: 'click_link', label: 'plan_features', property: plan.code)
     end
   end
 

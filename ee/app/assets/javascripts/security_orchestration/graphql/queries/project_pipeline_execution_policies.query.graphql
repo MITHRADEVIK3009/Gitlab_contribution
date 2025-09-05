@@ -7,11 +7,13 @@ query projectPipelineExecutionPolicies(
 ) {
   namespace: project(fullPath: $fullPath) {
     id
-    pipelineExecutionPolicies(relationship: $relationship) {
+    pipelineExecutionPolicies(relationship: $relationship, includeUnscoped: false) {
       nodes {
+        csp
         name
         yaml
         editPath
+        policyBlobFilePath
         enabled
         policyScope {
           ...PolicyScope

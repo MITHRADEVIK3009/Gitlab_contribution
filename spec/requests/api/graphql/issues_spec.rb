@@ -162,6 +162,7 @@ RSpec.describe 'getting an issue list at root level', feature_category: :team_pl
   it_behaves_like 'graphql issue list request spec' do
     let_it_be(:external_user) { create(:user) }
     let_it_be(:another_user) { reporter }
+    let_it_be(:project) { project_a } # Used for Service Desk issues creation in shared example
 
     let(:public_projects) { [project_a, project_c] }
 
@@ -212,7 +213,16 @@ RSpec.describe 'getting an issue list at root level', feature_category: :team_pl
   end
 
   context 'when fetching issues from multiple projects' do
-    it 'avoids N+1 queries', :use_sql_query_cache do
+    let(:fields) do
+      <<~QUERY
+        nodes {
+          id
+          reference
+        }
+      QUERY
+    end
+
+    it 'avoids N+1 queries', :use_sql_query_cache, quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/448652' do
       post_query # warm-up
 
       control = ActiveRecord::QueryRecorder.new(skip_cached: false) { post_query }

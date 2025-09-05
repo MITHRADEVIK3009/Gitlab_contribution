@@ -19,22 +19,21 @@
 }
 
 .note-button.add-diff-note {
+  @apply gl-bg-default gl-text-feedback-info;
   opacity: 0;
   will-change: opacity;
   border-radius: 50%;
-  background: $white;
   padding: 1px;
   font-size: 12px;
-  @apply gl-text-link;
-  border: 1px solid $blue-500;
+  border: 1px solid var(--gl-feedback-info-icon-color);
   width: 24px;
   height: 24px;
 
   &:hover,
   &.inverted {
-    background: $blue-500;
-    border-color: $blue-600;
-    color: $white;
+    @apply gl-text-default;
+    background: var(--gl-feedback-info-icon-color);
+    border-color: var(--gl-feedback-info-icon-color);
   }
 
   &:active {
@@ -42,16 +41,15 @@
   }
 
   &[disabled] {
-    background: $white;
-    border-color: $gray-200;
-    @apply gl-text-disabled;
+    @apply gl-bg-default gl-text-disabled;
+    border-color: var(--gl-text-color-disabled);
     cursor: not-allowed;
   }
 }
 
 .unified-diff-components-diff-note-button {
   &::before {
-    background-color: $blue-500;
+    background-color: var(--gl-feedback-info-icon-color);
     mask-image: url('icons-stacked.svg#comment');
     mask-repeat: no-repeat;
     mask-size: cover;
@@ -64,14 +62,13 @@
   &:hover:not([disabled]),
   &.inverted {
     &::before {
-      background-color: $white;
+      @apply gl-bg-default;
     }
   }
 }
 
 .disabled-comment {
-  @apply gl-text-disabled gl-bg-subtle gl-border-b gl-rounded-base;
-  padding: $gl-padding-8 0;
+  @apply gl-text-disabled gl-bg-subtle gl-rounded-base gl-py-3 gl-px-0;
 
   a:not(.learn-more) {
     @apply gl-text-link;
@@ -165,11 +162,11 @@
     margin-left: $note-spacing-left;
 
     .line_holder td:first-of-type {
-      @apply gl-border-l;
+      @apply gl-border-l gl-border-l-section;
     }
 
     .line_holder td:last-of-type {
-      @apply gl-border-r;
+      @apply gl-border-r gl-border-r-section;
     }
 
     .discussion-notes {
@@ -248,15 +245,10 @@
       border-left: 0;
 
       .discussion-notes .timeline-entry:first-of-type > .timeline-entry-inner {
-        @apply gl-bg-default;
-
-        // stylelint-disable-next-line gitlab/no-gl-class
-        .gl-dark & {
-          @apply gl-bg-strong gl-border-b-default;
-        }
+        @apply gl-bg-section dark:gl-border-b-section;
 
         .toggle-replies-widget {
-          @apply gl-border-b-subtle;
+          @apply gl-border-b-subtle dark:gl-border-b-section;
         }
 
         .toggle-replies-widget[aria-expanded="false"] {
@@ -317,8 +309,13 @@
 
 .diff-files-holder {
   .discussion-notes .timeline-entry:first-of-type > .timeline-entry-inner {
-    @apply gl-border-b gl-border-b-subtle;
+    @apply gl-border-b gl-border-b-subtle dark:gl-border-b-section;
+
+    .timeline-entry:last-child .timeline-entry-inner {
+      @apply gl-border-b-0;
+    }
   }
+
 }
 
 .diffs {
@@ -386,16 +383,11 @@
 
   .timeline-entry-inner {
     margin-left: $note-spacing-left;
-    @apply gl-bg-subtle gl-border-l gl-border-r;
+    @apply gl-bg-subtle gl-border-l gl-border-l-section gl-border-r gl-border-r-section;
 
     .timeline-content {
       padding: $gl-padding-8 $gl-padding-8 $gl-padding-8 $gl-padding;
-      @apply gl-bg-default gl-border-b gl-border-b-subtle;
-
-      // stylelint-disable-next-line gitlab/no-gl-class
-      .gl-dark & {
-        @apply gl-bg-strong gl-border-b-default;
-      }
+      @apply gl-bg-section gl-border-b gl-border-b-subtle dark:gl-border-b-section;
     }
 
     .timeline-avatar {

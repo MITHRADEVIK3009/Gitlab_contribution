@@ -7,7 +7,9 @@ module Elastic
       extend Elasticsearch::Model::Indexing::ClassMethods
       extend Elasticsearch::Model::Naming::ClassMethods
 
-      self.index_name = [Rails.application.class.module_parent_name.downcase, Rails.env, 'wikis'].join('-')
+      def self.index_name
+        [Gitlab::CurrentSettings.elasticsearch_prefix, Rails.env, 'wikis'].join('-')
+      end
 
       settings Elastic::Latest::Config.settings.to_hash.deep_merge(
         index: Elastic::Latest::Config.separate_index_specific_settings(index_name)
@@ -16,7 +18,7 @@ module Elastic
       mappings dynamic: 'strict' do
         indexes :type, type: :keyword
 
-        indexes :project_id, type: :integer
+        indexes :project_id, type: :long
         indexes :group_id, type: :long
         indexes :rid, type: :keyword
         indexes :oid, type: :keyword, index_options: 'docs', normalizer: :sha_normalizer
@@ -33,7 +35,7 @@ module Elastic
           fields: { reverse: { type: :text, analyzer: :whitespace_reverse } }
 
         indexes :content,
-          type: :text, index_options: 'positions', analyzer: :code_analyzer
+          type: :text, index_options: 'positions', analyzer: :text_analyzer
         indexes :language, type: :keyword
 
         indexes :schema_version, type: :short

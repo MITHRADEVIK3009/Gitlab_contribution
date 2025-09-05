@@ -2,6 +2,8 @@
 
 module Security
   class StoreScansService
+    include ::Gitlab::Utils::StrongMemoize
+
     def self.execute(pipeline)
       new(pipeline).execute
     end
@@ -16,13 +18,24 @@ module Security
       # StoreGroupedScansService returns true only when it creates a `security_scans` record.
       # To avoid resource wastage we are skipping the reports ingestion when there are no new scans, but
       # we sync the rules as it might cause inconsistent state if we skip.
-      results = grouped_report_artifacts.map { |artifacts| StoreGroupedScansService.execute(artifacts) }
+      results = security_report_artifacts.map do |file_type, artifacts|
+        StoreGroupedScansService.execute(artifacts, pipeline, file_type)
+      end
+
+      if sbom_report_artifacts.present?
+        results += sbom_report_artifacts.map do |file_type, artifacts|
+          StoreGroupedSbomScansService.execute(artifacts, pipeline, file_type)
+        end
+
+        remove_dangling_dependency_scans
+      end
 
       sync_findings_to_approval_rules unless pipeline.default_branch?
       return unless results.any?(true)
 
       schedule_store_reports_worker
       schedule_scan_security_report_secrets_worker
+      schedule_update_token_status_worker
     end
 
     private
@@ -37,10 +50,44 @@ module Security
 
     def grouped_report_artifacts
       pipeline.job_artifacts
-              .security_reports
-              .group_by(&:file_type)
-              .select { |file_type, _| parse_report_file?(file_type) }
-              .values
+        .security_reports(file_types: security_report_file_types)
+        .group_by(&:file_type)
+    end
+    strong_memoize_attr :grouped_report_artifacts
+
+    def security_report_artifacts
+      grouped_report_artifacts.reject { |file_type| file_type == 'cyclonedx' || !parse_report_file?(file_type) }
+    end
+    strong_memoize_attr :security_report_artifacts
+
+    def sbom_report_artifacts
+      grouped_report_artifacts['cyclonedx']&.each_with_object({}) do |artifact, object|
+        next if artifact.security_report.blank? || !parse_report_file?(artifact.security_report.type.to_s)
+
+        (object[artifact.security_report.type.to_s] ||= []) << artifact
+      end
+    end
+    strong_memoize_attr :sbom_report_artifacts
+
+    def remove_dangling_dependency_scans
+      # Security::InitializeSecurityScansServce creates scans in the `created` status as soon as the
+      # build completes. However, we can only produce a security report if the SBoM contains source information.
+      # After we've ingested findings, the SBoM scans that we were able to produce security reports for
+      # will have their status updated to `succeeded` or `job_failed`, and any ones which are still
+      # in the `created` status can be removed since the SBoMs must not have source information.
+      build_ids = grouped_report_artifacts['cyclonedx']&.pluck(:job_id)
+
+      return if build_ids.blank?
+
+      ::Security::Scan
+        .by_scan_types([:dependency_scanning])
+        .by_build_ids(build_ids)
+        .created
+        .delete_all
+    end
+
+    def security_report_file_types
+      EE::Enums::Ci::JobArtifact.security_report_and_cyclonedx_report_file_types
     end
 
     def parse_report_file?(file_type)
@@ -59,6 +106,20 @@ module Security
 
     def schedule_scan_security_report_secrets_worker
       ScanSecurityReportSecretsWorker.perform_async(pipeline.id) if revoke_secret_detection_token?
+    end
+
+    def schedule_update_token_status_worker
+      return unless should_update_token_status?
+
+      Security::SecretDetection::GitlabTokenVerificationWorker.perform_async(pipeline.id)
+    end
+
+    def should_update_token_status?
+      !pipeline.default_branch? &&
+        Feature.enabled?(:validity_checks_security_finding_status, project) &&
+        Feature.enabled?(:validity_checks, project) &&
+        project.security_setting&.validity_checks_enabled &&
+        secret_detection_scans_found?
     end
 
     def revoke_secret_detection_token?

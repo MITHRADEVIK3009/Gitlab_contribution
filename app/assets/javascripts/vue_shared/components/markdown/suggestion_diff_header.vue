@@ -1,5 +1,6 @@
 <script>
-import { GlBadge, GlButton, GlLoadingIcon, GlTooltipDirective, GlIcon } from '@gitlab/ui';
+import { GlBadge, GlButton, GlLoadingIcon, GlTooltipDirective } from '@gitlab/ui';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 import { isLoggedIn } from '~/lib/utils/common_utils';
 import { __ } from '~/locale';
 import ApplySuggestion from './apply_suggestion.vue';
@@ -9,7 +10,7 @@ const APPLY_SUGGESTION_ERROR_MESSAGE = __(
 );
 
 export default {
-  components: { GlBadge, GlIcon, GlButton, GlLoadingIcon, ApplySuggestion },
+  components: { GlBadge, GlButton, GlLoadingIcon, ApplySuggestion, HelpIcon },
   directives: { GlTooltip: GlTooltipDirective },
   props: {
     batchSuggestionsCount: {
@@ -84,10 +85,10 @@ export default {
     },
     applyingSuggestionsMessage() {
       if (this.isApplyingSingle || this.batchSuggestionsCount < 2) {
-        return __('Applying suggestion...');
+        return __('Applying suggestion…');
       }
 
-      return __('Applying suggestions...');
+      return __('Applying suggestions…');
     },
     isLoggedIn() {
       return isLoggedIn();
@@ -138,12 +139,12 @@ export default {
 
 <template>
   <div
-    class="md-suggestion-header border-bottom-0 gl-flex-col gl-items-start gl-gap-3 gl-px-4 gl-py-3 sm:gl-flex-row sm:gl-flex-wrap"
+    class="md-suggestion-header gl-flex-col gl-items-start gl-gap-3 !gl-border-b-0 gl-px-4 gl-py-3 @sm/panel:gl-flex-row @sm/panel:gl-flex-wrap"
   >
     <div class="js-suggestion-diff-header gl-font-bold">
       {{ __('Suggested change') }}
       <a v-if="helpPagePath" :href="helpPagePath" :aria-label="__('Help')" class="js-help-btn">
-        <gl-icon name="question-o" />
+        <help-icon />
       </a>
     </div>
     <gl-badge v-if="isApplied" variant="success" data-testid="applied-badge">
@@ -151,7 +152,7 @@ export default {
     </gl-badge>
     <div
       v-else-if="isApplying"
-      class="text-secondary gl-flex gl-items-center"
+      class="gl-flex gl-items-center gl-text-subtle"
       data-testid="applying-badge"
     >
       <gl-loading-icon size="sm" class="gl-mr-3 gl-items-center gl-justify-center" />
@@ -160,7 +161,7 @@ export default {
     <div v-else-if="isLoggedIn" class="gl-flex gl-flex-wrap gl-items-center gl-gap-3">
       <div v-if="isBatched">
         <gl-button
-          class="btn-inverted js-remove-from-batch-btn"
+          class="js-remove-from-batch-btn"
           :disabled="isApplying"
           size="small"
           @click="removeSuggestionFromBatch"
@@ -170,7 +171,7 @@ export default {
       </div>
       <div v-else-if="!isDisableButton && suggestionsCount > 1">
         <gl-button
-          class="btn-inverted js-add-to-batch-btn"
+          class="js-add-to-batch-btn"
           data-testid="add-suggestion-batch-button"
           :disabled="isDisableButton"
           size="small"

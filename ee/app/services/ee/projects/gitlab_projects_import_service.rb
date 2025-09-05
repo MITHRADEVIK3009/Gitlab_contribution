@@ -11,7 +11,7 @@ module EE
         super.tap do |project|
           if project.saved? && custom_template
             custom_template.add_template_export_job(current_user: current_user,
-                                                    after_export_strategy: export_strategy(project))
+              after_export_strategy: export_strategy(project))
           end
         end
       end
@@ -26,7 +26,6 @@ module EE
           params[:import_data] ||= {}
           params[:import_data][:data] ||= {}
           params[:import_data][:data][:template_project_id] = custom_template.id
-          params[:import_type] = 'gitlab_custom_project_template'
         end
       end
 
@@ -37,7 +36,7 @@ module EE
       end
 
       def export_strategy(project)
-        Gitlab::ImportExport::AfterExportStrategies::CustomTemplateExportImportStrategy.new(export_into_project_id: project.id)
+        ::Import::AfterExportStrategies::CustomTemplateExportImportStrategy.new(export_into_project_id: project.id)
       end
     end
   end

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class AddCountFieldsToProjects < Elastic::Migration
-  include Elastic::MigrationUpdateMappingsHelper
+  include ::Search::Elastic::MigrationUpdateMappingsHelper
 
   DOCUMENT_TYPE = Project
 
@@ -19,4 +19,4 @@ class AddCountFieldsToProjects < Elastic::Migration
   end
 end
 
-AddCountFieldsToProjects.prepend ::Elastic::MigrationObsolete
+AddCountFieldsToProjects.prepend ::Search::Elastic::MigrationObsolete

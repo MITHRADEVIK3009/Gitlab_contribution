@@ -4,7 +4,8 @@ module Security
   module ScanResultPolicies
     class UpdateLicenseApprovalsService
       include Gitlab::Utils::StrongMemoize
-      include ::Security::ScanResultPolicies::PolicyViolationCommentGenerator
+      include ::Security::ScanResultPolicies::PolicyLogger
+      include ::Security::ScanResultPolicies::RelatedPipelines
 
       def initialize(merge_request, pipeline, preexisting_states = false)
         @merge_request = merge_request
@@ -15,26 +16,24 @@ module Security
       def execute
         return if merge_request.merged?
 
-        all_license_approval_rules = merge_request
+        approval_rules = merge_request
                            .approval_rules
                            .report_approver
                            .license_scanning
                            .with_scan_result_policy_read
                            .including_scan_result_policy_read
+        return if approval_rules.empty?
 
-        return if all_license_approval_rules.empty?
-        return if !preexisting_states && !scanner.results_available?
+        if !preexisting_states && !scanner.results_available?
+          log_update_approval_rule('No SBOM reports found for the pipeline')
+          return
+        end
 
-        filtered_rules = filter_approval_rules(all_license_approval_rules)
+        filtered_rules = filter_approval_rules(approval_rules)
         return if filtered_rules.empty?
 
-        update_approvals(filtered_rules)
-
-        generate_policy_bot_comment(
-          merge_request,
-          all_license_approval_rules.applicable_to_branch(merge_request.target_branch),
-          :license_scanning
-        )
+        evaluate_rules(filtered_rules)
+        evaluation.save
       end
 
       private
@@ -49,54 +48,81 @@ module Security
         preexisting_states ? approval_rules.reject(&rule_filter) : approval_rules.select(&rule_filter)
       end
 
-      def update_approvals(license_approval_rules)
-        violated_rules, unviolated_rules = license_approval_rules.partition do |approval_rule|
-          partition_rule(approval_rule)
-        end
+      def evaluate_rules(license_approval_rules)
+        log_update_approval_rule('Evaluating license_scanning rules from approval policies', **validation_context)
+        license_approval_rules.each do |approval_rule|
+          # We only error for fail-open. Fail closed policy is evaluated as "failing"
+          if !target_branch_pipeline && fail_open?(approval_rule)
+            evaluation.error!(approval_rule, :target_pipeline_missing, context: validation_context)
+            next
+          end
 
-        merge_request.reset_required_approvals(violated_rules)
-        ApprovalMergeRequestRule.remove_required_approved(unviolated_rules)
+          rule_violated, violation_data = rule_violated?(approval_rule)
 
-        violations.add(violated_rules.map(&:scan_result_policy_read), unviolated_rules.map(&:scan_result_policy_read))
-        violations.execute
-
-        violated_rules.each do |approval_rule|
-          log_update_approval_rule(approval_rule_id: approval_rule.id, approval_rule_name: approval_rule.name)
+          if rule_violated
+            evaluation.fail!(approval_rule, data: violation_data, context: validation_context)
+            log_update_approval_rule('Updating MR approval rule', reason: 'license_finding rule violated',
+              approval_rule_id: approval_rule.id, approval_rule_name: approval_rule.name)
+          else
+            evaluation.pass!(approval_rule)
+          end
         end
       end
 
-      def partition_rule(rule)
-        scan_result_policy_read = rule.scan_result_policy_read
-        return false if !target_branch_pipeline && fail_open?(scan_result_policy_read)
-
-        denied_licenses_with_dependencies = violation_checker.execute(scan_result_policy_read)
+      def rule_violated?(rule)
+        denied_licenses_with_dependencies = denied_licenses_with_dependency(rule)
 
         if denied_licenses_with_dependencies.present?
-          add_violation_data(rule, denied_licenses_with_dependencies)
-          return true
+          return true, build_violation_data(denied_licenses_with_dependencies)
         end
 
-        false
+        [false, nil]
+      end
+
+      def denied_licenses_with_dependency(rule)
+        if licenses_with_package_exclusions?(rule)
+          Security::MergeRequestApprovalPolicies::DeniedLicensesChecker.new(
+            project, report, target_branch_report, rule.scan_result_policy_read,
+            rule.approval_policy_rule).denied_licenses_with_dependencies
+        else
+          violation_checker.execute(rule.scan_result_policy_read)
+        end
+      end
+
+      def licenses_with_package_exclusions?(rule)
+        rule.scan_result_policy_read.licenses.present? || rule&.approval_policy_rule&.licenses.present?
       end
 
       def violation_checker
-        report = scanner.report
-        target_branch_report = ::Gitlab::LicenseScanning.scanner_for_pipeline(project, target_branch_pipeline).report
-
-        Security::ScanResultPolicies::LicenseViolationChecker.new(
-          project, report, target_branch_report
-        )
+        Security::ScanResultPolicies::LicenseViolationChecker.new(project, report, target_branch_report)
       end
 
       def scanner
-        ::Gitlab::LicenseScanning.scanner_for_pipeline(project, pipeline)
+        ::Gitlab::LicenseScanning.scanner_for_pipeline(project, source_pipeline)
       end
       strong_memoize_attr :scanner
 
-      def violations
-        Security::SecurityOrchestrationPolicies::UpdateViolationsService.new(merge_request, :license_scanning)
+      def report
+        scanner.report
       end
-      strong_memoize_attr :violations
+
+      def target_branch_report
+        ::Gitlab::LicenseScanning.scanner_for_pipeline(project, target_branch_pipeline).report
+      end
+
+      def evaluation
+        @evaluation ||= Security::SecurityOrchestrationPolicies::PolicyRuleEvaluationService.new(merge_request)
+      end
+
+      def source_pipeline
+        return pipeline if pipeline.nil? || pipeline.has_sbom_reports?
+
+        # We use dependency_scanning_reports instead of SBOM reports because
+        # container scanning job also generates SBOM reports. We might pick a pipeline with CS job and not DS job.
+        # TODO: Investigate use of SBOM reports in https://gitlab.com/gitlab-org/gitlab/-/issues/500106
+        pipeline_with_dependency_scanning_reports(related_pipelines(pipeline)) || pipeline
+      end
+      strong_memoize_attr :source_pipeline
 
       def target_branch_pipeline
         target_pipeline = merge_request.latest_comparison_pipeline_with_sbom_reports
@@ -117,44 +143,35 @@ module Security
           ref: merge_request.target_branch
         }).execute
 
-        pipelines = project.all_pipelines.id_in(related_pipeline_ids)
+        pipeline_with_dependency_scanning_reports(project.all_pipelines.id_in(related_pipeline_ids))
+      end
 
-        merge_request.find_pipeline_with_dependency_scanning_reports(pipelines)
+      def pipeline_with_dependency_scanning_reports(pipelines)
+        pipelines.find { |pipeline| pipeline.self_and_project_descendants.any?(&:has_dependency_scanning_reports?) }
       end
 
       def validation_context
-        { pipeline_ids: [pipeline&.id].compact, target_pipeline_ids: [target_branch_pipeline&.id].compact }
+        { pipeline_ids: [source_pipeline&.id].compact, target_pipeline_ids: [target_branch_pipeline&.id].compact }
       end
 
-      def log_update_approval_rule(**attributes)
-        default_attributes = {
-          reason: 'license_finding rule violated',
-          event: 'update_approvals',
-          merge_request_id: merge_request.id,
-          merge_request_iid: merge_request.iid,
-          project_path: project.full_path
-        }
-
-        Gitlab::AppJsonLogger.info(
-          message: 'Updating MR approval rule',
-          **default_attributes.merge(attributes).merge(validation_context)
-        )
+      def log_update_approval_rule(message, **attributes)
+        log_policy_evaluation('update_approvals', message,
+          project: project, merge_request_id: merge_request.id,
+          merge_request_iid: merge_request.iid, **attributes.merge(validation_context))
       end
 
-      def add_violation_data(rule, denied_licenses_with_dependencies)
+      def build_violation_data(denied_licenses_with_dependencies)
         return if denied_licenses_with_dependencies.blank?
 
-        trimmed_license_list = denied_licenses_with_dependencies
-                                              .first(Security::ScanResultPolicyViolation::MAX_VIOLATIONS)
-                                              .to_h
-                                              .transform_values do |dependencies|
+        denied_licenses_with_dependencies.first(Security::ScanResultPolicyViolation::MAX_VIOLATIONS)
+                                         .to_h
+                                         .transform_values do |dependencies|
           Security::ScanResultPolicyViolation.trim_violations(dependencies)
         end
-        violations.add_violation(rule.scan_result_policy_read, trimmed_license_list, context: validation_context)
       end
 
-      def fail_open?(scan_result_policy_read)
-        scan_result_policy_read&.fail_open?
+      def fail_open?(approval_rule)
+        approval_rule.scan_result_policy_read&.fail_open?
       end
     end
   end

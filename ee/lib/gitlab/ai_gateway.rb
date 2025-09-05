@@ -7,6 +7,8 @@ module Gitlab
     ServerError = Class.new(StandardError)
 
     FEATURE_FLAG_CACHE_KEY = "gitlab_ai_gateway_feature_flags"
+    CURRENT_CONTEXT_CACHE_KEY = "gitlab_ai_gateway_current_context"
+    ACCESS_TOKEN_PATH = "/v1/code/user_access_token"
 
     def self.url
       self_hosted_url || cloud_connector_url
@@ -16,17 +18,26 @@ module Gitlab
       "#{::CloudConnector::Config.base_url}/ai"
     end
 
-    def self.access_token_url
-      base_url = self_hosted_url || "#{::CloudConnector::Config.base_url}/auth"
-
-      "#{base_url}/v1/code/user_access_token"
+    def self.cloud_connector_auth_url
+      "#{::CloudConnector::Config.base_url}/auth"
     end
 
-    # Returns the configured URL of a self-hosted AI Gateway.
-    # TODO: to be moved to a config instead of ENV variable
-    # https://gitlab.com/gitlab-org/gitlab/-/issues/473143
+    def self.access_token_url(code_completions_feature_setting)
+      base_url = if code_completions_feature_setting&.vendored?
+                   cloud_connector_auth_url
+                 else
+                   self_hosted_url || cloud_connector_auth_url
+                 end
+
+      "#{base_url}#{ACCESS_TOKEN_PATH}"
+    end
+
     def self.self_hosted_url
-      ENV['AI_GATEWAY_URL']
+      ::Ai::Setting.instance&.ai_gateway_url || ENV["AI_GATEWAY_URL"]
+    end
+
+    def self.enabled_instance_verbose_ai_logs
+      ::Ai::Setting.instance&.enabled_instance_verbose_ai_logs.to_s || ''
     end
 
     # Exposes the state of a feature flag to the AI Gateway code.
@@ -39,7 +50,19 @@ module Gitlab
 
       return unless enabled
 
+      # We don't want the `expanded_ai_logging` feature flag to be pushed to AIGW
+      # on any kind of self-managed instance (including instances running Self-hosted Duo)
+      # Expanded logging will work via `enabled_instance_verbose_ai_logs` for self-hosted Duo
+      # And, expanded logging should not work at all for self-managed instances connected to cloud AIGW.
+      # Essentially, `expanded_ai_logging` FF should only work on gitlab.com, for
+      # debugging purposes.
+      return if expanded_ai_logging_on_self_managed?(name)
+
       enabled_feature_flags.append(name)
+    end
+
+    def self.current_context
+      Gitlab::SafeRequestStore.fetch(CURRENT_CONTEXT_CACHE_KEY) { {} }
     end
 
     # Appended feature flags to the current context.
@@ -49,23 +72,44 @@ module Gitlab
       Gitlab::SafeRequestStore.fetch(FEATURE_FLAG_CACHE_KEY) { [] }
     end
 
-    def self.headers(user:, service:, agent: nil, lsp_version: nil)
-      allowed_by_namespace_ids = []
+    def self.expanded_ai_logging_on_self_managed?(name)
+      # gitlab_com_subscriptions is only available on GitLab.com (SaaS)
+      # so its absence indicates a self-managed instance
+      self_managed_instance = !::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
 
-      user.allowed_to_use?(service.name) { |namespace_ids| allowed_by_namespace_ids = namespace_ids }
+      name.to_sym == :expanded_ai_logging && self_managed_instance
+    end
+
+    def self.headers(user:, service:, ai_feature_name: service.name, agent: nil, lsp_version: nil)
+      # Temporarily allow both UP names and service objects.
+      # See https://gitlab.com/gitlab-org/gitlab/-/issues/564979
+      unit_primitive_name = service.is_a?(Symbol) ? service : service.name
 
       {
         'X-Gitlab-Authentication-Type' => 'oidc',
-        'Authorization' => "Bearer #{service.access_token(user)}",
-        'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => allowed_by_namespace_ids.join(','),
+        'Authorization' => "Bearer #{cloud_connector_token(unit_primitive_name, user)}",
         'Content-Type' => 'application/json',
+        'X-Gitlab-Is-Team-Member' =>
+          (::Gitlab::Tracking::StandardContext.new.gitlab_team_member?(user&.id) || false).to_s,
         'X-Request-ID' => Labkit::Correlation::CorrelationId.current_or_new_id,
         # Forward the request time to the model gateway to calculate latency
-        'X-Gitlab-Rails-Send-Start' => Time.now.to_f.to_s,
-        'x-gitlab-enabled-feature-flags' => enabled_feature_flags.uniq.join(',')
-      }.merge(Gitlab::CloudConnector.ai_headers(user))
+        'X-Gitlab-Rails-Send-Start' => Time.now.to_f.to_s
+      }.merge(public_headers(user: user, ai_feature_name: ai_feature_name, unit_primitive_name: unit_primitive_name))
         .tap do |result|
           result['User-Agent'] = agent if agent # Forward the User-Agent on to the model gateway
+          if current_context[:x_gitlab_client_type]
+            result['X-Gitlab-Client-Type'] = current_context[:x_gitlab_client_type]
+          end
+
+          if current_context[:x_gitlab_client_version]
+            result['X-Gitlab-Client-Version'] = current_context[:x_gitlab_client_version]
+          end
+
+          if current_context[:x_gitlab_client_name]
+            result['X-Gitlab-Client-Name'] = current_context[:x_gitlab_client_name]
+          end
+
+          result['X-Gitlab-Interface'] = current_context[:x_gitlab_interface] if current_context[:x_gitlab_interface]
 
           if lsp_version
             # Forward the X-Gitlab-Language-Server-Version on to the model gateway
@@ -75,6 +119,25 @@ module Gitlab
           # Pass the distrubted tracing LangSmith header to AI Gateway.
           result.merge!(Langsmith::RunHelpers.to_headers) if Langsmith::RunHelpers.enabled?
         end
+    end
+
+    def self.public_headers(user:, ai_feature_name:, unit_primitive_name:)
+      auth_response = user&.allowed_to_use(ai_feature_name, service_name: unit_primitive_name)
+      enablement_type = auth_response&.enablement_type || ''
+      namespace_ids = auth_response&.namespace_ids || []
+
+      {
+        'x-gitlab-feature-enablement-type' => enablement_type,
+        'x-gitlab-enabled-feature-flags' => enabled_feature_flags.uniq.join(','),
+        'x-gitlab-enabled-instance-verbose-ai-logs' => enabled_instance_verbose_ai_logs
+      }.merge(::CloudConnector.ai_headers(user, namespace_ids: namespace_ids))
+    end
+
+    def self.cloud_connector_token(unit_primitive_name, user)
+      # Until https://gitlab.com/groups/gitlab-org/-/epics/15639 is complete, we generate service
+      # definitions for each UP, so passing the service name here should be safe, even if `service`
+      # is not defined explicitly.
+      ::CloudConnector::Tokens.get(unit_primitive: unit_primitive_name, resource: user)
     end
   end
 end

@@ -1,12 +1,13 @@
 # frozen_string_literal: true
+
 require 'spec_helper'
 
 RSpec.describe Gitlab::CodeOwners::Entry, feature_category: :source_code_management do
   subject(:entry) do
     described_class.new(
       "/**/file",
-      "@user jane@gitlab.org @group @group/nested-group",
-      "Documentation"
+      "@user jane@gitlab.org @group @group/nested-group @@maintainer @@developers @@maintainer",
+      section: "Documentation"
     )
   end
 
@@ -38,11 +39,21 @@ RSpec.describe Gitlab::CodeOwners::Entry, feature_category: :source_code_managem
     end
   end
 
+  describe '#role_approvers' do
+    let(:project) { build(:project) }
+
+    it 'returns the unique roles in an array' do
+      expect(entry.roles).to match_array([Gitlab::Access::DEVELOPER, Gitlab::Access::MAINTAINER])
+    end
+  end
+
   describe '#all_users' do
+    let(:project) { build(:project, group: group) }
+
     it 'raises an error if users have not been loaded for groups' do
       entry.add_matching_groups_from([group])
 
-      expect { entry.all_users }.to raise_error(/not loaded/)
+      expect { entry.all_users(project) }.to raise_error(/not loaded/)
     end
 
     it 'returns users and users from groups' do
@@ -52,7 +63,7 @@ RSpec.describe Gitlab::CodeOwners::Entry, feature_category: :source_code_managem
       entry.add_matching_groups_from(Group.with_users)
       entry.add_matching_users_from([user])
 
-      expect(entry.all_users).to contain_exactly(user, group_user)
+      expect(entry.all_users(project)).to contain_exactly(user, group_user)
     end
   end
 
@@ -145,9 +156,9 @@ RSpec.describe Gitlab::CodeOwners::Entry, feature_category: :source_code_managem
         described_class.new(
           "/**/file",
           "@user jane@gitlab.org @group @group/nested-group",
-          "Documentation",
-          false,
-          2)
+          section: "Documentation",
+          optional: false,
+          approvals_required: 2)
       end
 
       it 'returns 2' do
@@ -160,7 +171,7 @@ RSpec.describe Gitlab::CodeOwners::Entry, feature_category: :source_code_managem
         described_class.new(
           "/**/file",
           "@user jane@gitlab.org @group @group/nested-group",
-          "Documentation")
+          section: "Documentation")
       end
 
       it 'returns 0' do

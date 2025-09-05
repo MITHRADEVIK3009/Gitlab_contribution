@@ -41,6 +41,7 @@ export default {
   data() {
     return {
       errorAlert: null,
+      // eslint-disable-next-line vue/no-unused-properties -- Used by Apollo subscription auto-bind
       aiCompletionResponse: {},
       markdown: null,
       textForClipboard: null,
@@ -143,18 +144,15 @@ export default {
     copy: { text: __('Copy to clipboard') },
     remove: {
       text: __('Remove summary'),
-      extraAttrs: {
-        variant: 'danger',
-        class: '!gl-text-red-500',
-      },
+      variant: 'danger',
     },
   },
 };
 </script>
 
 <template>
-  <div v-if="markdown || aiLoading" class="ai-summary-card gl-border gl-rounded-base gl-bg-gray-10">
-    <div class="gl-border-b gl-rounded-t-base gl-bg-white gl-px-5 gl-py-4">
+  <div v-if="markdown || aiLoading" class="ai-summary-card gl-border gl-rounded-base gl-bg-subtle">
+    <div class="gl-border-b gl-rounded-t-base gl-bg-default gl-px-5 gl-py-4">
       <div class="gl-flex gl-items-center gl-gap-3">
         <gl-icon name="tanuki-ai" class="gl-text-purple-600" />
         <h5 class="gl-my-0">{{ __('AI-generated summary') }}</h5>
@@ -191,8 +189,8 @@ export default {
       <div v-else>
         <div v-if="markdown" ref="markdown" v-safe-html="markdown" class="gl-mb-2"></div>
 
-        <div class="gl-text-sm gl-text-secondary">
-          <gl-icon name="eye-slash" class="gl-mr-2 gl-text-gray-400" :size="12" />{{
+        <div class="gl-text-sm gl-text-subtle">
+          <gl-icon name="eye-slash" class="gl-mr-2" :size="12" variant="subtle" />{{
             $options.i18n.onlyVisibleToYou
           }}
           &middot;

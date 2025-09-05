@@ -73,10 +73,6 @@ export default {
       required: false,
       default: false,
     },
-    fullPath: {
-      type: String,
-      required: true,
-    },
   },
   data() {
     return {
@@ -140,11 +136,11 @@ export default {
     navigateToProfile({ editPath }) {
       return visitUrl(editPath);
     },
+    deleteActionVariant(item) {
+      return this.isPolicyProfile(item) ? '' : 'danger';
+    },
     cssDeleteActionClasses(item) {
-      // eslint-disable-next-line @gitlab/require-i18n-strings
-      return `!gl-text-red-500 ${
-        this.isPolicyProfile(item) ? 'disabled !gl-cursor-default gl-button' : ''
-      }`;
+      return this.isPolicyProfile(item) ? 'disabled !gl-cursor-default' : '';
     },
     actionDisclosureItemsConfig(item) {
       return {
@@ -159,6 +155,7 @@ export default {
         [DAST_DELETE_ACTION]: {
           text: __('Delete'),
           action: () => this.prepareProfileDeletion(item.id),
+          variant: this.deleteActionVariant(item),
           extraAttrs: {
             class: this.cssDeleteActionClasses(item),
             disabled: this.isPolicyProfile(item),
@@ -182,7 +179,7 @@ export default {
         stacked="md"
         fixed
         hover
-        thead-class="gl-border-b-solid gl-border-gray-100 gl-border-1 !gl-pt-3"
+        thead-class="gl-border-b-solid gl-border-default gl-border-1 !gl-pt-3"
         tbody-tr-class="hover:gl-cursor-pointer hover:!gl-bg-blue-50"
         @row-clicked="navigateToProfile"
       >

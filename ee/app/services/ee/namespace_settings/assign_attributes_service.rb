@@ -31,10 +31,18 @@ module EE
           param_key: :lock_duo_features_enabled,
           user_policy: :admin_group
         )
+        validate_settings_param_for_root_group(
+          param_key: :disable_invite_members,
+          user_policy: :owner_access
+        )
+        validate_settings_param_for_root_group(
+          param_key: :web_based_commit_signing_enabled,
+          user_policy: :admin_group
+        )
+
+        handle_web_based_commit_signing_lock
 
         super
-
-        publish_event
       end
 
       private
@@ -60,18 +68,11 @@ module EE
         false
       end
 
-      def ai_settings_changed?
-        ::NamespaceSettings::AiRelatedSettingsChangedEvent::AI_RELATED_SETTINGS.any? do |setting|
-          group.namespace_settings.changes.key?(setting)
-        end
-      end
+      def handle_web_based_commit_signing_lock
+        return unless settings_params.key?(:web_based_commit_signing_enabled)
 
-      def publish_event
-        return unless ai_settings_changed?
-
-        ::Gitlab::EventStore.publish(
-          ::NamespaceSettings::AiRelatedSettingsChangedEvent.new(data: { group_id: group.id })
-        )
+        settings_params[:lock_web_based_commit_signing_enabled] =
+          !!settings_params[:web_based_commit_signing_enabled]
       end
     end
   end

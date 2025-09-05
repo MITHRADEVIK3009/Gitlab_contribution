@@ -17,11 +17,10 @@ import { fetchPolicies } from '~/lib/graphql';
 import axios from '~/lib/utils/axios_utils';
 import { joinPaths } from '~/lib/utils/url_utility';
 import { __, s__, sprintf } from '~/locale';
-import SnippetCodeDropdown from '~/vue_shared/components/code_dropdown/snippet_code_dropdown.vue';
+import CloneCodeDropdown from '~/vue_shared/components/code_dropdown/clone_code_dropdown.vue';
 import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
 import { createAlert, VARIANT_DANGER, VARIANT_SUCCESS } from '~/alert';
 import { VISIBILITY_LEVEL_PUBLIC_STRING } from '~/visibility_level/constants';
-import { TYPE_SNIPPET } from '~/import/constants';
 import ImportedBadge from '~/vue_shared/components/imported_badge.vue';
 import DeleteSnippetMutation from '../mutations/delete_snippet.mutation.graphql';
 
@@ -38,7 +37,7 @@ export const i18n = {
 
 export default {
   components: {
-    SnippetCodeDropdown,
+    CloneCodeDropdown,
     GlIcon,
     GlSprintf,
     GlModal,
@@ -86,6 +85,7 @@ export default {
       canCreateSnippet: false,
       isDeleteModalVisible: false,
       isDropdownShown: false,
+      embedDropdown: false,
     };
   },
   computed: {
@@ -123,9 +123,7 @@ export default {
       return {
         text: __('Delete'),
         action: () => this.showDeleteModal(),
-        extraAttrs: {
-          class: '!gl-text-red-500',
-        },
+        variant: 'danger',
       };
     },
     newSnippetItem() {
@@ -249,11 +247,10 @@ export default {
     },
   },
   i18n,
-  TYPE_SNIPPET,
 };
 </script>
 <template>
-  <div>
+  <div data-testid="snippet-header">
     <div class="gl-flex gl-flex-col gl-items-start gl-gap-3 gl-pt-3 sm:gl-flex-row">
       <span
         v-if="snippet.hidden"
@@ -283,17 +280,17 @@ export default {
           :href="editItem.href"
           :title="editItem.title"
           :disabled="editItem.disabled"
-          class="gl-hidden sm:gl-inline-block"
+          class="gl-hidden sm:gl-inline-flex"
           data-testid="snippet-action-button"
           :data-qa-action="editItem.text"
         >
           {{ editItem.text }}
         </gl-button>
 
-        <snippet-code-dropdown
+        <clone-code-dropdown
           v-if="canBeClonedOrEmbedded"
-          :ssh-link="snippet.sshUrlToRepo"
-          :http-link="snippet.httpUrlToRepo"
+          :ssh-url="snippet.sshUrlToRepo"
+          :http-url="snippet.httpUrlToRepo"
           :url="snippet.webUrl"
           :embeddable="embeddable"
           data-testid="code-button"
@@ -356,11 +353,7 @@ export default {
           <gl-icon :name="visibilityLevelIcon" :size="14" class="gl-relative gl-top-1" />
         </div>
 
-        <imported-badge
-          v-if="snippet.imported"
-          :importable-type="$options.TYPE_SNIPPET"
-          class="gl-mr-2"
-        />
+        <imported-badge v-if="snippet.imported" class="gl-mr-2" />
 
         <div data-testid="authored-message" class="gl-leading-20">
           <gl-sprintf :message="authoredMessage">

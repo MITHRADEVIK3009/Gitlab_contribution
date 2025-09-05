@@ -1,26 +1,25 @@
 # frozen_string_literal: true
 
 module Ai
-  class DuoChatEvent
-    include ActiveModel::Model
-    include ActiveModel::Attributes
-    include UsageEvent
+  class DuoChatEvent < ApplicationRecord
+    include EachBatch
+    include BaseUsageEvent
 
-    self.clickhouse_table_name = 'duo_chat_events'
+    self.table_name = "ai_duo_chat_events"
+    self.clickhouse_table_name = "duo_chat_events"
 
-    EVENTS = {
-      'request_duo_chat_response' => 1
-    }.freeze
+    enum :event, { request_duo_chat_response: 1 }
 
-    PAYLOAD_ATTRIBUTES = [].freeze
+    validates :organization_id, :personal_namespace_id, presence: true
 
-    attribute :user
-    attribute :event, :string
-    attribute :timestamp, :datetime, default: -> { DateTime.current }
-    attribute :payload
+    populate_sharding_key(:organization_id) { Gitlab::Current::Organization.new(user: user).organization&.id }
 
-    validates :event, inclusion: { in: EVENTS.keys }
-    validates :user, presence: true
-    validates :timestamp, presence: true
+    before_validation :populate_legacy_sharding_key
+
+    private
+
+    def populate_legacy_sharding_key
+      self.personal_namespace_id = user.namespace_id if user
+    end
   end
 end

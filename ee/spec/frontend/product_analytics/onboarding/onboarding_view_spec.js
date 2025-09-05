@@ -42,6 +42,9 @@ describe('ProductAnalyticsOnboardingView', () => {
         canSelectGitlabManagedProvider: false,
         ...provide,
       },
+      stubs: {
+        OnboardingSetup: ProductAnalyticsOnboardingSetup,
+      },
       mocks: {
         $router,
       },
@@ -90,7 +93,7 @@ describe('ProductAnalyticsOnboardingView', () => {
 
     it('creates an onboarding state component', () => {
       expect(findStateComponent().props()).toMatchObject({
-        state: '',
+        stateProp: '',
         pollState: false,
       });
     });

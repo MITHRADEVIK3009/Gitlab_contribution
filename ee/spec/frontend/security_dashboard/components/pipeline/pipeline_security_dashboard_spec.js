@@ -173,7 +173,7 @@ describe('Pipeline Security Dashboard component', () => {
         'Results show vulnerability findings from the latest successful pipeline.',
       );
       expect(wrapper.findComponent(GlLink).attributes('href')).toBe(
-        '/help/user/application_security/vulnerability_report/pipeline.html',
+        '/help/user/application_security/detect/security_scanning_results',
       );
     });
   });
@@ -292,6 +292,18 @@ describe('Pipeline Security Dashboard component', () => {
       const componentWrapper = wrapper.findComponent(SbomReportsErrorsAlert);
       expect(componentWrapper.exists()).toBe(true);
       expect(componentWrapper.props('errors')).toEqual(sbomErrors);
+    });
+  });
+
+  describe('validity check', () => {
+    it('accepts validityChecksEnabled prop', () => {
+      factory({
+        propsData: {
+          validityChecksEnabled: true,
+        },
+      });
+
+      expect(wrapper.props('validityChecksEnabled')).toBe(true);
     });
   });
 });

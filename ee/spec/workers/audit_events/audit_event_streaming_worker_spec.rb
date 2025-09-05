@@ -7,6 +7,8 @@ RSpec.describe AuditEvents::AuditEventStreamingWorker, feature_category: :audit_
 
   before do
     stub_licensed_features(external_audit_events: true)
+    stub_feature_flags(stream_audit_events_from_new_tables: false)
+    stub_feature_flags(disable_audit_event_streaming: false)
   end
 
   shared_context 'a successful audit event stream' do
@@ -126,21 +128,12 @@ RSpec.describe AuditEvents::AuditEventStreamingWorker, feature_category: :audit_
         end
       end
 
-      context 'when audit event type is tracked for count' do
-        before do
-          allow(Gitlab::UsageDataCounters::StreamingAuditEventTypeCounter::KNOWN_EVENTS).to receive(:include?).and_return(true)
-        end
-
-        it 'tracks the event count and makes http call' do
-          expect(Gitlab::UsageDataCounters::StreamingAuditEventTypeCounter).to receive(:count).with('event_type_filters_created')
-          expect(Gitlab::HTTP).to receive(:post).once
-
-          subject
-        end
-      end
-
       context 'when audit event type is tracked as an internal event' do
         let(:event_name) { AuditEvents::Strategies::ExternalDestinationStrategy::INTERNAL_EVENTS.first }
+
+        before do
+          allow(Gitlab::HTTP).to receive(:post).once
+        end
 
         it 'makes http call' do
           expect(Gitlab::HTTP).to receive(:post).once
@@ -148,28 +141,11 @@ RSpec.describe AuditEvents::AuditEventStreamingWorker, feature_category: :audit_
           subject
         end
 
-        it_behaves_like 'internal event tracking' do
-          let(:event) { 'trigger_audit_event' }
-          let(:label) { event_name }
-          let(:category) { 'AuditEvents::Strategies::GroupExternalDestinationStrategy' }
-          let(:event_attribute_overrides) { { project: nil, namespace: nil } }
-
-          before do
-            allow(Gitlab::HTTP).to receive(:post).once
-          end
-        end
-      end
-
-      context 'when audit event type is not tracked for count' do
-        before do
-          allow(Gitlab::UsageDataCounters::StreamingAuditEventTypeCounter::KNOWN_EVENTS).to receive(:include?).and_return(false)
-        end
-
-        it 'does not track the event count and makes http call' do
-          expect(Gitlab::UsageDataCounters::StreamingAuditEventTypeCounter).not_to receive(:count).with('event_type_filters_created')
-          expect(Gitlab::HTTP).to receive(:post).once
-
-          subject
+        it "triggers an internal event" do
+          expect { subject }.to trigger_internal_events('trigger_audit_event').with(
+            category: 'AuditEvents::Strategies::GroupExternalDestinationStrategy',
+            additional_properties: { label: event_name }
+          )
         end
       end
 
@@ -244,6 +220,17 @@ RSpec.describe AuditEvents::AuditEventStreamingWorker, feature_category: :audit_
         end
       end
     end
+
+    context 'when silent mode is enabled' do
+      before do
+        stub_application_setting(silent_mode_enabled: true)
+      end
+
+      it 'returns nil without processing the audit event' do
+        expect(worker.perform('audit_operation', nil, audit_event.to_json)).to be_nil
+        expect(Gitlab::HTTP).not_to receive(:post)
+      end
+    end
   end
 
   shared_context 'http post error' do
@@ -305,6 +292,20 @@ RSpec.describe AuditEvents::AuditEventStreamingWorker, feature_category: :audit_
     end
   end
 
+  shared_examples 'audit event streaming is disabled' do
+    before do
+      stub_feature_flags(disable_audit_event_streaming: true)
+    end
+
+    subject { worker.perform('audit_operation', audit_event.id) }
+
+    it 'does not create ExternalDestinationStreamer object' do
+      expect(AuditEvents::ExternalDestinationStreamer).not_to receive(:new)
+
+      subject
+    end
+  end
+
   describe "#perform" do
     context 'when the entity type is a group' do
       it_behaves_like 'a successful audit event stream' do
@@ -317,6 +318,10 @@ RSpec.describe AuditEvents::AuditEventStreamingWorker, feature_category: :audit_
         let_it_be(:audit_event) { create(:audit_event, :group_event) }
 
         let(:group) { audit_event.entity }
+      end
+
+      it_behaves_like 'audit event streaming is disabled' do
+        let_it_be(:audit_event) { create(:audit_event, :group_event) }
       end
     end
 
@@ -332,12 +337,32 @@ RSpec.describe AuditEvents::AuditEventStreamingWorker, feature_category: :audit_
         let_it_be(:project) { create(:project, group: group) }
         let_it_be(:audit_event) { create(:audit_event, :project_event, target_project: project) }
       end
+
+      it_behaves_like 'audit event streaming is disabled' do
+        let_it_be(:group) { create(:group) }
+        let_it_be(:project) { create(:project, group: group) }
+        let_it_be(:audit_event) { create(:audit_event, :project_event, target_project: project) }
+      end
     end
 
     context 'when the entity type is a project at a root namespace level' do
       let_it_be(:audit_event) { create(:audit_event, :project_event) }
 
       it_behaves_like 'no HTTP calls are made'
+
+      context 'when feature flag disable_audit_event_streaming is enabled' do
+        before do
+          stub_feature_flags(disable_audit_event_streaming: true)
+        end
+
+        subject { worker.perform('audit_operation', audit_event.id) }
+
+        it 'creates ExternalDestinationStreamer object' do
+          expect(AuditEvents::ExternalDestinationStreamer).to receive(:new).and_call_original
+
+          subject
+        end
+      end
     end
 
     context 'when the entity is a NullEntity' do
@@ -348,6 +373,20 @@ RSpec.describe AuditEvents::AuditEventStreamingWorker, feature_category: :audit_
       end
 
       it_behaves_like 'no HTTP calls are made'
+
+      context 'when feature flag disable_audit_event_streaming is enabled' do
+        before do
+          stub_feature_flags(disable_audit_event_streaming: true)
+        end
+
+        subject { worker.perform('audit_operation', audit_event.id) }
+
+        it 'creates ExternalDestinationStreamer object' do
+          expect(AuditEvents::ExternalDestinationStreamer).to receive(:new).and_call_original
+
+          subject
+        end
+      end
 
       context 'when root_group_entity_id is passed in audit event json' do
         let(:group) { create(:group) }
@@ -362,6 +401,8 @@ RSpec.describe AuditEvents::AuditEventStreamingWorker, feature_category: :audit_
         subject { worker.perform(event_name, nil, audit_event.to_json(methods: [:root_group_entity_id])) }
 
         include_context 'audit event stream'
+
+        it_behaves_like 'audit event streaming is disabled'
       end
     end
 
@@ -387,18 +428,222 @@ RSpec.describe AuditEvents::AuditEventStreamingWorker, feature_category: :audit_
 
         it_behaves_like 'no HTTP calls are made'
       end
+
+      context 'when feature flag disable_audit_event_streaming is enabled' do
+        before do
+          stub_feature_flags(disable_audit_event_streaming: true)
+        end
+
+        subject { worker.perform('audit_operation', audit_event.id) }
+
+        it 'creates ExternalDestinationStreamer object' do
+          expect(AuditEvents::ExternalDestinationStreamer).to receive(:new).and_call_original
+
+          subject
+        end
+      end
+    end
+
+    context 'when model_class is provided' do
+      let(:group_audit_event) { create(:audit_events_group_audit_event) }
+      let(:audit_operation) { 'audit_operation' }
+
+      it 'delegates to AuditEvents::Processor' do
+        expect(AuditEvents::Processor).to receive(:fetch).with(
+          audit_event_id: group_audit_event.id,
+          audit_event_json: nil,
+          model_class: 'AuditEvents::GroupAuditEvent'
+        ).and_call_original
+
+        worker.perform(audit_operation, group_audit_event.id, nil, 'AuditEvents::GroupAuditEvent')
+      end
+
+      it 'delegates to AuditEvents::Processor with nil model_class' do
+        expect(AuditEvents::Processor).to receive(:fetch).with(
+          audit_event_id: group_audit_event.id,
+          audit_event_json: nil,
+          model_class: nil
+        ).and_call_original
+
+        worker.perform(audit_operation, group_audit_event.id)
+      end
+
+      context 'when constantize fails with NameError' do
+        let(:invalid_model_class) { 'NonExistentClass' }
+
+        it 'logs the error and returns nil' do
+          expect(AuditEvents::Processor).to receive(:fetch).with(
+            audit_event_id: group_audit_event.id,
+            audit_event_json: nil,
+            model_class: invalid_model_class
+          ).and_return(nil)
+
+          expect(worker).to receive(:log_extra_metadata_on_done).with(:error, "Failed to fetch audit event")
+
+          result = worker.perform(audit_operation, group_audit_event.id, nil, invalid_model_class)
+          expect(result).to be_nil
+        end
+      end
+
+      context 'when record is not found' do
+        let(:non_existent_id) { non_existing_record_id }
+
+        it 'logs the error and returns nil' do
+          expect(AuditEvents::Processor).to receive(:fetch).with(
+            audit_event_id: non_existent_id,
+            audit_event_json: nil,
+            model_class: 'AuditEvents::GroupAuditEvent'
+          ).and_return(nil)
+
+          expect(worker).to receive(:log_extra_metadata_on_done).with(:error, "Failed to fetch audit event")
+
+          result = worker.perform(audit_operation, non_existent_id, nil, 'AuditEvents::GroupAuditEvent')
+          expect(result).to be_nil
+        end
+      end
+    end
+
+    context 'when parsing audit event json fails' do
+      let(:invalid_json) { '{invalid_json' }
+
+      it 'logs the error and returns nil' do
+        expect(AuditEvents::Processor).to receive(:fetch).with(
+          audit_event_id: nil,
+          audit_event_json: invalid_json,
+          model_class: nil
+        ).and_return(nil)
+
+        expect(worker).to receive(:log_extra_metadata_on_done).with(:error, "Failed to fetch audit event")
+
+        result = worker.perform('audit_operation', nil, invalid_json)
+        expect(result).to be_nil
+      end
+    end
+
+    context 'when entity lookup fails during JSON parsing' do
+      let(:audit_event_json) do
+        {
+          group_id: non_existing_record_id,
+          author_id: create(:user).id,
+          entity_id: non_existing_record_id,
+          entity_type: 'Group',
+          created_at: Time.current
+        }.to_json
+      end
+
+      it 'logs the error and returns nil' do
+        expect(AuditEvents::Processor).to receive(:fetch).with(
+          audit_event_id: nil,
+          audit_event_json: audit_event_json,
+          model_class: nil
+        ).and_return(nil)
+
+        expect(worker).to receive(:log_extra_metadata_on_done).with(:error, "Failed to fetch audit event")
+
+        result = worker.perform('audit_operation', nil, audit_event_json)
+        expect(result).to be_nil
+      end
     end
   end
 
-  context 'when connecting to redis fails' do
-    before do
-      allow(Gitlab::UsageDataCounters::StreamingAuditEventTypeCounter).to receive(:count).and_raise(Redis::CannotConnectError)
-    end
+  describe 'AuditEvents::Processor' do
+    describe '.fetch_from_json' do
+      let(:group) { create(:group) }
+      let(:project) { create(:project, group: group) }
+      let(:user) { create(:user) }
+      let(:author) { create(:user) }
+      let(:base_json) do
+        {
+          author_id: author.id,
+          entity_id: group.id,
+          entity_type: 'Group',
+          created_at: Time.current,
+          details: { custom_message: 'test message' }
+        }
+      end
 
-    it_behaves_like 'a successful audit event stream' do
-      let_it_be(:group) { create(:group) }
-      let_it_be(:project) { create(:project, group: group) }
-      let_it_be(:audit_event) { create(:audit_event, :project_event, target_project: project) }
+      context 'when feature flag is enabled' do
+        before do
+          stub_feature_flags(stream_audit_events_from_new_tables: true)
+        end
+
+        context 'with group_id present' do
+          let(:audit_event_json) do
+            base_json.merge(
+              group_id: group.id
+            ).to_json
+          end
+
+          it 'creates a GroupAuditEvent' do
+            event = AuditEvents::Processor.send(:fetch_from_json, audit_event_json)
+
+            expect(event).to be_a(AuditEvents::GroupAuditEvent)
+            expect(event.group_id).to eq(group.id)
+          end
+        end
+
+        context 'with project_id present' do
+          let(:audit_event_json) do
+            base_json.merge(
+              project_id: project.id
+            ).to_json
+          end
+
+          it 'creates a ProjectAuditEvent' do
+            event = AuditEvents::Processor.send(:fetch_from_json, audit_event_json)
+
+            expect(event).to be_a(AuditEvents::ProjectAuditEvent)
+            expect(event.project_id).to eq(project.id)
+          end
+        end
+
+        context 'with user_id present' do
+          let(:audit_event_json) do
+            base_json.merge(
+              user_id: user.id
+            ).to_json
+          end
+
+          it 'creates a UserAuditEvent' do
+            event = AuditEvents::Processor.send(:fetch_from_json, audit_event_json)
+
+            expect(event).to be_a(AuditEvents::UserAuditEvent)
+            expect(event.user_id).to eq(user.id)
+          end
+        end
+
+        context 'with no specific id present' do
+          let(:audit_event_json) do
+            base_json.to_json
+          end
+
+          it 'creates an InstanceAuditEvent' do
+            event = AuditEvents::Processor.send(:fetch_from_json, audit_event_json)
+
+            expect(event).to be_a(AuditEvents::InstanceAuditEvent)
+          end
+        end
+      end
+
+      context 'when feature flag is disabled' do
+        before do
+          stub_feature_flags(stream_audit_events_from_new_tables: false)
+        end
+
+        context 'with any id type' do
+          let(:audit_event_json) do
+            base_json.merge(
+              group_id: group.id
+            ).to_json
+          end
+
+          it 'creates a base AuditEvent' do
+            event = AuditEvents::Processor.send(:fetch_from_json, audit_event_json)
+
+            expect(event).to be_a(AuditEvent)
+          end
+        end
+      end
     end
   end
 end

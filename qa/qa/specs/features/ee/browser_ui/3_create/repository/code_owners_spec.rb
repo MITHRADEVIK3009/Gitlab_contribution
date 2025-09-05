@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Create' do
-    describe 'Codeowners', :smoke, product_group: :source_code do
+  RSpec.describe 'Create', feature_category: :source_code_management do
+    describe 'Codeowners', :smoke, :requires_admin do
       let(:files) do
         [
           {
@@ -18,13 +18,8 @@ module QA
 
       let(:project) { create(:project, name: 'codeowners') }
 
-      let(:user) do
-        Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_1, Runtime::Env.gitlab_qa_password_1)
-      end
-
-      let(:user2) do
-        Resource::User.fabricate_or_use(Runtime::Env.gitlab_qa_username_2, Runtime::Env.gitlab_qa_password_2)
-      end
+      let(:user) { create(:user) }
+      let(:user2) { create(:user) }
 
       let(:codeowners_file_content) do
         <<-CONTENT
@@ -52,7 +47,10 @@ module QA
 
         # Check the files and code owners
         Page::Project::Show.perform { |project_page| project_page.click_file 'file.txt' }
-        Page::File::Show.perform(&:reveal_code_owners)
+        Page::File::Show.perform do |file|
+          file.reveal_code_owners
+          expect(file).to have_code_owners_container, "Expected Code owners section to be present for file"
+        end
 
         expect(page).to have_content(user.name), "Expected \"#{user.name}\" to be in Code owners section"
         expect(page).not_to have_content(user2.name)

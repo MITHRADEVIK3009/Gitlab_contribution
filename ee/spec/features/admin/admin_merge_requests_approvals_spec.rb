@@ -21,7 +21,7 @@ RSpec.describe 'Admin interacts with merge requests approvals settings', :js, fe
 
   it 'updates instance-level merge request approval settings and enforces project-level ones' do
     within_testid('merge-request-approval-settings') do
-      check 'Prevent approval by author'
+      check 'Prevent approval by merge request creator'
       check 'Prevent approvals by users who add commits'
       check _('Prevent editing approval rules in projects and merge requests')
       click_button('Save changes')
@@ -29,7 +29,7 @@ RSpec.describe 'Admin interacts with merge requests approvals settings', :js, fe
 
     visit(admin_push_rule_path)
 
-    expect(find_field('Prevent approval by author')).to be_checked
+    expect(find_field('Prevent approval by merge request creator')).to be_checked
     expect(find_field('Prevent approvals by users who add commits')).to be_checked
     expect(find_field(_('Prevent editing approval rules in projects and merge requests'))).to be_checked
 
@@ -44,7 +44,7 @@ RSpec.describe 'Admin interacts with merge requests approvals settings', :js, fe
 
   context 'when project has security policies' do
     let_it_be(:policy_management_project) { create(:project, :repository, namespace: project.namespace) }
-    let_it_be(:policy) { create(:scan_result_policy) }
+    let_it_be(:policy) { create(:approval_policy) }
     let_it_be(:policy_name) { 'Deny MIT licenses' }
     let_it_be(:approver) { create(:user) }
     let_it_be(:approver_roles) { ['maintainer'] }

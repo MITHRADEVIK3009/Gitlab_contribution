@@ -30,7 +30,7 @@ module API
               current_request,
               *Doorkeeper.configuration.access_token_methods
             )
-            unauthorized! unless token && ScimOauthAccessToken.token_matches_for_group?(token, group)
+            unauthorized! unless token && GroupScimAuthAccessToken.token_matches_for_group?(token, group)
           end
 
           # Instance variable `@group` is necessary for the
@@ -58,7 +58,7 @@ module API
           # delete_deprovision handles the response and returns either
           # no_content! or a detailed error message.
           def delete_deprovision(identity)
-            service = ::EE::Gitlab::Scim::Group::DeprovisioningService.new(identity).execute
+            service = ::Gitlab::Scim::Group::DeprovisioningService.new(identity).execute
 
             if service.success?
               no_content!
@@ -76,7 +76,7 @@ module API
           # The method that calls patch_deprovision, update_scim_user, expects a
           # truthy/falsey value, and then continues to handle the request.
           def patch_deprovision(identity)
-            service = ::EE::Gitlab::Scim::Group::DeprovisioningService.new(identity).execute
+            service = ::Gitlab::Scim::Group::DeprovisioningService.new(identity).execute
 
             if service.success?
               true
@@ -92,7 +92,7 @@ module API
           end
 
           def reprovision(identity)
-            ::EE::Gitlab::Scim::Group::ReprovisioningService.new(identity).execute
+            ::Gitlab::Scim::Group::ReprovisioningService.new(identity).execute
 
             true
           rescue StandardError => e
@@ -112,8 +112,7 @@ module API
           end
           get do
             group = find_and_authenticate_group!(params[:group])
-
-            results = ScimFinder.new(group).search(params)
+            results = Authn::GroupScimFinder.new(group).search(params)
             response_page = scim_paginate(results)
 
             status 200
@@ -124,8 +123,8 @@ module API
               items_per_page: per_page(params[:count]),
               start_index: params[:startIndex]
             }
-            present result_set, with: ::EE::API::Entities::Scim::Users
-          rescue ScimFinder::UnsupportedFilter
+            present result_set, with: ::API::Entities::Scim::Users
+          rescue Authn::GroupScimFinder::UnsupportedFilter, ScimFinder::UnsupportedFilter
             scim_error!(message: 'Unsupported Filter')
           end
 
@@ -141,7 +140,7 @@ module API
 
             status 200
 
-            present identity, with: ::EE::API::Entities::Scim::User
+            present identity, with: ::API::Entities::Scim::User
           end
 
           desc 'Create a SCIM user' do
@@ -149,14 +148,14 @@ module API
           end
           post do
             group = find_and_authenticate_group!(params[:group])
-            parser = ::EE::Gitlab::Scim::ParamsParser.new(params)
-            result = ::EE::Gitlab::Scim::Group::ProvisioningService.new(parser.post_params, group).execute
+            parser = ::Gitlab::Scim::ParamsParser.new(params)
+            result = ::Gitlab::Scim::Group::ProvisioningService.new(parser.post_params, group).execute
 
             case result.status
             when :success
               status 201
 
-              present result.identity, with: ::EE::API::Entities::Scim::User
+              present result.identity, with: ::API::Entities::Scim::User
             when :conflict
               scim_conflict!(
                 message: "Error saving user with #{sanitize_request_parameters(params).inspect}: #{result.message}"

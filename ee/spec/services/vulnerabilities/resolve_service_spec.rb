@@ -16,7 +16,8 @@ RSpec.describe Vulnerabilities::ResolveService, feature_category: :vulnerability
   let(:vulnerability) { create(:vulnerability, project: project) }
   let(:state_transition) { create(:vulnerability_state_transition, vulnerability: vulnerability) }
   let(:last_state_transition) { vulnerability.state_transitions.last }
-  let(:service) { described_class.new(user, vulnerability, comment) }
+  let(:auto_resolved) { false }
+  let(:service) { described_class.new(user, vulnerability, comment, auto_resolved: auto_resolved) }
 
   subject(:resolve_vulnerability) { service.execute }
 
@@ -29,6 +30,7 @@ RSpec.describe Vulnerabilities::ResolveService, feature_category: :vulnerability
       it_behaves_like 'calls vulnerability statistics utility services in order'
 
       it_behaves_like 'removes dismissal feedback from associated findings'
+      it_behaves_like 'triggering vulnerability webhook event'
 
       it 'resolves a vulnerability' do
         freeze_time do
@@ -36,6 +38,22 @@ RSpec.describe Vulnerabilities::ResolveService, feature_category: :vulnerability
 
           expect(vulnerability.reload).to(
             have_attributes(state: 'resolved', resolved_by: user, resolved_at: be_like_time(Time.current)))
+        end
+      end
+
+      it_behaves_like 'internal event tracking' do
+        let(:event) { 'resolve_vulnerability' }
+        let(:category) { described_class.name }
+        subject(:service_action) { resolve_vulnerability }
+      end
+
+      context 'when marking a Vulnerability as auto-resolved' do
+        let(:auto_resolved) { true }
+
+        it 'sets the auto_resolved mark' do
+          resolve_vulnerability
+
+          expect(vulnerability.reload).to(have_attributes(state: 'resolved', auto_resolved: true))
         end
       end
 
@@ -76,10 +94,15 @@ RSpec.describe Vulnerabilities::ResolveService, feature_category: :vulnerability
   end
 
   context 'when vulnerability state is not different from the requested state' do
-    let(:state) { :resolved }
+    let(:vulnerability) { create(:vulnerability, :resolved, :with_findings, project: project) }
     let(:action) { resolve_vulnerability }
 
+    before do
+      project.add_maintainer(user)
+    end
+
     it_behaves_like 'does not create state transition for same state'
+    it_behaves_like 'not triggering vulnerability webhook event'
   end
 
   describe 'permissions' do

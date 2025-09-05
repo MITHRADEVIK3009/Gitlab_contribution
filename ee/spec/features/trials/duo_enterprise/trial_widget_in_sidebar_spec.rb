@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe 'Duo Enterprise Trial Widget in Sidebar', :saas, :js, feature_category: :acquisition do
   include SubscriptionPortalHelpers
 
-  let_it_be(:user) { create(:user, :with_namespace, organization: 'YMCA') }
+  let_it_be(:user) { create(:user, :with_namespace, user_detail_organization: 'YMCA') }
   let_it_be(:group) { create(:group_with_plan, plan: :ultimate_plan, name: 'gitlab', owners: user) }
 
   before_all do
@@ -40,28 +40,28 @@ RSpec.describe 'Duo Enterprise Trial Widget in Sidebar', :saas, :js, feature_cat
 
     context 'on the last day of trial' do
       it 'shows the correct days remaining' do
-        travel_to(60.days.from_now) do
+        travel_to(59.days.from_now) do
           visit group_path(group)
 
-          expect(page).to have_content('0 days left in trial')
+          expect(page).to have_content('1 days left in trial')
         end
       end
     end
 
     context 'on the first day of expired trial' do
       it 'shows expired widget and dismisses it' do
-        travel_to(61.days.from_now) do
+        travel_to(60.days.from_now) do
           visit group_path(group)
 
-          expect_widget_to_have_content('See upgrade options')
+          expect_widget_to_have_content('Upgrade')
 
           dismiss_widget
 
-          expect(page).not_to have_content('See upgrade options')
+          expect(page).not_to have_content('Upgrade')
 
           page.refresh
 
-          expect(page).not_to have_content('See upgrade options')
+          expect(page).not_to have_content('Upgrade')
         end
       end
     end

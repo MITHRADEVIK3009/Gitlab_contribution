@@ -1,14 +1,7 @@
 <script>
 import { GlLoadingIcon } from '@gitlab/ui';
 import StatusIcon from '../widget/status_icon.vue';
-import { FAILURE_REASONS } from './constants';
-
-const ICON_NAMES = {
-  failed: 'failed',
-  inactive: 'neutral',
-  success: 'success',
-  warning: 'warning',
-};
+import { FAILURE_REASONS, ICON_NAMES } from './constants';
 
 export default {
   name: 'MergeChecksMessage',
@@ -20,11 +13,6 @@ export default {
     check: {
       type: Object,
       required: true,
-    },
-    mr: {
-      type: Object,
-      required: false,
-      default: () => ({}),
     },
   },
   computed: {
@@ -51,6 +39,7 @@ export default {
       <status-icon v-else :icon-name="iconName" :level="2" />
       <div class="gl-w-full gl-min-w-0">
         <div class="gl-flex">{{ failureReason }}</div>
+        <slot name="reason-footer"></slot>
       </div>
       <slot></slot>
       <slot v-if="check.status === 'FAILED'" name="failed"></slot>

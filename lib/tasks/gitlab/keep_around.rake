@@ -20,15 +20,13 @@ namespace :gitlab do
           ["refs/#{::Repository::REF_KEEP_AROUND}/"],
           dynamic_timeout: ::Gitlab::GitalyClient.long_timeout
         ).each do |ref|
-          csv << ['keep', ref.target]
+          csv << ['keep', ref.target, '']
         end
 
         add_pipeline_shas(project, csv)
         add_merge_request_shas(project, csv)
         add_merge_request_diff_shas(project, csv)
         add_note_shas(project, csv)
-        add_sent_notification_shas(project, csv)
-        add_todo_shas(project, csv)
 
         logger.info "Keep-around orphan report complete"
       end
@@ -37,32 +35,33 @@ namespace :gitlab do
     def add_pipeline_shas(project, csv)
       logger.info "Checking pipeline shas..."
       project.all_pipelines.select(:id, :sha, :before_sha).find_each do |pipeline|
-        add_match(csv, pipeline.sha)
+        add_match(csv, pipeline.sha, ::Ci::Pipeline.name)
         # before_sha has a project fallback to produce a blank sha. For this
         # purpose we would prefer not to load project so we are loading the
         # attribute directly.
-        add_match(csv, pipeline.read_attribute(:before_sha))
+        add_match(csv, pipeline.read_attribute(:before_sha), ::Ci::Pipeline.name)
       end
     end
 
     def add_merge_request_shas(project, csv)
       logger.info "Checking merge request shas..."
-      merge_requests = MergeRequest.from_and_to_forks(project).select(:id, :merge_commit_sha)
+      merge_requests = MergeRequest.of_projects(project).select(:id, :merge_commit_sha)
       merge_requests.find_each do |merge_request|
-        add_match(csv, merge_request.merge_commit_sha)
+        add_match(csv, merge_request.merge_commit_sha, MergeRequest.name)
       end
     end
 
     def add_merge_request_diff_shas(project, csv)
       logger.info "Checking merge request diff shas..."
-      merge_requests = MergeRequest.from_and_to_forks(project)
-      merge_request_diffs = MergeRequestDiff
-        .joins(:merge_request).merge(merge_requests)
-        .select(:id, :start_commit_sha, :head_commit_sha)
+      [project, project.forked_from_project].compact.each do |project|
+        MergeRequestDiff.by_project_id(project).each_batch(of: 100) do |batch|
+          batch.select(:id, :start_commit_sha, :head_commit_sha, :diff_type).each do |diff|
+            next if diff.merge_head?
 
-      merge_request_diffs.where.not(diff_type: :merge_head).find_each do |diff|
-        add_match(csv, diff.start_commit_sha)
-        add_match(csv, diff.head_commit_sha)
+            add_match(csv, diff.start_commit_sha, MergeRequestDiff.name)
+            add_match(csv, diff.head_commit_sha, MergeRequestDiff.name)
+          end
+        end
       end
     end
 
@@ -71,33 +70,20 @@ namespace :gitlab do
       logger.warn "System notes will not be included."
       Note.where(project: project).where('NOT system').each_batch(of: 1000) do |b|
         b.where.not(commit_id: nil).select(:commit_id).each do |note|
-          add_match(csv, note.commit_id)
+          add_match(csv, note.commit_id, Note.name)
         end
         b.where(type: DiffNote).select(:type, :position, :original_position).each do |note|
           note.shas.each do |sha|
-            add_match(csv, sha)
+            add_match(csv, sha, DiffNote.name)
           end
         end
       end
     end
 
-    def add_sent_notification_shas(_project, _csv)
-      logger.warn "Sent notifications will not be included."
-    end
-
-    def add_todo_shas(project, csv)
-      logger.info "Checking todo shas..."
-      Todo.where(project: project).each_batch(of: 1000) do |b|
-        b.where.not(commit_id: nil).select(:commit_id).each do |todo|
-          add_match(csv, todo.commit_id)
-        end
-      end
-    end
-
-    def add_match(csv, sha)
+    def add_match(csv, sha, source)
       return if !sha.present? || Gitlab::Git.blank_ref?(sha)
 
-      csv << ['usage', sha]
+      csv << ['usage', sha, source]
     end
 
     def create_csv
@@ -109,7 +95,7 @@ namespace :gitlab do
       end
 
       File.open(filename, "w") do |file|
-        yield CSV.new(file, headers: %w[operation commit_id], write_headers: true)
+        yield CSV.new(file, headers: %w[operation commit_id source], write_headers: true)
       end
     end
 

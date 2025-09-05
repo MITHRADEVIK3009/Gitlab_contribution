@@ -1,37 +1,54 @@
 <script>
-import { GlLink, GlTooltipDirective, GlIcon } from '@gitlab/ui';
+import { GlLink, GlTooltipDirective } from '@gitlab/ui';
 import { keyBy } from 'lodash';
 import {
-  severityGroupTypes,
-  severityLevels,
-  severityLevelsTranslations,
-  SEVERITY_LEVELS_ORDERED_BY_SEVERITY,
+  SEVERITY_LEVEL_CRITICAL,
+  SEVERITY_LEVEL_HIGH,
+  SEVERITY_LEVEL_UNKNOWN,
+  SEVERITY_LEVEL_MEDIUM,
+  SEVERITY_LEVEL_LOW,
+  SEVERITY_LEVELS,
+  SEVERITY_GROUP_F,
+  SEVERITY_GROUP_D,
+  SEVERITY_GROUP_C,
+  SEVERITY_GROUP_B,
+  SEVERITY_GROUP_A,
   SEVERITY_GROUPS,
+  EXPORT_ERROR_MESSAGE_CHART_LOADING,
 } from 'ee/security_dashboard/constants';
-import { Accordion, AccordionItem } from 'ee/vue_shared/components/accordion';
+import { Accordion, AccordionItem } from 'ee/security_dashboard/components/shared/accordion';
 import { s__, n__, sprintf } from '~/locale';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
+import { limitVulnerabilityGradeProjects, PdfExportError } from 'ee/security_dashboard/helpers';
 import SecurityDashboardCard from './security_dashboard_card.vue';
+
+const SEVERITY_LEVELS_ORDERED_BY_SEVERITY = [
+  SEVERITY_LEVEL_CRITICAL,
+  SEVERITY_LEVEL_HIGH,
+  SEVERITY_LEVEL_UNKNOWN,
+  SEVERITY_LEVEL_MEDIUM,
+  SEVERITY_LEVEL_LOW,
+];
 
 export default {
   css: {
     severityGroups: {
-      [severityGroupTypes.F]: 'gl-text-red-800',
-      [severityGroupTypes.D]: 'gl-text-red-700',
-      [severityGroupTypes.C]: 'gl-text-orange-600',
-      [severityGroupTypes.B]: 'gl-text-orange-400',
-      [severityGroupTypes.A]: 'gl-text-green-500',
+      [SEVERITY_GROUP_F]: 'gl-text-red-800',
+      [SEVERITY_GROUP_D]: 'gl-text-red-700',
+      [SEVERITY_GROUP_C]: 'gl-text-orange-600',
+      [SEVERITY_GROUP_B]: 'gl-text-orange-400',
+      [SEVERITY_GROUP_A]: 'gl-text-success',
     },
     severityLevels: {
-      [severityLevels.CRITICAL]: 'gl-text-red-800',
-      [severityLevels.HIGH]: 'gl-text-red-700',
-      [severityLevels.UNKNOWN]: 'gl-text-gray-300',
-      [severityLevels.MEDIUM]: 'gl-text-orange-600',
-      [severityLevels.LOW]: 'gl-text-orange-500',
-      [severityLevels.NONE]: 'gl-text-green-500',
+      [SEVERITY_LEVEL_CRITICAL]: 'gl-text-red-800',
+      [SEVERITY_LEVEL_HIGH]: 'gl-text-red-700',
+      [SEVERITY_LEVEL_UNKNOWN]: 'gl-text-gray-300',
+      [SEVERITY_LEVEL_MEDIUM]: 'gl-text-orange-600',
+      [SEVERITY_LEVEL_LOW]: 'gl-text-orange-500',
     },
   },
   accordionItemsContentMaxHeight: '445px',
-  components: { SecurityDashboardCard, Accordion, AccordionItem, GlLink, GlIcon },
+  components: { SecurityDashboardCard, Accordion, AccordionItem, GlLink, HelpIcon },
   directives: {
     'gl-tooltip': GlTooltipDirective,
   },
@@ -51,6 +68,8 @@ export default {
     return {
       vulnerabilityGrades: {},
       errorLoadingVulnerabilitiesGrades: false,
+      expandedGrade: SEVERITY_GROUP_F,
+      limitedVulnerabilityGrades: [],
     };
   },
   apollo: {
@@ -67,6 +86,8 @@ export default {
         const { vulnerabilityGrades } = this.groupFullPath
           ? results.group
           : results.instanceSecurityDashboard;
+
+        this.limitedVulnerabilityGrades = limitVulnerabilityGradeProjects(vulnerabilityGrades);
 
         // This will convert the results array into an object where the key is the grade property:
         // {
@@ -91,6 +112,9 @@ export default {
         projects: this.findProjectsForGroup(group),
       }));
     },
+  },
+  mounted() {
+    this.$emit('chart-report-data-registered', this.getChartReportData);
   },
   methods: {
     findProjectsForGroup(group) {
@@ -133,7 +157,7 @@ export default {
       return this.$options.css.severityLevels[level] || [];
     },
     severityText(severityLevel) {
-      return severityLevelsTranslations[severityLevel];
+      return SEVERITY_LEVELS[severityLevel];
     },
     getProjectCountString({ count, projects }) {
       // The backend only returns the first 100 projects, so if the project count is greater than
@@ -145,6 +169,19 @@ export default {
       return count > projects.length
         ? sprintf(s__('SecurityReports|%{count}+ projects'), { count: projects.length })
         : n__('%d project', '%d projects', count);
+    },
+    onAccordionInput(grade) {
+      this.expandedGrade = grade;
+    },
+    getChartReportData() {
+      if (this.isLoadingGrades) {
+        throw new PdfExportError(EXPORT_ERROR_MESSAGE_CHART_LOADING);
+      }
+
+      return {
+        vulnerability_grades: this.limitedVulnerabilityGrades,
+        expanded_grade: this.expandedGrade,
+      };
     },
   },
 };
@@ -159,7 +196,7 @@ export default {
         :href="helpPagePath"
         :aria-label="__('Project security status help page')"
         target="_blank"
-        ><gl-icon name="question-o"
+        ><help-icon
       /></gl-link>
     </template>
     <template v-if="!isLoadingGrades" #help-text>
@@ -167,7 +204,7 @@ export default {
     </template>
 
     <accordion
-      class="gl-flex gl-grow gl-border-t-1 gl-border-t-gray-100 gl-px-5 gl-border-t-solid"
+      class="gl-flex gl-grow gl-border-t-1 gl-border-t-default gl-px-5 gl-border-t-solid"
       :list-classes="['gl-flex', 'gl-grow']"
     >
       <template #default="{ accordionId }">
@@ -180,6 +217,7 @@ export default {
           :disabled="shouldAccordionItemBeDisabled(severityGroup)"
           :max-height="$options.accordionItemsContentMaxHeight"
           class="gl-flex gl-grow gl-flex-col gl-justify-center"
+          @input="onAccordionInput(severityGroup.type)"
         >
           <template #title="{ isExpanded, isDisabled }">
             <h5
@@ -194,13 +232,13 @@ export default {
               >
                 {{ severityGroup.type }}
               </span>
-              <span :class="{ 'gl-font-bold': isExpanded, 'gl-text-gray-500': isDisabled }">
+              <span :class="{ 'gl-font-bold': isExpanded, 'gl-text-subtle': isDisabled }">
                 {{ getProjectCountString(severityGroup) }}
               </span>
             </h5>
           </template>
           <template #sub-title>
-            <p class="gl-m-0 gl-ml-7 gl-pb-2 gl-text-gray-500">{{ severityGroup.warning }}</p>
+            <p class="gl-m-0 gl-ml-7 gl-pb-2 gl-text-subtle">{{ severityGroup.warning }}</p>
           </template>
           <div class="gl-ml-7 gl-pb-3">
             <ul class="list-unstyled gl-py-2">
@@ -214,7 +252,7 @@ export default {
                 <span
                   v-if="project.mostSevereVulnerability"
                   ref="mostSevereCount"
-                  class="text-lowercase gl-block"
+                  class="gl-block gl-lowercase"
                   :class="cssForMostSevereVulnerability(project.mostSevereVulnerability)"
                   >{{ project.mostSevereVulnerability.count }}
                   {{ severityText(project.mostSevereVulnerability.level) }}

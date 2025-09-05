@@ -59,12 +59,24 @@ RSpec.describe EventPresenter do
     it 'returns the issue_type for work item events' do
       expect(build(:event, :for_work_item, :created).present).to have_attributes(target_type_name: 'task')
     end
+
+    context 'when project event has nil target_type' do
+      it 'returns project for a project event' do
+        expect(build(:event, project: create(:project), action: :created).present)
+          .to have_attributes(target_type_name: 'project')
+      end
+    end
   end
 
   describe '#note_target_type_name' do
     it 'returns design for an event on a comment on a design' do
       expect(build(:event, :commented, :for_design).present)
         .to have_attributes(note_target_type_name: 'design')
+    end
+
+    it 'returns wiki page for an event on a comment on a wiki page' do
+      expect(build(:event, :commented, :for_wiki_page_note).present)
+        .to have_attributes(note_target_type_name: 'wiki page')
     end
 
     it 'returns nil for an event without a target' do

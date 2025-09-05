@@ -13,20 +13,26 @@ import { generateSkeletonTableData } from 'ee/analytics/dashboards/utils';
 import ComparisonChart from 'ee/analytics/dashboards/components/comparison_chart.vue';
 import ComparisonTable from 'ee/analytics/dashboards/components/comparison_table.vue';
 import VulnerabilitiesQuery from 'ee/analytics/dashboards/graphql/vulnerabilities.query.graphql';
-import FlowMetricsQuery from 'ee/analytics/dashboards/graphql/flow_metrics.query.graphql';
-import DoraMetricsQuery from 'ee/analytics/dashboards/graphql/dora_metrics.query.graphql';
 import MergeRequestsQuery from 'ee/analytics/dashboards/graphql/merge_requests.query.graphql';
-import GroupContributorCountQuery from 'ee/analytics/dashboards/graphql/group_contributor_count.query.graphql';
+import ContributorCountQuery from 'ee/analytics/dashboards/graphql/contributor_count.query.graphql';
 import { VULNERABILITY_METRICS } from '~/analytics/shared/constants';
+import FlowMetricsQuery from '~/analytics/shared/graphql/flow_metrics.query.graphql';
+import DoraMetricsQuery from '~/analytics/shared/graphql/dora_metrics.query.graphql';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
+import {
+  mockDoraMetricsResponseData,
+  mockFlowMetricsResponseData,
+} from 'jest/analytics/shared/mock_data';
+import {
+  mockGraphqlDoraMetricsResponse,
+  mockGraphqlFlowMetricsResponse,
+} from 'jest/analytics/shared/helpers';
 import {
   doraMetricsParamsHelper,
   flowMetricsParamsHelper,
   vulnerabilityParamsHelper,
   mergeRequestsParamsHelper,
-  mockGraphqlFlowMetricsResponse,
-  mockGraphqlDoraMetricsResponse,
   mockGraphqlVulnerabilityResponse,
   mockGraphqlMergeRequestsResponse,
   expectTimePeriodRequests,
@@ -38,8 +44,6 @@ import {
   MOCK_CHART_TIME_PERIODS,
   mockComparativeTableData,
   mockLastVulnerabilityCountData,
-  mockDoraMetricsResponseData,
-  mockFlowMetricsResponseData,
   mockMergeRequestsResponseData,
   mockContributorCountResponseData,
 } from '../mock_data';
@@ -60,9 +64,6 @@ const allTimePeriods = [...MOCK_TABLE_TIME_PERIODS, ...MOCK_CHART_TIME_PERIODS];
 
 jest.mock('~/sentry/sentry_browser_wrapper');
 jest.mock('~/alert');
-jest.mock('~/analytics/shared/utils', () => ({
-  toYmd: jest.requireActual('~/analytics/shared/utils').toYmd,
-}));
 
 Vue.use(VueApollo);
 
@@ -102,7 +103,7 @@ describe('Comparison chart', () => {
         [DoraMetricsQuery, doraMetricsRequest],
         [VulnerabilitiesQuery, vulnerabilityRequest],
         [MergeRequestsQuery, mergeRequestsRequest],
-        [GroupContributorCountQuery, contributorCountRequest],
+        [ContributorCountQuery, contributorCountRequest],
       ],
       {},
       {
@@ -386,7 +387,7 @@ describe('Comparison chart', () => {
 
     it('will emit `set-alerts` with the failed metric names', () => {
       expect(Sentry.captureException).toHaveBeenCalled();
-      expect(wrapper.emitted('set-alerts').length).toBe(1);
+      expect(wrapper.emitted('set-alerts')).toHaveLength(1);
       expect(wrapper.emitted('set-alerts')[0][0]).toEqual({
         canRetry: true,
         alerts: [],
@@ -421,7 +422,7 @@ describe('Comparison chart', () => {
 
     it('will emit `set-alerts` with the failed metric names', () => {
       expect(Sentry.captureException).toHaveBeenCalled();
-      expect(wrapper.emitted('set-alerts').length).toBe(1);
+      expect(wrapper.emitted('set-alerts')).toHaveLength(1);
       expect(wrapper.emitted('set-alerts')[0][0]).toEqual({
         canRetry: true,
         alerts: [],
@@ -457,8 +458,8 @@ describe('Comparison chart', () => {
       expectVulnerabilityRequests(allTimePeriods, { fullPath: fakeProjectPath });
     });
 
-    it('will not request contributor count data for the table and sparklines', () => {
-      expect(contributorCountRequestHandler).not.toHaveBeenCalled();
+    it('will request project contributor count data for the table and sparklines', () => {
+      expectContributorCountRequests(allTimePeriods, { fullPath: fakeProjectPath });
     });
   });
 
@@ -499,7 +500,7 @@ describe('Comparison chart', () => {
     });
 
     it('emits `set-alerts` warning with the restricted metrics', () => {
-      expect(wrapper.emitted('set-alerts').length).toBe(1);
+      expect(wrapper.emitted('set-alerts')).toHaveLength(1);
       expect(wrapper.emitted('set-alerts')[0][0]).toEqual({
         canRetry: false,
         warnings: [],

@@ -40,7 +40,7 @@ export default {
   methods: {
     trackFeedback({ feedbackOptions, extendedFeedback } = {}) {
       this.track(this.eventName, {
-        action: 'click_button',
+        action: 'duo_chat',
         label: 'response_feedback',
         property: feedbackOptions,
         extra: {
@@ -51,9 +51,6 @@ export default {
       });
 
       this.feedbackReceived = true;
-    },
-    requestFeedbackModal() {
-      this.$refs.feedbackModal.show();
     },
   },
   i18n,
@@ -66,7 +63,7 @@ export default {
       <gl-button v-if="!feedbackReceived" variant="link" @click="$refs.feedbackModal.show()">{{
         feedbackLinkText
       }}</gl-button>
-      <span v-else class="gl-text-gray-500">
+      <span v-else class="gl-text-subtle">
         {{ $options.i18n.GENIE_CHAT_FEEDBACK_THANKS }}
       </span>
     </div>

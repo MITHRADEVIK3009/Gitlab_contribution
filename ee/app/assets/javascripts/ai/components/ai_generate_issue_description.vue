@@ -197,10 +197,10 @@ export default {
           @keydown.meta.enter="submit"
         ></textarea>
       </div>
-      <div v-if="error" class="gl-text-red-500" data-testid="convert-description-modal-error">
+      <div v-if="error" class="gl-text-danger" data-testid="convert-description-modal-error">
         {{ error }}
       </div>
-      <gl-alert variant="warning" :dismissible="false" class="mt-2">
+      <gl-alert variant="warning" :dismissible="false" class="!gl-mt-3">
         {{ $options.i18n.modalWarning }}
       </gl-alert>
     </gl-modal>

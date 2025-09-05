@@ -14,7 +14,6 @@ RSpec.describe EE::Users::CalloutsHelper do
     let(:user_default_dashboard?) { true }
     let(:owns_paid_namespace?) { false }
     let(:owns_group_without_trial?) { true }
-    let(:duo_enterprise_trials_enabled?) { true }
 
     let(:render) { helper.render_dashboard_ultimate_trial(user) }
 
@@ -23,21 +22,11 @@ RSpec.describe EE::Users::CalloutsHelper do
       allow(helper).to receive(:user_default_dashboard?).with(user).and_return(user_default_dashboard?)
       allow(user).to receive(:owns_paid_namespace?).and_return(owns_paid_namespace?)
       allow(user).to receive(:owns_group_without_trial?).and_return(owns_group_without_trial?)
-      stub_feature_flags(duo_enterprise_trials: duo_enterprise_trials_enabled?)
     end
 
     context 'when all conditions are met' do
       it 'renders the ultimate_with_enterprise_trial_callout_content' do
         expect(helper).to receive(:render).with('shared/ultimate_with_enterprise_trial_callout_content')
-        render
-      end
-    end
-
-    context 'when duo_enterprise_trials feature flag is disabled' do
-      let(:duo_enterprise_trials_enabled?) { false }
-
-      it 'renders the ultimate_trial_callout_content' do
-        expect(helper).to receive(:render).with('shared/ultimate_trial_callout_content')
         render
       end
     end
@@ -138,11 +127,11 @@ RSpec.describe EE::Users::CalloutsHelper do
     end
 
     context 'when feature flag is enabled', :do_not_mock_admin_mode_setting do
-      where(:new_user_signups_cap, :active_user_count, :result) do
-        nil | 10 | false
-        10  | 9  | false
-        0   | 10 | true
-        1   | 1  | true
+      where(:seat_control_user_cap, :new_user_signups_cap, :active_user_count, :result) do
+        false | nil | 10 | false
+        true  | 10  | 9  | false
+        true  | 1   | 10 | true
+        true  | 1   | 1  | true
       end
 
       with_them do
@@ -151,9 +140,77 @@ RSpec.describe EE::Users::CalloutsHelper do
           allow(User.billable).to receive(:count).and_return(active_user_count)
           allow(Gitlab::CurrentSettings.current_application_settings)
             .to receive(:new_user_signups_cap).and_return(new_user_signups_cap)
+          allow(Gitlab::CurrentSettings.current_application_settings)
+            .to receive(:seat_control_user_cap?).and_return(seat_control_user_cap)
         end
 
         it { is_expected.to eq(result) }
+      end
+    end
+  end
+
+  describe '#show_pipl_compliance_alert?' do
+    let_it_be(:pipl_user) { create(:pipl_user, :notified) }
+    let_it_be(:user) { pipl_user.user }
+
+    subject(:show_pipl_compliance_alert?) { helper.show_pipl_compliance_alert? }
+
+    before do
+      allow(helper).to receive(:current_user).and_return(user)
+      allow(ComplianceManagement::Pipl).to receive(:user_subject_to_pipl?).and_return(true)
+    end
+
+    it 'does not allow the alert to be displayed' do
+      expect(show_pipl_compliance_alert?).to be(false)
+    end
+
+    context 'when on saas feature is available' do
+      before do
+        stub_saas_features(pipl_compliance: true)
+      end
+
+      it 'allows the alert to be displayed' do
+        expect(show_pipl_compliance_alert?).to be(true)
+      end
+
+      context 'when the callout is dismissed' do
+        before do
+          allow(helper).to receive(:user_dismissed?).and_return(true)
+        end
+
+        it 'does not show the alert' do
+          expect(show_pipl_compliance_alert?).to be(false)
+        end
+      end
+
+      context 'when enforce_pipl_compliance is disabled' do
+        before do
+          stub_ee_application_setting(enforce_pipl_compliance: false)
+        end
+
+        it 'does not show the alert' do
+          expect(show_pipl_compliance_alert?).to be(false)
+        end
+      end
+
+      context 'when the user is not subject to pipl' do
+        before do
+          allow(ComplianceManagement::Pipl).to receive(:user_subject_to_pipl?).and_return(false)
+        end
+
+        it 'does not show the alert' do
+          expect(show_pipl_compliance_alert?).to be(false)
+        end
+      end
+
+      context 'when the email has not been sent yet' do
+        before do
+          pipl_user.reset_notification!
+        end
+
+        it 'does not show the alert' do
+          expect(show_pipl_compliance_alert?).to be(false)
+        end
       end
     end
   end
@@ -179,6 +236,54 @@ RSpec.describe EE::Users::CalloutsHelper do
     end
   end
 
+  describe '#show_compromised_password_detection_alert?' do
+    let_it_be(:user) { create(:user) }
+
+    subject(:show_compromised_password_detection_alert?) { helper.show_compromised_password_detection_alert? }
+
+    before do
+      allow(helper).to receive(:current_user).and_return(user)
+    end
+
+    shared_examples 'alert shows' do
+      it 'shows the alert' do
+        expect(show_compromised_password_detection_alert?).to be(true)
+      end
+    end
+
+    shared_examples 'alert does not show' do
+      it 'does not show the alert' do
+        expect(show_compromised_password_detection_alert?).to be(false)
+      end
+    end
+
+    context 'when SaaS', :saas do
+      context 'when user has a CompromisedPasswordDetection' do
+        let(:resolved_at) { nil }
+
+        before do
+          create(:compromised_password_detection, user: user, resolved_at: resolved_at)
+        end
+
+        it_behaves_like 'alert shows'
+
+        context 'when the compromised password detection is resolved' do
+          let(:resolved_at) { 1.day.ago }
+
+          it_behaves_like 'alert does not show'
+        end
+      end
+
+      context 'when user does not have a CompromisedPasswordDetection' do
+        it_behaves_like 'alert does not show'
+      end
+    end
+
+    context 'when self-managed' do
+      it_behaves_like 'alert does not show'
+    end
+  end
+
   describe '#web_hook_disabled_dismissed?', feature_category: :webhooks do
     let_it_be(:user, refind: true) { create(:user) }
 
@@ -197,14 +302,6 @@ RSpec.describe EE::Users::CalloutsHelper do
     end
   end
 
-  # This test fails with Rails 7.0.8 + rails-dom-testing 2.2.0
-  # However it passes with:
-  #  - Rails 7.0.8 + rails-dom-testing 2.0.3
-  #  - Rails 7.1.3 + rails-dom-testing 2.2.0
-  #
-  #  TODO: Either investigate it on rails-dom-testing gem upgrade or remove this comment after 7.1.3 upgrade
-  #
-  #  Related to Gitlab.next_rails?
   describe '.show_joining_a_project_alert?', feature_category: :onboarding do
     where(:cookie_present?, :onboarding?, :user_dismissed_callout?, :expected_result) do
       true | true | true | false
@@ -223,82 +320,6 @@ RSpec.describe EE::Users::CalloutsHelper do
       subject { helper.show_joining_a_project_alert? }
 
       it { is_expected.to eq(expected_result) }
-    end
-  end
-
-  describe '.show_duo_free_access_ending_banner?', feature_category: :acquistion do
-    subject { helper.show_duo_free_access_ending_banner?(group) }
-
-    let(:user) { build(:user) }
-    let(:group) { build(:group, owners: [user]) }
-
-    let(:sass_feature_available?) { true }
-    let(:duo_free_access_ending_banner_feature_available?) { true }
-    let(:current_user) { user }
-    let(:group_paid?) { true }
-    let(:owner_of_group?) { true }
-    let(:no_duo_subscription?) { true }
-    let(:dismissed_callout?) { false }
-
-    before do
-      stub_saas_features(gitlab_com_subscriptions: sass_feature_available?)
-      stub_feature_flags(duo_free_access_ending_banner: duo_free_access_ending_banner_feature_available?)
-      allow(helper).to receive(:current_user).and_return(current_user)
-
-      allow(helper).to receive(:can?).with(current_user, :owner_access, group).and_return(owner_of_group?)
-      allow(group).to receive(:paid?).and_return(group_paid?)
-      allow(GitlabSubscriptions::Duo).to receive(:no_add_on_purchase_for_namespace?).with(group).and_return(no_duo_subscription?)
-      allow(helper).to receive(:user_dismissed?).with('duo_free_access_ending_banner').and_return(dismissed_callout?)
-    end
-
-    context 'with all conditions met' do
-      it { is_expected.to be(true) }
-    end
-
-    context 'when saas feature `gitlab_com_subscriptions` is not available' do
-      let(:sass_feature_available?) { false }
-
-      it { is_expected.to be(false) }
-    end
-
-    context 'when feature flag `duo_free_access_ending_banner` is not enabled' do
-      let(:duo_free_access_ending_banner_feature_available?) { false }
-
-      it { is_expected.to be(false) }
-    end
-
-    context 'when current_user is nil' do
-      let(:current_user) { nil }
-
-      before do
-        allow(helper).to receive(:can?).with(current_user, :owner_access, group).and_call_original
-      end
-
-      it { is_expected.to be(false) }
-    end
-
-    context 'when group is not paid' do
-      let(:group_paid?) { false }
-
-      it { is_expected.to be(false) }
-    end
-
-    context 'when user is not an owner of a group' do
-      let(:owner_of_group?) { false }
-
-      it { is_expected.to be(false) }
-    end
-
-    context 'when a duo subscription exists for a group' do
-      let(:no_duo_subscription?) { false }
-
-      it { is_expected.to be(false) }
-    end
-
-    context 'when the callout is dismissed' do
-      let(:dismissed_callout?) { true }
-
-      it { is_expected.to be(false) }
     end
   end
 
@@ -335,6 +356,98 @@ RSpec.describe EE::Users::CalloutsHelper do
       end
 
       it { is_expected.to be expected_result }
+    end
+  end
+
+  describe '.show_explore_duo_core_banner?' do
+    let_it_be(:user) { create(:user) }
+    let(:merge_request) { create(:merge_request) }
+
+    subject { helper.show_explore_duo_core_banner?(merge_request) }
+
+    where(:is_assignee, :user_can_access_duo_chat_via_duo_core, :user_dismissed, :expected_result) do
+      true | true | false | true
+      false | true | false | false
+      true | true | true | false
+      true | false | false | false
+    end
+
+    with_them do
+      before do
+        allow(helper).to receive(:current_user).and_return(user)
+        merge_request.update!(assignees: [user]) if is_assignee
+        allow(helper).to receive(:user_dismissed?).with(::Users::CalloutsHelper::EXPLORE_DUO_CORE_BANNER) { user_dismissed }
+        allow(user).to receive(:allowed_to_use).with(:duo_chat).and_return(
+          instance_double(Ai::UserAuthorizable::Response, authorized_by_duo_core: user_can_access_duo_chat_via_duo_core)
+        )
+      end
+
+      it { is_expected.to be expected_result }
+    end
+  end
+
+  describe '#render_product_usage_data_collection_changes', :do_not_mock_admin_mode_setting do
+    let_it_be(:admin) { create(:user, :admin) }
+    let_it_be(:license) { create(:license) }
+    let(:current_user) { admin }
+
+    subject(:render_callout) { helper.render_product_usage_data_collection_changes(current_user) }
+
+    before do
+      allow(License).to receive(:current).and_return(license)
+      allow(admin).to receive(:can_admin_all_resources?).and_return(true)
+      allow(helper).to receive(:user_dismissed?)
+        .with(::Users::CalloutsHelper::PRODUCT_USAGE_DATA_COLLECTION_CHANGES).and_return(false)
+    end
+
+    context 'when license is an offline cloud license' do
+      before do
+        allow(license).to receive(:offline_cloud_license?).and_return(true)
+      end
+
+      it 'does not render the callout' do
+        expect(helper).not_to receive(:render)
+        render_callout
+      end
+    end
+
+    context 'when license is not an offline cloud license' do
+      before do
+        allow(license).to receive(:offline_cloud_license?).and_return(false)
+      end
+
+      it 'renders the callout' do
+        expect(helper).to receive(:render).with('shared/product_usage_data_collection_changes_callout')
+        render_callout
+      end
+    end
+  end
+
+  describe '.render_default_duo_namespace_required_alert?', :do_not_mock_admin_mode_setting do
+    let_it_be(:user) { create(:user) }
+
+    before do
+      allow(helper).to receive(:current_user).and_return(user)
+    end
+
+    context 'when a default duo namespace is not required' do
+      before do
+        allow(Ai::ModelSelection::DefaultDuoNamespaceService).to receive_message_chain(:new, :default_duo_namespace_required?).and_return(false)
+      end
+
+      it 'returns false' do
+        expect(helper.render_default_duo_namespace_required_alert?).to be(false)
+      end
+    end
+
+    context 'when a default duo namespace is required' do
+      before do
+        allow(Ai::ModelSelection::DefaultDuoNamespaceService).to receive_message_chain(:new, :default_duo_namespace_required?).and_return(true)
+      end
+
+      it 'returns true' do
+        expect(helper.render_default_duo_namespace_required_alert?).to be(true)
+      end
     end
   end
 end

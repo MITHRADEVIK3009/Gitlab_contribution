@@ -1,15 +1,13 @@
-// Draft notes base styles
-
 .draft-note {
   .note-header-info {
     padding: $gl-spacing-scale-2 $gl-spacing-scale-3;
   }
 
   .timeline-content {
-    background-color: $orange-50 !important;
+    background-color: var(--timeline-entry-draft-note-background-color) !important;
     padding: $gl-spacing-scale-2 $gl-spacing-scale-3;
     margin-left: $gl-spacing-scale-8;
-    border-radius: $gl-border-radius-base;
+    @apply gl-rounded-lg;
   }
 }
 

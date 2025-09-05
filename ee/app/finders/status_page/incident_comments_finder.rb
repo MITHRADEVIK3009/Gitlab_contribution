@@ -26,7 +26,7 @@ module StatusPage
 
     def all
       execute
-        .limit(MAX_LIMIT) # rubocop: disable CodeReuse/ActiveRecord
+        .limit(MAX_LIMIT)
     end
 
     private
@@ -66,7 +66,7 @@ module StatusPage
     end
 
     def chronological(notes)
-      notes.fresh
+      notes.order_created_at_id_asc
     end
   end
 end

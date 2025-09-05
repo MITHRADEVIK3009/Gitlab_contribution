@@ -3,31 +3,43 @@
 module Groups
   class DependenciesController < Groups::ApplicationController
     include GovernUsageGroupTracking
+    include Gitlab::InternalEventsTracking
 
     before_action only: :index do
-      push_frontend_feature_flag(:group_level_dependencies_filtering_by_packager, group)
-      push_frontend_feature_flag(:group_level_dependencies_filtering_by_component, group)
+      push_frontend_feature_flag(:dependency_paths, group)
+      push_frontend_feature_flag(:group_dependencies_graphql, group)
     end
 
     before_action :authorize_read_dependency_list!
     before_action :validate_project_ids_limit!, only: :index
+    before_action :validate_component_versions!, only: :index
 
     feature_category :dependency_management
     urgency :low
     track_govern_activity 'dependencies', :index
 
-    # More details on https://gitlab.com/gitlab-org/gitlab/-/issues/411257#note_1508315283
-    GROUP_COUNT_LIMIT = 600
     PROJECT_IDS_LIMIT = 10
+    COMPONENT_NAMES_LIMIT_FOR_VERSION_FILTERING = 1
 
     def index
       respond_to do |format|
         format.html do
-          set_below_group_limit
-
+          track_internal_event(
+            "visit_dependency_list",
+            user: current_user,
+            namespace: group
+          )
           render status: :ok
         end
         format.json do
+          track_internal_event(
+            "called_dependency_api",
+            user: current_user,
+            namespace: group,
+            additional_properties: {
+              label: 'json'
+            }
+          )
           render json: dependencies_serializer.represent(dependencies)
         end
       end
@@ -39,12 +51,11 @@ module Groups
           namespace: group,
           params: params.permit(:component_id, :search)
         ).execute
+        .with_dependency_paths_existence
       )
     end
 
     def licenses
-      return render_not_authorized unless below_group_limit?
-
       catalogue = Gitlab::SPDX::Catalogue.latest
 
       licenses = catalogue
@@ -70,6 +81,23 @@ module Groups
         :unprocessable_entity,
         format(_('A maximum of %{limit} projects can be searched for at one time.'), limit: PROJECT_IDS_LIMIT)
       )
+    end
+
+    def validate_component_versions!
+      return unless params[:component_versions] || (params[:not] && params[:not][:component_versions])
+
+      if params.fetch(:component_names, []).size == COMPONENT_NAMES_LIMIT_FOR_VERSION_FILTERING
+        track_internal_event(
+          "filter_dependency_list_by_version",
+          user: current_user,
+          namespace: group
+        )
+      else
+        render_error(
+          :unprocessable_entity,
+          format(_('Single component can be selected for component filter to be able to filter by version.'))
+        )
+      end
     end
 
     def dependencies
@@ -98,22 +126,20 @@ module Groups
     end
 
     def dependencies_finder_params
-      finder_params = if below_group_limit?
-                        params.permit(
-                          :cursor,
-                          :page,
-                          :per_page,
-                          :sort,
-                          :sort_by,
-                          licenses: [],
-                          package_managers: [],
-                          project_ids: [],
-                          component_ids: [],
-                          component_names: []
-                        )
-                      else
-                        params.permit(:cursor, :page, :per_page, :sort, :sort_by)
-                      end
+      finder_params = params.permit(
+        :cursor,
+        :page,
+        :per_page,
+        :sort,
+        :sort_by,
+        licenses: [],
+        package_managers: [],
+        project_ids: [],
+        component_ids: [],
+        component_names: [],
+        component_versions: [],
+        not: { component_versions: [] }
+      )
 
       finder_params[:sort_by] = map_sort_by(finder_params[:sort_by]) if using_new_query?
 
@@ -170,14 +196,6 @@ module Groups
 
     def per_page
       params[:per_page]&.to_i || Sbom::AggregationsFinder::DEFAULT_PAGE_SIZE
-    end
-
-    def set_below_group_limit
-      @below_group_limit = below_group_limit?
-    end
-
-    def below_group_limit?
-      group.count_within_namespaces <= GROUP_COUNT_LIMIT
     end
 
     def using_new_query?

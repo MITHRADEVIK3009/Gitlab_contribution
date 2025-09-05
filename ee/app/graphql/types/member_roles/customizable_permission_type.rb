@@ -8,11 +8,6 @@ module Types
 
       include Gitlab::Utils::StrongMemoize
 
-      field :available_for,
-        type: [GraphQL::Types::String],
-        null: false,
-        description: 'Objects the permission is available for.'
-
       field :description,
         type: GraphQL::Types::String,
         null: true,
@@ -34,33 +29,16 @@ module Types
         description: 'Value of the permission.',
         method: :itself
 
-      field :available_from_access_level,
-        type: Types::AccessLevelType,
-        null: true,
-        description: 'Access level from which the permission is available.'
-
-      def available_for
-        result = []
-        result << :project if MemberRole.all_customizable_project_permissions.include?(object)
-        result << :group if MemberRole.all_customizable_group_permissions.include?(object)
-
-        result
-      end
-
       def description
         _(permission[:description])
       end
 
       def name
-        _(object.to_s.humanize)
+        permission[:title] || object.to_s.humanize
       end
 
       def requirements
         permission[:requirements].presence&.map(&:to_sym)
-      end
-
-      def available_from_access_level
-        permission[:available_from_access_level]
       end
 
       def permission

@@ -7,7 +7,7 @@ RSpec.describe 'Analytics Dashboard Visualizations', :js, feature_category: :val
 
   let_it_be(:current_user) { create(:user) }
   let_it_be(:user) { current_user }
-  let_it_be(:group) { create(:group, :with_organization, name: "vsd test group") }
+  let_it_be(:group) { create(:group, name: "vsd test group") }
   let_it_be(:project) { create(:project, :repository, name: "vsd project", namespace: group) }
   let_it_be(:environment) { create(:environment, :production, project: project) }
 
@@ -25,7 +25,8 @@ RSpec.describe 'Analytics Dashboard Visualizations', :js, feature_category: :val
       sign_in(user)
     end
 
-    context 'when ClickHouse is enabled for analytics', :saas do
+    context 'when ClickHouse is enabled for analytics', :saas,
+      quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/532963' do
       before do
         allow(Gitlab::ClickHouse).to receive(:enabled_for_analytics?).and_return(true)
 
@@ -33,13 +34,14 @@ RSpec.describe 'Analytics Dashboard Visualizations', :js, feature_category: :val
       end
 
       it_behaves_like 'renders metrics comparison tables' do
-        let(:panel_title) { "#{group.name} (group)" }
+        let(:panel_title) { "#{group.name} group" }
       end
 
       it_behaves_like 'renders contributor count'
     end
 
-    context 'when ClickHouse is disabled for analytics', :saas do
+    context 'when ClickHouse is disabled for analytics', :saas,
+      quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/516903' do
       before do
         allow(Gitlab::ClickHouse).to receive(:enabled_for_analytics?).and_return(false)
 
@@ -47,7 +49,7 @@ RSpec.describe 'Analytics Dashboard Visualizations', :js, feature_category: :val
       end
 
       it_behaves_like 'renders metrics comparison tables' do
-        let(:panel_title) { "#{group.name} (group)" }
+        let(:panel_title) { "#{group.name} group" }
       end
 
       it_behaves_like 'does not render contributor count'

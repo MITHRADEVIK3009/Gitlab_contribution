@@ -11,7 +11,7 @@ RSpec.describe ::SystemNotes::IssuablesService, feature_category: :team_planning
   let_it_be(:issue2) { create(:issue, project: project) }
   let_it_be_with_reload(:noteable) { create(:issue, project: project, health_status: 'on_track') }
 
-  let(:service) { described_class.new(noteable: noteable, project: project, author: author) }
+  let(:service) { described_class.new(noteable: noteable, container: project, author: author) }
 
   describe '#change_health_status_note' do
     subject { service.change_health_status_note(noteable.health_status_before_last_save) }
@@ -56,6 +56,201 @@ RSpec.describe ::SystemNotes::IssuablesService, feature_category: :team_planning
         let(:event) { Gitlab::UsageDataCounters::IssueActivityUniqueCounter::ISSUE_HEALTH_STATUS_CHANGED }
         let(:user) { author }
         let(:namespace) { project.namespace }
+      end
+    end
+  end
+
+  describe "#change_custom_field_number_type_note" do
+    let(:custom_field) { build(:custom_field, field_type: :number) }
+    let(:previous_value) { 2 }
+    let(:value) { 5 }
+
+    subject { service.change_custom_field_number_type_note(custom_field, previous_value: previous_value, value: value) }
+
+    it_behaves_like 'a system note', skip_persistence_check: true do
+      let(:action) { "custom_field" }
+    end
+
+    context "when the value is set" do
+      let(:previous_value) { nil }
+      let(:value) { 5 }
+
+      it 'sets the note text' do
+        note_text = "<p>changed #{custom_field.name} to <code class=\"idiff\">5</code></p>"
+        expect(subject.note).to eq note_text
+      end
+    end
+
+    context "when a value is removed" do
+      let(:previous_value) { 2 }
+      let(:value) { nil }
+
+      it 'sets the note text' do
+        note_text = "<p>removed #{custom_field.name}: <code class=\"idiff\">2</code></p>"
+        expect(subject.note).to eq note_text
+      end
+    end
+
+    context "when value is a decimal" do
+      context "when there are unnecessary zeros" do
+        let(:previous_value) { nil }
+        let(:value) { 5.0 }
+
+        it 'strips unnecessary zeros' do
+          note_text = "<p>changed #{custom_field.name} to <code class=\"idiff\">5</code></p>"
+          expect(subject.note).to eq note_text
+        end
+      end
+
+      context "when there are no unnecessary zeros" do
+        let(:previous_value) { nil }
+        let(:value) { 5.5 }
+
+        it 'strips unnecessary zeros' do
+          note_text = "<p>changed #{custom_field.name} to <code class=\"idiff\">5.5</code></p>"
+          expect(subject.note).to eq note_text
+        end
+      end
+    end
+  end
+
+  describe "#change_custom_field_text_type_note" do
+    let(:custom_field) { build(:custom_field, field_type: :number) }
+    let(:previous_value) { "previous text" }
+    let(:value) { "new text" }
+
+    subject { service.change_custom_field_text_type_note(custom_field, previous_value: previous_value, value: value) }
+
+    it_behaves_like 'a system note', skip_persistence_check: true do
+      let(:action) { "custom_field" }
+    end
+
+    context "when the value is set" do
+      let(:previous_value) { nil }
+      let(:value) { "new text" }
+
+      it 'sets the note text' do
+        note_text = "<p>changed #{custom_field.name} to <code class=\"idiff\">#{value}</code></p>"
+        expect(subject.note).to eq note_text
+      end
+    end
+
+    context "when a value is removed" do
+      let(:previous_value) { "previous text" }
+      let(:value) { nil }
+
+      it 'sets the note text' do
+        note_text = "<p>removed #{custom_field.name}: <code class=\"idiff\">#{previous_value}</code></p>"
+        expect(subject.note).to eq note_text
+      end
+    end
+
+    context "when the value has extra spaces" do
+      let(:previous_value) { nil }
+      let(:value) { "text  " }
+
+      it 'strips the unnecessary spaces' do
+        note_text = "<p>changed #{custom_field.name} to <code class=\"idiff\">text</code></p>"
+        expect(subject.note).to eq note_text
+      end
+    end
+
+    context "when the value contains html characters" do
+      let(:previous_value) { nil }
+      let(:value) { "<b>text</b>" }
+
+      it 'escape the html characters' do
+        note_text = "<p>changed #{custom_field.name} to <code class=\"idiff\">&lt;b&gt;text&lt;/b&gt;</code></p>"
+        expect(subject.note).to eq note_text
+      end
+    end
+  end
+
+  describe "#change_custom_field_select_type_note" do
+    let(:custom_field) { build(:custom_field, field_type: :multi_select) }
+    let(:previous_options) { [] }
+    let(:new_options) { ["red"] }
+
+    subject { service.change_custom_field_select_type_note(custom_field, previous_options: previous_options, new_options: new_options) }
+
+    it_behaves_like 'a system note', skip_persistence_check: true do
+      let(:action) { "custom_field" }
+    end
+
+    context "when there is only 1 added options" do
+      let(:previous_options) { [] }
+      let(:new_options) { ["red"] }
+
+      it 'sets the note text' do
+        note_text = "<p>changed #{custom_field.name} to <code class=\"idiff\">red</code></p>"
+        expect(subject.note).to eq note_text
+      end
+    end
+
+    context "when there are multiple added options" do
+      let(:previous_options) { [] }
+      let(:new_options) { %w[red black] }
+
+      it 'sets the note text' do
+        note_text = "<p>changed #{custom_field.name} to <code class=\"idiff\">red, black</code></p>"
+        expect(subject.note).to eq note_text
+      end
+    end
+
+    context "when there is only 1 removed option" do
+      let(:previous_options) { ["red"] }
+      let(:new_options) { [] }
+
+      it 'sets the note text' do
+        note_text = "<p>removed #{custom_field.name}: <code class=\"idiff\">red</code></p>"
+        expect(subject.note).to eq note_text
+      end
+    end
+
+    context "when there are multiple removed options" do
+      let(:previous_options) { %w[red black] }
+      let(:new_options) { [] }
+
+      it 'sets the note text' do
+        note_text = "<p>removed #{custom_field.name}: <code class=\"idiff\">red, black</code></p>"
+        expect(subject.note).to eq note_text
+      end
+    end
+  end
+
+  describe "#change_custom_field_date_type_note" do
+    let(:custom_field) { build(:custom_field, field_type: :date) }
+    let(:previous_value) { generate(:sequential_date) }
+    let(:value) { generate(:sequential_date) }
+
+    subject { service.change_custom_field_date_type_note(custom_field, previous_value: previous_value, value: value) }
+
+    it_behaves_like 'a system note', skip_persistence_check: true do
+      let(:action) { "custom_field" }
+    end
+
+    context "when the value is changed" do
+      it 'sets the note text' do
+        note_text = "<p>changed #{custom_field.name} to <code class=\"idiff\">#{value.to_fs(:long)}</code></p>"
+        expect(subject.note).to eq note_text
+      end
+    end
+
+    context "when the value is set" do
+      let(:previous_value) { nil }
+
+      it 'sets the note text' do
+        note_text = "<p>changed #{custom_field.name} to <code class=\"idiff\">#{value.to_fs(:long)}</code></p>"
+        expect(subject.note).to eq note_text
+      end
+    end
+
+    context "when a value is removed" do
+      let(:value) { nil }
+
+      it 'sets the note text' do
+        note_text = "<p>removed #{custom_field.name}: <code class=\"idiff\">#{previous_value.to_fs(:long)}</code></p>"
+        expect(subject.note).to eq note_text
       end
     end
   end
@@ -273,6 +468,62 @@ RSpec.describe ::SystemNotes::IssuablesService, feature_category: :team_planning
 
         expect(system_note.note).to eq "removed color `#{new_color.color}`"
       end
+    end
+  end
+
+  describe '#cross_reference_disallowed?' do
+    context 'when noteable is an Epic' do
+      let_it_be(:group) { create(:group) }
+      let_it_be(:project) { create(:project, group: group) }
+      let_it_be(:noteable) { create(:epic, group: group) }
+
+      context 'when mentioned_in is relevant work item' do
+        let_it_be(:mentioned_in) { noteable.work_item }
+
+        it 'is true' do
+          expect(service.cross_reference_disallowed?(mentioned_in)).to be_truthy
+        end
+      end
+
+      context 'when mentioned_in is a different epic work item' do
+        let_it_be(:epic) { create(:epic, group: group) }
+        let_it_be(:mentioned_in) { epic.work_item }
+
+        it 'is false' do
+          expect(service.cross_reference_disallowed?(mentioned_in)).to be_falsey
+        end
+      end
+    end
+  end
+
+  describe 'cross_reference_exists?' do
+    let_it_be(:noteable) { create(:work_item, :epic, namespace: group) }
+    let(:service) { described_class.new(noteable: noteable, container: group, author: author) }
+
+    context 'for group work item' do
+      let_it_be(:group_work_item) { create(:work_item, :epic, namespace: group) }
+
+      it 'is true when already mentioned' do
+        service.cross_reference(group_work_item)
+
+        expect(service.cross_reference_exists?(group_work_item)).to be_truthy
+      end
+
+      it 'is false when not already mentioned' do
+        expect(service.cross_reference_exists?(group_work_item)).to be_falsey
+      end
+    end
+  end
+
+  describe '#amazon_q_called' do
+    subject(:system_note) { service.amazon_q_called('test') }
+
+    it_behaves_like 'a system note' do
+      let(:action) { 'notify_service' }
+    end
+
+    it 'creates system note mentioning q action' do
+      expect(system_note.note).to eq "sent test request to Amazon Q"
     end
   end
 end

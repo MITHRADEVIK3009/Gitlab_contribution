@@ -248,9 +248,6 @@ approval_policy:
     approvers:
     - admin
     - developer.local
-# Deprecated policy type to be replaced by approval_policy in 17.0
-# https://gitlab.com/groups/gitlab-org/-/epics/9850
-scan_result_policy:
 - name: Enabled secret detection policy
   description: disabled police with unknown severity levels only for secret detection
   enabled: true
@@ -275,45 +272,100 @@ pipeline_execution_policy:
   - name: Run custom pipeline configuration
     description: This policy enforces to run custom pipeline configuration
     enabled: true
-    content: {}
+    content:
+      include:
+        - project: 'main'
+          file: 'pipeline_execution_policy.yml'
     policy_scope: {}
     metadata: {}
   - name: Disabled pipeline execution policy
     description: This policy would run custom pipeline configuration but is disabled
     enabled: false
-    content: {}
+    content:
+      include:
+        - project: 'main'
+          file: 'pipeline_execution_policy.yml'
     policy_scope: {}
     metadata: {}
   - name: Second pipeline execution policy
     description: Second enabled pipeline execution policy
     enabled: true
-    content: {}
+    content:
+      include:
+        - project: 'main'
+          file: 'pipeline_execution_policy.yml'
     policy_scope: {}
     metadata: {}
   - name: Third pipeline execution policy
     description: Third enabled pipeline execution policy
     enabled: true
-    content: {}
+    content:
+      include:
+        - project: 'main'
+          file: 'pipeline_execution_policy.yml'
     policy_scope: {}
     metadata: {}
   - name: Fourth pipeline execution policy
     description: Fourth enabled pipeline execution policy
     enabled: true
-    content: {}
+    content:
+      include:
+        - project: 'main'
+          file: 'pipeline_execution_policy.yml'
     policy_scope: {}
     metadata: {}
   - name: Fifth pipeline execution policy
     description: Fifth enabled pipeline execution policy
     enabled: true
-    content: {}
+    content:
+      include:
+        - project: 'main'
+          file: 'pipeline_execution_policy.yml'
     policy_scope: {}
     metadata: {}
   - name: Sixth pipeline execution policy
     description: Sixth enabled pipeline execution policy
     enabled: true
-    content: {}
+    content:
+      include:
+        - project: 'main'
+          file: 'pipeline_execution_policy.yml'
     policy_scope: {}
     metadata: {}
+pipeline_execution_schedule_policy:
+  - name: Run scheduled pipeline
+    description: This policy runs a scheduled pipeline
+    enabled: true
+    content:
+      include:
+        - project: 'main'
+          file: 'pipeline_execution_policy.yml'
+    policy_scope: {}
+    metadata: {}
+    schedule:
+      cadence: 0 0 * * *
+  - name: Second scheduled pipeline policy
+    description: This policy runs a scheduled pipeline
+    enabled: true
+    content:
+      include:
+        - project: 'main'
+          file: 'pipeline_execution_policy.yml'
+    policy_scope: {}
+    metadata: {}
+    schedule:
+      cadence: 0 0 * * *
+  - name: Disabled scheduled pipeline policy
+    description: This policy runs a scheduled pipeline
+    enabled: true
+    content:
+      include:
+        - project: 'main'
+          file: 'pipeline_execution_policy.yml'
+    policy_scope: {}
+    metadata: {}
+    schedule:
+      cadence: 0 0 * * *
 ci_component_publishing_policy:
   - name: Allow publishing of CI Components to catalog
     description: This policy enforces an allowlist of projects and groups that can publish CI components
@@ -375,33 +427,33 @@ vulnerability_management_policy:
   - name: Resolve no longer detected low SAST
     description: This policy resolves low severity SAST vulnerabilities that are no longer detected
     enabled: true
-    rules: 
+    rules:
     - type: no_longer_detected
-      scanners: 
+      scanners:
       - sast
       severity_levels:
-      - low  
+      - low
     actions:
     - type: auto_resolve
     policy_scope: {}
   - name: Resolve no longer detected medium DAST
     description: This policy resolves mediun severity DAST vulnerabilities that are no longer detected
     enabled: true
-    rules: 
+    rules:
     - type: no_longer_detected
-      scanners: 
+      scanners:
       - dast
       severity_levels:
-      - medium  
+      - medium
     actions:
     - type: auto_resolve
     policy_scope: {}
   - name: Resolve no longer detected container scanning
     description: This policy resolves all severity container scanning vulnerabilities that are no longer detected
     enabled: true
-    rules: 
+    rules:
     - type: no_longer_detected
-      scanners: 
+      scanners:
       - container_scanning
       severity_levels: []
     actions:
@@ -410,7 +462,7 @@ vulnerability_management_policy:
   - name: Resolve no longer detected critical
     description: This policy resolves all critical severity vulnerabilities that are no longer detected
     enabled: true
-    rules: 
+    rules:
     - type: no_longer_detected
       scanners: []
       severity_levels:
@@ -421,7 +473,7 @@ vulnerability_management_policy:
   - name: Resolve no longer detected medium sast and low dast
     description: This policy resolves medium severity sast and low severity dast vulnerabilities that are no longer detected
     enabled: true
-    rules: 
+    rules:
     - type: no_longer_detected
       scanners:
       - sast
@@ -438,7 +490,7 @@ vulnerability_management_policy:
   - name: Resolve no longer detected high dependency scanning
     description: This policy resolves high severity dependency scanning vulnerabilities that are no longer detected
     enabled: false
-    rules: 
+    rules:
     - type: no_longer_detected
       scanners:
       - dependency_scanning

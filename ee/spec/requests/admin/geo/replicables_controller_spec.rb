@@ -10,8 +10,7 @@ RSpec.describe Admin::Geo::ReplicablesController, :geo, feature_category: :geo_r
   let_it_be(:primary_node) { create(:geo_node) }
   let_it_be(:secondary_node) { create(:geo_node, :secondary) }
 
-  let(:replicable_name) { 'replicable' }
-  let(:replicable_class) { class_double("Gitlab::Geo::Replicator", replicable_name_plural: 'replicables', graphql_field_name: 'graphql', graphql_mutation_registry_class: 'REPLICABLE_REGISTRY', verification_enabled?: true) }
+  let(:replicable_class) { Gitlab::Geo.replication_enabled_replicator_classes.sample }
 
   before do
     enable_admin_mode!(admin)
@@ -30,15 +29,13 @@ RSpec.describe Admin::Geo::ReplicablesController, :geo, feature_category: :geo_r
   end
 
   describe 'GET /admin/geo/replicables/:replicable_name_plural' do
-    let(:url) { "/admin/geo/replication/#{replicable_name}" }
+    let(:url) { "/admin/geo/replication/#{replicable_class.replicable_name_plural}" }
 
     it_behaves_like 'license required'
 
     context 'with a valid license' do
       before do
         stub_licensed_features(geo: true)
-        allow(::Gitlab::Geo::Replicator).to receive(:for_replicable_name)
-          .with(replicable_name).and_return(replicable_class)
 
         get url
       end
@@ -62,7 +59,7 @@ RSpec.describe Admin::Geo::ReplicablesController, :geo, feature_category: :geo_r
 
         it do
           is_expected.to redirect_to(
-            site_replicables_admin_geo_node_path(id: secondary_node.id, replicable_name_plural: replicable_name)
+            site_replicables_admin_geo_node_path(id: secondary_node.id, replicable_name_plural: replicable_class.replicable_name_plural)
           )
         end
       end
@@ -70,15 +67,13 @@ RSpec.describe Admin::Geo::ReplicablesController, :geo, feature_category: :geo_r
   end
 
   describe 'GET /admin/geo/sites/:id/replicables/:replicable_name_plural' do
-    let(:url) { "/admin/geo/sites/#{secondary_node.id}/replication/#{replicable_name}" }
+    let(:url) { "/admin/geo/sites/#{secondary_node.id}/replication/#{replicable_class.replicable_name_plural}" }
 
     it_behaves_like 'license required'
 
     context 'with a valid license' do
       before do
         stub_licensed_features(geo: true)
-        allow(::Gitlab::Geo::Replicator).to receive(:for_replicable_name)
-          .with(replicable_name).and_return(replicable_class)
       end
 
       where(:current_node) { [nil, lazy { primary_node }, lazy { secondary_node }] }
@@ -100,6 +95,55 @@ RSpec.describe Admin::Geo::ReplicablesController, :geo, feature_category: :geo_r
             else
               expect(response.body).not_to include("geo-current-site-id")
             end
+          end
+        end
+      end
+    end
+  end
+
+  describe 'GET /admin/geo/sites/:id/replicables/:replicable_name_plural/:replicable_id' do
+    let(:base_url) { "/admin/geo/sites/#{secondary_node.id}/replication" }
+    let(:url) do
+      replicable_name = replicable_class.replicable_name_plural
+      # rubocop:disable Rails/SaveBang -- This is not creating a record but a factory.
+      # See Rubocop issue: https://github.com/thoughtbot/factory_bot/issues/1620
+      model_record = create(factory_name(replicable_class.model))
+      # rubocop:enable Rails/SaveBang
+
+      "#{base_url}/#{replicable_name}/#{model_record.id}"
+    end
+
+    it_behaves_like 'license required'
+
+    context 'with a valid license' do
+      before do
+        stub_licensed_features(geo: true)
+      end
+
+      where(:current_node) { [nil, lazy { primary_node }, lazy { secondary_node }] }
+
+      with_them do
+        context 'valid replicable params' do
+          it 'renders show template' do
+            get url
+
+            expect(response).to render_template :show
+          end
+        end
+
+        context 'invalid replicable id' do
+          it 'renders 404' do
+            get "#{base_url}/#{replicable_class.replicable_name_plural}/invalid_id"
+
+            expect(response).to have_gitlab_http_status(:not_found)
+          end
+        end
+
+        context 'invalid replicable_name' do
+          it 'renders 404' do
+            get "#{base_url}/invalid_names/1"
+
+            expect(response).to have_gitlab_http_status(:not_found)
           end
         end
       end

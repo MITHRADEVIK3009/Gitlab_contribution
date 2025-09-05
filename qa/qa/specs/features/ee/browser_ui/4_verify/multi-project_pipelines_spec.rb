@@ -3,7 +3,7 @@
 module QA
   # This test uses `needs:project` premium feature,
   # it can only be run against an EE instance with an active license
-  RSpec.describe 'Verify', product_group: :pipeline_authoring do
+  RSpec.describe 'Verify', feature_category: :pipeline_composition do
     describe 'Multi-project pipelines' do
       let(:downstream_job_name) { 'downstream_job' }
       let(:executor) { "qa-runner-#{SecureRandom.hex(4)}" }
@@ -19,27 +19,25 @@ module QA
       before do
         add_ci_file(downstream_project, downstream_ci_file)
         add_ci_file(upstream_project, upstream_ci_file)
+        Flow::Pipeline.wait_for_pipeline_creation_via_api(project: upstream_project)
+        Flow::Pipeline.wait_for_latest_pipeline_to_have_status(project: upstream_project, status: 'success')
 
         Flow::Login.sign_in
-        upstream_project.visit!
-        Flow::Pipeline.visit_latest_pipeline(status: 'Passed')
+        upstream_project.visit_latest_pipeline
       end
 
       after do
         runner.remove_via_api!
-        [upstream_project, downstream_project].each(&:remove_via_api!)
       end
 
       it(
-        'creates a multi-project pipeline with artifact download', :blocking,
+        'creates a multi-project pipeline with artifact download',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/358064'
       ) do
         Page::Project::Pipeline::Show.perform do |show|
-          expect(show).to have_passed
           expect(show).not_to have_job(downstream_job_name)
 
           show.expand_linked_pipeline
-
           expect(show).to have_job(downstream_job_name)
         end
       end
@@ -87,7 +85,7 @@ module QA
               needs:
                 - project: #{upstream_project.path_with_namespace}
                   job: job1
-                  ref: main
+                  ref: #{upstream_project.default_branch}
                   artifacts: true
               script: cat output.txt
           YAML

@@ -7,12 +7,14 @@ module Elastic
       extend Elasticsearch::Model::Indexing::ClassMethods
       extend Elasticsearch::Model::Naming::ClassMethods
 
-      self.index_name = [Rails.application.class.module_parent_name.downcase, Rails.env, 'notes'].join('-')
+      def self.index_name
+        [Gitlab::CurrentSettings.elasticsearch_prefix, Rails.env, 'notes'].join('-')
+      end
 
       settings Elastic::Latest::Config.settings.to_hash.deep_merge(
         index: {
-          number_of_shards: Elastic::AsJSON.new { Elastic::IndexSetting[self.index_name].number_of_shards },
-          number_of_replicas: Elastic::AsJSON.new { Elastic::IndexSetting[self.index_name].number_of_replicas }
+          number_of_shards: Elastic::AsJSON.new { Elastic::IndexSetting[index_name].number_of_shards },
+          number_of_replicas: Elastic::AsJSON.new { Elastic::IndexSetting[index_name].number_of_replicas }
         }
       )
 
@@ -22,10 +24,11 @@ module Elastic
         indexes :id, type: :long
 
         indexes :note, type: :text, index_options: 'positions', analyzer: :code_analyzer
-        indexes :project_id, type: :integer
+        indexes :project_id, type: :long
+        indexes :traversal_ids, type: :keyword
 
         indexes :noteable_type, type: :keyword
-        indexes :noteable_id, type: :keyword
+        indexes :noteable_id, type: :long
 
         indexes :created_at, type: :date
         indexes :updated_at, type: :date
@@ -40,8 +43,8 @@ module Elastic
         indexes :snippets_access_level, type: :integer
 
         indexes :issue do
-          indexes :assignee_id, type: :integer
-          indexes :author_id, type: :integer
+          indexes :assignee_id, type: :long
+          indexes :author_id, type: :long
           indexes :confidential, type: :boolean
         end
 

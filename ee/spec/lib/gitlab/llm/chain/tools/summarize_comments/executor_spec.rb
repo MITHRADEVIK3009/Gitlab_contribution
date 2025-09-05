@@ -52,6 +52,27 @@ RSpec.describe Gitlab::Llm::Chain::Tools::SummarizeComments::Executor, feature_c
         allow(Ability).to receive(:allowed?).and_call_original
         allow(Ability).to receive(:allowed?).with(user, :summarize_comments, resource).and_return(true)
         allow(tool).to receive(:provider_prompt_class).and_return(prompt_class)
+        allow(Gitlab::Llm::Chain::Requests::AiGateway).to receive(:new).with(user, {
+          service_name: :summarize_comments,
+          tracking_context: { request_id: nil, action: 'summarize_comments' },
+          root_namespace: resource.resource_parent.root_ancestor
+        }).and_return(ai_request_double)
+      end
+
+      it 'sends a request with `root_namespace` included' do
+        expect(ai_request_double).to receive(:request).with(
+          hash_including(options: hash_including(prompt_version: '^1.0.0')),
+          unit_primitive: 'summarize_comments'
+        )
+
+        tool.execute
+
+        expect(Gitlab::Llm::Chain::Requests::AiGateway).to have_received(:new).with(
+          user,
+          service_name: :summarize_comments,
+          tracking_context: { request_id: nil, action: 'summarize_comments' },
+          root_namespace: resource.resource_parent.root_ancestor
+        )
       end
 
       it 'calls prompt with correct params' do
@@ -85,9 +106,9 @@ RSpec.describe Gitlab::Llm::Chain::Tools::SummarizeComments::Executor, feature_c
         let_it_be(:issue1) { create(:issue, project: project) }
         let(:resource) { issue1 }
 
-        it 'returns error answer' do
+        it 'returns a message indicating no comments' do
           expect(tool.execute.content)
-            .to eq(_('This resource has no comments to summarize'))
+            .to eq('There are no comments to summarize.')
         end
       end
 
@@ -98,6 +119,16 @@ RSpec.describe Gitlab::Llm::Chain::Tools::SummarizeComments::Executor, feature_c
 
         it 'returns success answer' do
           expect(tool.execute.content).to eq('successful response')
+        end
+
+        context 'when user input is blank' do
+          before do
+            allow(tool).to receive(:input_blank?).and_return(true)
+          end
+
+          it 'accepts blank input and returns success answer' do
+            expect(tool.execute.content).to eq('successful response')
+          end
         end
       end
 
@@ -135,12 +166,6 @@ RSpec.describe Gitlab::Llm::Chain::Tools::SummarizeComments::Executor, feature_c
           expect(answer.content).to eq("I'm sorry, I can't generate a response. Please try again.")
           expect(answer.error_code).to eq("M4000")
         end
-      end
-
-      it_behaves_like 'uses ai gateway agent prompt' do
-        let(:prompt_class) { Gitlab::Llm::Chain::Tools::SummarizeComments::Prompts::Anthropic }
-        let(:unit_primitive) { 'summarize_comments' }
-        let(:default_unit_primitive) { unit_primitive }
       end
     end
 

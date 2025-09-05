@@ -4,10 +4,6 @@ import {
 } from '~/analytics/cycle_analytics/constants';
 
 export default () => ({
-  features: {},
-  defaultStageConfig: [],
-  defaultGroupLabels: null,
-
   createdAfter: null,
   createdBefore: null,
   predefinedDateRange: null,
@@ -21,23 +17,17 @@ export default () => ({
   selectedProjects: [],
   selectedStage: null,
   selectedValueStream: null,
-  namespace: { name: null, fullPath: null },
+  namespace: { name: null, path: null, restApiRequestPath: null, type: null },
 
   selectedStageEvents: [],
 
   isLoadingValueStreams: false,
-  isCreatingValueStream: false,
-  isEditingValueStream: false,
   isDeletingValueStream: false,
-  isFetchingGroupLabels: false,
-  isCreatingAggregation: false,
-  isFetchingGroupStagesAndEvents: false,
+  isFetchingGroupStages: false,
 
-  createValueStreamErrors: {},
   deleteValueStreamError: null,
 
   stages: [],
-  formEvents: [],
   selectedStageError: '',
   summary: [],
   medians: {},
@@ -56,6 +46,7 @@ export default () => ({
     nextRunAt: null,
   },
   canEdit: false,
+  canReadCycleAnalytics: false,
   enableVsdLink: false,
   enableCustomizableStages: false,
   enableProjectsFilter: false,

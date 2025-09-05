@@ -1,5 +1,6 @@
 <script>
 import { GlAlert, GlButton, GlKeysetPagination, GlLoadingIcon, GlTable } from '@gitlab/ui';
+import InternalEvents from '~/tracking/internal_events';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { __, s__ } from '~/locale';
 import { sortObjectToString, sortStringToObject } from '~/lib/utils/table_utility';
@@ -41,20 +42,16 @@ export default {
     ViolationFilter,
     UrlSync,
   },
+  mixins: [InternalEvents.mixin()],
   inject: ['rootAncestorPath'],
   props: {
-    mergeCommitsCsvExportPath: {
-      type: String,
-      required: false,
-      default: '',
-    },
     groupPath: {
       type: String,
       required: false,
       default: null,
     },
     projectPath: {
-      type: Number,
+      type: String,
       required: false,
       default: null,
     },
@@ -129,9 +126,6 @@ export default {
     isLoading() {
       return this.$apollo.queries.violations.loading;
     },
-    hasMergeCommitsCsvExportPath() {
-      return this.mergeCommitsCsvExportPath !== '';
-    },
     showPagination() {
       const { hasPreviousPage, hasNextPage } = this.violations.pageInfo || {};
       return hasPreviousPage || hasNextPage;
@@ -159,6 +153,9 @@ export default {
       if (!mergeRequest || this.drawerId === id) {
         this.closeDrawer();
       } else {
+        this.trackEvent('click_violations_report_item', {
+          property: id,
+        });
         this.openDrawer(id, mergeRequest);
       }
     },
@@ -170,7 +167,7 @@ export default {
     closeDrawer() {
       this.drawerId = null;
       // Refs are required by BTable to manipulate the selection
-      // issue: https://gitlab.com/gitlab-org/gitlab-ui/-/issues/1531
+      // issue: https://gitlab.com/gitlab-org/gitlab-services/design.gitlab.com/-/issues/2831
       this.$refs.table.$children[0].clearSelected();
       this.drawerMergeRequest = {};
       this.drawerProject = {};

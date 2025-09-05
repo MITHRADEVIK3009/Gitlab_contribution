@@ -9,7 +9,9 @@ module Gitlab
           label: :group_label,
           parent: :epic,
           iterations_cadences: 'Iterations::Cadence',
-          user_contributions: :user
+          user_contributions: :user,
+          epic_lists: 'Boards::EpicList',
+          epic_boards: 'Boards::EpicBoard'
         }.freeze
 
         EXISTING_OBJECT_RELATIONS = %i[
@@ -21,6 +23,8 @@ module Gitlab
           labels
           group_label
           group_labels
+          iteration
+          iterations
         ].freeze
 
         RELATIONS_WITH_REWRITABLE_USERNAMES = %i[
@@ -40,6 +44,7 @@ module Gitlab
           case @relation_name
           when :notes then setup_note
           when :'Iterations::Cadence' then setup_iterations_cadence
+          when :events then setup_event
           end
 
           update_group_references
@@ -66,6 +71,10 @@ module Gitlab
 
         def setup_iterations_cadence
           @relation_hash['automatic'] = false
+        end
+
+        def setup_event
+          @relation_hash = {} if @relation_hash['author_id'].nil?
         end
       end
     end

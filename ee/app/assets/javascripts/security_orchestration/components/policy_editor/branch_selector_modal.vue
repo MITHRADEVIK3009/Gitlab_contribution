@@ -2,10 +2,10 @@
 import { GlButton, GlFormTextarea, GlLoadingIcon, GlModal, GlSprintf } from '@gitlab/ui';
 import { s__, __, sprintf } from '~/locale';
 import {
-  findBranchesWithErrors,
+  findItemsWithErrors,
   hasDuplicates,
   mapBranchesToExceptions,
-  mapBranchesToString,
+  mapObjectsToString,
 } from 'ee/security_orchestration/components/policy_editor/utils';
 import branchesQuery from '~/projects/settings/branch_rules/queries/branches.query.graphql';
 import { BRANCH_TYPES, REGULAR_BRANCH, PROTECTED_BRANCH } from './constants';
@@ -63,7 +63,6 @@ export default {
       hasDuplicates: false,
       parsedBranches: this.branches,
       parsedWithErrorsBranches: [],
-      protectedBranches: [],
       asyncValidationErrors: '',
     };
   },
@@ -72,7 +71,7 @@ export default {
       return this.asyncValidationErrors.length > 0;
     },
     convertedToStringBranches() {
-      return mapBranchesToString(this.branches);
+      return mapObjectsToString(this.branches);
     },
     defaultProjectName() {
       return this.hasValidation ? undefined : this.namespacePath;
@@ -94,6 +93,15 @@ export default {
   },
   methods: {
     mapBranchValidationRequests(branches = []) {
+      if (!this.hasValidation) {
+        return branches.map(({ name, fullPath }) => ({
+          name,
+          branch: fullPath,
+          exists: true,
+          projectExists: true,
+        }));
+      }
+
       return branches.map(({ name, fullPath }) => this.doesBranchExist(fullPath, name));
     },
     async doesBranchExist(fullPath, branch) {
@@ -141,7 +149,7 @@ export default {
       });
     },
     async selectBranches() {
-      this.parsedWithErrorsBranches = findBranchesWithErrors(this.parsedBranches);
+      this.parsedWithErrorsBranches = findItemsWithErrors(this.parsedBranches);
       this.hasDuplicates = hasDuplicates(this.parsedBranches);
 
       if (this.hasValidationError || this.hasDuplicates) return;
@@ -176,7 +184,7 @@ export default {
       this.hideModalWindow();
       this.$emit('add-branches', parsedSelectedBranches);
     },
-
+    // eslint-disable-next-line vue/no-unused-properties -- used by parent via $refs to open modal
     showModalWindow() {
       this.$refs.modal.show();
     },
@@ -210,18 +218,18 @@ export default {
       @input="parseBranches"
     />
 
-    <p v-if="hasValidationError" data-testid="validation-error" class="gl-my-2 gl-text-red-500">
+    <p v-if="hasValidationError" data-testid="validation-error" class="gl-my-2 gl-text-danger">
       {{ errorMessage }}
     </p>
 
-    <p v-if="hasDuplicates" data-testid="duplicate-error" class="gl-my-2 gl-text-red-500">
+    <p v-if="hasDuplicates" data-testid="duplicate-error" class="gl-my-2 gl-text-danger">
       {{ $options.i18n.duplicateErrorMessage }}
     </p>
 
     <p
       v-if="hasAsyncValidationError"
       data-testid="async-validation-error"
-      class="gl-my-2 gl-whitespace-pre-line gl-text-red-500"
+      class="gl-my-2 gl-whitespace-pre-line gl-text-danger"
     >
       <gl-sprintf :message="asyncValidationErrors">
         <template #bold="{ content }">

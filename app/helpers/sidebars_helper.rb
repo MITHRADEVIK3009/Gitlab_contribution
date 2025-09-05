@@ -4,17 +4,6 @@ module SidebarsHelper
   include MergeRequestsHelper
   include Nav::NewDropdownHelper
 
-  def sidebar_tracking_attributes_by_object(object)
-    sidebar_attributes_for_object(object).fetch(:tracking_attrs, {})
-  end
-
-  def scope_avatar_classes(object)
-    %w[avatar-container rect-avatar s32].tap do |klasses|
-      klass = sidebar_attributes_for_object(object).fetch(:scope_avatar_class, nil)
-      klasses << klass if klass
-    end
-  end
-
   def organization_sidebar_context(organization, user, **args)
     Sidebars::Context.new(container: organization, current_user: user, **args)
   end
@@ -36,15 +25,16 @@ module SidebarsHelper
     Sidebars::Context.new(**context_data, **args)
   end
 
-  def super_sidebar_context(user, group:, project:, panel:, panel_type:) # rubocop:disable Metrics/AbcSize
+  def super_sidebar_context(user, group:, project:, panel:, panel_type:)
     return super_sidebar_logged_out_context(panel: panel, panel_type: panel_type) unless user
 
     super_sidebar_logged_in_context(user, group: group, project: project, panel: panel, panel_type: panel_type)
   end
 
-  def super_sidebar_logged_out_context(panel:, panel_type:) # rubocop:disable Metrics/AbcSize
+  def super_sidebar_shared_context(panel:, panel_type:)
     super_sidebar_instance_version_data.merge(super_sidebar_whats_new_data).merge({
       is_logged_in: false,
+      compare_plans_url: compare_plans_url,
       context_switcher_links: context_switcher_links,
       current_menu_items: panel.super_sidebar_menu_items,
       current_context_header: panel.super_sidebar_context_header,
@@ -59,8 +49,21 @@ module SidebarsHelper
     })
   end
 
-  def super_sidebar_logged_in_context(user, group:, project:, panel:, panel_type:) # rubocop:disable Metrics/AbcSize
-    super_sidebar_logged_out_context(panel: panel, panel_type: panel_type).merge({
+  def super_sidebar_logged_out_context(panel:, panel_type:)
+    sidebar_context = super_sidebar_shared_context(panel: panel, panel_type: panel_type)
+
+    return sidebar_context unless Users::ProjectStudio.new(current_user).enabled?
+
+    sidebar_context.merge({
+      sign_in_visible: header_link?(:sign_in).to_s,
+      allow_signup: allow_signup?.to_s,
+      new_user_registration_path: new_user_registration_path,
+      sign_in_path: new_session_path(:user, redirect_to_referer: 'yes')
+    })
+  end
+
+  def super_sidebar_logged_in_context(user, group:, project:, panel:, panel_type:)
+    super_sidebar_shared_context(panel: panel, panel_type: panel_type).merge({
       is_logged_in: true,
       is_admin: user.can_admin_all_resources?,
       name: user.name,
@@ -71,10 +74,7 @@ module SidebarsHelper
         admin_mode_active: current_user_mode.admin_mode?,
         enter_admin_mode_url: new_admin_session_path,
         leave_admin_mode_url: destroy_admin_session_path,
-        # Usually, using current_user.admin? is discouraged because it does not
-        # check for admin mode, but since here we want to check admin? and admin mode
-        # separately, we'll have to ignore the cop rule.
-        user_is_admin: user.admin? # rubocop: disable Cop/UserAdmin
+        user_is_admin: user.can_access_admin_area?
       },
       avatar_url: user.avatar_url,
       has_link_to_profile: current_user_menu?(:profile),
@@ -88,8 +88,8 @@ module SidebarsHelper
       },
       user_counts: {
         assigned_issues: user.assigned_open_issues_count,
-        assigned_merge_requests: user.assigned_open_merge_requests_count,
-        review_requested_merge_requests: user.review_requested_open_merge_requests_count,
+        assigned_merge_requests: user.assigned_open_merge_requests_count(cached_only: true),
+        review_requested_merge_requests: user.review_requested_open_merge_requests_count(cached_only: true),
         todos: user.todos_pending_count,
         last_update: time_in_milliseconds
       },
@@ -97,13 +97,8 @@ module SidebarsHelper
       sign_out_link: destroy_user_session_path,
       issues_dashboard_path: issues_dashboard_path(assignee_username: user.username),
       merge_request_dashboard_path: user.merge_request_dashboard_enabled? ? merge_requests_dashboard_path : nil,
-
-      todos_dashboard_path: if Feature.enabled?(:todos_vue_application, user)
-                              vue_dashboard_todos_path
-                            else
-                              dashboard_todos_path
-                            end,
-
+      todos_dashboard_path: dashboard_todos_path,
+      compare_plans_url: compare_plans_url(user: user, project: project, group: group),
       create_new_menu_groups: create_new_menu_groups(group: group, project: project),
       merge_request_menu: create_merge_request_menu(user),
       projects_path: dashboard_projects_path,
@@ -118,7 +113,7 @@ module SidebarsHelper
       stop_impersonation_path: admin_impersonation_path,
       shortcut_links: shortcut_links(user: user, project: project),
       track_visits_path: track_namespace_visits_path,
-      work_items: work_items_modal_data(group)
+      work_items: work_items_modal_data(group, project)
     })
   end
 
@@ -136,11 +131,26 @@ module SidebarsHelper
 
     {
       whats_new_most_recent_release_items_count: whats_new_most_recent_release_items_count,
-      whats_new_version_digest: whats_new_version_digest
+      whats_new_version_digest: whats_new_version_digest,
+      whats_new_read_articles: whats_new_read_articles,
+      whats_new_mark_as_read_path: whats_new_mark_as_read_path
     }
   end
 
-  def work_items_modal_data(group)
+  def work_items_modal_data(group, project)
+    if project&.persisted?
+      return {
+        full_path: project.full_path,
+        has_issuable_health_status_feature: project.licensed_feature_available?(:issuable_health_status).to_s,
+        issues_list_path: project_issues_path(project),
+        labels_manage_path: project_labels_path(project),
+        can_admin_label: can?(current_user, :admin_label, project).to_s,
+        has_issue_weights_feature: project.licensed_feature_available?(:issue_weights).to_s,
+        has_iterations_feature: project.licensed_feature_available?(:iterations).to_s,
+        work_item_planning_view_enabled: ::Feature.enabled?(:work_item_planning_view, project.group).to_s
+      }
+    end
+
     return unless group && group.id
 
     {
@@ -148,7 +158,9 @@ module SidebarsHelper
       has_issuable_health_status_feature: group.licensed_feature_available?(:issuable_health_status).to_s,
       issues_list_path: issues_group_path(group),
       labels_manage_path: group_labels_path(group),
-      can_admin_label: can?(current_user, :admin_label, group).to_s
+      can_admin_label: can?(current_user, :admin_label, group).to_s,
+      has_issue_weights_feature: group.licensed_feature_available?(:issue_weights).to_s,
+      work_item_planning_view_enabled: ::Feature.enabled?(:work_item_planning_view, group).to_s
     }
   end
 
@@ -170,7 +182,14 @@ module SidebarsHelper
               context = Sidebars::Context.new(current_user: user, container: viewed_user, **context_adds)
               Sidebars::UserProfile::Panel.new(context)
             when 'explore'
-              Sidebars::Explore::Panel.new(Sidebars::Context.new(current_user: user, container: nil, **context_adds))
+              Sidebars::Explore::Panel.new(
+                Sidebars::Context.new(
+                  current_user: user,
+                  container: nil,
+                  current_organization: Current.organization,
+                  **context_adds
+                )
+              )
             when 'search'
               context = Sidebars::Context.new(current_user: user, container: nil, **context_adds)
               Sidebars::Search::Panel.new(context)
@@ -187,13 +206,7 @@ module SidebarsHelper
     # We only return the panel if any menu item is rendered, otherwise fallback
     return panel if panel&.render?
 
-    # Fallback menu "Your work" for logged-in users, "Explore" for logged-out
-    if user
-      context = your_work_sidebar_context(user, **context_adds)
-      Sidebars::YourWork::Panel.new(context)
-    else
-      Sidebars::Explore::Panel.new(Sidebars::Context.new(current_user: nil, container: nil, **context_adds))
-    end
+    fallback_sidebar_panel(nav, context_adds, user)
   end
 
   def command_palette_data(project: nil, current_ref: nil)
@@ -206,7 +219,30 @@ module SidebarsHelper
     }
   end
 
+  def compare_plans_url(*)
+    "#{promo_url}/pricing"
+  end
+
   private
+
+  def fallback_sidebar_panel(nav, context_adds, user = nil)
+    # Fallback when panels fail to render:
+    # - UserProfile panel failures (no accessible content) -> Explore navigation for private/blocked users
+    # - Other panel failures -> Your Work (logged-in) or Explore (anonymous)
+    if nav != 'user_profile' && user
+      context = your_work_sidebar_context(user, **context_adds)
+      return Sidebars::YourWork::Panel.new(context)
+    end
+
+    Sidebars::Explore::Panel.new(
+      Sidebars::Context.new(
+        current_user: user,
+        container: nil,
+        current_organization: Current.organization,
+        **context_adds
+      )
+    )
+  end
 
   def search_data
     {
@@ -266,7 +302,7 @@ module SidebarsHelper
           {
             text: _('Assigned'),
             href: merge_requests_dashboard_path(assignee_username: user.username),
-            count: user.assigned_open_merge_requests_count,
+            count: user.assigned_open_merge_requests_count(cached_only: true),
             userCount: 'assigned_merge_requests',
             extraAttrs: {
               'data-track-action': 'click_link',
@@ -278,7 +314,7 @@ module SidebarsHelper
           {
             text: _('Review requests'),
             href: merge_requests_dashboard_path(reviewer_username: user.username),
-            count: user.review_requested_open_merge_requests_count,
+            count: user.review_requested_open_merge_requests_count(cached_only: true),
             userCount: 'review_requested_merge_requests',
             extraAttrs: {
               'data-track-action': 'click_link',
@@ -290,51 +326,6 @@ module SidebarsHelper
         ]
       }
     ]
-  end
-
-  def sidebar_attributes_for_object(object)
-    case object
-    when Project
-      sidebar_project_attributes
-    when Group
-      sidebar_group_attributes
-    when User
-      sidebar_user_attributes
-    else
-      {}
-    end
-  end
-
-  def sidebar_project_attributes
-    {
-      tracking_attrs: sidebar_project_tracking_attrs,
-      scope_avatar_class: 'project_avatar'
-    }
-  end
-
-  def sidebar_group_attributes
-    {
-      tracking_attrs: sidebar_group_tracking_attrs,
-      scope_avatar_class: 'group_avatar'
-    }
-  end
-
-  def sidebar_user_attributes
-    {
-      tracking_attrs: sidebar_user_profile_tracking_attrs
-    }
-  end
-
-  def sidebar_project_tracking_attrs
-    tracking_attrs('projects_side_navigation', 'render', 'projects_side_navigation')
-  end
-
-  def sidebar_group_tracking_attrs
-    tracking_attrs('groups_side_navigation', 'render', 'groups_side_navigation')
-  end
-
-  def sidebar_user_profile_tracking_attrs
-    tracking_attrs('user_side_navigation', 'render', 'user_side_navigation')
   end
 
   def project_sidebar_context_data(project, user, current_ref, ref_type: nil)
@@ -372,6 +363,7 @@ module SidebarsHelper
           id: project.id,
           name: project.name,
           namespace: project.full_name,
+          fullPath: project.full_path,
           webUrl: project_path(project),
           avatarUrl: project.avatar_url
         }
@@ -385,6 +377,7 @@ module SidebarsHelper
           id: group.id,
           name: group.name,
           namespace: group.full_name,
+          fullPath: group.full_path,
           webUrl: group_path(group),
           avatarUrl: group.avatar_url
         }
@@ -402,9 +395,9 @@ module SidebarsHelper
       ({ title: s_('Navigation|Preferences'), link: profile_preferences_path, icon: 'preferences' } if current_user)
     ]
 
-    if current_user&.can_admin_all_resources?
+    if display_admin_area_link?
       links.append(
-        { title: s_('Navigation|Admin area'), link: admin_root_path, icon: 'admin' }
+        { title: s_('Navigation|Admin area'), link: admin_area_link, icon: 'admin' }
       )
     end
 
@@ -490,6 +483,14 @@ module SidebarsHelper
 
   def terms_link
     Gitlab::CurrentSettings.terms ? '/-/users/terms' : nil
+  end
+
+  def admin_area_link
+    admin_root_path
+  end
+
+  def display_admin_area_link?
+    current_user&.can?(:access_admin_area)
   end
 end
 

@@ -1,41 +1,41 @@
 <script>
 import { GlButton, GlTooltipDirective } from '@gitlab/ui';
-import { s__, __ } from '~/locale';
-import { createAlert } from '~/alert';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { sendDuoChatCommand } from 'ee/ai/utils';
 import { BV_HIDE_TOOLTIP } from '~/lib/utils/constants';
+import { InternalEvents } from '~/tracking';
 
 export default {
+  name: 'AiSummarizeNotes',
   components: {
     GlButton,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  mixins: [glFeatureFlagsMixin()],
-  inject: ['summarizeClientSubscriptionId'],
+  mixins: [InternalEvents.mixin()],
   props: {
-    resourceGlobalId: {
-      type: String,
-      required: true,
-    },
     loading: {
       type: Boolean,
       default: false,
       required: false,
     },
+    resourceGlobalId: {
+      type: String,
+      required: true,
+    },
+    size: {
+      type: String,
+      required: false,
+      default: 'medium',
+    },
+    workItemType: {
+      type: String,
+      default: '',
+      required: false,
+    },
   },
-  data() {
-    return {
-      errorAlert: null,
-      aiCompletionResponse: {},
-    };
-  },
-  destroyed() {
-    if (this.timeout) {
-      clearTimeout(this.timeout);
-    }
+  mounted() {
+    this.trackEvent('render_ai_summarize_notes_button', { label: this.workItemType });
   },
   methods: {
     onClick() {
@@ -44,6 +44,8 @@ export default {
       if (this.loading) {
         return;
       }
+
+      this.trackEvent('click_ai_summarize_notes_button', { label: this.workItemType });
 
       sendDuoChatCommand({
         question: '/summarize_comments',
@@ -55,19 +57,6 @@ export default {
         this.$root.$emit(BV_HIDE_TOOLTIP);
       });
     },
-    handleError(error) {
-      this.hideTooltips();
-      const alertOptions = error ? { captureError: true, error } : {};
-      this.errorAlert = createAlert({
-        message: error ? error.message : __('Something went wrong'),
-        ...alertOptions,
-      });
-      this.$parent.$emit('set-ai-loading', false);
-    },
-  },
-  i18n: {
-    button: s__('AISummary|View summary'),
-    tooltip: s__('AISummary|Generates a summary of all comments'),
   },
 };
 </script>
@@ -75,14 +64,15 @@ export default {
 <template>
   <gl-button
     v-gl-tooltip
-    icon="tanuki-ai"
+    icon="duo-chat"
     :disabled="loading"
     :loading="loading"
-    :title="$options.i18n.tooltip"
-    :aria-label="$options.i18n.tooltip"
+    :size="size"
+    :title="s__('AISummary|Generates a summary of this issue')"
+    :aria-label="s__('AISummary|Generates a summary of this issue')"
     @click="onClick"
     @mouseout="hideTooltips"
   >
-    {{ $options.i18n.button }}
+    {{ s__('AISummary|View summary') }}
   </gl-button>
 </template>

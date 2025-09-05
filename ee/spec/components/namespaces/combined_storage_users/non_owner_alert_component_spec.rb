@@ -22,7 +22,7 @@ RSpec.describe Namespaces::CombinedStorageUsers::NonOwnerAlertComponent, :saas, 
   before do
     stub_ee_application_setting(dashboard_limit: 5)
     set_dashboard_limit(namespace, megabytes: 5_000)
-    allow(::Namespaces::Storage::Enforcement).to receive(:show_pre_enforcement_alert?)
+    allow(::Namespaces::Storage::NamespaceLimit::Enforcement).to receive(:show_pre_enforcement_alert?)
       .with(namespace).and_return(over_storage_limit)
     allow_next_instance_of(::Namespaces::FreeUserCap::EnforcementWithoutStorage, namespace) do |instance|
       allow(instance).to receive(:over_limit?).and_return(over_users_limit)
@@ -45,8 +45,7 @@ RSpec.describe Namespaces::CombinedStorageUsers::NonOwnerAlertComponent, :saas, 
       it 'renders all the expected tracking items' do
         render_inline(component)
 
-        expect(page).to have_css('[data-track-action="render"]' \
-                                 '[data-track-label="storage_users_limit_banner"]')
+        expect(page).to have_tracking(action: 'render', label: 'storage_users_limit_banner')
       end
 
       context 'when the user dismissed the alert under 14 days ago', :freeze_time do

@@ -18,6 +18,7 @@ RSpec.describe Groups::OmniauthCallbacksController, :with_current_organization, 
 
   before do
     stub_licensed_features(group_saml: true)
+    allow(saml_response).to receive(:session_expires_at).and_return(nil)
   end
 
   def linked_accounts
@@ -121,6 +122,9 @@ RSpec.describe Groups::OmniauthCallbacksController, :with_current_organization, 
 
     shared_examples 'works with session enforcement' do
       it 'stores that a SAML session is active' do
+        allow_next_instance_of(Gitlab::Auth::GroupSaml::SsoEnforcer, saml_provider, anything) do |instance|
+          allow(instance).to receive(:update_session).with(anything)
+        end
         expect_next_instance_of(Gitlab::Auth::GroupSaml::SsoEnforcer, saml_provider) do |instance|
           expect(instance).to receive(:update_session)
         end
@@ -190,6 +194,17 @@ RSpec.describe Groups::OmniauthCallbacksController, :with_current_organization, 
           }
         ).and_call_original
 
+        unless group.member?(user)
+          expect(::Gitlab::Audit::Auditor).to receive(:audit).with(
+            hash_including(
+              name: 'group_saml_member_added',
+              message: 'Added as SAML group member',
+              target: user,
+              scope: group
+            )
+          ).and_call_original
+        end
+
         expect { post provider, params: { group_id: group } }.to change { AuthenticationEvent.count }.by(1)
       end
 
@@ -217,6 +232,19 @@ RSpec.describe Groups::OmniauthCallbacksController, :with_current_organization, 
 
           expect(response).not_to be_client_error
           expect(response).not_to be_server_error
+        end
+      end
+
+      context 'when user is in onboarding' do
+        before do
+          stub_saas_features(onboarding: true)
+          user.update!(onboarding_in_progress: true)
+        end
+
+        it 'finishes onboarding' do
+          expect do
+            post provider, params: { group_id: group }
+          end.to change { user.reload.onboarding_in_progress }.to(false)
         end
       end
 
@@ -351,11 +379,20 @@ RSpec.describe Groups::OmniauthCallbacksController, :with_current_organization, 
         end
 
         it 'logs group audit event for being added to the group' do
-          audit_event_service = instance_double(AuditEventService)
+          expect(::Gitlab::Audit::Auditor).to receive(:audit).with(
+            hash_including(
+              name: 'authenticated_with_group_saml'
+            )
+          ).ordered.and_call_original
 
-          expect(AuditEventService).to receive(:new).ordered.with(user, group, action: :create)
-            .and_return(audit_event_service)
-          expect(audit_event_service).to receive_message_chain(:for_member, :security_event)
+          expect(::Gitlab::Audit::Auditor).to receive(:audit).with(
+            hash_including(
+              name: 'group_saml_member_added',
+              message: 'Added as SAML group member',
+              target: user,
+              scope: group
+            )
+          ).ordered.and_call_original
 
           post provider, params: { group_id: group }
         end
@@ -404,6 +441,35 @@ RSpec.describe Groups::OmniauthCallbacksController, :with_current_organization, 
             expect { post provider, params: { group_id: group } }
               .to change { Identity.exists?(user: user, extern_uid: uid, provider: provider, saml_provider_id: group.saml_provider.id) }
               .from(false).to(true)
+          end
+
+          context 'when user has minimal access to the group' do
+            before do
+              stub_licensed_features(minimal_access_role: true)
+              saml_provider.update!(default_membership_role: Gitlab::Access::MINIMAL_ACCESS)
+            end
+
+            it 'redirects to user dashboard' do
+              post provider, params: { group_id: group }
+
+              expect(response).to redirect_to(dashboard_groups_path)
+            end
+
+            context 'when RelayState is to the SAML group' do
+              it 'redirects to user dashboard' do
+                post provider, params: { group_id: group, RelayState: group_path(group) }
+
+                expect(response).to redirect_to(dashboard_groups_path)
+              end
+            end
+
+            context 'when RelayState is to another page' do
+              it 'redirects to that page' do
+                post provider, params: { group_id: group, RelayState: '/explore' }
+
+                expect(response).to redirect_to('/explore')
+              end
+            end
           end
         end
 
@@ -488,6 +554,28 @@ RSpec.describe Groups::OmniauthCallbacksController, :with_current_organization, 
           created_user = User.find_by_email(user.email)
           expect(created_user).not_to be_onboarding_in_progress
           expect(created_user.onboarding_status_step_url).to be_nil
+        end
+
+        context 'when the user is trying to sign-in from restricted country' do
+          let(:error_message) { "It looks like you are visiting GitLab from Mainland China, Macau, or Hong Kong" }
+
+          before do
+            request.env['HTTP_CF_IPCOUNTRY'] = 'CN'
+            stub_omniauth_setting(block_auto_created_users: false)
+          end
+
+          it 'allows sign ups even from restricted countries' do
+            expect(User.find_by_email(user.email)).to be_nil
+
+            post provider, params: { group_id: group }
+
+            expect(flash[:alert]).not_to eq(error_message)
+            expect(response).to redirect_to(group_path(group))
+
+            created_user = User.find_by_email(user.email)
+            expect(created_user).not_to be_onboarding_in_progress
+            expect(created_user.onboarding_status_step_url).to be_nil
+          end
         end
       end
     end

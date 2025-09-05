@@ -3,13 +3,10 @@
 require 'spec_helper'
 
 RSpec.describe SoftwareLicensePolicy, feature_category: :software_composition_analysis do
-  let(:software_license_policy) { build(:software_license_policy) }
-
-  subject { software_license_policy }
+  subject(:software_license_policy) { build(:software_license_policy) }
 
   describe 'associations' do
     it { is_expected.to belong_to(:project) }
-    it { is_expected.to belong_to(:software_license) }
     it { is_expected.to belong_to(:custom_software_license) }
     it { is_expected.to belong_to(:scan_result_policy_read) }
     it { is_expected.to belong_to(:approval_policy_rule) }
@@ -19,109 +16,129 @@ RSpec.describe SoftwareLicensePolicy, feature_category: :software_composition_an
     it { is_expected.to include_module(Presentable) }
     it { is_expected.to validate_presence_of(:project) }
     it { is_expected.to validate_presence_of(:classification) }
+    it { is_expected.to validate_length_of(:software_license_spdx_identifier).is_at_most(255) }
 
-    context 'when not associated with a software_license or custom_software_license' do
-      let(:software_license_policy) { build(:software_license_policy, software_license: nil, custom_software_license: nil) }
+    context 'when not associated with custom_software_license' do
+      subject do
+        build(:software_license_policy, custom_software_license: nil,
+          software_license_spdx_identifier: software_license_spdx_identifier)
+      end
 
-      it { is_expected.not_to be_valid }
-    end
+      context 'without software_license_spdx_identifier' do
+        let(:software_license_spdx_identifier) { nil }
 
-    context 'when associated with a software_license' do
-      let(:software_license_policy) { build(:software_license_policy, software_license: build(:software_license), custom_software_license: nil) }
+        it { is_expected.not_to be_valid }
+      end
 
-      it { is_expected.to be_valid }
+      context 'with software_license_spdx_identifier' do
+        let(:software_license_spdx_identifier) { 'MIT' }
 
-      it { is_expected.to validate_uniqueness_of(:software_license).scoped_to([:project_id, :scan_result_policy_id]).with_message(/has already been taken/) }
+        it { is_expected.to be_valid }
+      end
     end
 
     context 'when associated with a custom_software_license' do
+      let(:software_license_spdx_identifier) { nil }
       let_it_be(:project) { create(:project) }
       let_it_be(:custom_software_license) { create(:custom_software_license) }
-      let_it_be(:software_license_policy) { build(:software_license_policy, project: project, software_license: nil, custom_software_license: custom_software_license) }
+
+      subject { build(:software_license_policy, project: project, custom_software_license: custom_software_license, software_license_spdx_identifier: software_license_spdx_identifier) }
 
       it { is_expected.to be_valid }
 
       context 'when uniqueness is enforced' do
-        let!(:software_license_policy) { create(:software_license_policy, project: project, software_license: nil, custom_software_license: custom_software_license) }
+        before do
+          create(:software_license_policy, project: project, custom_software_license: custom_software_license,
+            software_license_spdx_identifier: software_license_spdx_identifier)
+        end
 
-        context 'with same custom_license, project, and scan_result_policy' do
+        context 'with same custom_license, project, and approval_policy' do
           let(:message) { 'Custom software license has already been taken' }
 
           it 'disallows on create' do
-            another_software_license_policy = build(:software_license_policy, project: project, software_license: nil, custom_software_license: custom_software_license)
+            another_software_license_policy = build(:software_license_policy, project: project, custom_software_license: custom_software_license, software_license_spdx_identifier: software_license_spdx_identifier)
 
             expect(another_software_license_policy).not_to be_valid
             expect(another_software_license_policy.errors.full_messages).to include(message)
           end
         end
       end
+
+      context 'with software_license_spdx_identifier' do
+        let(:software_license_spdx_identifier) { 'MIT' }
+
+        it { is_expected.to be_valid }
+      end
     end
   end
 
-  describe ".with_license_by_name" do
-    subject { described_class }
+  shared_examples_for 'search license by name' do
+    let(:mit_license_name) { 'MIT License' }
+    let!(:mit_policy) { create(:software_license_policy, :with_mit_license) }
 
-    let!(:mit_policy) { create(:software_license_policy, software_license: mit) }
-    let!(:mit) { create(:software_license, :mit) }
-    let!(:apache_policy) { create(:software_license_policy, software_license: apache) }
-    let!(:apache) { create(:software_license, :apache_2_0) }
+    let(:apache_license_name) { 'Apache License 2.0' }
+    let!(:apache_policy) { create(:software_license_policy, :with_apache_license) }
 
-    it 'finds a license by an exact match' do
-      expect(subject.with_license_by_name(mit.name)).to match_array([mit_policy])
+    context 'with an exact match' do
+      let(:name) { mit_license_name }
+
+      it { is_expected.to match_array([mit_policy]) }
     end
 
-    it 'finds a license by a case insensitive match' do
-      expect(subject.with_license_by_name('mIt')).to match_array([mit_policy])
+    context 'with a case insensitive match' do
+      let(:name) { 'mIt lICENSE' }
+
+      it { is_expected.to match_array([mit_policy]) }
     end
 
-    it 'finds multiple licenses' do
-      expect(subject.with_license_by_name([mit.name, apache.name])).to match_array([mit_policy, apache_policy])
+    context 'with multiple names' do
+      let(:name) { [mit_license_name, apache_license_name] }
+
+      it { is_expected.to match_array([mit_policy, apache_policy]) }
     end
   end
 
   describe ".by_spdx" do
-    let_it_be(:mit) { create(:software_license, :mit) }
-    let_it_be(:mit_policy) { create(:software_license_policy, software_license: mit) }
-    let_it_be(:apache) { create(:software_license, :apache_2_0) }
-    let_it_be(:apache_policy) { create(:software_license_policy, software_license: apache) }
+    let_it_be(:mit_license_spdx_identifier) { 'MIT' }
+    let_it_be(:mit_policy) { create(:software_license_policy, :with_mit_license) }
 
-    it { expect(described_class.by_spdx(mit.spdx_identifier)).to match_array([mit_policy]) }
-    it { expect(described_class.by_spdx([mit.spdx_identifier, apache.spdx_identifier])).to match_array([mit_policy, apache_policy]) }
+    let_it_be(:apache_license_spdx_identifier) { 'Apache-2.0' }
+    let_it_be(:apache_policy) { create(:software_license_policy, :with_apache_license) }
+
+    it { expect(described_class.by_spdx(mit_license_spdx_identifier)).to match_array([mit_policy]) }
+    it { expect(described_class.by_spdx([mit_license_spdx_identifier, apache_license_spdx_identifier])).to match_array([mit_policy, apache_policy]) }
     it { expect(described_class.by_spdx(SecureRandom.uuid)).to be_empty }
   end
 
   describe '.exclusion_allowed' do
-    let_it_be(:mit) { create(:software_license, :mit) }
     let_it_be(:scan_result_policy_read_with_inclusion) { create(:scan_result_policy_read, match_on_inclusion_license: true) }
     let_it_be(:scan_result_policy_read_without_inclusion) { create(:scan_result_policy_read, match_on_inclusion_license: false) }
-    let!(:mit_policy) { create(:software_license_policy, software_license: mit) }
-    let!(:mit_policy_with_inclusion) { create(:software_license_policy, software_license: mit, scan_result_policy_read: scan_result_policy_read_with_inclusion) }
-    let!(:mit_policy_without_inclusion) { create(:software_license_policy, software_license: mit, scan_result_policy_read: scan_result_policy_read_without_inclusion) }
+    let!(:mit_policy) { create(:software_license_policy, :with_mit_license) }
+    let!(:mit_policy_with_inclusion) { create(:software_license_policy, :with_mit_license, scan_result_policy_read: scan_result_policy_read_with_inclusion) }
+    let!(:mit_policy_without_inclusion) { create(:software_license_policy, :with_mit_license, scan_result_policy_read: scan_result_policy_read_without_inclusion) }
 
     it { expect(described_class.exclusion_allowed).to eq([mit_policy_without_inclusion]) }
   end
 
   describe "#name" do
-    context 'when the feature flag custom_software_license is disabled' do
-      before do
-        stub_feature_flags(custom_software_license: false)
+    context 'when associated with a custom_software_license' do
+      subject(:software_license_policy) do
+        build(:software_license_policy, project: project, custom_software_license: custom_software_license,
+          software_license_spdx_identifier: nil)
       end
 
-      specify { expect(subject.name).to eql(subject.software_license.name) }
+      let_it_be(:project) { create(:project) }
+      let_it_be(:custom_software_license) { create(:custom_software_license) }
+
+      specify { expect(software_license_policy.name).to eql(software_license_policy.custom_software_license.name) }
     end
 
-    context 'when the feature flag custom_software_license is enabled' do
-      before do
-        stub_feature_flags(custom_software_license: true)
-      end
+    context 'when associated with a software_license' do
+      let(:mit_license_name) { 'MIT License' }
 
-      context 'when associated with a custom_software_license' do
-        let_it_be(:project) { create(:project) }
-        let_it_be(:custom_software_license) { create(:custom_software_license) }
-        let_it_be(:software_license_policy) { build(:software_license_policy, project: project, software_license: nil, custom_software_license: custom_software_license) }
+      subject(:software_license_policy) { build(:software_license_policy, :with_mit_license) }
 
-        specify { expect(subject.name).to eql(subject.custom_software_license.name) }
-      end
+      specify { expect(software_license_policy.name).to eql(mit_license_name) }
     end
   end
 
@@ -141,29 +158,22 @@ RSpec.describe SoftwareLicensePolicy, feature_category: :software_composition_an
   end
 
   describe "#spdx_identifier" do
+    let(:software_license_policy) { build(:software_license_policy, custom_software_license: custom_software_license, software_license_spdx_identifier: software_license_spdx_identifier) }
+
     subject { software_license_policy.spdx_identifier }
 
     context 'when associated with a custom_software_license' do
+      let(:software_license_spdx_identifier) { nil }
       let_it_be(:custom_software_license) { create(:custom_software_license) }
-      let(:software_license_policy) { build(:software_license_policy, software_license: nil, custom_software_license: custom_software_license) }
 
       it { is_expected.to be_nil }
     end
 
-    context 'when associated with a software_license' do
-      let(:software_license_policy) { build(:software_license_policy, software_license: software_license, custom_software_license: nil) }
+    context 'with software_license_spdx_identifier' do
+      let(:custom_software_license) { nil }
+      let(:software_license_spdx_identifier) { 'MIT' }
 
-      context 'when software_license does not have an spdx_identifier' do
-        let(:software_license) { create(:software_license, spdx_identifier: nil) }
-
-        it { is_expected.to be_nil }
-      end
-
-      context 'when software_license has an spdx_identifier' do
-        let(:software_license) { create(:software_license, :mit) }
-
-        it { is_expected.to eq(software_license.spdx_identifier) }
-      end
+      it { is_expected.to eq(software_license_spdx_identifier) }
     end
   end
 end

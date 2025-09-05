@@ -10,6 +10,7 @@ RSpec.describe Integrations::GitGuardian, feature_category: :integrations do
 
   let(:file_paths) { %w[README.md test_path/file.md test.yml] }
   let(:blobs) { file_paths.map { |path| fake_blob(path: path) } }
+  let(:repository_url) { Gitlab::UrlBuilder.build(project, port: nil, protocol: false).delete_prefix('//') }
 
   subject(:integration) { create(:git_guardian_integration, project: project, token: token) }
 
@@ -29,24 +30,10 @@ RSpec.describe Integrations::GitGuardian, feature_category: :integrations do
     context 'when executing' do
       it 'sends a GitGuardian request through our client class' do
         expect_next_instance_of(::Gitlab::GitGuardian::Client) do |client|
-          expect(client).to receive(:execute).with(blobs).and_return([])
+          expect(client).to receive(:execute).with(blobs, repository_url).and_return([])
         end
 
-        integration.execute(blobs)
-      end
-
-      context 'when git_guardian_integration feature flag disabled' do
-        before do
-          stub_feature_flags(git_guardian_integration: false)
-        end
-
-        # Not refactoring this repeated code because this FF is meant to be short lived
-        it 'returns nil on execution' do
-          response = integration.execute(blobs)
-          expect(integration.token).to be_present
-          expect(::Gitlab::GitGuardian::Client).not_to receive(:new)
-          expect(response).to be_nil
-        end
+        integration.execute(blobs, repository_url)
       end
     end
   end

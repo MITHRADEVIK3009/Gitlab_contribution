@@ -103,7 +103,7 @@ describe('LogsDrawer', () => {
       issues: [],
       fetchingIssues: false,
       error: null,
-      helpPath: helpPagePath('/operations/logs', {
+      helpPath: helpPagePath('/development/logs', {
         anchor: 'create-an-issue-for-a-log',
       }),
     });
@@ -112,7 +112,7 @@ describe('LogsDrawer', () => {
 
   it('emits close', () => {
     findDrawer().vm.$emit('close');
-    expect(wrapper.emitted('close').length).toBe(1);
+    expect(wrapper.emitted('close')).toHaveLength(1);
   });
 
   it('displays the correct title', () => {

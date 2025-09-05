@@ -21,13 +21,17 @@ module Gitlab
         end
 
         def complete(prompt:, **options)
-          return unless enabled?
-
           # We do not allow to set `stream` because the separate `#stream` method should be used for streaming.
           # The reason is that streaming the response would not work with the exponential backoff mechanism.
           response = retry_with_exponential_backoff do
             perform_completion_request(prompt: prompt, options: options.except(:stream))
           end
+
+          # retry_with_exponential_backoff will return nil if a 5xx server request is returned.
+          # If the client returns a 4xx response, we still want to return the response
+          # in case the caller wants to parse the errors: https://docs.anthropic.com/en/api/errors
+          return unless response&.parsed_response
+          return response unless response.success?
 
           response_completion = response["completion"]
           log_response_received(response_completion, 'completion')
@@ -39,8 +43,6 @@ module Gitlab
         end
 
         def stream(prompt:, **options)
-          return unless enabled?
-
           response_body = ""
 
           perform_completion_request(prompt: prompt, options: options.merge(stream: true)) do |parsed_event|
@@ -59,15 +61,19 @@ module Gitlab
         traceable :stream, name: 'Request to Anthropic', run_type: 'llm'
 
         def messages_complete(messages:, **options)
-          return unless enabled?
-
           # We do not allow to set `stream` because the separate `#stream` method should be used for streaming.
           # The reason is that streaming the response would not work with the exponential backoff mechanism.
           response = retry_with_exponential_backoff do
             perform_messages_request(messages: messages, options: options.except(:stream))
           end
 
-          response_completion = response&.dig('content', 0, 'text')
+          # retry_with_exponential_backoff will return nil if a 5xx server request is returned.
+          # If the client returns a 4xx response, we still want to return the response
+          # in case the caller wants to parse the errors: https://docs.anthropic.com/en/api/errors
+          return unless response&.parsed_response
+          return response unless response.success?
+
+          response_completion = response.dig('content', 0, 'text')
           log_response_received(response_completion, 'messages')
 
           track_prompt_size(token_size(messages))
@@ -77,8 +83,6 @@ module Gitlab
         end
 
         def messages_stream(messages:, **options)
-          return unless enabled?
-
           response_body = ""
           perform_messages_request(messages: messages, options: options.merge(stream: true)) do |parsed_event|
             response_body += parsed_event.dig('delta', 'text') if parsed_event.dig('delta', 'text')
@@ -146,24 +150,8 @@ module Gitlab
           response
         end
 
-        def enabled?
-          api_key.present?
-        end
-
         def url
           "#{Gitlab::AiGateway.url}/v1/proxy/anthropic"
-        end
-
-        def service_name
-          :anthropic_proxy
-        end
-
-        def service
-          ::CloudConnector::AvailableServices.find_by_name(service_name)
-        end
-
-        def api_key
-          service.access_token(user)
         end
 
         # We specificy the `anthropic-version` header to receive the stream word by word instead of the accumulated
@@ -172,8 +160,9 @@ module Gitlab
           {
             "Accept" => "application/json",
             'anthropic-version' => '2023-06-01',
-            'X-Gitlab-Unit-Primitive' => unit_primitive
-          }.merge(Gitlab::AiGateway.headers(user: user, service: service))
+            'X-Gitlab-Unit-Primitive' => unit_primitive.to_s
+          }.merge(Gitlab::AiGateway.headers(user: user, service: unit_primitive.to_sym,
+            ai_feature_name: :anthropic_proxy))
         end
 
         def request_body(prompt:, options: {})
@@ -210,7 +199,7 @@ module Gitlab
         end
 
         def model
-          CLAUDE_2_1
+          CLAUDE_3_5_SONNET
         end
 
         def log_response_received(response_body, request_type)
@@ -220,13 +209,13 @@ module Gitlab
             ai_component: 'abstraction_layer',
             ai_request_type: request_type,
             response_from_llm: response_body,
-            unit_primitive: unit_primitive)
+            unit_primitive: unit_primitive.to_s)
 
           log_info(message: "Received response from Anthropic",
             event_name: 'response_received',
             ai_component: 'abstraction_layer',
             ai_request_type: request_type,
-            unit_primitive: unit_primitive)
+            unit_primitive: unit_primitive.to_s)
         end
 
         def log_performing_request(request_type, options)
@@ -234,7 +223,7 @@ module Gitlab
             event_name: 'performing_request',
             ai_component: 'abstraction_layer',
             ai_request_type: request_type,
-            unit_primitive: unit_primitive,
+            unit_primitive: unit_primitive.to_s,
             options: options)
         end
       end

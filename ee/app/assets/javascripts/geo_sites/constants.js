@@ -1,7 +1,7 @@
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { __, s__ } from '~/locale';
 
-export const GEO_INFO_URL = helpPagePath('administration/geo/index.md');
+export const GEO_INFO_URL = helpPagePath('administration/geo/_index.md');
 
 export const HELP_SITE_HEALTH_URL = helpPagePath(
   'administration/geo/replication/troubleshooting/common.html',
@@ -9,7 +9,7 @@ export const HELP_SITE_HEALTH_URL = helpPagePath(
 );
 
 export const GEO_TROUBLESHOOTING_URL = helpPagePath(
-  'administration/geo/replication/troubleshooting.html',
+  'administration/geo/replication/troubleshooting/_index.md',
 );
 
 export const HELP_INFO_URL = helpPagePath(
@@ -17,14 +17,9 @@ export const HELP_INFO_URL = helpPagePath(
   { anchor: 'repository-verification' },
 );
 
-export const REPLICATION_PAUSE_URL = helpPagePath('administration/geo/index.html', {
+export const REPLICATION_PAUSE_URL = helpPagePath('administration/geo/_index.html', {
   anchor: 'pausing-and-resuming-replication',
 });
-
-export const GEO_REPLICATION_SUPPORTED_TYPES_URL = helpPagePath(
-  'administration/geo/replication/datatypes.html',
-  { anchor: 'data-types' },
-);
 
 export const HEALTH_STATUS_UI = {
   healthy: {
@@ -56,12 +51,25 @@ export const HEALTH_STATUS_UI = {
 
 export const REPLICATION_STATUS_UI = {
   enabled: {
-    color: 'gl-text-green-600',
+    color: 'gl-text-success',
     text: __('Enabled'),
   },
-  disabled: {
-    color: 'gl-text-orange-600',
+  paused: {
+    color: 'gl-text-warning',
     text: __('Paused'),
+  },
+  disabled: {
+    color: 'gl-text-danger',
+    text: __('Disabled'),
+  },
+};
+
+export const DB_CONNECTION_TYPE_UI = {
+  direct: {
+    text: __('Direct'),
+  },
+  replicating: {
+    text: s__('Geo|Replicating'),
   },
 };
 

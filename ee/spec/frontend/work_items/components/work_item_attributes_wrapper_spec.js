@@ -1,19 +1,20 @@
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import { shallowMount } from '@vue/test-utils';
+import WorkItemDates from 'ee/work_items/components/work_item_dates.vue';
 import WorkItemProgress from 'ee/work_items/components/work_item_progress.vue';
 import WorkItemHealthStatus from 'ee/work_items/components/work_item_health_status.vue';
 import WorkItemWeight from 'ee/work_items/components/work_item_weight.vue';
 import WorkItemIteration from 'ee/work_items/components/work_item_iteration.vue';
 import WorkItemColor from 'ee/work_items/components/work_item_color.vue';
-import WorkItemRolledupDates from 'ee/work_items/components/work_item_rolledup_dates.vue';
+import WorkItemCustomFields from 'ee/work_items/components/work_item_custom_fields.vue';
+import WorkItemStatus from 'ee/work_items/components/work_item_status.vue';
 import waitForPromises from 'helpers/wait_for_promises';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import {
-  workItemResponseFactory,
   epicType,
-  issueType,
   mockParticipantWidget,
+  allowedParentTypesResponse,
 } from 'jest/work_items/mock_data';
 import WorkItemParent from '~/work_items/components/work_item_parent.vue';
 import WorkItemAttributesWrapper from '~/work_items/components/work_item_attributes_wrapper.vue';
@@ -21,6 +22,8 @@ import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.grap
 import workItemParticipantsQuery from '~/work_items/graphql/work_item_participants.query.graphql';
 import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutation.graphql';
 import workItemUpdatedSubscription from '~/work_items/graphql/work_item_updated.subscription.graphql';
+import getAllowedWorkItemParentTypes from '~/work_items/graphql/work_item_allowed_parent_types.query.graphql';
+import { workItemResponseFactory } from '../mock_data';
 
 describe('EE WorkItemAttributesWrapper component', () => {
   let wrapper;
@@ -52,40 +55,53 @@ describe('EE WorkItemAttributesWrapper component', () => {
   const workItemUpdatedSubscriptionHandler = jest
     .fn()
     .mockResolvedValue({ data: { workItemUpdated: null } });
+  const allowedParentTypesHandler = jest.fn().mockResolvedValue(allowedParentTypesResponse);
 
   const findWorkItemIteration = () => wrapper.findComponent(WorkItemIteration);
   const findWorkItemWeight = () => wrapper.findComponent(WorkItemWeight);
   const findWorkItemProgress = () => wrapper.findComponent(WorkItemProgress);
   const findWorkItemColor = () => wrapper.findComponent(WorkItemColor);
   const findWorkItemHealthStatus = () => wrapper.findComponent(WorkItemHealthStatus);
-  const findWorkItemRolledupDates = () => wrapper.findComponent(WorkItemRolledupDates);
+  const findWorkItemDates = () => wrapper.findComponent(WorkItemDates);
+  const findWorkItemCustomFields = () => wrapper.findComponent(WorkItemCustomFields);
+  const findWorkItemCustomStatus = () => wrapper.findComponent(WorkItemStatus);
 
   const createComponent = ({
     workItem = workItemQueryResponse.data.workItem,
     handler = successHandler,
     confidentialityMock = [updateWorkItemMutation, jest.fn()],
-    featureFlags = { workItemsRolledupDates: true },
+    featureFlags = {},
     hasSubepicsFeature = true,
+    hasStatusFeature = true,
     workItemParticipantsQueryHandler = workItemParticipantsQuerySuccessHandler,
+    groupPath = 'flightjs',
   } = {}) => {
     wrapper = shallowMount(WorkItemAttributesWrapper, {
       apolloProvider: createMockApollo([
         [workItemByIidQuery, handler],
         [workItemUpdatedSubscription, workItemUpdatedSubscriptionHandler],
         [workItemParticipantsQuery, workItemParticipantsQueryHandler],
+        [getAllowedWorkItemParentTypes, allowedParentTypesHandler],
         confidentialityMock,
       ]),
       propsData: {
         isGroup: false,
         fullPath: 'group/project',
         workItem,
+        groupPath,
       },
       provide: {
         hasIssueWeightsFeature: true,
         hasIterationsFeature: true,
         hasSubepicsFeature,
         hasIssuableHealthStatusFeature: true,
+        hasStatusFeature,
+        issuesSettings: '/groups/test-project-path/-/settings/issues',
+        newTrialPath: 'https://gitlab.com/-/trials/new?glm_content=epics&glm_source=gitlab.com',
         glFeatures: featureFlags,
+      },
+      stubs: {
+        WorkItemStatus,
       },
     });
   };
@@ -120,42 +136,23 @@ describe('EE WorkItemAttributesWrapper component', () => {
   });
 
   describe('weight widget', () => {
-    describe.each`
-      description                               | editableWeightWidget | weightWidgetPresent | exists
-      ${'when widget is returned from API'}     | ${true}              | ${true}             | ${true}
-      ${'when widget is not returned from API'} | ${true}              | ${false}            | ${false}
-      ${'when widget is returned from API'}     | ${false}             | ${true}             | ${false}
-      ${'when widget is not returned from API'} | ${false}             | ${false}            | ${false}
-    `('$description', ({ weightWidgetPresent, exists, editableWeightWidget }) => {
-      it(`when the weight widget is ${editableWeightWidget ? 'editable' : 'not editable'} ${weightWidgetPresent && editableWeightWidget ? 'renders' : 'does not render'} weight component`, async () => {
-        const response = workItemResponseFactory({ weightWidgetPresent, editableWeightWidget });
-        createComponent({ workItem: response.data.workItem });
+    it('allows widget to render if it exists', async () => {
+      const response = workItemResponseFactory({ weightWidgetPresent: true });
+      createComponent({ workItem: response.data.workItem });
 
-        await waitForPromises();
+      await waitForPromises();
 
-        expect(findWorkItemWeight().exists()).toBe(exists);
-      });
+      expect(findWorkItemWeight().exists()).toBe(true);
     });
 
-    it.each`
-      workItemType | typeName   | description          | expected | editableWeightWidget
-      ${epicType}  | ${`Epic`}  | ${'does not render'} | ${false} | ${false}
-      ${issueType} | ${`Issue`} | ${'renders'}         | ${true}  | ${true}
-    `(
-      '$description WorkItemWeight when workItemType is $typeName',
-      async ({ workItemType, expected, editableWeightWidget }) => {
-        const response = workItemResponseFactory({
-          weightWidgetPresent: true,
-          workItemType,
-          editableWeightWidget,
-        });
-        createComponent({ workItem: response.data.workItem });
+    it('hides widget if data doesn"t exist', async () => {
+      const response = workItemResponseFactory({ weightWidgetPresent: false });
+      createComponent({ workItem: response.data.workItem });
 
-        await waitForPromises();
+      await waitForPromises();
 
-        expect(findWorkItemWeight().exists()).toBe(expected);
-      },
-    );
+      expect(findWorkItemWeight().exists()).toBe(false);
+    });
 
     it('emits an error event to the wrapper', async () => {
       const response = workItemResponseFactory({ weightWidgetPresent: true });
@@ -288,39 +285,73 @@ describe('EE WorkItemAttributesWrapper component', () => {
       description                                       | hasSubepicsFeature | exists
       ${'renders when subepics is available'}           | ${true}            | ${true}
       ${'does not render when subepics is unavailable'} | ${false}           | ${false}
-    `('$description', ({ hasSubepicsFeature, exists }) => {
+    `('$description', async ({ hasSubepicsFeature, exists }) => {
       const response = workItemResponseFactory({ workItemType: epicType });
       createComponent({ workItem: response.data.workItem, hasSubepicsFeature });
+      await waitForPromises();
 
       expect(wrapper.findComponent(WorkItemParent).exists()).toBe(exists);
     });
   });
 
   describe('rolledup dates widget', () => {
-    const createComponentWithRolledupDates = async ({ featureFlag = true } = {}) => {
+    const createComponentWithRolledupDates = async () => {
       const response = workItemResponseFactory({
-        rolledupDatesWidgetPresent: true,
-        datesWidgetPresent: false,
+        datesWidgetPresent: true,
         workItemType: epicType,
       });
 
       createComponent({
         workItem: response.data.workItem,
         handler: jest.fn().mockResolvedValue(workItemQueryResponse),
-        featureFlags: { workItemsRolledupDates: featureFlag },
+        featureFlags: {},
       });
 
       await waitForPromises();
     };
 
-    it.each`
-      description                                                              | featureFlag | exists
-      ${'renders rolledup dates widget when feature flag is enabled'}          | ${true}     | ${true}
-      ${'does not render rolledup dates widget when feature flag is disabled'} | ${false}    | ${false}
-    `('$description', async ({ featureFlag, exists }) => {
-      await createComponentWithRolledupDates({ featureFlag });
+    it('renders rolledup dates widget', async () => {
+      await createComponentWithRolledupDates();
 
-      expect(findWorkItemRolledupDates().exists()).toBe(exists);
+      expect(findWorkItemDates().exists()).toBe(true);
+    });
+  });
+
+  describe('custom fields widget', () => {
+    it('renders custom fields widget', async () => {
+      createComponent();
+      await waitForPromises();
+
+      expect(findWorkItemCustomFields().exists()).toBe(true);
+    });
+  });
+
+  describe('status widget', () => {
+    it('renders when widget is present and license feature is available', async () => {
+      const response = workItemResponseFactory({ statusWidgetPresent: true });
+      createComponent({
+        workItem: response.data.workItem,
+      });
+      await waitForPromises();
+
+      expect(findWorkItemCustomStatus().exists()).toBe(true);
+    });
+
+    it('does not render when widget is not present', async () => {
+      createComponent();
+      await waitForPromises();
+
+      expect(findWorkItemCustomStatus().exists()).toBe(false);
+    });
+
+    it('does not render when license feature is not available', async () => {
+      createComponent({
+        hasStatusFeature: false,
+      });
+
+      await waitForPromises();
+
+      expect(findWorkItemCustomStatus().exists()).toBe(false);
     });
   });
 });

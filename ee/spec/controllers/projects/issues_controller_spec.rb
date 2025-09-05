@@ -29,6 +29,153 @@ RSpec.describe Projects::IssuesController, feature_category: :team_planning do
         stub_licensed_features(issue_weights: true, epics: true, security_dashboard: true, issuable_default_templates: true)
       end
 
+      describe '#index' do
+        context 'when work_item_planning_view is disabled' do
+          before do
+            stub_feature_flags(work_item_planning_view: false)
+          end
+
+          context 'with epic params' do
+            let_it_be(:group) { create(:group) }
+            let_it_be(:project_with_group_parent) { create(:project, group: group) }
+            let_it_be(:epic) { create(:epic, :with_synced_work_item, group: group) }
+
+            before do
+              sign_in user
+              project_with_group_parent.add_developer(user) # rubocop:disable RSpec/BeforeAllRoleAssignment -- Does not work in before_all
+            end
+
+            context 'when work_items_project_issues_list is enabled' do
+              before do
+                stub_feature_flags(work_items_project_issues_list: true)
+              end
+
+              it 'rewrites the epic_id param' do
+                get :index, params: { namespace_id: project_with_group_parent.namespace, project_id: project_with_group_parent, epic_id: epic.id }
+                expect(response).to redirect_to project_issues_path(project_with_group_parent, params: { parent_id: epic.work_item.id })
+
+                get :index, params: { namespace_id: project_with_group_parent.namespace, project_id: project_with_group_parent, epic_id: 'NONE' }
+                expect(response).to redirect_to project_issues_path(project_with_group_parent, params: { parent_id: 'NONE' })
+              end
+
+              it 'rewrites the not epic_id param' do
+                get :index, params: { namespace_id: project_with_group_parent.namespace, project_id: project_with_group_parent, not: { epic_id: epic.id } }
+                expect(response).to redirect_to project_issues_path(project_with_group_parent, params: { not: { parent_id: epic.work_item.id } })
+              end
+
+              it 'rewrites the epic_wildcard_id param' do
+                get :index, params: { namespace_id: project_with_group_parent.namespace, project_id: project_with_group_parent, epic_wildcard_id: 'ANY' }
+                expect(response).to redirect_to project_issues_path(project_with_group_parent, params: { parent_wildcard_id: 'ANY' })
+              end
+            end
+
+            context 'when work_items_project_issues_list is disabled' do
+              let_it_be(:epic_params) { { epic_id: epic.id, epic_wildcard_id: 'ANY', not: { epic_id: epic.id } } }
+
+              before do
+                stub_feature_flags(work_items_project_issues_list: false)
+              end
+
+              it 'does not rewrite the epic_id params' do
+                get :index, params: { namespace_id: project_with_group_parent.namespace, project_id: project_with_group_parent, **epic_params }
+
+                expect(response).to have_gitlab_http_status(:ok)
+              end
+            end
+          end
+        end
+      end
+
+      context 'when user can generate description' do
+        before do
+          allow(controller).to receive(:push_licensed_feature)
+          allow(controller).to receive(:can?).and_call_original
+          allow(controller).to receive(:can?).with(anything, :generate_description, anything).and_return(true)
+        end
+
+        describe 'generate_description feature' do
+          describe 'GET #new' do
+            context 'when generate_description is licensed' do
+              before do
+                stub_licensed_features(generate_description: true)
+              end
+
+              it 'pushes generate_description licensed feature' do
+                get :new, params: { namespace_id: project.namespace, project_id: project }
+
+                expect(controller).to have_received(:push_licensed_feature).with(:generate_description, project)
+              end
+            end
+
+            context 'when generate_description is not licensed' do
+              before do
+                stub_licensed_features(generate_description: false)
+              end
+
+              it 'pushes generate_description licensed feature when user has permission regardless of license status' do
+                get :new, params: { namespace_id: project.namespace, project_id: project }
+
+                expect(controller).to have_received(:push_licensed_feature).with(:generate_description, project)
+              end
+            end
+          end
+
+          describe 'GET #show' do
+            let(:issue) { create(:issue, project: project) }
+
+            context 'when generate_description is licensed' do
+              before do
+                stub_licensed_features(generate_description: true)
+              end
+
+              it 'pushes generate_description licensed feature' do
+                get :show, params: { namespace_id: project.namespace, project_id: project, id: issue.iid }
+
+                expect(controller).to have_received(:push_licensed_feature).with(:generate_description, project)
+              end
+            end
+
+            context 'when generate_description is not licensed' do
+              before do
+                stub_licensed_features(generate_description: false)
+              end
+
+              it 'pushes generate_description licensed feature when user has permission regardless of license status' do
+                get :show, params: { namespace_id: project.namespace, project_id: project, id: issue.iid }
+
+                expect(controller).to have_received(:push_licensed_feature).with(:generate_description, project)
+              end
+            end
+          end
+
+          context 'when user cannot generate description' do
+            before do
+              allow(controller).to receive(:can?).and_call_original
+              allow(controller).to receive(:can?).with(user, :generate_description, project).and_return(false)
+              stub_licensed_features(generate_description: true)
+            end
+
+            describe 'GET #new' do
+              it 'does not push generate_description licensed feature' do
+                get :new, params: { namespace_id: project.namespace, project_id: project }
+
+                expect(controller).not_to have_received(:push_licensed_feature).with(:generate_description, project)
+              end
+            end
+
+            describe 'GET #show' do
+              let(:issue) { create(:issue, project: project) }
+
+              it 'does not push generate_description licensed feature' do
+                get :show, params: { namespace_id: project.namespace, project_id: project, id: issue.iid }
+
+                expect(controller).not_to have_received(:push_licensed_feature).with(:generate_description, project)
+              end
+            end
+          end
+        end
+      end
+
       describe '#update' do
         it 'sets issue weight and epic' do
           perform :put, :update, id: issue.to_param, issue: { weight: 6, epic_id: epic.id }, format: :json
@@ -684,7 +831,7 @@ RSpec.describe Projects::IssuesController, feature_category: :team_planning do
         update_issue(issue_params: { assignee_ids: [assignee.id] })
 
         expect(json_response['assignees'].first.keys)
-          .to match_array(%w[id name username avatar_url state locked web_url])
+          .to match_array(%w[id name username public_email avatar_url state locked web_url])
       end
     end
   end

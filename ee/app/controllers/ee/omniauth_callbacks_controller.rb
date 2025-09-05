@@ -7,6 +7,7 @@ module EE
 
     prepended do
       include ::Gitlab::RackLoadBalancingHelpers
+      include ::Users::IdentityVerificationHelper
     end
 
     override :openid_connect
@@ -45,24 +46,22 @@ module EE
       if provider.to_sym.in?(::AuthHelper.providers_for_base_controller)
         ::Onboarding::StatusCreateService
           .new(
-            request.env.fetch('omniauth.params', {}).deep_symbolize_keys, session, user, onboarding_first_step_path
+            request.env.fetch('omniauth.params', {}).deep_symbolize_keys,
+            session['user_return_to'],
+            user,
+            onboarding_first_step_path(user)
           ).execute
-        clear_memoization(:onboarding_status) # clear since registration_type is now set
+        clear_memoization(:onboarding_status_presenter) # clear since registration_type is now set
 
-        # We need to do this here since the subscription flow relies on what was set in the stored_location_for(:user)
-        # that was set on initial redirect from the SubscriptionsController#new and super will wipe that out.
+        # We need to do this here since the subscription flow relies on what was set
+        # in the stored_location_for(:user) that was set on initial redirect from
+        # the GitlabSubscriptions::SubscriptionsController#new and super will wipe that out.
         # Then the RegistrationsIdentityVerificationController#success will get
         # whatever is set in super instead of the subscription path we desire.
-        super unless onboarding_status.preserve_stored_location?
+        super unless onboarding_status_presenter.preserve_stored_location?
       else
         super
       end
-    end
-
-    def onboarding_params
-      # The sign in path for creating an account with sso will not have params as there are no
-      # leads that would start out there. So we need to protect for that here by using fetch
-      request.env.fetch('omniauth.params', {}).slice('glm_source', 'glm_content')
     end
 
     override :sign_in_and_redirect_or_verify_identity
@@ -100,9 +99,30 @@ module EE
       data
     end
 
+    override :allowed_new_user?
+    def allowed_new_user?(auth_user)
+      # We need to stop new sign ups in case of restricted countries based on the user IP address
+      # It should only apply for new signups, so we check if the user is new in the database.
+      new_user = super
+
+      if new_user && restricted_country?(request.env['HTTP_CF_IPCOUNTRY']) && ::Feature.enabled?(
+        :restrict_sso_login_for_pipl_compliance, :instance)
+
+        return new_user if allow_invited_user?
+
+        # This logger statement can be deleted while we are deleting feature flag
+        ::Gitlab::AppLogger.info("Gitlab Signup via SSO failed for Region: #{request.env['HTTP_CF_IPCOUNTRY']}")
+
+        raise ::OmniauthCallbacksController::SignUpFromRestrictedCountyError
+      end
+
+      new_user
+    end
+
     override :set_session_active_since
     def set_session_active_since(id)
-      ::Gitlab::Auth::Saml::SsoState.new(provider_id: id).update_active
+      ::Gitlab::Auth::Saml::SsoState.new(provider_id: id)
+        .update_active(session_not_on_or_after: session_not_on_or_after_attribute)
     end
 
     override :store_redirect_to
@@ -122,8 +142,27 @@ module EE
       oauth.fetch(:extra, {}).fetch(:response_object, {})
     end
 
+    def session_not_on_or_after_attribute
+      return unless saml_response.present? # response object can be nil in case authentication fails
+
+      saml_response.session_expires_at
+    end
+
     def valid_gitlab_initiated_saml_request?
       ::Gitlab::Auth::Saml::OriginValidator.new(session).gitlab_initiated?(saml_response)
+    end
+
+    def allow_invited_user?
+      member_id = session[:originating_member_id]
+      return unless member_id
+
+      member = ::Member.find_by_id(member_id)
+
+      invite_root_namespace = member&.source&.root_ancestor
+
+      return false unless invite_root_namespace
+
+      invite_root_namespace.paid? || invite_root_namespace.trial?
     end
   end
 end

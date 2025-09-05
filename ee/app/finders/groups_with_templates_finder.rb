@@ -27,7 +27,8 @@ class GroupsWithTemplatesFinder
   end
 
   def simple_group_search(groups)
-    groups = group_id ? groups.find_by(id: group_id)&.self_and_ancestors : groups # rubocop: disable CodeReuse/ActiveRecord
+    groups = group_id ? groups.find_by(id: group_id)&.self_and_ancestors : groups # rubocop: disable CodeReuse/ActiveRecord -- Required for group lookup
+
     return Group.none unless groups
 
     groups.with_project_templates

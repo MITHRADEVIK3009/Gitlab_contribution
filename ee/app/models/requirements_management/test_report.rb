@@ -13,7 +13,7 @@ module RequirementsManagement
     validates :requirement_issue, presence: true
     validate :only_requirement_type_issue
 
-    enum state: { passed: 1, failed: 2 }
+    enum :state, { passed: 1, failed: 2 }
 
     scope :without_build, -> { where(build_id: nil) }
     scope :with_build, -> { where.not(build_id: nil) }
@@ -89,7 +89,7 @@ module RequirementsManagement
           build.project.issues.opened.for_requirement_iids(iids)
             .select('issues.id, requirement.iid as requirement_iid')
         else
-          build.project.issues.opened.with_issue_type(:requirement).where(iid: iids)
+          build.project.issues.opened.with_issue_type(:requirement).iid_in(iids)
             .select('issues.id, issues.iid as work_item_iid')
         end
       end

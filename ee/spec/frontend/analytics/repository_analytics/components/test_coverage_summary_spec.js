@@ -1,5 +1,5 @@
 import { GlSkeletonLoader, GlSprintf } from '@gitlab/ui';
-import { GlSingleStat } from '@gitlab/ui/dist/charts';
+import { GlSingleStat } from '@gitlab/ui/src/charts';
 import { shallowMount } from '@vue/test-utils';
 import TestCoverageSummary from 'ee/analytics/repository_analytics/components/test_coverage_summary.vue';
 import { extendedWrapper } from 'helpers/vue_test_utils_helper';
@@ -60,7 +60,7 @@ describe('Test coverage table component', () => {
       [null, 'Last updated'],
       [0, 'Last updated today'],
       [1, 'Last updated 1 day ago'],
-      [730, 'Last updated 2 years ago'],
+      [730, 'Last updated Jul 7, 2018'],
     ])('when last updated date is %p days ago, renders heading %p', (daysAgo, expectedText) => {
       const date =
         daysAgo === null

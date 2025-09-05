@@ -8,14 +8,21 @@ module EE
     def shuffled_registration_objective_options
       options = registration_objective_options
       other = options.extract!(:other).to_a.flatten
-      options.to_a.shuffle.append(other).map { |option| option.reverse }
+      status_values = ::UserDetail.onboarding_status_registration_objectives
+
+      options.to_a.shuffle.append(other).map do |key, label|
+        [label, status_values[key]]
+      end
     end
 
     def arkose_labs_data
+      path = data_exchange_payload_path
+
       data = {
-        api_key: Arkose::Settings.arkose_public_api_key,
-        domain: Arkose::Settings.arkose_labs_domain,
-        data_exchange_payload: arkose_data_exchange_payload(Arkose::DataExchangePayload::USE_CASE_SIGN_UP)
+        api_key: ::AntiAbuse::IdentityVerification::Settings.arkose_public_api_key,
+        domain: ::AntiAbuse::IdentityVerification::Settings.arkose_labs_domain,
+        data_exchange_payload: arkose_data_exchange_payload(Arkose::DataExchangePayload::USE_CASE_SIGN_UP),
+        data_exchange_payload_path: path
       }
 
       data.compact

@@ -7,10 +7,7 @@ value_type: number
 status: removed
 time_frame: 28d
 data_source: redis_hll
-distribution:
-- ce
-- ee
-tier:
+tiers:
 - free
 - premium
 - ultimate

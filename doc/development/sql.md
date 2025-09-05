@@ -1,10 +1,9 @@
 ---
-stage: Data Stores
-group: Database
-info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/ee/development/development_processes.html#development-guidelines-review.
+stage: Data Access
+group: Database Frameworks
+info: Any user with at least the Maintainer role can merge updates to this content. For details, see https://docs.gitlab.com/development/development_processes/#development-guidelines-review.
+title: SQL Query Guidelines
 ---
-
-# SQL Query Guidelines
 
 This document describes various guidelines to follow when writing SQL queries,
 either using ActiveRecord/Arel or raw SQL queries.
@@ -12,7 +11,7 @@ either using ActiveRecord/Arel or raw SQL queries.
 ## Using `LIKE` Statements
 
 The most common way to search for data is using the `LIKE` statement. For
-example, to get all issues with a title starting with "Draft:" you'd write the
+example, to get all issues with a title starting with `Draft:` you'd write the
 following query:
 
 ```sql
@@ -70,7 +69,7 @@ WHERE title ILIKE '%Draft:%';
 Because the value for `ILIKE` starts with a wildcard the database is not able to
 use an index as it doesn't know where to start scanning the indexes.
 
-Luckily, PostgreSQL _does_ provide a solution: trigram Generalized Inverted Index (GIN) indexes. These
+Luckily, PostgreSQL does provide a solution: trigram Generalized Inverted Index (GIN) indexes. These
 indexes can be created as follows:
 
 ```sql
@@ -80,7 +79,7 @@ USING GIN(column_name gin_trgm_ops);
 ```
 
 The key here is the `GIN(column_name gin_trgm_ops)` part. This creates a
-[GIN index](https://www.postgresql.org/docs/current/gin.html)
+[GIN index](https://www.postgresql.org/docs/16/gin.html)
 with the operator class set to `gin_trgm_ops`. These indexes
 _can_ be used by `ILIKE` / `LIKE` and can lead to greatly improved performance.
 One downside of these indexes is that they can easily get quite large (depending
@@ -98,7 +97,7 @@ For example, a GIN/trigram index for `issues.title` would be called
 
 Due to these indexes taking quite some time to be built they should be built
 concurrently. This can be done by using `CREATE INDEX CONCURRENTLY` instead of
-just `CREATE INDEX`. Concurrent indexes can _not_ be created inside a
+just `CREATE INDEX`. Concurrent indexes can not be created inside a
 transaction. Transactions for migrations can be disabled using the following
 pattern:
 
@@ -183,12 +182,10 @@ SELECT projects.path, merge_requests.user_id FROM "projects"...
 When the raw SQL query is parameterized (needs escaping):
 
 ```ruby
-include ActiveRecord::ConnectionAdapters::Quoting
-
 """
 SELECT
-  #{quote_table_name('projects')}.#{quote_column_name('path')},
-  #{quote_table_name('merge_requests')}.#{quote_column_name('user_id')}
+  #{Gitlab::Database.quote_table_name('projects')}.#{Gitlab::Database.quote_column_name('path')},
+  #{Gitlab::Database.quote_table_name('merge_requests')}.#{Gitlab::Database.quote_column_name('user_id')}
 FROM ...
 """
 ```
@@ -230,7 +227,7 @@ use them as an argument for another query. In general, moving query logic out of
 and into Ruby is detrimental because PostgreSQL has a query optimizer that performs better
 when it has relatively more context about the desired operation.
 
-If, for some reason, you need to `pluck` and use the results in a *single* query then,
+If, for some reason, you need to `pluck` and use the results in a single query then,
 most likely, a materialized CTE will be a better choice:
 
 ```sql
@@ -296,7 +293,7 @@ get related data or data based on certain criteria, but `JOIN` performance can
 quickly deteriorate as the data involved grows.
 
 For example, if you want to get a list of projects where the name contains a
-value _or_ the name of the namespace contains a value most people would write
+value or the name of the namespace contains a value most people would write
 the following query:
 
 ```sql
@@ -436,14 +433,37 @@ scope2 = User.select(*columns).where(id: [10, 11, 12]) # uses SELECT users.*
 User.connection.execute(Gitlab::SQL::Union.new([scope1, scope2]).to_sql)
 ```
 
-## Ordering by Creation Date
+## Ordering by Creation Date (`created_at`)
 
-When ordering records based on the time they were created, you can order
-by the `id` column instead of ordering by `created_at`. Because IDs are always
-unique and incremented in the order that rows are created, doing so produces the
-exact same results. This also means there's no need to add an index on
-`created_at` to ensure consistent performance as `id` is already indexed by
-default.
+In short, you should prefer `ORDER BY id` over `ORDER BY created_at` unless you
+are sure it is going to cause problems for your feature.
+
+There is a common user facing desire to provide data that is sorted by
+`created_at`. It's common in paginated table views and paginated APIs to want
+to see the most recent first (or oldest first). This usually results in us
+wanting to add something like `ORDER BY created_at DESC LIMIT 20` to our
+queries. Adding this query would mean that we need to add an index on
+`created_at` (or composite index depending on the other filtering
+requirements). Adding indexes comes with
+[a cost](database/adding_database_indexes.md#maintenance-overhead).
+Furthermore, since `created_at` usually isn't a unique column then sorting
+and paginating over it would be unstable and we'd still need to add a
+[tie-breaker column to the sort](database/pagination_performance_guidelines.md#tie-breaker-column)
+(for example, `ORDER BY created_at, id`) with an appropriate index for that.
+
+But, for the majority of features our users find that `ORDER BY id` is a good
+enough proxy for what they need. It's not technically always
+true that ordering by `id` is exactly the same as ordering by `created_at` but
+it is close enough and considering that `created_at` is almost never controlled
+directly by users (ie. it's an internal implementation detail), then there is
+rarely a case where the user actually cares about the difference between these
+2 columns.
+
+So there are at least 3 advantages to ordering by `id`:
+
+1. As a primary key, it is already indexed, which may be sufficient for simple queries that don't have other filtering or sorting parameters.
+1. If a composite index is required, indexes such as `btree (namespace_id, id)` are smaller than `btree (namespace_id, created_at, id)`.
+1. It is unique and thus stable for sorting and paginating.
 
 ## Use `WHERE EXISTS` instead of `WHERE IN`
 
@@ -595,8 +615,11 @@ Limit  (cost=817.27..818.12 rows=1 width=4)
               Index Cond: (id = group_ids.id)
 ```
 
-NOTE:
+{{< alert type="note" >}}
+
 Due to their complexity, using CTEs should be the last resort. Use CTEs only when simpler query changes don't produce a favorable execution plan.
+
+{{< /alert >}}
 
 ## `.find_or_create_by` is not atomic
 
@@ -613,7 +636,7 @@ Using transactions does not solve this problem.
 To solve this we've added the `ApplicationRecord.safe_find_or_create_by`.
 
 This method can be used the same way as
-`find_or_create_by`, but it wraps the call in a *new* transaction (or a subtransaction) and
+`find_or_create_by`, but it wraps the call in a new transaction (or a subtransaction) and
 retries if it were to fail because of an
 `ActiveRecord::RecordNotUnique` error.
 
@@ -645,7 +668,9 @@ If your code is generally isolated (for example it's executed in a worker only) 
 
 Additionally, we have a RuboCop rule `Performance/ActiveRecordSubtransactionMethods` that prevents the usage of `.safe_find_or_create_by`. This rule can be disabled on a case by case basis via `# rubocop:disable Performance/ActiveRecordSubtransactionMethods`.
 
-## Alternative 1: `UPSERT`
+### Alternatives to .find_or_create_by
+
+#### Alternative 1: `UPSERT`
 
 The [`.upsert`](https://api.rubyonrails.org/v7.0.5/classes/ActiveRecord/Persistence/ClassMethods.html#method-i-upsert) method can be an alternative solution when the table is backed by a unique index.
 
@@ -695,7 +720,7 @@ To work around this, we have two options:
 - Remove the uniqueness validation from the `ActiveRecord` model.
 - Use the [`on` keyword](https://guides.rubyonrails.org/active_record_validations.html#on) and implement context-specific validation.
 
-### Alternative 2: Check existence and rescue
+#### Alternative 2: Check existence and rescue
 
 When the chance of concurrently creating the same record is very low, we can use a simpler approach:
 
@@ -861,5 +886,8 @@ PersonalAccessToken
   .update_all(revoked: true)
 ```
 
-NOTE:
+{{< alert type="note" >}}
+
 Avoid updating large volumes of unbounded data. If there are no [application limits](application_limits.md) on the data, or you are unsure about the data volume, you should [update the data in batches](database/iterating_tables_in_batches.md).
+
+{{< /alert >}}

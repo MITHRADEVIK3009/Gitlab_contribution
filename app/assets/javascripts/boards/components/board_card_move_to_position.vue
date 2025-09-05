@@ -23,11 +23,6 @@ export default {
       required: true,
       validator: (item) => ['id', 'iid', 'referencePath'].every((key) => item[key]),
     },
-    list: {
-      type: Object,
-      required: false,
-      default: () => ({}),
-    },
     index: {
       type: Number,
       required: true,
@@ -38,6 +33,7 @@ export default {
     },
   },
   computed: {
+    // eslint-disable-next-line vue/no-unused-properties -- tracking() is required by Tracking mixin.
     tracking() {
       return {
         category: 'boards:list',
@@ -110,8 +106,8 @@ export default {
     category="tertiary"
     :items="$options.BOARD_CARD_MOVE_TO_POSITIONS_OPTIONS"
     icon="ellipsis_v"
-    :aria-label="$options.i18n.moveCardText"
-    :text-sr-only="true"
+    :toggle-text="$options.i18n.moveCardText"
+    text-sr-only
     no-caret
     data-testid="board-move-to-position"
     @action="selectMoveAction"

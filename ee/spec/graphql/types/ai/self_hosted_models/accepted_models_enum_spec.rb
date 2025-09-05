@@ -11,7 +11,9 @@ RSpec.describe GitlabSchema.types['AiAcceptedSelfHostedModels'], feature_categor
       CODELLAMA
       CODESTRAL
       MISTRAL
+      MIXTRAL
       DEEPSEEKCODER
+      GENERAL
       LLAMA3
       CLAUDE_3
       GPT

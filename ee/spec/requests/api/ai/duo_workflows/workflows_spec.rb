@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Ai::DuoWorkflows::Workflows, feature_category: :duo_workflow do
+RSpec.describe API::Ai::DuoWorkflows::Workflows, :with_current_organization, feature_category: :agent_foundations do
   include HttpBasicAuthHelpers
 
   let_it_be(:group) { create(:group) }
@@ -10,30 +10,233 @@ RSpec.describe API::Ai::DuoWorkflows::Workflows, feature_category: :duo_workflow
   let_it_be(:user) { create(:user, maintainer_of: project) }
   let_it_be(:workflow) { create(:duo_workflows_workflow, user: user, project: project) }
   let_it_be(:duo_workflow_service_url) { 'duo-workflow-service.example.com:50052' }
-  let_it_be(:oauth_token) { create(:oauth_access_token, user: user, scopes: [:ai_workflows]) }
+  let_it_be(:ai_workflows_oauth_token) { create(:oauth_access_token, user: user, scopes: [:ai_workflows]) }
+  let(:agent_privileges) { [::Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES] }
+  let(:pre_approved_agent_privileges) { [::Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES] }
+  let(:workflow_definition) { 'software_development' }
+  let(:allow_agent_to_request_user) { false }
+  let_it_be(:service_account) { create(:user, :service_account, composite_identity_enforced: true) }
+
+  before_all do
+    group.add_developer(user)
+  end
 
   before do
+    stub_feature_flags(ci_validate_config_options: false)
     allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :duo_workflow).and_return(true)
+    # rubocop:disable RSpec/AnyInstanceOf -- not the next instance
+    allow_any_instance_of(User).to receive(:allowed_to_use?).and_return(true)
+    allow_next_instance_of(::Ai::DuoWorkflows::CreateCompositeOauthAccessTokenService) do |service|
+      allow(service).to receive(:execute).and_return({
+        status: :success,
+        oauth_access_token: instance_double('Doorkeeper::AccessToken',
+          plaintext_token: 'oauth_token')
+      })
+    end
+    # rubocop:enable RSpec/AnyInstanceOf
+
+    ::Ai::Setting.instance.update!(
+      duo_workflow_service_account_user_id: service_account.id
+    )
+    project.update!(allow_composite_identities_to_run_pipelines: true)
+    project.reload
   end
 
   describe 'POST /ai/duo_workflows/workflows' do
     let(:path) { "/ai/duo_workflows/workflows" }
-    let(:params) { { project_id: project.id } }
+    let(:container) { { project_id: project.id } }
+    let(:params) do
+      {
+        agent_privileges: agent_privileges,
+        pre_approved_agent_privileges: pre_approved_agent_privileges,
+        workflow_definition: workflow_definition,
+        allow_agent_to_request_user: allow_agent_to_request_user,
+        image: "example.com/example-image:latest",
+        environment: "web"
+      }.merge(container)
+    end
 
-    context 'when success' do
+    context 'when workflow is chat' do
+      let(:workflow_definition) { 'chat' }
+
+      before do
+        allow(Gitlab::AiGateway).to receive(:public_headers)
+          .with(user: user, ai_feature_name: :duo_workflow, unit_primitive_name: :duo_workflow_execute_workflow)
+          .and_return({ 'x-gitlab-enabled-feature-flags' => 'test-feature' })
+        allow(Ability).to receive(:allowed?).and_call_original
+        allow(Ability).to receive(:allowed?).with(user, :access_duo_agentic_chat, project).and_return(true)
+      end
+
       it 'creates the Ai::DuoWorkflows::Workflow' do
         expect do
           post api(path, user), params: params
           expect(response).to have_gitlab_http_status(:created)
         end.to change { Ai::DuoWorkflows::Workflow.count }.by(1)
+
+        created_workflow = Ai::DuoWorkflows::Workflow.last
+
+        expect(created_workflow.workflow_definition).to eq(workflow_definition)
+      end
+
+      context 'with namespace-level workflow' do
+        let(:container) { { namespace_id: group.id } }
+
+        before do
+          allow(Ability).to receive(:allowed?).with(user, :access_duo_agentic_chat, group).and_return(true)
+        end
+
+        it 'creates a workflow' do
+          post api(path, user), params: params
+
+          created_workflow = Ai::DuoWorkflows::Workflow.last
+          expect(json_response['id']).to eq(created_workflow.id)
+          expect(json_response['namespace_id']).to eq(created_workflow.namespace.id)
+          expect(json_response['namespace_id']).to eq(group.id)
+          expect(json_response['project_id']).to be_nil
+        end
+      end
+
+      context 'when both project_id and namespace_id are specified' do
+        let(:container) { { project_id: project.id, namespace_id: group.id } }
+
+        it 'returns error' do
+          post api(path, user), params: params
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(response.body).to include('project_id, namespace_id are mutually exclusive')
+        end
+      end
+    end
+
+    context 'when success' do
+      before do
+        allow(Gitlab::AiGateway).to receive(:public_headers)
+          .with(user: user, ai_feature_name: :duo_workflow, unit_primitive_name: :duo_workflow_execute_workflow)
+          .and_return({ 'x-gitlab-enabled-feature-flags' => 'test-feature' })
+      end
+
+      it 'creates the Ai::DuoWorkflows::Workflow' do
+        expect do
+          post api(path, user), params: params
+          expect(response).to have_gitlab_http_status(:created)
+        end.to change { Ai::DuoWorkflows::Workflow.count }.by(1)
+
         expect(json_response['id']).to eq(Ai::DuoWorkflows::Workflow.last.id)
+        expect(json_response['environment']).to eq("web")
+        expect(response.headers['X-Gitlab-Enabled-Feature-Flags']).to include('test-feature')
+
+        created_workflow = Ai::DuoWorkflows::Workflow.last
+
+        expect(created_workflow.agent_privileges).to eq(agent_privileges)
+        expect(created_workflow.pre_approved_agent_privileges).to eq(pre_approved_agent_privileges)
+        expect(created_workflow.workflow_definition).to eq(workflow_definition)
+        expect(created_workflow.allow_agent_to_request_user).to eq(allow_agent_to_request_user)
+        expect(created_workflow.image).to eq("example.com/example-image:latest")
+        expect(created_workflow.environment).to eq("web")
+      end
+
+      context 'with namespace-level workflow' do
+        let(:container) { { namespace_id: group.id } }
+
+        # NOTE: Non-chat types do not support namespace-level workflow yet.
+        # See https://gitlab.com/gitlab-org/gitlab/-/issues/554952.
+        it 'does not support a namespace-level workflow yet' do
+          post api(path, user), params: params
+
+          expect(json_response['message']).to eq('403 Forbidden - forbidden to access duo workflow')
+        end
+      end
+
+      context 'when agent_privileges is not provided' do
+        let(:params) { { project_id: project.id } }
+
+        it 'creates a workflow with the default agent_privileges' do
+          post api(path, user), params: params
+          expect(response).to have_gitlab_http_status(:created)
+
+          created_workflow = Ai::DuoWorkflows::Workflow.last
+          expect(created_workflow.agent_privileges).to match_array(
+            ::Ai::DuoWorkflows::Workflow::AgentPrivileges::DEFAULT_PRIVILEGES
+          )
+        end
+      end
+
+      context 'when pre_approved_agent_privileges is not provided' do
+        let(:params) do
+          {
+            project_id: project.id,
+            agent_privileges: ::Ai::DuoWorkflows::Workflow::AgentPrivileges::DEFAULT_PRIVILEGES
+          }
+        end
+
+        it 'creates a workflow with the default pre_approved_agent_privileges' do
+          post api(path, user), params: params
+          expect(response).to have_gitlab_http_status(:created)
+
+          created_workflow = Ai::DuoWorkflows::Workflow.last
+          expect(created_workflow.pre_approved_agent_privileges).to match_array(
+            ::Ai::DuoWorkflows::Workflow::AgentPrivileges::DEFAULT_PRIVILEGES
+          )
+        end
+      end
+
+      context 'when pre_approved_agent_privileges has invalid privilege' do
+        let(:params) do
+          {
+            project_id: project.id,
+            agent_privileges: [::Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES],
+            pre_approved_agent_privileges: [999]
+          }
+        end
+
+        it 'returns bad request' do
+          post api(path, user), params: params
+          expect(response).to have_gitlab_http_status(:bad_request)
+        end
+      end
+
+      context 'when pre_approved_agent_privileges contains privilege not in agent_privileges' do
+        let(:params) do
+          {
+            project_id: project.id,
+            agent_privileges: [::Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES],
+            pre_approved_agent_privileges: [::Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_ONLY_GITLAB]
+          }
+        end
+
+        it 'returns bad request' do
+          post api(path, user), params: params
+          expect(response).to have_gitlab_http_status(:bad_request)
+        end
+      end
+
+      context 'when allow_agent_to_request_user is not provided' do
+        it 'creates a workflow with the default of true' do
+          post api(path, user), params: params.except(:allow_agent_to_request_user)
+          expect(response).to have_gitlab_http_status(:created)
+
+          created_workflow = Ai::DuoWorkflows::Workflow.last
+          expect(created_workflow.allow_agent_to_request_user).to eq(true)
+        end
+      end
+
+      context 'when workflow definition is not provided' do
+        let(:params) { { project_id: project.id } }
+
+        it 'creates a workflow with the default workflow_definition' do
+          post api(path, user), params: params
+          expect(response).to have_gitlab_http_status(:created)
+
+          created_workflow = Ai::DuoWorkflows::Workflow.last
+          expect(created_workflow.workflow_definition).to eq('software_development')
+        end
       end
 
       context 'when authenticated with a token that has the ai_workflows scope' do
-        it 'is successful' do
-          post api(path, oauth_access_token: oauth_token), params: params
+        it 'is forbidden' do
+          post api(path, oauth_access_token: ai_workflows_oauth_token), params: params
 
-          expect(response).to have_gitlab_http_status(:created)
+          expect(response).to have_gitlab_http_status(:forbidden)
         end
       end
 
@@ -81,258 +284,149 @@ RSpec.describe API::Ai::DuoWorkflows::Workflows, feature_category: :duo_workflow
 
         it_behaves_like 'workflow access is forbidden'
       end
-    end
-  end
 
-  describe 'GET /ai/duo_workflows/workflows/:id' do
-    let(:path) { "/ai/duo_workflows/workflows/#{workflow.id}" }
+      context 'with namespace-level workflow' do
+        let(:container) { { namespace_id: group.id } }
 
-    it 'returns the Ai::DuoWorkflows::Workflow' do
-      get api(path, user)
+        before do
+          group.namespace_settings.update!(duo_features_enabled: false)
+          group.reload
+        end
 
-      expect(response).to have_gitlab_http_status(:ok)
-      expect(json_response['id']).to eq(workflow.id)
-    end
-
-    context 'when authenticated with a token that has the ai_workflows scope' do
-      it 'is successful' do
-        get api(path, oauth_access_token: oauth_token)
-
-        expect(response).to have_gitlab_http_status(:ok)
+        it_behaves_like 'workflow access is forbidden'
       end
     end
 
-    context 'when duo_features_enabled settings is turned off' do
-      before do
-        workflow.project.project_setting.update!(duo_features_enabled: false)
-        workflow.project.reload
+    context 'when start_workflow is true' do
+      before_all do
+        project.project_setting.update!(duo_remote_flows_enabled: true)
       end
 
-      it 'returns forbidden' do
-        get api(path, user)
-        expect(response).to have_gitlab_http_status(:forbidden)
-      end
-    end
+      shared_examples 'starts duo workflow execution in CI' do
+        it 'creates a pipeline to run the workflow' do
+          expect_next_instance_of(Ci::CreatePipelineService) do |pipeline_service|
+            expect(pipeline_service).to receive(:execute).and_call_original
+          end
 
-    context 'with a workflow belonging to a different user' do
-      let(:workflow) { create(:duo_workflows_workflow) }
-
-      it 'returns 404' do
-        get api(path, user)
-        expect(response).to have_gitlab_http_status(:not_found)
-      end
-    end
-  end
-
-  describe 'POST /ai/duo_workflows/workflows/:id/checkpoints' do
-    let(:current_time) { Time.current }
-    let(:thread_ts) { current_time.to_s }
-    let(:later_thread_ts) { (current_time + 1.second).to_s }
-    let(:parent_ts) { (current_time - 1.second).to_s }
-    let(:checkpoint) { { key: 'value' } }
-    let(:metadata) { { key: 'value' } }
-    let(:params) { { thread_ts: thread_ts, checkpoint: checkpoint, parent_ts: parent_ts, metadata: metadata } }
-    let(:path) { "/ai/duo_workflows/workflows/#{workflow.id}/checkpoints" }
-
-    it 'allows creating multiple checkpoints for a workflow' do
-      expect do
-        post api(path, user), params: params
-        expect(response).to have_gitlab_http_status(:created)
-
-        post api(path, user), params: params.merge(thread_ts: later_thread_ts, parent_ts: thread_ts)
-        expect(response).to have_gitlab_http_status(:created)
-      end.to change { workflow.reload.checkpoints.count }.by(2)
-
-      expect(json_response['id']).to eq(Ai::DuoWorkflows::Checkpoint.last.id)
-    end
-
-    context 'when authenticated with a token that has the ai_workflows scope' do
-      it 'is successful' do
-        post api(path, oauth_access_token: oauth_token),
-          params: params.merge(thread_ts: later_thread_ts, parent_ts: thread_ts)
-
-        expect(response).to have_gitlab_http_status(:created)
-      end
-    end
-
-    it 'fails if the thread_ts is an empty string' do
-      post api(path, user), params: params.merge(thread_ts: '')
-      expect(response).to have_gitlab_http_status(:bad_request)
-      expect(json_response['message']).to include("can't be blank")
-    end
-  end
-
-  describe 'GET /ai/duo_workflows/workflows/:id/checkpoints' do
-    let(:path) { "/ai/duo_workflows/workflows/#{workflow.id}/checkpoints" }
-
-    it 'returns the checkpoints in descending order of thread_ts' do
-      checkpoint1 = create(:duo_workflows_checkpoint, workflow: workflow)
-      checkpoint2 = create(:duo_workflows_checkpoint, workflow: workflow)
-      workflow.checkpoints << checkpoint1
-      workflow.checkpoints << checkpoint2
-
-      get api(path, user)
-      expect(response).to have_gitlab_http_status(:ok)
-      expect(json_response.pluck('id')).to eq([checkpoint2.id, checkpoint1.id])
-      expect(json_response.pluck('thread_ts')).to eq([checkpoint2.thread_ts, checkpoint1.thread_ts])
-      expect(json_response.pluck('parent_ts')).to eq([checkpoint2.parent_ts, checkpoint1.parent_ts])
-      expect(json_response[0]).to have_key('checkpoint')
-      expect(json_response[0]).to have_key('metadata')
-    end
-  end
-
-  describe 'POST /ai/duo_workflows/workflows/:id/events' do
-    let(:path) { "/ai/duo_workflows/workflows/#{workflow.id}/events" }
-    let(:params) do
-      {
-        event_type: 'message',
-        message: 'Hello, World!'
-      }
-    end
-
-    context 'when success' do
-      it 'creates a new event' do
-        expect do
           post api(path, user), params: params
+          expect(json_response['id']).to eq(Ai::DuoWorkflows::Workflow.last.id)
+          expect(json_response['workload']['id']).to eq(Ci::Workloads::Workload.last.id)
+          expect(::Ci::Pipeline.last.project_id).to eq(project.id)
+        end
+      end
+
+      shared_examples 'workflow execution blocked in CI' do
+        it 'does not start a CI pipeline' do
+          post api(path, user), params: params
+
+          expect(json_response.dig('workload', 'id')).to eq(nil)
+          expect(json_response.dig('workload', 'message')).to eq('Can not execute workflow in CI')
+        end
+      end
+
+      let(:params) do
+        {
+          project_id: project.id,
+          start_workflow: true,
+          goal: 'Print hello world'
+        }
+      end
+
+      before do
+        allow_next_instance_of(::Ai::DuoWorkflow::DuoWorkflowService::Client) do |client|
+          allow(client).to receive(:generate_token).and_return({ status: "success", token: "an-encrypted-token" })
+        end
+        allow_next_instance_of(::Ai::DuoWorkflows::CreateOauthAccessTokenService) do |service|
+          allow(service).to receive(:execute).and_return({ status: :success,
+oauth_access_token: instance_double('Doorkeeper::AccessToken', plaintext_token: 'oauth_token') })
+        end
+      end
+
+      it_behaves_like 'starts duo workflow execution in CI'
+
+      context 'when Feature flag is disabled' do
+        before do
+          stub_feature_flags(duo_workflow_in_ci: false)
+        end
+
+        include_examples 'workflow execution blocked in CI'
+      end
+
+      context 'when duo_remote_flows_enabled settings is turned off' do
+        before do
+          project.project_setting.update!(duo_remote_flows_enabled: false)
+          project.reload
+        end
+
+        include_examples 'workflow execution blocked in CI'
+      end
+
+      context 'when ci pipeline could not be created' do
+        let(:pipeline) do
+          instance_double('Ci::Pipeline', created_successfully?: false, full_error_messages: 'full error messages')
+        end
+
+        let(:service_response) { ServiceResponse.error(message: 'Error in creating pipeline', payload: pipeline) }
+
+        before do
+          allow_next_instance_of(::Ci::CreatePipelineService) do |instance|
+            allow(instance).to receive(:execute).and_return(service_response)
+          end
+        end
+
+        it 'does not start a pipeline to execute workflow' do
+          post api(path, user), params: params
+          expect(json_response['id']).to eq(Ai::DuoWorkflows::Workflow.last.id)
+          expect(json_response.dig('workload', 'id')).to eq(nil)
+          expect(json_response.dig('workload', 'message')).to eq('Error in creating workload: full error messages')
+        end
+      end
+
+      context 'when duo_workflow_use_composite_identity feature flag is disabled' do
+        it 'uses regular OAuth token' do
+          stub_feature_flags(duo_workflow_use_composite_identity: false)
+          expect(::Ai::DuoWorkflows::CreateCompositeOauthAccessTokenService).not_to receive(:new)
+          expect(::Ai::DuoWorkflows::CreateOauthAccessTokenService).to receive(:new)
+
+          post api(path, user), params: params
+
           expect(response).to have_gitlab_http_status(:created)
-        end.to change { workflow.events.count }.by(1)
-        expect(json_response['id']).to eq(Ai::DuoWorkflows::Event.last.id)
-        expect(json_response['event_type']).to eq('message')
-        expect(json_response['message']).to eq('Hello, World!')
-        expect(json_response['event_status']).to eq('queued')
+        end
+
+        it_behaves_like 'starts duo workflow execution in CI'
       end
 
-      context 'when authenticated with a token that has the ai_workflows scope' do
-        it 'is successful' do
-          expect do
-            post api(path, oauth_access_token: oauth_token), params: params
-            expect(response).to have_gitlab_http_status(:created)
-          end.to change { workflow.events.count }.by(1)
+      context 'when source_branch is provided' do
+        let(:params) do
+          {
+            project_id: project.id,
+            start_workflow: true,
+            goal: 'Print hello world',
+            source_branch: 'feature-branch'
+          }
+        end
+
+        it 'passes source_branch to StartWorkflowService' do
+          expect(::Ai::DuoWorkflows::StartWorkflowService).to receive(:new).with(
+            workflow: anything,
+            params: hash_including(source_branch: 'feature-branch')
+          ).and_call_original
+
+          post api(path, user), params: params
+
+          expect(response).to have_gitlab_http_status(:created)
         end
       end
-    end
 
-    context 'when required parameters are missing' do
-      it 'returns bad request when event_type is missing' do
-        post api(path, user), params: params.except(:event_type)
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response['error']).to include("event_type is missing")
-      end
+      context 'when environment argument has invalid value' do
+        let(:params) { super().merge(environment: 'invalid') }
 
-      it 'returns bad request when message is missing' do
-        post api(path, user), params: params.except(:message)
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response['error']).to include("message is missing")
-      end
-    end
+        it 'returns bad request' do
+          post api(path, user), params: params
 
-    context 'when invalid event_type is provided' do
-      it 'returns bad request' do
-        post api(path, user), params: params.merge(event_type: 'invalid_event_type')
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response['error']).to include("event_type does not have a valid value")
-      end
-    end
-
-    context 'with a workflow belonging to a different user' do
-      let(:workflow) { create(:duo_workflows_workflow) }
-
-      it 'returns 404' do
-        post api(path, user), params: params
-        expect(response).to have_gitlab_http_status(:not_found)
-      end
-    end
-  end
-
-  describe 'GET /ai/duo_workflows/workflows/:id/events' do
-    let(:path) { "/ai/duo_workflows/workflows/#{workflow.id}/events" }
-
-    it 'returns queued events for the workflow' do
-      event1 = create(:duo_workflows_event, workflow: workflow, event_status: :queued)
-      event2 = create(:duo_workflows_event, workflow: workflow, event_status: :queued)
-
-      get api(path, user)
-      expect(response).to have_gitlab_http_status(:ok)
-      expect(json_response.size).to eq(2)
-      # rubocop:disable Rails/Pluck -- json_response is an array of hashes, we can't use pluck
-      expect(json_response.map { |e| e['id'] }).to contain_exactly(event1.id, event2.id)
-      expect(json_response.map { |e| e['event_status'] }).to all(eq('queued'))
-      # rubocop:enable Rails/Pluck
-    end
-
-    it 'returns empty array if no queued events' do
-      create(:duo_workflows_event, workflow: workflow, event_status: :delivered)
-
-      get api(path, user)
-      expect(response).to have_gitlab_http_status(:ok)
-      expect(json_response).to be_empty
-    end
-
-    context 'with a workflow belonging to a different user' do
-      let(:workflow) { create(:duo_workflows_workflow) }
-
-      it 'returns 404' do
-        get api(path, user)
-        expect(response).to have_gitlab_http_status(:not_found)
-      end
-    end
-  end
-
-  describe 'PUT /ai/duo_workflows/workflows/:id/events/:event_id' do
-    let(:event) { create(:duo_workflows_event, workflow: workflow, event_status: :queued) }
-    let(:path) { "/ai/duo_workflows/workflows/#{workflow.id}/events/#{event.id}" }
-    let(:params) { { event_status: 'delivered' } }
-
-    context 'when success' do
-      it 'updates the event status' do
-        put api(path, user), params: params
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(json_response['id']).to eq(event.id)
-        expect(json_response['event_status']).to eq('delivered')
-        expect(event.reload.event_status).to eq('delivered')
-      end
-
-      context 'when authenticated with a token that has the ai_workflows scope' do
-        it 'is successful' do
-          put api(path, oauth_access_token: oauth_token), params: params
-          expect(response).to have_gitlab_http_status(:ok)
+          expect(response).to have_gitlab_http_status(:bad_request)
+          expect(json_response).to eq({ "error" => "environment does not have a valid value" })
         end
-      end
-    end
-
-    context 'when invalid event_status is provided' do
-      it 'returns bad request' do
-        put api(path, user), params: { event_status: 'InvalidStatus' }
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response['error']).to include("event_status does not have a valid value")
-      end
-    end
-
-    context 'when the event does not exist' do
-      let(:path) { "/ai/duo_workflows/workflows/#{workflow.id}/events/0" }
-
-      it 'returns 404' do
-        put api(path, user), params: params
-        expect(response).to have_gitlab_http_status(:not_found)
-      end
-    end
-
-    context 'with a workflow belonging to a different user' do
-      let(:workflow) { create(:duo_workflows_workflow) }
-
-      it 'returns 404' do
-        put api(path, user), params: params
-        expect(response).to have_gitlab_http_status(:not_found)
-      end
-    end
-
-    context 'with an event belonging to a different workflow' do
-      let(:other_workflow) { create(:duo_workflows_workflow, user: user, project: project) }
-      let(:event) { create(:duo_workflows_event, workflow: other_workflow) }
-
-      it 'returns 404' do
-        put api(path, user), params: params
-        expect(response).to have_gitlab_http_status(:not_found)
       end
     end
   end
@@ -340,23 +434,91 @@ RSpec.describe API::Ai::DuoWorkflows::Workflows, feature_category: :duo_workflow
   describe 'POST /ai/duo_workflows/direct_access' do
     let(:path) { '/ai/duo_workflows/direct_access' }
 
+    let(:post_without_params) { post api(path, user) }
+    let(:post_with_definition) { post api(path, user), params: { workflow_definition: workflow_definition } }
+
     before do
       allow(Gitlab.config.duo_workflow).to receive(:service_url).and_return duo_workflow_service_url
       stub_config(duo_workflow: {
         executor_binary_url: 'https://example.com/executor',
+        executor_binary_urls: {
+          'linux/arm' => 'https://example.com/linux-arm-executor.tar.gz',
+          'darwin/arm64' => 'https://example.com/darwin-arm64-executor.tar.gz'
+        },
         service_url: duo_workflow_service_url,
         executor_version: 'v1.2.3',
         secure: true
       })
     end
 
-    context 'when the duo_workflows feature flag is disabled for the user' do
+    context 'when the duo_workflows is disabled for the user' do
       before do
         stub_feature_flags(duo_workflow: false)
       end
 
+      context 'when workflow_definition is software_developer' do
+        let(:workflow_definition) { 'software_developer' }
+
+        it 'returns not found' do
+          post_with_definition
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+
+      context 'when workflow_definition is chat' do
+        let(:workflow_definition) { 'chat' }
+
+        it 'process request further' do
+          post_with_definition
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+        end
+      end
+
+      context 'when workflow_definition is omitted' do
+        it 'process request further' do
+          post_without_params
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+        end
+      end
+    end
+
+    context 'when agentic_chat feature flag is disabled for the user' do
+      before do
+        stub_feature_flags(duo_agentic_chat: false)
+      end
+
+      context 'when workflow_definition is chat' do
+        let(:workflow_definition) { 'chat' }
+
+        it 'returns not found' do
+          post_with_definition
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+
+      context 'when workflow_definition is software_developer' do
+        let(:workflow_definition) { 'software_developer' }
+
+        it 'process request further' do
+          post_with_definition
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+        end
+      end
+    end
+
+    context 'when the duo_workflows and agentic_chat feature flag is disabled for the user' do
+      before do
+        stub_feature_flags(duo_workflow: false)
+        stub_feature_flags(duo_agentic_chat: false)
+      end
+
       it 'returns not found' do
-        post api(path, user)
+        post_without_params
 
         expect(response).to have_gitlab_http_status(:not_found)
       end
@@ -366,7 +528,7 @@ RSpec.describe API::Ai::DuoWorkflows::Workflows, feature_category: :duo_workflow
       it 'returns api error' do
         allow(Gitlab::ApplicationRateLimiter).to receive(:throttled_request?).and_return(true)
 
-        post api(path, user)
+        post_without_params
 
         expect(response).to have_gitlab_http_status(:too_many_requests)
       end
@@ -379,7 +541,7 @@ RSpec.describe API::Ai::DuoWorkflows::Workflows, feature_category: :duo_workflow
 message: 'Duo workflow is not enabled for user' })
         end
 
-        post api(path, user)
+        post_without_params
 
         expect(response).to have_gitlab_http_status(:forbidden)
       end
@@ -392,37 +554,53 @@ message: 'Duo workflow is not enabled for user' })
 message: "could not generate token" })
         end
 
-        post api(path, user)
+        post_without_params
 
         expect(response).to have_gitlab_http_status(:bad_request)
       end
     end
 
     context 'when success' do
+      let(:gitlab_rails_token_expires_at) { 2.hours.from_now.to_i }
+      let(:duo_workflow_service_token_expires_at) { 1.hour.from_now.to_i }
+
       before do
-        allow(Gitlab::CloudConnector).to receive(:ai_headers).with(user).and_return({ header_key: 'header_value' })
+        allow(::CloudConnector).to receive(:ai_headers).with(user).and_return({ header_key: 'header_value' })
+        allow_next_instance_of(::Gitlab::Tracking::StandardContext) do |context|
+          allow(context).to receive(:gitlab_team_member?).and_return(false)
+          allow(context).to receive(:gitlab_team_member?).with(user.id).and_return(true)
+        end
         allow_next_instance_of(::Ai::DuoWorkflows::CreateOauthAccessTokenService) do |service|
           allow(service).to receive(:execute).and_return({ status: :success,
-oauth_access_token: instance_double('Doorkeeper::AccessToken', plaintext_token: 'oauth_token') })
+oauth_access_token: instance_double('Doorkeeper::AccessToken', plaintext_token: 'oauth_token',
+  expires_at: gitlab_rails_token_expires_at) })
         end
         allow_next_instance_of(::Ai::DuoWorkflow::DuoWorkflowService::Client) do |client|
-          allow(client).to receive(:generate_token).and_return({ status: :success, token: 'duo_workflow_token' })
+          allow(client).to receive(:generate_token).and_return({ status: :success, token: 'duo_workflow_token',
+expires_at: duo_workflow_service_token_expires_at })
         end
       end
 
       it 'returns access payload' do
-        post api(path, user)
+        post_without_params
 
         expect(response).to have_gitlab_http_status(:created)
         expect(json_response['gitlab_rails']['base_url']).to eq(Gitlab.config.gitlab.url)
         expect(json_response['gitlab_rails']['token']).to eq('oauth_token')
+        expect(json_response['gitlab_rails']['token_expires_at']).to eq(gitlab_rails_token_expires_at)
         expect(json_response['duo_workflow_service']['base_url']).to eq("duo-workflow-service.example.com:50052")
         expect(json_response['duo_workflow_service']['token']).to eq('duo_workflow_token')
         expect(json_response['duo_workflow_service']['headers']['header_key']).to eq("header_value")
         expect(json_response['duo_workflow_service']['secure']).to eq(Gitlab::DuoWorkflow::Client.secure?)
+        expect(json_response['duo_workflow_service']['token_expires_at']).to eq(duo_workflow_service_token_expires_at)
         expect(json_response['duo_workflow_executor']['executor_binary_url']).to eq('https://example.com/executor')
         expect(json_response['duo_workflow_executor']['version']).to eq('v1.2.3')
         expect(json_response['workflow_metadata']['extended_logging']).to eq(true)
+        expect(json_response['workflow_metadata']['is_team_member']).to eq(true)
+        expect(json_response['duo_workflow_executor']['executor_binary_urls']).to eq({
+          'linux/arm' => 'https://example.com/linux-arm-executor.tar.gz',
+          'darwin/arm64' => 'https://example.com/darwin-arm64-executor.tar.gz'
+        })
       end
 
       context 'when duo_workflow_extended_logging is disabled' do
@@ -431,7 +609,7 @@ oauth_access_token: instance_double('Doorkeeper::AccessToken', plaintext_token: 
         end
 
         it 'returns workflow_metadata.extended_logging: false' do
-          post api(path, user)
+          post_without_params
 
           expect(response).to have_gitlab_http_status(:created)
           expect(json_response['workflow_metadata']['extended_logging']).to eq(false)
@@ -439,48 +617,283 @@ oauth_access_token: instance_double('Doorkeeper::AccessToken', plaintext_token: 
       end
 
       context 'when authenticated with a token that has the ai_workflows scope' do
-        it 'succeeds' do
-          post api(path, oauth_access_token: oauth_token)
+        it 'is forbidden' do
+          post api(path, oauth_access_token: ai_workflows_oauth_token)
 
-          expect(response).to have_gitlab_http_status(:created)
+          expect(response).to have_gitlab_http_status(:forbidden)
         end
       end
     end
   end
 
-  describe 'PATCH /ai/duo_workflows/workflows/:id' do
-    let(:path) { "/ai/duo_workflows/workflows/#{workflow.id}" }
+  describe 'GET /ai/duo_workflows/ws' do
+    let(:path) { '/ai/duo_workflows/ws' }
 
-    context 'when update workflow status service returns error' do
-      before do
-        allow_next_instance_of(::Ai::DuoWorkflows::UpdateWorkflowStatusService) do |service|
-          allow(service).to receive(:execute).and_return(ServiceResponse.error(reason: :bad_request,
-            message: 'Cannot update workflow status'))
+    include_context 'workhorse headers'
+
+    before do
+      allow_next_instance_of(::Ai::DuoWorkflows::CreateOauthAccessTokenService) do |service|
+        allow(service).to receive(:execute).and_return({
+          status: :success,
+          oauth_access_token: instance_double('Doorkeeper::AccessToken', plaintext_token: 'oauth_token')
+        })
+      end
+
+      allow(Gitlab::DuoWorkflow::Client).to receive_messages(
+        url: 'duo-workflow-service.example.com:50052',
+        secure?: true
+      )
+
+      allow(::CloudConnector::Tokens).to receive(:get).and_return('token')
+    end
+
+    context 'when user is authenticated' do
+      it 'returns the websocket configuration with proper headers' do
+        get api(path, user), headers: workhorse_headers
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(response.media_type).to eq(Gitlab::Workhorse::INTERNAL_API_CONTENT_TYPE)
+
+        expect(json_response['DuoWorkflow']['Headers']).to include(
+          'x-gitlab-oauth-token' => 'oauth_token',
+          'authorization' => 'Bearer token',
+          'x-gitlab-authentication-type' => 'oidc',
+          'x-gitlab-enabled-feature-flags' => anything,
+          'x-gitlab-instance-id' => anything,
+          'x-gitlab-version' => Gitlab.version_info.to_s,
+          'x-gitlab-unidirectional-streaming' => 'enabled'
+        )
+
+        expect(json_response['DuoWorkflow']['ServiceURI']).to eq('duo-workflow-service.example.com:50052')
+        expect(json_response['DuoWorkflow']['Secure']).to eq(true)
+      end
+
+      context 'when duo_agent_platform_disable_direct_http is disabled' do
+        before do
+          stub_feature_flags(duo_agent_platform_disable_direct_http: false)
+        end
+
+        it 'returns the websocket configuration with proper headers' do
+          get api(path, user), headers: workhorse_headers
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(response.media_type).to eq(Gitlab::Workhorse::INTERNAL_API_CONTENT_TYPE)
+
+          expect(json_response['DuoWorkflow']['Headers']).to include(
+            'x-gitlab-base-url' => Gitlab.config.gitlab.url,
+            'x-gitlab-oauth-token' => 'oauth_token',
+            'authorization' => 'Bearer token',
+            'x-gitlab-authentication-type' => 'oidc',
+            'x-gitlab-enabled-feature-flags' => anything,
+            'x-gitlab-instance-id' => anything,
+            'x-gitlab-version' => Gitlab.version_info.to_s,
+            'x-gitlab-unidirectional-streaming' => 'enabled'
+          )
+
+          expect(json_response['DuoWorkflow']['ServiceURI']).to eq('duo-workflow-service.example.com:50052')
+          expect(json_response['DuoWorkflow']['Secure']).to eq(true)
         end
       end
 
-      it 'returns http error status and error message' do
-        patch api(path, user), params: { status_event: "finish" }
+      context 'when self_hosted_agent_platform feature flag is enabled' do
+        let_it_be(:self_hosted_model) do
+          create(:ai_self_hosted_model, model: :claude_3, identifier: 'claude-3-7-sonnet-20250219')
+        end
 
-        expect(response).to have_gitlab_http_status(:bad_request)
-        expect(json_response['message']).to eq('Cannot update workflow status')
+        let_it_be_with_refind(:duo_agent_platform_setting) do
+          create(:ai_feature_setting, :duo_agent_platform, self_hosted_model: self_hosted_model)
+        end
+
+        before do
+          stub_feature_flags(self_hosted_agent_platform: true)
+        end
+
+        it 'includes model metadata headers in the response' do
+          get api(path, user), headers: workhorse_headers
+
+          expect(response).to have_gitlab_http_status(:ok)
+
+          headers = json_response['DuoWorkflow']['Headers']
+          expect(headers).to include(
+            'x-gitlab-oauth-token' => 'oauth_token',
+            'x-gitlab-unidirectional-streaming' => 'enabled',
+            'x-gitlab-agent-platform-model-metadata' => be_a(String)
+          )
+
+          metadata = ::Gitlab::Json.parse(headers['x-gitlab-agent-platform-model-metadata'])
+          expect(metadata).to include(
+            'provider' => 'openai',
+            'name' => 'claude_3',
+            'identifier' => self_hosted_model.identifier,
+            'api_key' => self_hosted_model.api_token,
+            'endpoint' => self_hosted_model.endpoint
+          )
+        end
+
+        it 'creates ModelMetadata with the correct feature setting' do
+          expect(::Gitlab::Llm::AiGateway::AgentPlatform::ModelMetadata).to receive(:new)
+            .with(feature_setting: duo_agent_platform_setting)
+            .and_call_original
+
+          get api(path, user), headers: workhorse_headers
+        end
+
+        context 'when ModelMetadata returns nil' do
+          it 'does not include model metadata headers' do
+            duo_agent_platform_setting.destroy!
+
+            get api(path, user), headers: workhorse_headers
+
+            expect(response).to have_gitlab_http_status(:ok)
+
+            headers = json_response['DuoWorkflow']['Headers']
+            expect(headers).to include(
+              'x-gitlab-oauth-token' => 'oauth_token',
+              'x-gitlab-unidirectional-streaming' => 'enabled'
+            )
+            expect(headers).not_to have_key('x-gitlab-agent-platform-model-metadata')
+          end
+        end
+
+        context 'when feature setting is disabled' do
+          it 'does not include model metadata headers when provider is disabled' do
+            duo_agent_platform_setting.update!(provider: :disabled)
+
+            get api(path, user), headers: workhorse_headers
+
+            expect(response).to have_gitlab_http_status(:ok)
+
+            headers = json_response['DuoWorkflow']['Headers']
+            expect(headers).to include(
+              'x-gitlab-oauth-token' => 'oauth_token',
+              'x-gitlab-unidirectional-streaming' => 'enabled'
+            )
+            expect(headers).not_to have_key('x-gitlab-agent-platform-model-metadata')
+          end
+        end
+      end
+
+      context 'when self_hosted_agent_platform feature flag is disabled' do
+        let_it_be(:self_hosted_model) do
+          create(:ai_self_hosted_model, model: :claude_3, identifier: 'claude-3-7-sonnet-20250219')
+        end
+
+        let_it_be_with_refind(:duo_agent_platform_setting) do
+          create(:ai_feature_setting, :duo_agent_platform, self_hosted_model: self_hosted_model)
+        end
+
+        before do
+          stub_feature_flags(self_hosted_agent_platform: false)
+        end
+
+        it 'does not include model metadata headers' do
+          expect(::Gitlab::Llm::AiGateway::AgentPlatform::ModelMetadata).not_to receive(:new)
+
+          get api(path, user), headers: workhorse_headers
+
+          expect(response).to have_gitlab_http_status(:ok)
+
+          headers = json_response['DuoWorkflow']['Headers']
+          expect(headers).to include(
+            'x-gitlab-oauth-token' => 'oauth_token',
+            'x-gitlab-unidirectional-streaming' => 'enabled'
+          )
+          expect(headers).not_to have_key('x-gitlab-agent-platform-model-metadata')
+        end
+
+        it 'returns the standard websocket configuration' do
+          get api(path, user), headers: workhorse_headers
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(response.media_type).to eq(Gitlab::Workhorse::INTERNAL_API_CONTENT_TYPE)
+
+          expect(json_response['DuoWorkflow']['Headers']).to include(
+            'x-gitlab-oauth-token' => 'oauth_token',
+            'authorization' => 'Bearer token',
+            'x-gitlab-authentication-type' => 'oidc',
+            'x-gitlab-enabled-feature-flags' => anything,
+            'x-gitlab-instance-id' => anything,
+            'x-gitlab-version' => Gitlab.version_info.to_s,
+            'x-gitlab-unidirectional-streaming' => 'enabled'
+          )
+
+          expect(json_response['DuoWorkflow']['ServiceURI']).to eq('duo-workflow-service.example.com:50052')
+          expect(json_response['DuoWorkflow']['Secure']).to eq(true)
+        end
+      end
+
+      context 'when the duo_workflows and agentic_chat feature flag is disabled for the user' do
+        before do
+          stub_feature_flags(duo_workflow: false)
+          stub_feature_flags(duo_agentic_chat: false)
+        end
+
+        it 'returns not found' do
+          get api(path, user), headers: workhorse_headers
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
       end
     end
 
-    context 'when update workflow status service returns success' do
+    context 'when CreateOauthAccessTokenService returns an error' do
       before do
-        allow_next_instance_of(::Ai::DuoWorkflows::UpdateWorkflowStatusService) do |service|
-          allow(service).to receive(:execute).and_return(ServiceResponse.success(payload: { workflow: workflow },
-            message: 'Workflow status updated'))
+        allow_next_instance_of(::Ai::DuoWorkflows::CreateOauthAccessTokenService) do |service|
+          allow(service).to receive(:execute).and_return({
+            status: :error,
+            http_status: :unauthorized,
+            message: 'Failed to generate OAuth token'
+          })
         end
       end
 
-      it 'returns http status ok' do
-        patch api(path, user), params: { status_event: "finish" }
+      it 'returns an error response' do
+        get api(path, user), headers: workhorse_headers
 
-        expect(response).to have_gitlab_http_status(:ok)
-        expect(json_response['workflow']['id']).to eq(workflow.id)
+        expect(response).to have_gitlab_http_status(:unauthorized)
+        expect(json_response['message']).to eq('Failed to generate OAuth token')
       end
+    end
+
+    context 'when Workhorse header is missing' do
+      it 'returns an error response' do
+        get api(path, user)
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+      end
+    end
+
+    context 'when authenticated with a token that has the ai_workflows scope' do
+      it 'is forbidden' do
+        get api(path, oauth_access_token: ai_workflows_oauth_token), headers: workhorse_headers
+
+        expect(response).to have_gitlab_http_status(:forbidden)
+      end
+    end
+  end
+
+  describe 'GET /ai/duo_workflows/workflows/agent_privileges' do
+    let(:path) { "/ai/duo_workflows/workflows/agent_privileges" }
+
+    it 'returns a static set of privileges' do
+      get api(path, user)
+
+      expect(response).to have_gitlab_http_status(:ok)
+
+      all_privileges_count = ::Ai::DuoWorkflows::Workflow::AgentPrivileges::ALL_PRIVILEGES.count
+      expect(json_response['all_privileges'].count).to eq(all_privileges_count)
+
+      privilege1 = json_response['all_privileges'][0]
+      expect(privilege1['id']).to eq(1)
+      expect(privilege1['name']).to eq('read_write_files')
+      expect(privilege1['description']).to eq('Allow local filesystem read/write access')
+      expect(privilege1['default_enabled']).to eq(true)
+
+      privilege4 = json_response['all_privileges'][3]
+      expect(privilege4['id']).to eq(4)
+      expect(privilege4['name']).to eq('run_commands')
+      expect(privilege4['description']).to eq('Allow running any commands')
+      expect(privilege4['default_enabled']).to eq(false)
     end
   end
 end

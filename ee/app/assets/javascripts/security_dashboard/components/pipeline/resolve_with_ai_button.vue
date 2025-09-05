@@ -1,30 +1,29 @@
 <script>
-import { GlButton, GlTooltipDirective } from '@gitlab/ui';
+import { GlButton } from '@gitlab/ui';
 import { v4 as uuidv4 } from 'uuid';
 import aiResponseSubscription from 'ee/graphql_shared/subscriptions/ai_completion_response.subscription.graphql';
 import aiResolveVulnerability from 'ee/vulnerabilities/graphql/ai_resolve_vulnerability.mutation.graphql';
 import securityFindingCreateVulnerability from 'ee/vulnerabilities/graphql/security_finding_create_vulnerability.mutation.graphql';
+import ResolveWithAiInfoPopover from 'ee/security_dashboard/components/pipeline/resolve_with_ai_info_popover.vue';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import {
   TYPENAME_USER,
   TYPENAME_MERGE_REQUEST,
   TYPENAME_VULNERABILITY,
 } from '~/graphql_shared/constants';
-import { visitUrl } from '~/lib/utils/url_utility';
 
 const CLIENT_SUBSCRIPTION_ID = uuidv4();
 
 export default {
   components: {
     GlButton,
-  },
-  directives: {
-    GlTooltip: GlTooltipDirective,
+    ResolveWithAiInfoPopover,
   },
   props: {
     mergeRequestId: {
       type: [String, Number],
-      required: true,
+      required: false,
+      default: null,
     },
     findingUuid: {
       type: String,
@@ -36,11 +35,16 @@ export default {
       required: false,
       default: null,
     },
+    showPublicProjectWarning: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   data() {
     return {
       isResolving: false,
-      createdVulnerabiltyId: null,
+      createdVulnerabilityId: null,
     };
   },
   apollo: {
@@ -68,8 +72,7 @@ export default {
             this.handleError(errors[0]);
           } else if (content) {
             this.stopResolveWithAISubscription();
-            this.$emit('success');
-            visitUrl(content);
+            this.$emit('success', content);
           }
         },
         error(e) {
@@ -83,8 +86,8 @@ export default {
       return convertToGraphQLId(TYPENAME_MERGE_REQUEST, this.mergeRequestId);
     },
     vulnerabilityGraphqlId() {
-      if (this.createdVulnerabiltyId) {
-        return this.createdVulnerabiltyId;
+      if (this.createdVulnerabilityId) {
+        return this.createdVulnerabilityId;
       }
       if (this.vulnerabilityId) {
         return convertToGraphQLId(TYPENAME_VULNERABILITY, this.vulnerabilityId);
@@ -103,10 +106,7 @@ export default {
           },
         })
         .then(({ data }) => {
-          this.createdVulnerabiltyId = data.securityFindingCreateVulnerability.vulnerability.id;
-        })
-        .catch((e) => {
-          this.handleError(e);
+          this.createdVulnerabilityId = data.securityFindingCreateVulnerability.vulnerability.id;
         });
     },
     resolveVulnerabilityWithAi() {
@@ -116,7 +116,7 @@ export default {
           variables: {
             clientSubscriptionId: CLIENT_SUBSCRIPTION_ID,
             resourceId: this.vulnerabilityGraphqlId,
-            suggestionMergeRequestId: this.mergeRequestGraphQLId,
+            ...(this.mergeRequestId && { vulnerableMergeRequestId: this.mergeRequestGraphQLId }),
           },
         })
         .then(({ data }) => {
@@ -140,9 +140,15 @@ export default {
       this.isResolving = true;
       // if there is no vulnerability then kick of the mutation to create one
       if (!this.vulnerabilityId) {
-        await this.createVulnerabilityForFinding();
+        try {
+          await this.createVulnerabilityForFinding();
+        } catch (e) {
+          this.handleError(e);
+          return;
+        }
       }
       this.startResolveWithAISubscription();
+      this.$emit('resolveStart');
     },
     handleError(e) {
       // The full error handling will be done in https://gitlab.com/gitlab-org/gitlab/-/issues/481792
@@ -155,13 +161,18 @@ export default {
 
 <template>
   <gl-button
-    v-gl-tooltip.hover
+    id="resolve-with-ai-button"
+    data-testid="resolve-with-ai"
     variant="confirm"
     icon="tanuki-ai"
     :loading="isResolving"
-    :title="s__('AI|Use GitLab Duo to generate a comment with a suggested solution.')"
     @click="handleClick"
   >
     {{ s__('AI|Resolve with AI') }}
+    <resolve-with-ai-info-popover
+      v-if="!isResolving"
+      target="resolve-with-ai-button"
+      :show-public-project-warning="showPublicProjectWarning"
+    />
   </gl-button>
 </template>

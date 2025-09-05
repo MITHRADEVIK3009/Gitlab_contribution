@@ -20,9 +20,17 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
       end
       resource :merge_requests, only: [:update]
       resources :roles_and_permissions, only: [:index, :new, :edit, :show]
+      resources :service_accounts, path: 'service_accounts(/*vueroute)', only: [:index]
       resource :analytics, only: [:show, :update]
+      resource :gitlab_duo, only: [:show], controller: 'gitlab_duo'
       namespace :gitlab_duo do
         resources :seat_utilization, only: [:index]
+        resources :configuration, only: [:index]
+        resources :model_selection, only: [:index]
+
+        scope :usage do
+          get '/', action: :index, controller: 'usage', as: :usage
+        end
       end
 
       get '/gitlab_duo_usage', to: redirect('groups/%{group_id}/-/settings/gitlab_duo/seat_utilization')
@@ -30,6 +38,8 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
       scope module: 'remote_development' do
         get 'workspaces', action: :show, controller: 'workspaces'
       end
+
+      resource :issues, only: [:show], controller: 'work_items'
     end
 
     resource :early_access_opt_in, only: %i[create show], controller: 'early_access_opt_in'
@@ -105,11 +115,10 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
     resources :ldap_group_links, only: [:index, :create, :destroy]
     resources :saml_group_links, only: [:index, :create, :destroy]
     resources :audit_events, only: [:index]
-    resources :usage_quotas, only: [:index] do
-      collection do
-        get :pending_members
-        get :subscription_history, defaults: { format: 'csv' }
-      end
+    resource :usage_quotas do
+      get '/', to: 'usage_quotas#root'
+      get :pending_members
+      get :subscription_history, defaults: { format: 'csv' }
     end
 
     resources :hooks, only: [:index, :create, :edit, :update, :destroy], constraints: { id: /\d+/ } do
@@ -143,7 +152,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
 
     resources :comment_templates, only: [:index, :show], action: :index
 
-    resources :epics, concerns: :awardable, constraints: { id: /\d+/ } do
+    resources :epics, concerns: :awardable, constraints: { id: /\d+/ }, except: [:create] do
       member do
         get '/descriptions/:version_id/diff', action: :description_diff, as: :description_diff
         delete '/descriptions/:version_id', action: :delete_description_version, as: :delete_description_version
@@ -152,12 +161,8 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
         post :toggle_subscription
       end
 
-      resources :epic_issues, only: [:index, :create, :destroy, :update], as: 'issues', path: 'issues'
-
       scope module: :epics do
         resources :notes, only: [:index, :create, :destroy, :update], concerns: :awardable, constraints: { id: /\d+/ }
-        resources :epic_links, only: [:index, :create, :destroy, :update], as: 'links', path: 'links'
-        resources :related_epic_links, only: [:index, :create, :destroy]
       end
 
       collection do
@@ -190,10 +195,30 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
 
     namespace :security do
       resource :dashboard, only: [:show], controller: :dashboard
+      resource :inventory, only: [:show], controller: :inventory
+      resource :configuration, only: [:show], controller: :configuration
       resources :vulnerabilities, only: [:index]
+      resources :compliance_frameworks do
+        collection do
+          post :import, to: 'compliance_dashboard/compliance_frameworks_import#create'
+        end
+      end
+      namespace :compliance_dashboard do
+        resources :frameworks, only: [:show], constraints: ->(req) {
+          req.format == :json && req.path_parameters[:id].match?(/\d+/)
+        }
+
+        namespace :exports do
+          get :compliance_status_report, constraints: { format: :csv }
+          get :violations_report, constraints: { format: :csv }
+        end
+      end
       resource :compliance_dashboard, path: 'compliance_dashboard(/*vueroute)', only: [:show]
       resource :discover, only: [:show], controller: :discover
       resources :credentials, only: [:index, :destroy] do
+        resources :resources, only: [] do
+          put :revoke, controller: :credentials
+        end
         member do
           put :revoke
         end
@@ -240,10 +265,6 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
 
     resource :roadmap, only: [:show], controller: 'roadmap'
 
-    post '/restore' => '/groups#restore', as: :restore
-
-    resources :service_accounts, path: 'service_accounts(/*vueroute)', action: :index
-
     resources :work_items, only: [], param: :iid do
       member do
         get '/descriptions/:version_id/diff', action: :description_diff, as: :description_diff
@@ -258,5 +279,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
         get :dashboard
       end
     end
+
+    draw :virtual_registries
   end
 end

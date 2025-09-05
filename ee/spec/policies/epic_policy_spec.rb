@@ -125,6 +125,21 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
       it_behaves_like 'cannot resolve epic discussions'
     end
 
+    context 'planner group member' do
+      before do
+        group.add_planner(user)
+      end
+
+      it_behaves_like 'can manage epics'
+      it_behaves_like 'can comment on epics'
+      it_behaves_like 'cannot edit epic comments'
+      it_behaves_like 'cannot resolve epic discussions'
+
+      it 'can destroy epics' do
+        is_expected.to be_allowed(:destroy_epic)
+      end
+    end
+
     context 'reporter group member' do
       before do
         group.add_reporter(user)
@@ -171,6 +186,32 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
     end
   end
 
+  shared_examples 'measure comment temperature' do
+    describe 'measure_comment_temperature' do
+      using RSpec::Parameterized::TableSyntax
+
+      let(:authorizer) { instance_double(::Gitlab::Llm::FeatureAuthorizer) }
+
+      where(:feature_flag_enabled, :user_allowed, :expected_result) do
+        true  | true  | be_allowed(:measure_comment_temperature)
+        true  | false | be_disallowed(:measure_comment_temperature)
+        false | true  | be_disallowed(:measure_comment_temperature)
+        false | false | be_disallowed(:measure_comment_temperature)
+      end
+
+      with_them do
+        before do
+          stub_feature_flags(comment_temperature: feature_flag_enabled)
+
+          allow(::Gitlab::Llm::FeatureAuthorizer).to receive(:new).and_return(authorizer)
+          allow(authorizer).to receive(:allowed?).and_return(user_allowed)
+        end
+
+        it { is_expected.to expected_result }
+      end
+    end
+  end
+
   context 'when epics feature is disabled' do
     let(:group) { create(:group, :public) }
 
@@ -200,6 +241,7 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
       end
 
       it_behaves_like 'group member permissions'
+      it_behaves_like 'measure comment temperature'
     end
 
     context 'when an epic is in an internal group' do
@@ -232,6 +274,7 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
       end
 
       it_behaves_like 'group member permissions'
+      it_behaves_like 'measure comment temperature'
     end
 
     context 'when an epic is in a public group' do
@@ -275,6 +318,7 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
       end
 
       it_behaves_like 'group member permissions'
+      it_behaves_like 'measure comment temperature'
     end
 
     context 'when external authorization is enabled' do
@@ -304,6 +348,14 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
         end
 
         it_behaves_like 'all epic permissions disabled'
+      end
+
+      context 'when user is planner' do
+        before do
+          group.add_planner(user)
+        end
+
+        it_behaves_like 'all reporter epic permissions enabled'
       end
 
       context 'when user is reporter' do
@@ -342,7 +394,7 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
         let_it_be(:user) { Users::Internal.support_bot }
 
         before do
-          allow(Gitlab::ServiceDesk).to receive(:supported?).and_return(true)
+          allow(::ServiceDesk).to receive(:supported?).and_return(true)
         end
 
         context 'when group has at least one project with service desk enabled' do
@@ -385,6 +437,15 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
       context 'user who is guest' do
         before do
           group.add_guest(user)
+        end
+
+        it_behaves_like 'can comment on epics'
+        it_behaves_like 'cannot edit epic comments'
+      end
+
+      context 'when user is planner' do
+        before do
+          group.add_planner(user)
         end
 
         it_behaves_like 'can comment on epics'
@@ -469,13 +530,13 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
     context 'when user is logged in' do
       before do
         stub_licensed_features(epics: true)
-        allow(user).to receive(:allowed_to_use?).and_return(cloud_connector_user_access)
         allow(::Gitlab::Llm::FeatureAuthorizer).to receive(:new).and_return(authorizer)
-        allow(authorizer).to receive(:allowed?).and_return(true)
       end
 
       context "when feature is authorized" do
-        let(:cloud_connector_user_access) { true }
+        before do
+          allow(authorizer).to receive(:allowed?).and_return(true)
+        end
 
         context "when user can read epic" do
           before do
@@ -483,14 +544,6 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
           end
 
           it { is_expected.to be_allowed(:summarize_comments) }
-
-          context "when feature is not enabled" do
-            before do
-              allow(authorizer).to receive(:allowed?).and_return(false)
-            end
-
-            it { is_expected.to be_disallowed(:summarize_comments) }
-          end
         end
 
         context "when user cannot read epic" do
@@ -500,12 +553,20 @@ RSpec.describe EpicPolicy, feature_category: :portfolio_management do
 
       context "when feature is not authorized" do
         before do
-          group.add_guest(user)
+          allow(authorizer).to receive(:allowed?).and_return(false)
         end
 
-        let(:cloud_connector_user_access) { false }
+        context "when user can read epic" do
+          before do
+            group.add_guest(user)
+          end
 
-        it { is_expected.to be_disallowed(:summarize_comments) }
+          it { is_expected.to be_disallowed(:summarize_comments) }
+        end
+
+        context "when user cannot read epic" do
+          it { is_expected.to be_disallowed(:summarize_comments) }
+        end
       end
     end
   end

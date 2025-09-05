@@ -3,6 +3,7 @@
 module EE
   module ContainerRepository
     extend ActiveSupport::Concern
+    extend ::Gitlab::Utils::Override
     include ::Gitlab::Utils::StrongMemoize
 
     GITLAB_ORG_NAMESPACE = 'gitlab-org'
@@ -19,8 +20,6 @@ module EE
       scope :project_id_in, ->(ids) { joins(:project).merge(::Project.id_in(ids)) }
 
       has_one :container_repository_state, autosave: false, inverse_of: :container_repository, class_name: 'Geo::ContainerRepositoryState'
-
-      after_save :save_verification_details
 
       scope :with_verification_state, ->(state) { joins(:container_repository_state).where(container_repository_states: { verification_state: verification_state_value(state) }) }
       scope :checksummed, -> { joins(:container_repository_state).where.not(container_repository_states: { verification_checksum: nil }) }
@@ -48,16 +47,26 @@ module EE
       end
 
       # @param primary_key_in [Range, ContainerRepository] arg to pass to primary_key_in scope
-      # @return [ActiveRecord::Relation<ContainerRepository>] everything that should be synced to this node, restricted by primary key
+      # @return [ActiveRecord::Relation<ContainerRepository>] everything that should be synced
+      #         to this node, restricted by primary key
+      override :replicables_for_current_secondary
       def replicables_for_current_secondary(primary_key_in)
-        node = ::Gitlab::Geo.current_node
+        return none unless replicator_class.replication_enabled?
 
-        node.container_repositories.primary_key_in(primary_key_in)
+        super
       end
 
       override :verification_state_table_class
       def verification_state_table_class
         ::Geo::ContainerRepositoryState
+      end
+
+      # @return [ActiveRecord::Relation<ContainerRepository>] scope observing selective sync settings of the given node
+      override :selective_sync_scope
+      def selective_sync_scope(node, **_params)
+        return all unless node.selective_sync?
+
+        project_id_in(::Project.selective_sync_scope(node))
       end
     end
 
@@ -89,5 +98,22 @@ module EE
       ::Digest::SHA256.hexdigest(tag_list_str)
     end
     strong_memoize_attr :tag_list_digest
+
+    override :protected_from_delete_by_tag_rules?
+    def protected_from_delete_by_tag_rules?(user)
+      return true unless user
+      return true if immutable_tag_rules_apply?
+
+      super
+    end
+
+    private
+
+    def immutable_tag_rules_apply?
+      return false unless project.licensed_feature_available?(:container_registry_immutable_tag_rules)
+      return false unless project.has_container_registry_immutable_tag_rules?
+
+      has_tags?
+    end
   end
 end

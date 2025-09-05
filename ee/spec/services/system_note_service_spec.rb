@@ -148,40 +148,6 @@ RSpec.describe SystemNoteService, feature_category: :team_planning do
     end
   end
 
-  describe '.add_to_merge_train_when_pipeline_succeeds' do
-    let(:sha) { double }
-
-    it 'calls MergeTrainService' do
-      expect_next_instance_of(SystemNotes::MergeTrainService) do |service|
-        expect(service).to receive(:add_when_pipeline_succeeds).with(sha)
-      end
-
-      described_class.add_to_merge_train_when_pipeline_succeeds(noteable, project, author, sha)
-    end
-  end
-
-  describe '.cancel_add_to_merge_train_when_pipeline_succeeds' do
-    it 'calls MergeTrainService' do
-      expect_next_instance_of(SystemNotes::MergeTrainService) do |service|
-        expect(service).to receive(:cancel_add_when_pipeline_succeeds)
-      end
-
-      described_class.cancel_add_to_merge_train_when_pipeline_succeeds(noteable, project, author)
-    end
-  end
-
-  describe '.abort_add_to_merge_train_when_pipeline_succeeds' do
-    let(:message) { double }
-
-    it 'calls MergeTrainService' do
-      expect_next_instance_of(SystemNotes::MergeTrainService) do |service|
-        expect(service).to receive(:abort_add_when_pipeline_succeeds).with(message)
-      end
-
-      described_class.abort_add_to_merge_train_when_pipeline_succeeds(noteable, project, author, message)
-    end
-  end
-
   describe '.add_to_merge_train_when_checks_pass' do
     let(:sha) { double }
 
@@ -318,6 +284,16 @@ RSpec.describe SystemNoteService, feature_category: :team_planning do
       end
 
       described_class.change_color_note(noteable, author, '#0052cc')
+    end
+  end
+
+  describe '.amazon_q_called' do
+    it 'calls AmazonQ' do
+      expect_next_instance_of(::SystemNotes::IssuablesService) do |service|
+        expect(service).to receive(:amazon_q_called).with('test')
+      end
+
+      described_class.amazon_q_called(noteable, author, 'test')
     end
   end
 end

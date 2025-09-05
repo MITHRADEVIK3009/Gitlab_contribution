@@ -3,7 +3,6 @@
 module EE
   module Members
     module CreateService
-      include ::Gitlab::Utils::StrongMemoize
       include ::GitlabSubscriptions::MemberManagement::PromotionManagementUtils
       extend ::Gitlab::Utils::Override
 
@@ -64,10 +63,10 @@ module EE
       end
 
       def check_seats!
-        root_namespace = source.root_ancestor
+        return unless ::GitlabSubscriptions::MemberManagement::BlockSeatOverages.block_seat_overages?(source)
 
-        return unless root_namespace.block_seat_overages?
-        return if root_namespace.seats_available_for?(invites, params[:access_level], params[:member_role_id])
+        return if ::GitlabSubscriptions::MemberManagement::BlockSeatOverages.seats_available_for?(source,
+          invites, params[:access_level], params[:member_role_id])
 
         notify_owners(invites)
 
@@ -137,7 +136,6 @@ module EE
 
         append_added_member_ids_with_users(member: member)
         log_audit_event(member: member)
-        auto_assign_duo_pro_seat(member: member)
         convert_invited_user_to_invite_onboarding(member: member)
         finish_onboarding_user(member: member)
       end
@@ -165,7 +163,7 @@ module EE
       end
 
       def finished_welcome_step?(member:)
-        member.user&.role?
+        member.user&.onboarding_status_role.present?
       end
 
       def append_added_member_ids_with_users(member:)
@@ -192,31 +190,12 @@ module EE
           additional_details: {
             add: 'user_access',
             as: member.human_access_labeled,
-            member_id: member.id
+            member_id: member.id,
+            member_role_id: member.member_role_id
           }
         }
 
         ::Gitlab::Audit::Auditor.audit(audit_context)
-      end
-
-      def auto_assign_duo_pro_seat(member:)
-        return unless auto_assign_duo_pro?
-
-        ::GitlabSubscriptions::UserAddOnAssignments::Saas::CreateService.new(add_on_purchase: add_on_purchase,
-          user: member.user).execute
-      end
-
-      def auto_assign_duo_pro?
-        root_namespace = source.root_ancestor
-
-        root_namespace&.group_namespace? &&
-          root_namespace&.enable_auto_assign_gitlab_duo_pro_seats? &&
-          add_on_purchase.present?
-      end
-      strong_memoize_attr :auto_assign_duo_pro?
-
-      def add_on_purchase
-        @add_on_purchase ||= GitlabSubscriptions::DuoPro.add_on_purchase_for_namespace(source.root_ancestor)
       end
 
       override :process_result
@@ -253,19 +232,9 @@ module EE
       end
 
       def should_publish_admin_events?
-        promotion_management_applicable? &&
+        member_promotion_management_enabled? &&
           current_user&.can_admin_all_resources? &&
           at_least_one_member_created?
-      end
-
-      def member_eligible_for_admin_event?(member)
-        member.persisted? &&
-          member.errors.empty? &&
-          member.user_id.present? &&
-          promotion_management_required_for_role?(
-            new_access_level: member.access_level,
-            member_role_id: member.member_role_id
-          )
       end
     end
   end

@@ -65,10 +65,6 @@ export default {
       type: Array,
       required: true,
     },
-    projectId: {
-      type: String,
-      required: true,
-    },
     projectPath: {
       type: String,
       required: true,
@@ -324,7 +320,7 @@ export default {
               {{ user.username }} ({{ user.name }})
             </gl-dropdown-item>
 
-            <gl-dropdown-text v-show="shouldShowNoMatchesFoundText" class="text-secondary">
+            <gl-dropdown-text v-show="shouldShowNoMatchesFoundText" class="gl-text-subtle">
               {{ __('No matches found') }}
             </gl-dropdown-text>
           </gl-dropdown>

@@ -24,22 +24,18 @@ module QA
         # @return [String]
         def api_post_body
           <<~GQL
-             mutation{
-                  securityPolicyProjectCreate(input: { fullPath: "#{full_path}" }) {
-                    project {
-                      id
-                      fullPath
-                      branch: repository {
-                        rootRef
-                      }
-                    }
-                    project {
-                    id
-                    name
-                    }
-                    errors
+            mutation{
+              securityPolicyProjectCreate(input: { fullPath: "#{full_path}" }) {
+                project {
+                  id
+                  fullPath
+                  branch: repository {
+                    rootRef
                   }
                 }
+                errors
+              }
+            }
           GQL
         end
 

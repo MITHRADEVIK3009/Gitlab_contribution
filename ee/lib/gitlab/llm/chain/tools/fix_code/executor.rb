@@ -7,7 +7,6 @@ module Gitlab
         module FixCode
           class Executor < SlashCommandTool
             extend ::Gitlab::Utils::Override
-            prepend Concerns::UseAiGatewayAgentPrompt
 
             NAME = 'FixCode'
             HUMAN_NAME = 'Fix Code'
@@ -68,7 +67,24 @@ module Gitlab
               SLASH_COMMANDS
             end
 
+            def use_ai_gateway_agent_prompt?
+              true
+            end
+
+            def unit_primitive
+              'fix_code'
+            end
+
             private
+
+            def allow_blank_message?
+              false
+            end
+
+            override :context_options
+            def context_options
+              { libraries: context.libraries }
+            end
 
             def selected_text_options
               super.tap do |opts|

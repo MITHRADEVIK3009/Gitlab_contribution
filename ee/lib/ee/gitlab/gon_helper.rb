@@ -21,6 +21,8 @@ module EE
           push_to_gon_attributes('ai', 'chat', ai_chat)
         end
 
+        push_frontend_feature_flags
+
         return unless ::Gitlab.com?
 
         gon.subscriptions_url                = ::Gitlab::Routing.url_helpers.subscription_portal_url
@@ -28,7 +30,12 @@ module EE
         gon.billing_accounts_url             = ::Gitlab::Routing.url_helpers.subscription_portal_billing_accounts_url
         gon.payment_form_url                 = ::Gitlab::Routing.url_helpers.subscription_portal_payment_form_url
         gon.payment_validation_form_id       = ::Gitlab::SubscriptionPortal::PAYMENT_VALIDATION_FORM_ID
+      end
+
+      def push_frontend_feature_flags
+        push_frontend_feature_flag(:duo_chat_dynamic_dimension, current_user)
         push_frontend_feature_flag(:advanced_context_resolver, current_user)
+        push_frontend_feature_flag(:vulnerability_report_type_scanner_filter, current_user)
       end
 
       # Exposes if a licensed feature is available.
@@ -43,6 +50,13 @@ module EE
                   end
 
         push_to_gon_attributes(:licensed_features, name, enabled)
+      end
+
+      # Exposes if a SaaS feature is available.
+      #
+      # name - The name of the SaaS feature
+      def push_saas_feature(name)
+        push_to_gon_attributes(:saas_features, name, ::Gitlab::Saas.feature_available?(name))
       end
     end
   end

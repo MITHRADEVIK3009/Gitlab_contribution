@@ -1,23 +1,22 @@
 import { MESSAGE_TYPES, SOURCE_TYPES } from 'ee/ai/tanuki_bot/constants';
 import { PROMO_URL } from '~/constants';
 
-export const MOCK_SLASH_COMMANDS = [
-  {
-    name: '/reset',
-    shouldSubmit: true,
-    description: 'Reset conversation and ignore the previous messages.',
+export const MOCK_SLASH_COMMANDS = {
+  data: {
+    aiSlashCommands: [
+      {
+        description: 'New chat conversation.',
+        name: '/new',
+        shouldSubmit: false,
+      },
+      {
+        description: 'Learn what Duo Chat can do.',
+        name: '/help',
+        shouldSubmit: true,
+      },
+    ],
   },
-  {
-    name: '/clear',
-    shouldSubmit: true,
-    description: 'Delete all messages in this conversation.',
-  },
-  {
-    name: '/help',
-    shouldSubmit: true,
-    description: 'Learn what Duo Chat can do.',
-  },
-];
+};
 
 export const MOCK_SOURCE_TYPES = {
   HANDBOOK: {
@@ -131,9 +130,62 @@ export const MOCK_CHAT_CACHED_MESSAGES_RES = {
 };
 
 export const MOCK_TANUKI_BOT_MUTATATION_RES = {
-  data: { aiAction: { errors: [], requestId: '123' } },
+  data: { aiAction: { errors: [], requestId: '123', threadId: 'thread-123' } },
 };
 
 export const MOCK_USER_ID = 'gid://gitlab/User/1';
 export const MOCK_CLIENT_SUBSCRIPTION_ID = '123';
 export const MOCK_RESOURCE_ID = 'gid://gitlab/Issue/1';
+
+export const MOCK_THREADS = [
+  {
+    __typename: 'AiConversationsThread',
+    id: 'gid://gitlab/Ai::Conversation::Thread/121',
+    lastUpdatedAt: '2025-02-14T15:26:11Z',
+    createdAt: '2025-02-14T15:14:02Z',
+    conversationType: 'DUO_CHAT',
+    title: 'ddd',
+  },
+  {
+    __typename: 'AiConversationsThread',
+    id: 'gid://gitlab/Ai::Conversation::Thread/120',
+    lastUpdatedAt: '2025-02-14T15:13:57Z',
+    createdAt: '2025-02-14T15:13:57Z',
+    conversationType: 'DUO_CHAT',
+    title: null,
+  },
+];
+
+export const MOCK_THREADS_RESPONSE = {
+  data: {
+    aiConversationThreads: {
+      __typename: 'AiConversationsThreadConnection',
+      nodes: MOCK_THREADS,
+      pageInfo: {
+        __typename: 'PageInfo',
+        endCursor:
+          'eyJsYXN0X3VwZGF0ZWRfYXQiOiIyMDI1LTAyLTE0IDE1OjEzOjU3LjkzMDgzNDAwMCArMDAwMCIsImlkIjoiMTIwIn0',
+        hasNextPage: false,
+      },
+    },
+  },
+};
+
+export const MOCK_AI_RESOURCE_DATA = JSON.stringify({
+  type: 'issue',
+  id: 789,
+  title: 'Test Issue',
+});
+export const MOCK_CONTEXT_PRESETS_RESPONSE = {
+  data: {
+    aiChatContextPresets: {
+      questions: [
+        'What are the main points from this MR discussion?',
+        'What changes were requested by reviewers?',
+        'What concerns remain unresolved in this MR?',
+        'What changed in this diff?',
+      ],
+      aiResourceData: MOCK_AI_RESOURCE_DATA,
+    },
+  },
+};

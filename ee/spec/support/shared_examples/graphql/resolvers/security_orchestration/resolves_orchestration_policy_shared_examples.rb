@@ -3,18 +3,28 @@
 require 'spec_helper'
 
 RSpec.shared_examples 'as an orchestration policy' do
-  let_it_be(:policy_configuration) { create(:security_orchestration_policy_configuration, security_policy_management_project: policy_management_project, project: project) }
+  include Security::PolicyCspHelpers
+
+  let!(:policy_configuration) do
+    create(
+      :security_orchestration_policy_configuration,
+      security_policy_management_project: policy_management_project,
+      project: project,
+      experiments: { pipeline_execution_schedule_policy: { enabled: true } }
+    )
+  end
+
   let(:repository) { instance_double(Repository, root_ref: 'master', empty?: false) }
 
-  describe '#resolve' do
-    before do
-      commit = create(:commit)
-      commit.committed_date = policy_last_updated_at
-      allow(policy_management_project).to receive(:repository).and_return(repository)
-      allow(repository).to receive(:last_commit_for_path).and_return(commit)
-      allow(repository).to receive(:blob_data_at).and_return(policy_yaml)
-    end
+  before do
+    commit = create(:commit)
+    commit.committed_date = policy_last_updated_at
+    allow(policy_management_project).to receive(:repository).and_return(repository)
+    allow(repository).to receive(:last_commit_for_path).and_return(commit)
+    allow(repository).to receive(:blob_data_at).and_return(policy_yaml)
+  end
 
+  describe '#resolve' do
     context 'when feature is not licensed' do
       before do
         stub_licensed_features(security_orchestration_policies: false)
@@ -22,7 +32,7 @@ RSpec.shared_examples 'as an orchestration policy' do
       end
 
       it 'returns empty collection' do
-        expect(resolve_scan_policies).to be_empty
+        is_expected.to be_empty
       end
     end
 
@@ -36,14 +46,34 @@ RSpec.shared_examples 'as an orchestration policy' do
           project.add_developer(user)
         end
 
-        it 'returns scan execution policies' do
-          expect(resolve_scan_policies).to eq(expected_resolved)
+        it 'returns the policies' do
+          is_expected.to eq(expected_resolved.map { |obj| obj.merge(csp: false) })
+        end
+
+        context 'when the configuration belongs to a CSP group' do
+          subject(:resolve_policies) { resolve(described_class, obj: group, ctx: { current_user: user }) }
+
+          let_it_be(:group) { create(:group, developers: [user]) }
+          let!(:policy_configuration) do
+            create(:security_orchestration_policy_configuration, :namespace,
+              namespace: group,
+              security_policy_management_project: policy_management_project,
+              experiments: { pipeline_execution_schedule_policy: { enabled: true } })
+          end
+
+          before do
+            stub_csp_group(group)
+          end
+
+          it 'returns the policies with csp: true' do
+            expect(resolve_policies).to match array_including(hash_including(csp: true))
+          end
         end
       end
 
       context 'when user is unauthorized' do
         it 'returns empty collection' do
-          expect(resolve_scan_policies).to be_empty
+          is_expected.to be_empty
         end
       end
     end

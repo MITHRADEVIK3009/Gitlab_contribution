@@ -1,9 +1,8 @@
 import Vue from 'vue';
-import { GlBreadcrumb, GlToast } from '@gitlab/ui';
+import { GlToast } from '@gitlab/ui';
 import VueApollo from 'vue-apollo';
+import { getApolloProvider } from '~/issues/list/issue_client';
 import { convertObjectPropsToCamelCase, parseBoolean } from '~/lib/utils/common_utils';
-import { apolloProvider } from '~/graphql_shared/issuable_client';
-import { staticBreadcrumbs } from '~/lib/utils/breadcrumbs';
 import { JS_TOGGLE_EXPAND_CLASS, CONTEXT_NAMESPACE_GROUPS } from './constants';
 import createStore from './components/global_search/store';
 import {
@@ -11,8 +10,10 @@ import {
   initSuperSidebarCollapsedState,
 } from './super_sidebar_collapsed_state_manager';
 import SuperSidebar from './components/super_sidebar.vue';
+import SuperTopbar from './components/super_topbar.vue';
 import SuperSidebarToggle from './components/super_sidebar_toggle.vue';
-import AdvancedSearchModal from './components/global_search/components/global_search_header_app.vue';
+
+export { initPageBreadcrumbs } from './super_sidebar_breadcrumbs';
 
 Vue.use(GlToast);
 Vue.use(VueApollo);
@@ -48,6 +49,22 @@ const getTrialStatusWidgetData = (sidebarData) => {
   };
 };
 
+const getDuoAgentPlatformWidgetData = (sidebarData) => {
+  if (sidebarData.duoAgentWidgetProvide) {
+    const { actionPath, stateProgression } = sidebarData.duoAgentWidgetProvide;
+
+    return {
+      showDuoAgentPlatformWidget: true,
+      actionPath,
+      stateProgression,
+    };
+  }
+
+  return {
+    showDuoAgentPlatformWidget: false,
+  };
+};
+
 export const getSuperSidebarData = () => {
   const el = document.querySelector('.js-super-sidebar');
   if (!el) return false;
@@ -57,6 +74,7 @@ export const getSuperSidebarData = () => {
   const searchData = convertObjectPropsToCamelCase(sidebarData.search);
   const { searchPath, issuesPath, mrPath, autocompletePath, settingsPath, searchContext } =
     searchData;
+  const currentPath = sidebarData?.current_context?.item?.fullPath;
   const projectsPath = sidebarData.projects_path;
   const groupsPath = sidebarData.groups_path;
   const commandPaletteData = JSON.parse(commandPalette);
@@ -68,9 +86,12 @@ export const getSuperSidebarData = () => {
   const isImpersonating = parseBoolean(sidebarData.is_impersonating);
   const isGroup = Boolean(sidebarData.current_context?.namespace === CONTEXT_NAMESPACE_GROUPS);
 
+  const { projectStudioEnabled, projectStudioAvailable } = document.body.dataset;
+
   return {
     el,
     rootPath,
+    currentPath,
     forceDesktopExpandedSidebar,
     isSaas,
     sidebarData,
@@ -89,12 +110,15 @@ export const getSuperSidebarData = () => {
     contextSwitcherLinks,
     isImpersonating,
     isGroup,
+    projectStudioEnabled: parseBoolean(projectStudioEnabled),
+    projectStudioAvailable: parseBoolean(projectStudioAvailable),
   };
 };
 
-export const initSuperSidebar = ({
+export const initSuperSidebar = async ({
   el,
   rootPath,
+  currentPath,
   forceDesktopExpandedSidebar,
   isSaas,
   sidebarData,
@@ -113,6 +137,8 @@ export const initSuperSidebar = ({
   contextSwitcherLinks,
   isImpersonating,
   isGroup,
+  projectStudioEnabled,
+  projectStudioAvailable,
 }) => {
   if (!el) return false;
 
@@ -122,11 +148,13 @@ export const initSuperSidebar = ({
   return new Vue({
     el,
     name: 'SuperSidebarRoot',
-    apolloProvider,
+    apolloProvider: await getApolloProvider(),
     provide: {
       rootPath,
+      currentPath,
       isImpersonating,
       ...getTrialStatusWidgetData(sidebarData),
+      ...getDuoAgentPlatformWidgetData(sidebarData),
       commandPaletteCommands,
       commandPaletteLinks,
       contextSwitcherLinks,
@@ -137,13 +165,21 @@ export const initSuperSidebar = ({
       projectBlobPath,
       projectsPath,
       groupsPath,
+      groupPath: groupsPath,
       fullPath: sidebarData.work_items?.full_path,
       hasIssuableHealthStatusFeature: sidebarData.work_items?.has_issuable_health_status_feature,
+      hasIssueWeightsFeature: sidebarData.work_items?.has_issue_weights_feature,
+      hasIterationsFeature: sidebarData.work_items?.has_iterations_feature,
       issuesListPath: sidebarData.work_items?.issues_list_path,
       canAdminLabel: parseBoolean(sidebarData.work_items?.can_admin_label),
       labelsManagePath: sidebarData.work_items?.labels_manage_path,
+      workItemPlanningViewEnabled: parseBoolean(
+        sidebarData.work_items?.work_item_planning_view_enabled,
+      ),
       isGroup,
       isSaas: parseBoolean(isSaas),
+      projectStudioEnabled,
+      projectStudioAvailable,
     },
     store: createStore({
       searchPath,
@@ -187,31 +223,19 @@ export const initSuperSidebarToggle = () => {
   });
 };
 
-export function initPageBreadcrumbs() {
-  const el = document.querySelector('#js-vue-page-breadcrumbs');
-  if (!el) return false;
-  const { breadcrumbsJson } = el.dataset;
-
-  staticBreadcrumbs.items = JSON.parse(breadcrumbsJson);
-
-  return new Vue({
-    el,
-    render(h) {
-      return h(GlBreadcrumb, {
-        props: staticBreadcrumbs,
-      });
-    },
-  });
-}
-
-export function initAdvancedSearchModal({
+/**
+ * This init function duplicates the args of `initSuperSidebar` for now.
+ * TODO: When we clean up the `global_topbar` feature flag, we should remove the unused args from
+ * both functions.
+ */
+export const initSuperTopbar = async ({
   rootPath,
-  isSaas,
   sidebarData,
   searchPath,
   issuesPath,
   mrPath,
   autocompletePath,
+  settingsPath,
   searchContext,
   projectsPath,
   groupsPath,
@@ -220,30 +244,41 @@ export function initAdvancedSearchModal({
   commandPaletteCommands,
   commandPaletteLinks,
   contextSwitcherLinks,
+  isImpersonating,
   isGroup,
-}) {
-  const el = document.querySelector('#js-advanced-search-modal');
-
+  isSaas,
+  projectStudioEnabled,
+  projectStudioAvailable,
+}) => {
+  const el = document.querySelector('.js-super-topbar');
   if (!el) return false;
 
   return new Vue({
     el,
-    name: 'SuperSidebarRoot',
-    apolloProvider,
+    apolloProvider: await getApolloProvider(),
     provide: {
       rootPath,
+      isImpersonating,
       commandPaletteCommands,
       commandPaletteLinks,
       contextSwitcherLinks,
       autocompletePath,
+      settingsPath,
       searchContext,
       projectFilesPath,
       projectBlobPath,
       projectsPath,
       groupsPath,
+      groupPath: groupsPath,
       fullPath: sidebarData.work_items?.full_path,
+      canAdminLabel: parseBoolean(sidebarData.work_items?.can_admin_label),
+      workItemPlanningViewEnabled: parseBoolean(
+        sidebarData.work_items?.work_item_planning_view_enabled,
+      ),
       isGroup,
       isSaas: parseBoolean(isSaas),
+      projectStudioEnabled,
+      projectStudioAvailable,
     },
     store: createStore({
       searchPath,
@@ -254,7 +289,11 @@ export function initAdvancedSearchModal({
       search: '',
     }),
     render(h) {
-      return h(AdvancedSearchModal);
+      return h(SuperTopbar, {
+        props: {
+          sidebarData,
+        },
+      });
     },
   });
-}
+};

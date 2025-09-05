@@ -4,6 +4,7 @@ require 'spec_helper'
 
 RSpec.describe 'Update a work item', feature_category: :team_planning do
   include GraphqlHelpers
+  include LegacyEpicsHelper
 
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, group: group) }
@@ -556,10 +557,10 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
             workItem {
               widgets {
                 type
-                ... on WorkItemWidgetRolledupDates {
+                ... on WorkItemWidgetStartAndDueDate {
+                  rollUp
+                  isFixed
                   startDate
-                  startDateFixed
-                  startDateIsFixed
                   startDateSourcingWorkItem {
                     id
                   }
@@ -567,8 +568,6 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
                     id
                   }
                   dueDate
-                  dueDateFixed
-                  dueDateIsFixed
                   dueDateSourcingWorkItem {
                     id
                   }
@@ -595,11 +594,10 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
 
           let(:input) do
             {
-              "rolledupDatesWidget" => {
-                "startDateIsFixed" => true,
-                "startDateFixed" => start_date,
-                "dueDateIsFixed" => true,
-                "dueDateFixed" => due_date
+              "startAndDueDateWidget" => {
+                "isFixed" => true,
+                "startDate" => start_date,
+                "dueDate" => due_date
               }
             }
           end
@@ -610,15 +608,13 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
 
               expect(response).to have_gitlab_http_status(:success)
               expect(mutation_response['workItem']['widgets']).to include(
-                "type" => "ROLLEDUP_DATES",
+                "type" => "START_AND_DUE_DATE",
+                "rollUp" => true,
+                "isFixed" => true,
                 "dueDate" => due_date,
-                "dueDateFixed" => due_date,
-                "dueDateIsFixed" => true,
+                "startDate" => start_date,
                 "dueDateSourcingMilestone" => nil,
                 "dueDateSourcingWorkItem" => nil,
-                "startDate" => start_date,
-                "startDateFixed" => start_date,
-                "startDateIsFixed" => true,
                 "startDateSourcingMilestone" => nil,
                 "startDateSourcingWorkItem" => nil
               )
@@ -631,51 +627,6 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
             let_it_be(:work_item) { synced_epic.work_item }
 
             it_behaves_like "updates the work item's start and due date"
-          end
-        end
-
-        context "when the work_items_rolledup_dates feature flag is disabled" do
-          before do
-            stub_feature_flags(work_items_rolledup_dates: false)
-          end
-
-          let_it_be(:start_date) { "2002-01-01" }
-          let_it_be(:due_date) { "2002-12-31" }
-          let_it_be(:dates_dource) do
-            create(
-              :work_items_dates_source,
-              work_item: work_item,
-              due_date_sourcing_milestone: milestone,
-              due_date: milestone.due_date.to_date,
-              start_date: milestone.start_date.to_date,
-              start_date_sourcing_milestone: milestone)
-          end
-
-          let(:input) do
-            {
-              "rolledupDatesWidget" => {
-                "startDateFixed" => start_date,
-                "dueDateFixed" => due_date
-              }
-            }
-          end
-
-          it "does not update the work item's start and due date" do
-            post_graphql_mutation(mutation, current_user: current_user)
-
-            expect(response).to have_gitlab_http_status(:success)
-            expect(mutation_response['workItem']['widgets']).to include(
-              "type" => "ROLLEDUP_DATES",
-              "dueDate" => milestone.due_date.to_s,
-              "dueDateFixed" => nil,
-              "dueDateIsFixed" => false,
-              "dueDateSourcingMilestone" => { "id" => milestone.to_gid.to_s },
-              "dueDateSourcingWorkItem" => nil,
-              "startDate" => milestone.start_date.to_s,
-              "startDateFixed" => nil,
-              "startDateIsFixed" => false,
-              "startDateSourcingMilestone" => { "id" => milestone.to_gid.to_s },
-              "startDateSourcingWorkItem" => nil)
           end
         end
 
@@ -693,12 +644,7 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
           end
 
           let(:input) do
-            {
-              "rolledupDatesWidget" => {
-                "startDateIsFixed" => false,
-                "dueDateIsFixed" => false
-              }
-            }
+            { "startAndDueDateWidget" => { "isFixed" => false } }
           end
 
           it "updates the work item's start and due date" do
@@ -707,15 +653,13 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
             expect(response).to have_gitlab_http_status(:success)
 
             expect(mutation_response['workItem']['widgets']).to include(
-              "type" => "ROLLEDUP_DATES",
+              "type" => "START_AND_DUE_DATE",
+              "rollUp" => true,
+              "isFixed" => false,
               "dueDate" => milestone.due_date.to_s,
-              "dueDateFixed" => due_date_fixed.to_s,
-              "dueDateIsFixed" => false,
               "dueDateSourcingMilestone" => { "id" => milestone.to_gid.to_s },
               "dueDateSourcingWorkItem" => nil,
               "startDate" => milestone.start_date.to_s,
-              "startDateFixed" => start_date_fixed.to_s,
-              "startDateIsFixed" => false,
               "startDateSourcingMilestone" => { "id" => milestone.to_gid.to_s },
               "startDateSourcingWorkItem" => nil)
           end
@@ -724,9 +668,9 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
     end
   end
 
-  context 'with status widget input' do
-    let(:new_status) { 'FAILED' }
-    let(:input) { { 'statusWidget' => { 'status' => new_status } } }
+  context 'with verification status widget input' do
+    let(:new_verification_status) { 'FAILED' }
+    let(:input) { { 'verificationStatusWidget' => { 'verification_status' => new_verification_status } } }
 
     let_it_be_with_refind(:work_item) { create(:work_item, :satisfied_status, project: project) }
 
@@ -735,8 +679,8 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
         workItem {
           widgets {
             type
-            ... on WorkItemWidgetStatus {
-              status
+            ... on WorkItemWidgetVerificationStatus {
+              verificationStatus
             }
           }
         }
@@ -744,9 +688,9 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
       FIELDS
     end
 
-    def work_item_status
+    def work_item_verification_status
       state = work_item.requirement&.last_test_report_state
-      ::WorkItems::Widgets::Status::STATUS_MAP[state]
+      ::WorkItems::Widgets::VerificationStatus::STATUS_MAP[state]
     end
 
     context 'when requirements is unlicensed' do
@@ -757,7 +701,7 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
       end
 
       it_behaves_like 'work item is not updated' do
-        let(:work_item_change) { -> { work_item_status } }
+        let(:work_item_change) { -> { work_item_verification_status } }
       end
     end
 
@@ -769,13 +713,13 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
       context 'when user has permissions to admin a work item' do
         let(:current_user) { reporter }
 
-        it_behaves_like 'update work item status widget'
+        it_behaves_like 'update work item verification status widget'
 
         context 'when the work item has synced epic' do
           let_it_be(:work_item) { synced_epic.work_item }
 
           it_behaves_like 'work item is not updated' do
-            let(:work_item_change) { -> { work_item_status } }
+            let(:work_item_change) { -> { work_item_verification_status } }
           end
         end
 
@@ -784,33 +728,33 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
           # it can't be directly set that way
 
           let(:input) do
-            { 'statusWidget' => { 'status' => 'UNVERIFIED' } }
+            { 'verificationStatusWidget' => { 'verificationStatus' => 'UNVERIFIED' } }
           end
 
           it "does not update the work item's status" do
             # due to 'passed' internally and 'satisfied' externally, map it here
-            expect(work_item_status).to eq("satisfied")
+            expect(work_item_verification_status).to eq("satisfied")
 
             expect do
               post_graphql_mutation(mutation, current_user: current_user)
               work_item.reload
-            end.not_to change { work_item_status }
+            end.not_to change { work_item_verification_status }
 
-            expect(work_item_status).to eq("satisfied")
+            expect(work_item_verification_status).to eq("satisfied")
           end
         end
       end
 
       it_behaves_like 'work item is not updated' do
         let(:current_user) { guest }
-        let(:work_item_change) { -> { work_item_status } }
+        let(:work_item_change) { -> { work_item_verification_status } }
       end
 
       context 'when the user does not have permission to update the work item' do
         let(:current_user) { guest }
 
         it_behaves_like 'work item is not updated' do
-          let(:work_item_change) { -> { work_item_status } }
+          let(:work_item_change) { -> { work_item_verification_status } }
         end
 
         context 'when a base attribute is present' do
@@ -999,6 +943,39 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
     end
   end
 
+  context 'when promoting to epic type' do
+    let_it_be(:work_item) { create(:work_item, :issue, project: project) }
+
+    let(:input) { { 'descriptionWidget' => { 'description' => "/promote_to epic" } } }
+    let(:current_user) { reporter }
+    let(:fields) do
+      <<~FIELDS
+        workItem {
+          workItemType {
+            name
+          }
+        }
+        errors
+      FIELDS
+    end
+
+    before do
+      stub_licensed_features(epics: true)
+    end
+
+    it 'promotes issue to epic' do
+      expect do
+        post_graphql_mutation(mutation, current_user: current_user)
+        work_item.reload
+      end.to change { work_item.state }
+         .and change { WorkItem.count }.by(1)
+
+      new_work_item = WorkItem.last
+      expect(work_item.promoted_to_epic_id).to eq(new_work_item.synced_epic.id)
+      expect(response).to have_gitlab_http_status(:success)
+    end
+  end
+
   context 'with hierarchy widget input' do
     let(:widgets_response) { mutation_response['workItem']['widgets'] }
     let(:fields) do
@@ -1031,11 +1008,36 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
 
     context 'when updating parent' do
       let_it_be(:work_item_epic, reload: true) { create(:work_item, :epic_with_legacy_epic, namespace: group) }
-      let_it_be(:work_item_issue, reload: true) { create(:work_item, :issue, project: project) }
+      let_it_be_with_refind(:work_item_issue) do
+        create(:work_item, :issue, project: project, due_date: 2.days.from_now, start_date: 2.days.ago)
+      end
 
       let_it_be(:new_parent) { create(:work_item, :epic_with_legacy_epic, namespace: group) }
 
       let(:input) { { 'hierarchyWidget' => { 'parentId' => new_parent.to_global_id.to_s } } }
+
+      context 'when issue has due and start date set but no dates_source record' do
+        let(:input) { { 'hierarchyWidget' => { 'parentId' => work_item_epic.to_global_id.to_s } } }
+
+        before do
+          allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(150)
+        end
+
+        it 'does not clear due and start date values from issue', :sidekiq_inline, :aggregate_failures do
+          set_due_date = work_item_issue.due_date
+          set_start_date = work_item_issue.start_date
+
+          expect(work_item_issue.dates_source).to be_nil
+          expect(set_due_date).to be_present
+          expect(set_start_date).to be_present
+
+          expect do
+            post_graphql_mutation(mutation_for(work_item_issue), current_user: reporter)
+          end.to change { work_item_issue.reload.work_item_parent }.from(nil).to(work_item_epic)
+            .and not_change { work_item_issue.reload.due_date }.from(set_due_date)
+            .and not_change { work_item_issue.reload.start_date }.from(set_start_date)
+        end
+      end
 
       it 'updates work item parent and synced epic parent when moving child is epic' do
         expect do
@@ -1065,13 +1067,14 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
           create(:parent_link, work_item: work_item_epic, work_item_parent: existing_parent, relative_position: 10)
         end
 
-        let_it_be(:work_item_issue_link) do
-          create(:parent_link, work_item: work_item_issue, work_item_parent: existing_parent, relative_position: 20)
+        let_it_be_with_refind(:work_item_issue_link) do
+          create(:parent_link, :with_epic_issue, work_item: work_item_issue, work_item_parent: existing_parent,
+            relative_position: 20)
         end
 
         before do
-          work_item_epic.synced_epic.update!(parent: existing_parent.synced_epic)
-          create(:epic_issue, epic: existing_parent.synced_epic, issue: work_item_issue)
+          legacy_epic = work_item_epic.synced_epic
+          assign_epic_parent(legacy_epic, existing_parent.synced_epic)
         end
 
         it 'syncs with legacy epic if child is epic' do
@@ -1110,8 +1113,10 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
           end
 
           before do
-            create(:parent_link, work_item: child_in_new_parent, work_item_parent: new_parent, relative_position: 10)
-            child_in_new_parent.synced_epic.update!(parent: new_parent.synced_epic)
+            child_in_new_parent.synced_epic.work_item_parent_link = create(:parent_link,
+              work_item: child_in_new_parent, work_item_parent: new_parent, relative_position: 10)
+            child_in_new_parent.synced_epic.parent_id = new_parent.synced_epic.id
+            child_in_new_parent.synced_epic.save!
           end
 
           context 'when moving child is an epic' do
@@ -1207,7 +1212,125 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
     end
   end
 
+  context 'with custom fields widget input' do
+    include_context 'with group configured with custom fields'
+
+    let_it_be(:project) { create(:project, group: group, reporters: [reporter]) }
+    let_it_be(:work_item) { create(:work_item, work_item_type: issue_type, project: project) }
+
+    let(:old_date) { generate(:sequential_date).to_date }
+    let(:new_date) { generate(:sequential_date).to_date }
+    let(:fields) { 'workItem { id }' }
+    let(:input) do
+      {
+        'customFieldsWidget' => [
+          { 'customFieldId' => global_id_of(text_field), 'textValue' => 'some text' },
+          { 'customFieldId' => global_id_of(date_field), 'dateValue' => new_date.to_s },
+          { 'customFieldId' => global_id_of(select_field), 'selectedOptionIds' => [
+            global_id_of(select_option_1)
+          ] }
+        ]
+      }
+    end
+
+    before do
+      stub_licensed_features(custom_fields: true)
+    end
+
+    it 'updates the custom fields' do
+      existing_text_value = create(
+        :work_item_text_field_value, work_item: work_item, custom_field: text_field, value: 'old text'
+      )
+      existing_date_value = create(
+        :work_item_date_field_value, work_item: work_item, custom_field: date_field, value: old_date
+      )
+
+      post_graphql_mutation(mutation, current_user: reporter)
+
+      expect(response).to have_gitlab_http_status(:success)
+
+      expect(existing_text_value.reload.value).to eq('some text')
+      expect(existing_date_value.reload.value).to eq(new_date)
+      expect(WorkItems::SelectFieldValue.last).to have_attributes(
+        work_item_id: work_item.id,
+        custom_field_id: select_field.id,
+        custom_field_select_option_id: select_option_1.id
+      )
+    end
+  end
+
+  context 'with status widget input' do
+    let_it_be(:task_type) { create(:work_item_type, :task) }
+    let_it_be(:work_item) { create(:work_item, work_item_type: task_type, project: project) }
+
+    let(:status) { build(:work_item_system_defined_status, :in_progress) }
+    let(:status_gid) { status.to_gid.to_s }
+    let(:expected_error_message) { 'Following widget keys are not supported by Task type: [:status_widget]' }
+
+    let(:current_user) { reporter }
+    let(:fields) { 'workItem { id }' }
+    let(:input) do
+      {
+        'statusWidget' => {
+          'status' => status_gid
+        }
+      }
+    end
+
+    it_behaves_like 'work item mutation with status widget with error'
+
+    context 'when work_item_status feature is licensed' do
+      before do
+        stub_licensed_features(work_item_status: true)
+      end
+
+      it_behaves_like 'successful work item mutation with status widget'
+
+      context 'when current_status exists' do
+        let_it_be(:current_status) { create(:work_item_current_status, work_item: work_item) }
+
+        it_behaves_like 'successful work item mutation with status widget'
+
+        context 'when input is nil' do
+          let(:status_gid) { nil }
+          let(:status) { current_status.status } # status is unchanged because we cannot set status to nil
+
+          it_behaves_like 'successful work item mutation with status widget'
+        end
+      end
+
+      context 'with custom status' do
+        let!(:lifecycle) do
+          create(:work_item_custom_lifecycle, namespace: group, work_item_types: [work_item.work_item_type])
+        end
+
+        let(:status) { create(:work_item_custom_status, name: 'In review', lifecycles: [lifecycle]) }
+
+        it_behaves_like 'successful work item mutation with status widget'
+      end
+
+      it_behaves_like 'work item status widget mutation rejects invalid inputs'
+    end
+  end
+
   def mutation_for(item)
     graphql_mutation(:workItemUpdate, input.merge('id' => item.to_global_id.to_s), fields)
+  end
+
+  describe '.authorization' do
+    it 'allows ai_workflows scope token' do
+      expect(Mutations::WorkItems::Update.authorization.permitted_scopes).to include(:ai_workflows)
+    end
+  end
+
+  describe 'work_item field with :ai_workflows scope' do
+    let(:mutation_class) { Mutations::WorkItems::Create }
+
+    %w[errors workItem].each do |field_name|
+      it "includes :ai_workflows scope for the #{field_name} field" do
+        field = mutation_class.fields[field_name]
+        expect(field.instance_variable_get(:@scopes)).to include(:ai_workflows)
+      end
+    end
   end
 end

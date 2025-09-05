@@ -53,6 +53,19 @@ RSpec.describe Dependencies::DependencyListExport::Part, feature_category: :depe
     it_behaves_like 'cleanup by a loose foreign key' do
       let_it_be(:parent) { create(:organization) }
       let_it_be(:model) { create(:dependency_list_export_part, organization: parent) }
+
+      before do
+        parent.users.delete_all
+      end
+    end
+  end
+
+  describe '#uploads_sharding_key' do
+    it 'returns organization_id' do
+      organization = build_stubbed(:organization)
+      export_part = build_stubbed(:dependency_list_export_part, organization: organization)
+
+      expect(export_part.uploads_sharding_key).to eq(organization_id: organization.id)
     end
   end
 end

@@ -4,9 +4,10 @@ module Security
   module ScanResultPolicies
     class SyncPreexistingStatesApprovalRulesWorker
       include ApplicationWorker
+      include ::Security::SecurityOrchestrationPolicies::PolicySyncState::Callbacks
 
       idempotent!
-      data_consistency :always # rubocop:disable SidekiqLoadBalancing/WorkerDataConsistency -- this worker updates approval rules
+      data_consistency :always
 
       queue_namespace :security_scans
       feature_category :security_policy_management
@@ -17,6 +18,8 @@ module Security
 
         Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesService.new(merge_request).execute
         Security::ScanResultPolicies::UpdateLicenseApprovalsService.new(merge_request, nil, true).execute
+
+        finish_merge_request_worker_policy_sync(merge_request_id)
       end
     end
   end

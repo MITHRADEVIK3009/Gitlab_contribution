@@ -11,6 +11,16 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
     create(:user_custom_attribute, key: UserCustomAttribute::ARKOSE_RISK_BAND, value: value, user_id: user.id)
   end
 
+  def stub_phone_verification_limits(soft: false, hard: false)
+    allow(::Gitlab::ApplicationRateLimiter).to receive(:peek)
+      .with(:soft_phone_verification_transactions_limit, scope: nil)
+      .and_return(soft)
+
+    allow(::Gitlab::ApplicationRateLimiter).to receive(:peek)
+      .with(:hard_phone_verification_transactions_limit, scope: nil)
+      .and_return(hard)
+  end
+
   describe('#signup_identity_verification_enabled?') do
     where(
       identity_verification: [true, false],
@@ -40,30 +50,22 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
 
     subject { user.identity_verification_enabled? }
 
-    context 'when verification methods are available' do
-      where(:feature_available, :feature_flag_enabled, :result) do
-        false | false | false
-        true  | false | false
-        false | true  | false
-        true  | true  | true
+    context 'when running in SaaS' do
+      it { is_expected.to eq(true) }
+    end
+
+    context 'when running in self-managed' do
+      before do
+        stub_saas_features(identity_verification: false)
       end
 
-      with_them do
-        before do
-          stub_saas_features(identity_verification: feature_available)
-          stub_feature_flags(opt_in_identity_verification: feature_flag_enabled)
-        end
-
-        it { is_expected.to eq(result) }
-      end
+      it { is_expected.to eq(false) }
     end
 
     context 'when verification methods are unavailable' do
       before do
-        stub_feature_flags(
-          identity_verification_phone_number: false,
-          identity_verification_credit_card: false
-        )
+        stub_application_setting(phone_verification_enabled: false)
+        stub_application_setting(credit_card_verification_enabled: false)
       end
 
       context 'when the user is not active' do
@@ -161,6 +163,18 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
         expect(identity_verified?).to eq(false)
       end
 
+      context 'when identity verification is not enabled' do
+        before do
+          allow(user).to receive(:identity_verification_enabled?).and_return(false)
+        end
+
+        it 'returns true without performing the bot check' do
+          expect(user).not_to receive(:project_bot?)
+
+          expect(identity_verified?).to eq(true)
+        end
+      end
+
       context 'when the user is not a project bot' do
         let(:user) { build_stubbed(:user, :admin_bot) }
 
@@ -187,22 +201,24 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
         let_it_be(:user) { build_stubbed(:user, :project_bot) }
 
         context 'when the bot was created after the feature release date' do
-          it 'does not verify the user', :aggregate_failures do
-            expect(user).to receive(:created_after_require_identity_verification_release_day?).and_return(true)
+          it 'fails the identity verification check' do
+            user.created_at = described_class::IDENTITY_VERIFICATION_RELEASE_DATE + 1.day
+
             expect(identity_verified?).to eq(false)
           end
         end
 
         context 'when the bot was created before the feature release date' do
-          it 'verifies the user' do
-            expect(user).to receive(:created_after_require_identity_verification_release_day?).and_return(false)
+          it 'passes the identity verification check' do
+            user.created_at = described_class::IDENTITY_VERIFICATION_RELEASE_DATE - 1.day
+
             expect(identity_verified?).to eq(true)
           end
         end
       end
 
       context 'when the bot creator has been banned' do
-        it 'does not verify the user', :aggregate_failures do
+        it 'fails the identity verification check', :aggregate_failures do
           expect(human_user).to receive(:banned?).and_return(true)
           expect(human_user).not_to receive(:identity_verified?)
 
@@ -211,33 +227,17 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
       end
     end
 
-    describe 'created_at relative to release date' do
-      where(:require_for_old_users?, :old_user?, :result) do
-        false | false | false
-        false | true  | true
-        true  | false | false
-        true  | true  | false
+    context 'when the user was created before the release date' do
+      let_it_be(:user) do
+        create(:user, :with_sign_ins, created_at: described_class::IDENTITY_VERIFICATION_RELEASE_DATE - 1.day)
       end
 
-      with_them do
-        before do
-          allow(user).to receive(:identity_verification_enabled?).and_return(true)
-          allow(user).to receive(:identity_verification_state).and_return({ phone: false })
-
-          stub_feature_flags(require_identity_verification_for_old_users: require_for_old_users?)
-
-          created_at =
-            if old_user?
-              described_class::IDENTITY_VERIFICATION_RELEASE_DATE - 1.day
-            else
-              described_class::IDENTITY_VERIFICATION_RELEASE_DATE + 1.day
-            end
-
-          allow(user).to receive(:created_at).and_return(created_at)
-        end
-
-        it { is_expected.to eq(result) }
+      before do
+        allow(user).to receive(:identity_verification_enabled?).and_return(true)
+        allow(user).to receive(:identity_verification_state).and_return({ phone: false })
       end
+
+      it { is_expected.to eq true }
     end
   end
 
@@ -369,8 +369,8 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
         user.add_phone_number_verification_exemption if phone_exempt
         user.add_identity_verification_exemption('test') if identity_verification_exempt
 
-        stub_feature_flags(identity_verification_credit_card: credit_card)
-        stub_feature_flags(identity_verification_phone_number: phone_number)
+        stub_application_setting(credit_card_verification_enabled: credit_card)
+        stub_application_setting(phone_verification_enabled: phone_number)
       end
 
       it { is_expected.to eq(result) }
@@ -394,42 +394,13 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
           user.assume_high_risk!(reason: 'test') if assumed_high_risk
           user.confirm if email_verified
 
-          # Disables phone number verification method
-          allow(PhoneVerification::Users::RateLimitService)
-            .to receive(:daily_transaction_hard_limit_exceeded?).and_return(affected_by_phone_verifications_limit)
+          stub_phone_verification_limits(
+            soft: affected_by_phone_verifications_limit,
+            hard: affected_by_phone_verifications_limit
+          )
         end
 
         it { is_expected.to eq(result) }
-      end
-    end
-
-    context 'when flag is enabled for a specific user' do
-      let_it_be(:another_user) { create(:user) }
-
-      where(:risk_band, :credit_card, :phone_number, :result) do
-        'High'   | true  | false | %w[email credit_card]
-        'Medium' | false | true  | %w[email phone]
-      end
-
-      with_them do
-        before do
-          stub_feature_flags(
-            identity_verification_phone_number: false,
-            identity_verification_credit_card: false
-          )
-
-          add_user_risk_band(risk_band)
-          create(:user_custom_attribute, key: UserCustomAttribute::ARKOSE_RISK_BAND, value: risk_band,
-            user: another_user)
-
-          stub_feature_flags(identity_verification_phone_number: user) if phone_number
-          stub_feature_flags(identity_verification_credit_card: user) if credit_card
-        end
-
-        it 'only affects that user' do
-          expect(user.required_identity_verification_methods).to eq(result)
-          expect(another_user.required_identity_verification_methods).to eq(%w[email])
-        end
       end
     end
 
@@ -443,10 +414,7 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
 
       with_them do
         before do
-          allow(PhoneVerification::Users::RateLimitService)
-            .to receive(:daily_transaction_soft_limit_exceeded?).and_return(true)
-          allow(PhoneVerification::Users::RateLimitService)
-            .to receive(:daily_transaction_hard_limit_exceeded?).and_return(false)
+          stub_phone_verification_limits(soft: true, hard: false)
           add_user_risk_band(risk_band) if risk_band
         end
 
@@ -456,11 +424,7 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
 
     context 'when phone verifications hard limit has been exceeded' do
       before do
-        allow(PhoneVerification::Users::RateLimitService)
-          .to receive(:daily_transaction_soft_limit_exceeded?).and_return(true)
-        allow(PhoneVerification::Users::RateLimitService)
-          .to receive(:daily_transaction_hard_limit_exceeded?).and_return(true)
-
+        stub_phone_verification_limits(soft: true, hard: true)
         add_user_risk_band(risk_band) if risk_band
       end
 
@@ -647,7 +611,14 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
     let_it_be(:group_paid) { create(:group_with_plan, :public, plan: :ultimate_plan) }
 
     let_it_be(:group_trial) do
-      create(:group_with_plan, :public, plan: :ultimate_plan, trial_ends_on: Time.current + 30.days)
+      create(
+        :group_with_plan,
+        :public,
+        plan: :ultimate_plan,
+        trial: true,
+        trial_starts_on: Date.current,
+        trial_ends_on: 30.days.from_now
+      )
     end
 
     context 'when a user has a identity verification exemption' do
@@ -686,6 +657,32 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
       end
 
       it { is_expected.to be_falsy }
+    end
+
+    context 'when a user is a member of an open source plan namespace' do
+      let(:group_oss) { create(:group_with_plan, :public, plan: :opensource_plan) }
+      let(:id_check_for_oss_feature_flag) { true }
+
+      before do
+        stub_feature_flags(id_check_for_oss: id_check_for_oss_feature_flag)
+        create(:group_member, :developer, source: group_oss, user: user)
+      end
+
+      it { is_expected.to be false }
+
+      context 'with id_check_for_oss feature flag is disabled' do
+        let(:id_check_for_oss_feature_flag) { false }
+
+        it { is_expected.to be true }
+      end
+
+      context 'with user created before ID check become required for OSS' do
+        before do
+          user.created_at = described_class::IDENTITY_VERIFICATION_FOR_OSS_FROM_DATE - 1.day
+        end
+
+        it { is_expected.to be true }
+      end
     end
 
     context 'when a user is not an enterprise user, a paid namespace member or exempted' do
@@ -740,8 +737,8 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
 
     with_them do
       before do
-        stub_feature_flags(identity_verification_credit_card: credit_card)
-        stub_feature_flags(identity_verification_phone_number: phone_number)
+        stub_application_setting(credit_card_verification_enabled: credit_card)
+        stub_application_setting(phone_verification_enabled: phone_number)
 
         allow(user).to receive(:required_identity_verification_methods).and_return(required_verification_methods)
         user.add_phone_number_verification_exemption if phone_exempt
@@ -814,21 +811,13 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
 
     context 'when the user has created the max number of groups' do
       before do
-        create_list(:group, IdentityVerifiable::UNVERIFIED_USER_CREATED_GROUP_LIMIT, creator: user)
+        create_list(:group, ::Gitlab::CurrentSettings.unverified_account_group_creation_limit, creator: user)
       end
 
       it { is_expected.to eq(true) }
 
       context 'when the group is a subgroup' do
         let(:group) { build(:group, parent: top_level_group) }
-
-        it { is_expected.to eq(false) }
-      end
-
-      context 'when the feature is disabled' do
-        before do
-          stub_feature_flags(unverified_account_group_creation_limit: false)
-        end
 
         it { is_expected.to eq(false) }
       end
@@ -844,7 +833,7 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
 
     context 'when the user has not created the max number of groups' do
       before do
-        create_list(:group, IdentityVerifiable::UNVERIFIED_USER_CREATED_GROUP_LIMIT - 1, creator: user)
+        create_list(:group, ::Gitlab::CurrentSettings.unverified_account_group_creation_limit - 1, creator: user)
       end
 
       it { is_expected.to eq(false) }
@@ -857,11 +846,19 @@ RSpec.describe IdentityVerifiable, :saas, feature_category: :instance_resiliency
       expect(instance).to receive(:assume_low_risk!).with(reason: 'Low reason').ordered
       expect(instance).to receive(:assume_high_risk!).with(reason: 'High reason').ordered
       expect(instance).to receive(:assumed_high_risk?).ordered
+      expect(instance).to receive(:add_identity_verification_exemption)
+      expect(instance).to receive(:remove_identity_verification_exemption)
+      expect(instance).to receive(:phone_number_verification_exempt?)
+      expect(instance).to receive(:assume_high_risk_if_phone_verification_limit_exceeded!)
     end
 
     user.arkose_verified?
     user.assume_low_risk!(reason: 'Low reason')
     user.assume_high_risk!(reason: 'High reason')
     user.assumed_high_risk?
+    user.add_identity_verification_exemption
+    user.remove_identity_verification_exemption
+    user.phone_number_verification_exempt?
+    user.assume_high_risk_if_phone_verification_limit_exceeded!
   end
 end

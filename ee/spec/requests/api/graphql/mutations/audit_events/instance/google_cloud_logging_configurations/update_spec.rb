@@ -6,6 +6,7 @@ RSpec.describe 'Update Instance Google Cloud logging configuration', feature_cat
   include GraphqlHelpers
 
   let_it_be_with_reload(:config) { create(:instance_google_cloud_logging_configuration) }
+
   let_it_be(:admin) { create(:admin) }
   let_it_be(:updated_google_project_id_name) { 'updated-project' }
   let_it_be(:updated_client_email) { 'updated-email@example.com' }
@@ -17,6 +18,11 @@ RSpec.describe 'Update Instance Google Cloud logging configuration', feature_cat
   let(:current_user) { admin }
   let(:mutation) { graphql_mutation(:instance_google_cloud_logging_configuration_update, input) }
   let(:mutation_response) { graphql_mutation_response(:instance_google_cloud_logging_configuration_update) }
+  let(:mutation_name) { :instance_google_cloud_logging_configuration_update }
+  let(:mutation_field) { 'instanceGoogleCloudLoggingConfiguration' }
+  let(:event_name) { 'instance_google_cloud_logging_configuration_updated' }
+
+  let(:model) { config }
 
   let(:input) do
     {
@@ -25,7 +31,8 @@ RSpec.describe 'Update Instance Google Cloud logging configuration', feature_cat
       clientEmail: updated_client_email,
       privateKey: updated_private_key,
       logIdName: updated_log_id_name,
-      name: updated_destination_name
+      name: updated_destination_name,
+      active: true
     }
   end
 
@@ -79,6 +86,34 @@ RSpec.describe 'Update Instance Google Cloud logging configuration', feature_cat
             'errors' => ['error message']
           )
         end
+      end
+
+      context 'when updating a legacy destination' do
+        let(:stream_destination) do
+          create(:audit_events_instance_external_streaming_destination, :gcp,
+            legacy_destination_ref: config.id)
+        end
+
+        it_behaves_like 'audits legacy active status changes'
+
+        it_behaves_like 'updates a streaming destination',
+          :config,
+          proc {
+            {
+              legacy: {
+                "log_id_name" => updated_log_id_name,
+                "client_email" => updated_client_email,
+                "google_project_id_name" => updated_google_project_id_name,
+                "name" => updated_destination_name
+              },
+              streaming: {
+                "logIdName" => updated_log_id_name,
+                "clientEmail" => updated_client_email,
+                "googleProjectIdName" => updated_google_project_id_name,
+                "name" => updated_destination_name
+              }
+            }
+          }
       end
     end
 

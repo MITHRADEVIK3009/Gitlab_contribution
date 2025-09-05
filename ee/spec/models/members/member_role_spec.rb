@@ -5,12 +5,18 @@ require 'spec_helper'
 RSpec.describe ::MemberRole, feature_category: :system_access do
   using RSpec::Parameterized::TableSyntax
 
+  it "includes the AdminRollable Concern" do
+    expect(described_class.included_modules).to include(Authz::AdminRollable)
+  end
+
   describe 'associations' do
     it { is_expected.to belong_to(:namespace) }
     it { is_expected.to have_many(:members) }
     it { is_expected.to have_many(:saml_providers) }
     it { is_expected.to have_many(:saml_group_links) }
     it { is_expected.to have_many(:group_group_links) }
+    it { is_expected.to have_many(:user_member_roles) }
+    it { is_expected.to have_many(:ldap_admin_role_links) }
   end
 
   describe 'validation' do
@@ -21,7 +27,7 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
 
     it do
       is_expected.to validate_inclusion_of(:base_access_level)
-        .in_array(::Gitlab::Access.options_with_minimal_access.values.freeze)
+        .in_array(::Gitlab::Access.options_for_custom_roles.values.freeze)
     end
 
     describe 'name uniqueness validation' do
@@ -48,6 +54,21 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
 
           expect(member_role).not_to be_valid
         end
+
+        context 'with nil base_access_level' do
+          where(:admin_ability) { MemberRole.all_customizable_admin_permission_keys }
+
+          with_them do
+            context "when admin ability #{params[:admin_ability]} is enabled" do
+              let(:admin_role) { build(:member_role, admin_ability) }
+
+              it "is valid" do
+                expect(admin_role.base_access_level).to be_nil
+                expect(admin_role).to be_valid
+              end
+            end
+          end
+        end
       end
 
       context 'when updating an old record' do
@@ -56,6 +77,36 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
           member_role.name = 'foo'
 
           expect(member_role).not_to be_valid
+        end
+      end
+    end
+
+    describe 'namespace validation' do
+      context 'when running on Gitlab.com', :saas do
+        context 'with a regular role' do
+          it { is_expected.to validate_presence_of(:namespace) }
+        end
+
+        context 'with an admin role' do
+          subject(:member_role) { build(:member_role, :admin) }
+
+          it { is_expected.not_to validate_presence_of(:namespace) }
+        end
+      end
+
+      context 'when running on self-managed' do
+        it { is_expected.to be_valid }
+      end
+
+      context 'when creating an admin role' do
+        subject(:member_role) { build(:member_role, :admin) }
+
+        it { is_expected.to validate_absence_of(:namespace) }
+
+        context 'when admin permissions are disabled' do
+          subject(:member_role) { build(:member_role, read_admin_users: false) }
+
+          it { is_expected.not_to validate_absence_of(:namespace) }
         end
       end
     end
@@ -76,22 +127,6 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
 
         it { is_expected.not_to allow_value(permissions).for(:permissions) }
       end
-    end
-
-    context 'when running on Gitlab.com' do
-      before do
-        stub_saas_features(gitlab_com_subscriptions: true)
-      end
-
-      it { is_expected.to validate_presence_of(:namespace) }
-    end
-
-    context 'when running on self-managed' do
-      before do
-        stub_saas_features(gitlab_com_subscriptions: false)
-      end
-
-      it { is_expected.not_to validate_presence_of(:namespace) }
     end
 
     context 'for base_access_level_locked' do
@@ -195,22 +230,73 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
       context 'when requirement is not met' do
         it 'creates a validation error' do
           member_role.base_access_level = Gitlab::Access::GUEST
-          member_role.read_code = false
-          member_role.manage_merge_request_settings = true
+          member_role.read_vulnerability = false
+          member_role.admin_vulnerability = true
 
           expect(member_role).not_to be_valid
           expect(member_role.errors[:base])
-            .to include(s_("MemberRole|Read code has to be enabled in order to enable Manage merge request settings"))
+            .to include(s_("MemberRole|Read vulnerability has to be enabled in order to enable Admin vulnerability"))
         end
       end
 
       context 'when requirement is met via base access level' do
         it 'is valid' do
           member_role.base_access_level = Gitlab::Access::REPORTER
-          member_role.read_code = false
-          member_role.manage_merge_request_settings = true
+          member_role.read_vulnerability = true
+          member_role.admin_vulnerability = true
 
           expect(member_role).to be_valid
+        end
+      end
+
+      describe 'enabled for access levels' do
+        let(:project_levels) { [30, 40, 50] }
+        let(:group_levels) { [30, 40, 50] }
+
+        before do
+          allow(described_class).to receive(:all_customizable_permissions).and_return(
+            admin_vulnerability: {
+              requirements: ['read_vulnerability']
+            },
+            read_vulnerability: {
+              enabled_for_project_access_levels: project_levels,
+              enabled_for_group_access_levels: group_levels
+            }.compact
+          )
+
+          member_role.base_access_level = Gitlab::Access::DEVELOPER
+          member_role.admin_vulnerability = true
+        end
+
+        context 'when group and project access levels are configured' do
+          it 'is valid' do
+            expect(member_role).to be_valid
+          end
+        end
+
+        context 'when only project access levels are configured' do
+          let(:group_levels) { nil }
+
+          it 'is valid' do
+            expect(member_role).to be_valid
+          end
+        end
+
+        context 'when only group access levels are configured' do
+          let(:project_levels) { nil }
+
+          it 'is valid' do
+            expect(member_role).to be_valid
+          end
+        end
+
+        context 'when neither project nor group access levels are configured' do
+          let(:project_levels) { nil }
+          let(:group_levels) { nil }
+
+          it 'is invalid' do
+            expect(member_role).not_to be_valid
+          end
         end
       end
     end
@@ -222,7 +308,7 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
 
       context 'with no permissions enabled' do
         it 'is invalid' do
-          member_role = build(:member_role, read_code: false)
+          member_role = build(:member_role, without_any_permissions: true)
 
           expect(member_role).not_to be_valid
           expect(member_role.errors[:base].first)
@@ -242,7 +328,7 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
         expect(destroy_member_role).to be_truthy
       end
 
-      it 'prevent deletion when member is associated' do
+      it 'prevents deletion when member is associated' do
         create(:group_member, { group: member_role.namespace,
                                 access_level: Gitlab::Access::DEVELOPER,
                                 member_role: member_role })
@@ -258,12 +344,55 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
           )
       end
     end
+
+    context 'for preventing deletion after admin is associated' do
+      let_it_be_with_reload(:member_role) { create(:member_role, :read_admin_users) }
+
+      subject(:destroy_admin_member_role) { member_role.destroy } # rubocop: disable Rails/SaveBang
+
+      it 'allows deletion without any admin associated' do
+        expect(destroy_admin_member_role).to be_truthy
+      end
+
+      it 'prevents deletion when admin is associated' do
+        create(:user_member_role, member_role: member_role)
+
+        member_role.user_member_roles.reload
+
+        expect(destroy_admin_member_role).to be_falsey
+        expect(member_role.errors.messages[:base]).to(include(
+          s_('MemberRole|Admin role is assigned to one or more users. Remove role from all users, then delete role.')
+        ))
+      end
+    end
+
+    context 'for preventing deletion after ldap role link is associated' do
+      let_it_be_with_reload(:member_role) { create(:member_role, :read_admin_users) }
+
+      subject(:destroy_admin_member_role) { member_role.destroy } # rubocop: disable Rails/SaveBang
+
+      it 'allows deletion without any ldap role links associated' do
+        expect(destroy_admin_member_role).to be_truthy
+      end
+
+      it 'prevents deletion when ldap role link is associated' do
+        create(:ldap_admin_role_link, member_role: member_role)
+
+        member_role.user_member_roles.reload
+
+        expect(destroy_admin_member_role).to be_falsey
+        expect(member_role.errors.messages[:base]).to(include(
+          s_('MemberRole|Admin role is used by one or more LDAP synchronizations. Remove LDAP syncs, then delete role.')
+        ))
+      end
+    end
   end
 
   describe 'scopes' do
     let_it_be(:group) { create(:group) }
     let_it_be(:member_role_1) { create(:member_role, :guest, name: 'Tester', namespace: group) }
     let_it_be(:member_role_2) { create(:member_role, :guest, name: 'Manager', namespace: group) }
+    let_it_be(:admin_member_role) { create(:member_role, :admin) }
     let_it_be(:group_2_member_role) { create(:member_role, :guest, name: 'Actor') }
 
     describe '.elevating' do
@@ -290,6 +419,8 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
       end
 
       it 'returns nothing when there are no elevating permissions' do
+        admin_member_role.destroy! # the admin role is elevating we need to destroy it before
+
         create(:member_role)
 
         expect(described_class.elevating).to be_empty
@@ -315,7 +446,19 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
       let_it_be(:instance_member_role) { create(:member_role, :instance, name: 'Manager') }
 
       it 'returns member roles created on the instance' do
-        expect(described_class.for_instance).to match_array([instance_member_role])
+        expect(described_class.for_instance).to match_array([admin_member_role, instance_member_role])
+      end
+    end
+
+    describe '#non_admin' do
+      it 'returns only non-admin member roles' do
+        expect(described_class.non_admin).to match_array([member_role_1, member_role_2, group_2_member_role])
+      end
+    end
+
+    describe '#admin' do
+      it 'returns only admin member roles' do
+        expect(described_class.admin).to match_array([admin_member_role])
       end
     end
 
@@ -338,9 +481,36 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
         expect(described_class.with_members_count.map { |x| [x.id, x.members_count] }).to match_array([
           [member_role_1.id, 3],
           [member_role_2.id, 2],
-          [group_2_member_role.id, 0]
+          [group_2_member_role.id, 0],
+          [admin_member_role.id, 0]
         ])
       end
+    end
+
+    describe '.with_ldap_admin_role_links' do
+      let_it_be(:ldap_link_1) do
+        create(:ldap_admin_role_link, member_role: admin_member_role, cn: 'group1', filter: nil)
+      end
+
+      let_it_be(:ldap_link_2) do
+        create(:ldap_admin_role_link, member_role: admin_member_role, cn: nil, filter: 'uid=john')
+      end
+
+      it 'returns ldap admin role links' do
+        expect(described_class.with_ldap_admin_role_links.map(&:ldap_admin_role_links)).to match_array([[], [], [],
+          [ldap_link_1, ldap_link_2]])
+      end
+    end
+  end
+
+  describe 'before_validation' do
+    it 'removes disabled permissions' do
+      member_role = build(:member_role, :guest, :read_code)
+      member_role.permissions["nonexistent"] = false
+
+      expect { member_role.validate }.to change { member_role.permissions }.from(
+        { 'read_code' => true, 'nonexistent' => false }
+      ).to({ 'read_code' => true })
     end
   end
 
@@ -375,16 +545,16 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
   describe '.levels_sentence' do
     it 'returns the list of access levels with names' do
       expect(described_class.levels_sentence).to eq(
-        "10 (Guest), 20 (Reporter), 30 (Developer), 40 (Maintainer), and 50 (Owner)"
+        "10 (Guest), 15 (Planner), 20 (Reporter), 30 (Developer), 40 (Maintainer), and 50 (Owner)"
       )
     end
   end
 
   describe '.permission_enabled?' do
     let(:user) { build(:user) }
-    let(:ability) { :my_custom_ability }
+    let(:ability) { :read_code }
 
-    subject { described_class.permission_enabled?(ability, user) }
+    subject(:permission_enabled) { described_class.permission_enabled?(ability, user) }
 
     where(:flag_exists, :flag_enabled, :expected_result) do
       true  | false | false
@@ -395,8 +565,8 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
     with_them do
       before do
         if flag_exists
-          stub_feature_flag_definition("custom_ability_#{ability}")
-          stub_feature_flags("custom_ability_#{ability}" => flag_enabled ? user : flag_enabled)
+          stub_feature_flag_definition("custom_ability_read_code")
+          stub_feature_flags("custom_ability_read_code" => flag_enabled ? user : false)
         end
       end
 
@@ -404,15 +574,104 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
     end
   end
 
-  describe '#enabled_permission_items' do
-    let(:member_role) { build_stubbed(:member_role, read_code: true, read_vulnerability: true, read_dependency: false) }
+  describe '.should_query_custom_roles?' do
+    let_it_be(:namespace) { create(:group) }
+
+    subject { described_class.should_query_custom_roles?(namespace) }
+
+    it { is_expected.to be true }
+
+    context 'when on SaaS', :saas do
+      context 'when namespace does not have a custom role' do
+        it { is_expected.to be false }
+
+        context 'with caching', :use_clean_rails_redis_caching do
+          it 'invalidates the cache when a new custom role is created' do
+            expect(described_class.should_query_custom_roles?(namespace)).to be false
+
+            create(:member_role, namespace: namespace)
+
+            expect(described_class.should_query_custom_roles?(namespace)).to be true
+          end
+        end
+      end
+
+      context 'when namespace has a custom role' do
+        let_it_be(:custom_role) { create(:member_role, namespace: namespace) }
+
+        it { is_expected.to be true }
+
+        context 'with caching', :use_clean_rails_redis_caching do
+          it 'invalidates the cache when a new custom role is destroyed' do
+            expect(described_class.should_query_custom_roles?(namespace)).to be true
+
+            custom_role.destroy!
+
+            expect(described_class.should_query_custom_roles?(namespace)).to be false
+          end
+        end
+      end
+    end
+  end
+
+  describe '#admin_related_role?' do
+    let_it_be(:admin_member_role) { build(:member_role, :admin) }
+    let_it_be(:standard_member_role) { build(:member_role, :instance) }
+
+    subject(:admin_related_role) { member_role.admin_related_role? }
+
+    context 'when member role has admin permissions enabled' do
+      let(:member_role) { admin_member_role }
+
+      it { is_expected.to be true }
+
+      context 'when the custom_admin_roles feature flag is disabled' do
+        before do
+          stub_feature_flags(custom_admin_roles: false)
+        end
+
+        it { is_expected.to be false }
+      end
+
+      context 'when the admin permission is behind a disabled feature flag' do
+        before do
+          stub_feature_flag_definition("custom_ability_read_admin_users")
+          stub_feature_flags(custom_ability_read_admin_users: false)
+        end
+
+        it { is_expected.to be false }
+      end
+
+      context 'when member role has multiple admin permissions enabled' do
+        let(:member_role) { build(:member_role, :read_code, :read_admin_users, :read_admin_monitoring) }
+
+        before do
+          stub_feature_flag_definition("custom_ability_read_admin_users")
+          stub_feature_flag_definition("custom_ability_read_admin_monitoring")
+
+          stub_feature_flags(custom_ability_read_admin_users: true)
+          stub_feature_flags(custom_ability_read_admin_monitoring: false)
+        end
+
+        it { is_expected.to be true }
+      end
+    end
+
+    context 'when member role has standard permissions enabled' do
+      let(:member_role) { standard_member_role }
+
+      it { is_expected.to be false }
+    end
+  end
+
+  describe '#enabled_permissions' do
+    let_it_be(:user) { build(:user) }
+    let_it_be(:member_role) { build(:member_role, read_code: true, read_vulnerability: true, read_dependency: false) }
+
+    subject(:enabled_permissions) { member_role.enabled_permissions(user) }
 
     it 'returns the list of enabled permissions' do
-      expect(member_role.enabled_permission_items).to match_array([
-        [:read_code, hash_including(:name, :description)],
-        [:read_vulnerability,
-          hash_including(:name, :description)]
-      ])
+      expect(enabled_permissions.keys).to match_array([:read_code, :read_vulnerability])
     end
 
     context 'when a permission is behind a disabled feature flag' do
@@ -422,16 +681,80 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
       end
 
       it 'does not include the ability' do
-        expect(member_role.enabled_permission_items).not_to include(:read_vulnerability)
+        expect(enabled_permissions.keys).to match_array([:read_code])
       end
     end
   end
 
-  describe '#enabled_permissions' do
-    let(:member_role) { build_stubbed(:member_role, read_code: true, read_vulnerability: true, read_dependency: false) }
+  describe '#dependent_security_policies' do
+    let_it_be(:namespace) { create(:group) }
+    let_it_be(:member_role) { create(:member_role, namespace: namespace) }
+    let_it_be(:policy_configuration) do
+      create(:security_orchestration_policy_configuration, namespace: namespace, project: nil)
+    end
 
-    it 'returns the list of enabled permission keys' do
-      expect(member_role.enabled_permissions).to match_array([:read_code, :read_vulnerability])
+    let_it_be(:security_policy_without_member_role) do
+      create(:security_policy)
+    end
+
+    let_it_be(:security_policy_for_namespace) do
+      create(:security_policy,
+        security_orchestration_policy_configuration: policy_configuration,
+        content: { actions: [{ type: 'require_approval', approvals_required: 1, role_approvers: [member_role.id] }] })
+    end
+
+    let_it_be(:security_policy_for_other_namespace) do
+      create(:security_policy,
+        security_orchestration_policy_configuration: create(:security_orchestration_policy_configuration),
+        content: { actions: [{ type: 'require_approval', approvals_required: 1, role_approvers: [member_role.id] }] })
+    end
+
+    subject(:dependent_security_policies) { member_role.dependent_security_policies }
+
+    context 'when not on GitLab.com' do
+      before do
+        stub_saas_features(gitlab_com_subscriptions: false)
+        stub_licensed_features(security_orchestration_policies: true)
+      end
+
+      it 'returns all policies with custom role' do
+        is_expected.to contain_exactly(security_policy_for_namespace, security_policy_for_other_namespace)
+      end
+
+      context 'when feature is not licensed' do
+        before do
+          stub_licensed_features(security_orchestration_policies: false)
+        end
+
+        it 'returns no policies' do
+          is_expected.to be_empty
+        end
+      end
+    end
+
+    context 'when on GitLab.com' do
+      before do
+        stub_saas_features(gitlab_com_subscriptions: true)
+        stub_licensed_features(security_orchestration_policies: true)
+
+        allow_next_found_instances_of(Security::OrchestrationPolicyConfiguration, 2) do |configuration|
+          allow(configuration).to receive(:policy_configuration_valid?).and_return(true)
+        end
+      end
+
+      it 'returns policies for namespace with custom role' do
+        is_expected.to contain_exactly(security_policy_for_namespace)
+      end
+
+      context 'when feature is not licensed' do
+        before do
+          stub_licensed_features(security_orchestration_policies: false)
+        end
+
+        it 'returns no policies' do
+          is_expected.to be_empty
+        end
+      end
     end
   end
 
@@ -472,7 +795,8 @@ RSpec.describe ::MemberRole, feature_category: :system_access do
       let_it_be(:object) { build_stubbed(:group) }
       let_it_be(:abilities) do
         described_class.all_customizable_permissions.select do |_k, v|
-          v[:group_ability] && v[:available_from_access_level]
+          # read_code is only available with access_level permissions for projects
+          v[:group_ability] && v[:available_from_access_level] && v[:name].to_sym != :read_code
         end.values
       end
 

@@ -19,8 +19,8 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
     )
   end
 
-  let(:stage) { build(:ci_stage) }
-  let(:job) { create(:ci_build, pipeline: pipeline) }
+  let(:stage) { create(:ci_stage) }
+  let(:job) { create(:ee_ci_build, pipeline: pipeline) }
   let(:artifact) { create(:ee_ci_job_artifact, :sast, job: job, project: job.project) }
   let_it_be(:valid_secrets) do
     {
@@ -34,10 +34,35 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
     }
   end
 
-  it_behaves_like 'has secrets', :ci_build
+  before do
+    stub_feature_flags(ci_validate_config_options: false)
+  end
 
   it_behaves_like 'a deployable job in EE' do
     let(:job) { job }
+  end
+
+  describe '.with_security_reports_of_type' do
+    subject(:builds) { described_class.with_reports_of_type(report_to_filter) }
+
+    before_all do
+      EE::Enums::Ci::JobArtifact.security_report_file_types.each do |type|
+        create(:ee_ci_job_artifact, type.to_sym)
+      end
+    end
+
+    shared_examples 'it only includes builds of provided report type' do |report_type|
+      let(:report_to_filter) { report_type }
+      let(:result) { builds.flat_map { |b| b.job_artifacts.security_reports.flat_map(&:file_type) } }
+
+      it "filters by the given report type: #{report_type}" do
+        expect(result).to contain_exactly(report_type)
+      end
+    end
+
+    EE::Enums::Ci::JobArtifact.security_report_file_types.each do |type|
+      it_behaves_like 'it only includes builds of provided report type', type
+    end
   end
 
   describe '.license_scan' do
@@ -60,6 +85,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
 
   describe 'associations' do
     it { is_expected.to have_many(:security_scans).class_name('Security::Scan').with_foreign_key(:build_id) }
+    it { is_expected.to have_many(:security_report_artifacts).class_name('Ci::JobArtifact') }
     it { is_expected.to have_one(:dast_site_profiles_build).class_name('Dast::SiteProfilesBuild').with_foreign_key(:ci_build_id) }
     it { is_expected.to have_one(:dast_site_profile).class_name('DastSiteProfile').through(:dast_site_profiles_build) }
     it { is_expected.to have_one(:dast_scanner_profiles_build).class_name('Dast::ScannerProfilesBuild').with_foreign_key(:ci_build_id) }
@@ -95,7 +121,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
   end
 
   describe 'updates compute minutes', feature_category: :hosted_runners do
-    let(:job) { create(:ci_build, :running, pipeline: pipeline) }
+    let(:job) { create(:ee_ci_build, :running, pipeline: pipeline) }
 
     context 'when cancelling supported' do
       %w[success drop cancel].each do |event|
@@ -122,8 +148,8 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
         expect(Ci::Minutes::UpdateBuildMinutesService)
           .to receive(:new).and_call_original
 
-        job.public_send(:cancel)
-        job.public_send(:drop)
+        job.cancel
+        job.drop
       end
     end
   end
@@ -182,7 +208,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
 
         context 'when there is a dast_site_profile associated with the job' do
           let(:pipeline) { create(:ci_pipeline, project: project) }
-          let(:job) { create(:ci_build, :running, pipeline: pipeline, dast_site_profile: dast_site_profile, user: user, options: options) }
+          let(:job) { create(:ee_ci_build, :running, pipeline: pipeline, dast_site_profile: dast_site_profile, user: user, options: options) }
 
           it_behaves_like 'it includes variables' do
             let(:expected_variables) { dast_site_profile.ci_variables }
@@ -197,7 +223,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
 
         context 'when there is a dast_scanner_profile associated with the job' do
           let(:pipeline) { create(:ci_pipeline, project: project, user: user) }
-          let(:job) { create(:ci_build, :running, pipeline: pipeline, dast_scanner_profile: dast_scanner_profile, options: options) }
+          let(:job) { create(:ee_ci_build, :running, pipeline: pipeline, dast_scanner_profile: dast_scanner_profile, options: options) }
 
           it_behaves_like 'it includes variables' do
             let(:expected_variables) { dast_scanner_profile.ci_variables }
@@ -206,7 +232,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
 
         context 'when there are profiles associated with the job' do
           let(:pipeline) { create(:ci_pipeline, project: project) }
-          let(:job) { create(:ci_build, :running, pipeline: pipeline, dast_site_profile: dast_site_profile, dast_scanner_profile: dast_scanner_profile, user: user, options: options) }
+          let(:job) { create(:ee_ci_build, :running, pipeline: pipeline, dast_site_profile: dast_site_profile, dast_scanner_profile: dast_scanner_profile, user: user, options: options) }
 
           context 'when dast_configuration is absent from the options' do
             let(:options) { {} }
@@ -299,6 +325,40 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
         end
       end
     end
+
+    describe 'pages variables', feature_category: :pages do
+      before do
+        stub_pages_setting(enabled: true)
+      end
+
+      it "includes CI_PAGES_* variables" do
+        build1 = create(:ee_ci_build, pipeline: pipeline, options: { pages: {} })
+        build2 = create(:ee_ci_build, pipeline: pipeline, options: { pages: { path_prefix: 'foo' } })
+        build3 = create(:ee_ci_build, pipeline: pipeline, options: { pages: { path_prefix: nil } })
+        build4 = create(:ee_ci_build, pipeline: pipeline, options: { pages: { path_prefix: '$CI_COMMIT_BRANCH' } })
+
+        project_namespace, _, project_path = project.full_path.downcase.partition('/')
+        ci_pages_hostname = "#{project_namespace}.example.com"
+        ci_pages_url = "http://#{ci_pages_hostname}/#{project_path}"
+
+        expect(build1.variables.to_runner_variables).to include(
+          { key: 'CI_PAGES_HOSTNAME', value: ci_pages_hostname, public: true, masked: false },
+          { key: 'CI_PAGES_URL', value: ci_pages_url, public: true, masked: false }
+        )
+        expect(build2.variables.to_runner_variables).to include(
+          { key: 'CI_PAGES_HOSTNAME', value: ci_pages_hostname, public: true, masked: false },
+          { key: 'CI_PAGES_URL', value: "#{ci_pages_url}/foo", public: true, masked: false }
+        )
+        expect(build3.variables.to_runner_variables).to include(
+          { key: 'CI_PAGES_HOSTNAME', value: ci_pages_hostname, public: true, masked: false },
+          { key: 'CI_PAGES_URL', value: ci_pages_url, public: true, masked: false }
+        )
+        expect(build4.variables.to_runner_variables).to include(
+          { key: 'CI_PAGES_HOSTNAME', value: ci_pages_hostname, public: true, masked: false },
+          { key: 'CI_PAGES_URL', value: "#{ci_pages_url}/master", public: true, masked: false }
+        )
+      end
+    end
   end
 
   describe '#has_security_reports?' do
@@ -312,6 +372,28 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
 
     context 'when build does not have a security report' do
       it { is_expected.to be false }
+    end
+  end
+
+  describe '#security_job?' do
+    subject { job.security_job? }
+
+    context 'when build does not publish artifacts reports' do
+      it { is_expected.to be false }
+    end
+
+    context 'when build publishes artifacts reports' do
+      context 'when build has multiple security report artifact' do
+        let(:job) { create(:ee_ci_build, :sast, pipeline: pipeline) }
+
+        it { is_expected.to be true }
+      end
+
+      context 'when build has no security report artifacts' do
+        let(:job) { create(:ee_ci_build, :coverage_report_cobertura, pipeline: pipeline) }
+
+        it { is_expected.to be false }
+      end
     end
   end
 
@@ -634,7 +716,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
     subject { build.retryable? }
 
     let(:pipeline) { merge_request.all_pipelines.last }
-    let!(:build) { create(:ci_build, :canceled, pipeline: pipeline) }
+    let!(:build) { create(:ee_ci_build, :canceled, pipeline: pipeline) }
 
     context 'with pipeline for merged results' do
       let(:merge_request) { create(:merge_request, :with_merge_request_pipeline) }
@@ -645,8 +727,8 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
 
   describe ".license_scan" do
     it 'returns only license artifacts' do
-      create(:ci_build, job_artifacts: [create(:ci_job_artifact, :zip)])
-      build_with_license_scan = create(:ci_build, job_artifacts: [create(:ci_job_artifact, file_type: :license_scanning, file_format: :raw)])
+      create(:ee_ci_build, job_artifacts: [create(:ci_job_artifact, :zip)])
+      build_with_license_scan = create(:ee_ci_build, job_artifacts: [create(:ci_job_artifact, file_type: :license_scanning, file_format: :raw)])
 
       expect(described_class.license_scan).to contain_exactly(build_with_license_scan)
     end
@@ -654,8 +736,8 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
 
   describe ".sbom_generation" do
     it 'returns only cyclonedx sbom artifacts' do
-      create(:ci_build, job_artifacts: [create(:ci_job_artifact, :zip)])
-      build_with_cyclonedx_sbom = create(:ci_build, job_artifacts: [create(:ee_ci_job_artifact, :cyclonedx)])
+      create(:ee_ci_build, job_artifacts: [create(:ci_job_artifact, :zip)])
+      build_with_cyclonedx_sbom = create(:ee_ci_build, job_artifacts: [create(:ee_ci_job_artifact, :cyclonedx)])
 
       expect(described_class.sbom_generation).to contain_exactly(build_with_cyclonedx_sbom)
     end
@@ -672,8 +754,8 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
 
     let_it_be(:instance_runner) { create(:ci_runner, :instance) }
     let_it_be(:job_args) { { runner: instance_runner, failure_reason: :runner_system_failure } }
-    let_it_be(:job1) { create(:ci_build, :failed, finished_at: 1.minute.ago, **job_args) }
-    let_it_be(:job2) { create(:ci_build, :failed, finished_at: 2.minutes.ago, **job_args) }
+    let_it_be(:job1) { create(:ee_ci_build, :failed, finished_at: 1.minute.ago, **job_args) }
+    let_it_be(:job2) { create(:ee_ci_build, :failed, finished_at: 2.minutes.ago, **job_args) }
 
     context 'with failure_reason set to :runner_system_failure' do
       let(:failure_reason) { :runner_system_failure }
@@ -731,7 +813,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
   end
 
   describe '#runner_required_feature_names' do
-    let(:build) { create(:ci_build, secrets: secrets) }
+    let(:build) { create(:ee_ci_build, secrets: secrets) }
 
     subject { build.runner_required_feature_names }
 
@@ -804,6 +886,13 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
               name: 'my-secret'
             }
           }
+        },
+        aws_secrets_manager: {
+          PASSWORD_4: {
+            aws_secrets_manager: {
+              secret_id: 'my-secret'
+            }
+          }
         }
       }
     end
@@ -850,7 +939,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
       end
 
       it 'does not track unused providers' do
-        unused_providers = (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless]) - [provider]
+        unused_providers = Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [provider]
         unused_providers.each do |unused_provider|
           expect(::Gitlab::UsageDataCounters::HLLRedisCounter).not_to receive(:track_event).with("i_ci_secrets_management_#{unused_provider}_build_created")
         end
@@ -868,10 +957,10 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
         stub_licensed_features(ci_secrets_management: false)
       end
 
-      (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless]).each do |provider|
+      (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:gitlab_secrets_manager]).each do |provider|
         context "when using #{provider}" do
           let(:valid_secret) { valid_secret_configs.fetch(provider) }
-          let(:ci_build) { build(:ci_build, secrets: valid_secret, ci_stage: stage) }
+          let(:ci_build) { build(:ee_ci_build, secrets: valid_secret, ci_stage: stage) }
 
           it_behaves_like 'not tracking usage for provider', provider: provider
         end
@@ -884,18 +973,18 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
       end
 
       context 'when there are secrets defined' do
-        (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless]).each do |provider|
+        (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:gitlab_secrets_manager]).each do |provider|
           context "when using #{provider}" do
             let(:valid_secret) { valid_secret_configs.fetch(provider) }
 
             context 'on create' do
-              let(:ci_build) { build(:ci_build, secrets: valid_secret, user: user, ci_stage: stage) }
+              let(:ci_build) { build(:ee_ci_build, secrets: valid_secret, user: user, ci_stage: stage) }
 
               it_behaves_like 'tracking usage for provider', provider: provider
             end
 
             context 'on update' do
-              let(:ci_build) { create(:ci_build, secrets: valid_secret, user: user) }
+              let(:ci_build) { create(:ee_ci_build, secrets: valid_secret, user: user) }
 
               before do
                 ci_build.success
@@ -909,10 +998,11 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
         context 'when using multiple providers' do
           let(:valid_secret) { valid_secret_configs.values.inject(:merge) }
 
-          let(:ci_build) { build(:ci_build, secrets: valid_secret, user: user, ci_stage: stage) }
+          let(:ci_build) { build(:ee_ci_build, secrets: valid_secret, user: user, ci_stage: stage) }
+          let(:supported_providers_with_tracking) { Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:gitlab_secrets_manager] }
 
           it 'tracks RedisHLL event with user_id on all providers' do
-            (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless]).each do |provider|
+            supported_providers_with_tracking.each do |provider|
               expect(::Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event)
                 .with("i_ci_secrets_management_#{provider}_build_created", values: user.id)
             end
@@ -923,7 +1013,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
           it 'tracks Snowplow event with RedisHLL context on all providers' do
             ci_build.save!
 
-            (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless]).each do |provider|
+            supported_providers_with_tracking.each do |provider|
               params = {
                 category: described_class.to_s,
                 action: "create_secrets_#{provider}",
@@ -960,7 +1050,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
             }
           end
 
-          let(:ci_build) { build(:ci_build, secrets: valid_secret, user: user, ci_stage: stage) }
+          let(:ci_build) { build(:ee_ci_build, secrets: valid_secret, user: user, ci_stage: stage) }
 
           it 'tracks a single RedisHLL event with user_id on the provider' do
             expect(::Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event)
@@ -992,13 +1082,24 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
     end
 
     context 'when there are no secrets defined' do
-      let(:ci_build) { build(:ci_build, user: user, ci_stage: stage) }
+      let(:ci_build) { build(:ee_ci_build, user: user, ci_stage: stage) }
 
       context 'on create' do
-        (Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS - [:akeyless]).each do |provider|
+        Gitlab::Ci::Config::Entry::Secret::SUPPORTED_PROVIDERS.each do |provider|
           it_behaves_like 'not tracking usage for provider', provider: provider
         end
       end
+    end
+  end
+
+  describe '#secrets_integration' do
+    it 'instantiates ::Ci::Secrets::Integration only with variables of the build related to secrets integration' do
+      expect(job).not_to receive(:job_jwt_variables)
+      expect(job).not_to receive(:variables)
+      expect(job).to receive(:scoped_variables).and_call_original
+      expect(job).to receive(:job_variables).and_call_original
+
+      expect(job.secrets_integration).to be_a(::Ci::Secrets::Integration)
     end
   end
 
@@ -1013,7 +1114,7 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
 
     let(:identity) { 'google_cloud' }
     let(:build) do
-      create(:ci_build, pipeline: pipeline, user: user, options: { identity: identity })
+      create(:ee_ci_build, pipeline: pipeline, user: user, options: { identity: identity })
     end
 
     subject(:variables) { build.variables }
@@ -1087,10 +1188,14 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
       false | {} | {}
       false | { pages: { path_prefix: 'foo' } } | {}
       true | { pages: { path_prefix: 'foo' } } | { path_prefix: 'foo' }
-      true | { pages: { path_prefix: nil } } | { path_prefix: '' }
-      true | { pages: { path_prefix: 'foo' } } | { path_prefix: 'foo' }
+      true | { pages: { path_prefix: nil } } | {}
+      true | { pages: { path_prefix: 'foo' }, publish: 'public' } | { path_prefix: 'foo', publish: 'public' }
+      true | { pages: { path_prefix: 'foo', publish: 'public' } } | { path_prefix: 'foo', publish: 'public' }
       true | { pages: { path_prefix: '$CI_COMMIT_BRANCH' } } | { path_prefix: 'master' }
       true | { pages: { path_prefix: 'foo', expire_in: '1d' } } | { path_prefix: 'foo', expire_in: '1d' }
+      true | { pages: { path_prefix: 'foo', expire_in: '1d', publish: '$CUSTOM_FOLDER' } } | { path_prefix: 'foo', expire_in: '1d', publish: 'custom_folder' }
+      true | { pages: { path_prefix: 'foo', expire_in: '1d', publish: 'public' } } | { path_prefix: 'foo', expire_in: '1d', publish: 'public' }
+      true | { pages: { path_prefix: 'foo', expire_in: '$DURATION', publish: '$CUSTOM_FOLDER' } } | { path_prefix: 'foo', expire_in: '2d', publish: 'custom_folder' }
       true | { pages: { path_prefix: 'foo', expire_in: 'never' } } | { path_prefix: 'foo', expire_in: 'never' }
     end
 
@@ -1098,6 +1203,8 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
       before do
         allow(job).to receive(:pages_generator?).and_return(pages_generator)
         allow(job).to receive(:options).and_return(options)
+        create(:ci_job_variable, key: 'CUSTOM_FOLDER', value: 'custom_folder', job: job)
+        create(:ci_job_variable, key: 'DURATION', value: '2d', job: job)
       end
 
       subject(:pages_options) { job.pages }
@@ -1148,6 +1255,112 @@ RSpec.describe Ci::Build, :saas, feature_category: :continuous_integration do
               public: true,
               masked: false
             })
+          end
+        end
+      end
+    end
+  end
+
+  describe "license management metrics for after_commit callbacks" do
+    subject(:create_ci_build) { create(:ee_ci_build, project: project, name: name) }
+
+    let(:metrics) do
+      [
+        'counts.count_total_license_management_ci_builds_weekly',
+        'counts.count_total_license_management_ci_builds_monthly'
+      ]
+    end
+
+    context "with license_scanning ci build" do
+      let(:name) { 'license_scanning' }
+
+      it "increments license management metrics" do
+        expect { create_ci_build }
+          .to trigger_internal_events('create_ci_build')
+          .and increment_usage_metrics(*metrics)
+      end
+    end
+
+    context "with a different build name" do
+      let(:name) { 'test123' }
+
+      it "doesn't increment license management metrics" do
+        expect { create_ci_build }
+          .not_to increment_usage_metrics(*metrics)
+      end
+    end
+  end
+
+  describe 'JobSecurityScanCompletedEvent publishing' do
+    let(:build) { create(:ee_ci_build, :running, pipeline: pipeline) }
+
+    context 'when build is a security job' do
+      before do
+        allow(build).to receive(:security_job?).and_return(true)
+      end
+
+      context "when actions aren't complete statuses" do
+        where(:transition_method, :transition_description) do
+          [
+            [:process, 'created'],
+            [:enqueue, 'pending'],
+            [:run, 'running']
+          ]
+        end
+
+        with_them do
+          context "when transitioning to #{params[:transition_description]}" do
+            it 'does not publish the JobSecurityScanCompletedEvent' do
+              expect(::Gitlab::EventStore).not_to receive(:publish)
+
+              build.public_send(transition_method)
+            end
+          end
+        end
+      end
+
+      context "when actions are complete statuses" do
+        where(:transition_method, :transition_description) do
+          [
+            [:success, 'success'],
+            [:drop, 'failed'],
+            [:cancel, 'canceled']
+          ]
+        end
+
+        with_them do
+          context "when transitioning to #{params[:transition_description]}" do
+            it 'publishes JobSecurityScanCompletedEvent' do
+              expect(::Gitlab::EventStore).to receive(:publish) do |event|
+                expect(event).to be_an_instance_of(::Ci::JobSecurityScanCompletedEvent)
+                expect(event.data).to eq({ "job_id" => build.id })
+              end
+              build.public_send(transition_method)
+            end
+          end
+        end
+      end
+    end
+
+    context 'when build is not a security job' do
+      before do
+        allow(build).to receive(:security_job?).and_return(false)
+      end
+
+      where(:transition_method, :transition_description) do
+        [
+          [:success, 'success'],
+          [:drop, 'failed'],
+          [:cancel, 'canceled']
+        ]
+      end
+
+      with_them do
+        context "when transitioning to #{params[:transition_description]}" do
+          it 'does not publish the JobSecurityScanCompletedEvent' do
+            expect(::Gitlab::EventStore).not_to receive(:publish)
+
+            build.public_send(transition_method)
           end
         end
       end

@@ -3,15 +3,14 @@
 require 'base64'
 
 module QA
-  describe 'Verify', :github, :requires_admin, only: { subdomain: %i[staging staging-canary] } do
-    describe 'Pipeline for project mirrors Github', product_group: :pipeline_execution do
+  describe 'Verify', :github, :requires_admin, only: { pipeline: %i[staging staging-canary] } do
+    describe 'Pipeline for project mirrors Github', feature_category: :continuous_integration do
       include QA::Support::Data::Github
 
       let(:commit_message) { "Update #{github_data[:file_name]} - #{Time.now}" }
       let(:project_name) { 'github-project-with-pipeline' }
       let(:github_client) { Octokit::Client.new(access_token: github_data[:access_token]) }
       let(:admin_api_client) { Runtime::API::Client.as_admin }
-      let(:user_api_client) { Runtime::API::Client.new(:gitlab, user: user) }
       let(:github_data) do
         {
           access_token: Runtime::Env.github_access_token,
@@ -21,8 +20,8 @@ module QA
       end
 
       let(:group) { create(:group, api_client: admin_api_client) }
-
-      let(:user) { create(:user, :hard_delete, api_client: admin_api_client) }
+      let(:user) { create(:user, :hard_delete, :with_personal_access_token) }
+      let(:user_api_client) { user.api_client }
 
       let(:imported_project) do
         EE::Resource::ImportRepoWithCiCd.fabricate_via_browser_ui! do |project|

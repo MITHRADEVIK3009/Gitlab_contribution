@@ -14,11 +14,12 @@ import {
   flattenTaskByTypeSeries,
   orderByDate,
   toggleSelectedLabel,
-  prepareStageErrors,
-  formatMedianValuesWithOverview,
+  formatMedianValues,
   generateFilterTextDescription,
   groupDurationsByDay,
   formatDurationOverviewChartData,
+  formatDurationChartDate,
+  parseAverageDurationsQueryResponse,
 } from 'ee/analytics/cycle_analytics/utils';
 import {
   TASKS_BY_TYPE_SUBJECT_MERGE_REQUEST,
@@ -30,7 +31,6 @@ import {
   rawStageMedians,
 } from 'jest/analytics/cycle_analytics/mock_data';
 import { toYmd } from '~/analytics/shared/utils';
-import { OVERVIEW_STAGE_ID } from '~/analytics/cycle_analytics/constants';
 import { medianTimeToParsedSeconds } from '~/analytics/cycle_analytics/utils';
 import { getDatesInRange, getDayDifference } from '~/lib/utils/datetime_utility';
 import {
@@ -45,6 +45,7 @@ import {
   issueStage,
   rawCustomStage,
   rawTasksByTypeData,
+  averageDurationsStageData,
 } from './mock_data';
 
 const labelEventIds = labelEvents.map((ev) => ev.identifier);
@@ -331,29 +332,6 @@ describe('Value Stream Analytics utils', () => {
     });
   });
 
-  describe('prepareStageErrors', () => {
-    const stages = [{ name: 'stage 1' }, { name: 'stage 2' }, { name: 'stage 3' }];
-    const nameError = { name: "Can't be blank" };
-    const stageErrors = { 1: nameError };
-
-    it('returns an object for each stage', () => {
-      const res = prepareStageErrors(stages, stageErrors);
-      expect(res[0]).toEqual({});
-      expect(res[1]).toEqual(nameError);
-      expect(res[2]).toEqual({});
-    });
-
-    it('returns the same number of error objects as stages', () => {
-      const res = prepareStageErrors(stages, stageErrors);
-      expect(res).toHaveLength(stages.length);
-    });
-
-    it('returns an empty object for each stage if there are no errors', () => {
-      const res = prepareStageErrors(stages, {});
-      expect(res).toEqual([{}, {}, {}]);
-    });
-  });
-
   describe('flattenTaskByTypeSeries', () => {
     const dummySeries = Object.fromEntries([
       ['2019-01-16', 40],
@@ -487,17 +465,13 @@ describe('Value Stream Analytics utils', () => {
     });
   });
 
-  describe('formatMedianValuesWithOverview', () => {
-    const calculatedMedians = formatMedianValuesWithOverview(rawStageMedians);
+  describe('formatMedianValues', () => {
+    const calculatedMedians = formatMedianValues(rawStageMedians);
 
     it('returns an object with each stage and their median formatted for display', () => {
       rawStageMedians.forEach(({ id, value }) => {
         expect(calculatedMedians).toMatchObject({ [id]: medianTimeToParsedSeconds(value) });
       });
-    });
-
-    it('calculates a median for the overview stage', () => {
-      expect(calculatedMedians).toMatchObject({ [OVERVIEW_STAGE_ID]: '3 weeks' });
     });
   });
 
@@ -528,5 +502,22 @@ describe('Value Stream Analytics utils', () => {
         expect(str).toBe(text);
       },
     );
+  });
+
+  describe('parseAverageDurationsQueryResponse', () => {
+    it('formats and fills the data to be used in the stage charts', () => {
+      const result = parseAverageDurationsQueryResponse(
+        new Date('2019-01-01'),
+        new Date('2019-01-10'),
+        averageDurationsStageData,
+      );
+      expect(result).toMatchSnapshot();
+    });
+  });
+
+  describe('formatDurationChartDate', () => {
+    it('returns the formatted date as expected', () => {
+      expect(formatDurationChartDate('2025-07-16')).toBe('Jul 16, 2025');
+    });
   });
 });

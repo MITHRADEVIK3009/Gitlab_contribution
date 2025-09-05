@@ -304,6 +304,57 @@ RSpec.describe Gitlab::Ci::YamlProcessor, feature_category: :pipeline_compositio
       end
     end
 
+    context 'on aws_secrets_manager' do
+      let(:secrets) do
+        {
+          DATABASE_PASSWORD: {
+            aws_secrets_manager: 'production/db/password#password'
+          }
+        }
+      end
+
+      let(:config) { { deploy_to_production: { stage: 'deploy', script: ['echo'], secrets: secrets } } }
+
+      it "returns secrets info" do
+        secrets = result.builds.first.fetch(:secrets)
+
+        expect(secrets).to eq({
+          DATABASE_PASSWORD: {
+            aws_secrets_manager: {
+              secret_id: 'production/db/password',
+              field: 'password'
+            }
+          }
+        })
+      end
+    end
+
+    context 'on gitlab_secrets_manager' do
+      let(:secrets) do
+        {
+          DATABASE_PASSWORD: {
+            gitlab_secrets_manager: {
+              name: 'password'
+            }
+          }
+        }
+      end
+
+      let(:config) { { deploy_to_production: { stage: 'deploy', script: ['echo'], secrets: secrets } } }
+
+      it "returns secrets info" do
+        secrets = result.builds.first.fetch(:secrets)
+
+        expect(secrets).to eq({
+          DATABASE_PASSWORD: {
+            gitlab_secrets_manager: {
+              name: 'password'
+            }
+          }
+        })
+      end
+    end
+
     context 'on azure key vault' do
       let(:secrets) do
         {
@@ -326,46 +377,6 @@ RSpec.describe Gitlab::Ci::YamlProcessor, feature_category: :pipeline_compositio
             azure_key_vault: {
               name: 'key',
               version: 'version'
-            }
-          }
-        })
-      end
-    end
-
-    context 'on akeyless' do
-      let(:secrets) do
-        {
-          DATABASE_PASSWORD: {
-            akeyless: {
-              name: 'key',
-              akeyless_access_key: 'access key'
-            }
-          }
-        }
-      end
-
-      let(:config) { { deploy_to_production: { stage: 'deploy', script: ['echo'], secrets: secrets } } }
-
-      it "returns secrets info" do
-        secrets = result.builds.first.fetch(:secrets)
-        expect(secrets).to eq({
-          DATABASE_PASSWORD: {
-            akeyless: {
-              name: 'key',
-              akeyless_access_key: 'access key',
-              akeyless_access_type: nil,
-              akeyless_api_url: nil,
-              akeyless_token: nil,
-              azure_object_id: nil,
-              cert_user_name: nil,
-              csr_data: nil,
-              data_key: nil,
-              gateway_ca_certificate: nil,
-              gcp_audience: nil,
-              k8s_auth_config_name: nil,
-              k8s_service_account_token: nil,
-              public_key_data: nil,
-              uid_token: nil
             }
           }
         })
@@ -459,8 +470,8 @@ RSpec.describe Gitlab::Ci::YamlProcessor, feature_category: :pipeline_compositio
         it { is_expected.to eq(%w[.pipeline-policy-pre .pre build test deploy .post .pipeline-policy-post]) }
       end
 
-      context 'when running in execution_policy_mode' do
-        let(:execution_policy_dry_run) { true }
+      context 'when creating_policy_pipeline? is true' do
+        let(:creating_policy_pipeline) { true }
 
         it_behaves_like 'stages including policy reserved stages'
       end
@@ -503,8 +514,8 @@ RSpec.describe Gitlab::Ci::YamlProcessor, feature_category: :pipeline_compositio
 
           it_behaves_like 'reserved stage not allowed', stage
 
-          context 'with execution_policy_dry_run' do
-            let(:execution_policy_dry_run) { true }
+          context 'when creating_policy_pipeline? is true' do
+            let(:creating_policy_pipeline) { true }
 
             it 'is valid' do
               expect(result.errors).to be_empty
@@ -521,6 +532,11 @@ RSpec.describe Gitlab::Ci::YamlProcessor, feature_category: :pipeline_compositio
     describe 'execution_policy_job option' do
       include_context 'with pipeline policy context'
 
+      let(:current_policy) do
+        build(:pipeline_execution_policy_config,
+          policy: build(:pipeline_execution_policy, :variables_override_disallowed, name: 'My policy'))
+      end
+
       let(:opts) { { pipeline_policy_context: pipeline_policy_context } }
       let(:config) do
         { rspec: { script: 'rspec' } }
@@ -530,11 +546,16 @@ RSpec.describe Gitlab::Ci::YamlProcessor, feature_category: :pipeline_compositio
         expect(builds).to match([a_hash_including(options: { script: ['rspec'] })])
       end
 
-      context 'when running in execution_policy_mode' do
-        let(:execution_policy_dry_run) { true }
+      context 'when creating_policy_pipeline? is true' do
+        let(:creating_policy_pipeline) { true }
 
         it 'marks the build as `execution_policy_job` in :options' do
-          expect(builds).to match([a_hash_including(options: { script: ['rspec'], execution_policy_job: true })])
+          expect(builds).to match([a_hash_including(options: {
+            script: ['rspec'],
+            execution_policy_job: true,
+            execution_policy_name: 'My policy',
+            execution_policy_variables_override: { allowed: false }
+          })])
         end
       end
     end

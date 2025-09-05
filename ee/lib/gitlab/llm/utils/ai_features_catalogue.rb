@@ -15,7 +15,7 @@ module Gitlab
             internal: false
           },
           resolve_vulnerability: {
-            service_class: ::Gitlab::Llm::Completions::ResolveVulnerability,
+            service_class: ::Gitlab::Llm::AiGateway::Completions::ResolveVulnerability,
             prompt_class: ::Gitlab::Llm::Templates::Vulnerabilities::ResolveVulnerability,
             feature_category: :vulnerability_management,
             execute_method: ::Llm::ResolveVulnerabilityService,
@@ -23,50 +23,49 @@ module Gitlab
             self_managed: true,
             internal: false
           },
-          summarize_comments: {
-            service_class: ::Gitlab::Llm::Completions::SummarizeAllOpenNotes,
-            prompt_class: nil,
-            feature_category: :ai_abstraction_layer,
-            execute_method: ::Llm::GenerateSummaryService,
-            maturity: :ga,
-            self_managed: true,
-            internal: false
-          },
           summarize_review: {
-            service_class: ::Gitlab::Llm::Anthropic::Completions::SummarizeReview,
-            aigw_service_class: ::Gitlab::Llm::AiGateway::Completions::SummarizeReview,
+            service_class: ::Gitlab::Llm::AiGateway::Completions::SummarizeReview,
             prompt_class: ::Gitlab::Llm::Templates::SummarizeReview,
             feature_category: :ai_abstraction_layer,
             execute_method: ::Llm::MergeRequests::SummarizeReviewService,
             maturity: :experimental,
-            self_managed: false,
+            self_managed: true,
             internal: false
           },
-          explain_code: {
-            service_class: ::Gitlab::Llm::VertexAi::Completions::ExplainCode,
-            prompt_class: ::Gitlab::Llm::VertexAi::Templates::ExplainCode,
+          measure_comment_temperature: {
+            service_class: ::Gitlab::Llm::AiGateway::Completions::MeasureCommentTemperature,
+            prompt_class: nil,
             feature_category: :ai_abstraction_layer,
-            execute_method: ::Llm::ExplainCodeService,
+            execute_method: ::Llm::Notes::MeasureCommentTemperatureService,
             maturity: :experimental,
             self_managed: false,
             internal: false
           },
           generate_description: {
-            service_class: ::Gitlab::Llm::Anthropic::Completions::GenerateDescription,
-            aigw_service_class: ::Gitlab::Llm::AiGateway::Completions::GenerateDescription,
+            service_class: ::Gitlab::Llm::AiGateway::Completions::GenerateDescription,
             prompt_class: ::Gitlab::Llm::Templates::GenerateDescription,
-            feature_category: :ai_abstraction_layer,
+            feature_category: :team_planning,
             execute_method: ::Llm::GenerateDescriptionService,
             maturity: :experimental,
             self_managed: false,
             internal: false
           },
           generate_commit_message: {
-            service_class: ::Gitlab::Llm::Completions::GenerateCommitMessage,
+            service_class: ::Gitlab::Llm::AiGateway::Completions::GenerateCommitMessage,
             prompt_class: ::Gitlab::Llm::Templates::GenerateCommitMessage,
             feature_category: :code_review_workflow,
             execute_method: ::Llm::GenerateCommitMessageService,
             maturity: :ga,
+            self_managed: true,
+            internal: false
+          },
+          description_composer: {
+            service_class: ::Gitlab::Llm::Anthropic::Completions::DescriptionComposer,
+            aigw_service_class: nil,
+            prompt_class: ::Gitlab::Llm::Anthropic::Templates::DescriptionComposer,
+            feature_category: :code_review_workflow,
+            execute_method: ::Llm::DescriptionComposerService,
+            maturity: :experimental,
             self_managed: true,
             internal: false
           },
@@ -77,28 +76,21 @@ module Gitlab
             execute_method: ::Llm::ChatService,
             maturity: :ga,
             self_managed: true,
-            internal: false
+            internal: false,
+            alternate_name: :duo_chat
           },
           summarize_new_merge_request: {
-            service_class: ::Gitlab::Llm::VertexAi::Completions::SummarizeNewMergeRequest,
+            service_class: ::Gitlab::Llm::AiGateway::Completions::SummarizeNewMergeRequest,
             prompt_class: ::Gitlab::Llm::Templates::SummarizeNewMergeRequest,
             feature_category: :code_review_workflow,
             execute_method: ::Llm::SummarizeNewMergeRequestService,
-            maturity: :experimental,
-            self_managed: false,
+            maturity: :beta,
+            self_managed: true,
             internal: false
           },
-          generate_cube_query: {
-            service_class: ::Gitlab::Llm::VertexAi::Completions::GenerateCubeQuery,
-            prompt_class: ::Gitlab::Llm::VertexAi::Templates::GenerateCubeQuery,
-            feature_category: :product_analytics,
-            execute_method: ::Llm::ProductAnalytics::GenerateCubeQueryService,
-            maturity: :experimental,
-            self_managed: false,
-            internal: false
-          },
+
           categorize_question: {
-            service_class: ::Gitlab::Llm::Anthropic::Completions::CategorizeQuestion,
+            service_class: ::Gitlab::Llm::AiGateway::Completions::CategorizeQuestion,
             prompt_class: ::Gitlab::Llm::Templates::CategorizeQuestion,
             feature_category: :duo_chat,
             execute_method: ::Llm::Internal::CategorizeChatQuestionService,
@@ -107,12 +99,12 @@ module Gitlab
             internal: true
           },
           review_merge_request: {
-            service_class: ::Gitlab::Llm::Anthropic::Completions::ReviewMergeRequest,
+            service_class: ::Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest,
             prompt_class: ::Gitlab::Llm::Templates::ReviewMergeRequest,
             feature_category: :code_review_workflow,
             execute_method: ::Llm::ReviewMergeRequestService,
-            maturity: :experimental,
-            self_managed: false,
+            maturity: :ga,
+            self_managed: true,
             internal: true
           },
           glab_ask_git_command: {
@@ -145,11 +137,29 @@ module Gitlab
           duo_workflow: {
             service_class: nil,
             prompt_class: nil,
-            feature_category: :duo_workflow,
+            feature_category: :agent_foundations,
+            execute_method: nil,
+            maturity: :beta,
+            self_managed: true,
+            internal: true
+          },
+          duo_agent_platform: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :agent_foundations,
+            execute_method: nil,
+            maturity: :beta,
+            self_managed: true,
+            internal: true
+          },
+          agentic_chat: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :duo_chat,
             execute_method: nil,
             maturity: :experimental,
             self_managed: true,
-            internal: true
+            internal: false
           },
           # The proxies are not features per-se, but an entry in the catalogue is required when building the AI
           # Gateway headers. See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/168117#note_2142272386
@@ -166,6 +176,60 @@ module Gitlab
             service_class: nil,
             prompt_class: nil,
             feature_category: :ai_abstraction_layer,
+            execute_method: nil,
+            maturity: :ga,
+            self_managed: true,
+            internal: true
+          },
+          ask_build: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :duo_chat,
+            execute_method: nil,
+            maturity: :ga,
+            self_managed: true,
+            internal: true
+          },
+          ask_issue: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :duo_chat,
+            execute_method: nil,
+            maturity: :ga,
+            self_managed: true,
+            internal: true
+          },
+          ask_epic: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :duo_chat,
+            execute_method: nil,
+            maturity: :ga,
+            self_managed: true,
+            internal: true
+          },
+          ask_merge_request: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :duo_chat,
+            execute_method: nil,
+            maturity: :ga,
+            self_managed: true,
+            internal: true
+          },
+          ask_commit: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :duo_chat,
+            execute_method: nil,
+            maturity: :ga,
+            self_managed: true,
+            internal: true
+          },
+          summarize_comments: {
+            service_class: nil,
+            prompt_class: nil,
+            feature_category: :duo_chat,
             execute_method: nil,
             maturity: :ga,
             self_managed: true,
@@ -191,6 +255,13 @@ module Gitlab
 
         def self.ga
           LIST.select { |_, v| v[:maturity] == :ga }
+        end
+
+        def self.search_by_name(name)
+          return unless name
+          return LIST[name] if LIST.key?(name)
+
+          LIST.select { |_, v| v[:alternate_name] == name }.values.first
         end
       end
     end

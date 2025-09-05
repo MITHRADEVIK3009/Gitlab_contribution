@@ -58,7 +58,6 @@ export default {
       page: 1,
       pageInfo: {},
       pipelines: [],
-      updateGraphDropdown: false,
     };
   },
   apollo: {
@@ -334,7 +333,7 @@ export default {
       <gl-button
         v-if="canRenderPipelineButton"
         block
-        class="gl-mb-3 gl-mt-3 lg:gl-hidden"
+        class="gl-mb-3 gl-mt-3 @lg/panel:gl-hidden"
         variant="confirm"
         data-testid="run_pipeline_button_mobile"
         :loading="isRunningMergeRequestPipeline"
@@ -345,7 +344,6 @@ export default {
 
       <pipelines-table-component
         :pipelines="pipelines"
-        :update-graph-dropdown="updateGraphDropdown"
         :source-project-full-path="sourceProjectFullPath"
         @cancel-pipeline="cancelPipeline"
         @retry-pipeline="retryPipeline"

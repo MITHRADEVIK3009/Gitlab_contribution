@@ -36,7 +36,7 @@ RSpec.describe Projects::ProtectedBranchesController, feature_category: :source_
     end
 
     context 'when a user has custom roles with `admin_protected_branch` assigned' do
-      let_it_be(:role) { create(:member_role, :guest, namespace: group, admin_protected_branch: true) }
+      let_it_be(:role) { create(:member_role, :guest, :admin_protected_branch, namespace: group) }
       let_it_be(:membership) { create(:group_member, :guest, member_role: role, user: another_user, group: group) }
 
       context 'when custom_roles feature is available' do
@@ -152,7 +152,7 @@ RSpec.describe Projects::ProtectedBranchesController, feature_category: :source_
       end
 
       describe 'block_branch_modification' do
-        include_context 'with scan result policy blocking protected branches'
+        include_context 'with approval policy blocking protected branches'
 
         before do
           create(:scan_result_policy_read, :blocking_protected_branches, project: project,
@@ -171,7 +171,7 @@ RSpec.describe Projects::ProtectedBranchesController, feature_category: :source_
       end
 
       describe 'prevent_pushing_and_force_pushing' do
-        include_context 'with scan result policy preventing force pushing'
+        include_context 'with approval policy preventing force pushing'
 
         before do
           create(:scan_result_policy_read, :prevent_pushing_and_force_pushing, project: project,

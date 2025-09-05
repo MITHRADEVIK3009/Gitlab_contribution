@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe 'Groups > Discovers > Hand Raise Lead', :js, :saas, feature_category: :activation do
   include Features::HandRaiseLeadHelpers
 
-  let_it_be(:user) { create(:user, :with_namespace, organization: 'YMCA') }
+  let_it_be(:user) { create(:user, :with_namespace, user_detail_organization: 'YMCA') }
   let_it_be(:group) do
     create(
       :group_with_plan, plan: :ultimate_trial_plan,
@@ -25,13 +25,15 @@ RSpec.describe 'Groups > Discovers > Hand Raise Lead', :js, :saas, feature_categ
     it 'renders and submits the top of the page instance' do
       all_by_testid('trial-discover-hand-raise-lead-button').first.click
 
-      fill_in_and_submit_hand_raise_lead(user, group, glm_content: 'trial_discover_page')
+      fill_in_and_submit_hand_raise_lead(user, group, glm_content: 'trial_discover_page',
+        product_interaction: 'SMB Promo')
     end
 
     it 'renders and submits the bottom of the page instance' do
       all_by_testid('trial-discover-hand-raise-lead-button').last.click
 
-      fill_in_and_submit_hand_raise_lead(user, group, glm_content: 'trial_discover_page')
+      fill_in_and_submit_hand_raise_lead(user, group, glm_content: 'trial_discover_page',
+        product_interaction: 'SMB Promo')
     end
   end
 end

@@ -9,14 +9,25 @@ module EE
       def execute
         enqueue_elasticsearch_indexing
         enqueue_zoekt_indexing
+        enqueue_knowledge_graph_indexing
+        enqueue_code_embedding_indexing
         enqueue_update_external_pull_requests
         enqueue_product_analytics_event_metrics
         enqueue_repository_xray
+        enqueue_sync_pipeline_execution_policy_metadata
 
         super
       end
 
       private
+
+      def enqueue_sync_pipeline_execution_policy_metadata
+        return unless project.licensed_feature_available?(:security_orchestration_policies)
+        return if ::Security::PipelineExecutionPolicyConfigLink.for_project(project).none?
+
+        ::Security::SyncLinkedPipelineExecutionPolicyConfigsWorker
+          .perform_async(project.id, current_user.id, oldrev, newrev, ref)
+      end
 
       def enqueue_product_analytics_event_metrics
         return unless project.product_analytics_enabled?
@@ -39,6 +50,26 @@ module EE
         project.repository.async_update_zoekt_index
       end
 
+      def enqueue_code_embedding_indexing
+        return false unless ::Feature.enabled?(:active_context_code_incremental_index_project, project)
+        return false unless default_branch?
+
+        repository = Ai::ActiveContext::Code::Repository.find_by_project_id(project.id)
+        return false unless repository&.ready?
+
+        ::Ai::ActiveContext::Code::RepositoryIndexWorker.perform_async(repository.id)
+      end
+
+      def enqueue_knowledge_graph_indexing
+        return false unless ::Feature.enabled?(:knowledge_graph_indexing, project)
+        return false unless default_branch?
+
+        return false unless ::GitlabSubscriptions::AddOnPurchase
+          .for_active_add_ons(['duo_core'], resource: project.project_namespace).present?
+
+        ::Ai::KnowledgeGraph::IndexingTaskWorker.perform_async(project.project_namespace.id, :index_graph_repo)
+      end
+
       def enqueue_update_external_pull_requests
         return unless project.mirror?
         return unless params.fetch(:create_pipelines, true)
@@ -57,7 +88,6 @@ module EE
       end
 
       def enqueue_repository_xray
-        return unless ::Feature.enabled?(:ai_enable_internal_repository_xray_service, project)
         return if removing_branch?
         return unless default_branch? && project.duo_features_enabled
 

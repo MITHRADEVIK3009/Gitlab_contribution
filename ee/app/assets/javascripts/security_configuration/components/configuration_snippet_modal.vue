@@ -63,6 +63,7 @@ export default {
     },
   },
   methods: {
+    // eslint-disable-next-line vue/no-unused-properties -- show() is used in parent component
     show() {
       this.$refs.modal.show();
     },
@@ -116,7 +117,7 @@ export default {
     @primary="copySnippet"
     @secondary="copySnippet(false)"
   >
-    <p class="gl-text-gray-500" data-testid="configuration-modal-help-text">
+    <p class="gl-text-subtle" data-testid="configuration-modal-help-text">
       <gl-sprintf :message="$options.i18n.helpText">
         <template #link="{ content }">
           <gl-link :href="ciYamlEditUrl" target="_blank">
@@ -129,7 +130,7 @@ export default {
       </gl-sprintf>
     </p>
 
-    <div class="gl-h-full gl-w-full gl-border-1 gl-border-solid gl-border-gray-100">
+    <div class="gl-h-full gl-w-full gl-border-1 gl-border-solid gl-border-default">
       <source-editor ref="editor" :value="yaml" file-name="*.yml" :editor-options="editorOptions" />
     </div>
   </gl-modal>

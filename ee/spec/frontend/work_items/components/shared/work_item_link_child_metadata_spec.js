@@ -4,7 +4,8 @@ import { localeDateFormat, newDate } from '~/lib/utils/datetime_utility';
 import IssueHealthStatus from 'ee/related_items_tree/components/issue_health_status.vue';
 import WorkItemRolledUpHealthStatus from 'ee/work_items/components/work_item_links/work_item_rolled_up_health_status.vue';
 import WorkItemLinkChildMetadata from 'ee/work_items/components/shared/work_item_link_child_metadata.vue';
-
+import WorkItemIterationAttribute from 'ee/work_items/components/shared/work_item_iteration_attribute.vue';
+import WorkItemAttribute from '~/vue_shared/components/work_item_attribute.vue';
 import { workItemObjectiveMetadataWidgetsEE } from '../../mock_data';
 
 describe('WorkItemLinkChildMetadataEE', () => {
@@ -17,8 +18,14 @@ describe('WorkItemLinkChildMetadataEE', () => {
     showWeight = true,
     workItemType = 'Task',
     isChildItemOpen = true,
+    hasIterationsFeature = false,
+    useCachedRolledUpWeights = false,
   } = {}) => {
     wrapper = shallowMountExtended(WorkItemLinkChildMetadata, {
+      provide: {
+        hasIterationsFeature,
+        glFeatures: { useCachedRolledUpWeights },
+      },
       propsData: {
         iid: '1',
         reference: 'test-project-path#1',
@@ -26,6 +33,9 @@ describe('WorkItemLinkChildMetadataEE', () => {
         showWeight,
         workItemType,
         isChildItemOpen,
+      },
+      stubs: {
+        WorkItemAttribute,
       },
     });
   };
@@ -35,9 +45,9 @@ describe('WorkItemLinkChildMetadataEE', () => {
   });
 
   const findWeight = () => wrapper.findByTestId('item-weight');
-  const findWeightValue = () => wrapper.findByTestId('weight-value');
   const findWeightTooltip = () => wrapper.findByTestId('weight-tooltip');
   const findRolledUpHealthStatus = () => wrapper.findComponent(WorkItemRolledUpHealthStatus);
+  const findWorkItemAttribute = () => wrapper.findAllComponents(WorkItemAttribute);
 
   describe('progress', () => {
     it('renders item progress icon and percentage completion', () => {
@@ -75,21 +85,19 @@ describe('WorkItemLinkChildMetadataEE', () => {
 
   describe('metadata weight', () => {
     it('renders item weight icon and value', () => {
-      const weightEl = wrapper.findByTestId('item-weight');
-
-      expect(weightEl.exists()).toBe(true);
-      expect(weightEl.findComponent(GlIcon).props('name')).toBe('weight');
-      expect(findWeightValue().text().trim()).toBe(`${WEIGHT.weight}`);
+      expect(findWorkItemAttribute().at(0).exists()).toBe(true);
+      expect(findWorkItemAttribute().at(0).props('iconName')).toBe('weight');
+      expect(findWorkItemAttribute().at(0).props('title')).toBe(`${WEIGHT.weight}`);
     });
 
-    it('renders rollup weight with icon and value when widget has rollUp weight', () => {
+    it('renders rollup weight with icon and value when rolledUpWeight is not null', () => {
       const rolledUpWeightWidget = {
         type: 'WEIGHT',
         weight: null,
         rolledUpWeight: 5,
         widgetDefinition: {
           editable: false,
-          rollUp: true,
+          rollUp: false,
           __typename: 'WorkItemWidgetDefinitionWeight',
         },
         __typename: 'WorkItemWidgetWeight',
@@ -100,9 +108,11 @@ describe('WorkItemLinkChildMetadataEE', () => {
         },
       });
 
-      expect(findWeight().exists()).toBe(true);
-      expect(findWeight().findComponent(GlIcon).props('name')).toBe('weight');
-      expect(findWeightValue().text().trim()).toBe(`${rolledUpWeightWidget.rolledUpWeight}`);
+      expect(findWorkItemAttribute().at(0).exists()).toBe(true);
+      expect(findWorkItemAttribute().at(0).props('iconName')).toBe('weight');
+      expect(findWorkItemAttribute().at(0).props('title')).toBe(
+        `${rolledUpWeightWidget.rolledUpWeight}`,
+      );
     });
 
     it('does not render item weight on `showWeight` is false', () => {
@@ -126,15 +136,24 @@ describe('WorkItemLinkChildMetadataEE', () => {
 
       expect(findWeightTooltip().text()).toBe('Issue weight');
     });
+
+    it('shows `Weight` in the tooltip when useCachedRolledUpWeights is true', () => {
+      createComponent({
+        workItemType: 'Epic',
+        useCachedRolledUpWeights: true,
+      });
+
+      expect(findWeightTooltip().text()).toBe('Weight');
+    });
   });
 
   describe('dates', () => {
     it('renders item date icon and value', () => {
       const datesEl = wrapper.findByTestId('item-dates');
 
-      expect(datesEl.exists()).toBe(true);
+      expect(findWorkItemAttribute().at(1).exists()).toBe(true);
       expect(datesEl.findComponent(GlIcon).props('name')).toBe('calendar');
-      expect(wrapper.findByTestId('dates-value').text().trim()).toBe('Jan 1 – Jun 27, 2024');
+      expect(findWorkItemAttribute().at(1).props('title')).toBe('Jan 1 – Jun 27, 2024');
     });
 
     it('renders item with no start date', () => {
@@ -149,9 +168,7 @@ describe('WorkItemLinkChildMetadataEE', () => {
         },
       });
 
-      expect(wrapper.findByTestId('dates-value').text().trim()).toBe(
-        'No start date – Jun 27, 2024',
-      );
+      expect(findWorkItemAttribute().at(0).props('title')).toBe('No start date – Jun 27, 2024');
     });
 
     it('renders item with no end date', () => {
@@ -166,41 +183,84 @@ describe('WorkItemLinkChildMetadataEE', () => {
         },
       });
 
-      expect(wrapper.findByTestId('dates-value').text().trim()).toBe('Jun 27, 2024 – No due date');
+      expect(findWorkItemAttribute().at(0).props('title')).toBe('Jun 27, 2024 – No due date');
+    });
+
+    describe('when due date in the past', () => {
+      let overdueDate = new Date();
+      overdueDate = overdueDate.getDate() - 17;
+
+      describe('when work item is open', () => {
+        it('renders as overdue', () => {
+          createComponent({
+            metadataWidgets: {
+              START_AND_DUE_DATE: {
+                type: 'START_AND_DUE_DATE',
+                startDate: null,
+                dueDate: overdueDate,
+                __typename: 'WorkItemWidgetStartAndDueDate',
+              },
+            },
+          });
+
+          expect(wrapper.findByTestId('item-dates').findComponent(GlIcon).props()).toMatchObject({
+            variant: 'danger',
+            name: 'calendar-overdue',
+          });
+        });
+      });
+
+      describe('when issue is closed', () => {
+        it('does not render as overdue', () => {
+          createComponent({
+            metadataWidgets: {
+              START_AND_DUE_DATE: {
+                type: 'START_AND_DUE_DATE',
+                startDate: null,
+                dueDate: overdueDate,
+                __typename: 'WorkItemWidgetStartAndDueDate',
+              },
+            },
+            isChildItemOpen: false,
+          });
+
+          expect(wrapper.findByTestId('item-dates').findComponent(GlIcon).props()).toMatchObject({
+            variant: 'current',
+            name: 'calendar',
+          });
+        });
+      });
     });
   });
 
   describe('iteration', () => {
-    it('renders item iteration icon and name', () => {
-      const iterationEl = wrapper.findByTestId('item-iteration');
+    const findIteration = () => wrapper.findComponent(WorkItemIterationAttribute);
 
-      expect(iterationEl.exists()).toBe(true);
-      expect(iterationEl.findComponent(GlIcon).props('name')).toBe('iteration');
-      expect(wrapper.findByTestId('iteration-value').text().trim()).toBe(
-        'Dec 19, 2023 - Jan 15, 2024',
-      );
+    it('renders iteration', () => {
+      createComponent({
+        hasIterationsFeature: true,
+      });
+
+      expect(findIteration().exists()).toBe(true);
     });
 
-    it('renders gl-tooltip', () => {
-      const iterationEl = wrapper.findByTestId('item-iteration');
-
-      expect(iterationEl.findComponent(GlTooltip).isVisible()).toBe(true);
+    it('does not render iteration when iteration data is not present', () => {
+      createComponent({
+        metadataWidgets: {
+          ...ITERATION,
+          iteration: null,
+        },
+        hasIterationsFeature: false,
+      });
+      expect(findIteration().exists()).toBe(false);
     });
 
-    it('renders iteration title in bold', () => {
-      expect(wrapper.findByTestId('iteration-title').text().trim()).toBe('Iteration');
-    });
+    it('does not render when iteration feature is disabled', () => {
+      createComponent({
+        hasIterationsFeature: false,
+      });
 
-    it('renders iteration tooltip text', () => {
-      expect(wrapper.findByTestId('iteration-cadence-text').text().trim()).toBe(
-        `${ITERATION.iteration.iterationCadence.title}`,
-      );
-      expect(wrapper.findByTestId('iteration-title-text').text().trim()).toBe(
-        `${ITERATION.iteration.title}`,
-      );
-      expect(wrapper.findByTestId('iteration-period-text').text().trim()).toBe(
-        `Dec 19, 2023 - Jan 15, 2024`,
-      );
+      expect(findIteration().exists()).toBe(false);
     });
   });
 

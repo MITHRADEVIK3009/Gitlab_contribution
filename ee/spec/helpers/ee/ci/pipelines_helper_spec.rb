@@ -5,8 +5,9 @@ require 'spec_helper'
 RSpec.describe EE::Ci::PipelinesHelper, feature_category: :continuous_integration do
   include Devise::Test::ControllerHelpers
 
+  let_it_be(:project) { build_stubbed(:project) }
+
   describe '#pipelines_list_data' do
-    let_it_be(:project) { build_stubbed(:project) }
     let_it_be(:current_user) { build_stubbed(:user) }
 
     before do
@@ -30,7 +31,9 @@ RSpec.describe EE::Ci::PipelinesHelper, feature_category: :continuous_integratio
 
       context 'when the user has the `:admin_runners` permission' do
         before do
-          allow(::Authz::CustomAbility).to receive(:allowed?).with(current_user, :admin_runners, project).and_return(true)
+          allow_next_instance_of(Authz::CustomAbility, current_user, project) do |ability|
+            allow(ability).to receive(:allowed?).with(:admin_runners).and_return(true)
+          end
         end
 
         it { is_expected.to include(reset_cache_path: reset_cache_project_settings_ci_cd_path(project)) }
@@ -61,8 +64,6 @@ RSpec.describe EE::Ci::PipelinesHelper, feature_category: :continuous_integratio
   end
 
   describe '#new_pipeline_data' do
-    let_it_be(:project) { build_stubbed(:project) }
-
     subject(:data) { helper.new_pipeline_data(project) }
 
     it 'includes identity_verification_path' do

@@ -3,19 +3,20 @@ import { GlSprintf, GlLink } from '@gitlab/ui';
 import { isEmpty } from 'lodash';
 import { s__, n__, __, sprintf } from '~/locale';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
-import { TYPENAME_USER } from '~/graphql_shared/constants';
+import { TYPENAME_MEMBER_ROLE, TYPENAME_USER } from '~/graphql_shared/constants';
 
 const THRESHOLD_FOR_APPROVERS = 3;
 
 export default {
   i18n: {
-    actionText: s__(
-      'SecurityOrchestration|Require %{approvals} %{plural} from %{approvers} if any of the following occur:',
-    ),
+    actionText: s__('SecurityOrchestration|Require %{approvals} %{plural} from %{approvers}'),
     noActionText: s__('SecurityOrchestration|Requires no approvals if any of the following occur:'),
     additional_approvers: s__('SecurityOrchestration|, and %{count} more'),
     and: __(' and '),
     comma: __(', '),
+    warnModeText: s__(
+      'SecurityOrchestration|Warn users with a bot comment and contact the following users as security consultants for support: %{approvers}',
+    ),
   },
   components: {
     GlSprintf,
@@ -31,6 +32,16 @@ export default {
       type: Array,
       required: true,
     },
+    isLastItem: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    isWarnMode: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   computed: {
     approvalsRequired() {
@@ -42,11 +53,24 @@ export default {
     displayedApprovers() {
       return this.approvers.slice(0, THRESHOLD_FOR_APPROVERS);
     },
+    isEmptyAction() {
+      return isEmpty(this.action);
+    },
+    showSeparator() {
+      return !this.isLastItem && !this.isEmptyAction && !this.isWarnMode;
+    },
     message() {
-      return isEmpty(this.action) ? this.$options.i18n.noActionText : this.$options.i18n.actionText;
+      if (this.isWarnMode) {
+        return this.$options.i18n.warnModeText;
+      }
+
+      return this.isEmptyAction ? this.$options.i18n.noActionText : this.$options.i18n.actionText;
     },
   },
   methods: {
+    isCustomRoleType(approver) {
+      return approver?.id?.includes(TYPENAME_MEMBER_ROLE);
+    },
     isRoleType(approver) {
       return typeof approver === 'string';
     },
@@ -103,6 +127,9 @@ export default {
       <template #approvers>
         <span v-for="approver in displayedApprovers" :key="approver.id || approver">
           <span v-if="isRoleType(approver)" :data-testid="approver">{{ approver }}</span>
+          <span v-else-if="isCustomRoleType(approver)" :data-testid="approver.name">{{
+            approver.name
+          }}</span>
           <gl-link
             v-else
             :href="approver.webUrl"
@@ -116,5 +143,9 @@ export default {
         </span>
       </template>
     </gl-sprintf>
+
+    <span v-if="showSeparator" class="action-separator gl-my-1 gl-block gl-text-subtle">{{
+      $options.i18n.and
+    }}</span>
   </span>
 </template>

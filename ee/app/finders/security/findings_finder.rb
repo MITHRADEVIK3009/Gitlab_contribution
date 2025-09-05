@@ -8,11 +8,11 @@
 # Arguments:
 #   pipeline - object to filter findings
 #   params:
-#     severity:    Array<String>
-#     confidence:  Array<String>
-#     report_type: Array<String>
-#     scope:       String
-#     limit:       Int
+#     severity:     Array<String>
+#     report_type:  Array<String>
+#     scan_mode:    String
+#     scope:        String
+#     limit:        Int
 
 module Security
   class FindingsFinder
@@ -50,17 +50,23 @@ module Security
       # Kaminari increments the LIMIT on the outer relation query by 1 to
       # determine if there are further pages to load. See https://github.com/kaminari/kaminari/blob/13b59ce7ab4e3d0e3072272251de734f918d5f8f/kaminari-activerecord/lib/kaminari/activerecord/active_record_relation_methods.rb#L83-L101
 
+      return Security::Finding.none unless pipeline
+
       lateral_relation = Security::Finding
+        .left_joins_vulnerability_finding
         .where('"security_findings"."scan_id" = "security_scans"."id"') # rubocop:disable CodeReuse/ActiveRecord
-        .where('"security_findings"."severity" = "severities"."severity"') # rubocop:disable CodeReuse/ActiveRecord
+        .where( # rubocop:disable CodeReuse/ActiveRecord
+          # prefer "vulnerability_occurrences" severities for security findings whose severity has been overridden
+          'COALESCE("vulnerability_occurrences"."severity", "security_findings"."severity") = "severities"."severity"'
+        )
         .by_partition_number(security_findings_partition_number)
         .deduplicated
         .ordered(params[:sort])
         .then { |relation| by_uuid(relation) }
-        .then { |relation| by_confidence_levels(relation) }
         .then { |relation| by_scanner_external_ids(relation) }
         .then { |relation| by_state(relation) }
         .then { |relation| by_include_dismissed(relation) }
+        .then { |relation| by_scan_mode(relation) }
         .limit(limit + 1)
 
       from_sql = <<~SQL.squish
@@ -80,7 +86,7 @@ module Security
         .with_merge_request_links
         .with_feedbacks
         .with_vulnerability
-        .merge(::Security::Scan.by_pipeline_ids(pipeline.id))
+        .merge(::Security::Scan.by_pipeline_ids(pipeline_ids))
         .merge(::Security::Scan.latest_successful)
         .ordered(params[:sort])
         .then { |relation| by_report_types(relation) }
@@ -94,6 +100,16 @@ module Security
 
     def limit
       @limit ||= params[:limit] || DEFAULT_LIMIT
+    end
+
+    def pipeline_ids
+      if Feature.enabled?(:show_child_security_reports_in_mr_widget, project)
+        # rubocop:disable Database/AvoidUsingPluckWithoutLimit, CodeReuse/ActiveRecord -- Pluck is more efficient & limit of 1000 by default
+        pipeline.self_and_project_descendants.pluck(:id)
+        # rubocop:enable Database/AvoidUsingPluckWithoutLimit, CodeReuse/ActiveRecord
+      else
+        [pipeline.id]
+      end
     end
 
     def include_dismissed?
@@ -118,16 +134,38 @@ module Security
       relation.by_state(params[:state])
     end
 
-    def by_confidence_levels(relation)
-      return relation unless params[:confidence]
-
-      relation.by_confidence_levels(params[:confidence])
-    end
-
     def by_report_types(relation)
       return relation unless params[:report_type]
 
       relation.merge(::Security::Scan.by_scan_types(params[:report_type]))
+    end
+
+    def by_scan_mode(relation)
+      scan_mode = params.fetch(:scan_mode, 'all')
+
+      return relation if ::Feature.disabled?(:vulnerability_partial_scans, project) || scan_mode == 'all'
+
+      exists_clause = <<~SQL
+        EXISTS (
+          SELECT
+            1
+          FROM
+            "vulnerability_partial_scans"
+          WHERE
+            "vulnerability_partial_scans"."scan_id" = "security_scans"."id"
+        )
+      SQL
+
+      # rubocop:disable CodeReuse/ActiveRecord -- Requires lateral join with security scans
+      case scan_mode
+      when 'full'
+        relation.where.not(exists_clause)
+      when 'partial'
+        relation.where(exists_clause)
+      else
+        relation
+      end
+      # rubocop:enable CodeReuse/ActiveRecord
     end
 
     def severities

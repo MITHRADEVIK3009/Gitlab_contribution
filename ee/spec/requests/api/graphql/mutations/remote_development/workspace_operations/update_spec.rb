@@ -2,8 +2,11 @@
 
 require 'spec_helper'
 
+# noinspection RubyArgCount -- Rubymine detecting wrong types, it thinks some #create are from Minitest, not FactoryBot
 RSpec.describe 'Updating a workspace', feature_category: :workspaces do
   include GraphqlHelpers
+
+  include_context "with constant modules"
 
   let_it_be(:user) { create(:user) }
   let_it_be(:current_user) { user } # NOTE: Some graphql spec helper methods rely on current_user to be set
@@ -22,19 +25,19 @@ RSpec.describe 'Updating a workspace', feature_category: :workspaces do
       agent: agent,
       project: project,
       user: user,
-      desired_state: RemoteDevelopment::WorkspaceOperations::States::RUNNING
+      desired_state: states_module::RUNNING
     )
   end
 
   let(:all_mutation_args) do
     {
       id: workspace.to_global_id.to_s,
-      desired_state: RemoteDevelopment::WorkspaceOperations::States::STOPPED
+      desired_state: states_module::STOPPED
     }
   end
 
   let(:mutation_args) do
-    { id: global_id_of(workspace), desired_state: RemoteDevelopment::WorkspaceOperations::States::STOPPED }
+    { id: global_id_of(workspace), desired_state: states_module::STOPPED }
   end
 
   let(:mutation) { graphql_mutation(:workspace_update, mutation_args) }
@@ -42,7 +45,7 @@ RSpec.describe 'Updating a workspace', feature_category: :workspaces do
     {
       domain_main_class: ::RemoteDevelopment::WorkspaceOperations::Update::Main,
       domain_main_class_args: {
-        current_user: current_user,
+        user: current_user,
         workspace: workspace,
         params: all_mutation_args.except(:id)
       }
@@ -54,6 +57,7 @@ RSpec.describe 'Updating a workspace', feature_category: :workspaces do
     ServiceResponse.success(payload: stub_service_payload)
   end
 
+  # @return [String]
   def mutation_response
     graphql_mutation_response(:workspace_update)
   end

@@ -1,8 +1,8 @@
 import { GlForm, GlFormInput, GlInputGroupText } from '@gitlab/ui';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
-import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
+import axios from '~/lib/utils/axios_utils';
 import { shallowMountExtended, mountExtended } from 'helpers/vue_test_utils_helper';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
@@ -11,7 +11,7 @@ import { HTTP_STATUS_BAD_REQUEST, HTTP_STATUS_OK } from '~/lib/utils/http_status
 import { useMockLocationHelper } from 'helpers/mock_window_location_helper';
 
 import countriesQuery from 'ee/subscriptions/graphql/queries/countries.query.graphql';
-import countriesResolver from 'ee/subscriptions/buy_addons_shared/graphql/resolvers';
+import countriesResolver from 'ee/subscriptions/graphql/resolvers';
 
 import InternationalPhoneInput from 'ee/users/identity_verification/components/international_phone_input.vue';
 import GlCountdown from '~/vue_shared/components/gl_countdown.vue';
@@ -66,7 +66,11 @@ describe('International Phone input component', () => {
   };
 
   const createComponent = (
-    { provide, props } = { provide: {}, props: {} },
+    { provide, props, isLWRExperimentCandidate } = {
+      provide: {},
+      props: {},
+      isLWRExperimentCandidate: false,
+    },
     mountFn = shallowMountExtended,
   ) => {
     wrapper = mountFn(InternationalPhoneInput, {
@@ -81,6 +85,7 @@ describe('International Phone input component', () => {
         phoneNumber: {
           ...provide,
         },
+        isLWRExperimentCandidate,
       },
     });
   };
@@ -412,6 +417,20 @@ describe('International Phone input component', () => {
           expect(findSubmitButton().attributes().disabled).toBe('true');
         });
       });
+    });
+  });
+
+  describe('with lightweight_trial_registration_redesign experiment', () => {
+    it('does not change styling when in control group', () => {
+      createComponent();
+
+      expect(findForm().classes()).not.toContain('gl-mt-6');
+    });
+
+    it('changes styling when in candidate group', () => {
+      createComponent({ isLWRExperimentCandidate: true });
+
+      expect(findForm().classes()).toContain('gl-mt-6');
     });
   });
 });

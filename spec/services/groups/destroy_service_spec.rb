@@ -4,7 +4,7 @@ require 'spec_helper'
 
 RSpec.describe Groups::DestroyService, feature_category: :groups_and_projects do
   let!(:user)         { create(:user) }
-  let!(:group)        { create(:group) }
+  let!(:group)        { create(:group_with_deletion_schedule, deleted_at: Time.current) }
   let!(:nested_group) { create(:group, parent: group) }
   let!(:project)      { create(:project, :repository, :legacy_storage, namespace: group) }
   let!(:notification_setting) { create(:notification_setting, source: group) }
@@ -78,17 +78,23 @@ RSpec.describe Groups::DestroyService, feature_category: :groups_and_projects do
       it 'publishes a GroupDeletedEvent' do
         expect { destroy_group(group, user, async) }
           .to publish_event(Groups::GroupDeletedEvent)
-          .with(
-            group_id: group.id,
-            root_namespace_id: group.root_ancestor.id
-          )
+            .with(
+              group_id: group.id,
+              root_namespace_id: group.root_ancestor.id
+            )
+          .and publish_event(Groups::GroupDeletedEvent)
+            .with(
+              group_id: nested_group.id,
+              root_namespace_id: nested_group.root_ancestor.id,
+              parent_namespace_id: group.id
+            )
       end
     end
   end
 
-  shared_examples 'marks the group as pending delete' do |async|
-    specify do
-      expect(group).to receive(:update_attribute).with(:pending_delete, true)
+  shared_examples 'marks the group as delete' do |async|
+    it 'marks the group as deleted', :freeze_time do
+      expect(group).to receive(:update_attribute).with(:deleted_at, Time.current)
 
       destroy_group(group, user, async)
     end
@@ -96,12 +102,13 @@ RSpec.describe Groups::DestroyService, feature_category: :groups_and_projects do
 
   describe 'asynchronous delete' do
     it_behaves_like 'group destruction', true
-    it_behaves_like 'marks the group as pending delete', true
+    it_behaves_like 'marks the group as delete', true
 
     context 'Sidekiq fake' do
       before do
         # Don't run Sidekiq to verify that group and projects are not actually destroyed
         Sidekiq::Testing.fake! { destroy_group(group, user, true) }
+        Sidekiq::Testing.fake! { destroy_group(nested_group, user, true) }
       end
 
       it 'verifies original paths and projects still exist' do
@@ -114,17 +121,17 @@ RSpec.describe Groups::DestroyService, feature_category: :groups_and_projects do
 
   describe 'synchronous delete' do
     it_behaves_like 'group destruction', false
-    it_behaves_like 'marks the group as pending delete', false
+    it_behaves_like 'marks the group as delete', false
 
     context 'when destroying the group throws an error' do
       before do
         allow(group).to receive(:destroy).and_raise(StandardError)
       end
 
-      it 'unmarks the group as pending delete' do
+      it 'unmarks the group as delete' do
         expect { destroy_group(group, user, false) }.to raise_error(StandardError)
 
-        expect(group.pending_delete).to be_falsey
+        expect(group.deleted_at).to be_nil
       end
     end
   end
@@ -145,7 +152,7 @@ RSpec.describe Groups::DestroyService, feature_category: :groups_and_projects do
       end
 
       expect { destroy_group(group, user, false) }
-        .to raise_error(Groups::DestroyService::DestroyError, "Project #{project.id} can't be deleted")
+        .to raise_error(described_class::DestroyError, "Project #{project.id} can't be deleted")
     end
   end
 
@@ -156,7 +163,7 @@ RSpec.describe Groups::DestroyService, feature_category: :groups_and_projects do
 
     it 'returns a more descriptive error message' do
       expect { destroy_group(group, user, false) }
-      .to raise_error(Groups::DestroyService::DestroyError, "You can't delete this group because you're blocked.")
+      .to raise_error(described_class::DestroyError, "You can't delete this group because you're blocked.")
     end
   end
 

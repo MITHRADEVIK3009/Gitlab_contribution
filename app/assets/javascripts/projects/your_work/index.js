@@ -38,12 +38,8 @@ export const initYourWorkProjects = () => {
     router: createRouter(),
     apolloProvider,
     name: 'YourWorkProjectsRoot',
-    provide: {
-      initialSort,
-      programmingLanguages,
-    },
     render(createElement) {
-      return createElement(YourWorkProjectsApp);
+      return createElement(YourWorkProjectsApp, { props: { initialSort, programmingLanguages } });
     },
   });
 };

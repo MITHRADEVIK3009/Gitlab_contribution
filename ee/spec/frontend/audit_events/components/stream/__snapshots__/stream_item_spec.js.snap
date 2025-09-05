@@ -8,8 +8,8 @@ exports[`StreamItem Group http StreamItem when an item has event filters renders
   Destination has filters applied.
   <a
     class="gl-link"
-    href="/help/administration/audit_event_streaming#update-event-filters"
-    rel="noopener"
+    href="/help/user/compliance/audit_event_streaming#update-event-filters"
+    rel="noopener noreferrer"
     target="_blank"
   >
     What are filters?
@@ -25,8 +25,8 @@ exports[`StreamItem Group http StreamItem when an item has namespace filters ren
   Destination has filters applied.
   <a
     class="gl-link"
-    href="/help/administration/audit_event_streaming#update-event-filters"
-    rel="noopener"
+    href="/help/user/compliance/audit_event_streaming#update-event-filters"
+    rel="noopener noreferrer"
     target="_blank"
   >
     What are filters?

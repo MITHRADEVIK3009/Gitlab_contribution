@@ -76,7 +76,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PolicyComparer, feature_
     it 'returns the correct changes for rules' do
       rules_diff = policy_diffs.rules_diff
 
-      expect(rules_diff.created).to match_array([rule_content_3])
+      expect(rules_diff.created.first).to have_attributes(id: nil, from: nil, to: rule_content_3)
       expect(rules_diff.updated).to be_empty
       expect(rules_diff.deleted).to be_empty
     end
@@ -135,6 +135,30 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PolicyComparer, feature_
         expect(rules_diff.deleted).to be_empty
       end
     end
+
+    context 'when policy fields are blank' do
+      let_it_be(:yaml_policy) do
+        {
+          name: 'New Policy',
+          description: 'Description',
+          metadata: nil,
+          policy_scope: nil
+        }
+      end
+
+      let_it_be(:db_policy) do
+        create(:security_policy, name: 'Old Policy', description: 'Description', metadata: {}, scope: {})
+      end
+
+      it 'considers blank values equal and does not create a diff' do
+        diff = policy_diffs.diff
+
+        expect(diff[:name]).to have_attributes(from: 'Old Policy', to: 'New Policy')
+        expect(diff[:description]).to be_nil
+        expect(diff[:metadata]).to be_nil
+        expect(diff[:policy_scope]).to be_nil
+      end
+    end
   end
 
   describe '#event_payload' do
@@ -156,7 +180,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::PolicyComparer, feature_
     end
 
     it 'includes the rules_diff from the diff object' do
-      expect(event_payload[:rules_diff]).to eq({ created: [rule_content_3], deleted: [], updated: [] })
+      expect(event_payload[:rules_diff]).to eq({ created: [id: nil, from: nil, to: rule_content_3], deleted: [],
+updated: [] })
     end
 
     context 'when diff is empty' do

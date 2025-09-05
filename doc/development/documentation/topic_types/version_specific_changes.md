@@ -1,14 +1,13 @@
 ---
-info: For assistance with this Style Guide page, see https://about.gitlab.com/handbook/product/ux/technical-writing/#assignments-to-other-projects-and-subjects.
 stage: none
 group: unassigned
-description: 'Learn how to document version-specific changes'
+info: For assistance with this Style Guide page, see https://about.gitlab.com/handbook/product/ux/technical-writing/#assignments-to-other-projects-and-subjects.
+description: Learn how to document upgrade notes
+title: Version-specific changes
 ---
 
-# Version-specific changes
-
 A version-specific page contains upgrade notes a GitLab administrator
-should follow when upgrading their self-managed instance.
+should follow when upgrading their GitLab Self-Managed instance.
 
 It contains information like:
 
@@ -20,14 +19,18 @@ It contains information like:
 
 For each major version of GitLab, create a page in `doc/update/versions/gitlab_X_changes.md`.
 
-The version-specific changes page should use the following format:
+The version-specific upgrade notes page should use the following format:
 
 ```markdown
-# GitLab X changes
+title: GitLab X upgrade notes
+---
 
-DETAILS:
-**Tier:** Free, Premium, Ultimate
-**Offering:** Self-managed
+{{</* details */>}}
+
+- Tier: Free, Premium, Ultimate
+- Offering: GitLab Self-Managed
+
+{{</* /details */>}}
 
 This page contains upgrade information for minor and patch versions of GitLab X.
 Ensure you review these instructions for:
@@ -35,7 +38,8 @@ Ensure you review these instructions for:
 - Your installation type.
 - All versions between your current version and your target version.
 
-For more information about upgrading GitLab Helm Chart, see [the release notes for X.0](https://docs.gitlab.com/charts/releases/X_0.html).
+For additional information for Helm chart installations, see
+[the Helm chart x.0 upgrade notes](https://docs.gitlab.com/charts/releases/x_0.html).
 
 ## Issues to be aware of when upgrading from <last minor version of last major>
 
@@ -46,17 +50,17 @@ For more information about upgrading GitLab Helm Chart, see [the release notes f
 - General upgrade notes and issues.
 - ...
 
-### Linux package installations
+### Linux package installations X.Y.1
 
 - Information specific to Linux package installations.
 - ...
 
-### Self-compiled installations
+### Self-compiled installations X.Y.1
 
 - Information specific to self-compiled installations.
 - ...
 
-### Geo installations
+### Geo installations X.Y.1
 
  - Information specific to Geo.
  - ...

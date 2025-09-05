@@ -10,9 +10,8 @@ time_frame: all
 data_source: database
 data_category: optional
 instrumentation_class: CountEnterpriseUsersMetric
-performance_indicator_type: []
-distribution:
-- ee
-tier:
+performance_indicator_type: 
+- lighthouse
+tiers:
 - premium
 - ultimate

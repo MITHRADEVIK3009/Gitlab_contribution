@@ -24,8 +24,8 @@ class ApprovalWrappedRule
   def_delegators(
     :@approval_rule,
     :regular?, :any_approver?, :code_owner?, :report_approver?,
-    :overridden?, :id, :users, :groups, :code_owner,
-    :source_rule, :rule_type, :report_type, :approvals_required, :section, :to_global_id
+    :overridden?, :id, :users, :groups, :code_owner, :from_scan_result_policy?,
+    :source_rule, :rule_type, :report_type, :approvals_required, :section, :to_global_id, :rule_project
   )
 
   def self.wrap(merge_request, rule)
@@ -99,7 +99,7 @@ class ApprovalWrappedRule
   def allow_merge_when_invalid?
     return true if fail_open?
 
-    !approval_rule.from_scan_result_policy? ||
+    !from_scan_result_policy? ||
       Security::OrchestrationPolicyConfiguration.policy_management_project?(project)
   end
 
@@ -111,7 +111,14 @@ class ApprovalWrappedRule
     merge_request
       .approval_rules.for_policy_configuration(policy_configuration_id)
       .for_policy_index(approval_rule.orchestration_policy_idx)
-      .select(:report_type, :name, :approvals_required)
+      .select(:report_type, :name, :approvals_required, :approval_policy_action_idx)
+  end
+
+  def policy_has_multiple_actions?
+    policy_configuration = approval_rule.security_orchestration_policy_configuration
+    return false unless policy_configuration
+
+    scan_result_policies.any? { |rule| rule.approval_policy_action_idx > 0 }
   end
 
   # Number of approvals remaining (excluding existing approvals)
@@ -136,16 +143,20 @@ class ApprovalWrappedRule
   end
 
   def name
-    return approval_rule.name unless approval_rule.from_scan_result_policy?
+    return approval_rule.name unless from_scan_result_policy?
 
-    approval_rule.policy_name
+    if policy_has_multiple_actions?
+      "#{approval_rule.policy_name} - Action #{approval_rule.approval_policy_action_idx + 1}"
+    else
+      approval_rule.policy_name
+    end
   end
-
-  private
 
   def fail_open?
     approval_rule.scan_result_policy_read&.fail_open? || false
   end
+
+  private
 
   def filter_approvers(approvers)
     filtered_approvers =

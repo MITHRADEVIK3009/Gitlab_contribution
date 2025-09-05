@@ -92,7 +92,6 @@ RSpec.shared_examples 'a Geo verifiable registry' do
     end
 
     it 'excludes rows which are not synced or are not pending verification' do
-      # rubocop:disable Rails/SaveBang
       create(registry_class_factory, verification_state: verification_state_value(:verification_pending))
       create(registry_class_factory, :started, verification_state: verification_state_value(:verification_pending))
       create(registry_class_factory, :failed, verification_state: verification_state_value(:verification_pending))
@@ -100,8 +99,6 @@ RSpec.shared_examples 'a Geo verifiable registry' do
       create(registry_class_factory, :synced, verification_state: verification_state_value(:verification_started))
       create(registry_class_factory, :synced, verification_state: verification_state_value(:verification_succeeded), verification_checksum: 'abc123')
       create(registry_class_factory, :synced, verification_state: verification_state_value(:verification_disabled))
-      # rubocop:enable Rails/SaveBang
-
       expect(described_class.verification_pending_batch(batch_size: 4)).to match_array([subject.model_record_id])
     end
 
@@ -153,7 +150,6 @@ RSpec.shared_examples 'a Geo verifiable registry' do
       end
 
       it 'excludes rows which are not synced or have not failed verification' do
-        # rubocop:disable Rails/SaveBang
         create(registry_class_factory, verification_state: verification_state_value(:verification_failed), verification_failure: 'foo')
         create(registry_class_factory, :started, verification_state: verification_state_value(:verification_failed), verification_failure: 'foo')
         create(registry_class_factory, :failed, verification_state: verification_state_value(:verification_failed), verification_failure: 'foo')
@@ -161,8 +157,6 @@ RSpec.shared_examples 'a Geo verifiable registry' do
         create(registry_class_factory, :synced, verification_state: verification_state_value(:verification_started))
         create(registry_class_factory, :synced, verification_state: verification_state_value(:verification_succeeded), verification_checksum: 'abc123')
         create(registry_class_factory, :synced, verification_state: verification_state_value(:verification_disabled))
-        # rubocop:enable Rails/SaveBang
-
         expect(described_class.verification_failed_batch(batch_size: 4)).to match_array([subject.model_record_id])
       end
 
@@ -207,26 +201,23 @@ RSpec.shared_examples 'a Geo verifiable registry' do
     end
 
     it 'includes rows which are synced and failed verification and are due for retry' do
-      create(registry_class_factory, :synced, verification_state: verification_state_value(:verification_failed), verification_failure: 'foo', verification_retry_at: 1.minute.ago) # rubocop:disable Rails/SaveBang
+      create(registry_class_factory, :synced, verification_state: verification_state_value(:verification_failed), verification_failure: 'foo', verification_retry_at: 1.minute.ago)
 
       expect(described_class.needs_verification_count(limit: 3)).to eq(2)
     end
 
     it 'excludes rows which are synced and failed verification and have a future retry time' do
-      create(registry_class_factory, :synced, verification_state: verification_state_value(:verification_failed), verification_failure: 'foo', verification_retry_at: 1.minute.from_now) # rubocop:disable Rails/SaveBang
+      create(registry_class_factory, :synced, verification_state: verification_state_value(:verification_failed), verification_failure: 'foo', verification_retry_at: 1.minute.from_now)
 
       expect(described_class.needs_verification_count(limit: 3)).to eq(1)
     end
 
     it 'excludes rows which are not synced or are not (pending or failed) verification' do
-      # rubocop:disable Rails/SaveBang
       create(registry_class_factory, verification_state: verification_state_value(:verification_pending))
       create(registry_class_factory, :started, verification_state: verification_state_value(:verification_pending))
       create(registry_class_factory, :failed, verification_state: verification_state_value(:verification_pending))
       create(registry_class_factory, :synced, verification_state: verification_state_value(:verification_started))
       create(registry_class_factory, :synced, verification_state: verification_state_value(:verification_succeeded), verification_checksum: 'abc123')
-      # rubocop:enable Rails/SaveBang
-
       expect(described_class.needs_verification_count(limit: 3)).to eq(1)
     end
   end
@@ -314,25 +305,26 @@ RSpec.shared_examples 'a Geo verifiable registry' do
                   calculated_checksum
                 end
               end.to change { subject.verification_succeeded? }.from(false).to(true)
-
+              expect(replicator.matches_checksum?(calculated_checksum)).to eq(matches_checksum)
               expect(subject.verification_checksum).to eq(calculated_checksum)
             end
           end
 
           context 'when the calculated checksum does not match the primary checksum' do
             let(:matches_checksum) { false }
+            let(:primary_checksum) { '123abc' }
 
             it 'transitions to verification_failed and updates mismatch fields' do
-              allow(replicator).to receive(:primary_checksum).and_return(calculated_checksum)
+              allow(replicator).to receive(:primary_checksum).and_return(primary_checksum)
 
               expect do
                 subject.track_checksum_attempt! do
                   calculated_checksum
                 end
               end.to change { subject.verification_failed? }.from(false).to(true)
-
+              expect(replicator.matches_checksum?(calculated_checksum)).to eq(matches_checksum)
               expect(subject.verification_checksum).to eq(calculated_checksum)
-              expect(subject.verification_checksum_mismatched).to eq(calculated_checksum)
+              expect(subject.verification_checksum_mismatched).to eq(primary_checksum)
               expect(subject.checksum_mismatch).to eq(true)
               expect(subject.verification_failure).to match('Checksum does not match the primary checksum')
             end

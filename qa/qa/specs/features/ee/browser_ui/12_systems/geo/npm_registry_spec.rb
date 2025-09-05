@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Systems', :orchestrated, :geo, product_group: :geo do
+  RSpec.describe 'Systems', :orchestrated, :geo, feature_category: :geo_replication do
     describe 'npm registry' do
       include Runtime::Fixtures
 
@@ -17,7 +17,10 @@ module QA
 
       let(:auth_token) do
         QA::Flow::Login.while_signed_in(address: :geo_primary) do
-          Resource::PersonalAccessToken.fabricate!.token
+          Resource::PersonalAccessToken.fabricate_via_browser_ui! do |resource|
+            resource.username = Runtime::User::Store.test_user.username
+            resource.password = Runtime::User::Store.test_user.password
+          end.token
         end
       end
 
@@ -74,7 +77,7 @@ module QA
           end
 
           Page::Project::Packages::Show.perform do |show|
-            expect(show).to have_package_info(package_name, version)
+            expect(show).to have_package_info(name: package_name, version: version)
           end
         end
       end

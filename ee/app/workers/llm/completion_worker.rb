@@ -21,7 +21,8 @@ module Llm
           project = resource.project if resource.respond_to?(:project)
           hash['context']['project'] = project.to_gid if project
           hash['context']['resource'] &&= hash['context']['resource'].to_gid
-        end
+          hash['thread_id'] = hash['thread'].id if hash['thread']
+        end.as_json
       end
 
       def deserialize_message(message_hash, options)
@@ -30,6 +31,10 @@ module Llm
         message_hash['context'] = begin
           message_hash['context']['resource'] &&= resource(message_hash)
           ::Gitlab::Llm::AiMessageContext.new(message_hash['context'])
+        end
+
+        if message_hash['thread_id']
+          message_hash['thread'] = message_hash['user'].ai_conversation_threads.find(message_hash['thread_id'])
         end
         # rubocop: enable Gitlab/NoFindInWorkers
 
@@ -40,7 +45,7 @@ module Llm
         # set SESSION_ID_HASH_KEY to ensure inside Sidekiq `Gitlab::Session.current` is not nil
         with_ip_address_state.set(
           Gitlab::SidekiqMiddleware::SetSession::Server::SESSION_ID_HASH_KEY => ::Gitlab::Session.session_id_for_worker
-        ).perform_async(serialize_message(message), options)
+        ).perform_async(serialize_message(message), options.as_json)
       end
 
       def resource(message_hash)
@@ -64,6 +69,7 @@ module Llm
       Gitlab::Llm::Tracking.event_for_ai_message(
         self.class.to_s, "perform_completion_worker", ai_message: ai_prompt_message
       )
+      Gitlab::Tracking::AiTracking.track_user_activity(ai_prompt_message.user)
 
       Internal::CompletionService.new(ai_prompt_message, options).execute
     ensure

@@ -2,7 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe ProjectsFinder do
+RSpec.describe ProjectsFinder, feature_category: :groups_and_projects do
+  using RSpec::Parameterized::TableSyntax
+
   describe '#execute', :saas do
     let_it_be(:user) { create(:user) }
     let_it_be(:ultimate_project) { create_project(:ultimate_plan) }
@@ -10,8 +12,9 @@ RSpec.describe ProjectsFinder do
     let_it_be(:premium_project) { create_project(:premium_plan) }
     let_it_be(:no_plan_project) { create_project(nil) }
 
+    let(:current_user) { user }
     let(:project_ids_relation) { nil }
-    let(:finder) { described_class.new(current_user: user, params: params, project_ids_relation: project_ids_relation) }
+    let(:finder) { described_class.new(current_user:, params:, project_ids_relation:) }
 
     subject { finder.execute }
 
@@ -49,92 +52,8 @@ RSpec.describe ProjectsFinder do
       end
     end
 
-    context 'filter by aimed for deletion' do
-      let_it_be(:params) { { aimed_for_deletion: true } }
-      let_it_be(:aimed_for_deletion_project) { create(:project, :public, marked_for_deletion_at: 2.days.ago, pending_delete: false) }
-      let_it_be(:pending_deletion_project) { create(:project, :public, marked_for_deletion_at: 1.month.ago, pending_delete: true) }
-
-      it { is_expected.to contain_exactly(aimed_for_deletion_project) }
-    end
-
-    context 'filter by not aimed for deletion' do
-      let_it_be(:params) { { not_aimed_for_deletion: true } }
-      let_it_be(:aimed_for_deletion_project) { create(:project, :public, marked_for_deletion_at: 2.days.ago, pending_delete: false) }
-      let_it_be(:pending_deletion_project) { create(:project, :public, marked_for_deletion_at: 1.month.ago, pending_delete: true) }
-
-      it { is_expected.to contain_exactly(ultimate_project, ultimate_project2, premium_project, no_plan_project) }
-    end
-
-    context 'filter by SAML SSO session' do
-      let(:params) { { filter_expired_saml_session_projects: true } }
+    it_behaves_like 'projects finder with SAML session filtering' do
       let(:finder) { described_class.new(current_user: current_user, params: params) }
-
-      let_it_be(:current_user) { user }
-
-      let_it_be(:root_group1) do
-        create(:group, saml_provider: create(:saml_provider), developers: current_user) do |group|
-          create_saml_identity(group, current_user)
-        end
-      end
-
-      let_it_be(:root_group2) do
-        create(:group, saml_provider: create(:saml_provider))
-      end
-
-      let_it_be(:private_root_group) do
-        create(:group, :private, saml_provider: create(:saml_provider), developers: current_user) do |group|
-          create_saml_identity(group, current_user)
-        end
-      end
-
-      let_it_be(:project1) { create(:project, :public, group: root_group1) }
-      let_it_be(:project2) { create(:project, :public, group: root_group2) }
-      let_it_be(:private_project) { create(:project, :private, group: private_root_group) }
-      let_it_be(:all_projects) { [project1, project2, private_project] }
-
-      subject(:projects) { finder.execute.id_in(all_projects).to_a }
-
-      context 'when the current user is nil' do
-        let_it_be(:current_user) { nil }
-
-        it 'includes public SAML projects' do
-          expect(projects).to contain_exactly(project1, project2)
-        end
-      end
-
-      shared_examples 'includes all SAML projects' do
-        specify do
-          expect(projects).to match_array(all_projects)
-        end
-      end
-
-      context 'when the current user is an admin', :enable_admin_mode do
-        let_it_be(:current_user) { create(:admin) }
-
-        it_behaves_like 'includes all SAML projects'
-      end
-
-      context 'when the current user has no active SAML sessions' do
-        it 'filters out the SAML member projects' do
-          expect(projects).to contain_exactly(project2)
-        end
-      end
-
-      context 'when filter_expired_saml_session_projects param is false' do
-        let(:params) { { filter_expired_saml_session_projects: false } }
-
-        it_behaves_like 'includes all SAML projects'
-      end
-
-      context 'when the current user has active SAML sessions' do
-        before do
-          active_saml_sessions = { root_group1.saml_provider.id => Time.current,
-                                   private_root_group.saml_provider.id => Time.current }
-          allow(::Gitlab::Auth::GroupSaml::SsoState).to receive(:active_saml_sessions).and_return(active_saml_sessions)
-        end
-
-        it_behaves_like 'includes all SAML projects'
-      end
     end
 
     context 'filter by hidden' do
@@ -189,11 +108,99 @@ RSpec.describe ProjectsFinder do
       end
     end
 
-    private
+    context 'filter by code_embeddings_indexed' do
+      let_it_be(:params) { { with_code_embeddings_indexed: true } }
 
-    def create_saml_identity(group, current_user)
-      create(:group_saml_identity, saml_provider: group.saml_provider, user: current_user)
+      let_it_be(:namespace) { create(:group) }
+      let!(:code_embeddings_enabled_namespace) do
+        create(:ai_active_context_code_enabled_namespace, namespace: namespace)
+      end
+
+      let!(:code_embeddings_repository_1) do
+        create(
+          :ai_active_context_code_repository,
+          project: ultimate_project,
+          enabled_namespace: code_embeddings_enabled_namespace
+        )
+      end
+
+      let!(:code_embeddings_repository_2) do
+        create(
+          :ai_active_context_code_repository,
+          project: ultimate_project2,
+          enabled_namespace: code_embeddings_enabled_namespace
+        )
+      end
+
+      let!(:code_embeddings_repository_3) do
+        create(
+          :ai_active_context_code_repository,
+          project: premium_project,
+          enabled_namespace: code_embeddings_enabled_namespace
+        )
+      end
+
+      let(:project_ids_relation) do
+        [ultimate_project.id, ultimate_project2.id, premium_project.id, no_plan_project.id]
+      end
+
+      context 'when ai_active_context_connection is inactive' do
+        it 'returns no project' do
+          is_expected.to be_empty
+        end
+      end
+
+      context 'when ai_active_context_connection is active' do
+        before do
+          code_embeddings_enabled_namespace.active_context_connection.reload.update!(active: true)
+        end
+
+        context 'when code_embeddings_repository is not ready' do
+          it 'returns no project code_embeddings_repository' do
+            is_expected.to be_empty
+          end
+        end
+
+        context 'when code_embeddings_repository are ready' do
+          before do
+            code_embeddings_repository_1.update!(state: :ready)
+            code_embeddings_repository_3.update!(state: :ready)
+          end
+
+          it 'returns project with ready code_embeddings_repository' do
+            is_expected.to contain_exactly(ultimate_project, premium_project)
+          end
+
+          context 'when ff allow_with_code_embeddings_indexed_projects_filter is false' do
+            before do
+              stub_feature_flags(allow_with_code_embeddings_indexed_projects_filter: false)
+            end
+
+            it 'projects are not filtered by with_code_embeddings_indexed' do
+              is_expected.to contain_exactly(ultimate_project, ultimate_project2, premium_project, no_plan_project)
+            end
+          end
+
+          context 'when project_ids_relation is nil' do
+            let(:project_ids_relation) { nil }
+
+            it 'projects are not filtered by with_code_embeddings_indexed' do
+              is_expected.to be_empty
+            end
+          end
+
+          context 'when project_ids_relation is an active_record_relation' do
+            let(:project_ids_relation) { Project.where(id: [ultimate_project.id]) }
+
+            it 'projects are not filtered by with_code_embeddings_indexed' do
+              is_expected.to be_empty
+            end
+          end
+        end
+      end
     end
+
+    private
 
     def create_project(plan, visibility = :public)
       create(:project, visibility, namespace: create(:group_with_plan, plan: plan))

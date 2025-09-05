@@ -87,8 +87,13 @@ describe('ListComponentScope', () => {
       expect(findComplianceFrameworksToggleList().exists()).toBe(false);
       expect(findScopeDefaultLabel().exists()).toBe(false);
 
-      expect(findProjectsToggleList().props('including')).toBe(false);
-      expect(findProjectsToggleList().props('projects')).toEqual([{ id: 1 }]);
+      expect(findProjectsToggleList().exists()).toBe(true);
+      expect(findProjectsToggleList().props()).toEqual(
+        expect.objectContaining({
+          including: false,
+          projects: [{ id: 1 }],
+        }),
+      );
     });
 
     it('renders excluding project text for multiple project exception', () => {
@@ -100,9 +105,29 @@ describe('ListComponentScope', () => {
         },
       });
 
-      expect(findProjectsToggleList().props('including')).toBe(false);
-      expect(findProjectsToggleList().props('projects')).toEqual([{ id: 1 }, { id: 2 }]);
-      expect(findProjectsToggleList().props('projectsToShow')).toBe(2);
+      expect(findProjectsToggleList().exists()).toBe(true);
+      expect(findProjectsToggleList().props()).toEqual(
+        expect.objectContaining({
+          including: false,
+          projects: [{ id: 1 }, { id: 2 }],
+          projectsToShow: 2,
+        }),
+      );
+    });
+
+    it('renders instance-level policy', () => {
+      createComponent({
+        propsData: {
+          isInstanceLevel: true,
+          policyScope: {
+            excludingProjects: { nodes: [{ id: 1 }, { id: 2 }] },
+          },
+        },
+      });
+      expect(findProjectsToggleList().exists()).toBe(true);
+      expect(findProjectsToggleList().props()).toEqual(
+        expect.objectContaining({ isInstanceLevel: true }),
+      );
     });
   });
 
@@ -137,8 +162,12 @@ describe('ListComponentScope', () => {
       expect(findScopeDefaultLabel().exists()).toBe(false);
 
       expect(findProjectsToggleList().exists()).toBe(true);
-      expect(findProjectsToggleList().props('including')).toBe(true);
-      expect(findProjectsToggleList().props('projects')).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }]);
+      expect(findProjectsToggleList().props()).toEqual(
+        expect.objectContaining({
+          including: true,
+          projects: [{ id: 1 }, { id: 2 }, { id: 3 }],
+        }),
+      );
     });
   });
 
@@ -178,20 +207,6 @@ describe('ListComponentScope', () => {
   describe('group scope', () => {
     const items = [{ id: 1 }, { id: 2 }];
 
-    it('does not render group scope when ff is off', () => {
-      createComponent({
-        propsData: {
-          policyScope: {
-            includingGroups: {
-              nodes: items,
-            },
-          },
-        },
-      });
-
-      expect(findGroupsToggleList().exists()).toBe(false);
-    });
-
     it('renders group scope when groups are provided', () => {
       createComponent({
         propsData: {
@@ -199,11 +214,6 @@ describe('ListComponentScope', () => {
             includingGroups: {
               nodes: items,
             },
-          },
-        },
-        provide: {
-          glFeatures: {
-            policyGroupScope: true,
           },
         },
       });
@@ -227,11 +237,6 @@ describe('ListComponentScope', () => {
             },
           },
         },
-        provide: {
-          glFeatures: {
-            policyGroupScope: true,
-          },
-        },
       });
 
       expect(findGroupsToggleList().exists()).toBe(true);
@@ -249,11 +254,6 @@ describe('ListComponentScope', () => {
             excludingProjects: {
               nodes: items,
             },
-          },
-        },
-        provide: {
-          glFeatures: {
-            policyGroupScope: true,
           },
         },
       });
@@ -370,11 +370,17 @@ describe('ListComponentScope', () => {
       });
 
       expect(findComplianceFrameworksToggleList().exists()).toBe(false);
-      expect(findProjectsToggleList().props('projects')).toEqual([{ id: 1 }]);
-      expect(findProjectsToggleList().exists()).toBe(true);
-      expect(findProjectsToggleList().props('including')).toBe(true);
       expect(findScopeDefaultLabel().exists()).toBe(false);
       expect(findDefaultText().exists()).toBe(false);
+
+      expect(findProjectsToggleList().exists()).toBe(true);
+      expect(findProjectsToggleList().props()).toEqual(
+        expect.objectContaining({
+          projects: [{ id: 1 }],
+          including: true,
+          isInstanceLevel: false,
+        }),
+      );
     });
 
     it('renders project list for a policy with multiple linked SPP and excluding projects item on project level', () => {
@@ -393,11 +399,16 @@ describe('ListComponentScope', () => {
       });
 
       expect(findComplianceFrameworksToggleList().exists()).toBe(false);
-      expect(findProjectsToggleList().props('projects')).toEqual([{ id: 1 }]);
-      expect(findProjectsToggleList().props('including')).toBe(false);
-      expect(findProjectsToggleList().exists()).toBe(true);
       expect(findScopeDefaultLabel().exists()).toBe(false);
       expect(findDefaultText().exists()).toBe(false);
+
+      expect(findProjectsToggleList().exists()).toBe(true);
+      expect(findProjectsToggleList().props()).toEqual(
+        expect.objectContaining({
+          projects: [{ id: 1 }],
+          including: false,
+        }),
+      );
     });
 
     it('renders group policy scope when ff is enabled', () => {
@@ -417,9 +428,6 @@ describe('ListComponentScope', () => {
         },
         provide: {
           namespaceType: NAMESPACE_TYPES.PROJECT,
-          glFeatures: {
-            policyGroupScopeProject: true,
-          },
         },
       });
 

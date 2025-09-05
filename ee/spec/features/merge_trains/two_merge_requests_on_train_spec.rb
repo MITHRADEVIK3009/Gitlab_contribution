@@ -35,8 +35,7 @@ RSpec.describe 'Two merge requests on a merge train', feature_category: :merge_t
     project.update!(merge_pipelines_enabled: true, merge_trains_enabled: true)
     stub_ci_pipeline_yaml_file(YAML.dump(ci_yaml))
 
-    head_pipeline = double('Ci::Pipeline')
-    allow(head_pipeline).to receive(:complete?).and_return(true)
+    head_pipeline = instance_double(Ci::Pipeline, complete?: true, active?: false, created?: false)
     allow(merge_request_1).to receive(:diff_head_pipeline) { head_pipeline }
     allow(merge_request_2).to receive(:diff_head_pipeline) { head_pipeline }
 
@@ -282,14 +281,9 @@ RSpec.describe 'Two merge requests on a merge train', feature_category: :merge_t
 
     def push_commit_to_master
       branch = project.default_branch_or_main
-      oldrev = project.repository.commit(branch).sha
-
-      create_file_in_repo(project, branch, branch, 'test.txt', 'This is a test')
-
-      newrev = project.repository.commit(branch).sha
-      changes = Base64.encode64("#{oldrev} #{newrev} refs/heads/#{branch}")
-
-      PostReceive.new.perform("project-#{project.id}", key.shell_id, changes)
+      simulate_post_receive(project, branch, key.shell_id) do
+        create_file_in_repo(project, branch, branch, 'test.txt', 'This is a test')
+      end
     end
   end
 end

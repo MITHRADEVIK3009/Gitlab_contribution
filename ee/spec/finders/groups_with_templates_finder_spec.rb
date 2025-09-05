@@ -29,6 +29,8 @@ RSpec.describe GroupsWithTemplatesFinder, :saas, feature_category: :source_code_
     create(:project, namespace: subgroup_3)
     create(:gitlab_subscription, :ultimate, namespace: group_1)
     create(:gitlab_subscription, :premium, namespace: group_2)
+    create(:group_member, user: user, group: subgroup_1)
+    create(:group_member, user: user, group: subgroup_4)
   end
 
   shared_examples 'groups_with_templates' do

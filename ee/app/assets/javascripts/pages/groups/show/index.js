@@ -1,4 +1,5 @@
 import '~/pages/groups/show';
+import initTargetedMessages from 'ee/admin/init_targeted_message';
 import initGroupAnalytics from 'ee/analytics/group_analytics/group_analytics_bundle';
 import { shouldQrtlyReconciliationMount } from 'ee/billings/qrtly_reconciliation';
 import initVueAlerts from '~/vue_alerts';
@@ -8,3 +9,4 @@ initGroupAnalytics();
 initVueAlerts();
 shouldQrtlyReconciliationMount();
 initTierBadgeTrigger();
+initTargetedMessages();

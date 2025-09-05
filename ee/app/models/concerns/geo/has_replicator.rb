@@ -22,6 +22,13 @@ module Geo
           end
         RUBY
       end
+
+      # Find a record from the current model from specified primary_key value
+      #
+      # @param [Integer | Array] value
+      def find_by_primary_key(value)
+        primary_key_in([value]).take
+      end
     end
 
     # Geo Replicator

@@ -8,19 +8,20 @@ RSpec.describe Ci::JobTokenScope::AddProjectService, feature_category: :continuo
 
   let_it_be(:current_user) { create(:user, maintainer_of: project, developer_of: target_project) }
 
-  let_it_be(:policies) { %w[read_project read_package] }
+  let_it_be(:policies) { %w[read_deployments read_packages] }
 
   let_it_be(:direction) { :inbound }
 
   subject(:service_result) do
-    described_class.new(project, current_user).execute(target_project, policies: policies, direction: direction)
+    described_class.new(project, current_user).execute(target_project, default_permissions: false, policies: policies,
+      direction: direction)
   end
 
   describe '#execute' do
     context 'when the direction is inbound' do
       let(:expected_audit_message) do
         "Project #{target_project.full_path} was added to inbound list of allowed projects for #{project.full_path}, " \
-          "with job token permissions: read_project, read_package"
+          "with default permissions: false, job token policies: read_deployments, read_packages"
       end
 
       let(:audit_event) do
@@ -42,22 +43,6 @@ RSpec.describe Ci::JobTokenScope::AddProjectService, feature_category: :continuo
         expect(::Gitlab::Audit::Auditor).to receive(:audit).with(audit_event)
 
         service_result
-      end
-
-      context 'when feature-flag `add_policies_to_ci_job_token` is disabled' do
-        let(:expected_audit_message) do
-          "Project #{target_project.full_path} was added to inbound list of allowed projects for #{project.full_path}"
-        end
-
-        before do
-          stub_feature_flags(add_policies_to_ci_job_token: false)
-        end
-
-        it 'audits the event without policies' do
-          expect(::Gitlab::Audit::Auditor).to receive(:audit).with(audit_event)
-
-          service_result
-        end
       end
     end
 

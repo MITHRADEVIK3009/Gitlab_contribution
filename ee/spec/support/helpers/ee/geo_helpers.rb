@@ -4,6 +4,7 @@ module EE
   module GeoHelpers
     def stub_current_geo_node(node)
       allow(::Gitlab::Geo).to receive(:current_node).and_return(node)
+      allow(GeoNode).to receive(:current_node).and_return(node)
 
       # GeoNode.current? returns true only when the node is passed
       # otherwise it returns false
@@ -26,6 +27,13 @@ module EE
       allow(::Gitlab::Geo).to receive(:secondary?).and_return(true)
     end
     alias_method :stub_secondary_node, :stub_secondary_site
+
+    def stub_geo_nodes_exist_but_none_match_current_node
+      allow(::Gitlab::Geo).to receive(:enabled?).and_return(true)
+      allow(::Gitlab::Geo).to receive(:primary?).and_return(false)
+      allow(::Gitlab::Geo).to receive(:secondary?).and_return(false)
+      allow(::Gitlab::Geo).to receive(:current_node).and_return(nil)
+    end
 
     def stub_proxied_request
       allow(::Gitlab::Geo).to receive(:proxied_request?).and_return(true)
@@ -76,14 +84,18 @@ module EE
       factory_name(registry_class)
     end
 
-    def with_no_geo_database_configured(&block)
-      allow(::Gitlab::Geo).to receive(:geo_database_configured?).and_return(false)
+    def unstub_geo_database_configured
+      # We need to unstub it or the DatabaseCleaner will have issues since it
+      # will appear as though the tracking DB were not available
+      allow(::Gitlab::Geo).to receive(:geo_database_configured?).and_call_original
+    end
+
+    def with_geo_database_configured(enabled:, &block)
+      allow(::Gitlab::Geo).to receive(:geo_database_configured?).and_return(enabled)
 
       yield
 
-      # We need to unstub here or the DatabaseCleaner will have issues since it
-      # will appear as though the tracking DB were not available
-      allow(::Gitlab::Geo).to receive(:geo_database_configured?).and_call_original
+      unstub_geo_database_configured
     end
 
     def stub_dummy_replicator_class(model_class: 'DummyModel')
@@ -93,8 +105,20 @@ module EE
         event :test
         event :another_test
 
+        # rubocop:disable Gitlab/ModuleWithInstanceVariables -- we're in a stubbed class definition
+        @model_class = model_class
+
         def self.model
-          model_class.constantize
+          @model_class.constantize
+        end
+        # rubocop:enable Gitlab/ModuleWithInstanceVariables
+
+        def self.replicable_title
+          s_('Geo|Dummy')
+        end
+
+        def self.replicable_title_plural
+          s_('Geo|Dummies')
         end
 
         def geo_handle_after_checksum_succeeded
@@ -128,6 +152,18 @@ module EE
         def self.replicables_for_current_secondary(primary_key_in)
           self.primary_key_in(primary_key_in)
         end
+
+        def self.selective_sync_scope(node, **_params)
+          all
+        end
+
+        def self.replicable_title
+          s_('Geo|Dummy')
+        end
+
+        def self.replicable_title_plural
+          s_('Geo|Dummies')
+        end
       end
 
       DummyModel.reset_column_information
@@ -136,6 +172,11 @@ module EE
     def stub_dummy_replication_feature_flag(replicator_class: 'Geo::DummyReplicator', enabled: true)
       replicator = Object.const_get(replicator_class, false)
       allow(replicator).to receive(:replication_enabled?).and_return(enabled)
+    end
+
+    def stub_dummy_verification_feature_flag(replicator_class: 'Geo::DummyReplicator', enabled: true)
+      replicator = Object.const_get(replicator_class, false)
+      allow(replicator).to receive(:verification_enabled?).and_return(enabled)
     end
 
     # Example:
@@ -228,12 +269,22 @@ module EE
           inverse_of: :_test_dummy_model_with_separate_state,
           foreign_key: :_test_dummy_model_with_separate_state_id
 
-        after_save :save_verification_details
-
         scope :available_verifiables, -> { joins(:_test_dummy_model_state) }
 
         def verification_state_object
           _test_dummy_model_state
+        end
+
+        def self.selective_sync_scope(node, **_params)
+          all
+        end
+
+        def self.replicable_title
+          s_('Geo|Dummy')
+        end
+
+        def self.replicable_title_plural
+          s_('Geo|Dummies')
         end
 
         def self.replicables_for_current_secondary(primary_key_in)

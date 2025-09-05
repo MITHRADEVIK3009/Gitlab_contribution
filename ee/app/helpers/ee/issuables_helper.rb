@@ -24,10 +24,8 @@ module EE
 
       if parent.is_a?(Group)
         data[:confidential] = issuable.confidential
-        data[:epicLinksEndpoint] = group_epic_links_path(parent, issuable)
         data[:epicsWebUrl] = group_epics_path(parent)
         data[:fullPath] = parent.full_path
-        data[:issueLinksEndpoint] = group_epic_issues_path(parent, issuable)
         data[:issuesWebUrl] = issues_group_path(parent)
         data[:projectsEndpoint] = expose_path(api_v4_groups_projects_path(id: parent.id))
         data[:canReadRelation] = can?(current_user, :read_epic_relation, issuable)
@@ -43,14 +41,14 @@ module EE
       if project && can?(current_user, :create_saved_replies, project)
         template_paths << {
           text: _('Project comment templates'),
-          href: project_comment_templates_path(project)
+          href: ::Gitlab::Routing.url_helpers.project_comment_templates_path(project)
         }
       end
 
       if group && can?(current_user, :create_saved_replies, group)
         template_paths << {
           text: _('Group comment templates'),
-          href: group_comment_templates_path(group)
+          href: ::Gitlab::Routing.url_helpers.group_comment_templates_path(group)
         }
       end
 

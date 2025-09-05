@@ -11,7 +11,7 @@ RSpec.describe Namespaces::FreeUserCap::EnforcementAtLimitAlertComponent, :saas,
   let(:owner_access?) { true }
   let(:title) do
     "Your top-level group #{namespace.name} has reached the " \
-      "#{::Namespaces::FreeUserCap.dashboard_limit} user limit"
+      "#{::Namespaces::FreeUserCap.dashboard_limit}-user limit"
   end
 
   subject(:component) do
@@ -51,17 +51,41 @@ RSpec.describe Namespaces::FreeUserCap::EnforcementAtLimitAlertComponent, :saas,
                        "[data-group-id='#{namespace.id}']")
       end
 
+      context 'with singular user limit' do
+        before do
+          allow(::Namespaces::FreeUserCap).to receive(:dashboard_limit).and_return(1)
+        end
+
+        it 'displays singular form in title and body' do
+          render_inline(component)
+
+          expect(page).to have_content("has reached the 1-user limit")
+          expect(page).to have_content("reduce the number of users in your top-level group to 1 user or less")
+        end
+      end
+
+      context 'with plural user limit' do
+        before do
+          allow(::Namespaces::FreeUserCap).to receive(:dashboard_limit).and_return(5)
+        end
+
+        it 'displays plural form' do
+          render_inline(component)
+
+          expect(page).to have_content("has reached the 5-user limit")
+          expect(page).to have_content("reduce the number of users in your top-level group to 5 users or less")
+        end
+      end
+
       it 'renders all the expected tracking items' do
         render_inline(component)
 
-        expect(page).to have_css('.js-user-over-limit-free-plan-alert[data-track-action="render"]' \
-                                 '[data-track-label="user_limit_banner"]')
-        expect(page).to have_css('[data-testid="user-over-limit-primary-cta"]' \
-                                 '[data-track-action="click_button"]' \
-                                 '[data-track-label="manage_members"]')
-        expect(page).to have_css('[data-testid="user-over-limit-secondary-cta"]' \
-                                 '[data-track-action="click_button"]' \
-                                 '[data-track-label="explore_paid_plans"]')
+        expect(page)
+          .to have_tracking(testid: 'user-over-limit-free-plan-alert', action: 'render', label: 'user_limit_banner')
+        expect(page)
+          .to have_tracking(testid: 'user-over-limit-primary-cta', action: 'click_button', label: 'manage_members')
+        attributes = { testid: 'user-over-limit-secondary-cta', action: 'click_button', label: 'explore_paid_plans' }
+        expect(page).to have_tracking(attributes)
       end
 
       context 'when alert has been dismissed' do

@@ -13,32 +13,13 @@ module Llm
     end
 
     def perform
-      if Feature.enabled?(:require_resource_id, user) && invalid_slash_command_request?
-        log_info(message: 'aborting: missing resource',
-          event_name: 'missing_resource',
-          ai_component: 'duo_chat')
-
-        return error(MISSING_RESOURCE_ID_MESSAGE)
-      end
-
-      if options[:agent_version_id]
-        agent_version = Ai::AgentVersion.find_by_id(options[:agent_version_id].model_id)
-        return error(agent_not_found_message) if agent_version.nil?
-
-        return error(insufficient_agent_permission_message) unless Ability.allowed?(user, :read_ai_agents,
-          agent_version.project)
-
-        @options = options.merge(agent_version_id: agent_version.id)
-      end
-
       track_internal_event(
         'request_duo_chat_response',
         user: user,
         project: project,
         namespace: namespace,
-        feature_enabled_by_namespace_ids: user.ai_chat_enabled_namespace_ids
+        feature_enabled_by_namespace_ids: user.allowed_by_namespace_ids(:chat, service_name: :duo_chat)
       )
-      Gitlab::Tracking::AiTracking.track_event('request_duo_chat_response', user: user)
 
       prompt_message.save!
       GraphqlTriggers.ai_completion_response(prompt_message)
@@ -50,16 +31,8 @@ module Llm
       options[:content]
     end
 
-    def ai_integration_enabled?
-      ::Feature.enabled?(:ai_duo_chat_switch, type: :ops)
-    end
-
-    def invalid_slash_command_request?
-      true if prompt_message.slash_command_prompt? && !prompt_message.resource.present?
-    end
-
     def user_can_send_to_ai?
-      user.can?(:access_duo_chat)
+      ::Gitlab::Llm::Chain::Utils::ChatAuthorizer.user(user: user).allowed?
     end
 
     def agent_not_found_message

@@ -8,11 +8,16 @@ module EE
     override :visible_attributes
     def visible_attributes
       super + [
+        :allow_all_integrations,
+        :allowed_integrations,
         :allow_group_owners_to_manage_ldap,
         :automatic_purchased_storage_allocation,
         :check_namespace_plan,
+        :duo_chat_expiration_column,
+        :duo_chat_expiration_days,
         :elasticsearch_aws_access_key,
         :elasticsearch_aws_region,
+        :elasticsearch_aws_role_arn,
         :elasticsearch_aws_secret_access_key,
         :elasticsearch_aws,
         :elasticsearch_client_request_timeout,
@@ -28,6 +33,7 @@ module EE
         :elasticsearch_namespace_ids,
         :elasticsearch_pause_indexing,
         :elasticsearch_project_ids,
+        :elasticsearch_retry_on_failure,
         :elasticsearch_replicas,
         :elasticsearch_search,
         :elasticsearch_shards,
@@ -48,8 +54,10 @@ module EE
         :instance_level_ai_beta_features_enabled,
         :lock_memberships_to_ldap,
         :lock_memberships_to_saml,
+        :lock_model_prompt_cache_enabled,
         :max_personal_access_token_lifetime,
         :max_ssh_key_lifetime,
+        :model_prompt_cache_enabled,
         :receptive_cluster_agents_enabled,
         :repository_size_limit,
         :search_max_shard_size_gb,
@@ -59,7 +67,6 @@ module EE
         :secret_detection_token_revocation_url,
         :secret_detection_token_revocation_token,
         :secret_detection_revocation_token_types_url,
-        :security_policy_scheduled_scans_max_concurrency,
         :shared_runners_minutes,
         :throttle_incident_management_notification_enabled,
         :throttle_incident_management_notification_per_period,
@@ -72,20 +79,31 @@ module EE
         :cube_api_key,
         :security_policy_global_group_approvers_enabled,
         :security_approval_policies_limit,
-        :use_clickhouse_for_analytics,
         :duo_features_enabled,
         :lock_duo_features_enabled,
         :duo_availability,
-        :zoekt_auto_delete_lost_nodes,
-        :zoekt_auto_index_root_namespace,
-        :zoekt_cpu_to_tasks_ratio,
-        :zoekt_indexing_enabled,
-        :zoekt_indexing_paused,
-        :zoekt_search_enabled,
+        :enabled_expanded_logging,
+        # Add all Zoekt settings automatically
+        *::Search::Zoekt::Settings.all_settings.keys,
         :duo_workflow_oauth_application_id,
-        :scan_execution_policies_action_limit
+        :scan_execution_policies_action_limit,
+        :scan_execution_policies_schedule_limit,
+        :pipeline_execution_policies_per_configuration_limit,
+        :scan_execution_policies_per_configuration_limit,
+        :vulnerability_management_policies_per_configuration_limit,
+        :secret_detection_service_auth_token,
+        :secret_detection_service_url,
+        :fetch_observability_alerts_from_cloud,
+        :global_search_code_enabled,
+        :global_search_commits_enabled,
+        :global_search_wiki_enabled,
+        :global_search_epics_enabled,
+        :global_search_limited_indexing_enabled,
+        :elastic_migration_worker_enabled,
+        :enforce_pipl_compliance
       ].tap do |settings|
         settings.concat(identity_verification_attributes)
+        settings.concat(enable_promotion_management_attributes)
       end
     end
 
@@ -134,11 +152,10 @@ module EE
           group_owners_can_manage_default_branch_protection
           default_project_deletion_protection
           disable_personal_access_tokens
-          deletion_adjourned_period
           updating_name_disabled_for_users
           maven_package_requests_forwarding
           npm_package_requests_forwarding
-          pre_receive_secret_detection_enabled
+          secret_push_protection_available
           pypi_package_requests_forwarding
           maintenance_mode
           maintenance_mode_message
@@ -146,6 +163,11 @@ module EE
           service_access_tokens_expiration_enforced
           disabled_direct_code_suggestions
           allow_top_level_group_owners_to_create_service_accounts
+          secret_detection_service_auth_token
+          secret_detection_service_url
+          virtual_registries_endpoints_api_limit
+          disable_invite_members
+          auto_duo_code_review_enabled
         ]
     end
 
@@ -201,7 +223,10 @@ module EE
         })
       end
 
-      promotion_management_available = promotion_management_available?
+      licensed_users_count = ::License.current&.seats
+      form_data[:licensed_user_count] = licensed_users_count ? licensed_users_count.to_s : ''
+
+      promotion_management_available = member_promotion_management_feature_available?
       form_data[:promotion_management_available] = promotion_management_available.to_s
       if promotion_management_available
         form_data[:enable_member_promotion_management] = @application_setting[:enable_member_promotion_management].to_s
@@ -211,13 +236,10 @@ module EE
         form_data[:role_promotion_requests_path] = admin_role_promotion_requests_path
       end
 
-      form_data
-    end
+      seat_control = License.feature_available?(:seat_control) ? @application_setting[:seat_control] : ''
+      form_data[:seat_control] = seat_control.to_s
 
-    def deletion_protection_data
-      {
-        deletion_adjourned_period: @application_setting[:deletion_adjourned_period]
-      }
+      form_data
     end
 
     def git_abuse_rate_limit_data
@@ -252,53 +274,96 @@ module EE
       end
     end
 
-    def zoekt_settings_checkboxes(form)
-      [
+    override :global_search_settings_checkboxes
+    def global_search_settings_checkboxes(form)
+      return super unless License.feature_available?(:elastic_search)
+
+      super + [
         form.gitlab_ui_checkbox_component(
-          :zoekt_auto_delete_lost_nodes,
-          format(_("Delete offline nodes automatically after %{label}"),
-            label: ::Search::Zoekt::Node::LOST_DURATION_THRESHOLD.inspect),
-          checkbox_options: { checked: @application_setting.zoekt_auto_delete_lost_nodes, multiple: false }
+          :global_search_code_enabled,
+          _("Show code in global search results"),
+          checkbox_options: { checked: @application_setting.global_search_code_enabled, multiple: false }
         ),
         form.gitlab_ui_checkbox_component(
-          :zoekt_auto_index_root_namespace,
-          _('Index root namespaces automatically'),
-          checkbox_options: { checked: @application_setting.zoekt_auto_index_root_namespace, multiple: false }
+          :global_search_commits_enabled,
+          _("Show commits in global search results"),
+          checkbox_options: { checked: @application_setting.global_search_commits_enabled, multiple: false }
         ),
         form.gitlab_ui_checkbox_component(
-          :zoekt_indexing_enabled,
-          _('Enable indexing for exact code search'),
-          checkbox_options: { checked: @application_setting.zoekt_indexing_enabled, multiple: false }
+          :global_search_epics_enabled,
+          _("Show epics in global search results"),
+          checkbox_options: { checked: @application_setting.global_search_epics_enabled, multiple: false }
         ),
         form.gitlab_ui_checkbox_component(
-          :zoekt_indexing_paused,
-          _('Pause indexing for exact code search'),
-          checkbox_options: { checked: @application_setting.zoekt_indexing_paused, multiple: false }
-        ),
-        form.gitlab_ui_checkbox_component(
-          :zoekt_search_enabled,
-          _('Enable exact code search'),
-          checkbox_options: { checked: @application_setting.zoekt_search_enabled, multiple: false }
+          :global_search_wiki_enabled,
+          _("Show wikis in global search results"),
+          checkbox_options: { checked: @application_setting.global_search_wiki_enabled, multiple: false }
         )
       ]
     end
 
+    override :vscode_extension_marketplace_settings_description
+    def vscode_extension_marketplace_settings_description
+      if License.feature_available?(:remote_development)
+        _('Enable VS Code Extension Marketplace and configure the extensions registry for Web IDE and Workspaces.')
+      else
+        super
+      end
+    end
+
+    def zoekt_settings_checkboxes(form)
+      ::Search::Zoekt::Settings.boolean_settings.map do |setting_name, config|
+        form.gitlab_ui_checkbox_component(
+          setting_name,
+          instance_exec(&config[:label]),
+          checkbox_options: {
+            checked: @application_setting.public_send(setting_name), # rubocop:disable GitlabSecurity/PublicSend -- we control `setting_name` in source code
+            multiple: false
+          }
+        )
+      end
+    end
+
     def zoekt_settings_inputs(form)
-      [
+      ::Search::Zoekt::Settings.input_settings.flat_map do |setting_name, config|
+        options = {
+          value: @application_setting.public_send(setting_name), # rubocop:disable GitlabSecurity/PublicSend -- we control `setting_name` in source code
+          class: 'form-control gl-form-input'
+        }.merge(config[:input_options] || {})
+        input_field = case config[:input_type]
+                      when :number_field
+                        form.number_field(setting_name, options)
+                      when :text_field
+                        form.text_field(setting_name, options)
+                      else
+                        raise ArgumentError, "Unknown input_type: #{config[:input_type]}"
+                      end
+
         [
-          form.label(:zoekt_cpu_to_tasks_ratio, _('Indexing CPU to tasks multiplier'),
-            class: 'label-bold'),
-          form.number_field(
-            :zoekt_cpu_to_tasks_ratio,
-            step: 0.1,
-            value: @application_setting.zoekt_cpu_to_tasks_ratio,
-            class: 'form-control gl-form-input'
-          )
+          form.label(setting_name, instance_exec(&config[:label]), class: 'label-bold'),
+          input_field
         ]
-      ].flatten
+      end
+    end
+
+    def compliance_security_policy_group_id
+      policy_setting.csp_namespace_id
+    end
+
+    def compliance_security_policy_group_locked?
+      policy_setting.csp_namespace_locked?
+    end
+
+    override :custom_admin_roles_available?
+    def custom_admin_roles_available?
+      License.feature_available?(:custom_roles) && ::Feature.enabled?(:custom_admin_roles, :instance)
     end
 
     private
+
+    def policy_setting
+      Security::PolicySetting.for_organization(::Organizations::Organization.default_organization)
+    end
 
     def identity_verification_attributes
       return [] unless ::Gitlab::Saas.feature_available?(:identity_verification)
@@ -306,12 +371,23 @@ module EE
       %i[
         arkose_labs_client_secret
         arkose_labs_client_xid
+        arkose_labs_enabled
+        arkose_labs_data_exchange_enabled
         arkose_labs_namespace
         arkose_labs_private_api_key
         arkose_labs_public_api_key
+        ci_requires_identity_verification_on_free_plan
+        credit_card_verification_enabled
+        phone_verification_enabled
         telesign_api_key
         telesign_customer_xid
       ]
+    end
+
+    def enable_promotion_management_attributes
+      return [] if ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+
+      %i[enable_member_promotion_management]
     end
   end
 end

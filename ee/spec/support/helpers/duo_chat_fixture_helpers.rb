@@ -49,7 +49,7 @@ module DuoChatFixtureHelpers
     parent = if Group.exists?(root_group[:id])
                Group.find(root_group[:id])
              else
-               parent = create(:group_with_plan, id: root_group[:id], name: root_group[:name], path: root_group[:path],
+               create(:group_with_plan, id: root_group[:id], name: root_group[:name], path: root_group[:path],
                  plan: :ultimate_plan)
              end
 
@@ -139,5 +139,9 @@ module DuoChatFixtureHelpers
       .map { |f| File.join(fixture_path, f) }
       .map { |f| Gitlab::Json.parse(File.read(f)) }
       .map(&:deep_symbolize_keys)
+  end
+
+  def vertex_embedding_fixture
+    load_fixture('embeddings').first[:embedding].map(&:to_f)
   end
 end

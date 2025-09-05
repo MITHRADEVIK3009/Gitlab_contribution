@@ -27,7 +27,7 @@ module Security
       def dismiss_finding
         @error_message = nil
 
-        ApplicationRecord.transaction do
+        SecApplicationRecord.transaction do
           create_or_update_feedback
           create_and_dismiss_vulnerability
         end
@@ -85,7 +85,6 @@ module Security
         {
           category: @security_finding.scan_type,
           feedback_type: 'dismissal',
-          project_fingerprint: @security_finding.project_fingerprint,
           comment: @comment,
           dismissal_reason: @dismissal_reason,
           pipeline: @security_finding.pipeline,

@@ -1,5 +1,5 @@
 <script>
-import { GlLink, GlIcon, GlTruncate, GlCollapsibleListbox, GlAvatar } from '@gitlab/ui';
+import { GlButton, GlLink, GlTruncate, GlCollapsibleListbox, GlAvatar } from '@gitlab/ui';
 import { debounce } from 'lodash';
 import { n__, sprintf } from '~/locale';
 import { joinPaths } from '~/lib/utils/url_utility';
@@ -9,7 +9,6 @@ import { AVATAR_SHAPE_OPTION_RECT } from '~/vue_shared/constants';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
 import { extractGroupNamespace } from 'ee/dependencies/store/utils';
 import getProjects from '../graphql/projects.query.graphql';
-import DependencyProjectCountPopover from './dependency_project_count_popover.vue';
 import { SEARCH_MIN_THRESHOLD } from './constants';
 
 const mapItemToListboxFormat = (item) => ({ ...item, value: item.id, text: item.name });
@@ -17,14 +16,13 @@ const mapItemToListboxFormat = (item) => ({ ...item, value: item.id, text: item.
 export default {
   name: 'DependencyProjectCount',
   components: {
+    GlButton,
     GlLink,
-    GlIcon,
     GlTruncate,
     GlCollapsibleListbox,
     GlAvatar,
-    DependencyProjectCountPopover,
   },
-  inject: ['endpoint', 'belowGroupLimit'],
+  inject: ['endpoint'],
   props: {
     projectCount: {
       type: Number,
@@ -55,9 +53,6 @@ export default {
     },
     availableProjects() {
       return filterBySearchTerm(this.projects, this.searchTerm);
-    },
-    targetId() {
-      return `dependency-count-${this.componentId}`;
     },
     searchEnabled() {
       return this.loading || this.projectCount > SEARCH_MIN_THRESHOLD;
@@ -96,9 +91,6 @@ export default {
     getEntityId(project) {
       return getIdFromGraphQLId(project.id);
     },
-    setSearchTerm(val) {
-      this.searchTerm = val;
-    },
     getUrl(project) {
       return joinPaths(gon.relative_url_root || '', '/', project.fullPath, '-/dependencies');
     },
@@ -112,7 +104,6 @@ export default {
 
 <template>
   <gl-collapsible-listbox
-    v-if="belowGroupLimit"
     :header-text="headerText"
     :items="availableProjects"
     :searching="loading"
@@ -122,11 +113,10 @@ export default {
     @shown="onShown"
   >
     <template #toggle>
-      <span class="gl-text-blue-500 md:gl-whitespace-nowrap" data-testid="toggle-text">
-        <gl-icon name="project" />
+      <gl-button variant="link" category="tertiary" icon="project" data-testid="toggle-text">
         <span class="md:gl-hidden">{{ projectCount }}</span>
         <span class="gl-hidden md:gl-inline-flex">{{ headerText }}</span>
-      </span>
+      </gl-button>
     </template>
     <template #list-item="{ item }">
       <gl-link :href="getUrl(item)" class="gl-flex gl-gap-3 hover:gl-no-underline">
@@ -143,5 +133,4 @@ export default {
       </gl-link>
     </template>
   </gl-collapsible-listbox>
-  <dependency-project-count-popover v-else :target-id="targetId" :target-text="headerText" />
 </template>

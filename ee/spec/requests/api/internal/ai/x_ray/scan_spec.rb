@@ -8,19 +8,23 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
   let_it_be(:user) { create(:user) }
   let_it_be(:job) { create(:ci_build, :running, namespace: namespace, user: user) }
   let_it_be(:sub_job) { create(:ci_build, :running, namespace: sub_namespace, user: user) }
-  let_it_be(:code_suggestion_add_on) { create(:gitlab_subscription_add_on) }
+  let_it_be(:code_suggestion_add_on) { create(:gitlab_subscription_add_on, :duo_pro) }
+  let_it_be(:cloud_connector_keys) { create(:cloud_connector_keys) }
 
   let(:ai_gateway_token) { 'ai gateway token' }
   let(:instance_uuid) { "uuid-not-set" }
+  let(:gitlab_team_member) { false }
   let(:global_user_id) { "user-id" }
   let(:hostname) { "localhost" }
   let(:headers) { {} }
   let(:namespace_workhorse_headers) { {} }
-  let(:duo_seat_count) { "1" }
 
   before do
     allow(Gitlab::GlobalAnonymousId).to receive(:user_id).and_return(global_user_id)
     allow(Gitlab::GlobalAnonymousId).to receive(:instance_id).and_return(instance_uuid)
+    allow(Gitlab::CloudConnector::DataModel::UnitPrimitive).to receive(:find_by_name)
+      .with(:complete_code)
+      .and_return(build(:cloud_connector_unit_primitive, :complete_code))
   end
 
   describe 'POST /internal/jobs/:id/x_ray/scan' do
@@ -33,23 +37,31 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
 
     let(:api_url) { "/internal/jobs/#{job.id}/x_ray/scan" }
     let(:enabled_by_namespace_ids) { [] }
+    let(:enablement_type) { '' }
 
     let(:base_workhorse_headers) do
       {
         "X-Gitlab-Authentication-Type" => ["oidc"],
         "Authorization" => ["Bearer #{ai_gateway_token}"],
-        "X-Gitlab-Feature-Enabled-By-Namespace-Ids" => [enabled_by_namespace_ids.join(',')],
+        "x-gitlab-feature-enabled-by-namespace-ids" => [enabled_by_namespace_ids.join(',')],
+        'x-gitlab-feature-enablement-type' => [enablement_type],
         "Content-Type" => ["application/json"],
-        "X-Gitlab-Host-Name" => [hostname],
-        "X-Gitlab-Instance-Id" => [instance_uuid],
-        "X-Gitlab-Realm" => [gitlab_realm],
-        "X-Gitlab-Global-User-Id" => [global_user_id],
-        "X-Gitlab-Version" => [Gitlab.version_info.to_s],
+        "x-gitlab-host-name" => [hostname],
+        "x-gitlab-instance-id" => [instance_uuid],
+        "X-Gitlab-Is-Team-Member" => [gitlab_team_member.to_s],
+        "x-gitlab-realm" => [gitlab_realm],
+        "x-gitlab-global-user-id" => [global_user_id],
+        "x-gitlab-user-id" => [user.id.to_s],
+        "x-gitlab-version" => [Gitlab.version_info.to_s],
         "X-Request-ID" => [an_instance_of(String)],
         "X-Gitlab-Rails-Send-Start" => [an_instance_of(String)],
-        "X-Gitlab-Duo-Seat-Count" => [duo_seat_count],
-        "x-gitlab-enabled-feature-flags" => [""]
+        "x-gitlab-enabled-feature-flags" => [""],
+        "x-gitlab-enabled-instance-verbose-ai-logs" => ["false"]
       }
+    end
+
+    before do
+      ::Ai::Setting.instance.update!(enabled_instance_verbose_ai_logs: false)
     end
 
     subject(:post_api) do
@@ -124,16 +136,6 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
         context 'with Duo Pro add-on' do
           before_all { create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: code_suggestion_add_on) }
 
-          context 'when cloud connector access token is missing' do
-            let(:ai_gateway_token) { nil }
-
-            it 'returns UNAUTHORIZED status' do
-              post_api
-
-              expect(response).to have_gitlab_http_status(:unauthorized)
-            end
-          end
-
           context 'when cloud connector access token is valid' do
             before do
               allow(::CloudConnector::ServiceAccessToken)
@@ -155,7 +157,7 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
               let(:hostname) { 'gitlab.local' }
 
               before do
-                stub_config(gitlab: {
+                stub_config_setting({
                   protocol: 'http',
                   host: hostname,
                   url: "http://#{hostname}",
@@ -173,6 +175,7 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
     context 'when on Gitlab.com instance', :saas do
       let(:gitlab_realm) { "saas" }
       let(:enabled_by_namespace_ids) { [namespace.id] }
+      let(:enablement_type) { 'duo_pro' }
       let(:namespace_workhorse_headers) do
         {
           "X-Gitlab-Saas-Namespace-Ids" => [namespace.id.to_s]
@@ -194,8 +197,8 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
       end
 
       before do
-        allow_next_instance_of(::Gitlab::CloudConnector::SelfIssuedToken) do |token|
-          allow(token).to receive(:encoded).and_return(ai_gateway_token)
+        allow_next_instance_of(::Gitlab::CloudConnector::JsonWebToken) do |token|
+          allow(token).to receive(:encode).and_return(ai_gateway_token)
         end
       end
 
@@ -271,31 +274,6 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
 
           expect(response).to have_gitlab_http_status(:unauthorized)
         end
-
-        context 'with personal namespace' do
-          let(:user_namespace) { create(:user).namespace }
-          let(:job_in_user_namespace) { create(:ci_build, :running, namespace: user_namespace) }
-          let(:api_url) { "/internal/jobs/#{job_in_user_namespace.id}/x_ray/scan" }
-
-          let(:params) do
-            {
-              token: job_in_user_namespace.token,
-              prompt_components: [{ payload: "test" }]
-            }
-          end
-
-          let(:namespace_workhorse_headers) do
-            {
-              "X-Gitlab-Saas-Namespace-Ids" => [user_namespace.id.to_s]
-            }
-          end
-
-          it 'returns UNAUTHORIZED status' do
-            post_api
-
-            expect(response).to have_gitlab_http_status(:unauthorized)
-          end
-        end
       end
     end
   end
@@ -307,7 +285,6 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
     let(:params) do
       {
         token: token,
-        scanner_version: '2.0.0',
         language: 'Ruby',
         dependencies: %w[rails rspec-rails pry-rails]
       }
@@ -395,7 +372,7 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
               let(:hostname) { 'gitlab.local' }
 
               before do
-                stub_config(gitlab: {
+                stub_config_setting({
                   protocol: 'http',
                   host: hostname,
                   url: "http://#{hostname}",
@@ -423,8 +400,8 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
       end
 
       before do
-        allow_next_instance_of(::Gitlab::CloudConnector::SelfIssuedToken) do |token|
-          allow(token).to receive(:encoded).and_return(ai_gateway_token)
+        allow_next_instance_of(::Gitlab::CloudConnector::JsonWebToken) do |token|
+          allow(token).to receive(:encode).and_return(ai_gateway_token)
         end
       end
 
@@ -457,7 +434,6 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
         let(:params) do
           {
             token: token,
-            scanner_version: '2.0.0',
             dependencies: %w[rails rspec-rails pry-rails]
           }
         end
@@ -467,23 +443,6 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
 
           expect(response).to have_gitlab_http_status(:bad_request)
           expect(json_response).to eq({ 'error' => 'language is missing, language does not have a valid value' })
-        end
-      end
-
-      context 'when scanner_version param is missing' do
-        let(:params) do
-          {
-            token: token,
-            language: 'Ruby',
-            dependencies: %w[rails rspec-rails pry-rails]
-          }
-        end
-
-        it 'responds with error', :aggregate_failures do
-          post_api
-
-          expect(response).to have_gitlab_http_status(:bad_request)
-          expect(json_response).to eq({ 'error' => 'scanner_version is missing' })
         end
       end
 
@@ -520,17 +479,6 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
             post_api
 
             expect(response).to have_gitlab_http_status(:unauthorized)
-          end
-
-          context 'with personal namespace' do
-            let(:user_namespace) { create(:user).namespace }
-            let(:current_job) { create(:ci_build, :running, namespace: user_namespace) }
-
-            it 'responds with unauthorized' do
-              post_api
-
-              expect(response).to have_gitlab_http_status(:unauthorized)
-            end
           end
         end
       end

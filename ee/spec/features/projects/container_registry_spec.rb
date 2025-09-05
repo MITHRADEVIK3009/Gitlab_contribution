@@ -28,11 +28,11 @@ RSpec.describe 'Container Registry', :js, feature_category: :container_registry 
       visit_container_registry
 
       within_testid('container-scanning-metadata') do
-        content = s_('ContainerRegistry|Container Scanning for Registry: Off')
+        content = s_('ContainerRegistry|Container scanning for registry: Off')
         expect(page).to have_content(content)
       end
 
-      find_by_testid('container-scanning-metadata').hover
+      find_by_testid('container-scanning-shield-icon').hover
 
       within_testid('container-scanning-metadata-popover') do
         content = s_(
@@ -52,7 +52,7 @@ RSpec.describe 'Container Registry', :js, feature_category: :container_registry 
     it 'does not have container scanning for registry metadata' do
       visit_container_registry
 
-      expect(page).to have_no_content s_('ContainerRegistry|Container Scanning for Registry: Off')
+      expect(page).to have_no_content s_('ContainerRegistry|Container scanning for registry: Off')
     end
   end
 

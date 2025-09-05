@@ -9,7 +9,7 @@ module EE
 
       prepended do
         before_action do
-          push_frontend_feature_flag(:vsa_standalone_settings_page, project.namespace)
+          push_frontend_feature_flag(:vsa_stage_time_scatter_chart, project.group)
         end
       end
 

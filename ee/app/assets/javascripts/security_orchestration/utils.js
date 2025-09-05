@@ -1,61 +1,19 @@
-import { convertToGraphQLId } from '~/graphql_shared/utils';
-import { TYPENAME_GROUP, TYPENAME_USER } from '~/graphql_shared/constants';
 import { defaultClient } from 'ee/vue_shared/security_configuration/graphql/provider';
 import { POLICY_TYPE_COMPONENT_OPTIONS } from './components/constants';
-import { GROUP_TYPE, ROLE_TYPE, USER_TYPE } from './constants';
 
 /**
  * Get a property from a policy's typename
  * @param {String} typeName policy's typename from GraphQL
+ * @param {String} field
+ * @param {Boolean} useLegacy
  * @returns {String|null} policy property if available
  */
-export const getPolicyType = (typeName = '', field = 'value') => {
+export const getPolicyType = (typeName = '', field = 'value', useLegacy = true) => {
+  const key = useLegacy ? 'typeName' : 'urlParameter';
+
   return Object.values(POLICY_TYPE_COMPONENT_OPTIONS).find(
-    (component) => component.typeName === typeName,
+    (component) => component[key] === typeName,
   )?.[field];
-};
-
-/**
- * Separate existing approvers by type
- * @param {Array} existingApprovers all approvers
- * @returns {Object} approvers separated by type
- */
-export const decomposeApprovers = (existingApprovers) => {
-  const GROUP_TYPE_UNIQ_KEY = 'fullName';
-
-  return existingApprovers.reduce((acc, approver) => {
-    if (typeof approver === 'string') {
-      if (!acc[ROLE_TYPE]) {
-        acc[ROLE_TYPE] = [approver];
-        return acc;
-      }
-
-      acc[ROLE_TYPE].push(approver);
-      return acc;
-    }
-
-    const approverKeys = Object.keys(approver);
-
-    let type = USER_TYPE;
-    let value = convertToGraphQLId(TYPENAME_USER, approver.id);
-
-    if (approverKeys.includes(GROUP_TYPE_UNIQ_KEY)) {
-      type = GROUP_TYPE;
-      value = convertToGraphQLId(TYPENAME_GROUP, approver.id);
-    }
-
-    if (acc[type] === undefined) {
-      acc[type] = [];
-    }
-
-    acc[type].push({
-      ...approver,
-      type,
-      value,
-    });
-
-    return acc;
-  }, {});
 };
 
 /**
@@ -72,3 +30,22 @@ export const removeUnnecessaryDashes = (manifest) => {
  * Create GraphQL Client for security policies
  */
 export const gqClient = defaultClient;
+
+/**
+ * Transforms a key-value mapping into an array of objects suitable for use with
+ * GlCollapsibleListbox component.
+ *
+ * @param {Object} textMap - An object where keys represent values and values represent display text.
+ * @returns {Array<Object>} An array of objects, each containing 'value' and 'text' properties.
+ *
+ * @example
+ * const mapping = { 'key1': 'Text 1', 'key2': 'Text 2' };
+ * const listBoxItems = mapToListboxItems(mapping);
+ * // returns: [{ value: 'key1', text: 'Text 1' }, { value: 'key2', text: 'Text 2' }]
+ */
+
+export const mapToListboxItems = (textMap) =>
+  Object.entries(textMap).map(([value, text]) => ({
+    value,
+    text,
+  }));

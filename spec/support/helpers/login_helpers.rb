@@ -55,16 +55,18 @@ module LoginHelpers
     click_button Gitlab::Auth::OAuth::Provider.label_for(provider)
   end
 
-  def gitlab_enable_admin_mode_sign_in_via(provider, user, uid, saml_response = nil)
-    mock_auth_hash_with_saml_xml(provider, uid, user.email, saml_response)
+  def gitlab_enable_admin_mode_sign_in_via(provider, user, uid, saml_response: nil, additional_info: {})
+    response_object = saml_xml(saml_response) if saml_response.present?
+    mock_auth_hash(provider, uid, user.email, response_object: response_object, additional_info: additional_info)
+
     visit new_admin_session_path
     click_button Gitlab::Auth::OAuth::Provider.label_for(provider)
   end
 
   # Requires Javascript driver.
-  def gitlab_sign_out
+  def gitlab_sign_out(user = @current_user)
     if has_testid?('super-sidebar')
-      click_on "#{@current_user.name} user’s menu"
+      click_on "#{user.name} user’s menu"
     else
       # This can be removed once https://gitlab.com/gitlab-org/gitlab/-/issues/420121 is complete.
       find(".header-user-dropdown-toggle").click
@@ -148,7 +150,7 @@ module LoginHelpers
   end
 
   def mock_auth_hash_with_saml_xml(provider, uid, email, saml_response)
-    response_object = { document: saml_xml(saml_response) }
+    response_object = saml_xml(saml_response)
     mock_auth_hash(provider, uid, email, response_object: response_object)
   end
 
@@ -181,7 +183,7 @@ module LoginHelpers
         ),
         response_object: response_object
       }
-    }).merge(additional_info) { |_, old_hash, new_hash| old_hash.merge(new_hash) }
+    }).merge(additional_info)
   end
 
   def mock_auth_hash(provider, uid, email, additional_info: {}, response_object: nil, name: 'mockuser', groups: [])
@@ -198,7 +200,7 @@ module LoginHelpers
   def saml_xml(raw_saml_response)
     return '' if raw_saml_response.blank?
 
-    XMLSecurity::SignedDocument.new(raw_saml_response, [])
+    OneLogin::RubySaml::Response.new(raw_saml_response)
   end
 
   def mock_saml_config

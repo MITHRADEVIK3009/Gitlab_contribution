@@ -4,6 +4,7 @@ import { s__ } from '~/locale';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import ProtectionRow from './protection_row.vue';
+import GroupInheritancePopover from './group_inheritance_popover.vue';
 
 export const i18n = {
   rolesTitle: s__('BranchRules|Roles'),
@@ -15,7 +16,7 @@ export const i18n = {
 export default {
   name: 'ProtectionDetail',
   i18n,
-  components: { GlLink, GlButton, ProtectionRow, CrudComponent },
+  components: { GlLink, GlButton, ProtectionRow, CrudComponent, GroupInheritancePopover },
   mixins: [glFeatureFlagsMixin()],
   props: {
     header: {
@@ -34,11 +35,13 @@ export default {
     },
     headerLinkTitle: {
       type: String,
-      required: true,
+      required: false,
+      default: null,
     },
     headerLinkHref: {
       type: String,
-      required: true,
+      required: false,
+      default: null,
     },
     roles: {
       type: Array,
@@ -66,6 +69,11 @@ export default {
       default: () => [],
     },
     isEditAvailable: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    isGroupLevel: {
       type: Boolean,
       required: false,
       default: false,
@@ -108,8 +116,8 @@ export default {
         !this.hasDeployKeys
       );
     },
-    showHelpText() {
-      return Boolean(this.helpText.length);
+    showDescriptionSlot() {
+      return this.helpText || this.$scopedSlots.description;
     },
   },
 };
@@ -117,20 +125,30 @@ export default {
 
 <template>
   <crud-component :title="header" :icon="icon" :count="count" data-testid="status-checks">
-    <template v-if="showHelpText" #description>
-      {{ helpText }}
+    <template v-if="showDescriptionSlot" #description>
+      <slot v-if="$scopedSlots.description" name="description"></slot>
+      <template v-else>{{ helpText }}</template>
     </template>
     <template #actions>
-      <gl-button
-        v-if="glFeatures.editBranchRules && isEditAvailable"
-        size="small"
-        data-testid="edit-rule-button"
-        @click="$emit('edit')"
-        >{{ __('Edit') }}
-      </gl-button>
-      <gl-link v-else :href="headerLinkHref">{{ headerLinkTitle }}</gl-link>
+      <div v-if="glFeatures.editBranchRules && isEditAvailable" class="gl-flex">
+        <gl-button
+          :disabled="isGroupLevel"
+          size="small"
+          data-testid="edit-rule-button"
+          @click="$emit('edit')"
+          >{{ __('Edit') }}
+        </gl-button>
+        <group-inheritance-popover v-if="isGroupLevel" />
+      </div>
+      <gl-link v-else-if="headerLinkHref && headerLinkTitle" :href="headerLinkHref">{{
+        headerLinkTitle
+      }}</gl-link>
     </template>
-    <span v-if="showEmptyState" class="gl-text-subtle" data-testid="protection-empty-state">
+    <span
+      v-if="showEmptyState && !$scopedSlots.content"
+      class="gl-text-subtle"
+      data-testid="protection-empty-state"
+    >
       {{ emptyStateCopy }}
     </span>
 
@@ -163,5 +181,7 @@ export default {
       :status-check-url="statusCheck.externalUrl"
       :hmac="statusCheck.hmac"
     />
+
+    <slot name="content"></slot>
   </crud-component>
 </template>

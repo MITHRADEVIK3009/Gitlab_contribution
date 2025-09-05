@@ -12,11 +12,11 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
 
   describe 'GET index' do
     context 'with HTML format' do
-      subject { get group_dependencies_path(group_id: group.full_path) }
+      subject(:show_dependency_list) { get group_dependencies_path(group_id: group.full_path) }
 
-      context 'when security dashboard feature is enabled' do
+      context 'when `dependency_scanning` feature is enabled' do
         before do
-          stub_licensed_features(security_dashboard: true, dependency_scanning: true)
+          stub_licensed_features(dependency_scanning: true)
         end
 
         context 'and user is allowed to access group level dependencies' do
@@ -34,29 +34,31 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
             subject
 
             expect(assigns(:group)).to eq(group)
-            expect(assigns(:below_group_limit)).to eq(true)
             expect(response).to render_template(:index)
             expect(response.body).to include('data-documentation-path')
             expect(response.body).to include('data-empty-state-svg-path')
             expect(response.body).to include('data-endpoint')
             expect(response.body).to include('data-export-endpoint')
-            expect(response.body).to include('data-below-group-limit')
           end
 
-          it_behaves_like 'tracks govern usage event', 'users_visiting_dependencies' do
-            let(:request) { subject }
+          it_behaves_like 'tracks govern usage event', 'dependencies' do
+            let(:request) { show_dependency_list }
           end
 
-          context 'when the group hierarchy depth is too high' do
-            before do
-              stub_const('::Groups::DependenciesController::GROUP_COUNT_LIMIT', 0)
-            end
+          it "triggers an internal event" do
+            expect { show_dependency_list }.to trigger_internal_events('visit_dependency_list').with(
+              user: user,
+              namespace: group
+            )
+          end
 
-            it 'shows group limit warning' do
-              subject
-
-              expect(assigns(:below_group_limit)).to eq(false)
-            end
+          it "triggers an internal event" do
+            expect { get group_dependencies_path(group_id: group.full_path, format: :json) }
+              .to trigger_internal_events('called_dependency_api').with(
+                user: user,
+                namespace: group,
+                additional_properties: { label: 'json' }
+              )
           end
         end
 
@@ -67,21 +69,33 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
             expect(response).to have_gitlab_http_status(:not_found)
           end
 
-          it_behaves_like "doesn't track govern usage event", 'users_visiting_dependencies' do
+          it_behaves_like "doesn't track govern usage event", 'dependencies' do
             let(:request) { subject }
+          end
+
+          it 'does not record events or metrics' do
+            expect { show_dependency_list }.not_to trigger_internal_events('visit_dependency_list')
           end
         end
       end
 
-      context 'when security dashboard feature is disabled' do
+      context 'when `dependency_scanning` feature is disabled' do
+        before do
+          stub_licensed_features(dependency_scanning: false)
+        end
+
         it 'return http status :not_found' do
           subject
 
           expect(response).to have_gitlab_http_status(:not_found)
         end
 
-        it_behaves_like "doesn't track govern usage event", 'users_visiting_dependencies' do
-          let(:request) { subject }
+        it_behaves_like "doesn't track govern usage event", 'visiting_dependencies' do
+          let(:request) { show_dependency_list }
+        end
+
+        it 'does not record events or metrics' do
+          expect { show_dependency_list }.not_to trigger_internal_events('visit_dependency_list')
         end
       end
     end
@@ -91,9 +105,9 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
 
       let(:params) { {} }
 
-      context 'when security dashboard feature is enabled' do
+      context 'when `dependency_scanning` is enabled' do
         before do
-          stub_licensed_features(security_dashboard: true, dependency_scanning: true)
+          stub_licensed_features(dependency_scanning: true, license_scanning: true)
         end
 
         context 'and user is allowed to access group level dependencies' do
@@ -433,7 +447,7 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
               end
 
               context 'when filtered by unknown licenses' do
-                let_it_be(:sbom_occurrence_unknown) { create(:sbom_occurrence, project: project) }
+                let_it_be(:sbom_occurrence_unknown) { create(:sbom_occurrence, :unknown, project: project) }
 
                 let(:params) do
                   {
@@ -450,7 +464,7 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
               end
 
               context 'when filtered by multiple licenses' do
-                let_it_be(:sbom_occurrence_unknown) { create(:sbom_occurrence, project: project) }
+                let_it_be(:sbom_occurrence_unknown) { create(:sbom_occurrence, :unknown, project: project) }
 
                 let(:params) do
                   {
@@ -483,6 +497,94 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
                   )
                 end
               end
+
+              context 'when filtered by component_versions without component_names' do
+                let(:params) do
+                  {
+                    group_id: group.to_param,
+                    component_versions: [sbom_occurrence_bundler.component_version.version]
+                  }
+                end
+
+                it 'returns an error' do
+                  subject
+
+                  expect(response).to have_gitlab_http_status(:unprocessable_entity)
+                  expect(json_response['message']).to eq(
+                    format(
+                      _('Single component can be selected for component filter to be able to filter by version.')
+                    )
+                  )
+                end
+              end
+
+              context 'when negated filtered by component_versions without component_names' do
+                let(:params) do
+                  {
+                    group_id: group.to_param,
+                    not: { component_versions: [sbom_occurrence_bundler.component_version.version] }
+                  }
+                end
+
+                it 'returns an error' do
+                  subject
+
+                  expect(response).to have_gitlab_http_status(:unprocessable_entity)
+                  expect(json_response['message']).to eq(
+                    format(
+                      _('Single component can be selected for component filter to be able to filter by version.')
+                    )
+                  )
+                end
+              end
+
+              context 'when filtered by component_versions' do
+                let(:params) do
+                  {
+                    group_id: group.to_param,
+                    component_names: [component_2.name],
+                    component_versions: [sbom_occurrence_bundler.component_version.version]
+                  }
+                end
+
+                it "triggers an internal event" do
+                  expect { subject }.to trigger_internal_events('filter_dependency_list_by_version').with(
+                    user: user,
+                    namespace: group
+                  ).and increment_usage_metrics('counts.count_total_filter_dependency_list_by_version')
+                end
+
+                it 'returns a filtered list' do
+                  subject
+
+                  expect(json_response['dependencies'].pluck('occurrence_id')).to match_array([
+                    sbom_occurrence_bundler.id
+                  ])
+                end
+              end
+
+              context 'when filtered by negated component_versions' do
+                let(:params) do
+                  {
+                    group_id: group.to_param,
+                    component_names: [component_2.name],
+                    not: { component_versions: [sbom_occurrence_bundler.component_version.version] }
+                  }
+                end
+
+                it "triggers an internal event" do
+                  expect { subject }.to trigger_internal_events('filter_dependency_list_by_version').with(
+                    user: user,
+                    namespace: group
+                  ).and increment_usage_metrics('counts.count_total_filter_dependency_list_by_version')
+                end
+
+                it 'returns a filtered list' do
+                  subject
+
+                  expect(json_response['dependencies'].pluck('occurrence_id')).to be_empty
+                end
+              end
             end
           end
         end
@@ -496,7 +598,11 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
         end
       end
 
-      context 'when security dashboard feature is disabled' do
+      context 'when `dependency_scanning` feature is disabled' do
+        before do
+          stub_licensed_features(dependency_scanning: false)
+        end
+
         it 'returns http status :forbidden' do
           subject
 
@@ -513,9 +619,9 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
 
     subject { get locations_group_dependencies_path(group_id: group.full_path), params: params, as: :json }
 
-    context 'when security dashboard feature is enabled' do
+    context 'when `dependency_scanning` feature is enabled' do
       before do
-        stub_licensed_features(security_dashboard: true, dependency_scanning: true)
+        stub_licensed_features(dependency_scanning: true)
       end
 
       context 'and user is allowed to access group level dependencies' do
@@ -553,11 +659,15 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
               {
                 'location' => {
                   "blob_path" => location_bundler[:blob_path],
-                  "path" => location_bundler[:path]
+                  "path" => location_bundler[:path],
+                  "top_level" => location_bundler[:top_level]
                 },
+                "has_dependency_paths" => false,
                 'project' => {
-                  "name" => project.name
-                }
+                  "name" => project.name,
+                  "full_path" => project.full_path
+                },
+                'occurrence_id' => occurrence_bundler.id
               }
             ]
           end
@@ -581,6 +691,10 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
       end
 
       context 'when user is not allowed to access group level dependencies' do
+        before do
+          stub_licensed_features(dependency_scanning: false)
+        end
+
         it 'returns http status :forbidden' do
           subject
 
@@ -589,7 +703,7 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
       end
     end
 
-    context 'when security dashboard feature is disabled' do
+    context 'when `dependency_scanning` feature is disabled' do
       it 'returns http status :forbidden' do
         subject
 
@@ -601,11 +715,11 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
   describe 'GET #licenses' do
     let_it_be(:project) { create(:project, namespace: group) }
 
-    subject { get licenses_group_dependencies_path(group_id: group.full_path), as: :json }
+    subject(:get_licenses) { get licenses_group_dependencies_path(group_id: group.full_path), as: :json }
 
-    context 'when security dashboard feature is enabled' do
+    context 'when `license_scanning` feature is enabled' do
       before do
-        stub_licensed_features(security_dashboard: true)
+        stub_licensed_features(dependency_scanning: true, license_scanning: true)
       end
 
       context 'and user is allowed to access group level dependencies' do
@@ -641,9 +755,9 @@ RSpec.describe Groups::DependenciesController, feature_category: :dependency_man
       end
     end
 
-    context 'when security dashboard feature is disabled' do
+    context 'when `license_scanning` feature is disabled' do
       before do
-        stub_licensed_features(security_dashboard: false)
+        stub_licensed_features(license_scanning: false)
       end
 
       it 'returns http status :forbidden' do

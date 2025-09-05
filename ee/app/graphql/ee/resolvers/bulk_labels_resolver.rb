@@ -10,12 +10,7 @@ module EE
 
       override :bulk_load_labels
       def bulk_load_labels
-        issuing_parent = object.issuing_parent
-        if issuing_parent.is_a?(::Group) && issuing_parent.epic_and_work_item_associations_unification_enabled?
-          bulk_load_unified_labels
-        else
-          super
-        end
+        object.issuing_parent.is_a?(::Group) ? bulk_load_unified_labels : super
       end
 
       def bulk_load_unified_labels
@@ -33,7 +28,8 @@ module EE
           labels = unified_labels(objects_relation, sync_objects_relation)
 
           ids.each do |ids_pair|
-            loader.call(ids_pair, [labels[ids_pair[0]], labels[ids_pair[1]]].flatten.compact || [])
+            combined_labels = ids_pair.filter_map { |id| labels[id] }.flatten.sort_by(&:title)
+            loader.call(ids_pair, combined_labels)
           end
         end
       end

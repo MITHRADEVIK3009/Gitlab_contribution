@@ -5,150 +5,122 @@ module Gitlab
     module Zoekt
       class Client # rubocop:disable Search/NamespacedClass
         include ::Gitlab::Loggable
-        INDEXING_TIMEOUT_S = 30.minutes.to_i
-        MAXIMUM_THREADS = 16
-        CONTEXT_LINES_COUNT = 1
 
-        TooManyRequestsError = Class.new(StandardError)
+        CONTEXT_LINES_COUNT = 1
+        PROXY_SEARCH_PATH = '/webserver/api/v2/search'
+        JWT_HEADER = 'Gitlab-Zoekt-Api-Request'
 
         class << self
           def instance
             @instance ||= new
           end
 
-          delegate :search, :search_multi_node, :index, :delete, :truncate, to: :instance
+          delegate :search, :search_zoekt_proxy, to: :instance
         end
 
-        def search(query, num:, project_ids:, node_id:, search_mode:)
+        def search(query, num:, project_ids:, node_id:, search_mode:, source: nil)
           start = Time.current
 
-          q = format_query(query, search_mode: search_mode)
-
-          payload = {
-            Q: q,
-            Opts: {
-              TotalMaxMatchCount: num,
-              NumContextLines: CONTEXT_LINES_COUNT
-            }
-          }
-
-          # Safety net because Zoekt will match all projects if you provide
-          # an empty array.
+          # Safety net because Zoekt will match all projects if you provide an empty array.
           raise 'Not possible to search without at least one project specified' if project_ids.blank?
           raise 'Global search is not supported' if project_ids == :any
 
-          payload[:RepoIDs] = project_ids
+          payload = build_search_payload(
+            query, source: source, num: num, search_mode: search_mode, project_ids: project_ids
+          )
+
           path = '/api/search'
           target_node = node(node_id)
           raise 'Node can not be found' unless target_node
 
-          with_node_exception_handling(target_node) do
-            response = post_request(join_url(target_node.search_base_url, path), payload)
+          response = post_request(join_url(target_node.search_base_url, path), payload)
+          log_error('Zoekt search failed', status: response.code, response: response.body) unless response.success?
 
-            log_error('Zoekt search failed', status: response.code, response: response.body) unless response.success?
-
-            Gitlab::Search::Zoekt::Response.new parse_response(response)
-          end
+          Gitlab::Search::Zoekt::Response.new parse_response(response)
         ensure
           add_request_details(start_time: start, path: path, body: payload)
         end
 
-        def search_multi_node(query, num:, targets:, search_mode:)
-          if targets.size > MAXIMUM_THREADS
-            raise ArgumentError, "Too many targets #{targets.size}, maximum allowed #{MAXIMUM_THREADS}"
+        def search_zoekt_proxy(query, num:, search_mode:, current_user: nil, **options)
+          start = Time.current
+          targets = options[:targets]
+          if search_level(options) != :project && !Ability.allowed?(current_user, :read_cross_project)
+            log_debug('User does not have permission to search across projects, returning empty response') if debug?
+            return Gitlab::Search::Zoekt::Response.empty
           end
 
-          threads = []
+          project_id = options[:project_id]
+          group_id = options[:group_id]
 
-          targets.each do |node_id, project_ids|
-            threads << Thread.new do
-              response = search(query, num: num, project_ids: project_ids, node_id: node_id, search_mode: search_mode)
-
-              [node_id, response]
-            end
+          if !use_traversal_id_query?(current_user, project_id: project_id, group_id: group_id) && targets.blank?
+            log_debug('No targets provided, returning empty response') if debug?
+            return Gitlab::Search::Zoekt::Response.empty
           end
 
-          Gitlab::Search::Zoekt::MultiNodeResponse.new threads.each(&:join).map(&:value).to_h
-        end
+          params = ::Search::Zoekt::Params.new(current_user, limit: num, **options)
+          payload = ::Search::Zoekt::SearchRequest.new(
+            current_user: current_user,
+            query: format_query(query, source: options[:source], search_mode: search_mode),
+            num_context_lines: CONTEXT_LINES_COUNT,
+            max_file_match_window: params.max_file_match_window,
+            max_file_match_results: params.max_file_match_results,
+            max_line_match_window: params.max_line_match_window,
+            max_line_match_results: params.max_line_match_results,
+            max_line_match_results_per_file: params.max_line_match_results_per_file,
+            search_mode: search_mode,
+            **options
+          ).as_json
 
-        def index(project, node_id, force: false, callback_payload: {})
-          raise 'Node can not be found' unless node(node_id)
+          proxy_node = fetch_proxy_node(**options)
+          raise 'Node can not be found' unless proxy_node
 
-          callback_payload[:project_id] = project.id
-          payload = indexing_payload(project, force: force, callback_payload: callback_payload)
-
-          response = zoekt_indexer_post('/indexer/index', payload, node_id)
-
-          raise TooManyRequestsError if response.code == 429
-          raise "Request failed with: #{response.inspect}" unless response.success?
-
-          parsed_response = parse_response(response)
-          raise parsed_response['Error'] if parsed_response['Error']
-
-          response
-        end
-
-        def delete(node_id:, project_id:)
-          target_node = node(node_id)
-          raise 'Node can not be found' unless target_node
-
-          response = delete_request(join_url(target_node.index_base_url, "/indexer/index/#{project_id}"))
-
-          raise "Request failed with: #{response.inspect}" unless response.success?
-
-          parsed_response = parse_response(response)
-          raise parsed_response['Error'] if parsed_response['Error']
-
-          response
-        end
-
-        def truncate
-          ::Search::Zoekt::Node.find_each do |node|
-            post_request(join_url(node.index_base_url, '/indexer/truncate'))
-          end
+          response = post_request(join_url(proxy_node.search_base_url, PROXY_SEARCH_PATH), payload)
+          log_error('Zoekt search failed', status: response.code, response: response.body) unless response.success?
+          log_debug('Zoekt AST request', payload: payload) if debug?
+          Gitlab::Search::Zoekt::Response.new parse_response(response), current_user: current_user
+        ensure
+          add_request_details(start_time: start, path: PROXY_SEARCH_PATH, body: payload)
         end
 
         private
 
+        def fetch_proxy_node(**options)
+          return node(options[:node_id]) if options[:node_id].present?
+
+          targets = options[:targets]
+          if targets.present?
+            # Prefer the node with the most projects in targets
+            node_id = targets.max_by do |_zkt_node_id, project_ids|
+              project_ids.length
+            end.first
+
+            node(node_id)
+          else # Otherwise pick a random online node
+            ::Search::Zoekt::Node.for_search.online.sample
+          end
+        end
+
         def post_request(url, payload = {}, **options)
           defaults = {
-            headers: { 'Content-Type' => 'application/json' },
+            headers: request_headers,
             body: payload.to_json,
             allow_local_requests: true,
             basic_auth: basic_auth_params
           }
-          ::Gitlab::HTTP.post(
-            url,
-            defaults.merge(options)
-          )
+
+          log_debug('Zoekt HTTP post request', url: url, payload: payload) if debug?
+
+          ::Gitlab::HTTP.post(url, defaults.merge(options))
         rescue *Gitlab::HTTP::HTTP_ERRORS => e
           logger.error(message: e.message)
           raise ::Search::Zoekt::Errors::ClientConnectionError, e.message
         end
 
-        def delete_request(url, **options)
-          defaults = {
-            allow_local_requests: true,
-            basic_auth: basic_auth_params
+        def request_headers
+          {
+            'Content-Type' => 'application/json',
+            JWT_HEADER => ::Search::Zoekt::JwtAuth.authorization_header
           }
-          ::Gitlab::HTTP.delete(
-            url,
-            defaults.merge(options)
-          )
-        rescue *Gitlab::HTTP::HTTP_ERRORS => e
-          logger.error(message: e.message)
-          raise ::Search::Zoekt::Errors::ClientConnectionError, e.message
-        end
-
-        def zoekt_indexer_post(path, payload, node_id)
-          target_node = node(node_id)
-          raise 'Node can not be found' unless target_node
-
-          post_request(
-            join_url(target_node.index_base_url, path),
-            payload,
-            timeout: INDEXING_TIMEOUT_S
-          )
         end
 
         def basic_auth_params
@@ -158,57 +130,20 @@ module Gitlab
           }.compact
         end
 
-        def indexing_payload(project, force:, callback_payload:)
-          repository_storage = project.repository_storage
-          connection_info = Gitlab::GitalyClient.connection_data(repository_storage)
-          repository_path = "#{project.repository.disk_path}.git"
-          address = connection_info['address']
-
-          # This code is needed to support relative unix: connection strings. For example, specs
-          if address.match?(%r{\Aunix:[^/.]})
-            path = address.split('unix:').last
-            address = "unix:#{Rails.root.join(path)}"
+        def build_search_payload(query, num:, search_mode:, source:, project_ids: nil)
+          {
+            Q: format_query(query, source: source, search_mode: search_mode),
+            Opts: {
+              TotalMaxMatchCount: num,
+              NumContextLines: CONTEXT_LINES_COUNT
+            }
+          }.tap do |payload|
+            payload[:RepoIds] = project_ids if project_ids.present?
           end
-
-          payload = {
-            GitalyConnectionInfo: {
-              Address: address,
-              Token: connection_info['token'],
-              Storage: repository_storage,
-              Path: repository_path
-            },
-            Callback: { name: 'index', payload: callback_payload },
-            RepoId: project.id,
-            FileSizeLimit: Gitlab::CurrentSettings.elasticsearch_indexed_file_size_limit_kb.kilobytes,
-            Timeout: "#{INDEXING_TIMEOUT_S}s"
-          }
-
-          payload[:Force] = force if force
-
-          payload
         end
 
         def node(node_id)
           ::Search::Zoekt::Node.find_by_id(node_id)
-        end
-
-        def with_node_exception_handling(zoekt_node)
-          return yield if Feature.disabled?(:zoekt_node_backoffs, type: :ops)
-
-          backoff = zoekt_node.backoff
-
-          if backoff.enabled?
-            log_error('Zoekt node in backoff', node_id: zoekt_node.id, expire_at: backoff.expires_at)
-            raise ::Search::Zoekt::Errors::BackoffError,
-              'Zoekt node cannot be used yet because it is in back off period'
-          end
-
-          begin
-            yield
-          rescue StandardError => err
-            backoff.backoff!
-            raise(err)
-          end
         end
 
         def join_url(base_url, path)
@@ -219,7 +154,10 @@ module Gitlab
         end
 
         def parse_response(response)
-          ::Gitlab::Json.parse(response.body).with_indifferent_access
+          json_response = ::Gitlab::Json.parse(response.body).with_indifferent_access
+          log_debug('Zoekt HTTP response', data: json_response) if debug?
+
+          json_response
         rescue Gitlab::Json.parser_error => e
           logger.error(message: e.message)
           raise ::Search::Zoekt::Errors::ClientConnectionError, e.message
@@ -265,15 +203,32 @@ module Gitlab
           logger.error(build_structured_payload(**payload.merge(message: message)))
         end
 
-        def format_query(query, search_mode:)
-          case search_mode.to_sym
-          when :exact
-            ::Search::Zoekt::Query.new(query).exact_search_query
-          when :regex
-            query
-          else
-            raise ArgumentError, 'Not a valid search_mode'
-          end
+        def log_debug(message, payload = {})
+          logger.debug(build_structured_payload(**payload.merge(message: message)))
+        end
+
+        def debug?
+          Gitlab.dev_or_test_env? && Gitlab::Utils.to_boolean(ENV['ZOEKT_CLIENT_DEBUG'])
+        end
+
+        def format_query(query, source:, search_mode:)
+          ::Search::Zoekt::Query.new(query, source: source).formatted_query(search_mode)
+        end
+
+        def search_level(options)
+          @search_level ||= if options[:group_id].present?
+                              :group
+                            elsif options[:project_id].present?
+                              :project
+                            else
+                              :global
+                            end
+        end
+
+        def use_traversal_id_query?(current_user, project_id:, group_id:)
+          ::Search::Zoekt.feature_available?(
+            :traversal_id_search, current_user, project_id: project_id, group_id: group_id
+          )
         end
       end
     end

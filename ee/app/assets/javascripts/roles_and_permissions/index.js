@@ -3,7 +3,8 @@ import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import createDefaultClient from '~/lib/graphql';
 import { InternalEvents } from '~/tracking';
-import CustomRolesApp from './components/app.vue';
+import { parseBoolean } from '~/lib/utils/common_utils';
+import RoleTabs from './components/role_tabs.vue';
 
 Vue.use(GlToast);
 Vue.use(VueApollo);
@@ -19,19 +20,36 @@ export const initCustomRolesApp = () => {
     return null;
   }
 
-  const { groupFullPath, newRolePath } = el.dataset;
+  const {
+    groupFullPath,
+    groupId,
+    newRolePath,
+    currentUserEmail,
+    ldapUsersPath,
+    isSaas,
+    ldapServers = null,
+    signInRestrictionsSettingsPath,
+  } = el.dataset;
 
   return new Vue({
     el,
-    name: 'CustomRolesRoot',
+    name: 'RolesRoot',
     apolloProvider,
     mixins: [InternalEvents.mixin()],
+    provide: {
+      groupId,
+      currentUserEmail,
+      groupFullPath,
+      newRolePath,
+      ldapUsersPath,
+      ldapServers: JSON.parse(ldapServers),
+    },
     mounted() {
       this.trackEvent('view_admin_application_settings_roles_and_permissions_pageload');
     },
     render(createElement) {
-      return createElement(CustomRolesApp, {
-        props: { groupFullPath, newRolePath },
+      return createElement(RoleTabs, {
+        props: { signInRestrictionsSettingsPath, isSaas: parseBoolean(isSaas) },
       });
     },
   });

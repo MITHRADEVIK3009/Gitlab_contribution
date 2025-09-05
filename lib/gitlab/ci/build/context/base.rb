@@ -23,6 +23,18 @@ module Gitlab
             end
           end
 
+          def variables_hash_expanded
+            strong_memoize(:variables_hash_expanded) do
+              variables_sorted_and_expanded.to_hash
+            end
+          end
+
+          def variables_sorted_and_expanded
+            strong_memoize(:variables_sorted_and_expanded) do
+              variables.sort_and_expand_all
+            end
+          end
+
           def project
             pipeline.project
           end
@@ -42,7 +54,6 @@ module Gitlab
               user: pipeline.user,
               ref: pipeline.ref,
               tag: pipeline.tag,
-              trigger_request: pipeline.legacy_trigger,
               protected: pipeline.protected_ref?
             }
           end

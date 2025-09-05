@@ -292,4 +292,299 @@ RSpec.describe Note, feature_category: :team_planning do
       expect(described_class.note_starting_with('prefix')).to contain_exactly(matching_note)
     end
   end
+
+  describe 'elasticsearch indexing', :elastic, feature_category: :global_search do
+    let_it_be(:project) { create(:project) }
+    let_it_be(:work_item) { create(:work_item, project: project) }
+    let_it_be(:merge_request) { create(:merge_request, source_project: project, target_project: project) }
+
+    before do
+      stub_ee_application_setting(elasticsearch_indexing: true)
+      allow(Elastic::ProcessBookkeepingService).to receive(:track!)
+    end
+
+    describe '#maintain_elasticsearch_create' do
+      context "when a note is created" do
+        it 'always calls track for the note and the noteable on work items' do
+          expect(Elastic::ProcessBookkeepingService).to receive(:track!).twice
+
+          create(:note, noteable: work_item, project: project, note: 'Some pig')
+        end
+
+        it 'calls track for only the note on a merge request' do
+          expect(Elastic::ProcessBookkeepingService).to receive(:track!).once
+
+          create(:note, noteable: merge_request, project: project, note: 'Some pig')
+        end
+      end
+    end
+
+    describe '#maintain_elasticsearch_destroy' do
+      context "when a note is destroyed" do
+        it 'calls track for the note and the noteable on work items' do
+          delete_note = create(:note, noteable: work_item, project: project, note: 'Some pig')
+
+          expect(Elastic::ProcessBookkeepingService).to receive(:track!).with(delete_note)
+          expect(Elastic::ProcessBookkeepingService).to receive(:track!).with(delete_note.noteable)
+
+          delete_note.destroy!
+        end
+
+        it 'calls track for notes on merge requests' do
+          mr_note = create(:note, noteable: merge_request, project: project, note: 'Some pig')
+
+          expect(Elastic::ProcessBookkeepingService).to receive(:track!).with(mr_note)
+          expect(Elastic::ProcessBookkeepingService).not_to receive(:track!).with(mr_note.noteable)
+
+          mr_note.destroy!
+        end
+      end
+    end
+
+    describe '#maintain_elasticsearch_update' do
+      context 'when an elastic tracked field is updated' do
+        it 'invokes maintain_elasticsearch_update and calls track for the note and the notable' do
+          work_item_note = create(:note, noteable: work_item, project: project, note: 'Some pig')
+
+          expect(Elastic::ProcessBookkeepingService).to receive(:track!).with(work_item_note)
+          expect(Elastic::ProcessBookkeepingService).to receive(:track!).with(work_item_note.noteable)
+
+          work_item_note.update!(note: 'Terrific')
+        end
+
+        it 'calls track for the note on merge requests' do
+          mr_note = create(:discussion_note_on_merge_request, noteable: merge_request,
+            project: project, note: 'Some pig')
+
+          expect(Elastic::ProcessBookkeepingService).to receive(:track!).with(mr_note)
+          expect(Elastic::ProcessBookkeepingService).not_to receive(:track!).with(mr_note.noteable)
+
+          mr_note.update!(note: 'Hello')
+        end
+      end
+
+      context 'when a non-elastic field is updated' do
+        it 'calls track for the note only on work items' do
+          work_item_note = create(:note, noteable: work_item, project: project, note: 'Some pig')
+
+          expect(Elastic::ProcessBookkeepingService).to receive(:track!).with(work_item_note)
+          expect(work_item_note.noteable).not_to receive(:maintain_elasticsearch_update)
+
+          work_item_note.update!(updated_at: Time.zone.now)
+        end
+      end
+
+      it 'invokes maintain_elasticsearch_update callback' do
+        work_item_note = create(:note, noteable: work_item, project: project, note: 'Some pig')
+        expect(work_item_note).to receive(:maintain_elasticsearch_update).once
+
+        work_item_note.update!(note: 'Terrific')
+      end
+    end
+  end
+
+  context 'with loose foreign key on dast_pre_scan_verifications.project_id' do
+    it_behaves_like 'cleanup by a loose foreign key' do
+      let_it_be(:parent) { create(:vulnerability) }
+      let_it_be(:model) { create(:note, noteable: parent, project: parent.project) }
+    end
+  end
+
+  describe '#authored_by_duo_bot?' do
+    let_it_be(:project) { create(:project, :repository) }
+    let_it_be(:merge_request) { create(:merge_request, source_project: project, target_project: project) }
+    let_it_be(:note) do
+      create(
+        :diff_note_on_merge_request,
+        noteable: merge_request,
+        project: project,
+        author: ::Users::Internal.duo_code_review_bot
+      )
+    end
+
+    subject(:authored_by_duo_bot?) { note.authored_by_duo_bot? }
+
+    it 'returns true' do
+      expect(authored_by_duo_bot?).to be(true)
+    end
+
+    context 'when author is not GitLab Duo' do
+      before do
+        allow(note).to receive(:author).and_return(project.creator)
+      end
+
+      it 'returns false' do
+        expect(authored_by_duo_bot?).to be(false)
+      end
+    end
+  end
+
+  describe '#duo_bot_mentioned?' do
+    let_it_be(:project) { create(:project, :repository) }
+    let_it_be(:merge_request) { create(:merge_request, source_project: project, target_project: project) }
+    let_it_be(:author) { create(:user) }
+
+    let(:note) do
+      create(
+        :diff_note_on_merge_request,
+        noteable: merge_request,
+        project: project,
+        note: "@#{::Users::Internal.duo_code_review_bot.username} Hello!",
+        author: author
+      )
+    end
+
+    subject(:duo_bot_mentioned?) { note.duo_bot_mentioned? }
+
+    it 'returns true' do
+      expect(duo_bot_mentioned?).to be(true)
+    end
+
+    context 'when note is authored by GitLab Duo' do
+      let(:author) { ::Users::Internal.duo_code_review_bot }
+
+      it 'returns false' do
+        expect(duo_bot_mentioned?).to be(false)
+      end
+    end
+
+    context 'when note does not mention GitLab Duo' do
+      let(:note) do
+        create(
+          :diff_note_on_merge_request,
+          noteable: merge_request,
+          project: project
+        )
+      end
+
+      it 'returns false' do
+        expect(duo_bot_mentioned?).to be(false)
+      end
+    end
+  end
+
+  describe '#human_max_access' do
+    let_it_be(:user) { create(:user) }
+
+    subject { note.human_max_access }
+
+    context 'when parent is a group' do
+      let_it_be(:group) { create(:group) }
+      let(:noteable) { create(:wiki_page_meta, container: group) }
+      let(:note) { create(:note, author: user, noteable: noteable, namespace: group, project: nil) }
+
+      before_all do
+        group.add_owner(user)
+      end
+
+      it { is_expected.to be('Owner') }
+    end
+  end
+
+  describe '#noteable_ability_name' do
+    it 'returns compliance_violations_report for a compliance violation note' do
+      expect(build(:note_on_compliance_violation).noteable_ability_name).to eq('compliance_violations_report')
+    end
+  end
+
+  describe '.with_noteable_type' do
+    let_it_be(:issue) { create(:issue, project: create(:project)) }
+    let_it_be(:epic) { create(:epic) }
+
+    let_it_be(:note1) { create(:note, noteable: issue, project: issue.project) }
+    let_it_be(:note2) { create(:note, noteable: epic, project: nil) }
+
+    subject { described_class.with_noteable_type(noteable_type) }
+
+    context 'when noteable_type matches some notes' do
+      let(:noteable_type) { 'Issue' }
+
+      it { is_expected.to contain_exactly(note1) }
+    end
+
+    context 'when noteable_type matches no notes' do
+      let(:noteable_type) { 'MergeRequest' }
+
+      it { is_expected.to be_empty }
+    end
+  end
+
+  describe '.with_noteable_ids' do
+    let_it_be(:issue1) { create(:issue, project: create(:project)) }
+    let_it_be(:issue2) { create(:issue, project: create(:project)) }
+
+    let_it_be(:note1) { create(:note, noteable: issue1, project: issue1.project) }
+    let_it_be(:note2) { create(:note, noteable: issue2, project: issue2.project) }
+    let_it_be(:note3) { create(:note, noteable: issue2, project: issue2.project) }
+
+    subject { described_class.with_noteable_ids(ids) }
+
+    context 'when some ids match notes' do
+      let(:ids) { [issue2.id] }
+
+      it { is_expected.to contain_exactly(note2, note3) }
+    end
+
+    context 'when no ids match notes' do
+      let(:ids) { [9999] }
+
+      it { is_expected.to be_empty }
+    end
+  end
+
+  describe '.with_note' do
+    let_it_be(:issue) { create(:issue, project: create(:project)) }
+    let_it_be(:note1) { create(:note, noteable: issue, project: issue.project, note: 'some specific text') }
+    let_it_be(:note2) { create(:note, noteable: issue, project: issue.project, note: 'another note') }
+
+    subject { described_class.with_note(search_text) }
+
+    context 'when note text matches' do
+      let(:search_text) { 'some specific text' }
+
+      it { is_expected.to contain_exactly(note1) }
+    end
+
+    context 'when note text does not match' do
+      let(:search_text) { 'not existing' }
+
+      it { is_expected.to be_empty }
+    end
+  end
+
+  describe '.distinct_on_noteable_id' do
+    let_it_be(:issue) { create(:issue, project: create(:project)) }
+    let_it_be(:note1) { create(:note, noteable: issue, project: issue.project, created_at: 2.days.ago) }
+    let_it_be(:note2) { create(:note, noteable: issue, project: issue.project, created_at: 1.day.ago) }
+    let_it_be(:epic) { create(:epic, id: non_existing_record_id) } # Making sure epic id doesn't match issue id
+    let_it_be(:note3) { create(:note, noteable: epic, project: nil) }
+
+    subject(:distinct_notes) { described_class.distinct_on_noteable_id }
+
+    it 'returns one note per noteable_id' do
+      noteable_ids = distinct_notes.map(&:noteable_id)
+
+      expect(noteable_ids).to contain_exactly(issue.id, epic.id)
+    end
+
+    it 'returns any one note for noteable_id' do
+      notes_for_issue = distinct_notes.select { |note| note.noteable_id == issue.id }
+
+      expect(notes_for_issue.size).to eq(1)
+      expect([note1.id, note2.id]).to include(notes_for_issue.first.id)
+    end
+  end
+
+  describe '.order_by_noteable_latest_first' do
+    let_it_be(:issue) { create(:issue, project: create(:project)) }
+    let_it_be(:note1) { create(:note, noteable: issue, project: issue.project, created_at: 3.days.ago) }
+    let_it_be(:note2) { create(:note, noteable: issue, project: issue.project, created_at: 1.day.ago) }
+    let_it_be(:note3) { create(:note, noteable: issue, project: issue.project, created_at: 1.day.ago) }
+
+    subject(:ordered_notes) { described_class.order_by_noteable_latest_first }
+
+    it 'orders notes by noteable_id ascending and created_at descending' do
+      expect(ordered_notes).to eq([note3, note2, note1])
+    end
+  end
 end

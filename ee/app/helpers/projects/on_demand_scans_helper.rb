@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 module Projects::OnDemandScansHelper
-  # rubocop: disable CodeReuse/ActiveRecord
   def on_demand_scans_data(current_user, project)
     pipelines_counter = Gitlab::PipelineScopeCounts.new(current_user, project, {
       source: "ondemand_dast_scan"
@@ -24,7 +23,6 @@ module Projects::OnDemandScansHelper
       'can-edit-on-demand-scans' => can?(current_user, :edit_on_demand_dast_scan, project).to_s
     })
   end
-  # rubocop: enable CodeReuse/ActiveRecord
 
   def on_demand_scans_form_data(project)
     common_data(project).merge({
@@ -35,7 +33,8 @@ module Projects::OnDemandScansHelper
       'new-scanner-profile-path' => new_project_security_configuration_profile_library_dast_scanner_profile_path(project),
       'new-site-profile-path' => new_project_security_configuration_profile_library_dast_site_profile_path(project),
       'timezones' => timezone_data(format: :full).to_json,
-      'can_edit_runner_tags' => Ability.allowed?(current_user, :admin_project_runners, project).to_s
+      'additional-variable-options' => Gitlab::Security::DastVariables.additional_site_variables.to_json,
+      'can_edit_runner_tags' => Ability.allowed?(current_user, :admin_runners, project).to_s
     })
   end
 

@@ -17,6 +17,8 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
 
   let(:audit_role_from) { "Default role: #{Gitlab::Access.human_access(Gitlab::Access::GUEST)}" }
   let(:audit_role_to) { "Default role: #{Gitlab::Access.human_access(new_access_level)}" }
+  let(:target_member_role) { nil }
+
   let(:audit_role_details) do
     {
       change: 'access_level',
@@ -25,7 +27,8 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
       expiry_from: nil,
       expiry_to: new_expiration,
       as: audit_role_to,
-      member_id: member.id
+      member_id: member.id,
+      member_role_id: target_member_role&.id
     }
   end
 
@@ -88,10 +91,10 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
 
       context 'when ActiveRecord::RecordInvalid is raised' do
         it 'returns an error' do
-          allow(::Members::MemberApproval).to receive(:create_or_update_pending_approval)
+          allow(::GitlabSubscriptions::MemberManagement::MemberApproval).to receive(:create_or_update_pending_approval)
                                               .and_raise(ActiveRecord::RecordInvalid)
 
-          expect { update_members }.not_to change { ::Members::MemberApproval.count }
+          expect { update_members }.not_to change { ::GitlabSubscriptions::MemberManagement::MemberApproval.count }
           expect(update_members[:status]).to eq(:error)
           expect(update_members[:members].first.errors[:base].first).to eq(
             "Unable to send approval request to administrator."
@@ -102,12 +105,12 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
 
       context 'when current_user can update the given members' do
         it 'queues members requiring promotion management for approval and updates others' do
-          expect { update_members }.to change { ::Members::MemberApproval.count }.by(1)
+          expect { update_members }.to change { ::GitlabSubscriptions::MemberManagement::MemberApproval.count }.by(1)
           expect(update_members[:status]).to eq(:success)
           expect(update_members[:members]).to contain_exactly(members.second)
 
           members.first.reload
-          member_approval = ::Members::MemberApproval.last
+          member_approval = ::GitlabSubscriptions::MemberManagement::MemberApproval.last
           expect(member_approval.member).to eq(members.first)
           expect(member_approval.member_namespace).to eq(members.first.member_namespace)
           expect(member_approval.old_access_level).to eq(members.first.access_level)
@@ -133,7 +136,6 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
 
     before do
       allow(License).to receive(:current).and_return(ultimate_license)
-      stub_feature_flags(member_promotion_management: true)
       stub_application_setting(enable_member_promotion_management: true)
     end
 
@@ -203,6 +205,92 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
 
       expect(result[:status]).to eq(:success)
     end
+
+    it 'allows bot users updates' do
+      bot_member = group.add_developer(create(:user, :bot))
+
+      params = { access_level: ::Gitlab::Access::MAINTAINER, source: group }
+
+      result = described_class.new(user, params).execute(bot_member)
+
+      expect(result[:status]).to eq(:success)
+      expect(bot_member.reload.access_level).to eq(::Gitlab::Access::MAINTAINER)
+    end
+  end
+
+  context 'with block seat overages enabled for self-managed' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:owner) { create(:user) }
+    let_it_be_with_refind(:group) { create(:group) }
+
+    let(:license) { create(:license, plan: License::ULTIMATE_PLAN) }
+    let(:available_seats) { 1 }
+    let(:seat_control_block_overages) { 2 }
+    let(:seat_control_off) { 0 }
+
+    let_it_be(:billable_custom_role) do
+      create(:member_role, :instance, :billable)
+    end
+
+    before_all do
+      group.add_owner(owner)
+    end
+
+    before do
+      stub_licensed_features(custom_roles: true)
+      stub_application_setting(seat_control: seat_control_block_overages)
+      allow(License).to receive(:current).and_return(license)
+      allow(License).to receive_message_chain(:current, :seats).and_return(available_seats)
+    end
+
+    it 'allows updating billable members even if there are no seats available' do
+      member = group.add_developer(create(:user))
+      params = { expires_at: 1.day.from_now, source: group }
+
+      result = described_class.new(owner, params).execute(member)
+
+      expect(result[:status]).to eq(:success)
+    end
+
+    it 'rejects promoting members to billable roles when no seats are available' do
+      member = group.add_guest(create(:user))
+      params = { access_level: Gitlab::Access::DEVELOPER, source: group }
+
+      result = described_class.new(owner, params).execute(member)
+
+      expect(result[:status]).to eq(:error)
+      expect(result[:message]).to eq("No seat available")
+      expect(member.reload.access_level).to eq(Gitlab::Access::GUEST)
+    end
+
+    context 'with custom roles' do
+      it 'rejects promoting to a billable custom role when there are no seats available' do
+        member = group.add_guest(create(:user))
+        params = { member_role_id: billable_custom_role.id, source: group }
+
+        result = described_class.new(owner, params).execute(member)
+
+        expect(result[:status]).to eq(:error)
+        expect(result[:message]).to eq("No seat available")
+        expect(member.reload.member_role).to be_nil
+      end
+    end
+
+    context 'when setting is disabled' do
+      before do
+        stub_application_setting(seat_control: seat_control_off)
+      end
+
+      it 'allows promoting members even when no seats are available' do
+        member = group.add_guest(create(:user))
+        params = { access_level: Gitlab::Access::DEVELOPER, source: group }
+
+        result = described_class.new(owner, params).execute(member)
+
+        expect(result[:status]).to eq(:success)
+        expect(member.reload.access_level).to eq(Gitlab::Access::DEVELOPER)
+      end
+    end
   end
 
   context 'when current user can update the given member' do
@@ -246,6 +334,25 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
 
         it_behaves_like 'logs an audit event'
       end
+
+      describe '#after_execute' do
+        let(:new_access_level) { Gitlab::Access::OWNER }
+
+        it 'is invoked with correct args' do
+          expect(service).to receive(:after_execute).with(
+            action: :update,
+            old_values_map: a_hash_including(
+              access_level: member.access_level,
+              human_access: member.human_access_labeled,
+              expires_at: member.expires_at,
+              member_role_id: member.member_role_id
+            ),
+            member: member
+          )
+
+          update_member
+        end
+      end
     end
 
     context 'when updating a member role of a member' do
@@ -256,89 +363,133 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
 
       let(:params) { { member_role_id: target_member_role&.id, source: source } }
 
-      before do
-        stub_licensed_features(custom_roles: true)
-        stub_saas_features(gitlab_com_subscriptions: true)
-      end
-
-      context 'when the member does not have any member role assigned yet' do
-        let(:initial_member_role) { nil }
-        let(:target_member_role) { member_role_guest }
-
-        let(:audit_role_to) { "Custom role: #{member_role_guest.name}" }
-        let(:audit_role_as) { "Custom role: #{member_role_guest.name}" }
-
-        it_behaves_like 'correct member role assignment'
-
-        it_behaves_like 'logs an audit event'
-      end
-
-      context 'when the user does not have access to the member role' do
-        let(:initial_member_role) { nil }
-        let(:target_member_role) { create(:member_role, :guest, namespace: create(:group)) }
-
-        it 'returns not found error' do
-          expect(update_member[:status]).to eq(:error)
-          expect(update_member[:message]).to eq('Member role not found')
+      context 'when custom_roles feature is not licensed' do
+        before do
+          stub_licensed_features(custom_roles: false)
         end
-      end
 
-      context 'when assigning the user to an instance-level member role' do
-        let(:current_user) { admin }
-        let(:initial_member_role) { nil }
-        let(:target_member_role) { create(:member_role, :guest, :instance) }
+        context 'when the member does not have any member role assigned yet' do
+          let(:initial_member_role) { nil }
+          let(:target_member_role) { member_role_guest }
 
-        context 'on self-managed', :enable_admin_mode do
-          before do
-            stub_saas_features(gitlab_com_subscriptions: false)
+          it 'does not assign the role' do
+            expect { update_member }.not_to change { member.reload.member_role }
           end
+        end
+
+        context 'when downgrading to static role' do
+          before do
+            member.update!(member_role: initial_member_role)
+          end
+
+          let(:initial_member_role) { member_role_guest }
+          let(:target_member_role) { nil }
 
           it_behaves_like 'correct member role assignment'
         end
       end
 
-      context 'when the member has a member role assigned' do
+      context 'when custom_roles feature is licensed' do
         before do
-          member.update!(member_role: initial_member_role)
+          stub_licensed_features(custom_roles: true)
+          stub_saas_features(gitlab_com_subscriptions: true)
         end
 
-        let(:initial_member_role) { member_role_guest }
-        let(:target_member_role) { member_role_reporter }
+        context 'when the member does not have any member role assigned yet' do
+          let(:initial_member_role) { nil }
+          let(:target_member_role) { member_role_guest }
 
-        let(:audit_role_from) { "Custom role: #{member_role_guest.name}" }
-        let(:audit_role_to) { "Custom role: #{member_role_reporter.name}" }
-        let(:audit_role_as) { "Custom role: #{member_role_reporter.name}" }
+          let(:audit_role_to) { "Custom role: #{member_role_guest.name}" }
+          let(:audit_role_as) { "Custom role: #{member_role_guest.name}" }
 
-        it_behaves_like 'correct member role assignment'
+          it_behaves_like 'correct member role assignment'
 
-        it_behaves_like 'logs an audit event'
-
-        it 'changes the access level of the member accordingly' do
-          update_member
-
-          expect(member.reload.access_level).to eq(target_member_role.base_access_level)
+          it_behaves_like 'logs an audit event'
         end
 
-        context 'when invalid access_level is provided' do
-          let(:params) do
-            { member_role_id: target_member_role&.id, access_level: GroupMember::DEVELOPER, source: source }
-          end
+        context 'when the user does not have access to the member role' do
+          let(:initial_member_role) { nil }
+          let(:target_member_role) { create(:member_role, :guest, namespace: create(:group)) }
 
-          it 'returns error' do
+          it 'returns not found error' do
             expect(update_member[:status]).to eq(:error)
+            expect(update_member[:message]).to eq('Member role not found')
           end
         end
-      end
 
-      context 'when downgrading to static role' do
-        before do
-          member.update!(member_role: initial_member_role)
+        context 'when assigning the user to an instance-level member role' do
+          let(:current_user) { admin }
+          let(:initial_member_role) { nil }
+          let(:target_member_role) { create(:member_role, :guest, :instance) }
+
+          context 'on self-managed', :enable_admin_mode do
+            before do
+              stub_saas_features(gitlab_com_subscriptions: false)
+            end
+
+            it_behaves_like 'correct member role assignment'
+          end
         end
 
-        let(:initial_member_role) { member_role_guest }
-        let(:target_member_role) { nil }
+        context 'when the member has a member role assigned' do
+          before do
+            member.update!(member_role: initial_member_role)
+          end
 
-        it_behaves_like 'correct member role assignment'
+          let(:initial_member_role) { member_role_guest }
+          let(:target_member_role) { member_role_reporter }
+
+          let(:audit_role_from) { "Custom role: #{member_role_guest.name}" }
+          let(:audit_role_to) { "Custom role: #{member_role_reporter.name}" }
+          let(:audit_role_as) { "Custom role: #{member_role_reporter.name}" }
+
+          it_behaves_like 'correct member role assignment'
+
+          it_behaves_like 'logs an audit event'
+
+          it 'changes the access level of the member accordingly' do
+            update_member
+
+            expect(member.reload.access_level).to eq(target_member_role.base_access_level)
+          end
+
+          context 'when invalid access_level is provided' do
+            let(:params) do
+              { member_role_id: target_member_role&.id, access_level: GroupMember::DEVELOPER, source: source }
+            end
+
+            it 'returns error' do
+              expect(update_member[:status]).to eq(:error)
+            end
+          end
+        end
+
+        context 'when downgrading to static role' do
+          before do
+            member.update!(member_role: initial_member_role)
+          end
+
+          let(:initial_member_role) { member_role_guest }
+          let(:target_member_role) { nil }
+
+          it_behaves_like 'correct member role assignment'
+        end
+
+        describe 'Authz::UserGroupMemberRole records of the member' do
+          let(:initial_member_role) { nil }
+          let(:target_member_role) { member_role_guest }
+
+          it_behaves_like 'correct member role assignment'
+
+          it 'calls update_user_group_member_roles on the updated member' do
+            expect_next_found_instance_of(GroupMember) do |instance|
+              expect(instance).to receive(:update_user_group_member_roles)
+                .with(old_values_map: a_hash_including(member_role_id: nil))
+            end
+
+            update_member
+          end
+        end
       end
     end
   end

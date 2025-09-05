@@ -4,11 +4,12 @@ require 'spec_helper'
 
 RSpec.describe Llm::ChatService, feature_category: :duo_chat do
   let_it_be(:user) { create(:user) }
+  let_it_be(:thread) { create(:ai_conversation_thread, user: user) }
 
   let(:resource) { issue }
   let(:stage_check_available) { true }
   let(:content) { "Summarize issue" }
-  let(:default_options) { { content: content } }
+  let(:default_options) { { content: content, thread: thread } }
   let(:options) { default_options }
   let(:action_name) { :chat }
 
@@ -24,7 +25,11 @@ RSpec.describe Llm::ChatService, feature_category: :duo_chat do
       stub_application_setting(use_clickhouse_for_analytics: true)
 
       expect(Gitlab::Tracking::AiTracking).to receive(:track_event)
-                                                .with('request_duo_chat_response', user: user)
+                                                .with('request_duo_chat_response', hash_including(
+                                                  user: user,
+                                                  project: project,
+                                                  namespace: project&.namespace
+                                                ))
                                                 .and_call_original
 
       described_class.new(user, resource, options).execute
@@ -86,101 +91,20 @@ RSpec.describe Llm::ChatService, feature_category: :duo_chat do
             let(:feature_enabled_by_namespace_ids) { [] }
           end
         end
+
+        context 'when thread is absent' do
+          let(:options) { { content: content } }
+
+          it 'raises an error' do
+            expect { subject.execute }.to raise_error("thread_absent")
+          end
+        end
       end
 
       context 'when user is not part of the group' do
         it 'returns an error' do
           expect(Llm::CompletionWorker).not_to receive(:perform_for)
           expect(subject.execute).to be_error
-        end
-      end
-
-      context 'when an agent is passed' do
-        before do
-          allow(Ability).to receive(:allowed?).and_call_original
-          allow(Ability).to receive(:allowed?)
-                              .with(user, :read_ai_agents, project)
-                              .and_return(true)
-        end
-
-        let(:resource) { user }
-        let(:options) { default_options.merge(agent_version_id: agent_version.to_gid) }
-        let(:action_name) { :chat }
-
-        it_behaves_like 'schedules completion worker' do
-          let(:expected_options) { default_options.merge(agent_version_id: agent_version.id) }
-        end
-
-        it_behaves_like 'llm service caches user request'
-        it_behaves_like 'service emitting message for user prompt'
-
-        context 'when ai agent is not found' do
-          let(:agent_version_id) { "gid://gitlab/Ai::AgentVersion/#{non_existing_record_id}" }
-          let(:options) { default_options.merge(agent_version_id: GitlabSchema.parse_gid(agent_version_id)) }
-
-          it 'returns an error' do
-            expect(Llm::CompletionWorker).not_to receive(:perform_for)
-            expect(subject.execute).to be_error
-          end
-        end
-
-        context 'when user is not allowed to read the ai agent' do
-          before do
-            allow(Ability).to receive(:allowed?).and_call_original
-            allow(Ability).to receive(:allowed?)
-                                .with(user, :read_ai_agents, project)
-                                .and_return(false)
-          end
-
-          it 'is an invalid request' do
-            expect(Llm::CompletionWorker).not_to receive(:perform_for)
-            expect(subject.execute).to be_error
-          end
-        end
-      end
-
-      context 'when require_resource_id FF is enabled' do
-        context 'when resource is missing' do
-          let(:resource) { nil }
-          let(:content) { "/explain def" }
-
-          before do
-            stub_feature_flags(require_resource_id: true)
-          end
-
-          it_behaves_like 'returns a missing resource error'
-        end
-
-        context 'when non slash command request starts with a slash' do
-          let(:resource) { nil }
-          let(:content) { "/where can credentials be set" }
-
-          before do
-            stub_feature_flags(require_resource_id: true)
-          end
-
-          it_behaves_like 'schedules completion worker'
-        end
-
-        context 'when non slash command request is received' do
-          let(:resource) { nil }
-
-          before do
-            stub_feature_flags(require_resource_id: true)
-          end
-
-          it_behaves_like 'schedules completion worker'
-        end
-
-        context 'when resource is missing and require_resource_id FF is disabled, slash command request' do
-          let(:resource) { nil }
-          let(:content) { "/explain def" }
-
-          before do
-            stub_feature_flags(require_resource_id: false)
-          end
-
-          it_behaves_like 'schedules completion worker'
         end
       end
     end
@@ -250,52 +174,6 @@ RSpec.describe Llm::ChatService, feature_category: :duo_chat do
           it 'returns an error' do
             expect(Llm::CompletionWorker).not_to receive(:perform_for)
             expect(subject.execute).to be_error
-          end
-        end
-
-        context 'when an agent is passed' do
-          before do
-            allow(Ability).to receive(:allowed?).and_call_original
-            allow(Ability).to receive(:allowed?)
-                                .with(user, :read_ai_agents, project)
-                                .and_return(true)
-
-            group.add_developer(user)
-          end
-
-          let(:resource) { user }
-          let(:options) { default_options.merge(agent_version_id: agent_version.to_gid) }
-          let(:action_name) { :chat }
-
-          it_behaves_like 'schedules completion worker' do
-            let(:expected_options) { default_options.merge(agent_version_id: agent_version.id) }
-          end
-
-          it_behaves_like 'llm service caches user request'
-          it_behaves_like 'service emitting message for user prompt'
-
-          context 'when ai agent is not found' do
-            let(:agent_version_id) { "gid://gitlab/Ai::AgentVersion/#{non_existing_record_id}" }
-            let(:options) { default_options.merge(agent_version_id: GitlabSchema.parse_gid(agent_version_id)) }
-
-            it 'returns an error' do
-              expect(Llm::CompletionWorker).not_to receive(:perform_for)
-              expect(subject.execute).to be_error
-            end
-          end
-
-          context 'when user is not allowed to read the ai agent' do
-            before do
-              allow(Ability).to receive(:allowed?).and_call_original
-              allow(Ability).to receive(:allowed?)
-                                  .with(user, :read_ai_agents, project)
-                                  .and_return(false)
-            end
-
-            it 'is an invalid request' do
-              expect(Llm::CompletionWorker).not_to receive(:perform_for)
-              expect(subject.execute).to be_error
-            end
           end
         end
       end

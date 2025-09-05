@@ -11,7 +11,7 @@ import {
 import { isEmpty } from 'lodash';
 // eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions } from 'vuex';
-
+import PageHeading from '~/vue_shared/components/page_heading.vue';
 import { n__, s__ } from '~/locale';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { buildUrlWithCurrentLocation, historyPushState } from '~/lib/utils/common_utils';
@@ -34,6 +34,7 @@ export default {
     GlLink,
     GlSprintf,
     TablePagination,
+    PageHeading,
   },
   directives: {
     GlModal: GlModalDirective,
@@ -59,7 +60,6 @@ export default {
       'pageInfo',
       'isLoading',
       'hasError',
-      'options',
       'instanceId',
       'isRotating',
       'hasRotateError',
@@ -85,9 +85,6 @@ export default {
     shouldRenderErrorState() {
       return this.hasError && !this.isLoading;
     },
-    shouldRenderFeatureFlags() {
-      return !this.isLoading && this.featureFlags.length > 0 && !this.hasError;
-    },
     hasNewPath() {
       return !isEmpty(this.newFeatureFlagPath);
     },
@@ -104,6 +101,11 @@ export default {
             'FeatureFlags|Current plan allows for %d feature flags.',
             this.featureFlagsLimit,
           )
+        : '';
+    },
+    countBadgeAriaLabel() {
+      return this.isFeatureFlagsLimitSet
+        ? `${this.countBadgeContents}. ${this.countBadgeTooltipMessage}`
         : '';
     },
     limitExceededAlertMessage() {
@@ -175,57 +177,33 @@ export default {
       @token="rotateInstanceId()"
     />
     <div :class="topAreaBaseClasses">
-      <div class="gl-flex gl-flex-col md:!gl-hidden">
-        <gl-button
-          v-if="userListPath"
-          :href="userListPath"
-          variant="confirm"
-          category="tertiary"
-          class="gl-mb-3"
-        >
-          {{ s__('FeatureFlags|View user lists') }}
-        </gl-button>
-        <gl-button
-          v-if="canUserConfigure"
-          v-gl-modal="'configure-feature-flags'"
-          variant="confirm"
-          category="secondary"
-          data-testid="ff-configure-button"
-          class="gl-mb-3"
-        >
-          {{ s__('FeatureFlags|Configure') }}
-        </gl-button>
-
-        <gl-button
-          v-if="hasNewPath"
-          :href="newFeatureFlagPath"
-          :disabled="featureFlagsLimitExceeded"
-          variant="confirm"
-          data-testid="ff-new-button"
-        >
-          {{ s__('FeatureFlags|New feature flag') }}
-        </gl-button>
-      </div>
-      <div class="gl-mt-6 gl-flex gl-flex-row gl-items-baseline gl-justify-between">
-        <div class="gl-flex gl-items-center">
-          <h2 class="page-title gl-my-0 gl-text-size-h-display">
+      <page-heading>
+        <template #heading>
+          <span>
             {{ s__('FeatureFlags|Feature flags') }}
-          </h2>
-          <gl-badge
-            v-if="count"
-            v-gl-tooltip="{ disabled: !isFeatureFlagsLimitSet }"
+          </span>
+          <button
+            v-if="count && isFeatureFlagsLimitSet"
+            v-gl-tooltip
+            class="gl-ml-3 gl-border-0 gl-bg-transparent gl-p-0 gl-align-middle gl-leading-0"
             :title="countBadgeTooltipMessage"
-            class="gl-ml-4"
-            >{{ countBadgeContents }}</gl-badge
+            :aria-label="countBadgeAriaLabel"
+            data-testid="ff-count-badge-wrapper"
           >
-        </div>
-        <div class="gl-hidden gl-items-center gl-justify-end md:gl-flex">
+            <gl-badge data-testid="ff-count-badge">
+              {{ countBadgeContents }}
+            </gl-badge>
+          </button>
+          <gl-badge v-else-if="count" class="gl-ml-3 gl-align-middle" data-testid="ff-count-badge">
+            {{ count }}
+          </gl-badge>
+        </template>
+        <template #actions>
           <gl-button
             v-if="userListPath"
             :href="userListPath"
             variant="confirm"
             category="tertiary"
-            class="gl-mb-0 gl-mr-3"
             data-testid="ff-user-list-button"
           >
             {{ s__('FeatureFlags|View user lists') }}
@@ -236,7 +214,6 @@ export default {
             variant="confirm"
             category="secondary"
             data-testid="ff-configure-button"
-            class="gl-mb-0 gl-mr-3"
           >
             {{ s__('FeatureFlags|Configure') }}
           </gl-button>
@@ -249,9 +226,10 @@ export default {
             data-testid="ff-new-button"
           >
             {{ s__('FeatureFlags|New feature flag') }}
-          </gl-button>
-        </div>
-      </div>
+          </gl-button></template
+        >
+      </page-heading>
+
       <empty-state
         :alerts="alerts"
         :is-loading="isLoading"

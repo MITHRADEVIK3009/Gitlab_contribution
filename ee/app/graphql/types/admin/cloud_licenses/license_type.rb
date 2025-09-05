@@ -37,13 +37,13 @@ module Types
 
           field :block_changes_at, ::Types::DateType,
             null: true,
-            description: 'Date, including grace period, when licensed features will be blocked.'
+            description: 'Date when licensed features will be blocked.'
 
           field :activated_at, ::Types::DateType,
             null: true, description: 'Date when the license was activated.'
 
           field :users_in_license_count, GraphQL::Types::Int,
-            null: true, method: :restricted_user_count,
+            null: true, method: :seats,
             description: 'Number of paid users in the license.'
 
           def id

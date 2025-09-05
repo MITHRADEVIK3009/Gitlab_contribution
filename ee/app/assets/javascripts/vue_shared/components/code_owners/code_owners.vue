@@ -5,6 +5,7 @@ import { __, s__ } from '~/locale';
 import { createAlert } from '~/alert';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { toNounSeriesText } from '~/lib/utils/grammar';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
 import codeOwnersInfoQuery from '../../../graphql_shared/queries/code_owners_info.query.graphql';
 
 export const i18n = {
@@ -23,7 +24,7 @@ export const i18n = {
   hideAll: s__('CodeOwners|Hide all'),
 };
 
-export const codeOwnersHelpPath = helpPagePath('user/project/codeowners/index.md');
+export const codeOwnersHelpPath = helpPagePath('user/project/codeowners/_index.md');
 
 export default {
   i18n,
@@ -37,6 +38,7 @@ export default {
     GlCollapse,
     GlPopover,
     GlSprintf,
+    HelpIcon,
   },
   apollo: {
     project: {
@@ -139,7 +141,8 @@ export default {
 <template>
   <div
     v-if="filePath"
-    class="well-segment blob-auxiliary-viewer file-owner-content gl-flex gl-items-center gl-justify-between"
+    class="well-segment blob-auxiliary-viewer file-owner-content gl-border-t gl-flex gl-items-baseline gl-justify-between gl-border-t-section"
+    data-testid="codeowners-container"
   >
     <div class="gl-flex gl-flex-wrap gl-pr-3">
       <div>
@@ -163,7 +166,7 @@ export default {
       </div>
 
       <template v-if="hasCodeOwners && !isLoading">
-        <gl-badge class="gl-mx-3">{{ codeOwnersTotal }}</gl-badge>
+        <gl-badge class="gl-mx-3 gl-self-center">{{ codeOwnersTotal }}</gl-badge>
         <gl-button
           variant="link"
           size="small"
@@ -186,34 +189,38 @@ export default {
       </template>
     </div>
 
-    <gl-icon
-      v-if="hasCodeOwners"
-      :id="$options.helpPopoverId"
-      :aria-label="$options.i18n.helpText"
-      name="question-o"
-      class="gl-my-3 gl-ml-auto gl-mr-3 gl-shrink-0 gl-cursor-pointer gl-text-blue-500"
-      data-testid="help-popover-trigger"
-    />
-    <gl-popover
-      v-if="hasCodeOwners"
-      :target="$options.helpPopoverId"
-      placement="top"
-      triggers="hover focus"
+    <div
+      v-if="canViewBranchRules || hasCodeOwners"
+      data-testid="code-owners-actions"
+      class="gl-flex gl-shrink-0 gl-items-baseline gl-gap-3"
     >
-      {{ $options.i18n.helpText }}
-      <gl-link :href="$options.codeOwnersHelpPath">
-        {{ $options.i18n.learnMore }}
-      </gl-link>
-    </gl-popover>
+      <help-icon
+        v-if="hasCodeOwners"
+        :id="$options.helpPopoverId"
+        :aria-label="$options.i18n.helpText"
+        class="gl-self-center"
+        data-testid="help-popover-trigger"
+      />
+      <gl-popover
+        v-if="hasCodeOwners"
+        :target="$options.helpPopoverId"
+        placement="top"
+        triggers="hover focus"
+      >
+        {{ $options.i18n.helpText }}
+        <gl-link :href="$options.codeOwnersHelpPath">
+          {{ $options.i18n.learnMore }}
+        </gl-link>
+      </gl-popover>
 
-    <gl-button
-      v-if="canViewBranchRules"
-      size="small"
-      :href="branchRulesPath"
-      class="gl-ml-2"
-      data-testid="branch-rules-link"
-    >
-      {{ $options.i18n.manageBranchRules }}
-    </gl-button>
+      <gl-button
+        v-if="canViewBranchRules"
+        size="small"
+        :href="branchRulesPath"
+        data-testid="branch-rules-link"
+      >
+        {{ $options.i18n.manageBranchRules }}
+      </gl-button>
+    </div>
   </div>
 </template>

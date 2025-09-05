@@ -69,6 +69,10 @@ module Gitlab
       strong_memoize(:secondary_nodes) { GeoNode.secondary_nodes }
     end
 
+    def self.secondary_node?(node_id)
+      secondary_nodes.any? { |node| node.id.to_s == node_id.to_s }
+    end
+
     def self.current_node
       strong_memoize(:current_node) { GeoNode.current_node }
     end
@@ -157,9 +161,10 @@ module Gitlab
     end
 
     def self.current_node_enabled?
-      # No caching of the enabled! If we cache it and an admin disables
-      # this node, an active Geo::RepositorySyncWorker would keep going for up
-      # to max run time after the node was disabled.
+      # No caching of the enabled! If we cache it and an admin
+      # disables this node, an active Geo::RepositoryRegistrySyncWorker
+      # and Geo::RegistrySyncWorker would keep going for up to
+      # max run time after the node was disabled.
       Gitlab::Geo.current_node.reset.enabled?
     end
 
@@ -189,7 +194,7 @@ module Gitlab
 
       # Note: The env argument is not needed after the first call within a request context.
       #       All subsequent calls within a request should return the same GeoNode record.
-      strong_memoize(:proxied_site) do
+      SafeRequestStore.fetch(:proxied_site) do
         signed_data = Gitlab::Geo::SignedData.new
         signed_data.decode_data(env[GEO_PROXIED_EXTRA_DATA_HEADER])
 
@@ -349,6 +354,10 @@ module Gitlab
     # @return [Boolean] whether the feature flag is enabled or not.
     def self.postgresql_replication_agnostic_enabled?
       Feature.enabled?(:geo_postgresql_replication_agnostic, :instance, type: :wip)
+    end
+
+    def self.org_mover_extend_selective_sync_to_primary_checksumming?
+      Feature.enabled?(:org_mover_extend_selective_sync_to_primary_checksumming, type: :ops) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- Checksumming is instance wide
     end
   end
 end

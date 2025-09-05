@@ -2,13 +2,22 @@
 
 module Geo
   class BaseBulkUpdateService
+    include ExclusiveLeaseGuard
+
     BULK_MARK_UPDATE_BATCH_SIZE = 1_000
     BULK_MARK_UPDATE_ROW_SCAN_MAX = 10_000
 
-    attr_reader :registry_class
+    attr_reader :registry_class, :params
 
-    def initialize(registry_class)
+    def initialize(registry_class, params = {})
       @registry_class = registry_class.safe_constantize
+      @params = params.with_indifferent_access
+    end
+
+    def mark_one_batch_to_update_with_lease!
+      try_obtain_lease do
+        bulk_mark_update_one_batch!
+      end
     end
 
     # @param max_batch_count [Integer] Maximum job concurrency of bulk mark update batch workers
@@ -18,25 +27,6 @@ module Geo
       pending_to_update_count(limit: max_batch_count * BULK_MARK_UPDATE_BATCH_SIZE)
         .fdiv(BULK_MARK_UPDATE_BATCH_SIZE)
         .ceil
-    end
-
-    # Marks one batch of rows with the new state and updates the cursor for the next batch.
-    # This is called by workers like BulkMarkPendingBatchWorker and BulkMarkVerificationPendingBatchWorker.
-    # @return [Integer] The number of rows affected
-    def bulk_mark_update_one_batch!
-      # If you want to add concurrency, look into using a custom SQL update query with a RETURNING clause.
-      # At the moment, the worker is run one-at-a-time, and other race conditions should have minimal impact.
-      last_id = one_batch_to_bulk_update_relation.maximum(registry_class.primary_key)
-
-      rows_updated = one_batch_to_bulk_update_relation.update_all(**attributes_to_update)
-
-      # We save the latest registry ID processed in Redis so we can keep track of it
-      # to avoid updating the same batch of rows again if other jobs
-      # like Geo::RepositorySyncWorker, Geo::RegistrySyncWorker or Geo::VerificationBatchWorker change
-      # the state of those rows while the batch update was executing
-      set_bulk_mark_update_cursor(last_id)
-
-      rows_updated
     end
 
     def set_bulk_mark_update_cursor(last_id_updated)
@@ -57,6 +47,25 @@ module Geo
 
     def pending_to_update_relation
       raise NotImplementedError
+    end
+
+    # Marks one batch of rows with the new state and updates the cursor for the next batch.
+    # This is called by workers like BulkMarkPendingBatchWorker and BulkMarkVerificationPendingBatchWorker.
+    # @return [Integer] The number of rows affected
+    def bulk_mark_update_one_batch!
+      # If you want to add concurrency, look into using a custom SQL update query with a RETURNING clause.
+      # At the moment, the worker is run one-at-a-time, so other race conditions should have minimal impact.
+      last_id = one_batch_to_bulk_update_relation.maximum(registry_class.primary_key)
+
+      rows_updated = one_batch_to_bulk_update_relation.update_all(**attributes_to_update)
+
+      # We save the latest registry ID processed in Redis so we can keep track of it
+      # to avoid updating the same batch of rows again if other jobs
+      # like Geo::RepositoryRegistrySyncWorker, Geo::RegistrySyncWorker or Geo::VerificationBatchWorker
+      # change the state of those rows while the batch update was executing
+      set_bulk_mark_update_cursor(last_id)
+
+      rows_updated
     end
 
     # Method that counts the number of registries that need to be updated up to a specified limit
@@ -81,6 +90,26 @@ module Geo
       Gitlab::Redis::SharedState.with do |redis|
         redis.get("#{bulk_mark_update_redis_key_prefix}:#{registry_class.table_name}").to_i
       end
+    end
+
+    def pending_relation_from_parameters
+      relation = registry_class
+      relation = relation.id_in(params[:ids]) if params[:ids]
+      relation = relation.with_state(params[:replication_state]) if params[:replication_state]
+
+      if params[:verification_state] && registry_class.replicator_class.verification_enabled?
+        relation = relation.available_verifiables.with_verification_state(params[:verification_state])
+      end
+
+      relation
+    end
+
+    def lease_timeout
+      1.hour
+    end
+
+    def lease_key
+      @lease_key ||= "geo_bulk_update_service:#{registry_class.table_name}"
     end
   end
 end

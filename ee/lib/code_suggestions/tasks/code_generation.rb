@@ -6,26 +6,28 @@ module CodeSuggestions
       extend ::Gitlab::Utils::Override
       include Gitlab::Utils::StrongMemoize
 
-      override :endpoint_name
-      def endpoint_name
-        'generations'
+      delegate :supports_sse_streaming?, to: :client
+
+      override :endpoint
+      def endpoint
+        return "#{base_url}/v4/code/suggestions" if supports_sse_streaming?
+
+        "#{base_url}/v3/code/completions"
       end
 
       private
 
-      def feature_setting_name
-        :code_generations
+      def model_details
+        @model_details ||= CodeSuggestions::ModelDetails::Base.new(
+          current_user: current_user,
+          feature_setting_name: :code_generations,
+          unit_primitive_name: :generate_code,
+          root_namespace: params[:project]&.root_ancestor
+        )
       end
 
       def prompt
-        if self_hosted?
-          CodeSuggestions::Prompts::CodeGeneration::AiGatewaySelfHostedMessages.new(
-            feature_setting: feature_setting, params: params)
-        elsif ::Feature.enabled?(:anthropic_code_gen_aigw_migration, current_user)
-          CodeSuggestions::Prompts::CodeGeneration::AiGatewayMessages.new(params)
-        else
-          CodeSuggestions::Prompts::CodeGeneration::AnthropicMessages.new(params)
-        end
+        CodeSuggestions::Prompts::CodeGeneration::AiGatewayMessages.new(params, current_user, feature_setting)
       end
 
       strong_memoize_attr :prompt

@@ -31,7 +31,7 @@ RSpec.describe Groups::ScimOauthController, feature_category: :system_access do
 
       context 'without token' do
         it 'creates a new SCIM token record' do
-          expect { subject }.to change { ScimOauthAccessToken.count }.by(1)
+          expect { subject }.to change { GroupScimAuthAccessToken.count }.by(1)
         end
 
         context 'json' do
@@ -50,7 +50,7 @@ RSpec.describe Groups::ScimOauthController, feature_category: :system_access do
       end
 
       context 'with token' do
-        let!(:scim_token) { create(:scim_oauth_access_token, group: group) }
+        let!(:scim_token) { create(:group_scim_auth_access_token, group: group) }
 
         it 'does not create a new SCIM token record' do
           expect { subject }.not_to change { ScimOauthAccessToken.count }

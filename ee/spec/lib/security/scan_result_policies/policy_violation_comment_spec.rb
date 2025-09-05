@@ -144,81 +144,91 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationComment, feature_cat
         comment.add_report_type('scan_finding', report_requires_approval)
       end
 
-      it { is_expected.to include violations_title_detailed_body }
-      it { is_expected.to include unblock_mr_text }
-
-      context 'when approvals are optional' do
-        let(:report_requires_approval) { false }
-
-        it { is_expected.not_to include unblock_mr_text }
-        it { is_expected.to include 'Consider including optional reviewers' }
-      end
-
       describe 'summary' do
+        let_it_be(:policy1) { create(:scan_result_policy_read, project: project) }
+        let_it_be(:policy2) { create(:scan_result_policy_read, project: project) }
+        let_it_be(:policy3) { create(:scan_result_policy_read, project: project) }
+        let_it_be(:scan_finding_rule_policy1) do
+          create(:report_approver_rule, :scan_finding, merge_request: merge_request,
+            scan_result_policy_read: policy1, name: 'Scan')
+        end
+
+        let_it_be(:license_scanning_rule_policy2) do
+          create(:report_approver_rule, :license_scanning, merge_request: merge_request,
+            scan_result_policy_read: policy2, name: 'License')
+        end
+
+        let_it_be(:non_violated_rule_policy3) do
+          create(:report_approver_rule, :any_merge_request, merge_request: merge_request,
+            scan_result_policy_read: policy3, name: 'Any merge request')
+        end
+
+        before do
+          create(:scan_result_policy_violation, project: project, merge_request: merge_request,
+            scan_result_policy_read: policy1)
+          create(:scan_result_policy_violation, project: project, merge_request: merge_request,
+            scan_result_policy_read: policy2,
+            violation_data: { 'violations' => { 'license_scanning' => { 'MIT' => ['A'] } } })
+        end
+
+        it { is_expected.to include violations_title_detailed_body }
+        it { is_expected.to include unblock_mr_text }
+
+        context 'when approvals are optional' do
+          let(:report_requires_approval) { false }
+
+          it { is_expected.not_to include unblock_mr_text }
+          it { is_expected.to include 'Consider including optional reviewers' }
+        end
+
         it { is_expected.to include 'Resolve all violations' }
 
-        context 'with policies' do
-          let_it_be(:policy1) { create(:scan_result_policy_read, project: project) }
-          let_it_be(:policy2) { create(:scan_result_policy_read, project: project) }
-          let_it_be(:policy3) { create(:scan_result_policy_read, project: project) }
-          let_it_be(:scan_finding_rule_policy1) do
-            create(:report_approver_rule, :scan_finding, merge_request: merge_request,
-              scan_result_policy_read: policy1, name: 'Scan')
-          end
+        it 'includes violated policy names' do
+          expect(body)
+            .to include 'Resolve all violations in the following merge request approval policies: License, Scan'
+          expect(body).not_to include 'Any merge request'
+        end
 
-          let_it_be(:license_scanning_rule_policy2) do
-            create(:report_approver_rule, :license_scanning, merge_request: merge_request,
-              scan_result_policy_read: policy2, name: 'License')
-          end
+        it 'includes a bullet point for licenses' do
+          expect(body)
+            .to include('Remove all denied licenses identified by the following merge request approval policies: ' \
+              'License')
+        end
 
-          let_it_be(:non_violated_rule_policy3) do
-            create(:report_approver_rule, :any_merge_request, merge_request: merge_request,
-              scan_result_policy_read: policy3, name: 'Any merge request')
-          end
-
+        context 'with "any_merge_request" rule violations' do
           before do
             create(:scan_result_policy_violation, project: project, merge_request: merge_request,
-              scan_result_policy_read: policy1)
+              scan_result_policy_read: policy3)
+          end
+
+          it 'includes information about acquiring approvals' do
+            expect(body).to include('Resolve all violations in the following merge request approval policies: ' \
+              'Any merge request, License, Scan')
+            expect(body).to include('Acquire approvals from eligible approvers defined in the following ' \
+              'merge request approval policies: Any merge request')
+          end
+        end
+
+        context 'with errors' do
+          before do
             create(:scan_result_policy_violation, project: project, merge_request: merge_request,
-              scan_result_policy_read: policy2,
-              violation_data: { 'violations' => { 'license_scanning' => { 'MIT' => ['A'] } } })
+              scan_result_policy_read: policy3, violation_data: { 'errors' => [{ 'error' => 'error' }] })
           end
 
-          it 'includes violated policy names' do
-            expect(body)
-              .to include 'Resolve all violations in the following merge request approval policies: License, Scan'
-            expect(body).not_to include 'Any merge request'
+          it 'includes information about errors' do
+            expect(body).to include 'Resolve the errors and re-run the pipeline'
+          end
+        end
+
+        context 'with fail-open policies' do
+          before do
+            create(:scan_result_policy_violation, :warn, project: project, merge_request: merge_request,
+              scan_result_policy_read: policy3, violation_data: { 'errors' => [{ 'error' => 'SCAN_REMOVED' }] })
           end
 
-          it 'includes a bullet point for licenses' do
-            expect(body)
-              .to include('Remove all denied licenses identified by the following merge request approval policies: ' \
-                'License')
-          end
-
-          context 'with "any_merge_request" rule violations' do
-            before do
-              create(:scan_result_policy_violation, project: project, merge_request: merge_request,
-                scan_result_policy_read: policy3)
-            end
-
-            it 'includes information about acquiring approvals' do
-              expect(body).to include('Resolve all violations in the following merge request approval policies: ' \
-                'Any merge request, License, Scan')
-              expect(body).to include('Acquire approvals from eligible approvers defined in the following ' \
-                'merge request approval policies: Any merge request')
-            end
-          end
-
-          context 'with errors' do
-            before do
-              create(:scan_result_policy_violation, project: project, merge_request: merge_request,
-                scan_result_policy_read: policy3, violation_data: { 'errors' => [{ 'error' => 'error' }] })
-            end
-
-            it 'includes information about errors' do
-              expect(body).to include 'Resolve the errors and re-run the pipeline'
-            end
+          it 'includes information about fail-open policies' do
+            expect(body).to include 'The following policies enforced on your project were skipped because they are ' \
+              'configured to fail open: Any merge request.'
           end
         end
       end
@@ -251,12 +261,12 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationComment, feature_cat
             name: 'AWS API key')
         end
 
-        def build_violation_details(report_type, data, policy_read: policy, name: 'Policy')
+        def build_violation_details(report_type, data, policy_read: policy, name: 'Policy', policy_rule: nil)
           project_rule = create(:approval_project_rule, project: project, scan_result_policy_read: policy_read)
           create(:report_approver_rule, report_type, merge_request: merge_request, approval_project_rule: project_rule,
             scan_result_policy_read: policy_read, name: name)
           create(:scan_result_policy_violation, project: project, merge_request: merge_request,
-            scan_result_policy_read: policy_read, violation_data: data)
+            scan_result_policy_read: policy_read, violation_data: data, approval_policy_rule: policy_rule)
         end
 
         it { is_expected.not_to include described_class::VIOLATIONS_BLOCKING_TITLE }
@@ -447,6 +457,107 @@ RSpec.describe Security::ScanResultPolicies::PolicyViolationComment, feature_cat
           context 'when no pipeline ids are present' do
             it 'does not show comparison pipelines block' do
               expect(body).not_to include 'Comparison pipelines'
+            end
+          end
+        end
+
+        describe '#additional_info' do
+          subject(:body) { comment.body }
+
+          let(:warn_mode_db_policy) do
+            create(:security_policy, :warn_mode, policy_index: 0,
+              security_orchestration_policy_configuration: security_orchestration_policy_configuration)
+          end
+
+          context 'when there are no warn mode policies' do
+            before do
+              build_violation_details(:any_merge_request, { violations: { any_merge_request: { commits: true } } })
+            end
+
+            it 'does not include the section' do
+              expect(body).not_to include('Additional information')
+            end
+          end
+
+          context 'when there are warn mode policies' do
+            let_it_be(:warn_mode_policy_read) do
+              create(:scan_result_policy_read, project: project,
+                security_orchestration_policy_configuration: security_orchestration_policy_configuration)
+            end
+
+            let_it_be(:warn_mode_db_policy) do
+              create(:security_policy, :warn_mode, policy_index: 0,
+                security_orchestration_policy_configuration: security_orchestration_policy_configuration)
+            end
+
+            let_it_be(:warn_mode_policy_rule) do
+              create(:approval_policy_rule, security_policy: warn_mode_db_policy)
+            end
+
+            let_it_be(:project_2) { create(:project, :repository) }
+
+            let_it_be(:security_orchestration_policy_configuration_2) do
+              create(:security_orchestration_policy_configuration, project: project_2)
+            end
+
+            let_it_be(:warn_mode_policy_read_2) do
+              create(:scan_result_policy_read, project: project_2,
+                security_orchestration_policy_configuration: security_orchestration_policy_configuration_2)
+            end
+
+            let_it_be(:warn_mode_db_policy_2) do
+              create(:security_policy, :warn_mode, policy_index: 0,
+                security_orchestration_policy_configuration: security_orchestration_policy_configuration_2)
+            end
+
+            let_it_be(:warn_mode_policy_rule_2) do
+              create(:approval_policy_rule, security_policy: warn_mode_db_policy)
+            end
+
+            context 'when there is one warn mode policy' do
+              before do
+                build_violation_details(:any_merge_request, { violations: { any_merge_request: { commits: true } } },
+                  policy_read: warn_mode_policy_read, policy_rule: warn_mode_policy_rule)
+              end
+
+              it 'includes information about warn mode policies' do
+                expect(body).to include('Additional information')
+                expect(body).to include(
+                  'Review the following policies to understand requirements and identify policy owners for support:')
+                expect(body).to include(
+                  "[#{warn_mode_policy_rule.security_policy.name}](#{warn_mode_policy_rule.security_policy.edit_path})"
+                )
+              end
+            end
+
+            context 'when there are multiple warn mode policies' do
+              before do
+                build_violation_details(:any_merge_request, { violations: { any_merge_request: { commits: true } } },
+                  policy_read: warn_mode_policy_read, policy_rule: warn_mode_policy_rule)
+                build_violation_details(:any_merge_request, { violations: { any_merge_request: { commits: true } } },
+                  policy_read: warn_mode_policy_read_2, policy_rule: warn_mode_policy_rule_2, name: 'Policy 2')
+              end
+
+              it 'includes information about warn mode policies' do
+                expect(body).to include('Additional information')
+                expect(body).to include(
+                  'Review the following policies to understand requirements and identify policy owners for support:')
+                expect(body).to include(
+                  "[#{warn_mode_policy_rule.security_policy.name}](#{warn_mode_policy_rule.security_policy.edit_path})",
+                  "[#{warn_mode_policy_rule_2.security_policy.name}]" \
+                    "(#{warn_mode_policy_rule_2.security_policy.edit_path})"
+                )
+              end
+            end
+
+            context 'when the feature flag is disabled' do
+              before do
+                stub_feature_flags(security_policy_approval_warn_mode: false)
+              end
+
+              it 'does not include the section' do
+                expect(body).not_to include('Additional information')
+              end
             end
           end
         end

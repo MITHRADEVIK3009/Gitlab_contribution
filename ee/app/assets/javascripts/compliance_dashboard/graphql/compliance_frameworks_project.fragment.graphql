@@ -3,6 +3,15 @@ fragment ComplianceFrameworksProjectFragment on Project {
   name
   fullPath
   webUrl
+  visibility
+  description
+  namespace {
+    id
+    name
+    webUrl
+    fullName
+  }
+  archived
   complianceFrameworks {
     nodes {
       id

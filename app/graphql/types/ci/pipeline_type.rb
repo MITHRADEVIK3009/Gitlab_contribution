@@ -5,21 +5,29 @@ module Types
     class PipelineType < BaseObject
       graphql_name 'Pipeline'
 
+      implements PipelineInterface
+
       connection_type_class Types::CountableConnectionType
 
       authorize :read_pipeline
       present_using ::Ci::PipelinePresenter
 
+      def self.authorization_scopes
+        super + [:ai_workflows]
+      end
+
       expose_permissions Types::PermissionTypes::Ci::Pipeline
 
       field :id, GraphQL::Types::ID, null: false,
-        description: 'ID of the pipeline.'
+        description: 'ID of the pipeline.',
+        scopes: [:api, :read_api, :ai_workflows]
 
       field :iid, GraphQL::Types::String, null: false,
         description: 'Internal ID of the pipeline.'
 
       field :name, GraphQL::Types::String, null: true,
-        description: 'Name of the pipeline.'
+        description: 'Name of the pipeline.',
+        scopes: [:api, :read_api, :ai_workflows]
 
       field :sha, GraphQL::Types::String, null: true,
         description: "SHA of the pipeline's commit." do
@@ -58,7 +66,8 @@ module Types
         description: 'Coverage percentage.'
 
       field :created_at, Types::TimeType, null: false,
-        description: "Timestamp of the pipeline's creation."
+        description: "Timestamp of the pipeline's creation.",
+        scopes: [:api, :read_api, :ai_workflows]
 
       field :updated_at, Types::TimeType, null: false,
         description: "Timestamp of the pipeline's last activity."
@@ -139,7 +148,7 @@ module Types
       field :path, GraphQL::Types::String, null: true,
         description: "Relative path to the pipeline's page."
 
-      field :commit, Types::CommitType, null: true,
+      field :commit, Types::Repositories::CommitType, null: true,
         description: "Git commit of the pipeline.",
         calls_gitaly: true
 
@@ -175,8 +184,11 @@ module Types
         description: 'Reference path to the branch from which the pipeline was triggered.',
         method: :source_ref_path
 
-      field :warning_messages, [Types::Ci::PipelineMessageType], null: true,
+      field :warning_messages, Types::Ci::PipelineMessageType.connection_type, null: true,
         description: 'Pipeline warning messages.'
+
+      field :error_messages, Types::Ci::PipelineMessageType.connection_type, null: true,
+        description: 'Pipeline error messages.'
 
       field :merge_request_event_type, Types::Ci::PipelineMergeRequestEventTypeEnum, null: true,
         description: "Event type of the pipeline associated with a merge request."
@@ -188,6 +200,8 @@ module Types
       field :triggered_by_path, GraphQL::Types::String, null: true, description: "Path that triggered the pipeline."
 
       field :source, GraphQL::Types::String, null: true, description: "Source of the pipeline."
+
+      field :type, GraphQL::Types::String, null: false, description: "Type of the pipeline."
 
       field :child, GraphQL::Types::Boolean, null: false, method: :child?, description: "If the pipeline is a child or not."
 
@@ -211,6 +225,17 @@ module Types
         BatchLoader::GraphQL.wrap(object.commit)
       end
 
+      def error_messages
+        BatchLoader::GraphQL.for(object).batch do |pipelines, loader|
+          # rubocop: disable CodeReuse/ActiveRecord -- no need to bloat the Pipeline model, we only need this functionality for GraphQL
+          messages = ::Ci::PipelineMessage.where(pipeline: pipelines, severity: :error)
+          # rubocop: enable CodeReuse/ActiveRecord
+          pipelines.each do |pipeline|
+            loader.call(pipeline, messages.select { |m| m.pipeline_id == pipeline.id })
+          end
+        end
+      end
+
       def detailed_status
         object.detailed_status(current_user)
       end
@@ -223,8 +248,16 @@ module Types
         ::Gitlab::Routing.url_helpers.project_commit_path(object.project, object.sha)
       end
 
-      def path
-        ::Gitlab::Routing.url_helpers.project_pipeline_path(object.project, object)
+      def warning_messages
+        BatchLoader::GraphQL.for(object).batch do |pipelines, loader|
+          # rubocop: disable CodeReuse/ActiveRecord -- context specific
+          messages = ::Ci::PipelineMessage.where(pipeline: pipelines, severity: :warning)
+          # rubocop: enable CodeReuse/ActiveRecord
+
+          pipelines.each do |pipeline|
+            loader.call(pipeline, messages.select { |m| m.pipeline_id == pipeline.id })
+          end
+        end
       end
 
       def job(id: nil, name: nil)

@@ -1,4 +1,4 @@
-import { GlEmptyState } from '@gitlab/ui';
+import { GlEmptyState, GlToggle } from '@gitlab/ui';
 import waitForPromises from 'helpers/wait_for_promises';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { DEFAULT_ASSIGNED_POLICY_PROJECT } from 'ee/security_orchestration/constants';
@@ -6,12 +6,21 @@ import EditorComponent from 'ee/security_orchestration/components/policy_editor/
 import ActionSection from 'ee/security_orchestration/components/policy_editor/pipeline_execution/action/action_section.vue';
 import RuleSection from 'ee/security_orchestration/components/policy_editor/pipeline_execution/rule/rule_section.vue';
 import EditorLayout from 'ee/security_orchestration/components/policy_editor/editor_layout.vue';
+import SkipCiSelector from 'ee/security_orchestration/components/policy_editor/skip_ci_selector.vue';
 import {
   DEFAULT_PIPELINE_EXECUTION_POLICY,
+  DEFAULT_SCHEDULE,
+  DEFAULT_VARIABLES_OVERRIDE_STATE,
+  INJECT,
+  PIPELINE_EXECUTION_SCHEDULE_POLICY,
+  SCHEDULE,
   SUFFIX_NEVER,
   SUFFIX_ON_CONFLICT,
 } from 'ee/security_orchestration/components/policy_editor/pipeline_execution/constants';
-import { doesFileExist } from 'ee/security_orchestration/components/policy_editor/utils';
+import {
+  doesFileExist,
+  policyBodyToYaml,
+} from 'ee/security_orchestration/components/policy_editor/utils';
 import { SECURITY_POLICY_ACTIONS } from 'ee/security_orchestration/components/policy_editor/constants';
 
 import { ASSIGNED_POLICY_PROJECT } from 'ee_jest/security_orchestration/mocks/mock_data';
@@ -19,8 +28,17 @@ import {
   mockPipelineExecutionManifest,
   mockWithoutRefPipelineExecutionManifest,
   mockWithoutRefPipelineExecutionObject,
+  mockInvalidPipelineExecutionObject,
+  mockSchedulePipelineExecutionManifest,
+  mockDefaultSchedulePipelineExecutionManifest,
+  mockSchedulePipelineExecutionObject,
   customYamlUrlParams,
 } from 'ee_jest/security_orchestration/mocks/mock_pipeline_execution_policy_data';
+import { fromYaml } from 'ee/security_orchestration/components/utils';
+import {
+  DEFAULT_REVERSED_SKIP_SI_CONFIGURATION,
+  POLICY_TYPE_COMPONENT_OPTIONS,
+} from 'ee/security_orchestration/components/constants';
 import { goToYamlMode } from '../policy_editor_helper';
 
 jest.mock('ee/security_orchestration/components/policy_editor/utils', () => ({
@@ -43,11 +61,13 @@ describe('EditorComponent', () => {
   const policyEditorEmptyStateSvgPath = 'path/to/svg';
   const scanPolicyDocumentationPath = 'path/to/docs';
   const defaultProjectPath = 'path/to/project';
+  const defaultSchedules = [{ type: 'weekly', days: ['Monday'] }];
 
   const factory = ({ propsData = {}, provide = {} } = {}) => {
     wrapper = shallowMountExtended(EditorComponent, {
       propsData: {
         assignedPolicyProject: DEFAULT_ASSIGNED_POLICY_PROJECT,
+        selectedPolicyType: POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter,
         isCreating: false,
         isDeleting: false,
         isEditing: false,
@@ -59,6 +79,9 @@ describe('EditorComponent', () => {
         policyEditorEmptyStateSvgPath,
         scanPolicyDocumentationPath,
         ...provide,
+      },
+      stubs: {
+        SkipCiSelector,
       },
     });
   };
@@ -78,6 +101,8 @@ describe('EditorComponent', () => {
   const findPolicyEditorLayout = () => wrapper.findComponent(EditorLayout);
   const findActionSection = () => wrapper.findComponent(ActionSection);
   const findRuleSection = () => wrapper.findComponent(RuleSection);
+  const findDisabledAction = () => wrapper.findByTestId('disabled-action');
+  const findSkipCiSelector = () => wrapper.findComponent(SkipCiSelector);
 
   describe('when url params are passed', () => {
     beforeEach(() => {
@@ -135,16 +160,24 @@ describe('EditorComponent', () => {
   });
 
   describe('rule mode', () => {
+    const error =
+      'The current YAML syntax is invalid so you cannot edit the actions in rule mode. To resolve the issue, switch to YAML mode and fix the syntax.';
+
     it('renders the editor', () => {
       factory();
       expect(findPolicyEditorLayout().exists()).toBe(true);
       expect(findActionSection().exists()).toBe(true);
       expect(findRuleSection().exists()).toBe(true);
       expect(findEmptyState().exists()).toBe(false);
+      expect(findDisabledAction().props()).toEqual({ disabled: false, error });
     });
 
-    it('renders the default policy editor layout', () => {
+    it('renders the default policy editor layout with variables', () => {
       factory();
+
+      expect(findActionSection().props('variablesOverride')).toEqual(
+        DEFAULT_VARIABLES_OVERRIDE_STATE,
+      );
       const editorLayout = findPolicyEditorLayout();
       expect(editorLayout.exists()).toBe(true);
       expect(editorLayout.props()).toEqual(
@@ -163,10 +196,114 @@ describe('EditorComponent', () => {
       expect(findPolicyEditorLayout().props('policy').name).toBe(name);
       expect(findPolicyEditorLayout().props('yamlEditorValue')).toContain(`name: ${name}`);
     });
+
+    it('disables the action if there is an action validation error', () => {
+      factoryWithExistingPolicy({ policy: mockInvalidPipelineExecutionObject });
+      expect(findDisabledAction().props()).toEqual({ disabled: true, error });
+      expect(findActionSection().exists()).toBe(true);
+      expect(findActionSection().props('variablesOverride')).toEqual({
+        allowed: false,
+        exceptions: [],
+      });
+    });
+
+    it('passes variables override to action section', () => {
+      const mockWithVariablesOverrides = {
+        ...mockWithoutRefPipelineExecutionObject,
+        variables_override: DEFAULT_VARIABLES_OVERRIDE_STATE,
+      };
+
+      factory({
+        propsData: {
+          existingPolicy: { ...mockWithVariablesOverrides },
+        },
+      });
+
+      expect(findActionSection().props('variablesOverride')).toEqual(
+        DEFAULT_VARIABLES_OVERRIDE_STATE,
+      );
+    });
+  });
+
+  describe('rule section', () => {
+    it('passes the strategy to rule section', () => {
+      factory();
+      expect(findRuleSection().props('strategy')).toBe(INJECT);
+    });
+
+    it('passes schedules prop', () => {
+      factoryWithExistingPolicy({ policy: { schedules: defaultSchedules } });
+      expect(findRuleSection().props('schedules')).toEqual(defaultSchedules);
+    });
+
+    it('updates "schedules" in policy', async () => {
+      factory();
+      expect(findPolicyEditorLayout().props('policy')).not.toContain('schedules');
+      await findRuleSection().vm.$emit('changed', defaultSchedules[0]);
+      expect(findPolicyEditorLayout().props('policy')).toEqual(
+        expect.objectContaining({ schedules: [defaultSchedules[0]] }),
+      );
+    });
+
+    it('updates "schedules" in YAML', async () => {
+      factory();
+      expect(findPolicyEditorLayout().props('yamlEditorValue')).not.toContain('schedules');
+      await findRuleSection().vm.$emit('changed', defaultSchedules[0]);
+      expect(findPolicyEditorLayout().props('yamlEditorValue')).toContain(
+        '    schedules:\n      - type: weekly\n        days:\n          - Monday',
+      );
+    });
+  });
+
+  describe('action section', () => {
+    it('adds "schedules" property if strategy is updated to "schedule"', async () => {
+      factory();
+      expect(findPolicyEditorLayout().props('policy')).not.toHaveProperty('schedules');
+      await findActionSection().vm.$emit('update-strategy', SCHEDULE);
+      expect(findPolicyEditorLayout().props('policy')).toEqual(
+        expect.objectContaining({ schedules: [DEFAULT_SCHEDULE] }),
+      );
+      // Verify pipeline_config_strategy is removed
+      expect(findPolicyEditorLayout().props('policy')).not.toHaveProperty(
+        'pipeline_config_strategy',
+      );
+    });
+
+    it('removes "schedules" property if strategy is updated to "inject_policy" from "schedule"', async () => {
+      factory();
+      // First set to SCHEDULE
+      await findActionSection().vm.$emit('update-strategy', SCHEDULE);
+      expect(findPolicyEditorLayout().props('policy')).toHaveProperty('schedules');
+      expect(findPolicyEditorLayout().props('policy')).not.toHaveProperty(
+        'pipeline_config_strategy',
+      );
+
+      // Then change to INJECT
+      await findActionSection().vm.$emit('update-strategy', INJECT);
+      expect(findPolicyEditorLayout().props('policy')).toEqual(
+        expect.objectContaining({ pipeline_config_strategy: INJECT }),
+      );
+      expect(findPolicyEditorLayout().props('policy')).not.toHaveProperty('schedules');
+    });
+
+    it('updates the policy type when strategy changes', async () => {
+      factory();
+      // Set to SCHEDULE
+      await findActionSection().vm.$emit('update-strategy', SCHEDULE);
+      expect(findPolicyEditorLayout().props('yamlEditorValue')).toContain(
+        PIPELINE_EXECUTION_SCHEDULE_POLICY,
+      );
+
+      // Change to INJECT
+      await findActionSection().vm.$emit('update-strategy', INJECT);
+      expect(findPolicyEditorLayout().props('yamlEditorValue')).toContain(
+        POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter,
+      );
+    });
   });
 
   describe('yaml mode', () => {
-    it('updates the policy', async () => {
+    it('updates a non-schedule policy', async () => {
       factory();
       await findPolicyEditorLayout().vm.$emit(
         'update-yaml',
@@ -177,6 +314,15 @@ describe('EditorComponent', () => {
       );
       expect(findPolicyEditorLayout().props('yamlEditorValue')).toBe(
         mockWithoutRefPipelineExecutionManifest,
+      );
+    });
+
+    it('updates a schedule policy', async () => {
+      factory();
+      await findPolicyEditorLayout().vm.$emit('update-yaml', mockSchedulePipelineExecutionManifest);
+      expect(findPolicyEditorLayout().props('policy')).toEqual(mockSchedulePipelineExecutionObject);
+      expect(findPolicyEditorLayout().props('yamlEditorValue')).toBe(
+        mockSchedulePipelineExecutionManifest,
       );
     });
   });
@@ -197,18 +343,38 @@ describe('EditorComponent', () => {
   });
 
   describe('modifying a policy', () => {
-    it.each`
-      status                           | action                            | event              | factoryFn                    | yamlEditorValue
-      ${'creating a new policy'}       | ${undefined}                      | ${'save-policy'}   | ${factory}                   | ${DEFAULT_PIPELINE_EXECUTION_POLICY}
-      ${'updating an existing policy'} | ${undefined}                      | ${'save-policy'}   | ${factoryWithExistingPolicy} | ${mockWithoutRefPipelineExecutionManifest}
-      ${'deleting an existing policy'} | ${SECURITY_POLICY_ACTIONS.REMOVE} | ${'remove-policy'} | ${factoryWithExistingPolicy} | ${mockWithoutRefPipelineExecutionManifest}
-    `('emits "save" when $status', async ({ action, event, factoryFn, yamlEditorValue }) => {
-      factoryFn();
-      findPolicyEditorLayout().vm.$emit(event);
-      await waitForPromises();
-      expect(wrapper.emitted('save')).toEqual([
-        [{ action, extraMergeRequestInput: null, policy: yamlEditorValue }],
-      ]);
+    describe('non-schedule policy', () => {
+      it.each`
+        status                                  | action                            | event              | factoryFn                    | yamlEditorValue
+        ${'creating a new non-schedule policy'} | ${undefined}                      | ${'save-policy'}   | ${factory}                   | ${policyBodyToYaml(fromYaml({ manifest: DEFAULT_PIPELINE_EXECUTION_POLICY, type: POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter, addIds: false }))}
+        ${'updating an existing policy'}        | ${undefined}                      | ${'save-policy'}   | ${factoryWithExistingPolicy} | ${mockWithoutRefPipelineExecutionManifest}
+        ${'deleting an existing policy'}        | ${SECURITY_POLICY_ACTIONS.REMOVE} | ${'remove-policy'} | ${factoryWithExistingPolicy} | ${mockWithoutRefPipelineExecutionManifest}
+      `('emits "save" when $status', async ({ action, event, factoryFn, yamlEditorValue }) => {
+        factoryFn();
+        findPolicyEditorLayout().vm.$emit(event);
+        await waitForPromises();
+        expect(wrapper.emitted('save')).toEqual([
+          [{ action, extraMergeRequestInput: null, policy: yamlEditorValue }],
+        ]);
+      });
+    });
+
+    describe('schedule policy', () => {
+      it('emits "save" when creating a new schedule policy', async () => {
+        factory();
+        await findActionSection().vm.$emit('update-strategy', SCHEDULE);
+        findPolicyEditorLayout().vm.$emit('save-policy');
+        await waitForPromises();
+        expect(wrapper.emitted('save')).toEqual([
+          [
+            {
+              action: undefined,
+              extraMergeRequestInput: null,
+              policy: mockDefaultSchedulePipelineExecutionManifest,
+            },
+          ],
+        ]);
+      });
     });
   });
 
@@ -247,7 +413,7 @@ describe('EditorComponent', () => {
         await findPolicyEditorLayout().vm.$emit('update-yaml', mockPipelineExecutionManifest);
 
         expect(doesFileExist).toHaveBeenCalledWith({
-          filePath: 'test_path',
+          filePath: 'pipeline_execution_jobs.yml',
           fullPath: 'gitlab-policies/js6',
           ref: 'main',
         });
@@ -269,6 +435,16 @@ describe('EditorComponent', () => {
           fullPath: 'GitLab.org/GitLab',
           ref: 'main',
         });
+      });
+
+      it('does not render variables control for exiting policy if it is not specified in yaml', () => {
+        factory({
+          propsData: {
+            existingPolicy: { ...mockWithoutRefPipelineExecutionObject },
+          },
+        });
+
+        expect(findActionSection().props('variablesOverride')).toEqual(undefined);
       });
 
       it.each`
@@ -298,6 +474,78 @@ describe('EditorComponent', () => {
     it('selects suffix strategy', () => {
       findActionSection().vm.$emit('changed', 'suffix', SUFFIX_NEVER);
       expect(findPolicyEditorLayout().props('policy').suffix).toEqual(SUFFIX_NEVER);
+    });
+  });
+
+  describe('skip ci configuration', () => {
+    it('renders the skip ci configuration if not a scheduled pipeline policy', () => {
+      factory();
+
+      expect(findSkipCiSelector().exists()).toBe(true);
+      expect(findSkipCiSelector().props('skipCiConfiguration')).toEqual({
+        allowed: false,
+      });
+      expect(findSkipCiSelector().findComponent(GlToggle).props('value')).toBe(
+        !DEFAULT_REVERSED_SKIP_SI_CONFIGURATION.allowed,
+      );
+    });
+
+    it('does not render the skip ci configuration if not a scheduled pipeline policy', () => {
+      factory({ propsData: { existingPolicy: { ...mockSchedulePipelineExecutionObject } } });
+
+      expect(findSkipCiSelector().exists()).toBe(false);
+    });
+  });
+
+  describe('new yaml format with type as a wrapper', () => {
+    beforeEach(() => {
+      factory();
+    });
+
+    it('renders default yaml in new format', () => {
+      expect(findPolicyEditorLayout().props('yamlEditorValue')).toBe(
+        DEFAULT_PIPELINE_EXECUTION_POLICY,
+      );
+    });
+
+    it('converts new policy format to old policy format when saved', async () => {
+      findPolicyEditorLayout().vm.$emit('save-policy');
+      await waitForPromises();
+
+      expect(wrapper.emitted('save')).toEqual([
+        [
+          {
+            action: undefined,
+            extraMergeRequestInput: null,
+            policy: `name: ''
+description: ''
+enabled: true
+pipeline_config_strategy: inject_policy
+content:
+  include:
+    - project: ''
+skip_ci:
+  allowed: false
+variables_override:
+  allowed: false
+  exceptions: []
+type: pipeline_execution_policy
+`,
+          },
+        ],
+      ]);
+    });
+  });
+
+  describe('advanced editor', () => {
+    it('enables advanced editor mode', () => {
+      factory({
+        propsData: {
+          advancedEditorEnabled: true,
+        },
+      });
+
+      expect(findPolicyEditorLayout().props('advancedEditorEnabled')).toBe(true);
     });
   });
 });

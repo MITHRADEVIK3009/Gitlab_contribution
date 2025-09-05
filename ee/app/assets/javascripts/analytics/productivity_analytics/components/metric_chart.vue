@@ -93,7 +93,7 @@ export default {
       <template v-else>
         <gl-collapsible-listbox
           v-if="hasMetricTypes"
-          class="metric-dropdown gl-mb-4"
+          class="metric-dropdown gl-mb-4 gl-w-full sm:gl-w-auto"
           fluid-width
           is-check-centered
           toggle-class="dropdown-menu-toggle !gl-w-full"
@@ -103,7 +103,7 @@ export default {
           @select="$emit('metricTypeChange', $event)"
         />
 
-        <p v-if="description" class="text-muted">{{ description }}</p>
+        <p v-if="description" class="gl-text-subtle">{{ description }}</p>
         <div ref="chart">
           <slot v-if="hasChartData"></slot>
         </div>

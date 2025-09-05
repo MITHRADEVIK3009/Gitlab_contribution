@@ -43,10 +43,7 @@ events:
   unique: user.id
 - name: incident_management_timeline_event_deleted
   unique: user.id
-distribution:
-- ce
-- ee
-tier:
+tiers:
 - free
 - premium
 - ultimate

@@ -22,12 +22,15 @@ module Namespaces
 
       override :username_prefix
       def username_prefix
-        "service_account_#{namespace.type.downcase}_#{namespace.id}"
+        "#{User::SERVICE_ACCOUNT_PREFIX}_#{namespace.type.downcase}_#{namespace.id}"
       end
 
       override :default_user_params
       def default_user_params
-        super.merge(provisioned_by_group_id: params[:namespace_id])
+        super.merge(
+          group_id: params[:namespace_id],
+          provisioned_by_group_id: params[:namespace_id]
+        )
       end
 
       override :error_messages

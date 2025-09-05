@@ -18,25 +18,26 @@
  */
 import { GlButton, GlSkeletonLoader, GlTooltipDirective, GlIcon } from '@gitlab/ui';
 import $ from 'jquery';
-// eslint-disable-next-line no-restricted-imports
-import { mapGetters, mapActions, mapState } from 'vuex';
+import { mapActions, mapState } from 'pinia';
 import SafeHtml from '~/vue_shared/directives/safe_html';
 import descriptionVersionHistoryMixin from 'ee_else_ce/notes/mixins/description_version_history';
 import axios from '~/lib/utils/axios_utils';
 import { __ } from '~/locale';
 import NoteHeader from '~/notes/components/note_header.vue';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { renderGFM } from '~/behaviors/markdown/render_gfm';
+import { useNotes } from '~/notes/store/legacy_notes';
 import TimelineEntryItem from './timeline_entry_item.vue';
 
 const MAX_VISIBLE_COMMIT_LIST_COUNT = 3;
 const ICON_COLORS = {
-  check: 'gl-bg-green-100 gl-text-green-700 icon-success',
-  'merge-request-close': 'gl-bg-red-100 gl-text-red-700 icon-danger',
-  merge: 'gl-bg-blue-100 gl-text-blue-700 icon-info',
-  'issue-close': 'gl-bg-blue-100 gl-text-blue-700 icon-info',
-  issues: 'gl-bg-green-100 gl-text-green-700 icon-success',
-  error: 'gl-bg-red-100 gl-text-red-700 icon-danger',
+  check: 'system-note-icon-success',
+  'merge-request-close': 'system-note-icon-danger',
+  merge: 'system-note-icon-info',
+  'issue-close': 'system-note-icon-info',
+  issues: 'system-note-icon-success',
+  error: 'system-note-icon-danger',
+  'review-warning': 'system-note-icon-warning',
+  'comment-lines': 'system-note-icon-info',
 };
 
 export default {
@@ -55,7 +56,7 @@ export default {
     GlTooltip: GlTooltipDirective,
     SafeHtml,
   },
-  mixins: [descriptionVersionHistoryMixin, glFeatureFlagsMixin()],
+  mixins: [descriptionVersionHistoryMixin],
   props: {
     note: {
       type: Object,
@@ -71,8 +72,7 @@ export default {
     };
   },
   computed: {
-    ...mapGetters(['targetNoteHash', 'descriptionVersions', 'getNoteableData']),
-    ...mapState(['isLoadingDescriptionVersion']),
+    ...mapState(useNotes, ['targetNoteHash', 'descriptionVersions', 'isLoadingDescriptionVersion']),
     noteAnchorId() {
       return `note_${this.note.id}`;
     },
@@ -101,11 +101,8 @@ export default {
     deleteButtonClasses() {
       return this.singleLineDescription ? 'gl-top-5 gl-right-2 gl-mt-2' : 'gl-top-6 gl-right-3';
     },
-    isMergeRequest() {
-      return this.getNoteableData.noteableType === 'MergeRequest';
-    },
     iconBgClass() {
-      return ICON_COLORS[this.note.system_note_icon_name] || 'gl-bg-gray-50 gl-text-gray-600';
+      return ICON_COLORS[this.note.system_note_icon_name] || 'gl-text-subtle';
     },
     systemNoteIconName() {
       let icon = this.note.system_note_icon_name;
@@ -124,7 +121,8 @@ export default {
     renderGFM(this.$refs['gfm-content']);
   },
   methods: {
-    ...mapActions(['fetchDescriptionVersion', 'softDeleteDescriptionVersion']),
+    // eslint-disable-next-line vue/no-unused-properties -- These are used by the `descriptionVersionHistoryMixin` mixin
+    ...mapActions(useNotes, ['fetchDescriptionVersion', 'softDeleteDescriptionVersion']),
     async toggleDiff() {
       this.showLines = !this.showLines;
 
@@ -140,7 +138,6 @@ export default {
       }
     },
   },
-  userColorSchemeClass: window.gon.user_color_scheme,
 };
 </script>
 
@@ -149,7 +146,7 @@ export default {
     :id="noteAnchorId"
     :class="{
       target: isTargetNote,
-      'pr-0': shouldShowDescriptionVersion,
+      '!gl-pr-0': shouldShowDescriptionVersion,
     }"
     class="system-note"
   >
@@ -158,7 +155,7 @@ export default {
         iconBgClass,
         {
           'system-note-icon -gl-mt-1 gl-ml-2 gl-h-6 gl-w-6': isAllowedIcon,
-          'system-note-dot -gl-top-1 gl-ml-4 gl-mt-3 gl-h-3 gl-w-3 gl-border-2 gl-border-solid gl-border-gray-50 gl-bg-gray-900':
+          'system-note-dot -gl-top-1 gl-ml-4 gl-mt-3 gl-h-3 gl-w-3 gl-border-2 gl-border-solid gl-border-subtle':
             !isAllowedIcon,
         },
       ]"
@@ -177,7 +174,7 @@ export default {
           :author="note.author"
           :created-at="note.created_at"
           :note-id="note.id"
-          :is-system-note="true"
+          is-system-note
           :is-imported="note.imported"
         >
           <span ref="gfm-content" v-safe-html="actionTextHtml"></span>
@@ -207,7 +204,10 @@ export default {
           </template>
         </note-header>
       </div>
-      <div class="note-body gl-pb-3 gl-pl-3">
+      <div
+        class="note-body gl-pb-0 gl-pl-3"
+        :class="{ '!gl-block': showLines || shouldShowDescriptionVersion }"
+      >
         <div
           v-safe-html="note.note_html"
           :class="{
@@ -218,7 +218,7 @@ export default {
         ></div>
         <div v-if="hasMoreCommits" class="flex-list">
           <div
-            class="flex-row gl-relative gl-z-2 gl-cursor-pointer gl-pl-4 gl-pt-3 gl-text-link hover:gl-underline"
+            class="gl-relative gl-z-2 gl-cursor-pointer !gl-flex-row gl-pl-4 gl-pt-3 gl-text-link hover:gl-underline"
             @click="expanded = !expanded"
           >
             <gl-icon :name="toggleIcon" :size="12" class="gl-mr-2" />
@@ -254,11 +254,10 @@ export default {
         </div>
         <div
           v-if="lines.length && showLines"
-          class="gl-my-2 gl-mr-5 gl-overflow-hidden gl-overflow-visible gl-rounded-small gl-border-1 gl-border-solid gl-border-gray-200 gl-pl-0"
+          class="gl-my-2 gl-mr-5 gl-overflow-hidden gl-overflow-visible gl-rounded-small gl-border-1 gl-border-solid gl-border-strong gl-pl-0"
         >
           <table
-            :class="$options.userColorSchemeClass"
-            class="code js-syntax-highlight"
+            class="code code-syntax-highlight-theme js-syntax-highlight"
             data-testid="outdated-lines"
           >
             <tr v-for="line in lines" v-once :key="line.line_code" class="line_holder">

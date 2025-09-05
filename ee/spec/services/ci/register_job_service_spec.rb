@@ -14,7 +14,12 @@ RSpec.describe Ci::RegisterJobService, '#execute', feature_category: :continuous
   end
 
   let!(:pipeline) { create(:ci_empty_pipeline, project: project) }
-  let!(:pending_build) { create(:ci_build, :pending, :queued, pipeline: pipeline) }
+  let(:id_tokens) { nil }
+  let(:secrets) { nil }
+
+  let!(:pending_build) do
+    create(:ee_ci_build, :pending, :queued, pipeline: pipeline, id_tokens: id_tokens, secrets: secrets)
+  end
 
   shared_examples 'namespace minutes quota' do
     context 'shared runners minutes limit' do
@@ -190,18 +195,16 @@ RSpec.describe Ci::RegisterJobService, '#execute', feature_category: :continuous
       end
 
       context 'when build has secrets defined' do
-        before do
-          pending_build.update!(
-            secrets: {
-              DATABASE_PASSWORD: {
-                vault: {
-                  engine: { name: 'kv-v2', path: 'kv-v2' },
-                  path: 'production/db',
-                  field: 'password'
-                }
+        let(:secrets) do
+          {
+            DATABASE_PASSWORD: {
+              vault: {
+                engine: { name: 'kv-v2', path: 'kv-v2' },
+                path: 'production/db',
+                field: 'password'
               }
             }
-          )
+          }
         end
 
         context 'when there is Vault server provided' do
@@ -217,14 +220,26 @@ RSpec.describe Ci::RegisterJobService, '#execute', feature_category: :continuous
           end
         end
 
+        context 'when there is no Vault server provided' do
+          it 'does not pick the build and drops the build during the validation before assigning runner' do
+            result = service.execute(params).build
+
+            aggregate_failures do
+              expect(result).to be_nil
+              expect(pending_build.reload).to be_failed
+              expect(pending_build.failure_reason).to eq('secrets_provider_not_found')
+              expect(pending_build).to be_secrets_provider_not_found
+            end
+          end
+        end
+
         context 'when build has id_tokens defined and there is secrets provider defined' do
+          let(:id_tokens) { { 'TEST_ID_TOKEN' => { aud: 'https://client.test' } } }
+
           before do
             rsa_key = OpenSSL::PKey::RSA.generate(3072).to_s
             stub_application_setting(ci_jwt_signing_key: rsa_key)
 
-            pending_build.metadata.update!(
-              id_tokens: { 'TEST_ID_TOKEN' => { aud: 'https://client.test' } }
-            )
             create(:ci_variable, project: project, key: 'VAULT_SERVER_URL', value: 'https://vault.example.com')
           end
 
@@ -239,10 +254,54 @@ RSpec.describe Ci::RegisterJobService, '#execute', feature_category: :continuous
           end
 
           it_behaves_like 'it injects to JWT an expiry time eq', 3699
+
+          it 'computes the JWT tokens ONLY after the runner is assigned and build timeout metadata is set' do
+            allow_next_found_instance_of(Ci::Build) do |pending_build|
+              expect(pending_build).to receive(:run!).ordered.and_call_original
+              expect(pending_build).to receive(:update_timeout_state).ordered
+              expect(pending_build).to receive(:job_jwt_variables).ordered.and_call_original
+            end
+
+            service.execute(params).build
+          end
+
+          context 'when FF `ci_use_new_job_update_timeout_state` is disabled' do
+            before do
+              stub_feature_flags(ci_use_new_job_update_timeout_state: false)
+            end
+
+            it 'computes the JWT tokens ONLY after the runner is assigned and build timeout metadata is set' do
+              stubbed_build_metadata = instance_double(Ci::BuildMetadata)
+
+              allow_next_found_instance_of(Ci::Build) do |pending_build|
+                expect(pending_build).to receive(:run!).ordered.and_call_original
+                expect(pending_build).to receive(:ensure_metadata).ordered.and_return(stubbed_build_metadata)
+                expect(stubbed_build_metadata).to receive(:update_timeout_state).ordered
+                expect(pending_build).to receive(:job_jwt_variables).ordered.and_call_original
+              end
+
+              service.execute(params).build
+            end
+          end
         end
       end
 
       context 'when build has no secrets defined' do
+        it 'picks the build' do
+          build = service.execute(params).build
+
+          aggregate_failures do
+            expect(build).not_to be_nil
+            expect(build).to be_running
+          end
+        end
+      end
+
+      context 'when secrets management feature is NOT available' do
+        before do
+          stub_licensed_features(ci_secrets_management: false)
+        end
+
         it 'picks the build' do
           build = service.execute(params).build
 

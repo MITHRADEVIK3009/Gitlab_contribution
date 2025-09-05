@@ -58,13 +58,13 @@ export default {
         <gl-skeleton-loader :lines="9" />
       </template>
       <template #cell(index)="{ index }">
-        <span class="gl-text-size-h2 gl-text-gray-500">{{ index + 1 }}</span>
+        <span class="gl-text-size-h2 gl-text-subtle">{{ index + 1 }}</span>
       </template>
       <template #cell(runner)="{ item = {} }">
         <runner-full-name :runner="item" />
       </template>
       <template #cell(runningJobCount)="{ item = {}, value }">
-        <gl-link :href="item.jobsUrl">
+        <gl-link :href="item.webUrl">
           <ci-icon :status="$options.CI_ICON_STATUS" />
           {{ formatNumber(value) }}
         </gl-link>

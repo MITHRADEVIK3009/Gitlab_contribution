@@ -84,6 +84,9 @@ RSpec.describe Sbom::Component, type: :model, feature_category: :dependency_mana
     let_it_be(:occurrence_1) { create(:sbom_occurrence, component: component_1, project: project) }
     let_it_be(:component_2) { create(:sbom_component, name: "activesupport") }
     let_it_be(:occurrence) { create(:sbom_occurrence, component: component_2, project: project) }
+    let_it_be(:other_organization) { create(:organization) }
+    let_it_be(:duplicated_component) { create(:sbom_component, name: "activerecord", organization: other_organization) }
+    let_it_be(:occurrence_for_duplicate) { create(:sbom_occurrence, component: duplicated_component, project: project) }
 
     subject(:results) { described_class.by_namespace(thing, query) }
 
@@ -102,13 +105,36 @@ RSpec.describe Sbom::Component, type: :model, feature_category: :dependency_mana
         let(:query) { nil }
 
         it 'returns all components' do
-          expect(results).to match_array([component_1, component_2])
+          names = results.map(&:name)
+          expect(names).to match_array(%w[activerecord activesupport])
+        end
+      end
+    end
+
+    context 'when passed a project' do
+      let(:thing) { project }
+
+      context 'when given a query string' do
+        let(:query) { component_1.name }
+
+        it 'returns matching components' do
+          names = results.map(&:name)
+          expect(names).to match_array([query])
+        end
+      end
+
+      context 'when no query string is given' do
+        let(:query) { nil }
+
+        it 'returns all components' do
+          names = results.map(&:name)
+          expect(names).to match_array(%w[activerecord activesupport])
         end
       end
     end
 
     context 'when given anything else' do
-      let(:thing) { project }
+      let(:thing) { build(:user) }
       let(:query) { "active" }
 
       it 'returns no results' do

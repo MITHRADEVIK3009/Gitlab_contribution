@@ -1,5 +1,5 @@
 <script>
-import { GlAlert, GlButton, GlToggle } from '@gitlab/ui';
+import { GlAlert, GlButton, GlFormCheckbox } from '@gitlab/ui';
 import { __ } from '~/locale';
 import Tracking from '~/tracking';
 import MavenForm from 'ee_component/packages_and_registries/settings/project/components/maven_form.vue';
@@ -10,7 +10,7 @@ export default {
   components: {
     GlAlert,
     GlButton,
-    GlToggle,
+    GlFormCheckbox,
     MavenForm,
   },
   mixins: [Tracking.mixin()],
@@ -24,9 +24,6 @@ export default {
   data() {
     return {
       alertMessage: '',
-      tracking: {
-        label: 'dependendency_proxy_packages_settings',
-      },
       updateInProgress: false,
       enabled: this.data.enabled,
       mavenFormData: {
@@ -55,7 +52,9 @@ export default {
       this.alertMessage = message;
     },
     async submit() {
-      this.track('submit_dependency_proxy_packages_settings');
+      this.track('submit_dependency_proxy_packages_settings', {
+        label: 'dependendency_proxy_packages_settings',
+      });
       this.updateInProgress = true;
       this.alertMessage = '';
       await this.$apollo
@@ -95,9 +94,11 @@ export default {
     >
       {{ alertMessage }}
     </gl-alert>
-    <gl-toggle v-model="enabled" :label="s__('DependencyProxy|Enable Dependency Proxy')" />
+    <gl-form-checkbox v-model="enabled">
+      {{ s__('DependencyProxy|Enable Dependency Proxy') }}
+    </gl-form-checkbox>
     <maven-form v-model="mavenFormData" />
-    <div class="gl-mt-6 gl-flex gl-items-center">
+    <div class="gl-mt-5 gl-flex gl-items-center">
       <gl-button
         type="submit"
         :disabled="updateInProgress"

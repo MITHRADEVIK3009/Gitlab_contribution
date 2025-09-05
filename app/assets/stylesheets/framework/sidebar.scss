@@ -1,3 +1,5 @@
+@use "sass:map";
+
 .content-wrapper {
   width: 100%;
 
@@ -25,6 +27,8 @@
 
   &:not(.is-merge-request) {
     @include media-breakpoint-up(sm) {
+      @apply gl-border-l;
+
       &:not(.wiki-sidebar):not(.build-sidebar):not(.issuable-bulk-update-sidebar) .content-wrapper {
         padding-right: $right-sidebar-collapsed-width;
       }
@@ -33,7 +37,7 @@
 
   .sidebar-collapsed-icon {
     .btn {
-      background-color: $gray-10;
+      @apply gl-bg-subtle;
     }
 
     &:not(.disabled) {
@@ -100,7 +104,9 @@
 }
 
 .right-sidebar {
-  @apply gl-border-l;
+  &:where(.right-sidebar-expanded) {
+    @apply gl-border-l;
+  }
 
   &.right-sidebar-merge-requests {
     @include media-breakpoint-up(lg) {
@@ -150,7 +156,7 @@
     .block {
       padding: 16px 0;
       width: 250px;
-      border-bottom: 1px solid $border-color;
+      @apply gl-border-b;
     }
   }
 
@@ -176,7 +182,7 @@
     font-weight: $gl-font-weight-bold;
 
     .gl-button {
-      color: $gl-text-color;
+      @apply gl-text-default;
     }
   }
 }
@@ -209,32 +215,24 @@
       position: absolute;
       top: $gl-padding;
       bottom: $gl-padding;
-      left: map-get($spacers, 2) - px-to-rem(1px);
+      left: map.get($spacers, 2) - px-to-rem(1px);
     }
 
     &-row {
-      margin-top: map-get($spacers, 3);
+      margin-top: map.get($spacers, 3);
 
       &:nth-child(1) {
         margin-top: 0;
       }
     }
 
-    $line-height: map-get($spacers, 4);
+    $line-height: map.get($spacers, 4);
 
     &-icon {
       height: $line-height;
       z-index: 1;
       position: relative;
       padding: $gl-padding-4 0;
-
-      &.opened {
-        color: $green-500;
-      }
-
-      &.closed {
-        color: $blue-500;
-      }
 
       svg {
         vertical-align: baseline;
@@ -252,16 +250,16 @@
   @apply gl-transition-width;
   height: $toggle-sidebar-height;
   padding: 0 $gl-padding;
-  background-color: $gray-10;
+  @apply gl-bg-subtle;
   border: 0;
-  color: $gl-text-color-secondary;
+  @apply gl-text-subtle;
   display: flex;
   align-items: center;
-  border-bottom: 1px solid $border-color;
+  @apply gl-border-b;
 
   &:hover {
-    background-color: $border-color;
-    color: $gl-text-color;
+    @apply gl-bg-strong;
+    @apply gl-text-default;
   }
 }
 
@@ -307,14 +305,6 @@
 
 .assignee-grid,
 .reviewer-grid {
-  [data-css-area='attention'] {
-    grid-area: attention;
-
-    button.selected svg {
-      fill: $orange-500;
-    }
-  }
-
   [data-css-area='user'] {
     grid-area: user;
   }
@@ -322,7 +312,7 @@
 
 @mixin right-sidebar {
   position: fixed;
-  bottom: calc(#{$calc-application-footer-height} + var(--mr-review-bar-height));
+  bottom: $calc-application-footer-height;
   right: 0;
   @apply gl-bg-default;
   z-index: 200;
@@ -356,7 +346,7 @@
     color: inherit;
 
     &:hover {
-      color: $blue-800;
+      @apply gl-text-link;
     }
   }
 
@@ -377,8 +367,8 @@
     height: 24px;
 
     &:hover {
-      color: $gl-text-color;
-      background: $gray-50;
+      @apply gl-text-default;
+      @apply gl-bg-strong;
     }
 
     &:hover,
@@ -443,7 +433,7 @@
   }
 
   .title {
-    color: $gl-text-color;
+    @apply gl-text-default;
     line-height: $gl-line-height-20;
 
     .avatar {
@@ -500,10 +490,10 @@
 
           .issuable-context-form {
             top: calc(#{$calc-application-header-height} + #{$mr-sticky-header-height});
-            height: calc(#{$calc-application-viewport-height} - #{$mr-sticky-header-height} - var(--mr-review-bar-height));
+            height: calc(#{$calc-application-viewport-height} - #{$mr-sticky-header-height});
             position: sticky;
             padding: 0 $gl-spacing-scale-3;
-            margin-bottom: calc((#{$content-wrapper-padding} * -1) + var(--mr-review-bar-height));
+            margin-bottom: calc((#{$content-wrapper-padding} * -1));
             overflow-y: auto;
             overscroll-behavior: contain;
           }
@@ -522,7 +512,7 @@
     }
 
     .no-value {
-      color: $gl-text-color-secondary;
+      @apply gl-text-subtle;
     }
 
     .sidebar-collapsed-icon {
@@ -585,7 +575,7 @@
     }
 
     .participants {
-      border-bottom: 1px solid $border-color;
+      @apply gl-border-b;
     }
 
     .hide-collapsed {
@@ -597,7 +587,7 @@
       height: $sidebar-toggle-height;
       margin-top: 0;
       margin-left: 0;
-      border-bottom: 1px solid $border-color;
+      @apply gl-border-b #{!important};
       border-radius: 0;
     }
 
@@ -623,18 +613,18 @@
       width: 100%;
       height: $sidebar-toggle-height;
       text-align: center;
-      color: $gl-text-color-secondary;
+      @apply gl-text-subtle;
 
       > svg {
-        fill: $gl-text-color-secondary;
+        @apply gl-fill-icon-subtle;
       }
 
       &:hover:not(.disabled),
       &:hover .todo-undone {
-        color: $gl-text-color;
+        @apply gl-text-default;
 
         > svg {
-          fill: $gl-text-color;
+          @apply gl-fill-icon-default;
         }
       }
 
@@ -774,11 +764,14 @@
 .reviewer-merge-icon,
 .assignee .merge-icon,
 .reviewer .merge-icon {
-  color: $orange-400;
+  color: var(--gl-status-warning-icon-color);
   position: absolute;
   bottom: -3px;
   right: -3px;
-  filter: drop-shadow(0 0 0.5px $white) drop-shadow(0 0 1px $white) drop-shadow(0 0 2px $white);
+  filter: drop-shadow(1px 0 0 var(--gl-background-color-default))
+          drop-shadow(-1px 0 0 var(--gl-background-color-default))
+          drop-shadow(0 -1px 0 var(--gl-background-color-default))
+          drop-shadow(0 1px 0 var(--gl-background-color-default));
 }
 
 .sidebar-help-wrap {
@@ -812,11 +805,11 @@
     svg {
       width: 16px;
       height: 16px;
-      fill: $gl-text-color-secondary;
+      @apply gl-fill-icon-subtle;
     }
 
     &:hover svg {
-      fill: $gl-text-color;
+      @apply gl-fill-icon-default;
     }
   }
 
@@ -824,7 +817,7 @@
     &.over_estimate {
       .time-remaining,
       .compare-value.spent {
-        color: $red-500;
+        @apply gl-text-danger;
       }
     }
   }
@@ -834,14 +827,3 @@
   }
 }
 
-@include media-breakpoint-down(sm) {
-  // Overriding the following rule with the negative margin
-  // https://gitlab.com/gitlab-org/gitlab/-/blob/146c43c931c3743a140529307aea616e4aa9ff21/app/assets/stylesheets/framework/sidebar.scss#L1-5
-  .container-fluid {
-    .issuable-list,
-    .issues-filters,
-    .epics-filters {
-      margin: 0 (-$gl-padding);
-    }
-  }
-}

@@ -2,8 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Chat, :saas, feature_category: :duo_chat do
-  let_it_be(:authorized_user) { create(:user) }
+RSpec.describe API::Chat, :saas, :with_current_organization, feature_category: :duo_chat do
+  let_it_be(:authorized_user) { create(:user, organizations: [current_organization]) }
   let_it_be(:tokens) do
     {
       api: create(:personal_access_token, scopes: %w[api], user: authorized_user),
@@ -13,8 +13,8 @@ RSpec.describe API::Chat, :saas, feature_category: :duo_chat do
     }
   end
 
-  let_it_be(:group) { create(:group_with_plan, :public, plan: :ultimate_plan) }
-  let_it_be(:project) { create(:project, :repository,  group: group) }
+  let_it_be(:group) { create(:group_with_plan, :public, plan: :ultimate_plan, organization: current_organization) }
+  let_it_be(:project) { create(:project, :repository,  group: group, organization: current_organization) }
   let_it_be(:issue) { create(:issue, project: project) }
   let_it_be(:merge_request) { create(:merge_request, source_project: project) }
   let_it_be(:commit) { project.commit }
@@ -136,6 +136,8 @@ RSpec.describe API::Chat, :saas, feature_category: :duo_chat do
       include_examples 'an unauthorized response'
 
       context 'and access token is provided' do
+        let_it_be(:cloud_connector_keys) { create(:cloud_connector_keys) }
+
         it_behaves_like 'an endpoint authenticated with token'
       end
     end
@@ -167,6 +169,7 @@ RSpec.describe API::Chat, :saas, feature_category: :duo_chat do
             role: ::Gitlab::Llm::AiMessage::ROLE_USER,
             ai_action: 'chat',
             user: current_user,
+            thread: an_instance_of(Ai::Conversation::Thread),
             context: an_object_having_attributes(resource: resource),
             client_subscription_id: nil,
             additional_context: an_object_having_attributes(
@@ -178,9 +181,8 @@ RSpec.describe API::Chat, :saas, feature_category: :duo_chat do
         it 'saves question in the chat storage' do
           post_api
 
-          expect(Gitlab::Llm::ChatStorage.new(authorized_user)
-                                         .last_conversation
-                                         .reverse.find { |message| message.role == 'user' }.content).to eq(content)
+          thread = authorized_user.ai_conversation_threads.last
+          expect(thread.messages.reverse.find { |message| message.role == 'user' }.content).to eq(content)
         end
 
         context 'with a referer URL' do
@@ -292,6 +294,29 @@ RSpec.describe API::Chat, :saas, feature_category: :duo_chat do
           end
 
           it 'sends resource to the chat' do
+            expect(chat_message).to receive(:save!)
+            expect(Gitlab::Llm::ChatMessage).to receive(:new).with(chat_message_params).and_return(chat_message)
+            expect(Llm::Internal::CompletionService).to receive(:new).with(chat_message, options).and_return(chat)
+            expect(chat).to receive(:execute)
+
+            post_api
+          end
+        end
+
+        context 'with a work item' do
+          let_it_be(:work_item) { create(:work_item, :epic, project: project) }
+          let!(:resource) { work_item }
+          let(:params) do
+            { content: content, resource_type: "work_item", resource_id: resource.id }
+          end
+
+          before_all do
+            project.add_developer(authorized_user)
+          end
+
+          it 'sends resource to the chat' do
+            stub_licensed_features(epics: true)
+
             expect(chat_message).to receive(:save!)
             expect(Gitlab::Llm::ChatMessage).to receive(:new).with(chat_message_params).and_return(chat_message)
             expect(Llm::Internal::CompletionService).to receive(:new).with(chat_message, options).and_return(chat)

@@ -6,12 +6,13 @@ module GitlabSubscriptions
     self.table_name = 'gitlab_subscription_histories'
 
     # `gitlab_subscription_created` change_type (id: 0) doesn't exist because there's no previous value before creation
-    enum change_type: {
+    enum :change_type, {
       gitlab_subscription_updated: 1,
       gitlab_subscription_destroyed: 2
     }
 
     belongs_to :namespace, optional: false
+    belongs_to :hosted_plan, class_name: 'Plan', inverse_of: :gitlab_subscription_histories
 
     validates :gitlab_subscription_id, presence: true
 
@@ -46,6 +47,14 @@ module GitlabSubscriptions
       last_seat_refresh_at
     ].freeze
 
+    scope :transitioning_to_plan_after, ->(plan, date) do
+      where(
+        change_type: change_types[:gitlab_subscription_updated],
+        hosted_plan: plan,
+        created_at: date.beginning_of_day..Time.current
+      )
+    end
+
     def self.create_from_change(change_type, attrs)
       create_attrs = attrs
         .slice(*TRACKED_ATTRIBUTES)
@@ -55,7 +64,7 @@ module GitlabSubscriptions
         create_attrs["gitlab_subscription_#{attr_name}"] = attrs[attr_name]
       end
 
-      SubscriptionHistory.create(create_attrs)
+      create(create_attrs)
     end
 
     def declarative_policy_subject

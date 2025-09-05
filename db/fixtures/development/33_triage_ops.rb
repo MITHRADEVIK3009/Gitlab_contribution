@@ -46,12 +46,13 @@ class Gitlab::Seeder::TriageOps
   OTHER_LABELS = <<~LABELS.split("\n")
     Community contribution
     documentation
-    ep::contributor tooling
-    ep::meta
-    ep::metrics
-    ep::pipeline
-    ep::review-apps
-    ep::triage
+    dx::contributor tooling
+    dx::infrastructure
+    dx::meta
+    dx::metrics
+    dx::pipeline
+    dx::review-apps
+    dx::triage
     master-broken::caching
     master-broken::ci-config
     master-broken::dependency-upgrade
@@ -82,14 +83,20 @@ class Gitlab::Seeder::TriageOps
     pipeline:run-all-rspec
     pipeline:run-as-if-foss
     pipeline:run-as-if-jh
-    pipeline:run-e2e-omnibus-once
     pipeline:run-flaky-tests
     pipeline:run-praefect-with-db
     pipeline:run-review-app
     pipeline:run-single-db
     pipeline:skip-undercoverage
     pipeline:update-cache
+    pipeline:run-as-if-foss-once
   LABELS
+
+  attr_reader :organization
+
+  def initialize(organization:)
+    @organization = organization
+  end
 
   def seed!
     puts "Updating settings to allow web hooks to localhost"
@@ -163,7 +170,7 @@ class Gitlab::Seeder::TriageOps
       password: SecureRandom.hex.slice(0, 16),
       user_type: :project_bot
     ) do |user|
-      user.assign_personal_namespace(Organizations::Organization.default_organization)
+      user.assign_personal_namespace(@organization)
     end
   end
 
@@ -212,7 +219,8 @@ class Gitlab::Seeder::TriageOps
     group = Group.new(
       name: group_path.titleize,
       path: group_path,
-      parent: parent
+      parent: parent,
+      organization_id: @organization.id
     )
     group.description = FFaker::Lorem.sentence
     group.save!
@@ -239,7 +247,8 @@ class Gitlab::Seeder::TriageOps
       path: project_path,
       description: FFaker::Lorem.sentence,
       visibility_level: Gitlab::VisibilityLevel::PRIVATE,
-      skip_disk_validation: true
+      skip_disk_validation: true,
+      organization_id: @organization.id
     }
 
     project = ::Projects::CreateService.new(User.first, params).execute
@@ -252,7 +261,10 @@ end
 
 if ENV['SEED_TRIAGE_OPS']
   Gitlab::Seeder.quiet do
-    Gitlab::Seeder::TriageOps.new.seed!
+    organization = User.admins.first.organizations.first
+
+    seeder = Gitlab::Seeder::TriageOps.new(organization: organization)
+    seeder.seed!
   end
 else
   puts "Skipped. Use the `SEED_TRIAGE_OPS` environment variable to enable seeding data for triage ops project."

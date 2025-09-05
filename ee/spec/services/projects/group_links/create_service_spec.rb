@@ -29,21 +29,21 @@ RSpec.describe Projects::GroupLinks::CreateService, '#execute', feature_category
 
       let(:attributes) do
         {
-           author_id: user.id,
-           entity_id: group.id,
-           entity_type: 'Group',
-           details: {
-             add: 'project_access',
-             as: 'Developer',
-             author_name: user.name,
-             author_class: 'User',
-             custom_message: 'Added project group link',
-             event_name: 'project_group_link_created',
-             target_id: project.id,
-             target_type: 'Project',
-             target_details: project.full_path
-           }
-         }
+          author_id: user.id,
+          entity_id: group.id,
+          entity_type: 'Group',
+          details: {
+            add: 'project_access',
+            as: 'Developer',
+            author_name: user.name,
+            author_class: 'User',
+            custom_message: 'Added project group link',
+            event_name: 'project_group_link_created',
+            target_id: project.id,
+            target_type: 'Project',
+            target_details: project.full_path
+          }
+        }
       end
     end
 
@@ -196,6 +196,127 @@ RSpec.describe Projects::GroupLinks::CreateService, '#execute', feature_category
           expect(group_link.project_id).to eq(project.id)
         end
       end
+    end
+  end
+
+  context 'with member_role_id param', :saas do
+    let_it_be(:group) { create(:group_with_plan, :private, plan: :free_plan) }
+
+    let_it_be(:paid_group) { create(:group_with_plan, plan: :ultimate_plan) }
+    let_it_be(:project) { create(:project, namespace: paid_group) }
+
+    let(:member_role) { create(:member_role, namespace: paid_group) }
+    let(:opts) { super().merge({ member_role_id: member_role.id }) }
+
+    subject(:service) { described_class.new(project, group, user, opts) }
+
+    before do
+      stub_licensed_features(custom_roles: true)
+      stub_ee_application_setting(should_check_namespace_plan: true)
+
+      group.add_developer(user)
+    end
+
+    shared_examples_for 'does not assign the member role' do
+      specify do
+        result = service.execute
+
+        expect(result[:status]).to eq(:success)
+        expect(result[:link].member_role_id).to be_nil
+      end
+    end
+
+    context 'and custom roles feature is available on the project' do
+      it 'assigns the member role' do
+        result = service.execute
+
+        expect(result[:status]).to eq(:success)
+        expect(result[:link].member_role_id).to eq(member_role.id)
+      end
+
+      context 'and assign_custom_roles_to_project_links_saas feature flag is disabled' do
+        before do
+          stub_feature_flags(assign_custom_roles_to_project_links_saas: false)
+        end
+
+        it_behaves_like 'does not assign the member role'
+      end
+    end
+
+    context 'and custom roles feature is not available on the project' do
+      before do
+        stub_licensed_features(custom_roles: false)
+      end
+
+      it_behaves_like 'does not assign the member role'
+    end
+  end
+
+  context 'with the licensed feature for disable_invite_members' do
+    shared_examples 'successful group link creation' do
+      it 'creates a group link' do
+        result = described_class.new(project, group, user, opts).execute
+        expect(result[:status]).to eq(:success)
+      end
+    end
+
+    shared_examples 'failed group link creation' do
+      it 'does not create a group link' do
+        result = described_class.new(project, group, user, opts).execute
+        expect(result[:status]).to eq(:error)
+      end
+    end
+
+    context 'when the user is a project maintainer' do
+      before_all do
+        group.add_developer(user)
+      end
+
+      context 'and the licensed feature is available' do
+        before do
+          stub_licensed_features(disable_invite_members: true)
+        end
+
+        context 'and the setting disable_invite_members is ON' do
+          before do
+            stub_application_setting(disable_invite_members: true)
+          end
+
+          it_behaves_like 'failed group link creation'
+        end
+
+        context 'and the setting disable_invite_members is OFF' do
+          before do
+            stub_application_setting(disable_invite_members: false)
+          end
+
+          it_behaves_like 'successful group link creation'
+        end
+      end
+
+      context 'and the licensed feature is unavailable' do
+        before do
+          stub_licensed_features(disable_invite_members: false)
+          stub_application_setting(disable_invite_members: true)
+        end
+
+        it_behaves_like 'successful group link creation'
+      end
+    end
+
+    context 'when the user is an admin and the setting disable_invite_members is ON' do
+      let_it_be(:user) { create(:admin) }
+
+      before do
+        stub_licensed_features(disable_invite_members: true)
+        stub_application_setting(disable_invite_members: true)
+      end
+
+      context 'with admin mode enabled', :enable_admin_mode do
+        it_behaves_like 'successful group link creation'
+      end
+
+      it_behaves_like 'failed group link creation'
     end
   end
 

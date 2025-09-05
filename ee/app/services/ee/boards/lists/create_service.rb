@@ -29,6 +29,8 @@ module EE
                       _('Milestone lists not available with your current license')
                     when :iteration
                       _('Iteration lists not available with your current license')
+                    when :status
+                      _('Status lists not available with your current license')
                     end
 
           ServiceResponse.error(message: message)
@@ -36,14 +38,14 @@ module EE
 
         override :type
         def type
-          # We don't ever expect to have more than one list
-          # type param at once.
           if params.key?('assignee_id')
             :assignee
           elsif params.key?('milestone_id')
             :milestone
           elsif params.key?('iteration_id')
             :iteration
+          elsif params.key?('system_defined_status_identifier') || params.key?('custom_status_id')
+            :status
           else
             super
           end
@@ -59,6 +61,8 @@ module EE
               find_milestone(board)
             when :iteration
               find_iteration(board)
+            when :status
+              find_status(board)
             else
               super
             end
@@ -67,9 +71,21 @@ module EE
 
         override :create_list_attributes
         def create_list_attributes(type, target, position)
-          return super unless wip_limits_available?
+          attributes = if type == :status
+                         status_key = if params.key?('system_defined_status_identifier')
+                                        :system_defined_status
+                                      else
+                                        :custom_status
+                                      end
 
-          super.merge(
+                         { status_key => target, list_type: type, position: position }
+                       else
+                         super
+                       end
+
+          return attributes unless wip_limits_available?
+
+          attributes.merge(
             max_issue_count: max_issue_count_by_params,
             max_issue_weight: max_issue_weight_by_params,
             limit_metric: limit_metric_by_params
@@ -84,6 +100,11 @@ module EE
         def find_iteration(board)
           parent_params = { parent: board.resource_parent, include_ancestors: true }
           ::IterationsFinder.new(current_user, parent_params).find_by(id: params['iteration_id']) # rubocop: disable CodeReuse/ActiveRecord
+        end
+
+        def find_status(board)
+          namespace = board.resource_parent.root_ancestor
+          ::WorkItems::Statuses::Finder.new(namespace, params).execute
         end
 
         def milestone_finder(board)

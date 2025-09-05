@@ -2,18 +2,20 @@ import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 // eslint-disable-next-line no-restricted-imports
 import Vuex from 'vuex';
-import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
+import axios from '~/lib/utils/axios_utils';
 import RuleView from 'ee/projects/settings/branch_rules/components/view/index.vue';
 import ApprovalRulesApp from 'ee/approvals/components/approval_rules_app.vue';
 import ProjectRules from 'ee/approvals/project_settings/project_rules.vue';
 import StatusChecks from 'ee/projects/settings/branch_rules/components/view/status_checks/status_checks.vue';
 import branchRulesQuery from 'ee/projects/settings/branch_rules/queries/branch_rules_details.query.graphql';
+import squashOptionQuery from '~/projects/settings/branch_rules/queries/squash_option.query.graphql';
 import * as urlUtility from '~/lib/utils/url_utility';
 import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import { createStoreOptions } from 'ee/approvals/stores';
 import projectSettingsModule from 'ee/approvals/stores/modules/project_settings';
 import ProtectionToggle from '~/projects/settings/branch_rules/components/view/protection_toggle.vue';
+import Protection from '~/projects/settings/branch_rules/components/view/protection.vue';
 import deleteBranchRuleMutation from '~/projects/settings/branch_rules/mutations/branch_rule_delete.mutation.graphql';
 import editBranchRuleMutation from 'ee_else_ce/projects/settings/branch_rules/mutations/edit_branch_rule.mutation.graphql';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
@@ -23,6 +25,7 @@ import { useMockInternalEventsTracking } from 'helpers/tracking_internal_events_
 import {
   deleteBranchRuleMockResponse,
   branchProtectionsMockResponse,
+  squashOptionMockResponse,
   statusChecksRulesMock,
   protectionPropsMock,
   editBranchRuleMockResponse,
@@ -50,6 +53,8 @@ describe('View branch rules in enterprise edition', () => {
   const statusChecksPath = 'status/checks';
   const branchProtectionsMockRequestHandler = (response = branchProtectionsMockResponse) =>
     jest.fn().mockResolvedValue(response);
+  const squashOptionMockRequestHandler = (response = squashOptionMockResponse) =>
+    jest.fn().mockResolvedValue(response);
   const deleteBranchRuleMockRequestHandler = (response = deleteBranchRuleMockResponse) =>
     jest.fn().mockResolvedValue(response);
   const editBranchRuleSuccessHandler = (response = editBranchRuleMockResponse) =>
@@ -71,6 +76,7 @@ describe('View branch rules in enterprise edition', () => {
 
     fakeApollo = createMockApollo([
       [branchRulesQuery, branchProtectionsMockRequestHandler(mockResponse)],
+      [squashOptionQuery, squashOptionMockRequestHandler(mutationMockResponse)],
       [deleteBranchRuleMutation, deleteBranchRuleMockRequestHandler(mutationMockResponse)],
       [editBranchRuleMutation, editBranchRuleSuccessHandler(editMutationMockResponse)],
     ]);
@@ -92,6 +98,7 @@ describe('View branch rules in enterprise edition', () => {
         CrudComponent,
         ProtectionToggle,
         StatusChecks,
+        Protection,
       },
     });
 
@@ -102,15 +109,27 @@ describe('View branch rules in enterprise edition', () => {
 
   afterEach(() => axiosMock.restore());
 
+  const findDeleteRuleButton = () => wrapper.findByTestId('delete-rule-button');
   const findAllowedToMerge = () => wrapper.findByTestId('allowed-to-merge-content');
   const findAllowedToPush = () => wrapper.findByTestId('allowed-to-push-content');
   const findStatusChecks = () => wrapper.findByTestId('status-checks-content');
   const findApprovalsApp = () => wrapper.findComponent(ApprovalRulesApp);
   const findProjectRules = () => wrapper.findComponent(ProjectRules);
+  const findCrudComponent = () => wrapper.findComponent(CrudComponent);
   const findStatusChecksCrud = () => wrapper.findByTestId('status-checks');
   const findStatusChecksTitle = () => wrapper.findByTestId('crud-title');
+  const findAllowForcePushToggle = () => wrapper.findByTestId('force-push-content');
   const findCodeOwnersToggle = () => wrapper.findByTestId('code-owners-content');
   const findStatusChecksDrawer = () => wrapper.findByTestId('status-checks-drawer');
+  const findSquashSettingContent = () => wrapper.findByTestId('squash-setting-content');
+
+  describe('Squash settings', () => {
+    it('renders squash option and help text when available', () => {
+      const content = findSquashSettingContent();
+      expect(content.text()).toContain('Encourage');
+      expect(content.text()).toContain('Checkbox is visible and selected by default.');
+    });
+  });
 
   it('renders a branch protection component for push rules', () => {
     expect(findAllowedToPush().props()).toMatchObject({
@@ -215,7 +234,7 @@ describe('View branch rules in enterprise edition', () => {
         predefinedBranchRulesMockResponse,
       );
       await waitForPromises();
-      expect(findStatusChecksTitle().exists()).toBe(true);
+      expect(findCrudComponent().props('title')).toBe('Rule target');
       expect(findStatusChecksDrawer().exists()).toBe(true);
     });
 
@@ -227,7 +246,7 @@ describe('View branch rules in enterprise edition', () => {
         branchProtectionsMockResponse,
       );
       await waitForPromises();
-      expect(findStatusChecksTitle().exists()).toBe(true);
+      expect(findCrudComponent().props('title')).toBe('Rule target');
       expect(findStatusChecksDrawer().exists()).toBe(true);
     });
   });
@@ -254,7 +273,8 @@ describe('View branch rules in enterprise edition', () => {
 
     it('renders a branch protection component for status checks if "showStatusChecks" is true', async () => {
       await createComponent({ editBranchRules: false }, { showStatusChecks: true });
-      expect(findStatusChecksTitle().exists()).toBe(true);
+
+      expect(findCrudComponent().props('title')).toBe('Rule target');
       expect(findStatusChecks().props()).toMatchObject({
         header: 'Status checks',
         count: 2,
@@ -262,6 +282,46 @@ describe('View branch rules in enterprise edition', () => {
         headerLinkTitle: 'Manage in status checks',
         statusChecks: statusChecksRulesMock,
       });
+    });
+  });
+
+  describe('when isGroupLevel is true', () => {
+    beforeEach(async () => {
+      const mockResponse = {
+        ...branchProtectionsMockResponse,
+        data: {
+          ...branchProtectionsMockResponse.data,
+          project: {
+            ...branchProtectionsMockResponse.data.project,
+            branchRules: {
+              ...branchProtectionsMockResponse.data.project.branchRules,
+              nodes: branchProtectionsMockResponse.data.project.branchRules.nodes.map((node) => ({
+                ...node,
+                branchProtection: {
+                  ...node.branchProtection,
+                  isGroupLevel: true,
+                },
+              })),
+            },
+          },
+        },
+      };
+
+      await createComponent({ editBranchRules: true }, { showCodeOwners: true }, mockResponse);
+    });
+
+    it('does not render delete rule button', () => {
+      expect(findDeleteRuleButton().exists()).toBe(false);
+    });
+
+    it('passes isGroupLevel prop to protection components', () => {
+      expect(findAllowedToMerge().props('isGroupLevel')).toBe(true);
+      expect(findAllowedToPush().props('isGroupLevel')).toBe(true);
+      expect(findAllowForcePushToggle().props('isGroupLevel')).toBe(true);
+    });
+
+    it('passes isGroupLevel prop to code owners protection toggle component', () => {
+      expect(findCodeOwnersToggle().props('isGroupLevel')).toBe(true);
     });
   });
 });

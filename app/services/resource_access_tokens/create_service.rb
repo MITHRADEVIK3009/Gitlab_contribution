@@ -17,13 +17,15 @@ module ResourceAccessTokens
       access_level = params[:access_level] || Gitlab::Access::MAINTAINER
       return error("Could not provision owner access to project access token") if do_not_allow_owner_access_level_for_project_bot?(access_level)
 
-      return error("Access level of the token can't be greater the access level of the user who created the token") unless validate_access_level(access_level)
+      return error("Access level of the token contains permissions not held by the creating user") unless validate_access_level(access_level)
 
       return error(s_('AccessTokens|Access token limit reached')) if reached_access_token_limit?
 
-      user = create_user
+      response = create_user
 
-      return error(user.errors.full_messages.to_sentence) unless user.persisted?
+      return error(response.message) if response.error?
+
+      user = response.payload[:user]
 
       user.update!(external: true) if current_user.external?
 
@@ -85,7 +87,8 @@ module ResourceAccessTokens
         username: username_and_email_generator.username,
         user_type: :project_bot,
         skip_confirmation: true, # Bot users should always have their emails confirmed.
-        organization_id: resource.organization_id
+        organization_id: resource.organization_id,
+        bot_namespace: bot_namespace
       }
     end
 
@@ -101,7 +104,8 @@ module ResourceAccessTokens
         name: params[:name] || "#{resource_type}_bot",
         impersonation: false,
         scopes: params[:scopes] || default_scopes,
-        expires_at: pat_expiration
+        expires_at: pat_expiration,
+        description: params[:description]
       }
     end
 
@@ -110,11 +114,7 @@ module ResourceAccessTokens
     end
 
     def create_membership(resource, user, access_level)
-      if Feature.enabled?(:retain_resource_access_token_user_after_revoke, resource.root_ancestor)
-        resource.add_member(user, access_level)
-      else
-        resource.add_member(user, access_level, expires_at: pat_expiration)
-      end
+      resource.add_member(user, access_level)
     end
 
     def pat_expiration
@@ -125,6 +125,12 @@ module ResourceAccessTokens
       end
 
       nil
+    end
+
+    def bot_namespace
+      return resource if resource_type == 'group'
+
+      resource.project_namespace
     end
 
     def log_event(token)
@@ -143,7 +149,16 @@ module ResourceAccessTokens
       return true if current_user.bot?
       return true if current_user.can?(:owner_access, resource)
 
-      resource.member?(current_user, access_level.to_i)
+      user_access_level = if resource_type == 'group'
+                            resource.max_member_access_for_user(current_user)
+                          else
+                            resource.team.max_member_access(current_user.id)
+                          end
+
+      Authz::Role.access_level_encompasses?(
+        current_access_level: user_access_level,
+        level_to_assign: access_level.to_i
+      )
     end
 
     def do_not_allow_owner_access_level_for_project_bot?(access_level)

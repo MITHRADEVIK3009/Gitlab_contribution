@@ -45,12 +45,13 @@ module Users
       end
 
       def identity_verification_enabled_for_ci?
-        ::Feature.enabled?(:ci_requires_identity_verification_on_free_plan, project, type: :gitlab_com_derisk)
+        ::Gitlab::CurrentSettings.ci_requires_identity_verification_on_free_plan
       end
 
       def project_requires_verified_user?
         root_namespace = project.root_namespace
-        return false if root_namespace.actual_plan.paid_excluding_trials?
+        id_check_for_oss = ::Feature.enabled?(:id_check_for_oss, user)
+        return false if root_namespace.actual_plan.paid_excluding_trials?(exclude_oss: id_check_for_oss)
 
         ci_usage = root_namespace.ci_minutes_usage
         return false if ci_usage.quota_enabled? && ci_usage.quota.any_purchased?

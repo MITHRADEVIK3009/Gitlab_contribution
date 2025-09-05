@@ -12,7 +12,13 @@ module EE
   #     aimed_for_deletion: Symbol
   #     include_hidden: boolean
   #     filter_expired_saml_session_projects: boolean
+  #     active: boolean - Whether to include projects that are neither archived or marked
+  #                               for deletion.
+  #     with_code_embeddings_indexed: boolean - Whether to include projects that have
+  #             indexed embeddings for their code. This requires the `project_ids_relation` parameter,
+  #             passed in as an integer array
   module ProjectsFinder
+    include Gitlab::Auth::Saml::SsoSessionFilterable
     extend ::Gitlab::Utils::Override
 
     private
@@ -23,21 +29,8 @@ module EE
       collection = by_plans(collection)
       collection = by_feature_available(collection)
       collection = by_hidden(collection)
-      collection = by_marked_for_deletion_on(collection)
-      collection = by_saml_sso_session(collection)
-      by_aimed_for_deletion(collection)
-    end
-
-    def by_saml_sso_session(projects)
-      return projects unless filter_expired_saml_session_projects?
-
-      projects.by_not_in_root_id(current_user.expired_sso_session_saml_providers.select(:group_id))
-    end
-
-    def filter_expired_saml_session_projects?
-      return false if current_user.nil? || current_user.can_read_all_resources?
-
-      params.fetch(:filter_expired_saml_session_projects, false)
+      collection = by_code_embeddings_indexed(collection)
+      by_saml_sso_session(collection)
     end
 
     def by_plans(collection)
@@ -56,23 +49,31 @@ module EE
       end
     end
 
-    def by_marked_for_deletion_on(collection)
-      return collection unless params[:marked_for_deletion_on].present?
-      return collection unless License.feature_available?(:adjourned_deletion_for_projects_and_groups)
+    def by_code_embeddings_indexed(items)
+      # return original projects relation if `with_code_embeddings_indexed` is false or FF is disabled
+      return items if !::Gitlab::Utils.to_boolean(params[:with_code_embeddings_indexed]) || code_embeddings_disabled?
 
-      collection.by_marked_for_deletion_on(params[:marked_for_deletion_on])
+      # return empty project relation if `project_ids_relation` is invalid
+      # project ids is required because active_context_code_repositories is a partitioned table
+      # project_id is used to do the partition prune
+      # additionally, we won't allow a relation because this would result in a nested query
+      # and could mean that partitioning pruning isn't done
+      return items.none if project_ids_relation.blank? || !project_ids_relation.is_a?(Array)
+
+      items.with_ready_active_context_code_repository_project_ids project_ids_relation
     end
 
-    def by_aimed_for_deletion(items)
-      if ::Gitlab::Utils.to_boolean(params[:aimed_for_deletion])
-        items.aimed_for_deletion(Date.current)
-      else
-        items
-      end
+    def code_embeddings_disabled?
+      !current_user.is_a?(User) || ::Feature.disabled?(:allow_with_code_embeddings_indexed_projects_filter,
+        current_user)
     end
 
     def by_hidden(items)
       params[:include_hidden].present? ? items : items.not_hidden
+    end
+
+    def by_saml_sso_session(collection)
+      filter_by_saml_sso_session(collection, :filter_expired_saml_session_projects)
     end
   end
 end

@@ -53,6 +53,24 @@ RSpec.describe Members::ImportProjectTeamService, feature_category: :groups_and_
       end
     end
 
+    context 'when block seat overages is disabled', :saas do
+      let_it_be(:subscription) { create(:gitlab_subscription, :ultimate, namespace: group, seats: 1) }
+
+      before do
+        group.namespace_settings.update!(seat_control: :off)
+      end
+
+      it 'imports additional members even if there are no seats left in the subscription' do
+        group.add_developer(create(:user))
+
+        result = import.execute
+
+        expect(result.success?).to be(true)
+        expect(result.message).to eq('Successfully imported')
+        expect(target_project.reload.members.map(&:user_id)).to contain_exactly(user.id, source_project.owner.id)
+      end
+    end
+
     context 'when block seat overages is enabled', :saas, :use_clean_rails_memory_store_caching do
       let_it_be(:subscription) { create(:gitlab_subscription, :ultimate, namespace: group, seats: 2) }
 
@@ -63,7 +81,6 @@ RSpec.describe Members::ImportProjectTeamService, feature_category: :groups_and_
       end
 
       before do
-        stub_feature_flags(block_seat_overages: group)
         group.namespace_settings.update!(seat_control: :block_overages)
       end
 
@@ -145,19 +162,74 @@ RSpec.describe Members::ImportProjectTeamService, feature_category: :groups_and_
       end
     end
 
-    context 'when block seat overages is disabled' do
-      before do
-        stub_feature_flags(block_seat_overages: false)
+    context 'with the licensed feature for disable_invite_members' do
+      shared_examples 'successful import' do
+        it 'imports the members' do
+          result = import.execute
+
+          expect(result.success?).to be(true)
+        end
       end
 
-      it 'imports the additional members even if there are no seats left in the subscription' do
-        group.add_developer(create(:user))
+      shared_examples 'failed import' do
+        it 'does not import the members' do
+          result = import.execute
 
-        result = import.execute
+          expect(result.success?).to be(false)
+          expect(result.message).to eq('Forbidden')
+        end
+      end
 
-        expect(result.success?).to be(true)
-        expect(result.message).to eq('Successfully imported')
-        expect(target_project.reload.members.map(&:user_id)).to contain_exactly(user.id, source_project.owner.id)
+      context 'when the user is a project maintainer' do
+        context 'and the licensed feature is available' do
+          before do
+            stub_licensed_features(disable_invite_members: true)
+          end
+
+          context 'and the setting disable_invite_members is ON' do
+            before do
+              stub_application_setting(disable_invite_members: true)
+            end
+
+            it_behaves_like 'failed import'
+          end
+
+          context 'and the setting disable_invite_members is OFF' do
+            before do
+              stub_application_setting(disable_invite_members: false)
+            end
+
+            it_behaves_like 'successful import'
+          end
+        end
+
+        context 'and the licensed feature is unavailable' do
+          before do
+            stub_licensed_features(disable_invite_members: false)
+            stub_application_setting(disable_invite_members: true)
+          end
+
+          it_behaves_like 'successful import'
+        end
+      end
+
+      context 'when the user is an admin and the setting disable_invite_members is ON' do
+        let_it_be(:user) { create(:admin) }
+
+        before do
+          stub_licensed_features(disable_invite_members: true)
+          stub_application_setting(disable_invite_members: true)
+        end
+
+        context 'with admin mode enabled', :enable_admin_mode do
+          before do
+            target_project.add_maintainer(user)
+          end
+
+          it_behaves_like 'successful import'
+        end
+
+        it_behaves_like 'failed import'
       end
     end
   end

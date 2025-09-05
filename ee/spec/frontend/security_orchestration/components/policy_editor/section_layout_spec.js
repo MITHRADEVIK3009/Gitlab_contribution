@@ -1,5 +1,6 @@
 import SectionLayout from 'ee/security_orchestration/components/policy_editor/section_layout.vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import { trimText } from 'helpers/text_helper';
 
 describe('SectionLayout', () => {
   let wrapper;
@@ -21,8 +22,8 @@ describe('SectionLayout', () => {
       createComponent();
     });
     it('displays the content with the correct layout', () => {
-      expect(findContent().attributes('class')).toBe(
-        'gl-grow gl-w-full gl-flex gl-gap-3 gl-items-center gl-flex-wrap ',
+      expect(trimText(findContent().attributes('class'))).toBe(
+        'gl-grow gl-w-full gl-flex gl-gap-3 gl-items-center gl-flex-wrap',
       );
     });
 
@@ -60,6 +61,11 @@ describe('SectionLayout', () => {
     it('hides the remove button', () => {
       createComponent({ showRemoveButton: false });
       expect(findRemoveButton().exists()).toBe(false);
+    });
+
+    it('disables the remove button', () => {
+      createComponent({ disableRemoveButton: true });
+      expect(findRemoveButton().props('disabled')).toBe(true);
     });
   });
 });

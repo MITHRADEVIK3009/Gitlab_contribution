@@ -15,6 +15,8 @@ module QA
 
           base.view 'app/assets/javascripts/notes/components/comment_form.vue' do
             element 'comment-field'
+            element 'add-to-review-button'
+            element 'start-review-button'
           end
 
           base.view 'app/assets/javascripts/notes/components/comment_type_dropdown.vue' do
@@ -73,7 +75,7 @@ module QA
         # Attachment option should be an absolute path
         def comment(text, attachment: nil, filter: :all_activities)
           method("select_#{filter}_filter").call
-          fill_editor_element 'comment-field', "#{text}\n"
+          fill_editor_element('comment-field', "#{text}\n")
 
           unless attachment.nil?
             QA::Page::Component::Dropzone.new(self, '.new-note')
@@ -81,7 +83,7 @@ module QA
           end
 
           has_active_element?('comment-button', wait: 0.5)
-          click_element 'comment-button'
+          click_element('comment-button')
         end
 
         def edit_comment(text)
@@ -95,12 +97,18 @@ module QA
           click_element 'expand-replies-button'
         end
 
-        def has_comment?(comment_text)
+        def has_comment?(comment_text, wait: QA::Support::Repeater::DEFAULT_MAX_WAIT_TIME)
           has_element?(
             'noteable-note-container',
             text: comment_text,
-            wait: QA::Support::Repeater::DEFAULT_MAX_WAIT_TIME
+            wait: wait
           )
+        end
+
+        def has_comment_author?(author_username)
+          within_element('noteable-note-container') do
+            has_element?('author-name', text: author_username, wait: QA::Support::Repeater::DEFAULT_MAX_WAIT_TIME)
+          end
         end
 
         def has_system_note?(note_text)
@@ -156,6 +164,18 @@ module QA
           has_comment?(text)
         end
 
+        def start_review_with_comment(text)
+          fill_editor_element('comment-field', text)
+          click_element('start-review-button')
+          has_comment?(text, wait: 3)
+        end
+
+        def add_comment_to_review(text)
+          fill_editor_element('comment-field', text)
+          click_element('add-to-review-button')
+          has_comment?(text, wait: 3)
+        end
+
         def toggle_comments(position)
           all_elements('toggle-comments-button', minimum: position)[position - 1].click
         end
@@ -170,7 +190,7 @@ module QA
         def select_filter_with_text(text)
           retry_on_exception do
             click_element('issue-title')
-            click_element 'discussion-preferences-dropdown'
+            click_element('discussion-preferences-dropdown')
             find_element('filter-menu-item', text: text).click
 
             wait_for_requests

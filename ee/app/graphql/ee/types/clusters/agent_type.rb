@@ -26,24 +26,16 @@ module EE
           field :workspaces,
             ::Types::RemoteDevelopment::WorkspaceType.connection_type,
             null: true,
-            resolver: ::Resolvers::RemoteDevelopment::WorkspacesForAgentResolver,
+            resolver: ::Resolvers::RemoteDevelopment::ClusterAgent::WorkspacesResolver,
             description: 'Workspaces associated with the agent.'
-
-          field :remote_development_agent_config,
-            ::Types::RemoteDevelopment::RemoteDevelopmentAgentConfigType,
-            extras: [:lookahead],
-            null: true,
-            description: 'Remote development agent config for the cluster agent.',
-            resolver: ::Resolvers::RemoteDevelopment::RemoteDevelopmentAgentConfigForAgentResolver,
-            alpha: { milestone: '17.4' }
 
           field :workspaces_agent_config,
             ::Types::RemoteDevelopment::WorkspacesAgentConfigType,
             extras: [:lookahead],
             null: true,
             description: 'Workspaces agent config for the cluster agent.',
-            resolver: ::Resolvers::RemoteDevelopment::WorkspacesAgentConfigForAgentResolver,
-            alpha: { milestone: '17.4' }
+            resolver: ::Resolvers::RemoteDevelopment::ClusterAgent::WorkspacesAgentConfigResolver,
+            experiment: { milestone: '17.4' }
 
           def url_configurations
             [object.agent_url_configuration]

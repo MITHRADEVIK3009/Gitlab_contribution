@@ -17,7 +17,9 @@ class DependencyEntity < Grape::Entity
 
   class LocationEntity < Grape::Entity
     expose :blob_path, :path, :top_level
-    expose :ancestors, using: AncestorEntity
+    expose :ancestors, using: AncestorEntity do |location|
+      location[:ancestors].map(&:compact).reject(&:empty?)
+    end
   end
 
   class VulnerabilityEntity < Grape::Entity
@@ -55,10 +57,9 @@ class DependencyEntity < Grape::Entity
 
   expose :name, :packager, :version
   expose :location, using: LocationEntity, if: ->(_) { !group? }
+  expose :has_dependency_paths?, as: :has_dependency_paths, if: ->(_) { !group? }
   expose :vulnerabilities, using: VulnerabilityEntity, if: ->(_) { render_vulnerabilities? }
-  expose :licenses, using: LicenseEntity, if: ->(_) { can_read_licenses? } do |object|
-    object[:licenses].presence || [::Gitlab::LicenseScanning::PackageLicenses::UNKNOWN_LICENSE]
-  end
+  expose :licenses, using: LicenseEntity, if: ->(_) { can_read_licenses? }
   expose :occurrence_count, if: ->(_) { group? } do |object|
     object.respond_to?(:occurrence_count) ? object.occurrence_count : 1
   end
@@ -89,6 +90,6 @@ class DependencyEntity < Grape::Entity
   end
 
   def subject
-    request.try(:project) || request.try(:group) || request.try(:organization)
+    request.try(:project) || request.try(:group)
   end
 end

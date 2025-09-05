@@ -29,7 +29,17 @@ export default {
       required: false,
       default: false,
     },
+    fluidWidth: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
     label: {
+      type: String,
+      required: false,
+      default: '',
+    },
+    description: {
       type: String,
       required: false,
       default: '',
@@ -126,6 +136,7 @@ export default {
 <template>
   <entity-select
     :label="label"
+    :description="description"
     :input-name="inputName"
     :input-id="inputId"
     :initial-selection="initialSelection"
@@ -135,6 +146,7 @@ export default {
     :fetch-items="fetchGroups"
     :fetch-initial-selection="fetchInitialGroup"
     :block="block"
+    :fluid-width="fluidWidth"
     v-on="$listeners"
   >
     <template #error>

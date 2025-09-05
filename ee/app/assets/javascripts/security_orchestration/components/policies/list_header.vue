@@ -1,30 +1,40 @@
 <script>
-import { GlAlert, GlButton, GlIcon, GlSprintf } from '@gitlab/ui';
+import { GlAlert, GlBadge, GlButton, GlIcon, GlSprintf } from '@gitlab/ui';
 import { joinPaths } from '~/lib/utils/url_utility';
 import { s__ } from '~/locale';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
 import { NEW_POLICY_BUTTON_TEXT } from '../constants';
-import InvalidPoliciesBanner from './banners/invalid_policies_banner.vue';
-import ExceedingActionsBanner from './banners/exceeding_actions_banner.vue';
+import CspBanner from './banners/csp_banner.vue';
 import DeprecatedCustomScanBanner from './banners/deprecated_custom_scan_banner.vue';
+import ExceedingActionsBanner from './banners/exceeding_actions_banner.vue';
+import ExceedingScheduledRulesBanner from './banners/exceeding_scheduled_rules_banner.vue';
+import InvalidPoliciesBanner from './banners/invalid_policies_banner.vue';
+import WarnModeBanner from './banners/warn_mode_banner.vue';
 import ProjectModal from './project_modal.vue';
 
 export default {
   BANNER_STORAGE_KEY: 'security_policies_scan_result_name_change',
   components: {
+    CspBanner,
     DeprecatedCustomScanBanner,
     ExceedingActionsBanner,
+    ExceedingScheduledRulesBanner,
     GlAlert,
+    GlBadge,
     GlButton,
     GlIcon,
     GlSprintf,
     InvalidPoliciesBanner,
-    ProjectModal,
     PageHeading,
+    ProjectModal,
+    WarnModeBanner,
   },
+  mixins: [glFeatureFlagMixin()],
   inject: [
     'assignedPolicyProject',
+    'designatedAsCsp',
     'disableSecurityPolicyProject',
     'disableScanPolicyUpdate',
     'documentationPath',
@@ -44,20 +54,13 @@ export default {
       type: Boolean,
       required: true,
     },
+    hasExceedingScheduledLimitPolicies: {
+      type: Boolean,
+      required: true,
+    },
   },
   i18n: {
-    title: s__('SecurityOrchestration|Policies'),
-    subtitle: {
-      [NAMESPACE_TYPES.GROUP]: s__(
-        'SecurityOrchestration|Enforce %{linkStart}security policies%{linkEnd} for all projects in this group.',
-      ),
-      [NAMESPACE_TYPES.PROJECT]: s__(
-        'SecurityOrchestration|Enforce %{linkStart}security policies%{linkEnd} for this project.',
-      ),
-    },
     newPolicyButtonText: NEW_POLICY_BUTTON_TEXT,
-    editPolicyProjectButtonText: s__('SecurityOrchestration|Edit policy project'),
-    viewPolicyProjectButtonText: s__('SecurityOrchestration|View policy project'),
   },
   data() {
     return {
@@ -73,7 +76,27 @@ export default {
       return Boolean(this.assignedPolicyProject?.id);
     },
     securityPolicyProjectPath() {
-      return joinPaths('/', this.assignedPolicyProject?.fullPath);
+      return joinPaths(gon.relative_url_root || '/', this.assignedPolicyProject?.fullPath);
+    },
+    showWarnModeBanner() {
+      return this.glFeatures.securityPolicyApprovalWarnMode;
+    },
+    subtitle() {
+      if (this.namespaceType === NAMESPACE_TYPES.PROJECT) {
+        return s__(
+          'SecurityOrchestration|Enforce %{linkStart}security policies%{linkEnd} for this project.',
+        );
+      }
+
+      if (this.designatedAsCsp) {
+        return s__(
+          'SecurityOrchestration|Enforce %{linkStart}security policies%{linkEnd} for all groups within your instance.',
+        );
+      }
+
+      return s__(
+        'SecurityOrchestration|Enforce %{linkStart}security policies%{linkEnd} for all projects in this group.',
+      );
     },
   },
   methods: {
@@ -115,9 +138,17 @@ export default {
       {{ alertText }}
     </gl-alert>
 
-    <page-heading :heading="$options.i18n.title">
+    <page-heading>
+      <template #heading>
+        <div class="gl-flex gl-items-center">
+          <span>{{ s__('SecurityOrchestration|Policies') }}</span>
+          <gl-badge v-if="designatedAsCsp" class="gl-ml-2" data-testid="csp-badge">
+            {{ s__('SecurityOrchestration|Compliance and security policy group') }}
+          </gl-badge>
+        </div>
+      </template>
       <template #description>
-        <gl-sprintf :message="$options.i18n.subtitle[namespaceType]">
+        <gl-sprintf :message="subtitle">
           <template #link="{ content }">
             <gl-button
               class="!gl-pb-1"
@@ -139,7 +170,7 @@ export default {
           :loading="projectIsBeingLinked"
           @click="showNewPolicyModal"
         >
-          {{ $options.i18n.editPolicyProjectButtonText }}
+          {{ s__('SecurityOrchestration|Edit policy project') }}
         </gl-button>
         <gl-button
           v-else-if="hasAssignedPolicyProject"
@@ -148,7 +179,7 @@ export default {
           :href="securityPolicyProjectPath"
         >
           <gl-icon name="external-link" />
-          {{ $options.i18n.viewPolicyProjectButtonText }}
+          {{ s__('SecurityOrchestration|View policy project') }}
         </gl-button>
         <gl-button
           v-if="!disableScanPolicyUpdate"
@@ -168,11 +199,16 @@ export default {
       @updating-project="isUpdatingProject"
     />
 
-    <!-- <breaking-changes-banner class="gl-mt-3 gl-mb-6" /> -->
+    <csp-banner v-if="designatedAsCsp" class="gl-mb-6 gl-mt-3" />
+
     <deprecated-custom-scan-banner v-if="hasDeprecatedCustomScanPolicies" class="gl-mb-6 gl-mt-3" />
+
+    <warn-mode-banner v-if="showWarnModeBanner" class="gl-mb-6 gl-mt-3" />
 
     <invalid-policies-banner v-if="hasInvalidPolicies" />
 
     <exceeding-actions-banner v-if="hasExceedingActionLimitPolicies" class="gl-mb-6" />
+
+    <exceeding-scheduled-rules-banner v-if="hasExceedingScheduledLimitPolicies" class="gl-mb-6" />
   </div>
 </template>

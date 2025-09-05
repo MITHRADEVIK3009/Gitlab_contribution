@@ -9,21 +9,22 @@ import {
   GlFormInput,
   GlFormTextarea,
   GlLink,
+  GlModal,
   GlSprintf,
 } from '@gitlab/ui';
-import { isDate } from 'lodash';
 import { createAlert } from '~/alert';
-import { __, s__ } from '~/locale';
+import { __, s__, sprintf } from '~/locale';
 import { getDateInFuture } from '~/lib/utils/datetime_utility';
 import CiEnvironmentsDropdown from '~/ci/common/private/ci_environments_dropdown';
 import {
-  INDEX_ROUTE_NAME,
   DETAILS_ROUTE_NAME,
+  INDEX_ROUTE_NAME,
   ROTATION_PERIOD_OPTIONS,
   SECRET_DESCRIPTION_MAX_LENGTH,
 } from '../../constants';
 import { convertRotationPeriod } from '../../utils';
-import CreateSecretMutation from '../../graphql/mutations/client/create_secret.mutation.graphql';
+import createSecretMutation from '../../graphql/mutations/create_secret.mutation.graphql';
+import updateSecretMutation from '../../graphql/mutations/update_secret.mutation.graphql';
 import SecretBranchesField from './secret_branches_field.vue';
 
 export default {
@@ -39,6 +40,7 @@ export default {
     GlFormInput,
     GlFormTextarea,
     GlLink,
+    GlModal,
     GlSprintf,
     SecretBranchesField,
   },
@@ -60,6 +62,11 @@ export default {
       type: Boolean,
       required: true,
     },
+    secretData: {
+      type: Object,
+      required: false,
+      default: () => {},
+    },
   },
   data() {
     return {
@@ -67,47 +74,48 @@ export default {
       isSubmitting: false,
       secret: {
         branch: '',
-        createdAt: undefined,
+        description: undefined,
         environment: '',
         expiration: undefined,
-        description: '',
-        key: undefined,
+        name: undefined,
         rotationPeriod: '',
-        value: undefined,
+        secret: undefined, // shown as "value" in the UI
+        ...this.secretData,
       },
+      showConfirmEditModal: false,
     };
   },
   computed: {
     canSubmit() {
       return (
         this.isBranchValid &&
-        this.isExpirationValid &&
-        this.isKeyValid &&
+        this.isNameValid &&
         this.isValueValid &&
         this.isDescriptionValid &&
         this.isEnvironmentScopeValid
       );
     },
-    createdAt() {
-      return this.secret.createdAt || Date.now();
-    },
     isBranchValid() {
       return this.secret.branch.length > 0;
     },
     isDescriptionValid() {
-      return this.secret.description.length <= SECRET_DESCRIPTION_MAX_LENGTH;
+      return (
+        this.secret.description.length > 0 &&
+        this.secret.description.length <= SECRET_DESCRIPTION_MAX_LENGTH
+      );
     },
     isEnvironmentScopeValid() {
       return this.secret.environment.length > 0;
     },
-    isExpirationValid() {
-      return isDate(this.secret.expiration);
-    },
-    isKeyValid() {
-      return this.secret.key.length > 0;
+    isNameValid() {
+      return this.secret.name?.length > 0;
     },
     isValueValid() {
-      return this.secret.value.length > 0;
+      if (this.isEditing) {
+        return true; // value is optional when editing
+      }
+
+      return this.secret.secret.length > 0;
     },
     minExpirationDate() {
       // secrets can expire tomorrow, but not today or yesterday
@@ -124,6 +132,16 @@ export default {
 
       return s__('Secrets|Select a reminder interval');
     },
+    submitButtonText() {
+      return this.isEditing ? __('Save changes') : s__('Secrets|Add secret');
+    },
+    valueFieldPlaceholder() {
+      if (this.isEditing) {
+        return s__('Secrets|Enter a new value to update secret');
+      }
+
+      return s__('Secrets|Enter a value for the secret');
+    },
   },
   methods: {
     async createSecret() {
@@ -131,32 +149,61 @@ export default {
 
       try {
         const { data } = await this.$apollo.mutate({
-          mutation: CreateSecretMutation,
+          mutation: createSecretMutation,
           variables: {
-            fullPath: this.fullPath,
-            secret: {
-              ...this.secret,
-              description: this.secret.description,
-            },
+            projectPath: this.fullPath,
+            ...this.secret,
           },
         });
 
-        this.isSubmitting = false;
-
-        const { errors } = data.createSecret || [];
-        if (errors.length > 0) {
-          createAlert({ message: errors[0] });
-        } else {
-          const { secret } = data.createSecret;
-          this.$router.push({ name: DETAILS_ROUTE_NAME, params: { id: secret.id } });
+        const error = data.projectSecretCreate.errors[0];
+        if (error) {
+          createAlert({ message: error });
+          return;
         }
+
+        await this.$router.push({
+          name: DETAILS_ROUTE_NAME,
+          params: { secretName: this.secret.name },
+        });
       } catch (e) {
-        this.isSubmitting = false;
         createAlert({ message: __('Something went wrong on our end. Please try again.') });
+      } finally {
+        this.isSubmitting = false;
       }
     },
-    editSecret() {
-      // TODO
+    async editSecret() {
+      this.hideModal();
+      this.isSubmitting = true;
+
+      try {
+        const { data } = await this.$apollo.mutate({
+          mutation: updateSecretMutation,
+          variables: {
+            projectPath: this.fullPath,
+            ...this.secret,
+          },
+        });
+
+        const error = data.projectSecretUpdate.errors[0];
+        if (error) {
+          createAlert({ message: error });
+          return;
+        }
+
+        this.showUpdateToastMessage();
+        await this.$router.push({
+          name: DETAILS_ROUTE_NAME,
+          params: { secretName: this.secret.name },
+        });
+      } catch (e) {
+        createAlert({ message: __('Something went wrong on our end. Please try again.') });
+      } finally {
+        this.isSubmitting = false;
+      }
+    },
+    hideModal() {
+      this.showConfirmEditModal = false;
     },
     setBranch(branch) {
       this.secret.branch = branch;
@@ -167,18 +214,33 @@ export default {
     setEnvironment(environment) {
       this.secret.environment = environment;
     },
+    showUpdateToastMessage() {
+      const toastMessage = sprintf(s__('Secrets|Secret %{secretName} was successfully updated.'), {
+        secretName: this.secret.name,
+      });
+
+      this.$emit('show-secrets-toast', toastMessage);
+    },
     async submitSecret() {
       if (this.isEditing) {
-        await this.editSecret();
+        this.showConfirmEditModal = true;
       } else {
         await this.createSecret();
       }
     },
   },
-  datePlaceholder: 'YYYY-MM-DD',
   cronPlaceholder: '0 6 * * *',
+  datePlaceholder: 'YYYY-MM-DD',
   i18n: {
-    fieldRequired: __('This field is required'),
+    fieldRequired: __('This field is required.'),
+  },
+  modalOptions: {
+    actionPrimary: {
+      text: __('Save changes'),
+    },
+    actionSecondary: {
+      text: __('Cancel'),
+    },
   },
   rotationPeriodOptions: ROTATION_PERIOD_OPTIONS,
   secretsIndexRoute: INDEX_ROUTE_NAME,
@@ -188,35 +250,39 @@ export default {
   <div>
     <gl-form @submit.prevent="submitSecret">
       <gl-form-group
-        data-testid="secret-key-field-group"
-        label-for="secret-key"
+        v-if="!isEditing"
+        data-testid="secret-name-field-group"
+        label-for="secret-name"
         :label="__('Name')"
         :description="s__('Secrets|The name should be unique within this project.')"
         :invalid-feedback="$options.i18n.fieldRequired"
-        :state="secret.key === undefined || isKeyValid"
+        :state="secret.name === undefined || isNameValid"
       >
         <gl-form-input
-          id="secret-key"
-          v-model="secret.key"
+          id="secret-name"
+          v-model="secret.name"
           :placeholder="__('Enter a name')"
-          :state="secret.key === undefined || isKeyValid"
+          :state="secret.name === undefined || isNameValid"
         />
       </gl-form-group>
       <gl-form-group
         data-testid="secret-value-field-group"
         label-for="secret-value"
-        :label="__('Value')"
         :invalid-feedback="$options.i18n.fieldRequired"
       >
+        <template #label>
+          {{ __('Value') }}
+        </template>
         <gl-form-textarea
           id="secret-value"
-          v-model="secret.value"
+          ref="editValueField"
+          v-model="secret.secret"
           rows="5"
           max-rows="15"
           no-resize
-          :placeholder="s__('Secrets|Enter a value for the secret')"
+          :placeholder="valueFieldPlaceholder"
           :spellcheck="false"
-          :state="secret.value === undefined || isValueValid"
+          :state="secret.secret === undefined || isValueValid"
         />
       </gl-form-group>
       <gl-form-group
@@ -224,15 +290,16 @@ export default {
         data-testid="secret-description-field-group"
         label-for="secret-description"
         :description="s__('Secrets|Maximum 200 characters.')"
-        :invalid-feedback="s__('Secrets|Description must be 200 characters or less.')"
-        optional
+        :invalid-feedback="
+          s__('Secrets|This field is required and must be 200 characters or less.')
+        "
       >
         <gl-form-input
           id="secret-description"
           v-model.trim="secret.description"
           data-testid="secret-description"
           :placeholder="s__('Secrets|Add a description for the secret')"
-          :state="isDescriptionValid"
+          :state="secret.description === undefined || isDescriptionValid"
         />
       </gl-form-group>
       <div class="gl-flex gl-gap-4">
@@ -245,7 +312,6 @@ export default {
             id="secret-environments"
             :are-environments-loading="areEnvironmentsLoading"
             :environments="environments"
-            :is-environment-required="false"
             :selected-environment-scope="secret.environment"
             @select-environment="setEnvironment"
             @search-environment-scope="$emit('search-environment', $event)"
@@ -294,7 +360,7 @@ export default {
               <gl-dropdown-divider />
               <div class="gl-mx-3 gl-mb-4 gl-mt-3">
                 <p class="gl-my-0 gl-py-0">{{ s__('Secrets|Add custom interval.') }}</p>
-                <p class="gl-my-0 gl-py-0 gl-text-sm gl-text-secondary">
+                <p class="gl-my-0 gl-py-0 gl-text-sm gl-text-subtle">
                   <gl-sprintf :message="__('Use CRON syntax. %{linkStart}Learn more.%{linkEnd}')">
                     <template #link="{ content }">
                       <gl-link href="https://crontab.guru/" target="_blank">{{ content }}</gl-link>
@@ -326,12 +392,12 @@ export default {
         <gl-button
           variant="confirm"
           data-testid="submit-form-button"
-          :aria-label="s__('Secrets|Add secret')"
+          :aria-label="submitButtonText"
           :disabled="!canSubmit || isSubmitting"
           :loading="isSubmitting"
           @click="submitSecret"
         >
-          {{ s__('Secrets|Add secret') }}
+          {{ submitButtonText }}
         </gl-button>
         <gl-button
           :to="{ name: $options.secretsIndexRoute }"
@@ -343,6 +409,29 @@ export default {
           {{ __('Cancel') }}
         </gl-button>
       </div>
+      <gl-modal
+        modal-id="secret-confirm-edit"
+        :visible="showConfirmEditModal"
+        :title="__('Save changes')"
+        :action-primary="$options.modalOptions.actionPrimary"
+        :action-secondary="$options.modalOptions.actionSecondary"
+        @primary.prevent="editSecret"
+        @secondary="hideModal"
+        @canceled="hideModal"
+        @hidden="hideModal"
+      >
+        <gl-sprintf
+          :message="
+            s__(
+              `Secrets|Are you sure you want to update secret %{secretName}? Saving these changes can cause disruptions, such as loss of access to connected services or failed deployments.`,
+            )
+          "
+        >
+          <template #secretName>
+            <b>{{ secret.name }}</b>
+          </template>
+        </gl-sprintf>
+      </gl-modal>
     </gl-form>
   </div>
 </template>

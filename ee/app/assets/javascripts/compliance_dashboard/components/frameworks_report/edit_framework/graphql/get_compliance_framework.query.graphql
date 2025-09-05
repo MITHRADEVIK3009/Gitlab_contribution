@@ -1,5 +1,4 @@
 #import "~/graphql_shared/fragments/page_info.fragment.graphql"
-
 query getComplianceFrameworkWithPolicies(
   $fullPath: ID!
   $complianceFramework: ComplianceManagementFrameworkID
@@ -37,7 +36,25 @@ query getComplianceFrameworkWithPolicies(
         default
         description
         color
+        namespaceId
         pipelineConfigurationFullPath
+        complianceRequirements {
+          nodes {
+            id
+            name
+            description
+            complianceRequirementsControls {
+              nodes {
+                id
+                name
+                controlType
+                externalControlName
+                externalUrl
+                expression
+              }
+            }
+          }
+        }
         projects {
           nodes {
             id
@@ -54,18 +71,23 @@ query getComplianceFrameworkWithPolicies(
           }
         }
         scanResultPolicies {
-          pageInfo {
-            startCursor
+          nodes {
+            name
           }
         }
         scanExecutionPolicies {
-          pageInfo {
-            startCursor
+          nodes {
+            name
           }
         }
         pipelineExecutionPolicies {
-          pageInfo {
-            startCursor
+          nodes {
+            name
+          }
+        }
+        vulnerabilityManagementPolicies {
+          nodes {
+            name
           }
         }
       }

@@ -5,16 +5,16 @@ require 'spec_helper'
 RSpec.describe 'Company Information', :js, feature_category: :activation do
   include SaasRegistrationHelpers
 
-  let_it_be(:user) { create(:user, onboarding_in_progress: true, onboarding_status_initial_registration_type: 'free') }
+  let_it_be(:user) do
+    create(:user, onboarding_in_progress: true, onboarding_status_registration_type: 'trial',
+      onboarding_status_initial_registration_type: 'trial')
+  end
+
   let_it_be(:fields) do
     [
-      'First name',
-      'Last name',
       'Company name',
-      'Number of employees',
       'Country',
-      'Telephone number (optional)',
-      'Website (optional)'
+      'Telephone number (optional)'
     ]
   end
 
@@ -38,11 +38,9 @@ RSpec.describe 'Company Information', :js, feature_category: :activation do
         first_name: user.first_name,
         last_name: user.last_name,
         company_name: 'Test Company',
-        company_size: '1-99',
         phone_number: '+1234567890',
         country: 'US',
-        state: 'FL',
-        website_url: 'https://gitlab.com'
+        state: 'FL'
       }.merge(extra_params)
     end
 
@@ -53,9 +51,6 @@ RSpec.describe 'Company Information', :js, feature_category: :activation do
 
     with_them do
       it 'verifies existing name fields filled and redirects to correct path' do
-        expect(page.find_field('first_name').value).to eq user.first_name
-        expect(page.find_field('last_name').value).to eq user.last_name
-
         fill_company_form_fields
 
         expect_next_instance_of(
@@ -66,7 +61,7 @@ RSpec.describe 'Company Information', :js, feature_category: :activation do
           expect(service).to receive(:execute).and_return(service_response)
         end
 
-        click_on s_('Trial|Start free Ultimate + GitLab Duo Enterprise trial')
+        click_on s_('Trial|Continue')
 
         expect(page).to have_current_path(current_path, ignore_query: true)
         expect(page).to have_content(page_content)
@@ -76,14 +71,12 @@ RSpec.describe 'Company Information', :js, feature_category: :activation do
     context 'when first and last name are entered by the user' do
       let(:extra_params) { { first_name: 'Foo', last_name: 'Bar' } }
 
-      it 'ensures the required fields for name are entered' do
-        fill_in 'first_name', with: ''
-        fill_in 'last_name', with: ''
+      before do
+        user.update!(name: 'Bob')
+      end
 
-        click_on s_('Trial|Start free Ultimate + GitLab Duo Enterprise trial')
-
-        expect(page).to have_native_text_validation_message('first_name')
-        expect(page).to have_native_text_validation_message('last_name')
+      it 'fills in first_name and last_name and submits successfully' do
+        page.refresh
 
         fill_in 'first_name', with: 'Foo'
         fill_in 'last_name', with: 'Bar'
@@ -97,7 +90,7 @@ RSpec.describe 'Company Information', :js, feature_category: :activation do
           expect(service).to receive(:execute).and_return(ServiceResponse.success)
         end
 
-        click_on s_('Trial|Start free Ultimate + GitLab Duo Enterprise trial')
+        click_on s_('Trial|Continue')
 
         expect(page).to have_current_path(new_users_sign_up_group_path, ignore_query: true)
         expect(page).to have_content('Create or import your first project')

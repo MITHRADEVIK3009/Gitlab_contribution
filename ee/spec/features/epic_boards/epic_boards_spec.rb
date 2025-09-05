@@ -27,6 +27,10 @@ RSpec.describe 'epic boards', :sidekiq_inline, :js, feature_category: :portfolio
   let(:edit_board) { find_by_testid('boards-config-button') }
   let(:view_scope) { find_by_testid('boards-config-button') }
 
+  before do
+    stub_feature_flags(work_item_view_for_issues: true)
+  end
+
   context 'display epics in board' do
     before do
       stub_licensed_features(epics: true)
@@ -177,6 +181,7 @@ RSpec.describe 'epic boards', :sidekiq_inline, :js, feature_category: :portfolio
 
           click_button 'Move to end of list'
 
+          wait_for_requests
           expect(all('.board-card').last).to have_content(epic4.title)
         end
       end
@@ -330,9 +335,9 @@ RSpec.describe 'epic boards', :sidekiq_inline, :js, feature_category: :portfolio
 
     it 'can select a Label in order to filter the board by not equals' do
       within_testid('epic-filtered-search') do
-        click_link 'Label'
-        click_link '!='
-        click_link label.title
+        click_button 'Label'
+        click_button '!='
+        click_button label.title
 
         find('input').native.send_keys(:return)
       end
@@ -347,9 +352,9 @@ RSpec.describe 'epic boards', :sidekiq_inline, :js, feature_category: :portfolio
 
     it 'can select a Label in order to filter the board by equals' do
       within_testid('epic-filtered-search') do
-        click_link 'Label'
+        click_button 'Label'
         click_token_equals
-        click_link label.title
+        click_button label.title
 
         find('input').native.send_keys(:return)
       end
@@ -364,9 +369,9 @@ RSpec.describe 'epic boards', :sidekiq_inline, :js, feature_category: :portfolio
 
     it 'can select an Author in order to filter the board by equals' do
       within_testid('epic-filtered-search') do
-        click_link 'Author'
+        click_button 'Author'
         click_token_equals
-        click_link user.name
+        click_button user.name
 
         find('input').native.send_keys(:return)
       end
@@ -381,9 +386,9 @@ RSpec.describe 'epic boards', :sidekiq_inline, :js, feature_category: :portfolio
 
     it 'can select an Author in order to filter the board by not equals' do
       within_testid('epic-filtered-search') do
-        click_link 'Author'
-        click_link '!='
-        click_link user.name
+        click_button 'Author'
+        click_button '!='
+        click_button user.name
 
         find('input').native.send_keys(:return)
       end
@@ -409,25 +414,23 @@ RSpec.describe 'epic boards', :sidekiq_inline, :js, feature_category: :portfolio
 
   context "when user is navigating via keyboard" do
     before do
+      stub_feature_flags(epics_list_drawer: false)
       stub_licensed_features(epics: true)
-
       group.add_guest(user)
       sign_in(user)
       visit_epic_boards_page
     end
 
     it 'allows user to traverse cards forward and backward across board columns' do
-      click_button 'Epic3'
-
-      expect(page).to have_selector('button.board-card-button[data-col-index="0"]', focused: true)
-
+      click_link(epic3.title, match: :first)
+      send_keys :escape
       send_keys :right
 
-      expect(page).to have_selector('button.board-card-button[data-col-index="1"]', focused: true)
+      expect(page).to have_selector('.board-card-button[data-col-index="1"]', focused: true)
 
       send_keys :left
 
-      expect(page).to have_selector('button.board-card-button[data-col-index="0"]', focused: true)
+      expect(page).to have_selector('.board-card-button[data-col-index="0"]', focused: true)
     end
   end
 
@@ -514,7 +517,7 @@ RSpec.describe 'epic boards', :sidekiq_inline, :js, feature_category: :portfolio
   # This isnt the "best" matcher but because we have opts
   # != and = the find function returns both links when finding by =
   def click_token_equals
-    first('a', text: '=').click
+    first('button', text: '=').click
   end
 
   def find_board_list(board_number)

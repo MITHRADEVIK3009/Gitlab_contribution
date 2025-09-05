@@ -44,7 +44,19 @@
                   "type": "number"
                 }
               },
-              "additionalProperties": false
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              }
+            },
+            "operator": {
+              "type": "string",
+              "enum": [
+                "total",
+                "sum(value)"
+              ]
             }
           },
           "additionalProperties": false

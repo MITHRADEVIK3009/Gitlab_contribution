@@ -1,5 +1,6 @@
 import { GlBreadcrumb, GlAlert } from '@gitlab/ui';
 import { nextTick } from 'vue';
+import { MountingPortal } from 'portal-vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import LegacyContainer from '~/vue_shared/new_namespace/components/legacy_container.vue';
 import WelcomePage from '~/vue_shared/new_namespace/components/welcome.vue';
@@ -16,17 +17,17 @@ describe('Experimental new namespace creation app', () => {
   const findLegacyContainer = () => wrapper.findComponent(LegacyContainer);
   const findTopBar = () => wrapper.findByTestId('top-bar');
   const findBreadcrumb = () => wrapper.findComponent(GlBreadcrumb);
-  const findImage = () => wrapper.find('img');
   const findNewTopLevelGroupAlert = () => wrapper.findComponent(NewTopLevelGroupAlert);
   const findSuperSidebarToggle = () => wrapper.findComponent(SuperSidebarToggle);
   const findAccountVerificationAlert = () => wrapper.findComponent(GlAlert);
+  const findMountingPortal = () => wrapper.findComponent(MountingPortal);
 
   const DEFAULT_PROPS = {
     title: 'Create something',
     initialBreadcrumbs: [{ text: 'Something', href: '#' }],
     panels: [
-      { name: 'panel1', selector: '#some-selector1', imageSrc: 'panel1.svg' },
-      { name: 'panel2', selector: '#some-selector2', imageSrc: 'panel2.svg' },
+      { name: 'panel1', selector: '#some-selector1' },
+      { name: 'panel2', selector: '#some-selector2' },
     ],
     persistenceKey: 'DEMO-PERSISTENCE-KEY',
   };
@@ -88,10 +89,6 @@ describe('Experimental new namespace creation app', () => {
       const breadcrumb = findBreadcrumb();
       expect(breadcrumb.exists()).toBe(true);
       expect(breadcrumb.props().items[0].text).toBe(DEFAULT_PROPS.initialBreadcrumbs[0].text);
-    });
-
-    it('renders images', () => {
-      expect(findImage().element.src).toBe(DEFAULT_PROPS.panels[1].imageSrc);
     });
   });
 
@@ -223,4 +220,27 @@ describe('Experimental new namespace creation app', () => {
       });
     });
   });
+
+  it.each`
+    projectStudioEnabled | expected
+    ${true}              | ${true}
+    ${false}             | ${false}
+  `(
+    'is properly positioned when paneled view is $projectStudioEnabled',
+    ({ projectStudioEnabled, expected }) => {
+      window.gon = {
+        features: {
+          projectStudioEnabled,
+        },
+      };
+
+      const panel = document.createElement('div');
+      panel.classList.add('panel-header');
+      document.body.appendChild(panel);
+
+      createComponent();
+
+      expect(findMountingPortal().exists()).toBe(expected);
+    },
+  );
 });

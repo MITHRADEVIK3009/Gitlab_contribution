@@ -8,13 +8,30 @@ module Gitlab
     class ProjectSearchResults < Gitlab::Elastic::SearchResults
       extend Gitlab::Utils::Override
 
-      attr_reader :project, :repository_ref, :filters
+      attr_reader :project, :filters
 
-      def initialize(current_user, query, project:, root_ancestor_ids: nil, repository_ref: nil, order_by: nil, sort: nil, filters: {})
+      def initialize(current_user, query, project:, **opts)
         @project = project
-        @repository_ref = repository_ref.presence || project.default_branch
+        @original_repository_ref = opts.fetch(:repository_ref, nil)
 
-        super(current_user, query, [project.id], root_ancestor_ids: root_ancestor_ids, public_and_internal_projects: false, order_by: order_by, sort: sort, filters: filters)
+        super(
+          current_user,
+          query,
+          [project.id],
+          root_ancestor_ids: opts.fetch(:root_ancestor_ids, nil),
+          public_and_internal_projects: false,
+          order_by: opts.fetch(:order_by, nil),
+          sort: opts.fetch(:sort, nil),
+          filters: opts.fetch(:filters, {}),
+          source: opts.fetch(:source, nil)
+        )
+      end
+
+      # Lazily compute the repository reference only when needed.
+      # This avoids unnecessary evaluation (and potential errors)
+      # when the repository reference isn't required, for example, for work item searches.
+      def repository_ref
+        @repository_ref ||= @original_repository_ref.presence || project.default_branch
       end
 
       private
@@ -50,7 +67,8 @@ module Gitlab
 
       def notes(count_only: false)
         strong_memoize(memoize_key(:notes, count_only: count_only)) do
-          Note.elastic_search(query, options: base_options.merge(filters.slice(:include_archived), count_only: count_only))
+          Note.elastic_search(query,
+            options: base_options.merge(filters.slice(:include_archived), count_only: count_only))
         end
       end
 
@@ -86,14 +104,18 @@ module Gitlab
       override :scope_options
       def scope_options(scope)
         case scope
+        when :blobs
+          base_options.merge(filters.slice(:language, :num_context_lines))
         when :users
           super.merge(project_id: project.id)
         when :work_items
-          super.merge(filters.slice(:hybrid_similarity, :hybrid_boost), root_ancestor_ids: [project.root_ancestor.id])
-        when :issues
-          super.merge(filters.slice(:hybrid_similarity))
-        when :blobs
-          base_options.merge(filters.slice(:language, :num_context_lines))
+          options = super.merge(filters.slice(:hybrid_similarity, :hybrid_boost))
+          options[:root_ancestor_ids] = [project.root_ancestor.id]
+          if !glql_query?(source) && Feature.enabled?(:search_work_item_queries_notes, current_user)
+            options[:related_ids] = related_ids_for_notes(Issue.name)
+          end
+
+          options
         else
           super
         end

@@ -20,7 +20,7 @@ module API
       end
 
       def request_headers(token)
-        Gitlab::CloudConnector.headers(current_user).merge({
+        ::CloudConnector.headers(current_user).merge({
           'Authorization' => "Bearer #{token}",
           'Content-Type' => 'application/json',
           'User-Agent' => headers['User-Agent']
@@ -46,8 +46,7 @@ module API
       post ':id/security_scans/sast/:sast_endpoint', requirements: SAST_ENDPOINT_REQUIREMENTS do
         unauthorized! unless can?(current_user, :access_security_scans_api, user_project)
 
-        service = CloudConnector::AvailableServices.find_by_name(:sast)
-        token = service.access_token(current_user)
+        token = CloudConnector::Tokens.get(unit_primitive: :security_scans, resource: user_project)
         unauthorized! if token.nil?
 
         url = construct_scan_url(params[:sast_endpoint])

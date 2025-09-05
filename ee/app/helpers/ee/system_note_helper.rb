@@ -22,10 +22,12 @@ module EE
       'vulnerability_confirmed' => 'shield',
       'vulnerability_dismissed' => 'cancel',
       'vulnerability_resolved' => 'status_closed',
+      'vulnerability_severity_changed' => 'file-modified',
       'published' => 'bullhorn',
       'paging_started' => 'mobile',
       'progress' => 'progress',
-      'checkin_reminder' => 'clock'
+      'checkin_reminder' => 'clock',
+      'notify_service' => 'comment'
     }.freeze
 
     override :system_note_icon_name

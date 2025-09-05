@@ -7,7 +7,7 @@ RSpec.describe Ci::Secrets::Integration, feature_category: :secrets_management d
   let_it_be_with_refind(:pipeline) { create(:ci_pipeline, project: project) }
   let(:job) { create(:ci_build, pipeline: pipeline) }
 
-  subject(:secrets_provider?) { job.secrets_provider? }
+  subject(:secrets_provider?) { job.secrets_provider?(nil) }
 
   describe '#secrets_provider?' do
     context 'when no secret CI variables are set' do
@@ -56,16 +56,6 @@ RSpec.describe Ci::Secrets::Integration, feature_category: :secrets_management d
       end
 
       it { is_expected.to eq(true) }
-    end
-
-    context 'with akeyless provider' do
-      context 'when the AKEYLESS_ACCESS_ID is set' do
-        before do
-          project.variables.create!(key: 'AKEYLESS_ACCESS_ID', value: 'id')
-        end
-
-        it { is_expected.to eq(true) }
-      end
     end
   end
 end

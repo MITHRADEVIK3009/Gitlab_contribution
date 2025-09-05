@@ -1,56 +1,11 @@
-import {
-  createValueStream as apiCreateValueStream,
-  updateValueStream as apiUpdateValueStream,
-  deleteValueStream as apiDeleteValueStream,
-  getValueStreams,
-} from 'ee/api/analytics_api';
-import { FETCH_VALUE_STREAM_DATA } from '../../constants';
+import { deleteValueStream as apiDeleteValueStream, getValueStreams } from 'ee/api/analytics_api';
 import * as types from '../mutation_types';
 
-export const receiveCreateValueStreamSuccess = ({ commit }, valueStream = {}) => {
-  commit(types.RECEIVE_CREATE_VALUE_STREAM_SUCCESS, valueStream);
-  commit(types.SET_CREATING_AGGREGATION, true);
-};
-
-export const createValueStream = ({ commit, dispatch, getters }, data) => {
-  const { namespacePath } = getters;
-  commit(types.REQUEST_CREATE_VALUE_STREAM);
-
-  return apiCreateValueStream(namespacePath, data)
-    .then(({ data: newValueStream }) => dispatch('receiveCreateValueStreamSuccess', newValueStream))
-    .catch(({ response } = {}) => {
-      const { data: { message, payload: { errors } } = null } = response;
-      commit(types.RECEIVE_CREATE_VALUE_STREAM_ERROR, { message, errors, data });
-    });
-};
-
-export const updateValueStream = (
-  { state, commit, dispatch, getters },
-  { id: valueStreamId, ...data },
-) => {
-  const { namespacePath } = getters;
-  commit(types.REQUEST_UPDATE_VALUE_STREAM);
-
-  return apiUpdateValueStream({ namespacePath, valueStreamId, data })
-    .then(({ data: newValueStream }) => {
-      if (!state.features.vsaStandaloneSettingsPage) {
-        commit(types.RECEIVE_UPDATE_VALUE_STREAM_SUCCESS, newValueStream);
-        return dispatch('fetchCycleAnalyticsData');
-      }
-
-      return commit(types.RECEIVE_UPDATE_VALUE_STREAM_SUCCESS, newValueStream);
-    })
-    .catch(({ response } = {}) => {
-      const { data: { message, payload: { errors } } = null } = response;
-      commit(types.RECEIVE_UPDATE_VALUE_STREAM_ERROR, { message, errors, data });
-    });
-};
-
 export const deleteValueStream = ({ commit, dispatch, getters }, valueStreamId) => {
-  const { namespacePath } = getters;
+  const { namespaceRestApiRequestPath } = getters;
   commit(types.REQUEST_DELETE_VALUE_STREAM);
 
-  return apiDeleteValueStream(namespacePath, valueStreamId)
+  return apiDeleteValueStream(namespaceRestApiRequestPath, valueStreamId)
     .then(() => commit(types.RECEIVE_DELETE_VALUE_STREAM_SUCCESS))
     .then(() => dispatch('fetchCycleAnalyticsData'))
     .catch(({ response } = {}) => {
@@ -61,13 +16,14 @@ export const deleteValueStream = ({ commit, dispatch, getters }, valueStreamId) 
 
 export const fetchValueStreamData = ({ dispatch }) =>
   Promise.resolve()
-    .then(() => dispatch('fetchGroupStagesAndEvents'))
-    .then(() => dispatch('fetchStageMedianValues'))
-    .then(() => dispatch('durationChart/fetchDurationData'));
+    .then(() => dispatch('fetchGroupStages'))
+    .then(() => dispatch('fetchStageCountValues'))
+    .then(() => dispatch('fetchStageMedianValues'));
 
 export const setSelectedValueStream = ({ commit, dispatch }, valueStream) => {
   commit(types.SET_SELECTED_VALUE_STREAM, valueStream);
-  return dispatch(FETCH_VALUE_STREAM_DATA);
+  dispatch('setDefaultSelectedStage');
+  return dispatch('fetchValueStreamData');
 };
 
 export const receiveValueStreamsSuccess = (
@@ -77,7 +33,7 @@ export const receiveValueStreamsSuccess = (
   commit(types.RECEIVE_VALUE_STREAMS_SUCCESS, data);
 
   if (!selectedValueStream && !data.length) {
-    return dispatch('fetchGroupStagesAndEvents');
+    return dispatch('fetchGroupStages');
   }
 
   if (!selectedValueStream && data.length) {
@@ -87,17 +43,15 @@ export const receiveValueStreamsSuccess = (
       .then(() => dispatch('fetchStageCountValues'));
   }
 
-  return Promise.resolve()
-    .then(() => dispatch(FETCH_VALUE_STREAM_DATA))
-    .then(() => dispatch('fetchStageCountValues'));
+  return Promise.resolve().then(() => dispatch('fetchValueStreamData'));
 };
 
 export const fetchValueStreams = ({ commit, dispatch, getters }) => {
-  const { namespacePath } = getters;
+  const { namespaceRestApiRequestPath } = getters;
 
   commit(types.REQUEST_VALUE_STREAMS);
 
-  return getValueStreams(namespacePath)
+  return getValueStreams(namespaceRestApiRequestPath)
     .then(({ data }) => dispatch('receiveValueStreamsSuccess', data))
     .catch((error) => {
       const {

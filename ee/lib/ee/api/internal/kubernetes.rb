@@ -8,8 +8,11 @@ module EE
 
         prepended do
           helpers do
+            # @param [Clusters::Agent] agent
+            # @param [Hash] config
+            # @return [TrueClass]
             def update_configuration(agent:, config:)
-              super(agent: agent, config: config)
+              super
 
               if ::License.feature_available?(:remote_development)
                 # NOTE: The other existing service called from the `internal/kubernetes/agent_configuration` API
@@ -70,8 +73,43 @@ module EE
               before { check_agent_token }
 
               namespace 'modules/remote_development' do
-                desc 'POST remote development work request' do
-                  detail 'Remote development work request'
+                before  { set_agent_on_context(agent: agent) }
+
+                desc 'GET remote development prerequisites request' do
+                  detail 'Remote development prerequisites request'
+                end
+
+                route_setting :authentication, cluster_agent_token_allowed: true
+                get '/prerequisites', urgency: :low, feature_category: :workspaces do
+                  unless ::License.feature_available?(:remote_development)
+                    forbidden!('"remote_development" licensed feature is not available')
+                  end
+
+                  unless agent.unversioned_latest_workspaces_agent_config
+                    not_acceptable!(
+                      'The remote development workspaces config for the agent is invalid. ' \
+                        'Please see https://docs.gitlab.com/user/workspace/settings/#configuration-reference'
+                    )
+                  end
+
+                  domain_main_class_args = {
+                    agent: agent
+                  }
+
+                  response = ::RemoteDevelopment::CommonService.execute(
+                    domain_main_class: ::RemoteDevelopment::AgentPrerequisitesOperations::Main,
+                    domain_main_class_args: domain_main_class_args
+                  )
+
+                  if response.success?
+                    response.payload
+                  else
+                    render_api_error!({ error: response.message }, response.http_status)
+                  end
+                end
+
+                desc 'POST remote development reconciliation request' do
+                  detail 'Remote development reconciliation request'
                 end
 
                 route_setting :authentication, cluster_agent_token_allowed: true

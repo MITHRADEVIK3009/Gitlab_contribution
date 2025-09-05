@@ -1,8 +1,7 @@
 import { GlForm, GlFormInput } from '@gitlab/ui';
-import { createLocalVue } from '@vue/test-utils';
 import { merge } from 'lodash';
 import VueApollo from 'vue-apollo';
-import { nextTick } from 'vue';
+import Vue, { nextTick } from 'vue';
 import siteProfilesFixtures from 'test_fixtures/graphql/security_configuration/dast_profiles/graphql/dast_site_profiles.query.graphql.basic.json';
 import scannerProfilesFixtures from 'test_fixtures/graphql/security_configuration/dast_profiles/graphql/dast_scanner_profiles.query.graphql.basic.json';
 import OnDemandScansForm from 'ee/on_demand_scans_form/components/on_demand_scans_form.vue';
@@ -21,6 +20,7 @@ import { visitUrl } from '~/lib/utils/url_utility';
 import RefSelector from '~/ref/components/ref_selector.vue';
 import PreScanVerificationConfigurator from 'ee/security_configuration/dast_pre_scan_verification/components/pre_scan_verification_configurator.vue';
 import DastProfilesConfigurator from 'ee/security_configuration/dast_profiles/dast_profiles_configurator/dast_profiles_configurator.vue';
+import RunnerTags from 'ee/on_demand_scans_form/components/runner_tags.vue';
 
 import {
   siteProfiles,
@@ -58,13 +58,9 @@ jest.mock('~/lib/utils/url_utility', () => {
 });
 
 describe('OnDemandScansForm', () => {
-  let localVue;
   let wrapper;
   let requestHandlers;
 
-  const GlFormInputStub = stubComponent(GlFormInput, {
-    template: '<input />',
-  });
   const RefSelectorStub = stubComponent(RefSelector, {
     template: '<input />',
   });
@@ -84,13 +80,14 @@ describe('OnDemandScansForm', () => {
   const findDastProfilesConfigurator = () => wrapper.findComponent(DastProfilesConfigurator);
   const findPreScanVerificationConfigurator = () =>
     wrapper.findComponent(PreScanVerificationConfigurator);
+  const findRunnerTags = () => wrapper.findComponent(RunnerTags);
 
   const hasSiteProfileAttributes = () => {
     expect(findDastProfilesConfigurator().props('savedProfiles')).toEqual(dastScan);
   };
 
   const setValidFormData = async () => {
-    findNameInput().vm.$emit('input', 'My daily scan');
+    findNameInput().setValue('My daily scan');
     findBranchInput().vm.$emit('input', selectedBranch);
     await findDastProfilesConfigurator().vm.$emit('profiles-selected', {
       scannerProfile: passiveScannerProfile,
@@ -98,6 +95,7 @@ describe('OnDemandScansForm', () => {
     });
     await nextTick();
   };
+
   const setupSuccess = ({ edit = false } = {}) => {
     wrapper.vm.$apollo.mutate.mockResolvedValue({
       data: {
@@ -115,7 +113,7 @@ describe('OnDemandScansForm', () => {
   const saveScan = () => findSaveButton().vm.$emit('click');
 
   const createMockApolloProvider = (handlers) => {
-    localVue.use(VueApollo);
+    Vue.use(VueApollo);
 
     requestHandlers = {
       dastScannerProfiles: jest.fn().mockResolvedValue(scannerProfilesFixtures),
@@ -132,7 +130,6 @@ describe('OnDemandScansForm', () => {
   const createComponentFactory =
     (mountFn = shallowMountExtended) =>
     (options = {}, withHandlers, glFeatures = {}) => {
-      localVue = createLocalVue();
       let defaultMocks = {
         $apollo: {
           mutate: jest.fn(),
@@ -169,7 +166,7 @@ describe('OnDemandScansForm', () => {
               ...glFeatures,
             },
             stubs: {
-              GlFormInput: GlFormInputStub,
+              GlFormInput,
               RefSelector: RefSelectorStub,
               ScanSchedule: true,
               SectionLayout,
@@ -177,7 +174,7 @@ describe('OnDemandScansForm', () => {
               ConfigurationPageLayout,
             },
           },
-          { ...options, localVue, apolloProvider },
+          { ...options, apolloProvider },
           {
             data() {
               return {
@@ -256,9 +253,9 @@ describe('OnDemandScansForm', () => {
       });
 
       it('populates the fields with passed values', () => {
-        expect(findNameInput().attributes('value')).toBe(dastScan.name);
+        expect(findNameInput().props('value')).toBe(dastScan.name);
         expect(findBranchInput().props('value')).toBe(dastScan.branch.name);
-        expect(findDescriptionInput().attributes('value')).toBe(dastScan.description);
+        expect(findDescriptionInput().props('value')).toBe(dastScan.description);
         hasSiteProfileAttributes();
       });
     });
@@ -543,20 +540,20 @@ describe('OnDemandScansForm', () => {
     });
   });
 
-  describe('editing rights for regular users', () => {
-    it('should be disabled for non-administrative users', () => {
-      createComponent(
-        {
-          provide: {
-            canEditRunnerTags: false,
-          },
-        },
-        false,
-      );
+  describe('runner tags', () => {
+    const RESTRICTED_MESSAGE = 'Only project owners and maintainers can select runner tags';
 
-      expect(findRunnerTagsFormGroup().text()).toContain(
-        'Only project owners and maintainers can select runner tags',
-      );
+    it.each`
+      description                           | canEditRunnerTags | shouldShowTags | shouldShowMessage
+      ${'when user has edit permissions'}   | ${true}           | ${true}        | ${false}
+      ${'when user lacks edit permissions'} | ${false}          | ${false}       | ${true}
+    `('$description', ({ canEditRunnerTags, shouldShowTags, shouldShowMessage }) => {
+      createComponent({
+        provide: { canEditRunnerTags },
+      });
+
+      expect(findRunnerTags().exists()).toBe(shouldShowTags);
+      expect(findRunnerTagsFormGroup().text().includes(RESTRICTED_MESSAGE)).toBe(shouldShowMessage);
     });
   });
 });

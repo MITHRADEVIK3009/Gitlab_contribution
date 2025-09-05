@@ -5,7 +5,7 @@ import {
   GlDisclosureDropdownItem,
   GlModalDirective,
 } from '@gitlab/ui';
-import { __, s__ } from '~/locale';
+import { __, s__, sprintf } from '~/locale';
 
 export default {
   components: {
@@ -16,11 +16,16 @@ export default {
     GlTooltip: GlTooltipDirective,
     GlModalDirective,
   },
+  props: {
+    model: {
+      type: Object,
+      required: true,
+    },
+  },
   data() {
     return {
-      isDeleteModalVisible: false,
       modal: {
-        id: 'ml-experiments-delete-modal',
+        id: 'ml-models-delete-modal',
         deleteConfirmation: this.deleteConfirmationText,
         actionPrimary: {
           text: this.$options.i18n.actionPrimaryText,
@@ -32,19 +37,31 @@ export default {
       },
     };
   },
+  computed: {
+    modelName() {
+      return this.model.name;
+    },
+    modalId() {
+      return `ml-models-delete-modal-${this.model.id}`;
+    },
+    modalTitle() {
+      return sprintf(s__('MlModelRegistry|Delete model %{modelName}'), {
+        modelName: this.modelName,
+      });
+    },
+  },
   methods: {
     confirmDelete() {
-      this.$emit('confirm-deletion');
+      this.$emit('confirm-deletion', this.model.id);
     },
   },
   i18n: {
     actionPrimaryText: s__('MlModelRegistry|Delete model'),
-    modalTitle: s__('MlModelRegistry|Delete model'),
     deleteConfirmationText: s__(
-      'MlExperimentTracking|Are you sure you would like to delete this model?',
+      'MlModelRegistry|Are you sure you would like to delete this model?',
     ),
     deleteConfirmationNote: s__(
-      'MlExperimentTracking|Deleting this model also deletes all its versions, including any imported or uploaded artifacts, and their associated settings.',
+      'MlModelRegistry|Deleting this model also deletes all its versions, including any imported or uploaded artifacts, and their associated settings.',
     ),
   },
 };
@@ -52,18 +69,18 @@ export default {
 
 <template>
   <gl-disclosure-dropdown-item
-    v-gl-modal-directive="modal.id"
+    v-gl-modal-directive="modalId"
     :aria-label="$options.i18n.actionPrimaryText"
     variant="danger"
   >
     <template #list-item>
-      <span class="gl-text-red-500">
+      <span class="gl-text-danger">
         {{ $options.i18n.actionPrimaryText }}
       </span>
 
       <gl-modal
-        :modal-id="modal.id"
-        :title="$options.i18n.modalTitle"
+        :modal-id="modalId"
+        :title="modalTitle"
         :action-primary="modal.actionPrimary"
         :action-cancel="modal.actionCancel"
         @primary="confirmDelete"

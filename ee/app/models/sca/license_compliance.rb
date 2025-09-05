@@ -4,7 +4,7 @@ module SCA
   class LicenseCompliance
     include ::Gitlab::Utils::StrongMemoize
 
-    attr_reader :project
+    LicenseNotFoundError = Class.new(StandardError)
 
     SORT_DIRECTION = {
       asc: ->(items) { items },
@@ -44,11 +44,9 @@ module SCA
       other_report = other.license_scanning_report
       denied_policies_from_other_report = denied_license_policies_from_report(other_report)
 
-      diff_project = project || other.project
-
-      license_scanning_report.diff_with(other_report).transform_values do |reported_licenses|
+      license_scanning_report_diff(other_report).transform_values do |reported_licenses|
         reported_licenses.map do |reported_license|
-          build_policy_with_denied_licenses(denied_policies_from_other_report, reported_license, diff_project)
+          build_policy_with_denied_licenses(denied_policies_from_other_report, reported_license)
         end
       end
     end
@@ -61,7 +59,11 @@ module SCA
 
     private
 
-    attr_reader :pipeline, :scanner
+    def license_scanning_report_diff(other_report)
+      license_scanning_report.diff_with_including_new_dependencies_for_unchanged_licenses(other_report)
+    end
+
+    attr_reader :project, :pipeline, :scanner
 
     def license_policies
       strong_memoize(:license_policies) do
@@ -69,7 +71,6 @@ module SCA
 
         project
           .software_license_policies
-          .including_license
           .including_scan_result_policy_read
           .unreachable_limit
       end
@@ -80,10 +81,23 @@ module SCA
     def direct_license_policies
       strong_memoize(:direct_license_policies) do
         license_policies.sort_by(&:classification).to_h do |policy|
-          license = policy.software_license || policy.custom_software_license
+          software_license = Gitlab::SPDX::Catalogue.latest_active_licenses.find do |license|
+            license.id == policy.software_license_spdx_identifier
+          end
+
+          license = policy.custom_software_license || software_license
+
+          if license.blank?
+            Gitlab::ErrorTracking.track_exception(LicenseNotFoundError.new,
+              license_spdx_id: policy.software_license_spdx_identifier,
+              project_id: policy.project_id)
+
+            next [nil, nil]
+          end
+
           reported_license = reported_license_by_license_model(license)
           [license.canonical_id, build_policy(reported_license, policy)]
-        end
+        end.compact
       end
     end
 
@@ -122,25 +136,13 @@ module SCA
       end.compact.to_h
     end
 
-    def build_policy_with_denied_licenses(denied_policies, reported_license, diff_project)
+    def build_policy_with_denied_licenses(denied_policies, reported_license)
       direct_license_policy = policy_from_licenses(direct_license_policies, reported_license)
       return build_policy(reported_license, direct_license_policy, nil) if direct_license_policy
 
       denied_license_policy = policy_from_licenses(denied_policies, reported_license)
-      approval_status = denied_license_policy || deny_licenses_for_empty_reports?(diff_project) ? 'denied' : nil
+      approval_status = denied_license_policy ? 'denied' : nil
       build_policy(reported_license, denied_license_policy, approval_status)
-    end
-
-    def deny_licenses_for_empty_reports?(diff_project)
-      base_pipeline_without_report? && license_approval_policies_configured_for_project?(diff_project)
-    end
-
-    def base_pipeline_without_report?
-      pipeline.blank? || license_scanning_report.blank?
-    end
-
-    def license_approval_policies_configured_for_project?(diff_project)
-      diff_project.software_license_policies.with_scan_result_policy_read.any?
     end
 
     # When the license found in the report doesn't match any license

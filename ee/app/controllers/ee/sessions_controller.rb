@@ -11,6 +11,7 @@ module EE
       include GoogleSyndicationCSP
 
       before_action :gitlab_geo_logout, only: [:destroy]
+      prepend_before_action :detect_and_notify_for_compromised_password, only: [:create]
       prepend_before_action :complete_identity_verification, only: :create
     end
 
@@ -22,17 +23,6 @@ module EE
         current_node_uri = URI(GeoNode.current_node_url)
         state = geo_login_state.encode
         redirect_to oauth_geo_auth_url(host: current_node_uri.host, port: current_node_uri.port, state: state)
-      else
-        super
-      end
-    end
-
-    protected
-
-    override :auth_options
-    def auth_options
-      if params[:trial]
-        { scope: resource_name, recall: "trial_registrations#new" }
       else
         super
       end
@@ -69,13 +59,21 @@ module EE
     override :log_failed_login
     def log_failed_login
       login = request.filtered_parameters.dig('user', 'login')
-      Audit::UnauthenticatedSecurityEventAuditor.new(login).execute
+      otp_user_id = session[:otp_user_id]
+
+      user = if otp_user_id
+               ::User.find_by_id(otp_user_id)
+             elsif login
+               ::User.find_by_login(login)
+             end
+
+      ::Authn::UnauthenticatedSecurityEventAuditor.new(login.presence || user || 'unknown').execute
 
       super
     end
 
     def complete_identity_verification
-      user = ::User.find_by_login(user_params[:login].to_s)
+      user = find_user
 
       return if !user || !user.valid_password?(user_params[:password]) || user.access_locked?
       return if ::Gitlab::Qa.request?(request.user_agent)
@@ -87,14 +85,28 @@ module EE
       redirect_to signup_identity_verification_path
     end
 
-    override :onboarding_status_tracking_label
-    def onboarding_status_tracking_label
-      onboarding_status.preregistration_tracking_label
+    def detect_and_notify_for_compromised_password
+      user = find_user
+
+      ::Gitlab::AppJsonLogger.info(
+        message: 'Checking for compromised password',
+        exposed_credential_check_header: request.headers['HTTP_EXPOSED_CREDENTIAL_CHECK'],
+        user_id: user&.id)
+
+      return unless user.present?
+
+      ::Users::CompromisedPasswords::DetectAndNotifyService.new(user, user_params[:password], request).execute
     end
 
-    def onboarding_status
-      ::Onboarding::Status.new(params.to_unsafe_h.deep_symbolize_keys, session, resource)
+    override :onboarding_status_tracking_label
+    def onboarding_status_tracking_label
+      onboarding_status_presenter.preregistration_tracking_label
     end
-    strong_memoize_attr :onboarding_status
+
+    def onboarding_status_presenter
+      ::Onboarding::StatusPresenter
+        .new(params.permit(:invite_email).to_h.deep_symbolize_keys, session['user_return_to'], resource)
+    end
+    strong_memoize_attr :onboarding_status_presenter
   end
 end

@@ -137,4 +137,28 @@ RSpec.describe 'admin/application_settings/general.html.haml' do
       expect(rendered).to render_template('admin/application_settings/_private_profile_restrictions')
     end
   end
+
+  describe 'AmazonQ settings', feature_category: :ai_abstraction_layer do
+    it 'renders correct ee partial' do
+      render
+
+      expect(rendered).to render_template('admin/application_settings/_amazon_q')
+    end
+
+    describe 'Disable group invite members settings', feature_category: :group_management do
+      it 'renders correct partial' do
+        render
+
+        expect(rendered).to render_template('admin/application_settings/_disable_invite_members_setting')
+      end
+    end
+  end
+
+  describe 'Workspaces agent availability settings', feature_category: :workspaces do
+    it 'renders correct ee partial' do
+      render
+
+      expect(rendered).to render_template('admin/application_settings/workspaces/_agent_availability')
+    end
+  end
 end

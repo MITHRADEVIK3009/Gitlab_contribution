@@ -12,7 +12,6 @@ require 'active_support/testing/time_helpers'
 #
 # GROUP_ID=22 FILTER=vsd_overview_counts bundle exec rake db:seed_fu
 
-# rubocop:disable Rails/Output -- this is a seed script
 class Gitlab::Seeder::ValueStreamDashboardCounts # rubocop:disable Style/ClassAndModuleChildren -- this is a seed script
   include ActiveSupport::Testing::TimeHelpers
 
@@ -52,12 +51,11 @@ class Gitlab::Seeder::ValueStreamDashboardCounts # rubocop:disable Style/ClassAn
 end
 
 Gitlab::Seeder.quiet do
-  groups = Group.where(parent_id: nil)
-  groups = groups.where(id: ENV['GROUP_ID']) if ENV['GROUP_ID']
+  groups = Group.top_level
+  groups = groups.id_in(ENV['GROUP_ID']) if ENV['GROUP_ID']
 
   groups.find_each do |group|
     seeder = Gitlab::Seeder::ValueStreamDashboardCounts.new(group)
     seeder.seed!
   end
 end
-# rubocop:enable Rails/Output

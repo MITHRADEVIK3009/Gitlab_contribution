@@ -3,7 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_stdout, feature_category: :global_search do
-  let(:logger) { instance_double('Logger') }
+  let(:logger) { instance_double(Logger) }
   let(:service) { described_class.new(logger: logger) }
 
   before do
@@ -71,7 +71,7 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
         Gitlab::Elastic::Helper::ES_SEPARATE_CLASSES.each do |class_name|
           proxy = get_class_proxy(class_name: class_name, use_separate_indices: true)
 
-          expect(es_helper.alias_exists?(name: proxy.index_name)).to eq(false), "#{proxy.index_name} shouldn't exist"
+          expect(es_helper.alias_exists?(name: proxy.index_name)).to be(false), "#{proxy.index_name} shouldn't exist"
         end
       end
     end
@@ -90,7 +90,7 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
       Gitlab::Elastic::Helper::ES_SEPARATE_CLASSES.each do |class_name|
         proxy = get_class_proxy(class_name: class_name, use_separate_indices: true)
 
-        expect(es_helper.index_exists?(index_name: proxy.index_name)).to eq(true), "#{proxy.index_name} shouldn exist"
+        expect(es_helper.index_exists?(index_name: proxy.index_name)).to be(true), "#{proxy.index_name} shouldn't exist"
       end
     end
 
@@ -154,8 +154,8 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
 
     context 'when the index does not exist' do
       it 'does not error' do
-        delete_index
-        delete_index
+        expect { service.execute(:delete_index) }.not_to raise_error
+        expect { service.execute(:delete_index) }.not_to raise_error
       end
     end
   end
@@ -240,103 +240,120 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
 
   describe '#estimate_cluster_size' do
     before do
-      create(:namespace_root_storage_statistics, repository_size: 1.megabyte)
-      create(:namespace_root_storage_statistics, repository_size: 10.megabyte)
-      create(:namespace_root_storage_statistics, repository_size: 30.megabyte)
+      create(:namespace_root_storage_statistics, repository_size: 1.megabyte, wiki_size: 30.megabytes)
+      create(:namespace_root_storage_statistics, repository_size: 10.megabytes, wiki_size: 20.megabytes)
+      create(:namespace_root_storage_statistics, repository_size: 30.megabytes, wiki_size: 10.megabytes)
     end
 
     it 'outputs estimates' do
-      expect(logger).to receive(:info).with("This GitLab instance combined repository and wiki size is 41 MiB. ")
-      expect(logger).to receive(:info).with("By our estimates, your cluster size should be at least 20.5 MiB. ")
+      expect(logger).to receive(:info).with("This GitLab instance repository size is 41 MiB and wiki size is 60 MiB.")
+      expect(logger).to receive(:info)
+        .with("The gitlab-test index size will be 20.5 MiB and gitlab-test-wikis index size will be 30 MiB.")
+      expect(logger).to receive(:info).with("By our estimates, your cluster size will be at least 50.5 MiB.")
 
       service.execute(:estimate_cluster_size)
     end
   end
 
   describe '#estimate_shard_sizes' do
-    let(:counts) { [400, 1500, 10_000_000, 50_000_000, 100_000_000, 4_000, 5_000] }
-    let(:counted_items) { described_class::CLASSES_TO_COUNT }
+    let(:db_counts) { [400, 1500, 10_000_000, 50_000_000, 100_000_000, 4_000, 5_000, 5_000] }
 
     before do
       allow(logger).to receive(:info)
       allow(::Elastic::DataMigrationService).to receive(:migration_has_finished?).and_return(true)
-      allow(::Gitlab::Database::Count).to receive(:approximate_counts).with(counted_items).and_return(
-        Hash[counted_items.zip(counts)]
-      )
-    end
+      allow(::Gitlab::Database::Count).to receive(:approximate_counts).with(described_class::DB_CLASSES)
+        .and_return(Hash[described_class::DB_CLASSES.zip(db_counts)])
 
-    context 'when work_items are not in a standalone index' do
-      let(:counts) { [400, 1500, 10_000_000, 50_000_000, 100_000_000, 4_000] }
-      let(:counted_items) { described_class::CLASSES_TO_COUNT - [WorkItem] }
-
-      before do
-        set_elasticsearch_migration_to :create_work_items_index, including: false
-      end
-
-      it 'does not include work_items index in shard size estimates' do
-        expect(logger).not_to receive(:info).with(/gitlab-test-work_items/)
-
-        service.execute(:estimate_shard_sizes)
-      end
+      allow(Namespace::RootStorageStatistics).to receive(:sum).with(:repository_size).and_return(1000.gigabytes)
+      allow(Namespace::RootStorageStatistics).to receive(:sum).with(:wiki_size).and_return(10.gigabytes)
     end
 
     it 'outputs shard size estimates' do
       expected_work_items = <<~ESTIMATE
         - gitlab-test-work_items:
-          document count: 5,000
           recommended shards: 5
           recommended replicas: 1
+          document count: 5,000
       ESTIMATE
 
       expected_issues = <<~ESTIMATE
         - gitlab-test-issues:
-          document count: 400
           recommended shards: 5
           recommended replicas: 1
+          document count: 400
       ESTIMATE
 
       expected_notes = <<~ESTIMATE.chomp
         - gitlab-test-notes:
-          document count: 1,500
           recommended shards: 5
           recommended replicas: 1
+          document count: 1,500
       ESTIMATE
 
       expected_merge_requests = <<~ESTIMATE.chomp
         - gitlab-test-merge_requests:
-          document count: 10,000,000
-          recommended shards: 7
+          recommended shards: 5
           recommended replicas: 1
+          document count: 10,000,000
       ESTIMATE
 
       expected_epics = <<~ESTIMATE.chomp
         - gitlab-test-epics:
-          document count: 50,000,000
-          recommended shards: 15
+          recommended shards: 10
           recommended replicas: 1
+          document count: 50,000,000
       ESTIMATE
 
       expected_users = <<~ESTIMATE.chomp
         - gitlab-test-users:
-          document count: 100,000,000
-          recommended shards: 25
+          recommended shards: 20
           recommended replicas: 1
+          document count: 100,000,000
       ESTIMATE
 
       expected_projects = <<~ESTIMATE.chomp
         - gitlab-test-projects:
+          recommended shards: 5
+          recommended replicas: 1
           document count: 4,000
+      ESTIMATE
+
+      expected_vulnerabilities = <<~ESTIMATE.chomp
+        - gitlab-test-vulnerabilities:
+          recommended shards: 5
+          recommended replicas: 1
+          document count: 5,000
+      ESTIMATE
+
+      expected_main_index = <<~ESTIMATE.chomp
+        - gitlab-test:
+          recommended shards: 16
+          recommended replicas: 1
+      ESTIMATE
+
+      expected_commits = <<~ESTIMATE.chomp
+        - gitlab-test-commits:
+          recommended shards: 10
+          recommended replicas: 1
+      ESTIMATE
+
+      expected_wikis = <<~ESTIMATE.chomp
+        - gitlab-test-wikis:
           recommended shards: 5
           recommended replicas: 1
       ESTIMATE
 
-      expect(logger).to receive(:info).with(%r{#{expected_issues}})
+      expect(logger).to receive(:info).with(/#{expected_issues}/)
       expect(logger).to receive(:info).with(/#{expected_notes}/)
       expect(logger).to receive(:info).with(/#{expected_merge_requests}/)
       expect(logger).to receive(:info).with(/#{expected_epics}/)
       expect(logger).to receive(:info).with(/#{expected_users}/)
       expect(logger).to receive(:info).with(/#{expected_projects}/)
       expect(logger).to receive(:info).with(/#{expected_work_items}/)
+      expect(logger).to receive(:info).with(/#{expected_vulnerabilities}/)
+      expect(logger).to receive(:info).with(/#{expected_main_index}/)
+      expect(logger).to receive(:info).with(/#{expected_commits}/)
+      expect(logger).to receive(:info).with(/#{expected_wikis}/)
 
       service.execute(:estimate_shard_sizes)
     end
@@ -345,14 +362,14 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
   describe '#mark_reindex_failed' do
     context 'when there is a running reindex job' do
       before do
-        Elastic::ReindexingTask.create!
+        Search::Elastic::ReindexingTask.create!
       end
 
       it 'marks the current reindex job as failed' do
         expect(logger).to receive(:info).with(/Marked the current reindexing job as failed/)
 
         expect { service.execute(:mark_reindex_failed) }
-          .to change { Elastic::ReindexingTask.running? }.from(true).to(false)
+          .to change { Search::Elastic::ReindexingTask.running? }.from(true).to(false)
       end
 
       it 'prints a message after marking it as failed' do
@@ -372,6 +389,13 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
   end
 
   describe '#list_pending_migrations' do
+    let(:helper) { es_helper }
+
+    before do
+      allow(::Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
+      allow(helper).to receive(:ping?).and_return(true)
+    end
+
     context 'when there are pending migrations' do
       let(:pending_migrations) { ::Elastic::DataMigrationService.migrations.last(2) }
       let(:pending_migration1) { pending_migrations.first }
@@ -388,6 +412,19 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
 
         service.execute(:list_pending_migrations)
       end
+
+      context 'when search service unreachable' do
+        before do
+          allow(helper).to receive(:ping?).and_return(false)
+        end
+
+        it 'outputs an error' do
+          expect(logger).to receive(:info).with(/Pending Migrations/)
+          expect(logger).to receive(:error).with(/Unable to connect to search cluster to retrieve data./)
+
+          service.execute(:list_pending_migrations)
+        end
+      end
     end
 
     context 'when there is no pending migrations' do
@@ -396,6 +433,7 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
       end
 
       it 'outputs message there are no pending migrations' do
+        expect(logger).to receive(:info).with(/Pending Migrations/)
         expect(logger).to receive(:info).with(/There are no pending migrations./)
 
         service.execute(:list_pending_migrations)
@@ -561,7 +599,7 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
 
     it 'indexes namespaces' do
       expect(ElasticNamespaceIndexerWorker).to receive(:bulk_perform_async_with_contexts)
-        .with(groups, { arguments_proc: kind_of(Proc), context_proc: kind_of(Proc) })
+        .with(match_array(groups), { arguments_proc: kind_of(Proc), context_proc: kind_of(Proc) })
 
       task
     end
@@ -633,16 +671,6 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
 
   describe '#index_work_items', :elastic do
     let_it_be(:work_item) { create(:work_item) }
-
-    context 'when work_item index is not available' do
-      before do
-        set_elasticsearch_migration_to(:create_work_items_index, including: false)
-      end
-
-      it 'does not call track for work_items' do
-        expect(Elastic::ProcessInitialBookkeepingService).not_to receive(:track!)
-      end
-    end
 
     it 'calls track! for work_items' do
       expect(logger).to receive(:info).with(/Indexing work_items/).twice
@@ -877,6 +905,61 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
     end
   end
 
+  describe '#index_vulnerabilities' do
+    let_it_be(:vulnerability_read) { create(:vulnerability_read) }
+
+    context 'when vulnerability indexing is not allowed' do
+      before do
+        allow(::Search::Elastic::VulnerabilityIndexingHelper)
+          .to receive(:vulnerability_indexing_allowed?).and_return(false)
+      end
+
+      it 'skips indexing and logs warning' do
+        expect(logger).to receive(:info).with('Indexing vulnerabilities...')
+        expect(logger).to receive(:info).with(/Skipping vulnerability indexing/)
+        expect(::Vulnerabilities::Read).not_to receive(:all)
+
+        service.execute(:index_vulnerabilities)
+      end
+    end
+
+    shared_examples 'it performs indexing' do
+      it 'calls track! for vulnerabilities' do
+        expect(logger).to receive(:info).with(/Indexing vulnerabilities/).twice
+        expect(Elastic::ProcessInitialBookkeepingService).to receive(:track!).with(vulnerability_read)
+
+        service.execute(:index_vulnerabilities)
+      end
+
+      it 'avoids N+1 queries', :use_sql_query_cache do
+        control = ActiveRecord::QueryRecorder.new(skip_cached: false) { service.execute(:index_vulnerabilities) }
+
+        create_list(:vulnerability_read, 3)
+
+        expect(Elastic::ProcessInitialBookkeepingService).to receive(:track!)
+
+        expect { service.execute(:index_vulnerabilities) }.to issue_same_number_of_queries_as(control).or_fewer
+      end
+    end
+
+    context 'when rails env is dev' do
+      before do
+        stub_rails_env('development')
+      end
+
+      it_behaves_like 'it performs indexing'
+    end
+
+    context 'when vulnerability indexing is allowed' do
+      before do
+        allow(::Search::Elastic::VulnerabilityIndexingHelper)
+          .to receive(:vulnerability_indexing_allowed?).and_return(true)
+      end
+
+      it_behaves_like 'it performs indexing'
+    end
+  end
+
   describe '#clear_index_status' do
     it 'deletes all records for Elastic::GroupIndexStatus and IndexStatus tables' do
       expect(Elastic::GroupIndexStatus).to receive(:delete_all)
@@ -889,12 +972,22 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
   end
 
   describe '#info', :elastic do
+    let(:helper) { es_helper }
     let(:settings) { ::Gitlab::CurrentSettings }
 
     subject(:info) { service.execute(:info) }
 
     before do
       settings.update!(elasticsearch_search: true, elasticsearch_indexing: true)
+
+      allow(::Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
+      allow(helper).to receive_messages(ping?: true, get_meta: { 'created_by' => '123' })
+    end
+
+    it 'outputs GitLab version' do
+      expect(logger).to receive(:info).with(/GitLab version:\s+\d+\.\d+\.\d+/)
+
+      info
     end
 
     it 'outputs server version' do
@@ -931,6 +1024,12 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
       info
     end
 
+    it 'outputs index version' do
+      expect(logger).to receive(:info).with(/Index version:\s+\d+/)
+
+      info
+    end
+
     it 'outputs indexing number of shards' do
       expect(logger).to receive(:info).with(/Indexing number of shards:\s+\d+/)
 
@@ -946,69 +1045,146 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
     it 'outputs queue sizes' do
       allow(Elastic::ProcessInitialBookkeepingService).to receive(:queue_size).and_return(100)
       allow(Elastic::ProcessBookkeepingService).to receive(:queue_size).and_return(200)
+      allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive(:queue_size)
+        .with('Search::Elastic::CommitIndexerWorker')
+        .and_return(75)
+
       expect(logger).to receive(:info).with(/Initial queue:\s+100/)
       expect(logger).to receive(:info).with(/Incremental queue:\s+200/)
+      expect(logger).to receive(:info).with(/Concurrency limit code queue:\s+75/)
 
       info
     end
 
-    it 'outputs pending migrations' do
-      pending_migration = ::Elastic::DataMigrationService.migrations.last
-      obsolete_migration = ::Elastic::DataMigrationService.migrations.first
-      allow(pending_migration).to receive(:completed?).and_return(false)
-      allow(obsolete_migration).to receive(:completed?).and_return(false)
-      allow(obsolete_migration).to receive(:obsolete?).and_return(true)
-      allow(::Elastic::DataMigrationService).to receive(:pending_migrations)
-        .and_return([pending_migration, obsolete_migration])
+    describe 'pending migration status' do
+      it 'outputs pending migrations' do
+        pending_migration = ::Elastic::DataMigrationService.migrations.last
+        obsolete_migration = ::Elastic::DataMigrationService.migrations.first
+        allow(pending_migration).to receive(:completed?).and_return(false)
+        allow(obsolete_migration).to receive_messages(completed?: false, obsolete?: true)
+        allow(::Elastic::DataMigrationService).to receive(:pending_migrations)
+          .and_return([pending_migration, obsolete_migration])
 
-      expect(logger).to receive(:info).with(/Pending Migrations/)
-      expect(logger).to receive(:info).with(/#{pending_migration.name}/)
-      expect(logger).to receive(:warn).with(/#{obsolete_migration.name} \[Obsolete\]/)
+        expect(logger).to receive(:info).with(/Pending Migrations/)
+        expect(logger).to receive(:info).with(/#{pending_migration.name}/)
+        expect(logger).to receive(:warn).with(/#{obsolete_migration.name} \[Obsolete\]/)
 
-      info
-    end
-
-    it 'outputs current migration' do
-      migration = ::Elastic::DataMigrationService.migrations.last
-      allow(migration).to receive(:started?).and_return(true)
-      allow(migration).to receive(:load_state).and_return({ test: 'value' })
-      allow(Elastic::MigrationRecord).to receive(:current_migration).and_return(migration)
-
-      expected_regex = [
-        /Name:\s+#{migration.name}/,
-        /Started:\s+yes/,
-        /Halted:\s+no/,
-        /Failed:\s+no/,
-        /Obsolete:\s+no/,
-        /Current state:\s+{"test":"value"}/
-      ]
-
-      # avoid printing pending migrations
-      allow(::Elastic::DataMigrationService).to receive(:pending_migrations).and_return([])
-
-      expected_regex.each do |expected|
-        expect(logger).to receive(:info).with(expected)
+        info
       end
 
-      info
+      context 'when search service is unreachable' do
+        before do
+          allow(helper).to receive(:ping?).and_return(false)
+        end
+
+        it 'outputs an error' do
+          expect(logger).to receive(:info).with(/Pending Migrations/)
+          expect(logger).to receive(:error).with(/Unable to connect to search cluster to retrieve data/)
+
+          info
+        end
+      end
     end
 
-    context 'with index settings' do
+    describe 'current migration status' do
+      it 'outputs current migration' do
+        migration = ::Elastic::DataMigrationService.migrations.last
+        allow(migration).to receive_messages(started?: true, load_state: { test: 'value' })
+        allow(Elastic::MigrationRecord).to receive(:current_migration).and_return(migration)
+
+        expected_regex = [
+          /Name:\s+#{migration.name}/,
+          /Started:\s+yes/,
+          /Halted:\s+no/,
+          /Failed:\s+no/,
+          /Obsolete:\s+no/,
+          /Current state:\s+{"test":"value"}/
+        ]
+
+        # avoid printing pending migrations
+        allow(::Elastic::DataMigrationService).to receive(:pending_migrations).and_return([])
+
+        expected_regex.each do |expected|
+          expect(logger).to receive(:info).with(expected)
+        end
+
+        info
+      end
+
+      context 'when there is no current migration' do
+        it 'outputs a message stating no current migration' do
+          expect(logger).to receive(:info).with(/Current Migration/)
+          expect(logger).to receive(:info).with(/There is no current migration/)
+
+          info
+        end
+      end
+
+      context 'when search service is unreachable' do
+        before do
+          allow(helper).to receive(:ping?).and_return(false)
+        end
+
+        it 'outputs an error' do
+          expect(logger).to receive(:info).with(/Current Migration/)
+          expect(logger).to receive(:error).with(/Unable to connect to search cluster to retrieve data/)
+
+          info
+        end
+      end
+    end
+
+    describe 'current reindexing tasks status' do
+      it 'outputs current reindexing task' do
+        task = create(:elastic_reindexing_task, targets: [Project, Issue])
+
+        expect(logger).to receive(:info).with(/Current Zero-downtime Reindexing Tasks/)
+        expect(logger).to receive(:info)
+          .with(/Reindexing task started at: #{task.created_at} with targets: \[Project, Issue\]/)
+
+        info
+      end
+
+      context 'when there is no current reindexing task' do
+        it 'outputs a message stating no current reindexing task' do
+          expect(logger).to receive(:info).with(/Current Zero-downtime Reindexing Tasks/)
+          expect(logger).to receive(:info).with(/There is no current reindexing task/)
+
+          info
+        end
+      end
+
+      context 'when an error occurs while retrieving reindexing task data' do
+        before do
+          allow(::Search::Elastic::ReindexingTask).to receive(:current).and_raise(StandardError.new('Database error'))
+        end
+
+        it 'outputs an error' do
+          expect(logger).to receive(:info).with(/Current Zero-downtime Reindexing Tasks/)
+          expect(logger).to receive(:error)
+            .with(/An exception occurred during the retrieval of the data: StandardError: Database error/)
+
+          info
+        end
+      end
+    end
+
+    describe 'index settings' do
       let(:helper) { es_helper }
       let(:setting) do
-        ::Elastic::IndexSetting.new(number_of_replicas: 1, number_of_shards: 8, alias_name: 'gitlab-development')
+        ::Elastic::IndexSetting.new(number_of_replicas: 1, number_of_shards: 8, alias_name: 'gitlab-test')
       end
 
       before do
         allow(::Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
-        allow(::Elastic::IndexSetting).to receive(:order_by_name).and_return([setting])
+        allow(::Elastic::IndexSetting).to receive(:every_alias).and_return([setting])
         allow(::Elastic::DataMigrationService).to receive(:pending_migrations).and_return([])
       end
 
       it 'outputs failed index setting' do
         allow(helper.client).to receive(:indices).and_raise(Timeout::Error)
 
-        expect(logger).to receive(:error).with(/failed to load indices for gitlab-development/)
+        expect(logger).to receive(:error).with(/failed to load indices for gitlab-test/)
 
         info
       end
@@ -1093,10 +1269,14 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
   end
 
   describe '#reindex_cluster' do
+    before do
+      stub_ee_application_setting(elasticsearch_indexing: true)
+    end
+
     subject(:reindex_cluster) { service.execute(:reindex_cluster) }
 
     it 'creates a reindexing task and queues the cron worker' do
-      expect(::Elastic::ReindexingTask).to receive(:create!)
+      expect(::Search::Elastic::ReindexingTask).to receive(:create!)
       expect(::ElasticClusterReindexingCronWorker).to receive(:perform_async)
 
       expect(logger).to receive(:info).with(/Reindexing job was successfully scheduled/)
@@ -1104,9 +1284,23 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
       reindex_cluster
     end
 
+    context 'when elasticsearch_indexing is false' do
+      before do
+        stub_ee_application_setting(elasticsearch_indexing: false)
+      end
+
+      it 'does nothing and logs an warning' do
+        expect(::ElasticClusterReindexingCronWorker).not_to receive(:perform_async)
+
+        expect(logger).to receive(:warn).with(/Setting `elasticsearch_indexing` is disabled/)
+
+        reindex_cluster
+      end
+    end
+
     context 'when a reindexing task is in progress' do
       it 'logs an error' do
-        ::Elastic::ReindexingTask.create!
+        ::Search::Elastic::ReindexingTask.create!
 
         expect(::ElasticClusterReindexingCronWorker).not_to receive(:perform_async)
 
@@ -1125,6 +1319,59 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
       expect(service).to receive(:create_empty_index).ordered
 
       recreate_index
+    end
+  end
+
+  describe '#clear_reindex_status' do
+    subject(:clear_reindex_status) { service.execute(:clear_reindex_status) }
+
+    it 'calls deletes all reindex records' do
+      create(:elastic_reindexing_task)
+
+      expect { clear_reindex_status }.to change { ::Search::Elastic::ReindexingTask.count }.from(1).to(0)
+    end
+  end
+
+  describe '#index_and_search_validation' do
+    subject(:index_and_search_validation) { service.execute(:index_and_search_validation) }
+
+    before do
+      allow(::Search::ClusterHealthCheck::IndexValidationService).to receive(:execute).and_return(validation_result)
+    end
+
+    context 'when validation succeeds' do
+      let(:validation_result) { true }
+
+      it 'logs success message' do
+        expect(logger).to receive(:info).with(/Running index and search validation/)
+        expect(logger).to receive(:info).with(/Index and search validation completed successfully/)
+
+        index_and_search_validation
+      end
+
+      it 'calls the IndexValidationService with logger parameter' do
+        expect(::Search::ClusterHealthCheck::IndexValidationService).to receive(:execute).with(logger: logger)
+
+        index_and_search_validation
+      end
+    end
+
+    context 'when validation fails' do
+      let(:validation_result) { false }
+
+      it 'logs error message' do
+        expect(logger).to receive(:info).with(/Running index and search validation/)
+        expect(logger).to receive(:error).with(/Index and search validation failed/)
+
+        index_and_search_validation
+      end
+
+      it 'calls the IndexValidationService with logger parameter' do
+        allow(logger).to receive(:error)
+        expect(::Search::ClusterHealthCheck::IndexValidationService).to receive(:execute).with(logger: logger)
+
+        index_and_search_validation
+      end
     end
   end
 

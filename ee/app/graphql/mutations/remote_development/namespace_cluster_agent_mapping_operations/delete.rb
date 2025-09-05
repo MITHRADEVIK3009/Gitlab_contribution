@@ -8,7 +8,13 @@ module Mutations
 
         include Gitlab::Utils::UsageData
 
-        authorize :admin_remote_development_cluster_agent_mapping
+        authorize :admin_namespace_cluster_agent_mapping
+
+        field :namespace_cluster_agent_mapping,
+          ::Types::RemoteDevelopment::NamespaceClusterAgentMappingType,
+          null: true,
+          experiment: { milestone: '17.11' },
+          description: 'Created namespace cluster agent mapping.'
 
         argument :cluster_agent_id,
           ::Types::GlobalIDType[::Clusters::Agent],
@@ -20,6 +26,8 @@ module Mutations
           required: true,
           description: 'GlobalID of the namespace to be un-associated from the cluster agent.'
 
+        # @param [Hash] args
+        # @return [Hash]
         def resolve(args)
           unless License.feature_available?(:remote_development)
             raise_resource_not_available_error!("'remote_development' licensed feature is not available")
@@ -41,7 +49,10 @@ module Mutations
             domain_main_class_args: domain_main_class_args
           )
 
+          response_object = response.success? ? response.payload[:namespace_cluster_agent_mapping] : nil
+
           {
+            namespace_cluster_agent_mapping: response_object,
             errors: response.errors
           }
         end

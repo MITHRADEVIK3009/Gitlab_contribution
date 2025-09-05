@@ -1,10 +1,9 @@
 <script>
-import { GlAlert, GlSprintf, GlLink, GlCard, GlButton } from '@gitlab/ui';
+import { GlAlert, GlSprintf, GlLink, GlButton } from '@gitlab/ui';
 import {
   CONTAINER_CLEANUP_POLICY_TITLE,
   CONTAINER_CLEANUP_POLICY_DESCRIPTION,
   CONTAINER_CLEANUP_POLICY_EDIT_RULES,
-  CONTAINER_CLEANUP_POLICY_RULES_DESCRIPTION,
   CONTAINER_CLEANUP_POLICY_SET_RULES,
   FETCH_SETTINGS_ERROR_MESSAGE,
   UNAVAILABLE_FEATURE_TITLE,
@@ -12,17 +11,18 @@ import {
   UNAVAILABLE_USER_FEATURE_TEXT,
   UNAVAILABLE_ADMIN_FEATURE_TEXT,
 } from '~/packages_and_registries/settings/project/constants';
-import expirationPolicyQuery from '~/packages_and_registries/settings/project/graphql/queries/get_expiration_policy.query.graphql';
-import SettingsSection from '~/vue_shared/components/settings/settings_section.vue';
+import expirationPolicyEnabledQuery from '~/packages_and_registries/settings/project/graphql/queries/get_expiration_policy_enabled.query.graphql';
+import ContainerExpirationPolicyEnabledText from '~/packages_and_registries/settings/project/components/container_expiration_policy_enabled_text.vue';
+import CrudComponent from '~/vue_shared/components/crud_component.vue';
 
 export default {
   components: {
-    SettingsSection,
+    ContainerExpirationPolicyEnabledText,
     GlAlert,
     GlSprintf,
     GlLink,
-    GlCard,
     GlButton,
+    CrudComponent,
   },
   inject: [
     'projectPath',
@@ -36,7 +36,6 @@ export default {
     CONTAINER_CLEANUP_POLICY_TITLE,
     CONTAINER_CLEANUP_POLICY_DESCRIPTION,
     CONTAINER_CLEANUP_POLICY_EDIT_RULES,
-    CONTAINER_CLEANUP_POLICY_RULES_DESCRIPTION,
     CONTAINER_CLEANUP_POLICY_SET_RULES,
     UNAVAILABLE_FEATURE_TITLE,
     UNAVAILABLE_FEATURE_INTRO_TEXT,
@@ -44,7 +43,10 @@ export default {
   },
   apollo: {
     containerTagsExpirationPolicy: {
-      query: expirationPolicyQuery,
+      query: expirationPolicyEnabledQuery,
+      context: {
+        batchKey: 'ContainerRegistryProjectSettings',
+      },
       variables() {
         return {
           projectPath: this.projectPath,
@@ -69,6 +71,9 @@ export default {
     isEnabled() {
       return this.containerTagsExpirationPolicy || this.enableHistoricEntries;
     },
+    isLoading() {
+      return this.$apollo.queries.containerTagsExpirationPolicy.loading;
+    },
     showDisabledFormMessage() {
       return !this.isEnabled && !this.fetchSettingsError;
     },
@@ -85,34 +90,46 @@ export default {
 </script>
 
 <template>
-  <settings-section
-    :heading="$options.i18n.CONTAINER_CLEANUP_POLICY_TITLE"
+  <crud-component
+    :title="$options.i18n.CONTAINER_CLEANUP_POLICY_TITLE"
+    :is-loading="isLoading"
     data-testid="container-expiration-policy-project-settings"
   >
-    <template #description>
-      <span>
-        <gl-sprintf :message="$options.i18n.CONTAINER_CLEANUP_POLICY_DESCRIPTION">
-          <template #link="{ content }">
-            <gl-link :href="helpPagePath">{{ content }}</gl-link>
-          </template>
-        </gl-sprintf>
-      </span>
-    </template>
-
-    <gl-card v-if="isEnabled">
-      <p data-testid="description">
-        {{ $options.i18n.CONTAINER_CLEANUP_POLICY_RULES_DESCRIPTION }}
-      </p>
+    <template #actions>
       <gl-button
+        v-if="isEnabled"
         data-testid="rules-button"
         :href="cleanupSettingsPath"
+        :loading="isLoading"
         category="secondary"
-        variant="confirm"
+        size="small"
+        class="gl-self-start"
       >
         {{ cleanupRulesButtonText }}
       </gl-button>
-    </gl-card>
-    <template v-if="!$apollo.queries.containerTagsExpirationPolicy.loading">
+    </template>
+    <template #description>
+      <gl-sprintf :message="$options.i18n.CONTAINER_CLEANUP_POLICY_DESCRIPTION">
+        <template #link="{ content }">
+          <gl-link :href="helpPagePath">{{ content }}</gl-link>
+        </template>
+      </gl-sprintf>
+    </template>
+
+    <template v-if="isEnabled">
+      <container-expiration-policy-enabled-text
+        v-if="isCleanupEnabled"
+        :next-run-at="containerTagsExpirationPolicy.nextRunAt"
+      />
+      <p v-else data-testid="empty-cleanup-policy" class="gl-mb-0 gl-text-subtle">
+        {{
+          s__(
+            'ContainerRegistry|Registry cleanup disabled. Either no cleanup policies are enabled, or this project has no container images.',
+          )
+        }}
+      </p>
+    </template>
+    <template v-else>
       <gl-alert
         v-if="showDisabledFormMessage"
         :dismissible="false"
@@ -131,5 +148,5 @@ export default {
         <gl-sprintf :message="$options.i18n.FETCH_SETTINGS_ERROR_MESSAGE" />
       </gl-alert>
     </template>
-  </settings-section>
+  </crud-component>
 </template>

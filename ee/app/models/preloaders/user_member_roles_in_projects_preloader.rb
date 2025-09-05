@@ -4,60 +4,64 @@ module Preloaders
   class UserMemberRolesInProjectsPreloader
     include Gitlab::Utils::StrongMemoize
 
-    def initialize(projects:, user:)
-      @projects = if projects.is_a?(Array)
-                    Project.select(:id, :namespace_id).where(id: projects)
-                  else
-                    # Push projects base query in to a sub-select to avoid
-                    # table name clashes. Performs better than aliasing.
-                    Project.select(:id, :namespace_id).where(id: projects.reselect(:id))
-                  end
+    attr_reader :projects, :projects_relation, :user
 
+    def initialize(projects:, user:)
+      @projects = projects
       @user = user
     end
 
     def execute
-      ::Preloaders::ProjectRootAncestorPreloader.new(projects, :namespace).execute
+      return {} if projects.blank? || user.blank?
+
+      project_ids = projects.map { |project| project.respond_to?(:id) ? project.id : project }
 
       ::Gitlab::SafeRequestLoader.execute(
         resource_key: resource_key,
-        resource_ids: projects.map(&:id)
-      ) do
-        abilities_for_user_grouped_by_project
+        resource_ids: project_ids,
+        default_value: []
+      ) do |project_ids|
+        abilities_for_user_grouped_by_project(project_ids)
       end
     end
 
     private
 
-    def abilities_for_user_grouped_by_project
-      sql_values_array = projects.filter_map do |project|
+    def abilities_for_user_grouped_by_project(project_ids)
+      @projects_relation = Project.select(:id, :namespace_id).id_in(project_ids)
+
+      ::Namespaces::Preloaders::ProjectRootAncestorPreloader.new(projects_relation, :namespace).execute
+
+      projects_with_traversal_ids = projects_relation.filter_map do |project|
         next unless custom_roles_enabled_on?(project)
 
-        [project.id, Arel.sql("ARRAY[#{project.namespace.traversal_ids.join(',')}]")]
+        [project.id, Arel.sql("ARRAY[#{project.namespace.traversal_ids_as_sql}]")]
       end
 
-      return {} if sql_values_array.empty?
+      return {} if projects_with_traversal_ids.empty?
 
-      value_list = Arel::Nodes::ValuesList.new(sql_values_array)
+      value_list = Arel::Nodes::ValuesList.new(projects_with_traversal_ids)
 
       sql = <<~SQL
       SELECT project_ids.project_id, custom_permissions.permissions
         FROM (#{value_list.to_sql}) AS project_ids (project_id, namespace_ids),
         LATERAL (
-          #{union_query}
+          #{query}
         ) AS custom_permissions
       SQL
 
-      grouped_by_project = ApplicationRecord.connection.execute(sql).to_a.group_by do |h|
+      grouped_by_project = ApplicationRecord.connection.select_all(sql).to_a.group_by do |h|
         h['project_id']
       end
+
+      log_statistics(project_ids)
 
       grouped_by_project.transform_values do |values|
         project_permissions = values.map do |value|
           Gitlab::Json.parse(value['permissions']).select { |_, v| v }
         end
 
-        project_permissions.inject(:merge).keys.map(&:to_sym) & permissions
+        project_permissions.inject(:merge).keys.map(&:to_sym) & enabled_project_permissions
       end
     end
 
@@ -100,16 +104,56 @@ module Preloaders
         union_queries.push(invited_member_role, source_member_role)
       end
 
-      reset_default = "SELECT '{}'::jsonb AS permissions"
+      union_queries.push(project_member, namespace_member)
 
-      union_queries.push(project_member, namespace_member, reset_default)
+      union_queries.join(" UNION ALL ")
+    end
+
+    def query
+      if ::Feature.enabled?(:use_user_group_member_roles, Feature.current_request)
+        user_group_member_roles_query
+      else
+        union_query
+      end
+    end
+
+    def user_group_member_roles_query
+      union_queries = []
+
+      project_member = Member.select('member_roles.permissions')
+        .with_user(user)
+        .joins(:member_role)
+        .where(source_type: 'Project')
+        .where('members.source_id = project_ids.project_id')
+        .to_sql
+
+      union_queries.push(project_member)
+
+      # This is similar to the query in UserMemberRolesInGroupsPreloader except
+      # for the project_ids.namespace_ids. Ideally, we'll extract both to a
+      # shared module so there is a SSOT for the query.
+      group_permissions_query = ::Authz::UserGroupMemberRole.joins(:member_role)
+        .where('user_group_member_roles.group_id IN (SELECT UNNEST(project_ids.namespace_ids) as ids)')
+        .where(user: user)
+
+      # Exclude permissions granted through group sharing
+      #
+      # Remove this condition when assign_custom_roles_to_group_links_saas and
+      # assign_custom_roles_to_group_links_sm feature flags are removed
+      unless custom_role_for_group_link_enabled?
+        group_permissions_query = group_permissions_query.where(shared_with_group: nil)
+      end
+
+      union_queries.push(
+        group_permissions_query.select('member_roles.permissions').to_sql
+      )
 
       union_queries.join(" UNION ALL ")
     end
 
     def custom_roles_enabled_on
       Hash.new do |hash, namespace|
-        hash[namespace] = namespace&.custom_roles_enabled?
+        hash[namespace] = namespace&.should_process_custom_roles?
       end
     end
     strong_memoize_attr :custom_roles_enabled_on
@@ -122,21 +166,29 @@ module Preloaders
       "member_roles_in_projects:user:#{user.id}"
     end
 
-    def permissions
+    def enabled_project_permissions
       MemberRole
         .all_customizable_project_permissions
         .filter { |permission| ::MemberRole.permission_enabled?(permission, user) }
     end
-    strong_memoize_attr :permissions
+    strong_memoize_attr :enabled_project_permissions
 
     def custom_role_for_group_link_enabled?
       if ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
-        projects.any? { |project| ::Feature.enabled?(:assign_custom_roles_to_group_links_saas, project.root_ancestor) }
+        projects_relation.any? do |project|
+          ::Feature.enabled?(:assign_custom_roles_to_group_links_saas, project.root_ancestor)
+        end
       else
         ::Feature.enabled?(:assign_custom_roles_to_group_links_sm, :instance)
       end
     end
 
-    attr_reader :projects, :user
+    def log_statistics(project_ids)
+      ::Gitlab::AppLogger.info(
+        class: self.class.name,
+        user_id: user.id,
+        projects_count: project_ids.length
+      )
+    end
   end
 end

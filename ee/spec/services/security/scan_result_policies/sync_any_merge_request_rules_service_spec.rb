@@ -63,6 +63,12 @@ RSpec.describe Security::ScanResultPolicies::SyncAnyMergeRequestRulesService, fe
       it 'creates no violation records' do
         expect { execute }.not_to change { merge_request.scan_result_policy_violations.count }
       end
+
+      it 'does not create a log' do
+        expect(Gitlab::AppJsonLogger).not_to receive(:info)
+
+        execute
+      end
     end
 
     describe 'approval rules' do
@@ -74,11 +80,16 @@ RSpec.describe Security::ScanResultPolicies::SyncAnyMergeRequestRulesService, fe
           end
 
           it_behaves_like 'sets approvals_required to 0'
-          it_behaves_like 'triggers policy bot comment', :any_merge_request, false, requires_approval: false
+          it_behaves_like 'triggers policy bot comment', false
           it_behaves_like 'merge request without scan result violations'
+          it_behaves_like 'does not trigger policy bot comment for archived project' do
+            let(:archived_project) { merge_request.project }
+          end
 
-          it 'does not create a log' do
-            expect(Gitlab::AppJsonLogger).not_to receive(:info)
+          it 'logs only the evaluation and not a violated rule' do
+            expect(Gitlab::AppJsonLogger).to receive(:info).with(
+              hash_including(message: 'Evaluating any_merge_request rules from approval policies')
+            )
 
             execute
           end
@@ -91,8 +102,11 @@ RSpec.describe Security::ScanResultPolicies::SyncAnyMergeRequestRulesService, fe
           end
 
           it_behaves_like 'sets approvals_required to 0'
-          it_behaves_like 'triggers policy bot comment', :any_merge_request, false, requires_approval: false
+          it_behaves_like 'triggers policy bot comment', false
           it_behaves_like 'merge request without scan result violations'
+          it_behaves_like 'does not trigger policy bot comment for archived project' do
+            let(:archived_project) { merge_request.project }
+          end
         end
       end
 
@@ -105,11 +119,61 @@ RSpec.describe Security::ScanResultPolicies::SyncAnyMergeRequestRulesService, fe
           allow(merge_request).to receive(:commits).and_return(merge_request_commits)
         end
 
+        describe 'branch exceptions' do
+          let_it_be(:policy_configuration) do
+            create(:security_orchestration_policy_configuration, project: project)
+          end
+
+          let(:approval_policy) do
+            build(:approval_policy,
+              rules: [{
+                type: Security::ScanResultPolicy::ANY_MERGE_REQUEST,
+                branches: ['protected'],
+                branch_exceptions: branch_exceptions,
+                commits: 'any'
+              }])
+          end
+
+          let(:policy_yaml) do
+            build(:orchestration_policy_yaml, approval_policy: [approval_policy])
+          end
+
+          subject(:violation_exists?) do
+            Security::ScanResultPolicyViolation
+              .exists?(merge_request_id: merge_request.id, scan_result_policy_id: scan_result_policy_read.id)
+          end
+
+          before do
+            scan_result_policy_read.update!(rule_idx: 0)
+
+            allow_next_instance_of(Repository) do |repository|
+              allow(repository).to receive(:blob_data_at).and_return(policy_yaml)
+            end
+
+            execute
+          end
+
+          where(:branch_exceptions, :violated?) do
+            [lazy { merge_request.target_branch }]                                                         | false
+            [lazy { merge_request.target_branch.reverse }]                                                 | true
+            [lazy { { name: merge_request.target_branch,         full_path: project.full_path } }]         | false
+            [lazy { { name: merge_request.target_branch.reverse, full_path: project.full_path } }]         | true
+            [lazy { { name: merge_request.target_branch,         full_path: project.full_path.reverse } }] | true
+          end
+
+          with_them do
+            it { is_expected.to be(violated?) }
+          end
+        end
+
         context 'when approvals are optional' do
           let(:approvals_required) { 0 }
 
           it_behaves_like 'does not update approval rules'
-          it_behaves_like 'triggers policy bot comment', :any_merge_request, true, requires_approval: false
+          it_behaves_like 'triggers policy bot comment', true
+          it_behaves_like 'does not trigger policy bot comment for archived project' do
+            let(:archived_project) { merge_request.project }
+          end
         end
 
         context 'when approvals are required but approval_merge_request_rules have been made optional' do
@@ -128,7 +192,10 @@ RSpec.describe Security::ScanResultPolicies::SyncAnyMergeRequestRulesService, fe
             expect { execute }.to change { approver_rule.reload.approvals_required }.to(1)
           end
 
-          it_behaves_like 'triggers policy bot comment', :any_merge_request, true
+          it_behaves_like 'triggers policy bot comment', true
+          it_behaves_like 'does not trigger policy bot comment for archived project' do
+            let(:archived_project) { merge_request.project }
+          end
         end
 
         where(:policy_commits, :merge_request_commits, :expected_violation) do
@@ -140,10 +207,12 @@ RSpec.describe Security::ScanResultPolicies::SyncAnyMergeRequestRulesService, fe
 
         with_them do
           it_behaves_like 'does not update approval rules'
-          it_behaves_like 'triggers policy bot comment', :any_merge_request, true
+          it_behaves_like 'triggers policy bot comment', true
           it_behaves_like 'merge request with scan result violations'
 
           it 'logs violated rules' do
+            expect(Gitlab::AppJsonLogger).to receive(:info).with(hash_including(
+              message: 'Evaluating any_merge_request rules from approval policies'))
             expect(Gitlab::AppJsonLogger).to receive(:info).with(hash_including(message: 'Updating MR approval rule'))
 
             execute
@@ -205,9 +274,9 @@ RSpec.describe Security::ScanResultPolicies::SyncAnyMergeRequestRulesService, fe
                 security_policy_management_project: policy_project)
             end
 
-            let(:scan_result_policy) { build(:scan_result_policy, :any_merge_request, branches: ['protected']) }
+            let(:approval_policy) { build(:approval_policy, :any_merge_request, branches: ['protected']) }
             let(:policy_yaml) do
-              build(:orchestration_policy_yaml, scan_result_policy: [scan_result_policy])
+              build(:orchestration_policy_yaml, approval_policy: [approval_policy])
             end
 
             before do
@@ -217,9 +286,13 @@ RSpec.describe Security::ScanResultPolicies::SyncAnyMergeRequestRulesService, fe
               end
             end
 
-            it_behaves_like 'triggers policy bot comment', :any_merge_request, false, requires_approval: false
+            it_behaves_like 'triggers policy bot comment', false
             it_behaves_like 'merge request without scan result violations' do
               let(:scan_result_policy_read) { scan_result_policy_read_with_commits }
+            end
+
+            it_behaves_like 'does not trigger policy bot comment for archived project' do
+              let(:archived_project) { merge_request.project }
             end
           end
 

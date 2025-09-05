@@ -111,9 +111,25 @@ RSpec.describe CredentialsInventoryHelper, feature_category: :user_management do
     end
   end
 
-  describe '#resource_access_tokens_available?' do
-    subject { resource_access_tokens_available? }
+  describe "#default_sort_order" do
+    subject(:default_sort_order) { helper.default_sort_order }
 
-    it { is_expected.to be_falsey }
+    let(:sort_order) { 'expires_asc' }
+
+    it { is_expected.to be(sort_order) }
+  end
+
+  describe "#default_filters" do
+    subject(:default_filters) { helper.default_filters }
+
+    let(:filters) do
+      [
+        :state, :revoked,
+        :created_before, :created_after, :expires_before, :expires_after, :last_used_before, :last_used_after,
+        :search, :sort, :owner_type
+      ]
+    end
+
+    it { is_expected.to match_array(filters) }
   end
 end

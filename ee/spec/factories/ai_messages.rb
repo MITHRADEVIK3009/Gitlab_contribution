@@ -16,6 +16,7 @@ FactoryBot.define do
     client_subscription_id { nil }
     type { nil }
     chunk_id { nil }
+    thread { nil }
     agent_version_id { nil }
     add_attribute(:context) { {} }
 
@@ -65,12 +66,20 @@ FactoryBot.define do
       ai_action { :generate_commit_message }
     end
 
+    trait :description_composer do
+      ai_action { :description_composer }
+    end
+
     trait :summarize_review do
       ai_action { :summarize_review }
     end
 
     trait :generate_description do
       ai_action { :generate_description }
+    end
+
+    trait :measure_comment_temperature do
+      ai_action { :measure_comment_temperature }
     end
 
     trait :tanuki_bot do
@@ -83,10 +92,6 @@ FactoryBot.define do
 
     trait :categorize_question do
       ai_action { :categorize_question }
-    end
-
-    trait :generate_cube_query do
-      ai_action { :generate_cube_query }
     end
 
     trait :assistant do

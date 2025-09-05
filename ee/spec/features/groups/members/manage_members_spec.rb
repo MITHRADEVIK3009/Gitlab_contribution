@@ -24,7 +24,7 @@ RSpec.describe 'Groups > Members > Manage members', :js, feature_category: :grou
     stub_signing_key
     stub_reconciliation_request(true)
     stub_subscription_request_seat_usage(true)
-    stub_feature_flags(block_seat_overages: false, show_role_details_in_drawer: false)
+    stub_feature_flags(show_role_details_in_drawer: false)
     create(:callout, user: user1, feature_name: :duo_chat_callout)
   end
 
@@ -69,10 +69,10 @@ RSpec.describe 'Groups > Members > Manage members', :js, feature_category: :grou
       end
     end
 
-    shared_examples "shows an overage modal when adding one user with a given role" do |role|
+    shared_examples "shows an overage modal when adding one user with a given role" do |role, use_exact_text_match|
       it "shows a modal and invites them to a group if confirmed" do
         group.add_owner(user1)
-        add_user_by_name(user2.name, role)
+        add_user_by_name(user2.name, role, use_exact_text_match: use_exact_text_match)
 
         message = ns_('MembersOverage|Your subscription includes %d seat.', 'MembersOverage|Your subscription includes %d seats.', 1) % 1
         info = format(ns_('MembersOverage|If you continue, the %{groupName} group will have %{quantity} seat in use and will be billed for the overage.', 'MembersOverage|If you continue, the %{groupName} group will have %{quantity} seats in use and will be billed for the overage.', 2), groupName: group.name, quantity: 2)
@@ -93,10 +93,10 @@ RSpec.describe 'Groups > Members > Manage members', :js, feature_category: :grou
       end
     end
 
-    shared_examples "adding user by email with a given role" do |role|
+    shared_examples "adding user by email with a given role" do |role, use_exact_text_match|
       it "shows a modal and invites them to a group if confirmed" do
         group.add_owner(user1)
-        add_user_by_email(role)
+        add_user_by_email(role, use_exact_text_match: use_exact_text_match)
 
         message = ns_('MembersOverage|Your subscription includes %d seat.', 'MembersOverage|Your subscription includes %d seats.', 1) % 1
         info = format(ns_('MembersOverage|If you continue, the %{groupName} group will have %{quantity} seat in use and will be billed for the overage.', 'MembersOverage|If you continue, the %{groupName} group will have %{quantity} seats in use and will be billed for the overage.', 2), groupName: group.name, quantity: 2)
@@ -200,18 +200,21 @@ RSpec.describe 'Groups > Members > Manage members', :js, feature_category: :grou
       end
 
       include_examples 'adding one user with a given role doesn\'t trigger an overage modal', 'Guest'
+      include_examples 'shows an overage modal when adding one user with a given role', 'Planner', false
       include_examples 'shows an overage modal when adding one user with a given role', 'Developer'
 
       include_examples 'adding one user by email with a given role doesn\'t trigger an overage modal', 'Guest'
+      include_examples 'adding user by email with a given role', 'Planner', false
       include_examples 'adding user by email with a given role', 'Developer'
     end
 
-    context 'when adding a member to a ultimate group that alerady has an overage' do
+    context 'when adding a member to a ultimate group that already has an overage' do
       before do
         create(:gitlab_subscription, namespace: group, hosted_plan: ultimate_plan, seats: 1, seats_in_use: 2)
       end
 
       include_examples 'shows an overage modal when adding one user with a given role', 'Developer'
+      include_examples 'shows an overage modal when adding one user with a given role', 'Planner', false
       include_examples 'adding one user by email with a given role doesn\'t trigger an overage modal', 'Guest'
     end
 
@@ -224,16 +227,16 @@ RSpec.describe 'Groups > Members > Manage members', :js, feature_category: :grou
       include_examples 'adding one user with a given role doesn\'t trigger an overage modal', 'Developer'
     end
 
-    def add_user_by_name(name, role)
+    def add_user_by_name(name, role, use_exact_text_match: true)
       visit group_group_members_path(group)
 
-      invite_member(name, role: role)
+      invite_member(name, role: role, use_exact_text_match: use_exact_text_match)
     end
 
-    def add_user_by_email(role)
+    def add_user_by_email(role, use_exact_text_match: true)
       visit group_group_members_path(group)
 
-      invite_member_by_email(role)
+      invite_member_by_email(role, use_exact_text_match: use_exact_text_match)
     end
   end
 
@@ -314,18 +317,6 @@ RSpec.describe 'Groups > Members > Manage members', :js, feature_category: :grou
       expect(page).not_to have_content('Banned')
     end
 
-    context 'when feature flag is disabled' do
-      before do
-        stub_feature_flags(limit_unique_project_downloads_per_namespace_user: false)
-      end
-
-      it 'owner cannot see banned users' do
-        visit group_group_members_path(group)
-
-        expect(page).not_to have_content('Banned')
-      end
-    end
-
     context 'when licensed feature is not available' do
       let(:licensed_feature_available) { false }
 
@@ -379,14 +370,6 @@ RSpec.describe 'Groups > Members > Manage members', :js, feature_category: :grou
 
     context 'when non-owner' do
       let(:current_user) { group_member }
-
-      it_behaves_like 'action is not available'
-    end
-
-    context 'when feature flag is disabled' do
-      before do
-        stub_feature_flags(limit_unique_project_downloads_per_namespace_user: false)
-      end
 
       it_behaves_like 'action is not available'
     end
@@ -482,6 +465,36 @@ RSpec.describe 'Groups > Members > Manage members', :js, feature_category: :grou
         expect(page).to have_content 'During your trial, you can invite as many members to active-trial-group'
         expect(page).to have_link(text: 'upgrade to a paid plan', href: group_billings_path(group.root_ancestor))
         expect(page).to have_content 'Cancel'
+      end
+    end
+  end
+
+  context 'with custom roles', :saas do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:member_role) { create(:member_role, namespace: group, name: 'Custom role', description: 'description') }
+
+    let_it_be(:group_owner) { create(:user, owner_of: group) }
+
+    let(:access_levels) { %w[Guest Planner Reporter Developer Maintainer Owner] }
+    let(:member_role_text) { "#{member_role.name}\n#{member_role.description}" }
+
+    before do
+      stub_licensed_features(custom_roles: true)
+
+      sign_in(group_owner)
+    end
+
+    it 'shows member role in the `Invite Members` dropdown' do
+      visit group_group_members_path(group)
+
+      click_on 'Invite members'
+
+      page.within invite_modal_selector do
+        page.within role_dropdown_selector do
+          wait_for_requests
+          toggle_listbox
+          expect_listbox_items(access_levels << member_role_text)
+        end
       end
     end
   end

@@ -5,6 +5,7 @@ module EE
     module Pipeline
       extend ActiveSupport::Concern
       extend ::Gitlab::Utils::Override
+      include ::Gitlab::InternalEventsTracking
 
       prepended do
         include UsageStatistics
@@ -32,6 +33,7 @@ module EE
         end
 
         SBOM_REPORT_INGESTION_ERRORS_TTL = 15.days.to_i.freeze
+        LATEST_PIPELINES_LIMIT = 1000
 
         # This structure describes feature levels
         # to access the file types for given reports
@@ -51,26 +53,37 @@ module EE
           requirements: %i[requirements],
           requirements_v2: %i[requirements],
           coverage_fuzzing: %i[coverage_fuzzing],
-          api_fuzzing: %i[api_fuzzing]
+          api_fuzzing: %i[api_fuzzing],
+          cyclonedx: %i[dependency_scanning container_scanning]
         }.freeze
 
+        PIPELINE_EXECUTION_POLICIES_BUILD_SOURCES = %w[pipeline_execution_policy scan_execution_policy].freeze
+        SECURITY_POLICIES_PIPELINE_SOURCES = %w[security_orchestration_policy security_policies_default_source pipeline_execution_policy_forced pipeline_execution_policy_schedule].freeze
+
+        def self.latest_limited_pipeline_ids_per_source(pipelines, sha)
+          pipelines_for_sha = pipelines.complete_or_manual.for_sha(sha).order(id: :desc).limit(LATEST_PIPELINES_LIMIT)
+
+          from("(#{pipelines_for_sha.to_sql}) AS recent_pipelines")
+            .select('DISTINCT ON (source) id')
+            .order('source, id DESC')
+        end
+
         state_machine :status do
-          after_transition any => ::Ci::Pipeline.completed_with_manual_statuses do |pipeline|
-            pipeline.run_after_commit do
-              if pipeline.can_store_security_reports?
-                ::Security::StoreScansWorker.perform_async(pipeline.id)
-              else
-                ::Sbom::ScheduleIngestReportsService.new(pipeline).execute
-              end
-            end
+          before_transition any => ::Ci::Pipeline.completed_with_manual_statuses do |pipeline|
+            ::Ci::CompareSecurityReportsService.set_security_mr_widget_to_polling(pipeline_id: pipeline.id)
           end
 
-          after_transition any => ::Ci::Pipeline.completed_statuses do |pipeline|
-            next if ::Feature.enabled?(:ai_enable_internal_repository_xray_service, pipeline.project)
-            next unless pipeline.has_repository_xray_reports?
-
-            pipeline.run_after_commit do
-              ::Ai::StoreRepositoryXrayWorker.perform_async(pipeline.id)
+          after_transition any => ::Ci::Pipeline.completed_with_manual_statuses do |pipeline|
+            if ::Feature.disabled?(:ingest_sec_reports_when_sec_jobs_completed, pipeline.project)
+              pipeline.run_after_commit do
+                if pipeline.can_store_security_reports?
+                  ::Security::StoreScansWorker.perform_async(pipeline.id)
+                  ::Security::ProcessScanEventsWorker.perform_async(pipeline.id)
+                else
+                  ::Sbom::ScheduleIngestReportsService.new(pipeline).execute
+                  ::Ci::CompareSecurityReportsService.set_security_mr_widget_to_ready(pipeline_id: pipeline.id)
+                end
+              end
             end
           end
 
@@ -80,7 +93,7 @@ module EE
             end
           end
 
-          after_transition any => ::Ci::Pipeline.completed_statuses do |pipeline|
+          after_transition any => ::Ci::Pipeline.completed_with_manual_statuses do |pipeline|
             pipeline.run_after_commit do
               ::Security::UnenforceablePolicyRulesPipelineNotificationWorker.perform_async(pipeline.id)
             end
@@ -99,6 +112,38 @@ module EE
 
             pipeline.run_after_commit do
               ::Ci::TriggerDownstreamSubscriptionsWorker.perform_async(pipeline.id)
+            end
+          end
+
+          after_transition any => ::Ci::Pipeline.completed_statuses do |pipeline|
+            next unless pipeline.complete_and_has_reports?(::Ci::JobArtifact.repository_xray_reports)
+
+            pipeline.run_after_commit do
+              track_internal_event(
+                'ci_repository_xray_artifact_created',
+                project: pipeline.project,
+                user: pipeline.user
+              )
+            end
+          end
+
+          after_transition any => [:success, :failed] do |pipeline|
+            pipeline.run_after_commit do
+              Security::PipelineAnalyzersStatusUpdateWorker.perform_async(pipeline.id) if pipeline.default_branch?
+            end
+          end
+
+          after_transition any => :skipped do |pipeline|
+            pipeline.run_after_commit do
+              Security::Policies::SkipPipelinesAuditWorker.perform_async(pipeline.id)
+            end
+          end
+
+          after_transition any => :failed do |pipeline|
+            pipeline.run_after_commit do
+              if should_audit_security_policy_pipeline_failure?(pipeline)
+                Security::Policies::FailedPipelinesAuditWorker.perform_async(pipeline.id)
+              end
             end
           end
         end
@@ -136,9 +181,17 @@ module EE
       end
 
       def metrics_report
-        ::Gitlab::Ci::Reports::Metrics::Report.new.tap do |metrics_report|
-          latest_report_builds(::Ci::JobArtifact.of_report_type(:metrics)).each do |build|
-            build.collect_metrics_reports!(metrics_report)
+        if ::Feature.enabled?(:show_child_reports_in_mr_page, project)
+          ::Gitlab::Ci::Reports::Metrics::Report.new.tap do |metrics_report|
+            latest_report_builds_in_self_and_project_descendants(::Ci::JobArtifact.of_report_type(:metrics)).each do |build|
+              build.collect_metrics_reports!(metrics_report)
+            end
+          end
+        else
+          ::Gitlab::Ci::Reports::Metrics::Report.new.tap do |metrics_report|
+            latest_report_builds(::Ci::JobArtifact.of_report_type(:metrics)).each do |build|
+              build.collect_metrics_reports!(metrics_report)
+            end
           end
         end
       end
@@ -268,14 +321,23 @@ module EE
         Security::Scan.where(pipeline_id: self_and_project_descendants.pluck(:id))
       end
 
+      # As the `created_at` attribute of the security scans is used in the partition dropping logic,
+      # we are using the same value for all the security scans of the same pipeline to avoid extending
+      # the lifetime of partitions when the pipeline is retried.
+      def security_scans_created_at
+        @security_scans_created_at ||= security_scans.pick(:created_at) || Time.zone.now
+      end
+
       def has_security_reports?
-        security_and_license_scanning_file_types = EE::Enums::Ci::JobArtifact.security_report_file_types | %w[license_scanning]
+        security_and_license_scanning_file_types = EE::Enums::Ci::JobArtifact.all_security_report_file_types
 
         complete_or_manual_and_has_reports?(::Ci::JobArtifact.with_file_types(security_and_license_scanning_file_types))
       end
 
-      def has_repository_xray_reports?
-        complete_and_has_reports?(::Ci::JobArtifact.repository_xray_reports)
+      def all_security_jobs_complete?
+        security_builds = builds.select(&:security_job?)
+        blocking_manual_jobs = security_builds.select(&:manual?).reject(&:allow_failure?)
+        security_builds.reject(&:manual?).all?(&:complete?) && blocking_manual_jobs.empty?
       end
 
       def has_all_security_policies_reports?
@@ -288,8 +350,8 @@ module EE
       end
 
       def merge_requests_as_base_pipeline
-        merge_request_diffs = ::MergeRequestDiff.where(project_id: project_id, base_commit_sha: sha)
-        project.merge_requests.opened.where(id: merge_request_diffs.select(:merge_request_id))
+        merge_request_diffs = ::MergeRequestDiff.where(project_id: project_id, base_commit_sha: sha).regular
+        project.merge_requests.opened.by_latest_merge_request_diffs(merge_request_diffs)
       end
 
       private
@@ -314,6 +376,24 @@ module EE
 
       def sbom_report_ingestion_errors_redis_key
         "sbom_report_ingestion_errors/#{id}"
+      end
+
+      def should_audit_security_policy_pipeline_failure?(pipeline)
+        return false if ::Feature.disabled?(:collect_security_policy_failed_pipelines_audit_events, pipeline.project)
+
+        pipeline_created_by_security_policies?(pipeline.source) || pipeline_with_security_policy_jobs? || pipeline_with_security_policy_errors?(pipeline)
+      end
+
+      def pipeline_created_by_security_policies?(source)
+        SECURITY_POLICIES_PIPELINE_SOURCES.include?(source)
+      end
+
+      def pipeline_with_security_policy_jobs?
+        builds.joins(:build_source).where(p_ci_build_sources: { source: PIPELINE_EXECUTION_POLICIES_BUILD_SOURCES }).exists?
+      end
+
+      def pipeline_with_security_policy_errors?(pipeline)
+        pipeline.messages.pipeline_execution_policy_failure.exists?
       end
     end
   end

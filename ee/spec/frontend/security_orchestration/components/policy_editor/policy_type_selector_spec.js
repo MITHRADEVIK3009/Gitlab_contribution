@@ -15,24 +15,28 @@ describe('PolicyTypeSelector component', () => {
         maxScanExecutionPoliciesAllowed: 5,
         maxScanResultPoliciesAllowed: 5,
         maxPipelineExecutionPoliciesAllowed: 5,
+        maxVulnerabilityManagementPoliciesAllowed: 5,
         maxActiveScanExecutionPoliciesReached: true,
         maxActiveScanResultPoliciesReached: false,
         maxActivePipelineExecutionPoliciesReached: false,
+        maxActiveVulnerabilityManagementPoliciesReached: false,
         ...provide,
       },
     });
   };
 
+  const findDescription = (title) => wrapper.findByTestId(`${title}-card`).findComponent(GlSprintf);
   const findPolicyButton = (urlParameter) => wrapper.findByTestId(`select-policy-${urlParameter}`);
   const findMaxAllowedPolicyText = (urlParameter) =>
     wrapper.findByTestId(`max-allowed-text-${urlParameter}`);
 
   describe('cards', () => {
     describe.each`
-      title                                                   | description
-      ${PolicyTypeSelector.i18n.scanResultPolicyTitle}        | ${PolicyTypeSelector.i18n.scanResultPolicyDesc}
-      ${PolicyTypeSelector.i18n.scanExecutionPolicyTitle}     | ${PolicyTypeSelector.i18n.scanExecutionPolicyDesc}
-      ${PolicyTypeSelector.i18n.pipelineExecutionPolicyTitle} | ${PolicyTypeSelector.i18n.pipelineExecutionPolicyDesc}
+      title                                                         | description
+      ${PolicyTypeSelector.i18n.scanResultPolicyTitle}              | ${PolicyTypeSelector.i18n.scanResultPolicyDesc}
+      ${PolicyTypeSelector.i18n.scanExecutionPolicyTitle}           | ${PolicyTypeSelector.i18n.scanExecutionPolicyDesc}
+      ${PolicyTypeSelector.i18n.pipelineExecutionPolicyTitle}       | ${PolicyTypeSelector.i18n.pipelineExecutionPolicyDesc}
+      ${PolicyTypeSelector.i18n.vulnerabilityManagementPolicyTitle} | ${PolicyTypeSelector.i18n.vulnerabilityManagementPolicyDesc}
     `('selection card: $title', ({ title, description }) => {
       beforeEach(() => {
         factory();
@@ -43,34 +47,9 @@ describe('PolicyTypeSelector component', () => {
       });
 
       it(`displays the description`, () => {
-        expect(wrapper.findByText(description).exists()).toBe(true);
+        expect(findDescription(title).attributes('message')).toBe(description);
       });
     });
-
-    describe.each(['vulnerabilityManagementPolicyType', 'vulnerabilityManagementPolicyTypeGroup'])(
-      'feature flag `%s` is enabled',
-      () => {
-        beforeEach(() => {
-          factory({
-            glFeatures: {
-              vulnerabilityManagementPolicyType: true,
-            },
-          });
-        });
-
-        it(`displays the title`, () => {
-          expect(
-            wrapper.findByText(PolicyTypeSelector.i18n.vulnerabilityManagementPolicyTitle).exists(),
-          ).toBe(true);
-        });
-
-        it(`displays the description`, () => {
-          expect(
-            wrapper.findByText(PolicyTypeSelector.i18n.vulnerabilityManagementPolicyDesc).exists(),
-          ).toBe(true);
-        });
-      },
-    );
 
     describe('navigation button', () => {
       beforeEach(() => {
@@ -126,6 +105,32 @@ describe('PolicyTypeSelector component', () => {
         ).toBe('You already have the maximum 5 pipeline execution policies.');
         expect(
           findPolicyButton(POLICY_TYPE_COMPONENT_OPTIONS.pipelineExecution.urlParameter).exists(),
+        ).toBe(false);
+      });
+
+      it('displays warning text for vulnerability management policy type', () => {
+        factory(
+          {
+            maxActiveVulnerabilityManagementPoliciesReached: true,
+          },
+          {
+            GlSprintf,
+          },
+        );
+        expect(
+          findMaxAllowedPolicyText(
+            POLICY_TYPE_COMPONENT_OPTIONS.vulnerabilityManagement.urlParameter,
+          ).exists(),
+        ).toBe(true);
+        expect(
+          findMaxAllowedPolicyText(
+            POLICY_TYPE_COMPONENT_OPTIONS.vulnerabilityManagement.urlParameter,
+          ).text(),
+        ).toBe('You already have the maximum 5 vulnerability management policies.');
+        expect(
+          findPolicyButton(
+            POLICY_TYPE_COMPONENT_OPTIONS.vulnerabilityManagement.urlParameter,
+          ).exists(),
         ).toBe(false);
       });
     });

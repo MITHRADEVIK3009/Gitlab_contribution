@@ -6,24 +6,6 @@ export const MESSAGE_TYPES = {
   TANUKI: GENIE_CHAT_MODEL_ROLES.assistant,
 };
 
-export const SLASH_COMMANDS = [
-  {
-    name: '/reset',
-    shouldSubmit: true,
-    description: s__('DuoChat|Reset conversation and ignore the previous messages.'),
-  },
-  {
-    name: '/clear',
-    shouldSubmit: true,
-    description: s__('DuoChat|Delete all messages in this conversation.'),
-  },
-  {
-    name: '/help',
-    shouldSubmit: true,
-    description: s__('DuoChat|Learn what Duo Chat can do.'),
-  },
-];
-
 export const SOURCE_TYPES = {
   HANDBOOK: {
     value: 'handbook',
@@ -45,3 +27,9 @@ export const ERROR_MESSAGE = s__(
 
 export const TANUKI_BOT_TRACKING_EVENT_NAME = 'ask_gitlab_chat';
 export const TANUKI_BOT_FEEDBACK_ISSUE_URL = 'https://gitlab.com/gitlab-org/gitlab/-/issues/408527';
+
+export const WIDTH_OFFSET = 10;
+export const MULTI_THREADED_CONVERSATION_TYPE = 'DUO_CHAT';
+
+export const DUO_AGENTIC_MODE_COOKIE = 'duo_agentic_mode_on';
+export const DUO_AGENTIC_MODE_COOKIE_EXPIRATION = 365 * 10;

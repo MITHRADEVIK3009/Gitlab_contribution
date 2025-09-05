@@ -2,7 +2,11 @@ import Vue from 'vue';
 import ReportNotConfiguredProject from 'ee/security_dashboard/components/project/report_not_configured_project.vue';
 import ReportNotConfiguredGroup from 'ee/security_dashboard/components/group/report_not_configured_group.vue';
 import ReportNotConfiguredInstance from 'ee/security_dashboard/components/instance/report_not_configured_instance.vue';
-import { DASHBOARD_TYPES } from 'ee/security_dashboard/store/constants';
+import {
+  DASHBOARD_TYPE_GROUP,
+  DASHBOARD_TYPE_INSTANCE,
+  DASHBOARD_TYPE_PROJECT,
+} from 'ee/security_dashboard/constants';
 import { parseBoolean } from '~/lib/utils/common_utils';
 import groupVulnerabilityGradesQuery from 'ee/security_dashboard/graphql/queries/group_vulnerability_grades.query.graphql';
 import groupVulnerabilityHistoryQuery from 'ee/security_dashboard/graphql/queries/group_vulnerability_history.query.graphql';
@@ -13,7 +17,7 @@ import ProjectSecurityCharts from './components/project/project_security_dashboa
 import UnavailableState from './components/shared/empty_states/unavailable_state.vue';
 import apolloProvider from './graphql/provider';
 
-export default (el, dashboardType) => {
+export default async (el, dashboardType) => {
   if (!el) {
     return null;
   }
@@ -36,11 +40,16 @@ export default (el, dashboardType) => {
     securityConfigurationPath,
     securityDashboardEmptySvgPath,
     instanceDashboardSettingsPath,
+    vulnerabilitiesPdfExportEndpoint,
+    newVulnerabilityPath,
+    groupSecurityVulnerabilitiesPath,
+    projectSecurityVulnerabilitiesPath,
   } = el.dataset;
 
   const hasProjects = parseBoolean(el.dataset.hasProjects);
   const hasVulnerabilities = parseBoolean(el.dataset.hasVulnerabilities);
   const hideThirdPartyOffers = parseBoolean(el.dataset.hideThirdPartyOffers);
+  const canAdminVulnerability = parseBoolean(el.dataset.canAdminVulnerability);
   const provide = {
     emptyStateSvgPath,
     groupFullPath,
@@ -48,25 +57,60 @@ export default (el, dashboardType) => {
     securityConfigurationPath,
     securityDashboardEmptySvgPath,
     instanceDashboardSettingsPath,
+    vulnerabilitiesPdfExportEndpoint,
+    canAdminVulnerability,
+    newVulnerabilityPath,
+    dashboardType,
+    securityVulnerabilitiesPath: null,
   };
 
   let props;
   let component;
 
-  if (dashboardType === DASHBOARD_TYPES.GROUP) {
-    component = hasProjects ? SecurityDashboard : ReportNotConfiguredGroup;
+  const hasAccessAdvancedVulnerabilityManagement =
+    gon.abilities?.accessAdvancedVulnerabilityManagement;
+
+  if (dashboardType === DASHBOARD_TYPE_GROUP) {
+    const isGroupSecurityDashboardNewEnabled = gon.features.groupSecurityDashboardNew;
+
+    if (!hasProjects) {
+      component = ReportNotConfiguredGroup;
+    } else if (isGroupSecurityDashboardNewEnabled && hasAccessAdvancedVulnerabilityManagement) {
+      const { default: GroupSecurityDashboardNew } = await import(
+        './components/shared/group_security_dashboard_new.vue'
+      );
+      provide.securityVulnerabilitiesPath = groupSecurityVulnerabilitiesPath;
+      component = GroupSecurityDashboardNew;
+    } else {
+      component = SecurityDashboard;
+    }
+
     props = {
       historyQuery: groupVulnerabilityHistoryQuery,
       gradesQuery: groupVulnerabilityGradesQuery,
+      showExport: true,
     };
-  } else if (dashboardType === DASHBOARD_TYPES.INSTANCE) {
+  } else if (dashboardType === DASHBOARD_TYPE_INSTANCE) {
     component = hasProjects ? SecurityDashboard : ReportNotConfiguredInstance;
     props = {
       historyQuery: instanceVulnerabilityHistoryQuery,
       gradesQuery: instanceVulnerabilityGradesQuery,
     };
-  } else if (dashboardType === DASHBOARD_TYPES.PROJECT) {
-    component = hasVulnerabilities ? ProjectSecurityCharts : ReportNotConfiguredProject;
+  } else if (dashboardType === DASHBOARD_TYPE_PROJECT) {
+    const isProjectSecurityDashboardNewEnabled = gon.features.projectSecurityDashboardNew;
+
+    if (!hasVulnerabilities) {
+      component = ReportNotConfiguredProject;
+    } else if (isProjectSecurityDashboardNewEnabled && hasAccessAdvancedVulnerabilityManagement) {
+      provide.securityVulnerabilitiesPath = projectSecurityVulnerabilitiesPath;
+      const { default: ProjectSecurityDashboardNew } = await import(
+        './components/shared/project_security_dashboard_new.vue'
+      );
+
+      component = ProjectSecurityDashboardNew;
+    } else {
+      component = ProjectSecurityCharts;
+    }
     props = {
       projectFullPath,
       shouldShowPromoBanner: !hideThirdPartyOffers,

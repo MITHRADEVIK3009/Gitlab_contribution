@@ -1,13 +1,8 @@
 import { GlSorting } from '@gitlab/ui';
 import { nextTick } from 'vue';
 import DependenciesActions from 'ee/dependencies/components/dependencies_actions.vue';
-import GroupDependenciesFilteredSearch from 'ee/dependencies/components/filtered_search/group_dependencies_filtered_search.vue';
 import createStore from 'ee/dependencies/store';
-import { DEPENDENCY_LIST_TYPES } from 'ee/dependencies/store/constants';
-import {
-  SORT_FIELDS_GROUP,
-  SORT_FIELDS_PROJECT,
-} from 'ee/dependencies/store/modules/list/constants';
+import { SORT_FIELDS } from 'ee/dependencies/store/constants';
 import * as urlUtility from '~/lib/utils/url_utility';
 import { TEST_HOST } from 'helpers/test_constants';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
@@ -15,22 +10,28 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 describe('DependenciesActions component', () => {
   let store;
   let wrapper;
-  const { namespace } = DEPENDENCY_LIST_TYPES.all;
 
-  const objectBasicProp = {
-    namespaceType: 'project',
-  };
-
-  const factory = ({ propsData, provide } = {}) => {
+  const factory = ({
+    propsData,
+    provide,
+    glFeatures = { projectDependenciesGraphql: true },
+  } = {}) => {
     store = createStore();
     jest.spyOn(store, 'dispatch').mockImplementation();
 
     wrapper = shallowMountExtended(DependenciesActions, {
       store,
-      propsData: { ...propsData },
+      propsData: {
+        ...propsData,
+      },
       provide: {
-        ...objectBasicProp,
+        namespaceType: 'group',
         ...provide,
+        glFeatures,
+      },
+      stubs: {
+        GroupDependenciesFilteredSearch: true,
+        ProjectDependenciesFilteredSearch: true,
       },
     });
   };
@@ -38,64 +39,84 @@ describe('DependenciesActions component', () => {
   const findSorting = () => wrapper.findComponent(GlSorting);
   const emitSortByChange = (value) => findSorting().vm.$emit('sortByChange', value);
 
-  beforeEach(async () => {
-    factory({
-      propsData: { namespace },
-    });
-    store.state[namespace].endpoint = `${TEST_HOST}/dependencies.json`;
-    jest.spyOn(urlUtility, 'updateHistory');
-    await nextTick();
-  });
+  describe('Filtered Search', () => {
+    describe.each`
+      namespaceType | componentName
+      ${'group'}    | ${'GroupDependenciesFilteredSearch'}
+      ${'project'}  | ${'ProjectDependenciesFilteredSearch'}
+    `('with namespaceType set to $namespaceType', ({ namespaceType, componentName }) => {
+      it('renders the correct filtered search component', () => {
+        factory({
+          provide: { namespaceType },
+        });
 
-  it('dispatches the right setSortField action on clicking each item in the dropdown', () => {
-    Object.keys(SORT_FIELDS_PROJECT).forEach((field) => {
-      emitSortByChange(field);
-    });
-
-    expect(store.dispatch.mock.calls).toEqual(
-      expect.arrayContaining(
-        Object.keys(SORT_FIELDS_PROJECT).map((field) => [`${namespace}/setSortField`, field]),
-      ),
-    );
-  });
-
-  describe('with namespaceType set to group', () => {
-    beforeEach(async () => {
-      factory({
-        propsData: { namespace },
-        provide: { namespaceType: 'group' },
+        expect(wrapper.findComponent({ name: componentName }).exists()).toBe(true);
       });
-      store.state[namespace].endpoint = `${TEST_HOST}/dependencies.json`;
+    });
+  });
+
+  describe('Sorting', () => {
+    beforeEach(async () => {
+      factory();
+      store.state.endpoint = `${TEST_HOST}/dependencies.json`;
+      jest.spyOn(urlUtility, 'updateHistory');
       await nextTick();
     });
 
-    it('dispatches the right setSortField action on clicking each item in the dropdown', () => {
-      Object.keys(SORT_FIELDS_GROUP).forEach((field) => {
-        emitSortByChange(field);
-      });
-
-      expect(store.dispatch.mock.calls).toEqual(
-        expect.arrayContaining(
-          Object.keys(SORT_FIELDS_GROUP).map((field) => [`${namespace}/setSortField`, field]),
-        ),
-      );
-      expect(urlUtility.updateHistory).toHaveBeenCalledTimes(4);
-      expect(urlUtility.updateHistory).toHaveBeenCalledWith({
-        url: `${TEST_HOST}/`,
-      });
+    it('renders the tooltip', () => {
+      expect(findSorting().props('sortDirectionToolTip')).toBe('Sort direction');
     });
 
-    it('renders a filtered-search input', () => {
-      expect(wrapper.findComponent(GroupDependenciesFilteredSearch).exists()).toBe(true);
+    it.each(Object.keys(SORT_FIELDS))(
+      'dispatches the "%s" sort-order and re-fetches the dependencies',
+      (sortOrder) => {
+        emitSortByChange(sortOrder);
+
+        expect(store.dispatch.mock.calls).toEqual([
+          ['setSortField', sortOrder],
+          ['fetchDependenciesViaGraphQL'],
+        ]);
+      },
+    );
+
+    it('dispatches the toggleSortOrder action and re-fetches dependencies on clicking the sort order button', () => {
+      findSorting().vm.$emit('sortDirectionChange');
+
+      expect(store.dispatch.mock.calls).toEqual([
+        ['toggleSortOrder'],
+        ['fetchDependenciesViaGraphQL'],
+      ]);
     });
   });
 
-  it('dispatches the toggleSortOrder action on clicking the sort order button', () => {
-    findSorting().vm.$emit('sortDirectionChange');
-    expect(store.dispatch).toHaveBeenCalledWith(`${namespace}/toggleSortOrder`);
-    expect(urlUtility.updateHistory).toHaveBeenCalledTimes(1);
-    expect(urlUtility.updateHistory).toHaveBeenCalledWith({
-      url: `${TEST_HOST}/`,
+  describe('with "projectDependenciesGraphql" feature flag disabled', () => {
+    describe('Sorting', () => {
+      beforeEach(async () => {
+        factory({ glFeatures: { projectDependenciesGraphql: false } });
+
+        store.state.endpoint = `${TEST_HOST}/dependencies.json`;
+        jest.spyOn(urlUtility, 'updateHistory');
+
+        await nextTick();
+      });
+
+      it.each(Object.keys(SORT_FIELDS))(
+        'dispatches the "%s" sort-order and falls back to fetchDependencies',
+        (sortOrder) => {
+          emitSortByChange(sortOrder);
+
+          expect(store.dispatch.mock.calls).toEqual([
+            ['setSortField', sortOrder],
+            ['fetchDependencies'],
+          ]);
+        },
+      );
+
+      it('dispatches the toggleSortOrder action and falls back to fetchDependencies on clicking the sort order button', () => {
+        findSorting().vm.$emit('sortDirectionChange');
+
+        expect(store.dispatch.mock.calls).toEqual([['toggleSortOrder'], ['fetchDependencies']]);
+      });
     });
   });
 });

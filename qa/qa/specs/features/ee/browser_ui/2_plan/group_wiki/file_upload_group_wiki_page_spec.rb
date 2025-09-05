@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Plan', product_group: :knowledge do
+  RSpec.describe 'Plan', feature_category: :wiki do
     describe 'Testing group wiki file upload' do
       let(:initial_wiki) { create(:group_wiki_page) }
       let(:page_title) { 'Content Editor Page' }
@@ -12,7 +12,7 @@ module QA
         Flow::Login.sign_in
       end
 
-      it 'by creating a formatted page with an image uploaded', :blocking,
+      it 'by creating a formatted page with an image uploaded',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/375655' do
         initial_wiki.visit!
 

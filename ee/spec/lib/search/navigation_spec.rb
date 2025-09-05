@@ -14,17 +14,88 @@ RSpec.describe Search::Navigation, feature_category: :global_search do
     let(:search_navigation) { described_class.new(user: user, project: project, group: group, options: options) }
 
     before do
-      allow(search_navigation).to receive(:can?).and_return(true)
-      allow(search_navigation).to receive(:tab_enabled_for_project?).and_return(false)
+      allow(search_navigation).to receive_messages(can?: true, tab_enabled_for_project?: false)
     end
 
     subject(:tabs) { search_navigation.tabs }
+
+    context 'for commits tab' do
+      context 'when project search' do
+        let(:project) { project_double }
+        let(:group) { nil }
+
+        where(:tab_enabled_for_project, :condition) do
+          true  | true
+          false | false
+        end
+
+        with_them do
+          before do
+            allow(search_navigation).to receive(:tab_enabled_for_project?).and_return(tab_enabled_for_project)
+          end
+
+          it 'data item condition is set correctly' do
+            expect(tabs[:commits][:condition]).to eq(condition)
+          end
+        end
+      end
+
+      context 'when group search' do
+        let(:project) { nil }
+        let(:group) { group_double }
+
+        where(:setting_enabled, :show_elasticsearch_tabs, :condition) do
+          true  | true  | true
+          true  | false | false
+          false | true  | true
+          false | false | false
+        end
+
+        with_them do
+          let(:options) { { show_elasticsearch_tabs: show_elasticsearch_tabs } }
+
+          before do
+            stub_application_setting(global_search_commits_enabled: setting_enabled)
+          end
+
+          it 'data item condition is set correctly' do
+            expect(tabs[:commits][:condition]).to eq(condition)
+          end
+        end
+      end
+
+      context 'when global search' do
+        let(:project) { nil }
+        let(:group) { nil }
+
+        where(:setting_enabled, :show_elasticsearch_tabs, :condition) do
+          true  | true  | true
+          false | true  | false
+          false | false | false
+          true  | false | false
+          false | nil   | false
+          true  | nil   | false
+        end
+
+        with_them do
+          let(:options) { { show_elasticsearch_tabs: show_elasticsearch_tabs } }
+
+          before do
+            stub_application_setting(global_search_commits_enabled: setting_enabled)
+          end
+
+          it 'data item condition is set correctly' do
+            expect(tabs[:commits][:condition]).to eq(condition)
+          end
+        end
+      end
+    end
 
     context 'for epics tab' do
       context 'when project search' do
         let(:project) { project_double }
 
-        where(:feature_flag, :show_epics, :condition) do
+        where(:setting_enabled, :show_epics, :condition) do
           false | true  | false
           false | false | false
           true  | true  | false
@@ -35,9 +106,9 @@ RSpec.describe Search::Navigation, feature_category: :global_search do
           let(:options) { { show_epics: show_epics } }
 
           it 'data item condition is set correctly' do
-            stub_feature_flags(global_search_epics_tab: feature_flag)
+            stub_application_setting(global_search_epics_enabled: setting_enabled)
 
-            expect(tabs[:epics][:condition]).to eq(condition)
+            expect(tabs[:issues][:sub_items][:epic][:condition]).to eq(condition)
           end
         end
       end
@@ -56,7 +127,7 @@ RSpec.describe Search::Navigation, feature_category: :global_search do
           let(:options) { { show_epics: show_epics } }
 
           it 'data item condition is set correctly' do
-            expect(tabs[:epics][:condition]).to eq(condition)
+            expect(tabs[:issues][:sub_items][:epic][:condition]).to eq(condition)
           end
         end
       end
@@ -65,7 +136,7 @@ RSpec.describe Search::Navigation, feature_category: :global_search do
         let(:project) { nil }
         let(:group) { nil }
 
-        where(:feature_flag, :show_epics, :condition) do
+        where(:setting_enabled, :show_epics, :condition) do
           false | false | false
           true  | false | false
           false | true  | false
@@ -76,9 +147,9 @@ RSpec.describe Search::Navigation, feature_category: :global_search do
           let(:options) { { show_epics: show_epics } }
 
           it 'data item condition is set correctly' do
-            stub_feature_flags(global_search_epics_tab: feature_flag)
+            stub_application_setting(global_search_epics_enabled: setting_enabled)
 
-            expect(tabs[:epics][:condition]).to eq(condition)
+            expect(tabs[:issues][:sub_items][:epic][:condition]).to eq(condition)
           end
         end
       end
@@ -109,7 +180,7 @@ RSpec.describe Search::Navigation, feature_category: :global_search do
         let(:project) { nil }
         let(:group) { group_double }
 
-        where(:feature_flag, :show_elasticsearch_tabs, :condition) do
+        where(:setting_enabled, :show_elasticsearch_tabs, :condition) do
           true  | true  | true
           true  | false | false
           false | true  | true
@@ -120,7 +191,7 @@ RSpec.describe Search::Navigation, feature_category: :global_search do
           let(:options) { { show_elasticsearch_tabs: show_elasticsearch_tabs } }
 
           before do
-            stub_feature_flags(global_search_wiki_tab: feature_flag)
+            stub_application_setting(global_search_wiki_enabled: setting_enabled)
           end
 
           it 'data item condition is set correctly' do
@@ -133,7 +204,7 @@ RSpec.describe Search::Navigation, feature_category: :global_search do
         let(:project) { nil }
         let(:group) { nil }
 
-        where(:feature_flag, :show_elasticsearch_tabs, :condition) do
+        where(:setting_enabled, :show_elasticsearch_tabs, :condition) do
           true  | true  | true
           false | true  | false
           false | false | false
@@ -146,7 +217,7 @@ RSpec.describe Search::Navigation, feature_category: :global_search do
           let(:options) { { show_elasticsearch_tabs: show_elasticsearch_tabs } }
 
           before do
-            stub_feature_flags(global_search_wiki_tab: feature_flag)
+            stub_application_setting(global_search_wiki_enabled: setting_enabled)
           end
 
           it 'data item condition is set correctly' do
@@ -219,7 +290,7 @@ RSpec.describe Search::Navigation, feature_category: :global_search do
         let(:project) { nil }
         let(:group) { nil }
 
-        where(:global_search_code_tab_enabled, :global_search_with_zoekt_enabled, :show_elasticsearch_tabs,
+        where(:global_search_code_enabled, :global_search_with_zoekt_enabled, :show_elasticsearch_tabs,
           :zoekt_enabled, :zoekt_enabled_for_user, :condition) do
           false | false | false | false | false | false
           false | false | false | false | true  | false
@@ -259,7 +330,7 @@ RSpec.describe Search::Navigation, feature_category: :global_search do
           let(:options) { { show_elasticsearch_tabs: show_elasticsearch_tabs, zoekt_enabled: zoekt_enabled } }
 
           before do
-            stub_feature_flags(global_search_code_tab: global_search_code_tab_enabled)
+            stub_application_setting(global_search_code_enabled: global_search_code_enabled)
             stub_feature_flags(zoekt_cross_namespace_search: global_search_with_zoekt_enabled)
             allow(::Search::Zoekt).to receive(:enabled_for_user?).and_return(zoekt_enabled_for_user)
           end
@@ -267,6 +338,29 @@ RSpec.describe Search::Navigation, feature_category: :global_search do
           it 'data item condition is set correctly' do
             expect(tabs[:blobs][:condition]).to eq(condition)
           end
+        end
+      end
+    end
+
+    context 'for comments tab' do
+      where(:tab_enabled, :show_elasticsearch_tabs, :project, :condition) do
+        true  | true  | nil                  | true
+        true  | true  | ref(:project_double) | true
+        false | false | nil                  | false
+        false | false | ref(:project_double) | false
+        false | true  | nil                  | true
+        false | true  | ref(:project_double) | false
+        true  | false | nil                  | true
+        true  | false | ref(:project_double) | true
+      end
+
+      with_them do
+        let(:options) { { show_elasticsearch_tabs: show_elasticsearch_tabs } }
+
+        it 'data item condition is set correctly' do
+          allow(search_navigation).to receive(:tab_enabled_for_project?).with(:notes).and_return(tab_enabled)
+
+          expect(tabs[:notes][:condition]).to eq(condition)
         end
       end
     end

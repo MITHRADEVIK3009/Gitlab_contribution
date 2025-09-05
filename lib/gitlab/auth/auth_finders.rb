@@ -10,6 +10,18 @@ module Gitlab
     ImpersonationDisabled = Class.new(AuthenticationError)
     UnauthorizedError = Class.new(AuthenticationError)
 
+    class DpopValidationError < AuthenticationError
+      def initialize(msg)
+        super("DPoP validation error: #{msg}")
+      end
+    end
+
+    class RestrictedLanguageServerClientError < AuthenticationError
+      def initialize(msg)
+        super("Language server client error: #{msg}")
+      end
+    end
+
     class InsufficientScopeError < AuthenticationError
       attr_reader :scopes
 
@@ -23,7 +35,6 @@ module Gitlab
       include ActionController::HttpAuthentication::Basic
       include ActionController::HttpAuthentication::Token
 
-      API_TOKEN_ENV = 'gitlab.api.token'
       PRIVATE_TOKEN_HEADER = 'HTTP_PRIVATE_TOKEN'
       PRIVATE_TOKEN_PARAM = :private_token
       JOB_TOKEN_HEADER = 'HTTP_JOB_TOKEN'
@@ -31,7 +42,6 @@ module Gitlab
       DEPLOY_TOKEN_HEADER = 'HTTP_DEPLOY_TOKEN'
       RUNNER_TOKEN_PARAM = :token
       RUNNER_JOB_TOKEN_PARAM = :token
-      PATH_DEPENDENT_FEED_TOKEN_REGEX = /\A#{User::FEED_TOKEN_PREFIX}(\h{64})-(\d+)\z/
 
       PARAM_TOKEN_KEYS = [
         PRIVATE_TOKEN_PARAM,
@@ -43,6 +53,8 @@ module Gitlab
         JOB_TOKEN_HEADER,
         DEPLOY_TOKEN_HEADER
       ].freeze
+
+      attr_accessor :current_token
 
       # Check the Rails session for valid authentication details
       def find_user_from_warden
@@ -71,8 +83,7 @@ module Gitlab
       end
 
       def find_user_from_bearer_token
-        find_user_from_job_bearer_token ||
-          find_user_from_access_token
+        find_user_from_job_bearer_token || find_user_from_access_token
       end
 
       def find_user_from_job_token
@@ -144,13 +155,13 @@ module Gitlab
         return unless route_authentication_setting[:deploy_token_allowed]
         return unless Gitlab::ExternalAuthorization.allow_deploy_tokens_and_deploy_keys?
 
-        token = current_request.env[DEPLOY_TOKEN_HEADER].presence || parsed_oauth_token
+        self.current_token = current_request.env[DEPLOY_TOKEN_HEADER].presence || parsed_oauth_token
 
         if has_basic_credentials?(current_request)
-          _, token = user_name_and_password(current_request)
+          _, self.current_token = user_name_and_password(current_request)
         end
 
-        deploy_token = DeployToken.active.find_by_token(token.to_s)
+        deploy_token = DeployToken.active.find_by_token(current_token.to_s)
         @current_authenticated_deploy_token = deploy_token # rubocop:disable Gitlab/ModuleWithInstanceVariables
 
         deploy_token
@@ -159,19 +170,11 @@ module Gitlab
       def cluster_agent_token_from_authorization_token
         return unless route_authentication_setting[:cluster_agent_token_allowed]
 
-        # We are migrating from the `Authorization` header to one specific to cluster
-        # agents, `Gitlab-Agentk-Api-Request`. Both must be supported until KAS has
-        # been updated to use the new header, and then this first lookup can be removed.
-        # See https://gitlab.com/gitlab-org/gitlab/-/issues/406582.
-        token, _ = if current_request.authorization.present?
-                     token_and_options(current_request)
-                   else
-                     current_request.headers[Gitlab::Kas::INTERNAL_API_AGENTK_REQUEST_HEADER]
-                   end
+        self.current_token = current_request.headers[Gitlab::Kas::INTERNAL_API_AGENT_REQUEST_HEADER]
 
-        return unless token.present?
+        return unless current_token.present?
 
-        ::Clusters::AgentToken.active.find_by_token(token.to_s)
+        ::Clusters::AgentToken.active.find_by_token(current_token.to_s)
       end
 
       def find_runner_from_token
@@ -183,7 +186,16 @@ module Gitlab
         ::Ci::Runner.find_by_token(token.to_s) || raise(UnauthorizedError)
       end
 
-      def validate_and_save_access_token!(scopes: [], save_auth_context: true)
+      def find_job_from_job_token
+        return unless api_request?
+
+        self.current_token = get_job_token_from_query_param_or_header
+        return unless current_token
+
+        find_valid_running_job_by_token!(current_token)
+      end
+
+      def validate_and_save_access_token!(scopes: [], save_auth_context: true, reset_token: false)
         # return early if we've already authenticated via a job token
         return if @current_authenticated_job.present? # rubocop:disable Gitlab/ModuleWithInstanceVariables
 
@@ -192,20 +204,26 @@ module Gitlab
 
         return unless access_token
 
+        # Originally, we tried to use `reset` here to follow the rubocop rule introduced by
+        # gitlab-org/gitlab-foss#60218, but this caused a NoMethodError for OAuth tokens,
+        # leading to incident 18980 (see gitlab-com/gl-infra/production#18988).
+        # We're using reload instead and disabling the rubocop rule to prevent similar incidents.
+        access_token.reload if reset_token # rubocop:disable Cop/ActiveRecordAssociationReload
+
         case AccessTokenValidationService.new(access_token, request: request).validate(scopes: scopes)
         when AccessTokenValidationService::INSUFFICIENT_SCOPE
-          save_auth_failure_in_application_context(access_token, :insufficient_scope) if save_auth_context
+          save_auth_failure_in_application_context(access_token, :insufficient_scope, scopes) if save_auth_context
           raise InsufficientScopeError, scopes
         when AccessTokenValidationService::EXPIRED
-          save_auth_failure_in_application_context(access_token, :token_expired) if save_auth_context
+          save_auth_failure_in_application_context(access_token, :token_expired, scopes) if save_auth_context
           raise ExpiredError
         when AccessTokenValidationService::REVOKED
-          save_auth_failure_in_application_context(access_token, :token_revoked) if save_auth_context
+          save_auth_failure_in_application_context(access_token, :token_revoked, scopes) if save_auth_context
           revoke_token_family(access_token)
 
           raise RevokedError
         when AccessTokenValidationService::IMPERSONATION_DISABLED
-          save_auth_failure_in_application_context(access_token, :impersonation_disabled) if save_auth_context
+          save_auth_failure_in_application_context(access_token, :impersonation_disabled, scopes) if save_auth_context
           raise ImpersonationDisabled
         end
 
@@ -218,25 +236,45 @@ module Gitlab
           parsed_oauth_token.present?
       end
 
-      private
-
-      def save_current_token_in_env
-        request.env[API_TOKEN_ENV] = { token_id: access_token.id, token_type: access_token.class.to_s }
+      def self.path_dependent_feed_token_regex
+        /\A(#{User::FEED_TOKEN_PREFIX}|#{User.prefix_for_feed_token})(\h{64})-(\d+)\z/
       end
 
-      def save_auth_failure_in_application_context(access_token, cause)
+      private
+
+      def extract_personal_access_token
+        current_request.params[PRIVATE_TOKEN_PARAM].presence ||
+          current_request.env[PRIVATE_TOKEN_HEADER].presence ||
+          parsed_oauth_token
+      end
+
+      def save_current_token_in_env
+        token_info = {
+          token_id: access_token.id,
+          token_type: access_token.class.to_s,
+          token_scopes: access_token.scopes.map(&:to_sym)
+        }
+
+        token_info[:token_application_id] = access_token.application_id if access_token.respond_to?(:application_id)
+
+        ::Current.token_info = token_info
+      end
+
+      def save_auth_failure_in_application_context(access_token, cause, requested_scopes)
         Gitlab::ApplicationContext.push(
           auth_fail_reason: cause.to_s,
-          auth_fail_token_id: "#{access_token.class}/#{access_token.id}")
+          auth_fail_token_id: "#{access_token.class}/#{access_token.id}",
+          auth_fail_requested_scopes: requested_scopes.join(' ')
+        )
       end
 
       def find_user_from_job_bearer_token
         return unless route_authentication_setting[:job_token_allowed]
 
-        token = parsed_oauth_token
-        return unless token
+        self.current_token = parsed_oauth_token
+        return unless current_token
 
-        job = ::Ci::AuthJobFinder.new(token: token).execute
+        job = ::Ci::AuthJobFinder.new(token: current_token).execute
         return unless job
 
         @current_authenticated_job = job # rubocop:disable Gitlab/ModuleWithInstanceVariables
@@ -262,37 +300,44 @@ module Gitlab
             access_token_from_namespace_inheritable
           else
             # The token can be a PAT or an OAuth (doorkeeper) token
-            # It is also possible that a PAT is encapsulated in a `Bearer` OAuth token
-            # (e.g. NPM client registry auth), this case will be properly handled
-            # by find_personal_access_token
-            find_oauth_access_token || find_personal_access_token
+            begin
+              find_oauth_access_token
+            rescue UnauthorizedError
+              # It is also possible that a PAT is encapsulated in a `Bearer` OAuth token
+              # (e.g. NPM client registry auth). In that case, we rescue UnauthorizedError
+              # and try to find a personal access token.
+            end || find_personal_access_token
           end
         end
       end
 
       def find_personal_access_token
-        token =
-          current_request.params[PRIVATE_TOKEN_PARAM].presence ||
-          current_request.env[PRIVATE_TOKEN_HEADER].presence ||
-          parsed_oauth_token
-        return unless token
+        self.current_token = extract_personal_access_token
+        return unless current_token
+
+        # The runner sends the job token for PUT /api/jobs/:id in the PRIVATE-TOKEN header
+        # and the token JSON parameter. Ignore this personal access token so
+        # that the job token can be authenticated.
+        return if api_request? && current_token.start_with?(::Ci::Build::TOKEN_PREFIX)
 
         # Expiration, revocation and scopes are verified in `validate_access_token!`
-        PersonalAccessToken.find_by_token(token.to_s) || raise(UnauthorizedError)
+        PersonalAccessToken.find_by_token(current_token.to_s) || raise(UnauthorizedError)
       end
 
       def find_oauth_access_token
-        token = parsed_oauth_token
-        return unless token
-
-        # PATs with OAuth headers are not handled by OauthAccessToken
-        return if matches_personal_access_token_length?(token)
+        self.current_token = parsed_oauth_token
+        return unless current_token
 
         # Expiration, revocation and scopes are verified in `validate_access_token!`
-        oauth_token = OauthAccessToken.by_token(token)
+        oauth_token = OauthAccessToken.by_token(current_token)
         raise UnauthorizedError unless oauth_token
 
         oauth_token.revoke_previous_refresh_token!
+
+        ::Gitlab::Auth::Identity.link_from_oauth_token(oauth_token).tap do |identity|
+          raise UnauthorizedError if identity && !identity.valid?
+        end
+
         oauth_token
       end
 
@@ -300,8 +345,8 @@ module Gitlab
         return unless route_authentication_setting[:basic_auth_personal_access_token]
         return unless has_basic_credentials?(current_request)
 
-        _username, password = user_name_and_password(current_request)
-        PersonalAccessToken.find_by_token(password.to_s)
+        _username, self.current_token = user_name_and_password(current_request)
+        PersonalAccessToken.find_by_token(current_token.to_s)
       end
 
       def find_feed_token_user(token)
@@ -310,13 +355,13 @@ module Gitlab
       end
 
       def find_user_from_path_feed_token(token)
-        glft = token.match(PATH_DEPENDENT_FEED_TOKEN_REGEX)
+        glft = token.match(AuthFinders.path_dependent_feed_token_regex)
 
         return unless glft
 
         # make sure that user id uses decimal notation
-        user_id = glft[2].to_i(10)
-        digest = glft[1]
+        user_id = glft[3].to_i(10)
+        digest = glft[2]
 
         user = User.find_by_id(user_id)
         return unless user
@@ -340,12 +385,10 @@ module Gitlab
       end
 
       def find_user_from_job_token_query_params_or_header
-        token = current_request.params[JOB_TOKEN_PARAM].presence ||
-          current_request.params[RUNNER_JOB_TOKEN_PARAM].presence ||
-          current_request.env[JOB_TOKEN_HEADER].presence
-        return unless token
+        self.current_token = get_job_token_from_query_param_or_header
+        return unless current_token
 
-        job = find_valid_running_job_by_token!(token.to_s)
+        job = find_valid_running_job_by_token!(current_token.to_s)
         @current_authenticated_job = job # rubocop:disable Gitlab/ModuleWithInstanceVariables
 
         job.user
@@ -354,11 +397,11 @@ module Gitlab
       def find_user_from_job_token_basic_auth
         return unless has_basic_credentials?(current_request)
 
-        login, password = user_name_and_password(current_request)
-        return unless login.present? && password.present?
+        login, self.current_token = user_name_and_password(current_request)
+        return unless login.present? && current_token.present?
         return unless ::Gitlab::Auth::CI_JOB_USER == login
 
-        job = find_valid_running_job_by_token!(password.to_s)
+        job = find_valid_running_job_by_token!(current_token.to_s)
         @current_authenticated_job = job # rubocop:disable Gitlab/ModuleWithInstanceVariables
 
         job.user
@@ -366,10 +409,6 @@ module Gitlab
 
       def parsed_oauth_token
         Doorkeeper::OAuth::Token.from_request(current_request, *Doorkeeper.configuration.access_token_methods)
-      end
-
-      def matches_personal_access_token_length?(token)
-        PersonalAccessToken::TOKEN_LENGTH_RANGE.include?(token.length)
       end
 
       # Check if the request is GET/HEAD, or if CSRF token is valid.
@@ -468,9 +507,14 @@ module Gitlab
         PersonalAccessTokens::RevokeTokenFamilyService.new(token).execute
       end
 
+      def get_job_token_from_query_param_or_header
+        current_request.params[JOB_TOKEN_PARAM].presence ||
+          current_request.params[RUNNER_JOB_TOKEN_PARAM].presence ||
+          current_request.env[JOB_TOKEN_HEADER].presence
+      end
+
       def access_token_rotation_request?
-        current_request.path.match(%r{access_tokens/\d+/rotate$}) ||
-          current_request.path.match(%r{/personal_access_tokens/self/rotate$})
+        current_request.path.match(%r{access_tokens/(\d+|self)/rotate$})
       end
 
       # To prevent Rack Attack from incorrectly rate limiting

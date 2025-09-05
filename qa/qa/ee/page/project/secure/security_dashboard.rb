@@ -15,7 +15,12 @@ module QA
               element 'vulnerability-status-content'
             end
 
-            view 'ee/app/assets/javascripts/security_dashboard/components/shared/vulnerability_report/selection_summary.vue' do
+            view 'ee/app/assets/javascripts/security_dashboard/components/shared/vulnerability_report/' \
+              'selection_summary.vue' do
+              element 'select-action-listbox'
+            end
+
+            view 'ee/app/assets/javascripts/security_dashboard/components/shared/vulnerability_report/bulk_change_status.vue' do
               element 'status-listbox'
               element 'change-status-button'
               element 'dismissal-reason-listbox'
@@ -52,6 +57,12 @@ module QA
 
             def change_state(status, dismissal_reason = "not_applicable")
               retry_until(max_attempts: 3, sleep_interval: 2, message: "Setting status and comment") do
+                if has_element?('select-action-listbox')
+                  click_element('select-action-listbox', wait: 5)
+                  click_element('listbox-item-status', wait: 5)
+                  has_element?('status-listbox', wait: 5)
+                end
+
                 click_element('status-listbox', wait: 5)
                 click_element(:"listbox-item-#{status}", wait: 5)
                 has_element?('change-status-comment-textbox', wait: 2)
@@ -87,12 +98,24 @@ module QA
             end
 
             def wait_for_vuln_report_to_load
-              raise QA::Page::Base::ElementNotFound, "Vulnerability page not loaded" unless vuln_report_page_exists?
-
-              wait_until(max_duration: 40, sleep_interval: 10, message: "Vulnerability report not loaded yet") do
-                has_element?('vulnerability-report-header')
-              end
               wait_for_requests
+              wait_until(max_duration: 60, sleep_interval: 10, message: "Vulnerabilities not loaded yet") do
+                page.has_no_content?('No vulnerabilities to report')
+              end
+              raise QA::Page::Base::ElementNotFound, "Vulnerability page not loaded" unless vuln_report_page_exists?
+            end
+
+            def wait_for_vuln_report_to_ingest
+              wait_for_requests
+              wait_until(max_duration: 120, sleep_interval: 10, message: "Vulnerabilities not loaded yet", reload: true) do
+                page.has_content?('Security reports last updated')
+              end
+              raise QA::Page::Base::ElementNotFound, "Vulnerability page not loaded" unless vuln_report_page_exists?
+            end
+
+            def has_sent_via_email_alert?
+              wait_for_requests
+              page.has_content?("Report export in progress. After the report is generated, an email will be sent with the download link.")
             end
           end
         end

@@ -25,6 +25,13 @@ class Groups::OmniauthCallbacksController < OmniauthCallbacksController
 
   private
 
+  override :allowed_new_user?
+  def allowed_new_user?(auth_user)
+    # Group SAML users should always be allowed to sign up regardless of country restrictions,
+    # so we only check if they are new users
+    auth_user.new?
+  end
+
   override :link_identity
   def link_identity(identity_linker)
     super.tap do
@@ -81,7 +88,8 @@ class Groups::OmniauthCallbacksController < OmniauthCallbacksController
   end
 
   def store_active_saml_session
-    Gitlab::Auth::GroupSaml::SsoEnforcer.new(@saml_provider).update_session
+    Gitlab::Auth::GroupSaml::SsoEnforcer.new(@saml_provider).update_session(
+      session_not_on_or_after: session_not_on_or_after_attribute)
   end
 
   def redirect_unverified_saml_initiation
@@ -92,7 +100,14 @@ class Groups::OmniauthCallbacksController < OmniauthCallbacksController
 
   override :after_sign_in_path_for
   def after_sign_in_path_for(resource)
-    saml_redirect_path || super
+    path = saml_redirect_path
+
+    # Ensure that if redirecting to the SAML group path, check the user has access first.
+    if path == group_path(@unauthenticated_group)
+      path = safe_group_path(@unauthenticated_group) || dashboard_groups_path
+    end
+
+    path || super
   end
 
   override :build_auth_user
@@ -122,6 +137,12 @@ class Groups::OmniauthCallbacksController < OmniauthCallbacksController
 
   def saml_redirect_path
     safe_relay_state || group_path(@unauthenticated_group)
+  end
+
+  def safe_group_path(group)
+    return unless can?(current_user, :read_group, group)
+
+    group_path(group)
   end
 
   def safe_relay_state

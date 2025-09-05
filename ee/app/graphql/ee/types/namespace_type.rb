@@ -12,15 +12,7 @@ module EE
           description: 'Users in the namespace hierarchy that add ons are applicable for. This only applies to ' \
                        'root namespaces.',
           resolver: ::Resolvers::GitlabSubscriptions::AddOnEligibleUsersResolver,
-          alpha: { milestone: '16.5' }
-
-        field :add_on_purchase,
-          ::Types::GitlabSubscriptions::AddOnPurchaseType,
-          null: true,
-          description: 'AddOnPurchase associated with the namespace',
-          resolver: ::Resolvers::GitlabSubscriptions::Namespaces::AddOnPurchaseResolver,
-          authorize: :read_namespace_via_membership,
-          deprecated: { reason: 'Use root addOnPurchases instead', milestone: '17.5' }
+          experiment: { milestone: '16.5' }
 
         field :additional_purchased_storage_size,
           GraphQL::Types::Float,
@@ -84,12 +76,27 @@ module EE
           resolver: ::Resolvers::ComplianceManagement::FrameworkResolver,
           authorize: :read_namespace_via_membership
 
+        field :security_policies,
+          ::Types::SecurityOrchestration::SecurityPolicyType.connection_type,
+          calls_gitaly: true,
+          null: true,
+          description: 'List of security policies configured for the namespace.',
+          resolver: ::Resolvers::SecurityOrchestration::SecurityPolicyResolver,
+          experiment: { milestone: '18.1' }
+
         field :pipeline_execution_policies,
           ::Types::SecurityOrchestration::PipelineExecutionPolicyType.connection_type,
           calls_gitaly: true,
           null: true,
           description: 'Pipeline Execution Policies of the namespace.',
           resolver: ::Resolvers::SecurityOrchestration::PipelineExecutionPolicyResolver
+
+        field :pipeline_execution_schedule_policies,
+          ::Types::SecurityOrchestration::PipelineExecutionSchedulePolicyType.connection_type,
+          calls_gitaly: true,
+          null: true,
+          description: 'Pipeline Execution Schedule Policies of the namespace.',
+          resolver: ::Resolvers::SecurityOrchestration::PipelineExecutionSchedulePolicyResolver
 
         field :scan_execution_policies,
           ::Types::SecurityOrchestration::ScanExecutionPolicyType.connection_type,
@@ -113,6 +120,14 @@ module EE
           description: 'Approval Policies of the project',
           resolver: ::Resolvers::SecurityOrchestration::ApprovalPolicyResolver
 
+        field :vulnerability_management_policies,
+          ::Types::Security::VulnerabilityManagementPolicyType.connection_type,
+          calls_gitaly: true,
+          null: true,
+          experiment: { milestone: '17.7' },
+          description: 'Vulnerability Management Policies of the project.',
+          resolver: ::Resolvers::Security::VulnerabilityManagementPolicyResolver
+
         field :security_policy_project,
           ::Types::ProjectType,
           null: true,
@@ -123,22 +138,71 @@ module EE
           ::GraphQL::Types::Int,
           null: true,
           description: 'Number of product analytics events namespace is permitted to store per cycle.',
-          alpha: { milestone: '16.9' },
+          experiment: { milestone: '16.9' },
           authorize: :modify_product_analytics_settings
 
         field :remote_development_cluster_agents,
           ::Types::Clusters::AgentType.connection_type,
+          deprecated: { reason: 'Use `workspacesClusterAgents`', milestone: '17.8' },
           extras: [:lookahead],
           null: true,
           description: 'Cluster agents in the namespace with remote development capabilities',
-          resolver: ::Resolvers::RemoteDevelopment::AgentsForNamespaceResolver
+          resolver: ::Resolvers::RemoteDevelopment::Namespace::ClusterAgentsResolver
 
         field :subscription_history,
           ::Types::GitlabSubscriptions::SubscriptionHistoryType.connection_type,
           null: true,
           description: 'Find subscription history records.',
-          alpha: { milestone: '17.3' },
+          experiment: { milestone: '17.3' },
           method: :gitlab_subscription_histories
+
+        field :workspaces_cluster_agents,
+          ::Types::Clusters::AgentType.connection_type,
+          extras: [:lookahead],
+          null: true,
+          description: 'Cluster agents in the namespace with workspaces capabilities',
+          experiment: { milestone: '17.8' },
+          resolver: ::Resolvers::RemoteDevelopment::Namespace::ClusterAgentsResolver
+
+        field :custom_fields,
+          null: true,
+          description: 'Custom fields configured for the namespace.',
+          resolver: ::Resolvers::Issuables::CustomFieldsResolver,
+          experiment: { milestone: '17.10' }
+
+        field :lifecycles, ::Types::WorkItems::LifecycleType.connection_type,
+          null: true,
+          description: 'Lifecycles of work items available to the namespace.',
+          experiment: { milestone: '18.1' },
+          resolver: ::Resolvers::WorkItems::LifecyclesResolver
+
+        field :designated_as_csp,
+          GraphQL::Types::Boolean,
+          null: false,
+          description: 'Indicates whether the namespace is designated to centrally manage security policies.',
+          method: :designated_as_csp?,
+          experiment: { milestone: '18.1' }
+
+        field :statuses, ::Types::WorkItems::StatusType.connection_type,
+          null: true,
+          description: 'Statuses of work items available to the namespace.',
+          experiment: { milestone: '18.1' },
+          resolver: ::Resolvers::WorkItems::StatusesResolver
+
+        field :lifecycle_templates, [::Types::WorkItems::LifecycleType],
+          null: true,
+          description: 'Lifecycle templates available to the namespace.',
+          experiment: { milestone: '18.4' },
+          authorize: :read_work_item_lifecycle
+
+        field :plan,
+          ::Types::Namespaces::PlanType,
+          null: true,
+          description: 'Subscription plan associated with the namespace.',
+          method: :actual_plan,
+          authorize: :admin_namespace,
+          experiment: { milestone: '18.2' }
+
         def product_analytics_stored_events_limit
           object.root_ancestor.product_analytics_stored_events_limit
         end
@@ -149,6 +213,10 @@ module EE
 
         def storage_size_limit
           object.root_ancestor.actual_plan.actual_limits.storage_size_limit.megabytes
+        end
+
+        def lifecycle_templates
+          ::WorkItems::Statuses::SystemDefined::Templates::Lifecycle.in_namespace(object)
         end
       end
     end

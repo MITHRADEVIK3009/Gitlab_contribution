@@ -69,7 +69,7 @@ describe('Pipeline subscriptions form', () => {
         },
       });
       expect(createAlert).toHaveBeenCalledWith({
-        message: 'Subscription successfully added.',
+        message: 'Subscription successfully created.',
         variant: 'success',
       });
     });
@@ -112,7 +112,7 @@ describe('Pipeline subscriptions form', () => {
     createComponent(defaultHandlers, mountExtended);
 
     expect(findHelpLink().attributes('href')).toBe(
-      '/help/ci/pipelines/index#trigger-a-pipeline-when-an-upstream-project-is-rebuilt',
+      '/help/ci/pipelines/_index#trigger-a-pipeline-when-an-upstream-project-is-rebuilt-deprecated',
     );
   });
 });

@@ -19,6 +19,7 @@ describe('Vulnerability status description component', () => {
 
   const timeAgo = () => wrapper.findComponent(TimeAgoTooltip);
   const pipelineLink = () => wrapper.findComponent(GlLink);
+  const commitShaLink = () => wrapper.findComponent(GlLink);
   const avatarLink = () => wrapper.findComponent(GlAvatarLink);
   const avatarLabeled = () => wrapper.findComponent(GlAvatarLabeled);
   const userLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
@@ -29,7 +30,7 @@ describe('Vulnerability status description component', () => {
   // Create a date using the passed-in string, or just use the current time if nothing was passed in.
   const createDate = (value) => (value ? new Date(value) : new Date()).toISOString();
 
-  const createWrapper = (props = {}, dismissalReason = true) => {
+  const createWrapper = (props = {}) => {
     const vulnerability = props.vulnerability || { pipeline: {} };
     // Automatically create the ${v.state}_at property if it doesn't exist. Otherwise, every test would need to create
     // it manually for the component to mount properly.
@@ -42,7 +43,6 @@ describe('Vulnerability status description component', () => {
 
     wrapper = mountExtended(StatusDescription, {
       propsData: { ...props, vulnerability },
-      provide: { glFeatures: { dismissalReason } },
     });
   };
 
@@ -229,5 +229,63 @@ describe('Vulnerability status description component', () => {
       expect(timeAgo().exists()).toBe(false);
       expect(pipelineLink().exists()).toBe(false);
     });
+  });
+
+  describe('commit sha link', () => {
+    it('shows the link to the commit where the vulnerability was resolved on', () => {
+      createWrapper({
+        vulnerability: {
+          resolvedOnDefaultBranch: true,
+          representationInformation: {
+            resolvedInCommitShaLink: 'https://gitlab.com/gitlab-org/gitlab/-/commit/0123456789',
+            resolvedInCommitSha: '0123456789',
+            createdAt: '2021-08-25T16:21:18Z',
+          },
+        },
+      });
+
+      expect(commitShaLink().attributes('href')).toBe(
+        'https://gitlab.com/gitlab-org/gitlab/-/commit/0123456789',
+      );
+      expect(commitShaLink().text()).toBe('0123456789');
+    });
+
+    it('shows the timestamp of when the representationInformation was created', () => {
+      const pipelineDate = createDate('2002');
+      const representationInformationDate = createDate('2004');
+
+      createWrapper({
+        vulnerability: {
+          pipeline: { createdAt: pipelineDate },
+          resolvedOnDefaultBranch: true,
+          representationInformation: {
+            resolvedInCommitShaLink: 'https://gitlab.com/gitlab-org/gitlab/-/commit/0123456789',
+            resolvedInCommitSha: '0123456789',
+            createdAt: representationInformationDate,
+          },
+        },
+      });
+      expect(timeAgo().props('time')).toBe(representationInformationDate);
+      expect(timeAgo().props('time')).not.toBe(pipelineDate);
+    });
+
+    it.each`
+      resolvedOnDefaultBranch | resolvedInCommitShaLink
+      ${false}                | ${'https://gitlab.com/gitlab/org/gitlab/-/commit/0123456789'}
+      ${true}                 | ${null}
+    `(
+      'does not show the commitShaLink when resolvedOnDefaultBranch is "$resolvedOnDefaultBranch" and resolvedInCommitShaLink is "$resolvedInCommitShaLink"',
+      ({ resolvedOnDefaultBranch, resolvedInCommitShaLink }) => {
+        createWrapper({
+          vulnerability: {
+            resolvedOnDefaultBranch,
+            representationInformation: {
+              resolvedInCommitShaLink,
+            },
+          },
+        });
+        expect(commitShaLink().exists()).toBe(false);
+      },
+    );
   });
 });

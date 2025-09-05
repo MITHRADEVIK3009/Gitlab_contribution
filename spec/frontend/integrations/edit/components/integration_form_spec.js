@@ -1,7 +1,7 @@
 import { GlAlert, GlForm } from '@gitlab/ui';
-import axios from 'axios';
 import MockAdapter from 'axios-mock-adapter';
 import { nextTick } from 'vue';
+import axios from '~/lib/utils/axios_utils';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { setHTMLFixture } from 'helpers/fixtures';
 import { mountExtended, shallowMountExtended } from 'helpers/vue_test_utils_helper';
@@ -220,30 +220,27 @@ describe('IntegrationForm', () => {
     });
 
     describe.each`
-      formActive | novalidate
-      ${true}    | ${undefined}
-      ${false}   | ${'true'}
-    `(
-      'when `toggle-integration-active` is emitted with $formActive',
-      ({ formActive, novalidate }) => {
-        beforeEach(() => {
-          createComponent({
-            customStateProps: {
-              sections: [mockSectionConnection],
-              manualActivation: true,
-              initialActivated: false,
-            },
-          });
-
-          const section = findAllSections().at(0);
-          section.vm.$emit('toggle-integration-active', formActive);
+      formActive | method
+      ${true}    | ${'toBeUndefined'}
+      ${false}   | ${'toBeDefined'}
+    `('when `toggle-integration-active` is emitted with $formActive', ({ formActive, method }) => {
+      beforeEach(() => {
+        createComponent({
+          customStateProps: {
+            sections: [mockSectionConnection],
+            manualActivation: true,
+            initialActivated: false,
+          },
         });
 
-        it(`sets noValidate to ${novalidate}`, () => {
-          expect(findGlForm().attributes('novalidate')).toBe(novalidate);
-        });
-      },
-    );
+        const section = findAllSections().at(0);
+        section.vm.$emit('toggle-integration-active', formActive);
+      });
+
+      it(`checks noValidate ${method}`, () => {
+        expect(findGlForm().attributes('novalidate'))[method]();
+      });
+    });
 
     describe('when section emits `request-jira-issue-types` event', () => {
       beforeEach(() => {
@@ -285,28 +282,25 @@ describe('IntegrationForm', () => {
     });
 
     describe.each`
-      formActive | novalidate
-      ${true}    | ${undefined}
-      ${false}   | ${'true'}
-    `(
-      'when `toggle-integration-active` is emitted with $formActive',
-      ({ formActive, novalidate }) => {
-        beforeEach(() => {
-          createComponent({
-            customStateProps: {
-              manualActivation: true,
-              initialActivated: false,
-            },
-          });
-
-          findActiveCheckbox().vm.$emit('toggle-integration-active', formActive);
+      formActive | method
+      ${true}    | ${'toBeUndefined'}
+      ${false}   | ${'toBeDefined'}
+    `('when `toggle-integration-active` is emitted with $formActive', ({ formActive, method }) => {
+      beforeEach(() => {
+        createComponent({
+          customStateProps: {
+            manualActivation: true,
+            initialActivated: false,
+          },
         });
 
-        it(`sets noValidate to ${novalidate}`, () => {
-          expect(findGlForm().attributes('novalidate')).toBe(novalidate);
-        });
-      },
-    );
+        findActiveCheckbox().vm.$emit('toggle-integration-active', formActive);
+      });
+
+      it(`checks noValidate ${method}`, () => {
+        expect(findGlForm().attributes('novalidate'))[method]();
+      });
+    });
   });
 
   describe('Response to the "save" event (form submission)', () => {

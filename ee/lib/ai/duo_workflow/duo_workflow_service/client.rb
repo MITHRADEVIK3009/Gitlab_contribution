@@ -39,16 +39,19 @@ module Ai
 
         def metadata
           {
-            "authorization" => "Bearer #{token}",
+            "authorization" => "Bearer #{cloud_connector_token}",
             "x-gitlab-authentication-type" => "oidc",
             'x-gitlab-instance-id' => ::Gitlab::GlobalAnonymousId.instance_id,
-            'x-gitlab-realm' => ::Gitlab::CloudConnector.gitlab_realm,
+            'x-gitlab-realm' => ::CloudConnector.gitlab_realm,
             'x-gitlab-global-user-id' => ::Gitlab::GlobalAnonymousId.user_id(current_user)
           }
         end
 
-        def token
-          CloudConnector::AvailableServices.find_by_name(:duo_workflow).access_token
+        def cloud_connector_token
+          CloudConnector::Tokens.get(
+            unit_primitive: :duo_agent_platform,
+            resource: current_user
+          )
         end
 
         def channel_credentials

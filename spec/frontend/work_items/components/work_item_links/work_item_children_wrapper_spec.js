@@ -25,7 +25,7 @@ import {
   workItemByIidResponseFactory,
   workItemHierarchyTreeResponse,
   mockMoveWorkItemMutationResponse,
-} from '../../mock_data';
+} from 'ee_else_ce_jest/work_items/mock_data';
 
 jest.mock('~/lib/utils/common_utils');
 
@@ -42,7 +42,7 @@ describe('WorkItemChildrenWrapper', () => {
   const getWorkItemTreeQueryHandler = jest.fn().mockResolvedValue(workItemHierarchyTreeResponse);
   const moveWorkItemMutationSuccessHandler = jest
     .fn()
-    .mockResolvedValue(mockMoveWorkItemMutationResponse);
+    .mockResolvedValue(mockMoveWorkItemMutationResponse());
   const moveWorkItemMutationFailureHandler = jest
     .fn()
     .mockResolvedValue(mockMoveWorkItemMutationResponse({ error: 'Error' }));
@@ -63,6 +63,7 @@ describe('WorkItemChildrenWrapper', () => {
     mutationHandler = updateWorkItemMutationHandler,
     disableContent = false,
     canUpdate = false,
+    showClosed = true,
     moveWorkItemMutationHandler = moveWorkItemMutationSuccessHandler,
   } = {}) => {
     const mockApollo = createMockApollo(
@@ -91,12 +92,12 @@ describe('WorkItemChildrenWrapper', () => {
         fullPath: 'test/project',
         workItemType,
         workItemId: 'gid://gitlab/WorkItem/515',
-        workItemIid: '1',
         confidential,
         children,
         isTopLevel,
         disableContent,
         canUpdate,
+        showClosed,
         parent: workItemByIidResponseFactory().data.workspace.workItem,
       },
       mocks: {
@@ -115,24 +116,35 @@ describe('WorkItemChildrenWrapper', () => {
     );
   });
 
-  it('emits `show-modal` on `click` event', () => {
+  it('does not render children when show closed toggle is off', async () => {
+    await createComponent({ showClosed: false });
+
+    const workItemLinkChildren = findWorkItemLinkChildItems();
+    expect(workItemLinkChildren).toHaveLength(3);
+  });
+
+  it('emits `show-modal` on `toggleDrawer` event', () => {
     createComponent();
     const event = {
       childItem: 'gid://gitlab/WorkItem/2',
+      stopPropagation: jest.fn(),
     };
 
-    findFirstWorkItemLinkChildItem().vm.$emit('click', event);
+    findFirstWorkItemLinkChildItem().vm.$emit('toggleDrawer', event);
 
     expect(wrapper.emitted('show-modal')).toEqual([[{ event, child: event.childItem }]]);
   });
 
-  it('emits `click` event when clicking on nested child', () => {
+  it('emits `toggleDrawer` event when clicking on nested child', () => {
     createComponent({ isTopLevel: false });
-    const event = expect.anything();
+    const event = {
+      childItem: 'gid://gitlab/WorkItem/2',
+      stopPropagation: jest.fn(),
+    };
 
-    findFirstWorkItemLinkChildItem().vm.$emit('click', event);
+    findFirstWorkItemLinkChildItem().vm.$emit('toggleDrawer', event);
 
-    expect(wrapper.emitted('click')).toEqual([[{ event, childItem: 'gid://gitlab/WorkItem/2' }]]);
+    expect(wrapper.emitted('click')).toEqual([[event]]);
   });
 
   it.each`
@@ -196,7 +208,7 @@ describe('WorkItemChildrenWrapper', () => {
       expect(document.body.classList.contains('is-dragging')).toBe(true);
 
       wrapper.findComponent(Draggable).vm.$emit('end', dragParams);
-      expect(wrapper.emitted('drop').length).toBe(1);
+      expect(wrapper.emitted('drop')).toHaveLength(1);
       await nextTick();
 
       expect(document.body.classList.contains('is-dragging')).toBe(false);

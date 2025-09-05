@@ -8,6 +8,7 @@ export const customYamlObject = { variable: true };
 
 export const mockUnsupportedAttributeScanExecutionPolicy = {
   __typename: 'ScanExecutionPolicy',
+  csp: false,
   name: unsupportedManifestObject.name,
   updatedAt: new Date('2021-06-07T00:00:00.000Z'),
   yaml: unsupportedManifest,
@@ -29,8 +30,51 @@ export const defaultMockScanExecutionObject = {
   enabled: false,
 };
 
+export const mockScanExecutionPolicyManifestWithWrapper = `scan_execution_policy:
+  - name: Scheduled Dast/SAST scan
+    description: This policy enforces pipeline configuration to have a job with DAST scan
+    enabled: true
+    rules:
+      - type: pipeline
+        branches:
+          - '*'
+    actions:
+      - scan: secret_detection
+`;
+
+export const mockScanExecutionWithConfigurationManifest = `scan_execution_policy:
+  - name: Scheduled Dast/SAST scan
+    description: This policy enforces pipeline configuration to have a job with DAST scan
+    enabled: true
+    rules:
+      - type: pipeline
+        branches:
+          - '*'
+    actions:
+      - scan: secret_detection
+    skip_ci:
+      allowed: true
+`;
+
 export const mockScheduleScanExecutionManifest = defaultMockScanExecutionManifest.concat(`
 rules:
+  - type: schedule
+    cadence: '* * * * *'
+    branches:
+      - main
+  - type: pipeline
+    branches:
+      - main
+actions:
+  - scan: secret_detection
+`);
+
+export const mockMultipleScheduleScanExecutionManifest = defaultMockScanExecutionManifest.concat(`
+rules:
+  - type: schedule
+    cadence: '* * * * *'
+    branches:
+      - main
   - type: schedule
     cadence: '* * * * *'
     branches:
@@ -56,7 +100,9 @@ export const mockScheduleScanExecutionObject = {
   ],
 };
 
-export const mockDastScanExecutionManifest = defaultMockScanExecutionManifest.concat(`
+export const mockDastScanExecutionManifest = `name: Scheduled Dast/SAST scan
+description: This policy enforces pipeline configuration to have a job with DAST scan
+enabled: false
 rules:
   - type: pipeline
     branches:
@@ -65,7 +111,22 @@ actions:
   - scan: dast
     site_profile: required_site_profile
     scanner_profile: required_scanner_profile
-`);
+type: scan_execution_policy
+`;
+
+export const mockDastScanExecutionManifestWithoutType = (type) => `${type}:
+  - name: Scheduled Dast/SAST scan
+    description: This policy enforces pipeline configuration to have a job with DAST scan
+    enabled: false
+    rules:
+      - type: pipeline
+        branches:
+          - main
+    actions:
+      - scan: dast
+        site_profile: required_site_profile
+        scanner_profile: required_scanner_profile
+`;
 
 export const mockDastScanExecutionObject = {
   ...mockScheduleScanExecutionObject,
@@ -117,6 +178,7 @@ export const mockBranchExceptionsScanExecutionObject = {
 
 export const mockProjectScanExecutionPolicy = {
   __typename: 'ScanExecutionPolicy',
+  csp: false,
   name: `${mockDastScanExecutionObject.name}-project`,
   updatedAt: new Date('2021-06-07T00:00:00.000Z'),
   yaml: mockDastScanExecutionManifest,
@@ -132,9 +194,53 @@ export const mockProjectScanExecutionPolicy = {
   },
 };
 
+export const mockProjectScanExecutionPolicyCombinedList = {
+  __typename: 'ScanExecutionPolicy',
+  csp: false,
+  name: `${mockDastScanExecutionObject.name}-project`,
+  policyAttributes: {
+    __typename: 'ScanExecutionPolicyAttributesType',
+    deprecatedProperties: [],
+    source: {
+      __typename: 'ProjectSecurityPolicySource',
+      project: {
+        fullPath: 'project/path',
+      },
+    },
+  },
+  updatedAt: new Date('2021-06-07T00:00:00.000Z'),
+  yaml: mockDastScanExecutionManifest,
+  editPath: '/policies/policy-name/edit?type="scan_execution_policy"',
+  enabled: true,
+  ...POLICY_SCOPE_MOCK,
+  type: 'scan_execution_policy',
+  deprecatedProperties: [],
+  source: {
+    __typename: 'ProjectSecurityPolicySource',
+    project: {
+      fullPath: 'project/path',
+    },
+  },
+};
+
+export const mockProjectScanExecutionPolicyWithWrapper = {
+  ...mockProjectScanExecutionPolicy,
+  yaml: mockScanExecutionPolicyManifestWithWrapper,
+};
+
+export const mockProjectScanExecutionWithConfigurationPolicy = {
+  ...mockProjectScanExecutionPolicy,
+  yaml: mockScanExecutionWithConfigurationManifest,
+};
+
 export const mockScheduledProjectScanExecutionPolicy = {
   ...mockProjectScanExecutionPolicy,
-  yaml: mockScheduleScanExecutionManifest,
+  yaml: mockMultipleScheduleScanExecutionManifest,
+};
+
+export const mockBranchExceptionsProjectScanExecutionPolicy = {
+  ...mockProjectScanExecutionPolicy,
+  yaml: mockBranchExceptionsExecutionManifest,
 };
 
 export const mockGroupScanExecutionPolicy = {
@@ -153,9 +259,58 @@ export const mockGroupScanExecutionPolicy = {
   },
 };
 
+export const mockGroupScanExecutionPolicyCombinedList = {
+  ...mockProjectScanExecutionPolicy,
+  policyAttributes: {
+    __typename: 'ScanExecutionPolicyAttributesType',
+    deprecatedProperties: [],
+    source: {
+      __typename: 'GroupSecurityPolicySource',
+      inherited: true,
+      namespace: {
+        __typename: 'Namespace',
+        id: '1',
+        fullPath: 'parent-group-path',
+        name: 'parent-group-name',
+      },
+    },
+  },
+  name: `${mockDastScanExecutionObject.name}-group`,
+  enabled: false,
+  deprecatedProperties: [],
+  source: {
+    __typename: 'GroupSecurityPolicySource',
+    inherited: true,
+    namespace: {
+      __typename: 'Namespace',
+      id: '1',
+      fullPath: 'parent-group-path',
+      name: 'parent-group-name',
+    },
+  },
+};
+
 export const mockScanExecutionPoliciesResponse = [
   mockProjectScanExecutionPolicy,
   mockGroupScanExecutionPolicy,
+];
+
+export const mockScanExecutionPoliciesWithSameNamesDifferentSourcesResponse = [
+  mockProjectScanExecutionPolicy,
+  {
+    ...mockProjectScanExecutionPolicy,
+    updatedAt: new Date('2021-06-09T00:00:00.000Z').getDate(),
+    source: {
+      __typename: 'GroupSecurityPolicySource',
+      inherited: true,
+      namespace: {
+        __typename: 'Namespace',
+        id: '1',
+        fullPath: 'parent-group-path',
+        name: 'parent-group-name',
+      },
+    },
+  },
 ];
 
 export const mockScheduleScanExecutionPoliciesResponse = [
@@ -267,16 +422,27 @@ export const mockPolicyScopeScanExecutionObject = {
 };
 
 export const mockTemplateScanExecutionManifest =
-  mockDastScanExecutionManifest.concat(`    template: default\n`);
+  mockDastScanExecutionManifest.concat(`template: default\n`);
 
 export const mockTemplateScanExecutionObject = {
   ...mockDastScanExecutionObject,
   actions: [{ ...mockDastScanExecutionObject.actions[0], template: 'default' }],
 };
 
-export const mockInvalidTemplateScanExecutionManifest = mockDastScanExecutionManifest.concat(
-  `    template: not-valid-value\n`,
-);
+export const mockInvalidTemplateScanExecutionManifest = `scan_execution_policy:
+name: Scheduled Dast/SAST scan
+description: This policy enforces pipeline configuration to have a job with DAST scan
+enabled: false
+rules:
+  - type: pipeline
+    branches:
+      - main
+actions:
+  - scan: dast
+    site_profile: required_site_profile
+    scanner_profile: required_scanner_profile
+    template: not-valid-value
+`;
 
 export const mockInvalidActionScanExecutionObject = {
   ...mockDastScanExecutionObject,

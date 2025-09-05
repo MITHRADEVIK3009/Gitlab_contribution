@@ -12,7 +12,7 @@ RSpec.describe GitlabSubscriptions::ActivateService, feature_category: :plan_pro
   let(:activation_code) { 'activation_code' }
   let(:automated) { false }
 
-  let_it_be(:organization) { create(:organization, :default) }
+  let_it_be(:organization) { create(:organization) }
 
   def stub_client_activate
     expect(Gitlab::SubscriptionPortal::Client).to receive(:activate)
@@ -26,33 +26,49 @@ RSpec.describe GitlabSubscriptions::ActivateService, feature_category: :plan_pro
     allow(Gitlab::CurrentSettings).to receive(:current_application_settings).and_return(application_settings)
   end
 
+  shared_examples 'call service to update license dependencies' do
+    it 'calls the service to update license dependencies with the correct params' do
+      expect_next_instance_of(
+        GitlabSubscriptions::UpdateLicenseDependenciesService,
+        future_subscriptions: future_subscriptions,
+        license: an_instance_of(License),
+        new_subscription: new_subscription
+      ) do |service|
+        expect(service).to receive(:execute).and_call_original
+      end
+
+      execute_service
+    end
+  end
+
   context 'when CustomerDot returns success' do
     let(:future_subscriptions) { [] }
+    let(:new_subscription) { false }
     let(:customer_dot_response) do
-      { success: true, license_key: license_key, future_subscriptions: future_subscriptions }
+      {
+        success: true,
+        license_key: license_key,
+        future_subscriptions: future_subscriptions,
+        new_subscription: new_subscription
+      }
     end
 
     before do
       stub_client_activate
     end
 
-    context 'when there are no future subscriptions' do
-      it 'persists license and clears the future subscriptions' do
-        freeze_time do
-          result = execute_service
-          created_license = License.current
+    it_behaves_like 'call service to update license dependencies'
 
-          expect(result).to eq({ success: true, license: created_license, future_subscriptions: future_subscriptions })
-
-          expect(created_license).to have_attributes(
-            data: license_key,
-            cloud: true,
-            last_synced_at: Time.current
-          )
-
-          expect(application_settings.reload.future_subscriptions).to eq(future_subscriptions)
-        end
+    it 'triggers SeatLinkData sync' do
+      expect_next_instance_of(::Gitlab::SeatLinkData, refresh_token: true) do |sync_link_data|
+        expect(sync_link_data).to receive(:sync)
       end
+
+      execute_service
+    end
+
+    context 'when there are no future subscriptions' do
+      it_behaves_like 'call service to update license dependencies'
     end
 
     context 'when there are future subscriptions' do
@@ -74,66 +90,13 @@ RSpec.describe GitlabSubscriptions::ActivateService, feature_category: :plan_pro
         ]
       end
 
-      it 'persists license and stores the future subscriptions' do
-        freeze_time do
-          expect(application_settings.future_subscriptions).to eq([])
-
-          result = execute_service
-          created_license = License.current
-
-          expect(result).to eq({ success: true, license: created_license, future_subscriptions: future_subscriptions })
-
-          expect(created_license).to have_attributes(
-            data: license_key,
-            cloud: true,
-            last_synced_at: Time.current
-          )
-
-          expect(application_settings.reload.future_subscriptions).to eq(future_subscriptions)
-        end
-      end
-
-      context 'when saving the future subscriptions fails' do
-        it 'logs error and returns an empty future_subscriptions array' do
-          result = nil
-
-          allow(Gitlab::CurrentSettings.current_application_settings).to receive(:update!).and_raise('saving fails')
-
-          expect(application_settings.future_subscriptions).to eq([])
-          expect(Gitlab::ErrorTracking).to receive(:track_and_raise_for_dev_exception)
-
-          expect { result = execute_service }.not_to raise_error
-
-          created_license = License.current
-
-          expect(result).to eq({ success: true, license: created_license, future_subscriptions: [] })
-          expect(application_settings.future_subscriptions).to eq([])
-        end
-      end
+      it_behaves_like 'call service to update license dependencies'
     end
 
-    context 'when new license does not contain a code suggestions add-on purchase' do
-      it_behaves_like 'call runner to handle the provision of add-ons'
-    end
+    context 'when the activated subscription is a new subscription' do
+      let(:new_subscription) { true }
 
-    context 'when new license contains a code suggestions add-on purchase' do
-      let(:license_key) do
-        build(
-          :gitlab_license,
-          :cloud,
-          restrictions: { code_suggestions_seat_count: 1, subscription_name: 'A-S00000001' }
-        ).export
-      end
-
-      it_behaves_like 'call runner to handle the provision of add-ons'
-
-      it 'triggers SeatLinkData sync' do
-        expect_next_instance_of(::Gitlab::SeatLinkData, refresh_token: true) do |sync_link_data|
-          expect(sync_link_data).to receive(:sync)
-        end
-
-        subject
-      end
+      it_behaves_like 'call service to update license dependencies'
     end
 
     context 'when the current license key does not match the one returned from activation' do

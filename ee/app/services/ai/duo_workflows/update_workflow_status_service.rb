@@ -3,6 +3,8 @@
 module Ai
   module DuoWorkflows
     class UpdateWorkflowStatusService
+      include ::Gitlab::InternalEventsTracking
+
       def initialize(workflow:, status_event:, current_user:)
         @workflow = workflow
         @status_event = status_event
@@ -10,9 +12,7 @@ module Ai
       end
 
       def execute
-        unless Feature.enabled?(:duo_workflow, @current_user)
-          return error_response("Can not update workflow", :not_found)
-        end
+        return error_response("Can not update workflow", :not_found) unless feature_flag_enabled?
 
         unless @current_user.can?(:update_duo_workflow, @workflow)
           return error_response("Can not update workflow", :unauthorized)
@@ -24,39 +24,28 @@ module Ai
       private
 
       def handle_status_event
-        case @status_event
-        when "finish"
-          unless @workflow.can_finish?
-            return error_response("Can not finish workflow that has status #{@workflow.human_status_name}")
-          end
-
-          @workflow.finish
-        when "drop"
-          unless @workflow.can_drop?
-            return error_response("Can not drop workflow that has status #{@workflow.human_status_name}")
-          end
-
-          @workflow.drop
-        when "start"
-          unless @workflow.can_start?
-            return error_response("Can not start workflow that has status #{@workflow.human_status_name}")
-          end
-
-          @workflow.start
-        when "pause"
-          unless @workflow.can_pause?
-            return error_response("Can not pause workflow that has status #{@workflow.human_status_name}")
-          end
-
-          @workflow.pause
-        when "resume"
-          unless @workflow.can_resume?
-            return error_response("Can not resume workflow that has status #{@workflow.human_status_name}")
-          end
-
-          @workflow.resume
-        else
+        workflow_events = ::Ai::DuoWorkflows::Workflow.state_machines[:status].events.map { |event| event.name.to_s }
+        unless workflow_events.include?(@status_event)
           return error_response("Can not update workflow status, unsupported event: #{@status_event}")
+        end
+
+        unless @workflow.status_events.include?(@status_event.to_sym)
+          return error_response("Can not #{@status_event} workflow that has status #{@workflow.human_status_name}")
+        end
+
+        @workflow.fire_status_event(@status_event)
+
+        if @status_event == "start"
+          track_internal_event(
+            "agent_platform_session_started",
+            user: @workflow.user,
+            project: @workflow.project,
+            additional_properties: {
+              label: @workflow.workflow_definition,
+              value: @workflow.id,
+              property: @workflow.environment
+            }
+          )
         end
 
         GraphqlTriggers.workflow_events_updated(@workflow.checkpoints.last) if @workflow.checkpoints.any?
@@ -66,6 +55,14 @@ module Ai
 
       def error_response(message, reason = :bad_request)
         ServiceResponse.error(message: message, reason: reason)
+      end
+
+      def feature_flag_enabled?
+        if @workflow.chat?
+          Feature.enabled?(:duo_agentic_chat, @current_user)
+        else
+          Feature.enabled?(:duo_workflow, @current_user)
+        end
       end
     end
   end

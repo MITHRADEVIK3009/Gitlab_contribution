@@ -15,8 +15,6 @@ RSpec.describe Ci::Bridge, feature_category: :continuous_integration do
     { trigger: { project: project.full_path, branch: 'master' } }
   end
 
-  it_behaves_like 'has secrets', :ci_bridge
-
   it_behaves_like 'a deployable job in EE' do
     let(:job) { bridge }
   end
@@ -35,9 +33,7 @@ RSpec.describe Ci::Bridge, feature_category: :continuous_integration do
     end
 
     context 'when bridge points towards upstream' do
-      before do
-        bridge.options = { bridge_needs: { pipeline: project.full_path } }
-      end
+      let(:options) { { bridge_needs: { pipeline: project.full_path } } }
 
       it 'subscribes to the upstream project' do
         expect(::Ci::SubscribeBridgeService).to receive_message_chain(:new, :execute)

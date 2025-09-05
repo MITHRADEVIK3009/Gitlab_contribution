@@ -21,9 +21,12 @@ module Sbom
       poetry
       setuptools
       apk
+      conda
+      pub
+      cargo
     ].freeze
 
-    # @param dependable [Organization, Group, Project] the container for detected SBoM occurrences
+    # @param dependable [Group, Project, Vulnerability] the container for detected SBoM occurrences
     def initialize(dependable, current_user: nil, params: {})
       @dependable = dependable
       @current_user = current_user
@@ -31,13 +34,15 @@ module Sbom
     end
 
     def execute
+      return Sbom::Occurrence.none if non_admin_user?
+
       @collection = occurrences
       filter_by_source_types
       filter_by_package_managers
       filter_by_component_names
       filter_by_component_ids
       filter_by_licences
-      filter_by_visibility
+      filter_by_component_versions
       sort
     end
 
@@ -77,10 +82,16 @@ module Sbom
       @collection = @collection.by_licenses(params[:licenses])
     end
 
-    def filter_by_visibility
-      return if current_user.blank?
+    def filter_by_component_versions
+      negated_filter = params[:not]
 
-      @collection = @collection.visible_to(current_user)
+      return if params[:component_versions].blank? && negated_filter.nil?
+
+      if params[:component_versions]
+        @collection = @collection.filter_by_component_versions(params[:component_versions])
+      elsif negated_filter && negated_filter[:component_versions]
+        @collection = @collection.filter_by_non_component_versions(negated_filter[:component_versions])
+      end
     end
 
     def sort_direction
@@ -103,7 +114,9 @@ module Sbom
     end
 
     def occurrences
-      return dependable.sbom_occurrences if params[:project_ids].blank? || project?
+      return dependable.sbom_occurrences.for_project(dependable) if project?
+      return dependable.sbom_occurrences if vulnerability?
+      return dependable.sbom_occurrences if params[:project_ids].blank?
 
       project_ids = []
 
@@ -121,8 +134,16 @@ module Sbom
         .select(:id)
     end
 
+    def non_admin_user?
+      current_user && !current_user.can_read_all_resources?
+    end
+
     def project?
       dependable.is_a?(::Project)
+    end
+
+    def vulnerability?
+      dependable.is_a?(::Vulnerability)
     end
   end
 end

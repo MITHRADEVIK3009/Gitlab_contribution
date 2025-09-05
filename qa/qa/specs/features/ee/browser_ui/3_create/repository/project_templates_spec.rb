@@ -1,8 +1,10 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Create' do
-    describe 'Project templates', product_group: :source_code do
+  RSpec.describe 'Create', feature_category: :source_code_management do
+    describe 'Project templates', feature_flag: {
+      name: 'new_project_creation_form'
+    } do
       let!(:group) { create(:group) }
 
       let(:sandbox) { group.sandbox }
@@ -32,6 +34,7 @@ module QA
       end
 
       before do
+        Runtime::Feature.disable(:new_project_creation_form)
         Resource::Repository::ProjectPush.fabricate! do |push|
           push.project = template_project
           push.files = files
@@ -44,7 +47,7 @@ module QA
           Flow::Login.sign_in_as_admin
         end
 
-        it 'successfully imports the project using template', :blocking,
+        it 'successfully imports the project using template',
           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347932' do
           built_in = 'Ruby on Rails'
 
@@ -72,7 +75,7 @@ module QA
         end
       end
 
-      context 'when instance level', :requires_admin do
+      context 'when instance level', :requires_admin, :skip_live_env do
         before do
           Flow::Login.sign_in_as_admin
 
@@ -105,11 +108,7 @@ module QA
         # Failure issue: https://gitlab.com/gitlab-org/gitlab/-/issues/414247
         # Bug: https://gitlab.com/gitlab-org/gitlab/-/issues/421143
         # TODO: enable in airgapped job when bug is resolved
-        it 'successfully imports the project using template', :blocking, :external_api_calls,
-          quarantine: {
-            issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/460321',
-            type: :flaky
-          },
+        it 'successfully imports the project using template', :external_api_calls,
           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347875' do
           Page::Project::New.perform do |new_page|
             # Reload page in case template isn't available immediately
@@ -164,12 +163,8 @@ module QA
           Page::Project::New.perform(&:go_to_create_from_template_group_tab)
         end
 
-        it 'successfully imports the project using template', :blocking,
-          testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347933', quarantine: {
-            type: :bug,
-            issue: "https://gitlab.com/gitlab-org/gitlab/-/issues/436948",
-            only: { pipeline: %i[canary production] }
-          } do
+        it 'successfully imports the project using template',
+          testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347933' do
           Page::Project::New.perform do |new_page|
             expect(new_page.group_template_tab_badge_text).to eq "1"
             expect(new_page).to have_text(template_container_group_name)

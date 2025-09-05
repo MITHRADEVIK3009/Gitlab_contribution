@@ -2,7 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Standard flow for user picking just me and creating a project', :js, :saas_registration, feature_category: :onboarding do
+RSpec.describe 'Standard flow for user picking just me and creating a project', :js, :saas_registration, :with_current_organization, feature_category: :onboarding do
+  include_context 'with lightweight trial registration redesign turned on' # rubocop:disable Gitlab/RSpec/AvoidSetup -- temporary during the experiment
+
   where(:case_name, :sign_up_method) do
     [
       ['with regular sign up', -> { regular_sign_up }],
@@ -11,8 +13,9 @@ RSpec.describe 'Standard flow for user picking just me and creating a project', 
   end
 
   with_them do
-    it 'registers the user and creates a group and project reaching onboarding', :with_default_organization,
-      :sidekiq_inline do
+    it 'registers the user and creates a group and project reaching onboarding', :sidekiq_inline do
+      stub_feature_flags(streamlined_first_product_experience: false)
+
       sign_up_method.call
 
       expect_to_see_welcome_form
@@ -31,8 +34,9 @@ RSpec.describe 'Standard flow for user picking just me and creating a project', 
   end
 
   context 'when template was selected' do
-    it 'creates a project from given template', :with_default_organization, :sidekiq_inline do
-      stub_experiments(project_templates_during_registration: :candidate)
+    it 'creates a project from given template', :sidekiq_inline do
+      stub_feature_flags(streamlined_first_product_experience: false)
+
       regular_sign_up
 
       expect_to_see_welcome_form
@@ -48,17 +52,21 @@ RSpec.describe 'Standard flow for user picking just me and creating a project', 
       click_on 'Create project'
 
       expect_to_be_in_learn_gitlab
+      expect_to_receive_trial_duration
 
       visit root_path
-      click_on 'Test Project'
+      click_on 'Member'
+      within_testid('project-content') do
+        click_on 'Test Project'
+      end
 
       expect(page).to have_content("Initialized from 'NodeJS Express' project template")
     end
   end
 
   def fills_in_welcome_form
-    select 'Software Developer', from: 'user_role'
-    select 'A different reason', from: 'user_registration_objective'
+    select 'Software Developer', from: 'user_onboarding_status_role'
+    select 'A different reason', from: 'user_onboarding_status_registration_objective'
     fill_in 'Why are you signing up? (optional)', with: 'My reason'
 
     choose 'Just me'
@@ -75,8 +83,8 @@ RSpec.describe 'Standard flow for user picking just me and creating a project', 
 
     page.within(welcome_form_selector) do
       expect(page).to have_content('Role')
-      expect(page).to have_field('user_role', valid: false)
-      expect(page).to have_field('user_setup_for_company_true', valid: false)
+      expect(page).to have_field('user_onboarding_status_role', valid: false)
+      expect(page).to have_field('user_onboarding_status_setup_for_company_true', valid: false)
       expect(page).to have_content('I\'m signing up for GitLab because:')
       expect(page).to have_content('Who will be using GitLab?')
       expect(page)

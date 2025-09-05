@@ -57,7 +57,6 @@ export default {
       loading: false,
       oldIid: null,
       localWeight: '',
-      previousWeight: null,
     };
   },
   apollo: {
@@ -217,7 +216,7 @@ export default {
     <template #collapsed>
       <div class="hide-collapsed gl-flex gl-items-center">
         <span
-          :class="hasWeight ? 'gl-font-bold gl-text-gray-900' : 'gl-text-gray-500'"
+          :class="hasWeight ? 'gl-font-bold gl-text-default' : 'gl-text-subtle'"
           data-testid="sidebar-weight-value"
         >
           {{ weightLabel }}
@@ -226,7 +225,7 @@ export default {
           <span class="gl-mx-2">-</span>
           <gl-button
             variant="link"
-            class="!gl-text-gray-500"
+            class="!gl-text-subtle"
             :disabled="loading"
             @click="setWeight(true)"
           >

@@ -11,14 +11,8 @@ import {
 } from 'ee/usage_quotas/error_constants';
 import ErrorAlert from 'ee/vue_shared/components/error_alert/error_alert.vue';
 import AddOnEligibleUserList from 'ee/usage_quotas/code_suggestions/components/add_on_eligible_user_list.vue';
-import {
-  ADD_ON_CODE_SUGGESTIONS,
-  ADD_ON_DUO_ENTERPRISE,
-  DUO_PRO,
-  DUO_ENTERPRISE,
-  SORT_OPTIONS,
-  DEFAULT_SORT_OPTION,
-} from 'ee/usage_quotas/code_suggestions/constants';
+import { DUO_IDENTIFIERS } from 'ee/constants/duo';
+import { SORT_OPTIONS, DEFAULT_SORT_OPTION } from 'ee/usage_quotas/code_suggestions/constants';
 import BaseToken from '~/vue_shared/components/filtered_search_bar/tokens/base_token.vue';
 import {
   OPERATORS_IS,
@@ -40,11 +34,10 @@ export default {
       type: String,
       required: true,
     },
-    duoTier: {
+    activeDuoTier: {
       type: String,
-      required: false,
-      default: DUO_PRO,
-      validator: (value) => [DUO_PRO, DUO_ENTERPRISE].includes(value),
+      required: true,
+      validator: (value) => DUO_IDENTIFIERS.includes(value),
     },
   },
   addOnErrorDictionary: ADD_ON_ERROR_DICTIONARY,
@@ -82,16 +75,12 @@ export default {
     },
   },
   computed: {
-    isFilteringEnabled() {
-      return this.glFeatures.enableAddOnUsersFiltering;
-    },
     sortOptions() {
-      return this.isFilteringEnabled ? SORT_OPTIONS : [];
+      return SORT_OPTIONS;
     },
     queryVariables() {
       return {
-        addOnType:
-          this.duoTier === DUO_ENTERPRISE ? ADD_ON_DUO_ENTERPRISE : ADD_ON_CODE_SUGGESTIONS,
+        addOnType: this.activeDuoTier,
         addOnPurchaseIds: [this.addOnPurchaseId],
         sort: this.sort,
         ...this.filterOptions,
@@ -99,7 +88,6 @@ export default {
       };
     },
     filterTokens() {
-      if (!this.isFilteringEnabled) return [];
       return [
         {
           options: [
@@ -168,7 +156,7 @@ export default {
     :page-info="pageInfo"
     :page-size="pageSize"
     :search="filterOptions.search"
-    :duo-tier="duoTier"
+    :active-duo-tier="activeDuoTier"
     @next="handleNext"
     @prev="handlePrev"
     @page-size-change="handlePageSizeChange"

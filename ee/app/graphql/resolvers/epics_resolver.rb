@@ -57,23 +57,26 @@ module Resolvers
       description: 'Filter by reaction emoji applied by the current user.'
 
     argument :subscribed, Types::Issuables::SubscriptionStatusEnum,
-      description: 'Epics the current user is subscribed to. Is ignored if ' \
-        '`filter_subscriptions` feature flag is disabled.',
-      alpha: { milestone: '17.5' },
+      description: 'Epics the current user is subscribed to.',
       required: false
+
+    argument :custom_field, [::Types::WorkItems::Widgets::CustomFieldFilterInputType],
+      required: false,
+      experiment: { milestone: '17.10' },
+      description: 'Filter by custom fields.'
 
     argument :created_after, Types::TimeType,
       required: false,
-      description: 'Epics created after this date.'
+      description: 'Epics created after the date.'
     argument :created_before, Types::TimeType,
       required: false,
-      description: 'Epics created before this date.'
+      description: 'Epics created before the date.'
     argument :updated_after, Types::TimeType,
       required: false,
-      description: 'Epics updated after this date.'
+      description: 'Epics updated after the date.'
     argument :updated_before, Types::TimeType,
       required: false,
-      description: 'Epics updated before this date.'
+      description: 'Epics updated before the date.'
 
     argument :not, ::Types::Epics::NegatedEpicFilterInputType,
       required: false,
@@ -121,7 +124,8 @@ module Resolvers
         start_date_from_milestones: [:start_date_sourcing_milestone],
         start_date_from_inherited_source: [:start_date_sourcing_milestone, :start_date_sourcing_epic],
         due_date_from_milestones: [:due_date_sourcing_milestone],
-        due_date_from_inherited_source: [:due_date_sourcing_milestone, :due_date_sourcing_epic]
+        due_date_from_inherited_source: [:due_date_sourcing_milestone, :due_date_sourcing_epic],
+        linked_work_items: [:work_item]
       }
     end
 
@@ -145,7 +149,6 @@ module Resolvers
       params = transform_args(args)
       params[:not] = params[:not].to_h if params[:not]
       params[:or] = params[:or].to_h if params[:or]
-      params.delete(:subscribed) if Feature.disabled?(:filter_subscriptions, current_user)
 
       rewrite_param_name(params[:or], :author_usernames, :author_username)
       rewrite_param_name(params[:or], :label_names, :label_name)

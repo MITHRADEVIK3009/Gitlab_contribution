@@ -46,17 +46,17 @@ RSpec.shared_examples 'a Geo framework registry' do
     let!(:unsynced_item1) { create(registry_class_factory) } # rubocop:disable Rails/SaveBang
     let!(:unsynced_item2) { create(registry_class_factory) } # rubocop:disable Rails/SaveBang
 
-    describe '.find_registries_never_attempted_sync' do
-      it 'returns unsynced items' do
-        result = described_class.find_registries_never_attempted_sync(batch_size: 10)
+    describe '.find_registries_pending' do
+      it 'returns pending items' do
+        result = described_class.find_registries_pending(batch_size: 10)
 
         expect(result).to include(unsynced_item1, unsynced_item2)
       end
 
-      it 'returns items that never have an attempt to sync except some specific item ID' do
+      it 'returns pending items except some specific item ID' do
         except_id = unsynced_item1.model_record_id
 
-        result = described_class.find_registries_never_attempted_sync(batch_size: 10, except_ids: [except_id])
+        result = described_class.find_registries_pending(batch_size: 10, except_ids: [except_id])
 
         expect(result).to include(unsynced_item2)
         expect(result).not_to include(unsynced_item1)
@@ -97,6 +97,38 @@ RSpec.shared_examples 'a Geo framework registry' do
       registry3 = create(registry_class_factory) # rubocop:disable Rails/SaveBang
 
       expect(described_class.ordered_by_id.to_a).to eq([registry1, registry2, registry3])
+    end
+  end
+
+  describe '.ordered_by' do
+    let!(:registry1) { create(registry_class_factory, last_synced_at: 3.hours.ago, verified_at: 6.hours.ago) }
+    let!(:registry2) { create(registry_class_factory, last_synced_at: 6.hours.ago, verified_at: 3.hours.ago) }
+    # rubocop:disable Rails/SaveBang -- Rubocop believes this is a record creation, not factory :(
+    let!(:registry3) { create(registry_class_factory) }
+    # rubocop:enable Rails/SaveBang
+
+    it 'orders records by id ASC by default' do
+      expect(described_class.ordered_by('').to_a).to eq([registry1, registry2, registry3])
+    end
+
+    it 'orders records by id DESC' do
+      expect(described_class.ordered_by('id_desc').to_a).to eq([registry3, registry2, registry1])
+    end
+
+    it 'orders records by last_synced_at DESC' do
+      expect(described_class.ordered_by('last_synced_at_desc').to_a).to eq([registry3, registry1, registry2])
+    end
+
+    it 'orders records by last_synced_at ASC' do
+      expect(described_class.ordered_by('last_synced_at_asc').to_a).to eq([registry2, registry1, registry3])
+    end
+
+    it 'orders records by verified_at DESC' do
+      expect(described_class.ordered_by('verified_at_desc').to_a).to eq([registry3, registry2, registry1])
+    end
+
+    it 'orders records by verified_at ASC' do
+      expect(described_class.ordered_by('verified_at_asc').to_a).to eq([registry1, registry2, registry3])
     end
   end
 
@@ -314,13 +346,6 @@ RSpec.shared_examples 'a Geo framework registry' do
           registry.reload
         end.to change { registry.retry_at }.from(a_kind_of(ActiveSupport::TimeWithZone)).to(nil)
            .and change { registry.retry_count }.to(0)
-      end
-
-      it 'sets last_synced_at to nil' do
-        expect do
-          registry.pending!
-          registry.reload
-        end.to change { registry.last_synced_at }.from(a_kind_of(ActiveSupport::TimeWithZone)).to(nil)
       end
     end
   end

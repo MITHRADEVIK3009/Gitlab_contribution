@@ -1,9 +1,14 @@
 import { s__ } from '~/locale';
+import { mapToListboxItems } from 'ee/security_orchestration/utils';
 
 export const SEVERITY = 'severity';
 export const STATUS = 'status';
+export const TYPE = 'type';
 export const ATTRIBUTE = 'attribute';
 export const AGE = 'age';
+export const ALLOW_DENY = 'allow_deny';
+export const DENIED = 'denied';
+export const ALLOWED = 'allowed';
 
 export const UNKNOWN_LICENSE = {
   value: 'unknown',
@@ -24,7 +29,7 @@ export const FILTERS = [
   {
     text: s__('ScanResultPolicy|New status'),
     value: STATUS,
-    tooltip: s__('ScanResultPolicy|Only 2 status criteria are allowed'),
+    tooltip: s__('ScanResultPolicy|Maximum of two status criteria allowed'),
   },
   {
     text: s__('ScanResultPolicy|New age'),
@@ -34,9 +39,38 @@ export const FILTERS = [
   {
     text: s__('ScanResultPolicy|New attribute'),
     value: ATTRIBUTE,
-    tooltip: s__('ScanResultPolicy|Only 2 attribute criteria are allowed'),
+    tooltip: s__('ScanResultPolicy|Maximum of two attribute criteria allowed'),
   },
 ];
+
+export const LICENCE_FILTERS = [
+  {
+    text: s__('ScanResultPolicy|License status'),
+    value: STATUS,
+    tooltip: s__('ScanResultPolicy|Maximum of one license status criteria allowed'),
+  },
+  {
+    text: s__('ScanResultPolicy|License type'),
+    value: TYPE,
+    tooltip: s__(
+      'ScanResultPolicy|You can specify either a deny/allowlist or license types, not both.',
+    ),
+  },
+  {
+    text: s__('ScanResultPolicy|Allowlist or Denylist'),
+    value: ALLOW_DENY,
+    tooltip: s__(
+      'ScanResultPolicy|You can specify either a deny/allowlist or license types, not both.',
+    ),
+  },
+];
+
+export const ALLOWED_DENIED_OPTIONS = {
+  [ALLOWED]: s__('ScanResultPolicy|Allowed'),
+  [DENIED]: s__('ScanResultPolicy|Denied'),
+};
+
+export const ALLOWED_DENIED_LISTBOX_ITEMS = mapToListboxItems(ALLOWED_DENIED_OPTIONS);
 
 export const AGE_DAY = 'day';
 export const AGE_WEEK = 'week';
@@ -52,7 +86,7 @@ export const AGE_INTERVALS = [
 
 export const VULNERABILITY_AGE_ALLOWED_KEYS = ['value', 'interval', 'operator'];
 
-export const FILTERS_STATUS_INDEX = FILTERS.findIndex(({ value }) => value === STATUS);
+export const FILTERS_STATUS_INDEX = LICENCE_FILTERS.findIndex(({ value }) => value === STATUS);
 
 export const FIX_AVAILABLE = 'fix_available';
 export const FALSE_POSITIVE = 'false_positive';

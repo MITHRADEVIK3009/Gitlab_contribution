@@ -4,7 +4,7 @@ module QA
   include Support::Helpers::Plan
 
   RSpec.describe 'Fulfillment', :requires_admin, :skip_live_env, :orchestrated, :cloud_activation,
-    product_group: :provision do
+    feature_category: :plan_provisioning do
     let(:user) { 'GitLab QA' }
     let(:company) { 'QA User' }
     let(:user_count) { 10_000 }
@@ -36,7 +36,7 @@ module QA
     end
 
     context 'Cloud activation code' do
-      it 'activates instance with correct subscription details', :blocking,
+      it 'activates instance with correct subscription details',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/350294' do
         EE::Page::Admin::Subscription.perform do |subscription|
           aggregate_failures do
@@ -52,8 +52,11 @@ module QA
     end
 
     context 'Remove cloud subscription' do
-      it 'successfully removes a cloud activation and shows flash notice', :blocking,
-        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/364831' do
+      it 'successfully removes a cloud activation and shows flash notice',
+        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/364831', quarantine: {
+          type: :flaky,
+          issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/505257'
+        } do
         EE::Page::Admin::Subscription.perform do |subscription|
           subscription.remove_license_file
 

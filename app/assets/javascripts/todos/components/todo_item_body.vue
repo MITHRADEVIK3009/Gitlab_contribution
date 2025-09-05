@@ -19,7 +19,10 @@ import {
   TODO_ACTION_TYPE_UNMERGEABLE,
   TODO_ACTION_TYPE_SSH_KEY_EXPIRED,
   TODO_ACTION_TYPE_SSH_KEY_EXPIRING_SOON,
+  DUO_ACCESS_GRANTED_ACTIONS,
 } from '../constants';
+import TodoItemTitle from './todo_item_title.vue';
+import TodoItemTitleHiddenBySaml from './todo_item_title_hidden_by_saml.vue';
 
 export default {
   components: {
@@ -30,14 +33,16 @@ export default {
   directives: {
     SafeHtml,
   },
+  inject: ['currentUserId'],
   props: {
-    currentUserId: {
-      type: String,
-      required: true,
-    },
     todo: {
       type: Object,
       required: true,
+    },
+    isHiddenBySaml: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   computed: {
@@ -53,17 +58,38 @@ export default {
         this.todo.action !== TODO_ACTION_TYPE_MERGE_TRAIN_REMOVED &&
         this.todo.action !== TODO_ACTION_TYPE_UNMERGEABLE &&
         this.todo.action !== TODO_ACTION_TYPE_SSH_KEY_EXPIRED &&
-        this.todo.action !== TODO_ACTION_TYPE_SSH_KEY_EXPIRING_SOON
+        this.todo.action !== TODO_ACTION_TYPE_SSH_KEY_EXPIRING_SOON &&
+        !DUO_ACCESS_GRANTED_ACTIONS.includes(this.todo.action)
       );
     },
+    showAvatarOnNote() {
+      // do not show avatar on duo todo's which were authored by the user
+      return (
+        !DUO_ACCESS_GRANTED_ACTIONS.includes(this.todo.action) ||
+        this.todo.author.id !== this.currentUserId
+      );
+    },
+    titleComponent() {
+      return this.isHiddenBySaml ? TodoItemTitleHiddenBySaml : TodoItemTitle;
+    },
+    author() {
+      if (this.isHiddenBySaml) {
+        return {
+          name: s__('Todos|Someone'),
+          webUrl: this.todo.targetUrl,
+          avatarUrl: gon.default_avatar_url,
+        };
+      }
+      return this.todo.author;
+    },
     userIsAuthor() {
-      return this.todo.author.id === this.currentUserId;
+      return this.author.id === this.currentUserId;
     },
     authorOnNote() {
-      return this.userIsAuthor ? s__('Todos|You') : this.todo.author.name;
+      return this.userIsAuthor ? s__('Todos|You') : this.author.name;
     },
     actionSubject() {
-      return this.userIsAuthor ? s__('Todos|yourself') : s__('Todos|you');
+      return this.userIsAuthor && !this.isHiddenBySaml ? s__('Todos|yourself') : s__('Todos|you');
     },
     actionName() {
       if (this.todo.note) {
@@ -101,7 +127,7 @@ export default {
         this.todo.action === TODO_ACTION_TYPE_APPROVAL_REQUIRED ||
         this.todo.action === TODO_ACTION_TYPE_ADDED_APPROVER
       ) {
-        name = sprintf(s__('Todos|set %{who} as an approver'), { who: this.actionSubject });
+        name = s__('Todos|created a merge request you can approve');
       }
 
       if (this.todo.action === TODO_ACTION_TYPE_UNMERGEABLE) {
@@ -115,9 +141,7 @@ export default {
       if (this.todo.action === TODO_ACTION_TYPE_MEMBER_ACCESS_REQUESTED) {
         name = sprintf(s__('Todos|has requested access to %{what} %{which}'), {
           what: this.todo.memberAccessType,
-          // This one doesn't seem to be available via GraphQL.
-          // We probably want to move this logic to the backend anyhow...
-          which: this.todo.access_request_target_name,
+          which: this.todo.targetEntity.name,
         });
       }
 
@@ -126,8 +150,8 @@ export default {
       }
 
       if (this.todo.action === TODO_ACTION_TYPE_OKR_CHECKIN_REQUESTED) {
-        name = sprintf(s__('Todos|requested an OKR update for %{what}'), {
-          what: this.todo.targetEntity.title,
+        name = sprintf(s__('Todos|requested an OKR update for %{which}'), {
+          which: this.todo.targetEntity.name,
         });
       }
 
@@ -137,6 +161,10 @@ export default {
 
       if (this.todo.action === TODO_ACTION_TYPE_SSH_KEY_EXPIRING_SOON) {
         name = s__('Todos|Your SSH key is expiring soon');
+      }
+
+      if (DUO_ACCESS_GRANTED_ACTIONS.includes(this.todo.action)) {
+        name = this.todo.body;
       }
 
       if (!name) {
@@ -156,26 +184,37 @@ export default {
 </script>
 
 <template>
-  <div class="gl-flex gl-items-start gl-px-2">
-    <div class="gl-mr-3 gl-hidden sm:gl-inline-block">
-      <gl-avatar-link :href="todo.author.webUrl">
-        <gl-avatar :size="24" :src="todo.author.avatarUrl" role="none" />
+  <div class="gl-flex gl-min-w-0 gl-gap-3" data-testid="todo-item-container">
+    <div v-if="showAvatarOnNote" class="gl-hidden @sm/panel:gl-inline-block">
+      <gl-avatar-link :href="author.webUrl" aria-hidden="true" tabindex="-1" class="gl-mt-1">
+        <gl-avatar :size="32" :src="author.avatarUrl" role="none" />
       </gl-avatar-link>
     </div>
-    <div>
-      <div v-if="showAuthorOnNote" class="gl-inline-flex gl-font-bold">
-        <gl-link v-if="todo.author" :href="todo.author.webUrl" class="!gl-text-gray-900">{{
-          authorOnNote
-        }}</gl-link>
-        <span v-else>{{ $options.i18n.removed }}</span>
-        <span v-if="todo.note">:</span>
-      </div>
-      <span v-if="actionName">
-        {{ actionName }}
-      </span>
-      <span v-if="noteText" v-safe-html="noteText"></span>
 
-      <!-- TODO: AI? Review summary here: https://gitlab.com/gitlab-org/gitlab/-/work_items/483061 -->
+    <div class="gl-flex gl-min-w-0 gl-flex-col gl-gap-1">
+      <component
+        :is="titleComponent"
+        :todo="todo"
+        class="gl-flex gl-min-w-0 gl-items-center gl-gap-1 gl-overflow-hidden gl-whitespace-nowrap gl-text-sm gl-text-subtle"
+      />
+
+      <div>
+        <div v-if="showAuthorOnNote" class="gl-inline-flex gl-font-bold">
+          <gl-link
+            v-if="author"
+            :href="author.webUrl"
+            class="!gl-text-default"
+            data-testid="todo-author-name-content"
+            >{{ authorOnNote }}</gl-link
+          >
+          <span v-else>{{ $options.i18n.removed }}</span>
+          <span v-if="todo.note">:</span>
+        </div>
+        <span v-if="actionName" data-testid="todo-action-name-content">
+          {{ actionName }}
+        </span>
+        <span v-if="noteText" v-safe-html="noteText"></span>
+      </div>
     </div>
   </div>
 </template>

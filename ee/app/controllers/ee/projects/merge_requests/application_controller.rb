@@ -30,8 +30,7 @@ module EE
             :approvals_before_merge,
             :approver_group_ids,
             :approver_ids,
-            :reset_approval_rules_to_defaults,
-            { suggested_reviewer_ids: [] }
+            :reset_approval_rules_to_defaults
           )
         end
 
@@ -73,6 +72,13 @@ module EE
           end
 
           mr_params
+        end
+
+        def display_duo_seat_warning
+          return unless merge_request.duo_code_review_attempted
+
+          flash[:alert] = s_("DuoCodeReview|Your account doesn't have GitLab Duo access. " \
+            "Please contact your system administrator for access.")
         end
       end
     end

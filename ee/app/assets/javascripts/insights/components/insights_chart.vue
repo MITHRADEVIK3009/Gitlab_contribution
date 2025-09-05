@@ -4,7 +4,7 @@ import {
   GlLineChart,
   GlStackedColumnChart,
   GlChartSeriesLabel,
-} from '@gitlab/ui/dist/charts';
+} from '@gitlab/ui/src/charts';
 
 import { isNumber } from 'lodash';
 import ChartSkeletonLoader from '~/vue_shared/components/resizable_chart/skeleton_loader.vue';
@@ -20,25 +20,6 @@ import {
 import InsightsChartError from './insights_chart_error.vue';
 
 const CHART_HEIGHT = 300;
-
-const generateInsightsSeriesInfo = (datasets = []) => {
-  if (!datasets.length) return [];
-  const [nullSeries, dataSeries] = datasets;
-  return [
-    {
-      type: 'solid',
-      name: dataSeries.name,
-      // eslint-disable-next-line no-unused-vars
-      data: dataSeries.data.map(([_, v]) => v),
-      color: dataSeries.itemStyle.color,
-    },
-    {
-      type: 'dashed',
-      name: nullSeries.name,
-      color: nullSeries.itemStyle.color,
-    },
-  ];
-};
 
 const extractDataSeriesTooltipValue = (seriesData) => {
   const [, dataSeries] = seriesData;
@@ -136,9 +117,6 @@ export default {
     };
   },
   computed: {
-    seriesInfo() {
-      return generateInsightsSeriesInfo(this.data.datasets);
-    },
     chartOptions() {
       let options = {
         yAxis: {

@@ -14,10 +14,12 @@ module QA
               element 'create-value-stream-button'
             end
 
-            view "ee/app/assets/javascripts/analytics/cycle_analytics/components/value_stream_form_content.vue" do
+            # rubocop:disable Layout/LineLength -- Long filename
+            view "ee/app/assets/javascripts/analytics/cycle_analytics/vsa_settings/components/value_stream_form_content.vue" do
               element 'create-value-stream-name-input'
               element 'vsa-preset-selector'
             end
+            # rubocop:enable Layout/LineLength
 
             view "ee/app/assets/javascripts/analytics/cycle_analytics/components/base.vue" do
               element 'vsa-path-navigation'
@@ -27,11 +29,11 @@ module QA
               element 'vsa-metrics'
             end
 
-            view "ee/app/assets/javascripts/analytics/cycle_analytics/components/duration_chart.vue" do
+            view "ee/app/assets/javascripts/analytics/cycle_analytics/components/duration_charts/stage_chart.vue" do
               element 'vsa-duration-chart'
             end
 
-            view "ee/app/assets/javascripts/analytics/cycle_analytics/components/duration_overview_chart.vue" do
+            view "ee/app/assets/javascripts/analytics/cycle_analytics/components/duration_charts/overview_chart.vue" do
               element 'vsa-duration-overview-chart'
             end
 
@@ -126,7 +128,7 @@ module QA
         end
 
         def collecting_data?
-          has_element?('.gl-alert-title', text: 'Data is collecting and loading.')
+          has_element?('.gl-alert-title', text: 'Data is collecting and loading.', wait: 5)
         end
 
         private
@@ -156,12 +158,7 @@ module QA
         # @return [void]
         def add_another_stage
           # footer buttons are generic UI components from gitlab/ui
-          # Remove else once vsa_standalone_settings_page feature flag is removed
-          if has_button?("Add a stage")
-            find_button("Add a stage").click
-          else
-            find_button("Add another stage").click
-          end
+          find_button("Add a stage").click
         end
 
         # Select custom event in stage

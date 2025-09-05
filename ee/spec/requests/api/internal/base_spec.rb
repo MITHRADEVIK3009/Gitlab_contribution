@@ -222,10 +222,16 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
       context 'with or without check_ip parameter' do
         using RSpec::Parameterized::TableSyntax
 
-        where(:check_ip_present, :ip, :status) do
-          false | nil           | 200
-          true  | '150.168.0.1' | 200
-          true  | '150.168.0.2' | 404
+        before do
+          stub_feature_flags(log_git_streaming_audit_events: false)
+
+          allow(Gitlab::Audit::Auditor).to receive(:audit)
+        end
+
+        where(:check_ip_present, :ip, :status, :should_set_client_ip) do
+          false | nil           | 200 | false
+          true  | '150.168.0.1' | 200 | true
+          true  | '150.168.0.2' | 404 | false
         end
 
         with_them do
@@ -242,6 +248,148 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
 
             expect(response).to have_gitlab_http_status(status)
           end
+
+          it 'sends an audit event including the ip_address' do
+            if should_set_client_ip
+              expect(Gitlab::Audit::Auditor).to receive(:audit).with(a_hash_including(ip_address: ip))
+            else
+              expect(Gitlab::Audit::Auditor).not_to receive(:audit).with(a_hash_including(ip_address: ip))
+            end
+
+            subject
+          end
+        end
+      end
+    end
+
+    context 'with gitaly context' do
+      subject do
+        post(
+          api("/internal/allowed"),
+          params: params,
+          headers: gitlab_shell_internal_api_request_header
+        )
+      end
+
+      let_it_be(:project) { create(:project, :repository) }
+
+      let(:params) do
+        {
+          key_id: key.id,
+          project: project.full_path,
+          gl_repository: "project-#{project.id}",
+          action: 'git-upload-pack',
+          protocol: 'ssh',
+          gitaly_client_context_bin: Base64.encode64(gitaly_context.to_json)
+        }
+      end
+
+      let(:gitaly_context) { { key: :value } }
+
+      before do
+        project.add_developer(user)
+      end
+
+      it 'passes gitaly context to access checker' do
+        expect(Gitlab::GitAccessProject).to receive(:new).with(
+          key,
+          project,
+          'ssh',
+          a_hash_including(gitaly_context: { 'key' => 'value' })
+        ).and_call_original
+
+        subject
+
+        expect(response).to have_gitlab_http_status(:ok)
+      end
+    end
+
+    context 'with a service account', :request_store do
+      let_it_be(:project) { create(:project, :repository) }
+      let_it_be(:other_user) { create(:user) }
+      let_it_be(:service_account_user) { create(:user, :service_account, composite_identity_enforced: true) }
+
+      let(:gitaly_context) do
+        {
+          'scoped-user-id' => user.id.to_s
+        }.to_json
+      end
+
+      before do
+        project.add_developer(service_account_user)
+        project.add_developer(user)
+      end
+
+      def request
+        post(
+          api("/internal/allowed"),
+          params: {
+            user_id: service_account_user.id,
+            project: full_path_for(project),
+            gl_repository: gl_repository_for(project),
+            action: 'git-upload-pack',
+            protocol: 'ssh',
+            gitaly_client_context_bin: Base64.encode64(gitaly_context)
+          },
+          headers: gitlab_shell_internal_api_request_header
+        )
+      end
+
+      it 'returns 200 and links the composite identity' do
+        expect(::Gitlab::Auth::Identity).to receive(:link_from_scoped_user_id).with(service_account_user, user.id).and_call_original
+
+        request
+
+        expect(response).to have_gitlab_http_status(:ok)
+      end
+
+      context 'with a scoped user with no access' do
+        let(:gitaly_context) do
+          {
+            'scoped-user-id' => other_user.id.to_s
+          }.to_json
+        end
+
+        it 'returns 404' do
+          expect(::Gitlab::Auth::Identity).to receive(:link_from_scoped_user_id).with(service_account_user, other_user.id).and_call_original
+
+          request
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+
+      context 'with an unknown scoped user ID' do
+        let(:gitaly_context) do
+          {
+            'scoped-user-id' => '0'
+          }.to_json
+        end
+
+        it 'returns a 404' do
+          request
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+
+      context 'with an invalid gitaly_context' do
+        let(:gitaly_context) { "[]" }
+
+        it 'returns 400' do
+          request
+
+          expect(response).to have_gitlab_http_status(:bad_request)
+        end
+      end
+
+      context 'with malformed gitaly_context' do
+        let(:gitaly_context) { "\x00" }
+
+        it 'returns 400' do
+          request
+
+          expect(response).to have_gitlab_http_status(:bad_request)
         end
       end
     end
@@ -348,9 +496,9 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
             expect(response).to have_gitlab_http_status(:unauthorized)
             expect(json_response["status"]).to eq(false)
             expect(json_response["message"]).to eq(
-              "Your push to this repository would cause it to exceed " \
-              "the size limit of 4 MiB so it has been rejected. " \
-              "Please contact your GitLab administrator for more information."
+              "Your push to this repository cannot be completed as it would exceed " \
+              "the allocated storage for your project. " \
+              "Contact your GitLab administrator for more information."
             )
           end
         end
@@ -593,18 +741,6 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
             end
           end
 
-          context 'when enforce_ssh_certificates_via_settings feature flag is disabled' do
-            before do
-              stub_feature_flags(enforce_ssh_certificates_via_settings: false)
-            end
-
-            it 'returns success response' do
-              check_allowed
-
-              expect(response).to have_gitlab_http_status(:ok)
-            end
-          end
-
           context 'when service account is used' do
             let(:params) do
               super().merge({
@@ -677,6 +813,71 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
         end
       end
     end
+
+    context 'when a GeoCustomSshError is raised', :geo do
+      let_it_be(:project) { create(:project, :repository) }
+
+      let(:custom_payload) do
+        {
+          'action' => 'geo_proxy_to_primary',
+          'data' => {
+            'api_endpoints' => ['/api/v4/geo/proxy_git_ssh/info_refs_upload_pack', '/api/v4/geo/proxy_git_ssh/upload_pack'],
+            'primary_repo' => "http://primary.example.com/#{project.full_path}.git",
+            'geo_proxy_direct_to_primary' => true
+          }
+        }
+      end
+
+      let(:console_messages) do
+        [
+          "This request to a Geo secondary node will be forwarded to the",
+          "Geo primary node:",
+          "",
+          "  git@primary.example.com:#{project.full_path}.git"
+        ]
+      end
+
+      # Create a real CustomAction instance with positional arguments
+      let(:custom_action) do
+        result = Gitlab::GitAccessResult::CustomAction.new(custom_payload, console_messages)
+        # Make sure it responds to success? with true
+        allow(result).to receive(:success?).and_return(true)
+        result
+      end
+
+      before do
+        project.add_developer(user)
+        stub_current_geo_node(secondary_node)
+
+        # rubocop:disable RSpec/AnyInstanceOf -- Cannot use allow_next_instance_of with modules that are included in other classes
+        allow_any_instance_of(API::Helpers::InternalHelpers).to receive(:access_check_result) do
+          raise Gitlab::GitAccess::GeoCustomSshError
+        end
+        # rubocop:enable RSpec/AnyInstanceOf
+        allow_next_instance_of(::Gitlab::GitAccess) do |git_access|
+          allow(git_access).to receive(:geo_custom_ssh_action).and_return(custom_action)
+        end
+      end
+
+      it 'handles the error and returns a custom action' do
+        post(
+          api("/internal/allowed"),
+          params: {
+            key_id: key.id,
+            project: project.full_path,
+            gl_repository: "project-#{project.id}",
+            action: 'git-upload-pack',
+            protocol: 'ssh'
+          },
+          headers: gitlab_shell_internal_api_request_header
+        )
+
+        expect(response).to have_gitlab_http_status(:multiple_choices) # or :multiple_choice or 300
+        expect(json_response['status']).to be true
+        expect(json_response['gl_console_messages']).to eq(console_messages)
+        expect(json_response['payload']).to eq(custom_payload)
+      end
+    end
   end
 
   describe "POST /internal/lfs_authenticate", :geo do
@@ -743,7 +944,6 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
 
       it 'returns a valid token when the expiry date does not exceed the max token lifetime' do
         expires_at = instance_level_max_personal_access_token_lifetime.days.from_now.to_date.to_s
-        token_size = (PersonalAccessToken.token_prefix || '').size + 20
 
         post api('/internal/personal_access_token'),
           params: {
@@ -756,7 +956,7 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
 
         aggregate_failures do
           expect(json_response['success']).to eq(true)
-          expect(json_response['token']).to match(/\A\S{#{token_size}}\z/)
+          expect(json_response['token']).to start_with(PersonalAccessToken.token_prefix)
           expect(json_response['scopes']).to match_array(%w[read_api read_repository])
           expect(json_response['expires_at']).to eq(expires_at)
         end
@@ -849,6 +1049,8 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
         end
 
         it "logs the failure" do
+          allow(Gitlab::AppLogger).to receive(:info)
+
           expect(::Gitlab::AppLogger).to receive(:info).with(
             hash_including(
               message: 'Failed OTP login',
@@ -979,7 +1181,7 @@ RSpec.describe API::Internal::Base, feature_category: :source_code_management do
 
     context 'when the two factor is disabled' do
       before do
-        allow_any_instance_of(User).to receive(:two_factor_enabled?).and_return(false)  # rubocop:disable RSpec/AnyInstanceOf
+        allow_any_instance_of(User).to receive(:two_factor_enabled?).and_return(false) # rubocop:disable RSpec/AnyInstanceOf
       end
 
       it 'returns an error message' do

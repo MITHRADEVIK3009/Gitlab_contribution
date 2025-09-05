@@ -3,6 +3,7 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import Protection, { i18n } from '~/projects/settings/branch_rules/components/view/protection.vue';
 import ProtectionRow from '~/projects/settings/branch_rules/components/view/protection_row.vue';
+import GroupInheritancePopover from '~/projects/settings/branch_rules/components/view/group_inheritance_popover.vue';
 import {
   protectionPropsMock,
   protectionEmptyStatePropsMock,
@@ -22,8 +23,32 @@ describe('Branch rule protection', () => {
         emptyStateCopy: 'Nothing to show',
         ...props,
       },
-      stubs: { CrudComponent },
+      stubs: {
+        CrudComponent,
+        GroupInheritancePopover: {
+          template: '<div>Stubbed GroupInheritancePopover</div>',
+        },
+      },
       provide: { glFeatures },
+    });
+  };
+
+  const createComponentWithSlot = (slotName, slotContent, props = {}) => {
+    wrapper = shallowMountExtended(Protection, {
+      propsData: {
+        ...protectionPropsMock,
+        ...props,
+      },
+      slots: {
+        [slotName]: slotContent,
+      },
+      stubs: {
+        CrudComponent,
+        GroupInheritancePopover: {
+          template: '<div>Stubbed GroupInheritancePopover</div>',
+        },
+      },
+      provide: { glFeatures: { editBranchRules: true } },
     });
   };
 
@@ -91,18 +116,51 @@ describe('Branch rule protection', () => {
     it('renders `Edit` button', () => {
       expect(findEditButton().exists()).toBe(true);
     });
+
+    it('does not render group inheritance popover', () => {
+      expect(findEditButton().props('disabled')).toBe(false);
+      expect(wrapper.findComponent(GroupInheritancePopover).exists()).toBe(false);
+    });
+
+    describe('when `isGroupLevel` is true', () => {
+      it('renders group inheritance popover and disabled `Edit` button, when protection is on', () => {
+        createComponent({ editBranchRules: true }, { isGroupLevel: true, isEditAvailable: true });
+
+        expect(findEditButton().props('disabled')).toBe(true);
+        expect(wrapper.findComponent(GroupInheritancePopover).exists()).toBe(true);
+      });
+    });
   });
 
   describe('When `edit_branch_rules` FF is disabled', () => {
-    beforeEach(() => createComponent({ editBranchRules: false }));
-
     it('does not render `Edit` button', () => {
+      createComponent({ editBranchRules: false });
+
       expect(findEditButton().exists()).toBe(false);
     });
 
-    it('renders link to manage branch protections', () => {
-      expect(findLink().text()).toBe(protectionPropsMock.headerLinkTitle);
-      expect(findLink().attributes('href')).toBe(protectionPropsMock.headerLinkHref);
+    describe('when headerLinkHref and headerLinkTitle are set', () => {
+      beforeEach(() => {
+        createComponent({ editBranchRules: false });
+      });
+
+      it('renders link to manage branch protections', () => {
+        expect(findLink().text()).toBe(protectionPropsMock.headerLinkTitle);
+        expect(findLink().attributes('href')).toBe(protectionPropsMock.headerLinkHref);
+      });
+    });
+
+    describe('when headerLinkHref and headerLinkTitle are not set', () => {
+      beforeEach(() => {
+        createComponent(
+          { editBranchRules: false },
+          { headerLinkHref: null, headerLinkTitle: null },
+        );
+      });
+
+      it('does not render link to manage branch protections', () => {
+        expect(findLink().exists()).toBe(false);
+      });
     });
 
     it('renders a protection row for status checks', () => {
@@ -115,6 +173,40 @@ describe('Branch rule protection', () => {
       });
 
       expect(findProtectionRows().at(1).props('showDivider')).toBe(true);
+    });
+  });
+
+  describe('description slot', () => {
+    it('renders help text when no description slot is provided', () => {
+      const helpText = 'This is help text';
+      createComponent({ editBranchRules: true }, { helpText });
+
+      expect(findCrudComponent().text()).toContain(helpText);
+    });
+
+    it('renders description slot content when provided', () => {
+      const slotContent = 'Custom description content';
+      createComponentWithSlot('description', slotContent, {
+        helpText: 'Help text that should not show',
+      });
+
+      expect(findCrudComponent().text()).toContain(slotContent);
+      expect(findCrudComponent().text()).not.toContain('Help text that should not show');
+    });
+  });
+
+  describe('content slot', () => {
+    it('renders content slot when provided', () => {
+      const slotContent = 'Custom content';
+      createComponentWithSlot('content', slotContent);
+
+      expect(wrapper.text()).toContain(slotContent);
+    });
+
+    it('does not show empty state when content slot is provided', () => {
+      createComponentWithSlot('content', 'Custom content', protectionEmptyStatePropsMock);
+
+      expect(findEmptyState().exists()).toBe(false);
     });
   });
 });

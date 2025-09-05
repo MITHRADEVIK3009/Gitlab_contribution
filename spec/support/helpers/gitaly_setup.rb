@@ -199,7 +199,7 @@ module GitalySetup
 
   def try_connect!(service, toml)
     LOGGER.debug "Trying to connect to #{service}: "
-    timeout = 40
+    timeout = 60
     delay = 0.1
     connect = connect_proc(toml)
 
@@ -363,6 +363,8 @@ module GitalySetup
       # scripts/gitaly-test-spawn during `make test`. Gitaly needs to remain
       # running until `make test` cleans it up.
       next if ENV['GITALY_PID_FILE']
+
+      ::Gitlab::GitalyClient.clear_stubs!
 
       pids.each { |pid| stop(pid) }
 

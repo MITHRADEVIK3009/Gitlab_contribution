@@ -8,7 +8,7 @@ module Gitlab
 
         # The maximum number of patterned glob comparisons that will be
         # performed before the rule assumes that it has a match
-        MAX_PATTERN_COMPARISONS = 10_000
+        MAX_PATTERN_COMPARISONS = 50_000
 
         WILDCARD_NESTED_PATTERN = "**/*"
 
@@ -44,7 +44,7 @@ module Gitlab
 
         def expand_globs(context)
           @globs.map do |glob|
-            expand_value(glob, context)
+            expand_value_nested(glob, context)
           end
         end
 
@@ -70,7 +70,11 @@ module Gitlab
 
         def exact_matches?(paths, exact_globs)
           exact_globs.any? do |glob|
-            paths.bsearch { |path| glob <=> path }
+            if glob.end_with?("/")
+              paths.bsearch { |path| path.start_with?(glob) }
+            else
+              paths.bsearch { |path| glob <=> path }
+            end
           end
         end
 
@@ -85,7 +89,19 @@ module Gitlab
         end
 
         def pattern_matches?(paths, pattern_globs, context)
-          return true if (paths.size * pattern_globs.size) > MAX_PATTERN_COMPARISONS
+          comparisons = paths.size * pattern_globs.size
+
+          if comparisons > MAX_PATTERN_COMPARISONS
+            Gitlab::AppJsonLogger.info(
+              class: self.class.name,
+              message: 'rules:exists pattern comparisons limit exceeded',
+              project_id: context.project&.id,
+              paths_size: paths.size,
+              globs_size: pattern_globs.size,
+              comparisons: comparisons
+            )
+            return true
+          end
 
           pattern_globs.any? do |glob|
             Gitlab::SafeRequestStore.fetch("ci_rules_exists_pattern_matches_#{context.project&.id}_#{glob}") do
@@ -139,18 +155,12 @@ module Gitlab
         end
 
         def find_context_project(user, context)
-          full_path = expand_value(@project_path, context)
+          full_path = expand_value_nested(@project_path, context)
           project = Project.find_by_full_path(full_path)
 
-          unless project
+          unless project && Ability.allowed?(user, :read_code, project)
             raise Rules::Rule::Clause::ParseError,
-              "rules:exists:project `#{mask_context_variables_from(context, full_path)}` is not a valid project path"
-          end
-
-          unless Ability.allowed?(user, :read_code, project)
-            raise Rules::Rule::Clause::ParseError,
-              "rules:exists:project access denied to project " \
-              "`#{mask_context_variables_from(context, project.full_path)}`"
+              "rules:exists:project `#{mask_context_variables_from(context, full_path)}` not found or access denied"
           end
 
           project
@@ -159,7 +169,7 @@ module Gitlab
         def find_context_sha(project, context)
           return project.commit&.sha unless @ref
 
-          ref = expand_value(@ref, context)
+          ref = expand_value_nested(@ref, context)
           commit = project.commit(ref)
 
           unless commit
@@ -181,8 +191,8 @@ module Gitlab
           end
         end
 
-        def expand_value(value, context)
-          ExpandVariables.expand_existing(value, -> { context.variables_hash })
+        def expand_value_nested(value, context)
+          ExpandVariables.expand_existing(value, -> { context.variables_hash_expanded })
         end
       end
     end

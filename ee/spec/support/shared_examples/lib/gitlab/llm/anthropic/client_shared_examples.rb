@@ -5,27 +5,28 @@ RSpec.shared_examples 'anthropic client' do
 
   let_it_be(:user) { create(:user) }
 
-  let(:api_key) { 'api-key' }
   let(:enabled_by_namespace_ids) { [1, 2] }
+  let(:enablement_type) { 'add_on' }
   let(:options) { {} }
   let(:expected_request_body) { default_body_params }
+  let(:auth_response) do
+    instance_double(Ai::UserAuthorizable::Response,
+      namespace_ids: enabled_by_namespace_ids, enablement_type: enablement_type)
+  end
 
+  let(:aigw_headers) { { 'header' => 'value' } }
   let(:expected_request_headers) do
-    {
+    aigw_headers.merge({
       'Accept' => 'application/json',
-      'Content-Type' => 'application/json',
       'anthropic-version' => '2023-06-01',
-      'Authorization' => "Bearer #{api_key}",
-      "X-Gitlab-Feature-Enabled-By-Namespace-Ids" => [enabled_by_namespace_ids.join(',')],
-      'X-Gitlab-Authentication-Type' => 'oidc',
-      'X-Gitlab-Unit-Primitive' => unit_primitive
-    }
+      'X-Gitlab-Unit-Primitive' => unit_primitive.to_s
+    })
   end
 
   let(:default_body_params) do
     {
       prompt: "anything",
-      model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_2_1,
+      model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_5_SONNET,
       max_tokens_to_sample: described_class::DEFAULT_MAX_TOKENS,
       temperature: described_class::DEFAULT_TEMPERATURE
     }
@@ -51,17 +52,17 @@ RSpec.shared_examples 'anthropic client' do
   let(:ai_gateway_url) { 'https://cloud.example.com/ai' }
 
   before do
-    stub_env('AI_GATEWAY_URL', ai_gateway_url)
+    Ai::Setting.instance.update!(ai_gateway_url: ai_gateway_url)
 
-    available_service_data = instance_double(CloudConnector::BaseAvailableServiceData, name: service_name,
-      access_token: api_key)
-    allow(::CloudConnector::AvailableServices).to receive(:find_by_name).with(service_name)
-      .and_return(available_service_data)
-    allow(user).to receive(:allowed_to_use?).with(service_name).and_yield(enabled_by_namespace_ids)
+    allow(Gitlab::AiGateway)
+      .to receive(:headers)
+      .with(user: user, service: unit_primitive, ai_feature_name: :anthropic_proxy)
+      .and_return(aigw_headers)
+    allow(user).to receive(:allowed_to_use).and_return(auth_response)
 
     stub_request(:post, "#{ai_gateway_url}/v1/proxy/anthropic/v1/complete")
       .with(
-        body: expected_request_body,
+        body: expected_request_body.to_json,
         headers: expected_request_headers
       )
       .to_return(
@@ -91,6 +92,53 @@ RSpec.shared_examples 'anthropic client' do
         end
 
         it_behaves_like 'measured Llm request with error', StandardError
+      end
+
+      context 'when response is a 500 error' do
+        let(:http_status) { 500 }
+        let(:response_body) { nil }
+        let(:response_headers) { nil }
+
+        it 'returns nil' do
+          expect(complete).to be_nil
+        end
+      end
+
+      context 'when response is 204 No Content' do
+        let(:http_status) { 204 }
+        let(:response_body) { nil }
+        let(:response_headers) { nil }
+
+        it_behaves_like 'measured Llm request'
+      end
+
+      context 'when response is a bad request with no body' do
+        let(:http_status) { 400 }
+        let(:response_body) { nil }
+        let(:response_headers) { nil }
+
+        it 'returns nil' do
+          expect(complete).to be_nil
+        end
+      end
+
+      context 'when response is a an authentication error' do
+        let(:http_status) { 401 }
+        let(:response_body) do
+          {
+            "type" => "error",
+            "error" => {
+              "type" => "authentication_error",
+              "message" => "There’s an issue with your API key."
+            }
+          }.to_json
+        end
+
+        it 'returns a response' do
+          expect(complete).to be_present
+          expect(complete.parsed_response['type']).to eq('error')
+          expect(complete.parsed_response['error']['type']).to eq('authentication_error')
+        end
       end
 
       context 'when request is retried' do
@@ -144,7 +192,7 @@ RSpec.shared_examples 'anthropic client' do
       let(:expected_request_body) do
         {
           prompt: "anything",
-          model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_2_1,
+          model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_5_SONNET,
           max_tokens_to_sample: described_class::DEFAULT_MAX_TOKENS,
           temperature: options[:temperature]
         }
@@ -163,12 +211,6 @@ RSpec.shared_examples 'anthropic client' do
       it 'does not pass stream: true as we do not want to retrieve SSE events' do
         expect(complete.parsed_response).to eq(expected_response)
       end
-    end
-
-    context 'when the API key is not present' do
-      let(:api_key) { nil }
-
-      it { is_expected.to be_nil }
     end
   end
 
@@ -324,29 +366,13 @@ RSpec.shared_examples 'anthropic client' do
         end
       end
     end
-
-    context 'when the API key is not present' do
-      let(:api_key) { nil }
-
-      it 'does not provide stream response' do
-        expect do |b|
-          described_class.new(user, unit_primitive: unit_primitive).stream(prompt: 'anything', **options, &b)
-        end.not_to yield_with_args
-      end
-
-      it 'returns nil' do
-        expect(
-          described_class.new(user, unit_primitive: unit_primitive).stream(prompt: 'anything', **options)
-        ).to be_nil
-      end
-    end
   end
 
   describe '#messages_complete' do
     let(:messages_body_params) do
       {
         messages: 'anything',
-        model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_2_1,
+        model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_5_SONNET,
         max_tokens: described_class::DEFAULT_MAX_TOKENS,
         temperature: described_class::DEFAULT_TEMPERATURE
       }
@@ -379,7 +405,7 @@ RSpec.shared_examples 'anthropic client' do
     before do
       stub_request(:post, "#{ai_gateway_url}/v1/proxy/anthropic/v1/messages")
         .with(
-          body: expected_request_body,
+          body: expected_request_body.to_json,
           headers: expected_request_headers
         )
         .to_return(
@@ -425,6 +451,35 @@ RSpec.shared_examples 'anthropic client' do
         end
       end
 
+      context 'when response is a bad request with no body' do
+        let(:http_status) { 400 }
+        let(:response_body) { nil }
+        let(:response_headers) { nil }
+
+        it 'returns nil' do
+          expect(subject).to be_nil
+        end
+      end
+
+      context 'when response is a an authentication error' do
+        let(:http_status) { 401 }
+        let(:response_body) do
+          {
+            "type" => "error",
+            "error" => {
+              "type" => "authentication_error",
+              "message" => "There’s an issue with your API key."
+            }
+          }.to_json
+        end
+
+        it 'returns a response' do
+          expect(subject).to be_present
+          expect(subject.parsed_response['type']).to eq('error')
+          expect(subject.parsed_response['error']['type']).to eq('authentication_error')
+        end
+      end
+
       context 'when request is retried once' do
         before do
           stub_request(:post, "#{ai_gateway_url}/v1/proxy/anthropic/v1/messages")
@@ -466,7 +521,7 @@ RSpec.shared_examples 'anthropic client' do
       let(:expected_request_body) do
         {
           messages: 'anything',
-          model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_2_1,
+          model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_5_SONNET,
           max_tokens: described_class::DEFAULT_MAX_TOKENS,
           temperature: options[:temperature]
         }
@@ -497,19 +552,13 @@ RSpec.shared_examples 'anthropic client' do
         expect { messages_complete }.to raise_error { Gitlab::AiGateway::ForbiddenError }
       end
     end
-
-    context 'when the API key is not present' do
-      let(:api_key) { nil }
-
-      it { is_expected.to be_nil }
-    end
   end
 
   describe '#messages_stream' do
     let(:messages_body_params) do
       {
         messages: 'anything',
-        model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_2_1,
+        model: ::Gitlab::Llm::Concerns::AvailableModels::CLAUDE_3_5_SONNET,
         max_tokens: described_class::DEFAULT_MAX_TOKENS,
         temperature: described_class::DEFAULT_TEMPERATURE
       }
@@ -523,7 +572,7 @@ RSpec.shared_examples 'anthropic client' do
     before do
       stub_request(:post, "#{ai_gateway_url}/v1/proxy/anthropic/v1/messages")
         .with(
-          body: expected_request_body,
+          body: expected_request_body.to_json,
           headers: expected_request_headers
         )
         .to_return(
@@ -674,22 +723,6 @@ RSpec.shared_examples 'anthropic client' do
             described_class.new(user, unit_primitive: unit_primitive).messages_stream(messages: 'anything', **options)
           ).to eq("")
         end
-      end
-    end
-
-    context 'when the API key is not present' do
-      let(:api_key) { nil }
-
-      it 'does not provide stream response' do
-        expect do |b|
-          described_class.new(user, unit_primitive: unit_primitive).messages_stream(messages: 'anything', **options, &b)
-        end.not_to yield_with_args
-      end
-
-      it 'returns nil' do
-        expect(
-          described_class.new(user, unit_primitive: unit_primitive).messages_stream(messages: 'anything', **options)
-        ).to be_nil
       end
     end
   end

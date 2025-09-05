@@ -3,8 +3,12 @@
 require 'spec_helper'
 
 RSpec.describe 'gitlab:elastic namespace rake tasks', :silence_stdout, feature_category: :global_search do
+  let(:logger) { Logger.new(StringIO.new) }
+
   before do
     Rake.application.rake_require 'tasks/gitlab/elastic'
+
+    allow(Search::RakeTask::Elastic).to receive(:stdout_logger).and_return(logger)
   end
 
   shared_examples 'rake task executor task' do |task|
@@ -53,6 +57,10 @@ RSpec.describe 'gitlab:elastic namespace rake tasks', :silence_stdout, feature_c
     include_examples 'rake task executor task', :index_group_wikis
   end
 
+  describe 'gitlab:elastic:index_vulnerabilities' do
+    include_examples 'rake task executor task', :index_vulnerabilities
+  end
+
   describe 'gitlab:elastic:create_empty_index' do
     include_examples 'rake task executor task', :create_empty_index
   end
@@ -83,6 +91,20 @@ RSpec.describe 'gitlab:elastic namespace rake tasks', :silence_stdout, feature_c
 
   describe 'gitlab:elastic:list_pending_migrations' do
     include_examples 'rake task executor task', :list_pending_migrations
+
+    context 'with elasticsearch_indexing disabled' do
+      subject(:task) { run_rake_task('gitlab:elastic:list_pending_migrations') }
+
+      before do
+        stub_ee_application_setting(elasticsearch_indexing: false)
+      end
+
+      it 'outputs warning' do
+        expect(logger).to receive(:warn).once.with(/Setting `elasticsearch_indexing` is disabled/)
+
+        task
+      end
+    end
   end
 
   describe 'gitlab:elastic:estimate_cluster_size' do
@@ -105,15 +127,16 @@ RSpec.describe 'gitlab:elastic namespace rake tasks', :silence_stdout, feature_c
     include_examples 'rake task executor task', :info
   end
 
-  describe 'gitlab:elastic:index' do
-    let(:logger) { Logger.new(StringIO.new) }
+  describe 'gitlab:elastic:index_and_search_validation' do
+    it 'calls validate_index_and_search on Search::RakeTask::Elastic' do
+      expect(Search::RakeTask::Elastic).to receive(:validate_index_and_search)
 
-    subject(:task) { run_rake_task('gitlab:elastic:index') }
-
-    before do
-      allow(main_object).to receive(:stdout_logger).and_return(logger)
-      allow(logger).to receive(:info)
+      run_rake_task('gitlab:elastic:index_and_search_validation')
     end
+  end
+
+  describe 'gitlab:elastic:index' do
+    subject(:task) { run_rake_task('gitlab:elastic:index') }
 
     context 'with elasticsearch_indexing is disabled' do
       it 'does not enable `elasticsearch_indexing`' do
@@ -136,7 +159,7 @@ RSpec.describe 'gitlab:elastic namespace rake tasks', :silence_stdout, feature_c
 
       it 'schedules Search::Elastic::TriggerIndexingWorker asynchronously' do
         expect(::Search::Elastic::TriggerIndexingWorker).to receive(:perform_in)
-          .with(1.minute, Search::Elastic::TriggerIndexingWorker::INITIAL_TASK, { 'skip' => ['projects'] })
+          .with(1.minute, Search::Elastic::TriggerIndexingWorker::INITIAL_TASK.to_s, { 'skip' => ['projects'] })
 
         task
       end
@@ -145,7 +168,7 @@ RSpec.describe 'gitlab:elastic namespace rake tasks', :silence_stdout, feature_c
         stub_ee_application_setting(elasticsearch_pause_indexing: true)
 
         expect(::Search::Elastic::TriggerIndexingWorker).to receive(:perform_in)
-          .with(1.minute, Search::Elastic::TriggerIndexingWorker::INITIAL_TASK, { 'skip' => ['projects'] })
+          .with(1.minute, Search::Elastic::TriggerIndexingWorker::INITIAL_TASK.to_s, { 'skip' => ['projects'] })
         expect(logger).to receive(:warn).with(/WARNING: `elasticsearch_pause_indexing` is enabled/)
 
         task

@@ -18,11 +18,10 @@ module EE
         inverse_of: :personal_access_token,
         foreign_key: :personal_access_token_id
 
-      after_create :clear_rotation_notification_cache
-
       scope :with_expires_at_after, ->(max_lifetime) { where(revoked: false).where('expires_at > ?', max_lifetime) }
       scope :expires_in, ->(within) { not_revoked.where('expires_at > CURRENT_DATE AND expires_at <= ?', within) }
       scope :created_on_or_after, ->(date) { active.where('created_at >= ?', date) }
+      scope :owner_is_service_account, -> { includes(:user).references(:user).merge(::User.service_account) }
 
       with_options if: :expiration_policy_enabled? do
         validate :expires_at_before_max_expiry_date
@@ -47,15 +46,16 @@ module EE
       # Disable lookup by token (token auth) when PATs disabled (FIPS)
       override :find_by_token
       def find_by_token(token)
-        super unless ::Gitlab::CurrentSettings.personal_access_tokens_disabled?
+        return if ::Gitlab::CurrentSettings.personal_access_tokens_disabled?
+
+        pat_token = super
+
+        personal_access_tokens_disabled_by_enterprise_group = pat_token&.user&.enterprise_user? &&
+          pat_token.user.enterprise_group.disable_personal_access_tokens?
+        return if personal_access_tokens_disabled_by_enterprise_group
+
+        pat_token
       end
-    end
-
-    override :revoke!
-    def revoke!
-      clear_rotation_notification_cache
-
-      super
     end
 
     private
@@ -95,10 +95,6 @@ module EE
 
     def group_level_expiration_policy_enabled?
       expiration_policy_licensed? && expiry_date_calculator.group_level_max_expiry_date
-    end
-
-    def clear_rotation_notification_cache
-      ::PersonalAccessTokens::RotationVerifierService.new(user).clear_cache
     end
 
     def expiry_date_calculator

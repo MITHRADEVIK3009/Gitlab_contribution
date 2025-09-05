@@ -1,19 +1,11 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Create' do
-    describe 'Push rules', :requires_admin, product_group: :source_code do
-      let!(:creator) { create(:user, username: Runtime::User.username, password: Runtime::User.password) }
+  RSpec.describe 'Create', feature_category: :source_code_management do
+    describe 'Push rules', :requires_admin do
+      let!(:creator) { Runtime::User::Store.test_user }
+      let!(:project) { create(:project, :with_readme) }
 
-      let!(:project) do
-        create(
-          :project,
-          name: 'push_rules',
-          initialize_with_readme: true,
-          api_client: Runtime::API::Client.new(user: creator))
-      end
-
-      let(:root) { build(:user, username: 'root', name: 'GitLab QA', email: 'root@gitlab.com', password: nil) }
       let(:file_name_limitation) { 'denied_file' }
       let(:file_size_limitation) { 1 }
       let(:branch_name_limitation) { project.default_branch }
@@ -41,19 +33,32 @@ module QA
       end
 
       context 'when using non signed commits' do
-        it 'allows an unrestricted push', :blocking,
+        it 'allows an unrestricted push',
           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347790' do
           expect_no_error_on_push(file: standard_file)
         end
 
         it 'restricts files by name and size',
-          testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347784' do
+          testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347784',
+          quarantine: {
+            only: { job: 'ee-qa-browser_ui-3_create' },
+            type: :investigating,
+            issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/455927'
+          } do
+          # Note: The file size limits in this test should be lower than the limits in
+          # browser_ui/3_create/repository/push_over_http_file_size_spec to prevent
+          # the limit set in that test from triggering in this test (which can happen
+          # on Staging where the tests are run in parallel).
+          # See: https://gitlab.com/gitlab-org/gitlab/-/issues/218620#note_361634705
+
+          expected_error = 'You are attempting to check in one or more blobs which exceed the 1MiB limit'
+
           expect_error_on_push(
             file: {
               name: 'file',
               content: SecureRandom.hex(1000000)
             },
-            error: 'File "file" is larger than the allowed size of 1 MiB')
+            error: expected_error)
           expect_error_on_push(
             file: {
               name: file_name_limitation,
@@ -65,7 +70,7 @@ module QA
           )
         end
 
-        it 'restricts users by email format', :blocking,
+        it 'restricts users by email format',
           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347783' do
           authors_email_limitation = "#{SecureRandom.hex(8)}@test.com"
 
@@ -85,7 +90,7 @@ module QA
           )
         end
 
-        it 'restricts branches by branch name', :blocking,
+        it 'restricts branches by branch name',
           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347781' do
           expect_error_on_push(
             file: standard_file,
@@ -95,7 +100,7 @@ module QA
           )
         end
 
-        it 'restricts commit by message format', :blocking,
+        it 'restricts commit by message format',
           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347780' do
           expect_no_error_on_push(file: standard_file, commit_message: needed_phrase_limitation)
           expect_error_on_push(
@@ -108,7 +113,7 @@ module QA
             error: Regexp.escape("Commit message contains the forbidden pattern '#{deny_message_phrase_limitation}'"))
         end
 
-        it 'restricts committing files with secrets', :blocking,
+        it 'restricts committing files with secrets',
           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347779' do
           expect_error_on_push(
             file: {
@@ -118,14 +123,14 @@ module QA
             error: Regexp.escape('File name id_rsa was prohibited by the pattern "id_rsa$"'))
         end
 
-        it 'restricts removal of tag', :blocking,
+        it 'restricts removal of tag',
           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347782' do
           tag = create(:tag, project: project, ref: project.default_branch, name: "test_tag")
 
           expect_error_on_push(file: standard_file, tag: tag.name, error: 'You cannot delete a tag')
         end
 
-        it 'restricts non-member users', :blocking,
+        it 'restricts non-member users',
           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347812' do
           non_member_user = build(:user,
             username: creator.username,
@@ -146,7 +151,7 @@ module QA
             error: Regexp.escape("Author '#{non_member_user.email}' is not a member of team"))
         end
 
-        it 'restricts unverified emails', :blocking,
+        it 'restricts unverified emails',
           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347791' do
           Page::Project::Settings::Repository.perform do |repository|
             repository.expand_push_rules do |push_rules|
@@ -158,8 +163,10 @@ module QA
           expect_no_error_on_push(file: standard_file)
           expect_error_on_push(
             file: standard_file,
-            user: root,
-            error: 'You can only push commits if the committer email is one of your own verified emails')
+            error: 'You can only push commits if the committer email is one of your own verified emails',
+            user: build(:user, name: creator.name, username: creator.username, password: creator.password,
+              email: 'unverified@example.com')
+          )
         end
       end
 
@@ -175,7 +182,7 @@ module QA
           end
         end
 
-        it 'restricts to signed commits', :blocking,
+        it 'restricts to signed commits',
           testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347785' do
           expect_no_error_on_push(file: standard_file, gpg: gpg)
           expect_error_on_push(file: standard_file, error: 'Commit must be signed with a GPG key')
@@ -195,7 +202,7 @@ module QA
           push.commit_message = commit_message
           push.new_branch = branch != project.default_branch
           push.branch_name = branch
-          push.user = user if user != root
+          push.user = user
           push.files = [file] if tag.nil?
           push.tag_name = tag unless tag.nil?
           push.gpg_key_id = gpg.key_id unless gpg.nil?

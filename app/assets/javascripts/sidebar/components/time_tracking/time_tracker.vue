@@ -11,7 +11,6 @@ import { TYPE_ISSUE, TYPE_MERGE_REQUEST } from '~/issues/constants';
 import { BV_SHOW_MODAL } from '~/lib/utils/constants';
 import { s__, __ } from '~/locale';
 
-import { HOW_TO_TRACK_TIME } from '../../constants';
 import { timeTrackingQueries } from '../../queries/constants';
 import eventHub from '../../event_hub';
 import TimeTrackingCollapsedState from './collapsed_state.vue';
@@ -27,6 +26,7 @@ export default {
   i18n: {
     noTimeTrackingText: __('No estimate or time spent'),
     estimatedOnlyText: s__('TimeTracking|Estimated:'),
+    addTimeEntryText: s__('TimeTracking|Add time entry'),
   },
   components: {
     GlLink,
@@ -103,7 +103,6 @@ export default {
   },
   data() {
     return {
-      showHelp: false,
       timeTracking: {
         ...this.initialTimeTracking,
       },
@@ -178,17 +177,8 @@ export default {
     showNoTimeTrackingState() {
       return !this.hasTimeEstimate && !this.hasTotalTimeSpent;
     },
-    showHelpState() {
-      return Boolean(this.showHelp);
-    },
     isTimeReportSupported() {
       return [TYPE_ISSUE, TYPE_MERGE_REQUEST].includes(this.issuableType) && this.issuableId;
-    },
-    timeTrackingIconTitle() {
-      return this.showHelpState ? '' : HOW_TO_TRACK_TIME;
-    },
-    timeTrackingIconName() {
-      return this.showHelpState ? 'close' : 'question-o';
     },
     timeEstimateTooltip() {
       return this.hasTimeEstimate
@@ -227,13 +217,12 @@ export default {
       v-if="showCollapsed"
       :show-comparison-state="showComparisonState"
       :show-no-time-tracking-state="showNoTimeTrackingState"
-      :show-help-state="showHelpState"
       :show-spent-only-state="showSpentOnlyState"
       :show-estimate-only-state="showEstimateOnlyState"
       :time-spent-human-readable="humanTotalTimeSpent"
       :time-estimate-human-readable="humanTimeEstimate"
     />
-    <div class="hide-collapsed gl-flex gl-items-center gl-font-bold gl-leading-20 gl-text-gray-900">
+    <div class="hide-collapsed gl-flex gl-items-center gl-font-bold gl-leading-20 gl-text-default">
       {{ __('Time tracking') }}
       <gl-loading-icon v-if="isTimeTrackingInfoLoading" size="sm" class="gl-ml-2" inline />
       <div v-if="canSetTimeEstimate || canAddTimeEntries" class="gl-ml-auto gl-flex">
@@ -255,7 +244,8 @@ export default {
           icon="plus"
           size="small"
           data-testid="add-time-entry-button"
-          :title="__('Add time entry')"
+          :title="$options.i18n.addTimeEntryText"
+          :aria-label="$options.i18n.addTimeEntryText"
           @click="openRegisterTimeSpentModal()"
         />
       </div>
@@ -269,7 +259,7 @@ export default {
         :time-spent-human-readable="humanTotalTimeSpent"
       />
       <div v-if="showNoTimeTrackingState" data-testid="noTrackingPane">
-        <span class="gl-text-gray-500">{{ $options.i18n.noTimeTrackingText }}</span>
+        <span class="gl-text-subtle">{{ $options.i18n.noTimeTrackingText }}</span>
       </div>
       <time-tracking-comparison-pane
         v-if="showComparisonState"

@@ -1,6 +1,8 @@
 ---
 description: This event represents the time from DuoChat prompt being sent to first chunk received on client
 action: ai_response_time
+classification: duo
+internal_events: true
 identifiers:
 - project
 - user
@@ -8,8 +10,6 @@ identifiers:
 product_group: ai_framework
 milestone: '17.2'
 introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/158431
-distributions:
-- ee
 tiers:
 - premium
 - ultimate

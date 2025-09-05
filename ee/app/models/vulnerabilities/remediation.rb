@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Vulnerabilities
-  class Remediation < Gitlab::Database::SecApplicationRecord
+  class Remediation < ::SecApplicationRecord
     include EachBatch
     include FileStoreMounter
     include ShaAttribute
@@ -29,6 +29,10 @@ module Vulnerabilities
 
     def retrieve_upload(_identifier, paths)
       Upload.find_by(model: self, path: paths)
+    end
+
+    def uploads_sharding_key
+      { project_id: project_id }
     end
   end
 end

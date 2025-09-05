@@ -14,8 +14,8 @@ module GitlabSubscriptions
       end
 
       def execute
-        model = ::Members::MemberApproval
-        return model.none unless promotion_management_applicable?
+        model = ::GitlabSubscriptions::MemberManagement::MemberApproval
+        return model.none unless member_promotion_management_enabled?
         return model.none unless allowed_to_query_member_approvals?
 
         model.pending_member_approvals(@member_namespace_id)

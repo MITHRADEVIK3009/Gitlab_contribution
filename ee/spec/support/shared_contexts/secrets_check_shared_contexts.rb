@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+# rubocop:disable RSpec/MultipleMemoizedHelpers -- needed in specs
+
 RSpec.shared_context 'secrets check context' do
   include_context 'secret detection error and log messages context'
 
@@ -27,14 +29,26 @@ RSpec.shared_context 'secrets check context' do
   # Define blob references as follows:
   #   1. old reference is used as the left blob id in diff_blob objects.
   #   2. new reference is used as the right blob id in diff_blob objects.
-  let(:old_blob_reference) { 'f3ac5ae18d057a11d856951f27b9b5b8043cf1ec' }
-  let(:new_blob_reference) { 'fe29d93da4843da433e62711ace82db601eb4f8f' }
+  let(:existing_blob_reference) { 'f3ac5ae18d057a11d856951f27b9b5b8043cf1ec' }
+  let(:new_blob_reference) { 'da66bef46dbf0ad7fdcbeec97c9eaa24c2846dda' }
 
-  # We cannot really get the same Gitlab::Git::Blob objects even if we call `list_all_blobs` or `list_blobs`
-  # directly in any of the specs (which is also not a very good idea) as the object ids will always
-  # be different, so we expect the attributes of the returned object to match.
-  let(:old_blob) { have_attributes(class: Gitlab::Git::Blob, id: old_blob_reference, size: 23) }
-  let(:new_blob) { have_attributes(class: Gitlab::Git::Blob, id: new_blob_reference, size: 33) }
+  let(:existing_blob) { have_attributes(class: Gitlab::Git::Blob, id: existing_blob_reference, size: 23) }
+  let(:new_blob) { have_attributes(class: Gitlab::Git::Blob, id: new_blob_reference, size: 24) }
+  let(:existing_payload) do
+    Gitlab::SecretDetection::GRPC::ScanRequest::Payload.new(
+      id: existing_blob_reference,
+      data: "Documentation goes here",
+      offset: 1
+    )
+  end
+
+  let(:new_payload) do
+    Gitlab::SecretDetection::GRPC::ScanRequest::Payload.new(
+      id: new_blob_reference,
+      data: "BASE_URL=https://foo.bar",
+      offset: 1
+    )
+  end
 
   let(:changes) do
     [
@@ -79,6 +93,7 @@ RSpec.shared_context 'secrets check context' do
   let(:logger) { Gitlab::Checks::TimedLogger.new(timeout: timeout) }
   let(:user_access) { Gitlab::UserAccess.new(user, container: project) }
   let(:push_options) { nil }
+  let(:gitaly_context) { {} }
 
   let(:changes_access) do
     Gitlab::Checks::ChangesAccess.new(
@@ -87,7 +102,8 @@ RSpec.shared_context 'secrets check context' do
       user_access: user_access,
       protocol: protocol,
       logger: logger,
-      push_options: push_options
+      push_options: push_options,
+      gitaly_context: gitaly_context
     )
   end
 
@@ -98,7 +114,20 @@ RSpec.shared_context 'secrets check context' do
       user_access: user_access,
       protocol: 'web',
       logger: logger,
-      push_options: push_options
+      push_options: push_options,
+      gitaly_context: gitaly_context
+    )
+  end
+
+  let(:changes_access_web_secrets_check_enabled) do
+    Gitlab::Checks::ChangesAccess.new(
+      changes,
+      project: project,
+      user_access: user_access,
+      protocol: 'web',
+      logger: logger,
+      push_options: push_options,
+      gitaly_context: { 'enable_secrets_check' => true }
     )
   end
 
@@ -109,7 +138,8 @@ RSpec.shared_context 'secrets check context' do
       user_access: user_access,
       protocol: protocol,
       logger: logger,
-      push_options: push_options
+      push_options: push_options,
+      gitaly_context: gitaly_context
     )
   end
 
@@ -132,8 +162,25 @@ RSpec.shared_context 'secrets check context' do
   # Used for mocking calls to logger.
   let(:secret_detection_logger) { instance_double(::Gitlab::SecretDetectionLogger) }
 
+  # Used for the flags or state necessary to use the SDS - used to test logging
+  let(:sds_ff_enabled) { false }
+  let(:saas_feature_enabled) { true }
+  let(:is_dedicated) { false }
+
+  # used for checking logged messages
+  let(:log_levels) { %i[info debug warn error fatal unknown] }
+  let(:logged_messages) { Hash.new { |hash, key| hash[key] = [] } }
+
   before do
     allow(::Gitlab::SecretDetectionLogger).to receive(:build).and_return(secret_detection_logger)
+
+    # allow the logger to receive messages of different levels
+    log_levels.each do |level|
+      allow(secret_detection_logger).to receive(level) { |msg| logged_messages[level] << msg }
+    end
+
+    # The SDS is not the primary use case currently so we don't need to call it by default
+    stub_feature_flags(use_secret_detection_service: false)
 
     # This fixes a regression when testing locally because scanning in subprocess using the
     # parallel gem calls `Kernel.at_exit` hook in gitaly_setup.rb when a subprocess is killed
@@ -142,7 +189,6 @@ RSpec.shared_context 'secrets check context' do
     #
     # Instead, we set `RUN_IN_SUBPROCESS` to false so that we don't scan in sub-processes at all in tests.
     stub_const('Gitlab::SecretDetection::Scan::RUN_IN_SUBPROCESS', false)
-    stub_const('Gitlab::SecretDetection::ScanDiffs::RUN_IN_SUBPROCESS', false)
   end
 
   before_all do
@@ -151,16 +197,16 @@ RSpec.shared_context 'secrets check context' do
 end
 
 RSpec.shared_context 'secret detection error and log messages context' do
-  let(:error_messages) { ::Gitlab::Checks::SecretsCheck::ERROR_MESSAGES }
-  let(:log_messages) { ::Gitlab::Checks::SecretsCheck::LOG_MESSAGES }
+  let(:error_messages) { ::Gitlab::Checks::SecretPushProtection::ResponseHandler::ERROR_MESSAGES }
+  let(:log_messages) { ::Gitlab::Checks::SecretPushProtection::ResponseHandler::LOG_MESSAGES }
 
   # Error messsages with formatting
   let(:failed_to_scan_regex_error) do
-    format(error_messages[:failed_to_scan_regex_error], { blob_id: failed_to_scan_blob_reference })
+    format(error_messages[:failed_to_scan_regex_error], { payload_id: failed_to_scan_blob_reference })
   end
 
   let(:blob_timed_out_error) do
-    format(error_messages[:blob_timed_out_error], { blob_id: timed_out_blob_reference })
+    format(error_messages[:blob_timed_out_error], { payload_id: timed_out_blob_reference })
   end
 
   let(:too_many_tree_entries_error) do
@@ -170,10 +216,10 @@ RSpec.shared_context 'secret detection error and log messages context' do
   # Log messages with formatting
   let(:finding_path) { '.env' }
   let(:finding_line_number) { 1 }
-  let(:finding_description) { 'GitLab Personal Access Token' }
+  let(:finding_description) { 'GitLab personal access token' }
   let(:another_finding_path) { 'test.txt' }
   let(:another_finding_line_number) { 2 }
-  let(:another_finding_description) { 'GitLab Runner Authentication Token' }
+  let(:another_finding_description) { 'GitLab runner authentication token' }
   let(:finding_message_header) { format(log_messages[:finding_message_occurrence_header], { sha: new_commit }) }
   let(:another_finding_message_header) do
     format(log_messages[:finding_message_occurrence_header], { sha: another_new_commit })
@@ -215,25 +261,22 @@ RSpec.shared_context 'secret detection error and log messages context' do
         variables.merge(line_number: finding_line_number + 1))
   end
 
+  let(:finding_message_multiple_hunks_in_same_diff) do
+    variables = {
+      line_number: finding_line_number,
+      description: finding_description
+    }
+
+    finding_message_path + format(log_messages[:finding_message_occurrence_line], variables) +
+      finding_message_path + format(log_messages[:finding_message_occurrence_line],
+        variables.merge(line_number: finding_line_number + 10))
+  end
+
   let(:finding_message_same_blob_in_multiple_commits_header_path_and_lines) do
     message = finding_message_header
     message += finding_message_path
     message += finding_message_occurrence_line
     message += format(log_messages[:finding_message_occurrence_header], { sha: commit_with_same_blob })
-    message += finding_message_path
-    message += finding_message_occurrence_line
-    message
-  end
-
-  let(:diff_finding_message_same_blob_in_multiple_commits_header_path_and_lines) do
-    message = finding_message_header
-    message += finding_message_path
-    message += finding_message_occurrence_line
-    message += finding_message_path
-    message += finding_message_occurrence_line
-    message += another_finding_message_header
-    message += finding_message_path
-    message += finding_message_occurrence_line
     message += finding_message_path
     message += finding_message_occurrence_line
     message
@@ -273,7 +316,7 @@ RSpec.shared_context 'secret detection error and log messages context' do
     format(
       log_messages[:finding_message],
       {
-        blob_id: new_blob_reference,
+        payload_id: new_blob_reference,
         line_number: finding_line_number,
         description: finding_description
       }
@@ -285,8 +328,8 @@ RSpec.shared_context 'secret detection error and log messages context' do
       log_messages[:found_secrets_docs_link],
       {
         path: Rails.application.routes.url_helpers.help_page_url(
-          Gitlab::Checks::SecretsCheck::DOCUMENTATION_PATH,
-          anchor: Gitlab::Checks::SecretsCheck::DOCUMENTATION_PATH_ANCHOR
+          'user/application_security/secret_detection/secret_push_protection/_index.md',
+          anchor: 'resolve-a-blocked-push'
         )
       }
     )
@@ -299,7 +342,7 @@ RSpec.shared_context 'quarantine directory exists' do
 
   let(:object_existence_map) do
     {
-      old_blob_reference.to_s => true,
+      existing_blob_reference.to_s => true,
       new_blob_reference.to_s => false
     }
   end
@@ -314,6 +357,34 @@ RSpec.shared_context 'quarantine directory exists' do
 
     # We also want to have the client return the tree entries.
     allow(gitaly_commit_client).to receive(:tree_entries).and_return([tree_entries, gitaly_pagination_cursor])
+  end
+end
+
+# In response to Incident 19090 (https://gitlab.com/gitlab-com/gl-infra/production/-/issues/19090)
+RSpec.shared_context 'special characters table' do
+  using RSpec::Parameterized::TableSyntax
+
+  where(:special_character, :description) do
+    (+'—').force_encoding('ASCII-8BIT')  | 'em-dash'
+    (+'™').force_encoding('ASCII-8BIT')  | 'trademark'
+    (+'☀').force_encoding('ASCII-8BIT')  | 'sun'
+    (+'♫').force_encoding('ASCII-8BIT')  | 'beamed eighth notes'
+    (+'⚡').force_encoding('ASCII-8BIT') | 'high voltage sign'
+    (+'⚔').force_encoding('ASCII-8BIT')  | 'crossed swords'
+    (+'⚖').force_encoding('ASCII-8BIT')  | 'scales'
+    (+'⚛').force_encoding('ASCII-8BIT')  | 'atom symbol'
+    (+'⚜').force_encoding('ASCII-8BIT')  | 'fleur-de-lis'
+    (+'⚽').force_encoding('ASCII-8BIT') | 'soccer ball'
+    (+'⛄').force_encoding('ASCII-8BIT') | 'snowman without snow'
+    (+'⛅').force_encoding('ASCII-8BIT') | 'sun behind cloud'
+    (+'⛎').force_encoding('ASCII-8BIT') | 'ophiuchus'
+    (+'⛔').force_encoding('ASCII-8BIT') | 'no entry'
+    (+'⛪').force_encoding('ASCII-8BIT') | 'church'
+    (+'⛵').force_encoding('ASCII-8BIT') | 'sailboat'
+    (+'⛺').force_encoding('ASCII-8BIT') | 'tent'
+    (+'⛽').force_encoding('ASCII-8BIT') | 'fuel pump'
+    (+'✈').force_encoding('ASCII-8BIT')  | 'airplane'
+    (+'❄').force_encoding('ASCII-8BIT')  | 'snowflake'
   end
 end
 
@@ -350,3 +421,5 @@ def finding_message(sha, path, line_number, description)
   )
   message
 end
+
+# rubocop:enable RSpec/MultipleMemoizedHelpers

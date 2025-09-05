@@ -46,6 +46,11 @@ export default {
       type: String,
       required: true,
     },
+    placement: {
+      type: String,
+      required: false,
+      default: 'top',
+    },
   },
   data() {
     return {
@@ -83,7 +88,7 @@ export default {
       }
       if (upcoming) {
         return {
-          variant: 'muted',
+          variant: 'neutral',
           text: issuableStatusText[STATUS_UPCOMING],
         };
       }
@@ -158,18 +163,18 @@ export default {
   <gl-popover
     :target="target"
     boundary="viewport"
-    placement="top"
-    :css-classes="['gl-min-w-fit']"
+    :placement="placement"
+    :css-classes="['gl-min-w-34']"
     show
   >
     <div class="gl-flex gl-items-center gl-gap-2">
       <gl-badge v-if="!loading && showDetails" :variant="status.variant">{{
         status.text
       }}</gl-badge>
-      <span class="gl-flex gl-text-secondary" data-testid="milestone-label">
-        <gl-icon name="milestone" class="gl-mr-1" /> {{ __('Milestone') }}
+      <span class="gl-flex gl-text-subtle" data-testid="milestone-label">
+        <gl-icon name="milestone" class="gl-mr-1" variant="subtle" /> {{ __('Milestone') }}
       </span>
-      <span v-if="showTimeframe" class="gl-text-secondary" data-testid="milestone-timeframe"
+      <span v-if="showTimeframe" class="gl-text-subtle" data-testid="milestone-timeframe"
         >&middot; {{ milestoneTimeframe }}</span
       >
     </div>
@@ -191,7 +196,7 @@ export default {
       data-testid="milestone-path"
     >
       <gl-icon :name="milestoneParentIcon" class="gl-mr-1" />
-      <span class="gl-text-secondary">{{ milestoneParentFullPath }}</span>
+      <span class="gl-text-subtle">{{ milestoneParentFullPath }}</span>
     </div>
   </gl-popover>
 </template>

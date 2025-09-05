@@ -3,7 +3,7 @@
 module QA
   # Spec can be removed once epic migration to work items is complete
   RSpec.describe 'Plan',
-    only: { condition: -> { ENV["EPIC_SYNC_TEST"] == "true" } }, product_group: :product_planning do
+    only: { condition: -> { ENV["EPIC_SYNC_TEST"] == "true" } }, feature_category: :portfolio_management do
     include Support::API
 
     describe 'Legacy Epics to Work Items Migration' do
@@ -11,7 +11,7 @@ module QA
       let(:milestone_due_date) { (Date.today + 120).iso8601 }
       let(:fixed_start_date) { Date.today.iso8601 }
       let(:fixed_due_date) { (Date.today + 90).iso8601 }
-      let(:api_client) { Runtime::API::Client.new(:gitlab) }
+      let(:api_client) { QA::Runtime::User::Store.user_api_client }
       let(:group) { create(:group, path: "epic-work-item-group-#{SecureRandom.hex(8)}") }
       let(:project) { create(:project, name: "epic-work-item-project-#{SecureRandom.hex(8)}", group: group) }
       let(:allowed_time_offset) { 1.second }

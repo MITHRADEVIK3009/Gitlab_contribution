@@ -84,9 +84,7 @@ describe('BoardContent', () => {
         fullPath: 'project-path',
       },
       stubs: {
-        BoardContentSidebar: stubComponent(BoardContentSidebar, {
-          template: '<div></div>',
-        }),
+        BoardContentSidebar,
         BoardDrawerWrapper: stubComponent(BoardDrawerWrapper, {
           template: `
             <div>
@@ -287,5 +285,16 @@ describe('BoardContent', () => {
     it('calls `removeParams`', () => {
       expect(removeParams).toHaveBeenCalledWith([DETAIL_VIEW_QUERY_PARAM_NAME]);
     });
+  });
+
+  it('handles `draggedType` when dragging starts', async () => {
+    createComponent();
+    await waitForPromises();
+
+    findBoardColumns().wrappers[0].vm.$emit('dragStart', { itemType: 'ISSUE' });
+
+    await nextTick();
+
+    expect(findBoardColumns().at(0).props('draggedType')).toBe('ISSUE');
   });
 });

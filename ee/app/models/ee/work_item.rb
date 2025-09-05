@@ -5,6 +5,8 @@ module EE
     extend ActiveSupport::Concern
     extend ::Gitlab::Utils::Override
 
+    EE_COMMON_QUICK_ACTIONS_COMMANDS = [:q].freeze
+
     prepended do
       include FilterableByTestReports
 
@@ -33,12 +35,28 @@ module EE
       scope :grouped_by_work_item, -> { group(:id) }
 
       scope :preload_indexing_data, -> do
-        includes(:namespace, :sync_object, :work_item_type, project: :project_feature)
+        preloaded_data = includes(
+          :dates_source,
+          :author,
+          :sync_object,
+          :work_item_type,
+          :assignees,
+          :labels,
+          :namespace,
+          :milestone,
+          project: :project_feature
+        )
+
+        preloaded_data.each(&:lazy_labels)
+        ::Namespaces::Preloaders::NamespaceRootAncestorPreloader.new(preloaded_data.map(&:namespace)).execute
+
+        preloaded_data
       end
     end
 
     class_methods do
       extend ::Gitlab::Utils::Override
+      include ::Gitlab::Utils::StrongMemoize
 
       def with_api_entity_associations
         super.preload(:sync_object)
@@ -55,6 +73,39 @@ module EE
 
         keyset_order.apply_cursor_conditions(non_epic_children.includes(:parent_link)).reorder(keyset_order)
       end
+
+      override :available_features_for_issue_types
+      def available_features_for_issue_types
+        super.tap do |available_features|
+          available_features[:move_and_clone] += %w[epic]
+        end
+      end
+      strong_memoize_attr :available_features_for_issue_types
+
+      override :ordered_linked_items
+      def ordered_linked_items(select_query, ids: [], link_type: nil, preload: nil)
+        case link_type
+        when ::WorkItems::RelatedWorkItemLink::TYPE_BLOCKS
+          blocking_work_items(select_query, ids, preload)
+        when ::WorkItems::RelatedWorkItemLink::TYPE_IS_BLOCKED_BY
+          blocking_work_items(select_query, ids, preload, inverse_direction: true)
+        else
+          super
+        end
+      end
+
+      def blocking_work_items(select_query, ids, preload, inverse_direction: false)
+        link_class = ::WorkItems::RelatedWorkItemLink
+        columns = %w[target_id source_id]
+        columns.reverse! if inverse_direction
+
+        select_query
+          .joins("INNER JOIN issue_links ON issue_links.#{columns[0]} = issues.id")
+          .where(issue_links: { columns[1] => ids, link_type: link_class.link_types[link_class::TYPE_BLOCKS] })
+          .preload(preload)
+          .reorder(linked_items_keyset_order)
+          .references(:issue_links)
+      end
     end
 
     def average_progress_of_children
@@ -67,51 +118,37 @@ module EE
 
     override :skip_metrics?
     def skip_metrics?
-      super || epic_work_item?
+      super || group_epic_work_item?
     end
 
     override :use_elasticsearch?
     def use_elasticsearch?
-      return super unless ::Elastic::DataMigrationService.migration_has_finished?(:create_work_items_index)
+      return project.use_elasticsearch? unless project.nil?
 
       namespace.use_elasticsearch?
     end
 
-    def epic_work_item?
-      work_item_type.epic?
+    override :supported_quick_action_commands
+    def supported_quick_action_commands
+      super + EE_COMMON_QUICK_ACTIONS_COMMANDS
     end
 
-    def es_parent
-      "group_#{namespace.root_ancestor.id}"
+    override :supports_parent?
+    def supports_parent?
+      return false if work_item_type.issue? && !licensed_feature_available?(:epics)
+      return false if work_item_type.epic? && !licensed_feature_available?(:subepics)
+
+      hierarchy_supports_parent?
     end
 
-    def elastic_reference
-      ::Search::Elastic::References::WorkItem.serialize(self)
+    override :custom_notification_target_name
+    def custom_notification_target_name
+      return 'epic' if work_item_type.epic?
+
+      super
     end
 
     private
-
-    override :linked_work_items_query
-    def linked_work_items_query(link_type)
-      case link_type
-      when ::WorkItems::RelatedWorkItemLink::TYPE_BLOCKS
-        blocking_work_items_query
-      when ::WorkItems::RelatedWorkItemLink::TYPE_IS_BLOCKED_BY
-        blocking_work_items_query(inverse_direction: true)
-      else
-        super
-      end
-    end
-
-    def blocking_work_items_query(inverse_direction: false)
-      link_class = ::WorkItems::RelatedWorkItemLink
-      columns = %w[target_id source_id]
-      columns.reverse! if inverse_direction
-
-      linked_issues_select
-        .joins("INNER JOIN issue_links ON issue_links.#{columns[0]} = issues.id")
-        .where(issue_links: { columns[1] => id, link_type: link_class.link_types[link_class::TYPE_BLOCKS] })
-    end
 
     override :allowed_work_item_type_change
     def allowed_work_item_type_change

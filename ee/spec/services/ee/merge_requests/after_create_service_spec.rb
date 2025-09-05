@@ -12,11 +12,6 @@ RSpec.describe MergeRequests::AfterCreateService, feature_category: :code_review
     subject(:execute) { service_object.execute(merge_request) }
 
     before do
-      allow(Ci::SyncReportsToReportApprovalRulesWorker).to receive(:perform_async)
-      allow(Security::ScanResultPolicies::SyncFindingsToApprovalRulesWorker).to receive(:perform_async)
-      allow(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).to receive(:perform_async)
-      allow(Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesWorker).to receive(:perform_async)
-      allow(::Security::UnenforceablePolicyRulesNotificationWorker).to receive(:perform_async)
       allow(::MergeRequests::NotifyApproversWorker).to receive(:perform_in)
     end
 
@@ -26,145 +21,68 @@ RSpec.describe MergeRequests::AfterCreateService, feature_category: :code_review
       expect(::MergeRequests::NotifyApproversWorker).to have_received(:perform_in).with(10.seconds, merge_request.id)
     end
 
+    it 'publishes created event' do
+      expect { execute }
+        .to publish_event(::MergeRequests::CreatedEvent).with(
+          merge_request_id: merge_request.id
+        )
+    end
+
     it_behaves_like 'records an onboarding progress action', :merge_request_created do
       let(:namespace) { merge_request.target_project.namespace }
     end
 
-    context 'when the merge request has diff_head_pipeline' do
-      let(:pipeline_id) { 1881 }
-
-      before do
-        allow(merge_request).to receive(:head_pipeline_id).and_return(pipeline_id)
-        allow(merge_request).to receive(:update_head_pipeline).and_return(true)
-      end
-
-      it 'schedules a background job to sync security reports and findngs to approval rules' do
-        execute
-
-        expect(merge_request).to have_received(:update_head_pipeline).ordered
-        expect(Ci::SyncReportsToReportApprovalRulesWorker).to have_received(:perform_async).ordered.with(pipeline_id)
-        expect(Security::ScanResultPolicies::SyncFindingsToApprovalRulesWorker)
-          .to have_received(:perform_async).ordered.with(pipeline_id)
-      end
-
-      it 'does not schedule background job to check for unenforceable policy rules' do
-        execute
-
-        expect(::Security::UnenforceablePolicyRulesNotificationWorker).not_to have_received(:perform_async)
-      end
+    describe 'policy synchronization' do
+      it_behaves_like 'synchronizes policies for a merge request'
     end
 
-    context 'when the merge request does not have diff_head_pipeline' do
-      it 'does not schedule a background job to sync security reports and findings to approval rules' do
-        execute
+    it_behaves_like 'audits security policy branch bypass'
 
-        expect(Ci::SyncReportsToReportApprovalRulesWorker).not_to have_received(:perform_async)
-        expect(Security::ScanResultPolicies::SyncFindingsToApprovalRulesWorker).not_to have_received(:perform_async)
+    describe 'schedule_duo_code_review' do
+      let(:merge_request) { create(:merge_request) }
+      let(:current_user) { merge_request.author }
+      let(:ai_review_allowed) { true }
+
+      before do
+        allow(merge_request).to receive(:ai_review_merge_request_allowed?)
+          .with(current_user)
+          .and_return(ai_review_allowed)
       end
 
-      it 'schedules background job to check for unenforceable policy rules' do
-        execute
+      context 'when Duo Code Review bot is not assigned as a reviewer' do
+        it 'does not call ::Llm::ReviewMergeRequestService' do
+          expect(Llm::ReviewMergeRequestService).not_to receive(:new)
 
-        expect(::Security::UnenforceablePolicyRulesNotificationWorker).to have_received(:perform_async)
-                                                                            .with(merge_request.id)
-      end
-
-      context 'when merge request has scan_finding rules' do
-        before do
-          create(:report_approver_rule, :scan_finding, merge_request: merge_request)
-        end
-
-        it 'enqueues SyncPreexistingStatesApprovalRulesWorker worker' do
           execute
-
-          expect(Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesWorker).to(
-            have_received(:perform_async).with(merge_request.id)
-          )
         end
       end
 
-      context 'when merge request has license_finding rules' do
+      context 'when Duo Code Review bot is assigned as a reviewer' do
+        let(:duo_user_id) { 1234 }
+
         before do
-          create(:report_approver_rule, :license_scanning, merge_request: merge_request)
+          merge_request.reviewers = [::Users::Internal.duo_code_review_bot]
         end
 
-        it 'enqueues SyncPreexistingStatesApprovalRulesWorker worker' do
-          execute
+        context 'when AI review feature is not allowed' do
+          let(:ai_review_allowed) { false }
 
-          expect(Security::ScanResultPolicies::SyncPreexistingStatesApprovalRulesWorker).to(
-            have_received(:perform_async).with(merge_request.id)
-          )
-        end
-      end
-    end
+          it 'does not call ::Llm::ReviewMergeRequestService' do
+            expect(Llm::ReviewMergeRequestService).not_to receive(:new)
 
-    context 'when merge request has any_merge_request rules' do
-      before do
-        create(:report_approver_rule, :any_merge_request, merge_request: merge_request)
-      end
-
-      it 'enqueues SyncAnyMergeRequestApprovalRulesWorker worker' do
-        execute
-
-        expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).to(
-          have_received(:perform_async).with(merge_request.id)
-        )
-      end
-    end
-
-    describe 'suggested reviewers' do
-      before do
-        allow(MergeRequests::FetchSuggestedReviewersWorker).to receive(:perform_async)
-        allow(merge_request).to receive(:ensure_merge_request_diff)
-      end
-
-      context 'when suggested reviewers is available for project' do
-        before do
-          allow(project).to receive(:can_suggest_reviewers?).and_return(true)
-        end
-
-        context 'when merge request can suggest reviewers' do
-          before do
-            allow(merge_request).to receive(:can_suggest_reviewers?).and_return(true)
-          end
-
-          it 'calls fetch worker for the merge request' do
             execute
-
-            expect(merge_request).to have_received(:ensure_merge_request_diff).ordered
-            expect(MergeRequests::FetchSuggestedReviewersWorker).to have_received(:perform_async)
-              .with(merge_request.id)
-              .ordered
           end
         end
 
-        context 'when merge request cannot suggest reviewers' do
-          before do
-            allow(merge_request).to receive(:can_suggest_reviewers?).and_return(false)
-          end
+        context 'when AI review feature is allowed' do
+          let(:ai_review_allowed) { true }
 
-          it 'does not call fetch worker for the merge request' do
+          it 'calls ::Llm::ReviewMergeRequestService' do
+            expect_next_instance_of(Llm::ReviewMergeRequestService, current_user, merge_request) do |svc|
+              expect(svc).to receive(:execute)
+            end
+
             execute
-
-            expect(MergeRequests::FetchSuggestedReviewersWorker).not_to have_received(:perform_async)
-          end
-        end
-      end
-
-      context 'when suggested reviewers is not available for project' do
-        before do
-          allow(project).to receive(:can_suggest_reviewers?).and_return(false)
-        end
-
-        context 'when merge request can suggest reviewers' do
-          before do
-            allow(merge_request).to receive(:can_suggest_reviewers?).and_return(true)
-          end
-
-          it 'does not call fetch worker for the merge request' do
-            execute
-
-            expect(MergeRequests::FetchSuggestedReviewersWorker).not_to have_received(:perform_async)
           end
         end
       end
@@ -172,10 +90,14 @@ RSpec.describe MergeRequests::AfterCreateService, feature_category: :code_review
 
     describe 'usage activity tracking' do
       let(:user) { merge_request.author }
+      let(:event_name) { 'users_creating_merge_requests_with_security_policies' }
 
       context 'when project has no security policy configuration' do
-        it_behaves_like "doesn't track govern usage service event",
-          'users_creating_merge_requests_with_security_policies'
+        it "doesn't count event users_creating_merge_requests_with_security_policies" do
+          expect(Gitlab::UsageDataCounters::HLLRedisCounter).not_to receive(:track_event).with(event_name, any_args)
+
+          execute
+        end
       end
 
       context 'with project security_orchestration_policy_configuration' do
@@ -184,7 +106,12 @@ RSpec.describe MergeRequests::AfterCreateService, feature_category: :code_review
           create(:scan_result_policy_read, security_orchestration_policy_configuration: configuration, project: project)
         end
 
-        it_behaves_like 'tracks govern usage service event', 'users_creating_merge_requests_with_security_policies'
+        it 'tracks users_creating_merge_requests_with_security_policies counter' do
+          allow(Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event)
+          expect(Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event).with(event_name, values: user.id)
+
+          execute
+        end
       end
 
       context "with group security_orchestration_policy_configuration" do
@@ -195,7 +122,12 @@ RSpec.describe MergeRequests::AfterCreateService, feature_category: :code_review
           project.update!(namespace: configuration.namespace)
         end
 
-        it_behaves_like 'tracks govern usage service event', 'users_creating_merge_requests_with_security_policies'
+        it 'tracks users_creating_merge_requests_with_security_policies counter' do
+          allow(Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event)
+          expect(Gitlab::UsageDataCounters::HLLRedisCounter).to receive(:track_event).with(event_name, values: user.id)
+
+          execute
+        end
       end
     end
 

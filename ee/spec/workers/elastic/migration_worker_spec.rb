@@ -6,17 +6,24 @@ RSpec.describe Elastic::MigrationWorker, feature_category: :global_search do
   subject(:worker) { described_class.new }
 
   let(:logger) { ::Gitlab::Elasticsearch::Logger.build }
+  let(:helper) { ::Gitlab::Elastic::Helper.default }
+
+  before do
+    allow(Search::ClusterHealthCheck::Elastic).to receive(:healthy?).and_return(true)
+    allow(::Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
+    allow(helper).to receive_messages(unsupported_version?: false, alias_exists?: true, migrations_index_exists?: true)
+  end
 
   describe '#perform' do
-    let(:migration) { Elastic::DataMigrationService.migrations.last }
+    let(:migration) { Elastic::DataMigrationService.migrations(exclude_skipped: true).last }
 
     before do
       stub_ee_application_setting(elasticsearch_indexing: true)
     end
 
-    context 'when Feature Flag `elastic_migration_worker` is disabled' do
+    context 'when application setting `elastic_migration_worker_enabled` is false' do
       before do
-        stub_feature_flags(elastic_migration_worker: false)
+        stub_ee_application_setting(elastic_migration_worker_enabled: false)
       end
 
       it 'returns with no execution' do
@@ -37,12 +44,8 @@ RSpec.describe Elastic::MigrationWorker, feature_category: :global_search do
     end
 
     context 'when on an unsupported elasticsearch version' do
-      let(:helper) { Gitlab::Elastic::Helper.default }
-
       before do
-        allow(Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
         allow(helper).to receive(:unsupported_version?).and_return(true)
-        allow(helper).to receive(:alias_exists?).and_return(true)
       end
 
       it 'pauses indexing and does not execute migration' do
@@ -53,14 +56,9 @@ RSpec.describe Elastic::MigrationWorker, feature_category: :global_search do
     end
 
     context 'when cluster is unhealthy' do
-      let(:helper) { Gitlab::Elastic::Helper.default }
-
       before do
-        allow(Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
         allow(Search::ClusterHealthCheck::Elastic).to receive(:healthy?).and_return(false)
         allow(::Gitlab::Elasticsearch::Logger).to receive(:build).and_return(logger)
-        allow(helper).to receive(:unsupported_version?).and_return(false)
-        allow(helper).to receive(:alias_exists?).and_return(true)
       end
 
       it 'raises an error and does not execute migration' do
@@ -71,15 +69,6 @@ RSpec.describe Elastic::MigrationWorker, feature_category: :global_search do
     end
 
     context 'when reindexing task is in progress' do
-      let(:helper) { Gitlab::Elastic::Helper.default }
-
-      before do
-        allow(Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
-        allow(Search::ClusterHealthCheck::Elastic).to receive(:healthy?).and_return(false)
-        allow(helper).to receive(:unsupported_version?).and_return(false)
-        allow(helper).to receive(:alias_exists?).and_return(true)
-      end
-
       it 'returns without execution' do
         create(:elastic_reindexing_task)
 
@@ -94,11 +83,13 @@ RSpec.describe Elastic::MigrationWorker, feature_category: :global_search do
           allow(Elastic::MigrationRecord).to receive(:current_migration).and_return(migration)
         end
 
-        it 'creates an index if it does not exist' do
-          Gitlab::Elastic::Helper.default.delete_migrations_index
+        context 'when migrations index does not exist' do
+          it 'skips execution' do
+            allow(helper).to receive(:migrations_index_exists?).and_return(false)
+            expect(helper).not_to receive(:create_migrations_index)
 
-          expect { worker.perform }
-            .to change { Gitlab::Elastic::Helper.default.migrations_index_exists? }.from(false).to(true)
+            expect(worker.perform).to be_falsey
+          end
         end
 
         context 'when migration is halted' do
@@ -135,9 +126,7 @@ RSpec.describe Elastic::MigrationWorker, feature_category: :global_search do
 
         context 'when executing migration with retry_on_failure set' do
           before do
-            allow(migration).to receive(:started?).and_return(true)
-            allow(migration).to receive(:retry_on_failure?).and_return(true)
-            allow(migration).to receive(:max_attempts).and_return(2)
+            allow(migration).to receive_messages(started?: true, retry_on_failure?: true, max_attempts: 2)
             allow(migration).to receive(:migrate).and_raise(StandardError)
             allow(::Gitlab::Elasticsearch::Logger).to receive(:build).and_return(logger)
           end
@@ -161,11 +150,9 @@ RSpec.describe Elastic::MigrationWorker, feature_category: :global_search do
 
         context 'for migration process' do
           before do
-            allow(migration).to receive(:started?).and_return(started)
-            allow(migration).to receive(:completed?).and_return(completed)
-            allow(migration).to receive(:batched?).and_return(batched)
             # retry_on_failure is tested in the context above
-            allow(migration).to receive(:retry_on_failure?).and_return(false)
+            allow(migration).to receive_messages(started?: started, completed?: completed, batched?: batched,
+              retry_on_failure?: false)
           end
 
           using RSpec::Parameterized::TableSyntax
@@ -235,15 +222,12 @@ RSpec.describe Elastic::MigrationWorker, feature_category: :global_search do
           end
 
           context 'when space_requirements migration option is set' do
-            let(:helper) { Gitlab::Elastic::Helper.default }
             let(:started) { false }
             let(:completed) { false }
             let(:batched) { false }
 
             before do
-              allow(Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
-              allow(migration).to receive(:space_requirements?).and_return(true)
-              allow(migration).to receive(:space_required_bytes).and_return(10)
+              allow(migration).to receive_messages(space_requirements?: true, space_required_bytes: 10)
             end
 
             it 'halts the migration if there is not enough space' do
@@ -278,7 +262,7 @@ RSpec.describe Elastic::MigrationWorker, feature_category: :global_search do
 
       context 'when there are no unexecuted migrations' do
         before do
-          allow(worker).to receive(:current_migration).and_return(nil)
+          allow(Elastic::MigrationRecord).to receive(:current_migration).and_return(nil)
         end
 
         it 'skips execution' do
@@ -289,18 +273,10 @@ RSpec.describe Elastic::MigrationWorker, feature_category: :global_search do
       end
 
       context 'when there are no executed migrations' do
-        let(:helper) { Gitlab::Elastic::Helper.default }
-
         before do
-          allow(Gitlab::Elastic::Helper).to receive(:default).and_return(helper)
-          allow(Search::ClusterHealthCheck::Elastic).to receive(:healthy?).and_return(true)
-          allow(helper).to receive(:unsupported_version?).and_return(false)
-          allow(helper).to receive(:alias_exists?).and_return(true)
           allow(Elastic::MigrationRecord).to receive(:load_versions).and_return([])
           allow(Elastic::DataMigrationService).to receive(:migrations).and_return([migration])
-          allow(migration).to receive(:space_requirements?).and_return(false)
-          allow(migration).to receive(:started?).and_return(false)
-          allow(migration).to receive(:batched?).and_return(false)
+          allow(migration).to receive_messages(space_requirements?: false, started?: false, batched?: false)
         end
 
         it 'executes the first migration' do

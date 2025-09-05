@@ -36,7 +36,9 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
   end
 
   describe '.update_policy_configuration' do
-    subject(:execute) { worker.update_policy_configuration(configuration) }
+    let(:force_resync) { false }
+
+    subject(:execute) { worker.update_policy_configuration(configuration, force_resync) }
 
     context 'when policy is valid' do
       let(:rules) do
@@ -45,6 +47,7 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
 
       let(:active_policies) do
         {
+          experiments: policy_experiments,
           scan_execution_policy: [
             {
               name: 'Scheduled DAST 1',
@@ -68,26 +71,33 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
         }
       end
 
+      let(:policy_experiments) do
+        {
+          'test_feature' => {
+            'enabled' => true,
+            'configuration' => { 'option' => 'value' }
+          }
+        }
+      end
+
       it 'updates configuration.configured_at to the current time', :freeze_time do
-        expect { execute }.to change { configuration.configured_at }.from(nil).to(Time.current)
+        expect { execute }.to change { configuration.reload.configured_at }.from(nil).to(Time.current)
       end
 
-      it 'executes SyncScanResultPoliciesService' do
-        expect_next_instance_of(
-          Security::SecurityOrchestrationPolicies::SyncScanResultPoliciesService, configuration
-        ) do |service|
-          expect(service).to receive(:execute).with(no_args)
-        end
+      # This spec ensures that `configured_at` is updated before enqueuing the `PersistSecurityPoliciesWorker`
+      # as we fetch the `latest_commit_before_configured_at` inside `CollectPoliciesAuditEvents`.
+      it 'updates the configuration.configured_at before enqueuing PersistSecurityPoliciesWorker', :freeze_time do
+        expect(configuration).to receive(:update!).with(experiments: anything).ordered.and_call_original
 
-        execute
-      end
+        expect(configuration).to receive(:update!)
+          .with(configured_at: Time.current)
+          .ordered
+          .and_call_original
 
-      it 'executes ComplianceFrameworks::SyncService' do
-        expect_next_instance_of(
-          Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService, configuration
-        ) do |service|
-          expect(service).to receive(:execute).with(no_args)
-        end
+        expect(Security::PersistSecurityPoliciesWorker).to receive(:perform_async)
+          .with(configuration.id, { 'force_resync' => false })
+          .ordered
+          .and_call_original
 
         execute
       end
@@ -112,6 +122,20 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
         execute
       end
 
+      it 'persists experiments from policy' do
+        expect { execute }.to change { configuration.reload.experiments }.from({}).to(policy_experiments)
+      end
+
+      context 'when policy has no experiments' do
+        let(:policy_experiments) { nil }
+
+        it 'does not invoke Security::SecurityOrchestrationPolicies::UpdateExperimentsService' do
+          expect(Security::SecurityOrchestrationPolicies::UpdateExperimentsService).not_to receive(:new)
+
+          execute
+        end
+      end
+
       describe "policy persistence" do
         let(:persistence_worker) { Security::PersistSecurityPoliciesWorker }
 
@@ -122,20 +146,31 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
             end
 
             it 'does not persist policies' do
-              expect(persistence_worker).not_to receive(:perform_async).with(configuration.id)
+              expect(persistence_worker).not_to receive(:perform_async).with(configuration.id,
+                { 'force_resync' => false })
 
               execute
             end
 
             it 'does not process policy' do
               expect(Security::SecurityOrchestrationPolicies::ProcessRuleService).not_to receive(:new)
-              expect(Security::SecurityOrchestrationPolicies::SyncScanResultPoliciesService).not_to receive(:new)
-              expect(Security::SecurityOrchestrationPolicies::SyncScanResultPoliciesProjectService).not_to receive(:new)
               expect(Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService).not_to receive(:new)
 
-              expect { execute }
-                .to not_change(Security::OrchestrationPolicyRuleSchedule, :count)
-                .and not_change { configuration.reload.configured_at }
+              expect { execute }.to not_change(Security::OrchestrationPolicyRuleSchedule, :count)
+            end
+
+            it 'updates configuration.configured_at to the current time', :freeze_time do
+              expect { execute }.to change { configuration.reload.configured_at }.from(nil).to(Time.current)
+            end
+
+            context 'when force_resync is true' do
+              let(:force_resync) { true }
+
+              it 'persists policies' do
+                expect(persistence_worker).to receive(:perform_async).with(configuration.id, { 'force_resync' => true })
+
+                execute
+              end
             end
           end
 
@@ -145,7 +180,7 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
             end
 
             it 'persists policies' do
-              expect(persistence_worker).to receive(:perform_async).with(configuration.id)
+              expect(persistence_worker).to receive(:perform_async).with(configuration.id, { 'force_resync' => false })
 
               execute
             end
@@ -154,18 +189,6 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
 
         context "with project-level configuration" do
           include_examples "persist policies"
-
-          context "with feature disabled" do
-            before do
-              stub_feature_flags(security_policies_sync: false)
-            end
-
-            it "does not persist policies" do
-              expect(persistence_worker).not_to receive(:perform_async)
-
-              execute
-            end
-          end
         end
 
         context "with group-level configuration" do
@@ -176,18 +199,6 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
           end
 
           include_examples "persist policies"
-
-          context "with feature disabled" do
-            before do
-              stub_feature_flags(security_policies_sync_group: false)
-            end
-
-            it "does not persist policies" do
-              expect(persistence_worker).not_to receive(:perform_async)
-
-              execute
-            end
-          end
         end
       end
 
@@ -199,7 +210,7 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
         it 'deletes existing rule schedules', :freeze_time do
           execute
 
-          Security::OrchestrationPolicyRuleSchedule.all.each do |rule_schedule|
+          Security::OrchestrationPolicyRuleSchedule.all.find_each do |rule_schedule|
             expect(rule_schedule.created_at).to eq(Time.current)
           end
         end
@@ -235,12 +246,75 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
 
       it 'does not execute process for any policy' do
         expect(Security::SecurityOrchestrationPolicies::ProcessRuleService).not_to receive(:new)
-        expect(Security::SecurityOrchestrationPolicies::SyncScanResultPoliciesService).not_to receive(:new)
-        expect(Security::SecurityOrchestrationPolicies::SyncScanResultPoliciesProjectService).not_to receive(:new)
-        expect(Security::SecurityOrchestrationPolicies::ComplianceFrameworks::SyncService).not_to receive(:new)
 
         expect { execute }.to change(Security::OrchestrationPolicyRuleSchedule, :count).by(-1)
         expect(configuration.reload.configured_at).to be_like_time(Time.current)
+      end
+
+      describe 'auditing invalid policy yaml' do
+        let(:audit_service) do
+          Security::SecurityOrchestrationPolicies::CollectPolicyYamlInvalidatedAuditEventService.new(
+            configuration
+          )
+        end
+
+        before do
+          allow(Security::SecurityOrchestrationPolicies::CollectPolicyYamlInvalidatedAuditEventService)
+          .to receive(:new).with(configuration).and_return(audit_service)
+        end
+
+        it 'audits the invalid policy yaml' do
+          expect(audit_service).to receive(:execute)
+
+          execute
+        end
+
+        context 'when there is an error' do
+          before do
+            allow(audit_service).to receive(:execute).and_raise(StandardError)
+            allow(Gitlab::ErrorTracking).to receive(:track_exception).and_call_original
+          end
+
+          it 'tracks the error error and proceeds' do
+            expect(Gitlab::ErrorTracking).to receive(:track_exception).with(
+              an_instance_of(StandardError),
+              security_policy_management_project_id: configuration.security_policy_management_project.id,
+              configuration_id: configuration.id
+            )
+
+            expect { execute }.not_to raise_error
+          end
+        end
+
+        context 'when policy project is linked to multiple projects' do
+          let_it_be(:policy_project) { create(:project) }
+          let_it_be(:policy_configuration) do
+            create(:security_orchestration_policy_configuration,
+              created_at: 5.minutes.ago,
+              security_policy_management_project: policy_project)
+          end
+
+          let_it_be(:another_policy_configuration) do
+            create(:security_orchestration_policy_configuration,
+              created_at: 10.minutes.ago,
+              security_policy_management_project: policy_project)
+          end
+
+          subject(:execute) do
+            worker.update_policy_configuration(policy_configuration)
+            worker.update_policy_configuration(another_policy_configuration)
+          end
+
+          it 'collects invalid policy yaml event for the first policy configuration only' do
+            expect(Security::SecurityOrchestrationPolicies::CollectPolicyYamlInvalidatedAuditEventService)
+              .to receive(:new).once.with(another_policy_configuration)
+
+            expect(Security::SecurityOrchestrationPolicies::CollectPolicyYamlInvalidatedAuditEventService)
+              .not_to receive(:new).with(policy_configuration)
+
+            execute
+          end
+        end
       end
 
       context 'with existing policy reads' do

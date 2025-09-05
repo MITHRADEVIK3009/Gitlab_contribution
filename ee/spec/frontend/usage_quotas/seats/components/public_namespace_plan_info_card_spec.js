@@ -4,11 +4,13 @@ import { GlSprintf } from '@gitlab/ui';
 import Tracking from '~/tracking';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import SubscriptionUsageStatisticsCard from 'ee/usage_quotas/seats/components/public_namespace_plan_info_card.vue';
-import { EXPLORE_PAID_PLANS_CLICKED, PLAN_CODE_FREE } from 'ee/usage_quotas/seats/constants';
+import { EXPLORE_PAID_PLANS_CLICKED } from 'ee/usage_quotas/seats/constants';
 import waitForPromises from 'helpers/wait_for_promises';
 import { createMockClient } from 'helpers/mock_apollo_helper';
-import getGitlabSubscriptionQuery from 'ee/fulfillment/shared_queries/gitlab_subscription.query.graphql';
-import { getMockSubscriptionData } from 'ee_jest/usage_quotas/seats/mock_data';
+import {
+  createMockFreeSubscription,
+  createMockUltimateSubscription,
+} from 'ee_jest/usage_quotas/seats/mock_data';
 
 Vue.use(VueApollo);
 
@@ -16,26 +18,31 @@ describe('PublicNamespacePlanInfoCard', () => {
   let wrapper;
 
   const explorePlansPath = 'https://gitlab.com/explore-plans-path';
-  const namespaceId = '16';
+  const namespaceId = 16;
 
   const findExplorePaidPlansButton = () => wrapper.findByTestId('explore-plans');
   const findDescriptionTitle = () => wrapper.findByTestId('title');
   const findFreePlanInfo = () => wrapper.findByTestId('free-plan-info');
 
+  const defaultSubscriptionPlanData = createMockUltimateSubscription();
+  const freeSubscriptionPlanData = createMockFreeSubscription();
+
   const createMockApolloProvider = ({ subscriptionData }) => {
-    const mockGitlabClient = createMockClient();
+    const resolvers = {
+      Query: {
+        subscription: () => subscriptionData,
+      },
+    };
+
+    const mockGitlabClient = createMockClient([], resolvers);
+
     const mockApollo = new VueApollo({
       defaultClient: mockGitlabClient,
-    });
-
-    mockApollo.clients.defaultClient.cache.writeQuery({
-      query: getGitlabSubscriptionQuery,
-      data: subscriptionData,
     });
     return mockApollo;
   };
 
-  const createWrapper = ({ subscriptionData = {}, provide = {} } = {}) => {
+  const createWrapper = ({ subscriptionData = defaultSubscriptionPlanData, provide = {} } = {}) => {
     const apolloProvider = createMockApolloProvider({ subscriptionData });
     wrapper = shallowMountExtended(SubscriptionUsageStatisticsCard, {
       apolloProvider,
@@ -82,7 +89,7 @@ describe('PublicNamespacePlanInfoCard', () => {
 
   describe('when has a free plan', () => {
     beforeEach(() => {
-      const subscriptionData = getMockSubscriptionData({ code: PLAN_CODE_FREE, name: 'Free' });
+      const subscriptionData = freeSubscriptionPlanData;
       return createWrapper({ subscriptionData });
     });
 
@@ -91,7 +98,7 @@ describe('PublicNamespacePlanInfoCard', () => {
     });
 
     it('renders the title', () => {
-      expect(findDescriptionTitle().text()).toBe('Free Plan');
+      expect(findDescriptionTitle().text().replace(/\s+/g, ' ')).toContain('Free Plan');
     });
 
     it('renders the free plan info', () => {
@@ -103,8 +110,8 @@ describe('PublicNamespacePlanInfoCard', () => {
 
   describe('when clicking on `Explore paid plans`', () => {
     beforeEach(() => {
-      const subscriptionData = getMockSubscriptionData({ code: PLAN_CODE_FREE, name: 'Free' });
       jest.spyOn(Tracking, 'event');
+      const subscriptionData = freeSubscriptionPlanData;
       return createWrapper({ subscriptionData });
     });
 

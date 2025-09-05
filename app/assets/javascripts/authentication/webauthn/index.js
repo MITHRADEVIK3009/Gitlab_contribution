@@ -63,7 +63,7 @@ export const initVueWebauthnPasskeyAuthenticate = () => {
     return false;
   }
 
-  const { targetPath, renderRememberMe, rememberMe } = el.dataset;
+  const { targetPath } = el.dataset;
 
   return new Vue({
     el,

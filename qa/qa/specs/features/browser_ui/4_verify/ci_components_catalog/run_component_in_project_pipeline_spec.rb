@@ -29,7 +29,7 @@ module QA
                 default: "#{test_stage}"
           ---
           my-component:
-            script: echo $[[ inputs.secret-phrase ]]
+            script: echo $[[ inputs.secret-phrase | shellescape ]]
         YAML
       end
 

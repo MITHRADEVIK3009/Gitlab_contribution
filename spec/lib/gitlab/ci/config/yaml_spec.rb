@@ -55,7 +55,7 @@ RSpec.describe Gitlab::Ci::Config::Yaml, feature_category: :pipeline_composition
 
         test:
           script:
-            - echo "with compiler $[[ inputs.compiler | expand_vars ]] and level $[[ inputs.optimization_level ]]"
+            - echo "with compiler "$[[ inputs.compiler | expand_vars | shellescape ]]" and level $[[ inputs.optimization_level ]]"
         YAML
       end
 
@@ -76,7 +76,7 @@ RSpec.describe Gitlab::Ci::Config::Yaml, feature_category: :pipeline_composition
       it 'loads a YAML file with inputs' do
         expect(config).to eq(
           test: {
-            script: ['echo "with compiler g++ and level 1"']
+            script: ['echo "with compiler "g++" and level 1"']
           }
         )
       end
@@ -89,7 +89,7 @@ RSpec.describe Gitlab::Ci::Config::Yaml, feature_category: :pipeline_composition
         it 'loads the YAML config file, expands the variable and interpolates the input(s)' do
           expect(config).to eq(
             test: {
-              script: ['echo "with compiler c++ and level 2"']
+              script: ['echo "with compiler "c++" and level 2"']
             }
           )
         end
@@ -114,7 +114,7 @@ RSpec.describe Gitlab::Ci::Config::Yaml, feature_category: :pipeline_composition
         it 'works with empty inputs and variables' do
           expect(config).to eq(
             test: {
-              script: ['echo "with compiler gcc and level 0"']
+              script: ['echo "with compiler "gcc" and level 0"']
             }
           )
         end
@@ -126,7 +126,7 @@ RSpec.describe Gitlab::Ci::Config::Yaml, feature_category: :pipeline_composition
         it 'works with only inputs parameter' do
           expect(config).to eq(
             test: {
-              script: ['echo "with compiler clang and level 3"']
+              script: ['echo "with compiler "clang" and level 3"']
             }
           )
         end

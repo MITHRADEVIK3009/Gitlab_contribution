@@ -46,14 +46,14 @@ variables:
 "$[[ inputs.job_prefix ]]-build":
   stage: $[[ inputs.job_stage ]]
   script:
-    - echo "Building with $[[ inputs.compiler ]] and optimization level $[[ inputs.optimization_level ]]"
-    - echo "$[[ inputs.version ]]"
+    - echo "Building with "$[[ inputs.compiler | shellescape ]]" and optimization level $[[ inputs.optimization_level ]]"
+    - echo $[[ inputs.version | shellescape ]]
   parallel: $[[ inputs.parallel_jobs ]]
 
 "$[[ inputs.job_prefix ]]-test":
   stage: $[[ inputs.job_stage ]]
   script:
-    - echo "Testing with $[[ inputs.test_framework | expand_vars ]]"
+    - echo "Testing with "$[[ inputs.test_framework | expand_vars | shellescape ]]
     - if [ $[[ inputs.coverage_enabled ]] == true ]; then echo "Coverage is enabled"; fi
   allow_failure: $[[ inputs.allow_failure ]]
 

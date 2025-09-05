@@ -237,7 +237,7 @@ RSpec.describe Gitlab::Ci::Config::External::File::Local, feature_category: :pip
               website:
           ---
           test:
-            script: cap deploy $[[ inputs.website ]]
+            script: cap deploy $[[ inputs.website | shellescape ]]
         YAML
       end
 

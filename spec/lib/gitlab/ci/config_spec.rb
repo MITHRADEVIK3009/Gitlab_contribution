@@ -1017,7 +1017,7 @@ RSpec.describe Gitlab::Ci::Config, feature_category: :pipeline_composition do
           "my-job-test": a_hash_including(
             stage: 'deploy',
             script: [
-              'echo "Testing with $TEST_FRAMEWORK"',
+              'echo "Testing with "\\$TEST_FRAMEWORK',
               'if [ false == true ]; then echo "Coverage is enabled"; fi'
             ]
           ),

@@ -15,7 +15,7 @@ RSpec.describe Gitlab::Ci::Config::Interpolation::Template, feature_category: :p
       name: $[[ inputs.key ]]
       parallel: $[[ inputs.parallel ]]
       allow_failure: $[[ inputs.allow_failure ]]
-      script: 'echo "This job makes $[[ inputs.parallel ]] jobs for the $[[ inputs.env ]] env"'
+      script: 'echo "This job makes $[[ inputs.parallel ]] jobs for the "$[[ inputs.env | shellescape ]]" env"'
     CFG
   end
 
@@ -24,7 +24,7 @@ RSpec.describe Gitlab::Ci::Config::Interpolation::Template, feature_category: :p
   end
 
   it 'collects interpolation blocks' do
-    expect(subject.size).to eq 4
+    expect(subject.size).to eq 5
   end
 
   it 'interpolates the values properly' do
@@ -37,7 +37,7 @@ RSpec.describe Gitlab::Ci::Config::Interpolation::Template, feature_category: :p
       name: abc
       parallel: 6
       allow_failure: true
-      script: 'echo "This job makes 6 jobs for the dev env"'
+      script: 'echo "This job makes 6 jobs for the "dev" env"'
     RESULT
   end
 

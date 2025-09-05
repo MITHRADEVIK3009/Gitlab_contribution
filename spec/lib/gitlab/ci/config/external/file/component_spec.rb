@@ -197,7 +197,7 @@ RSpec.describe Gitlab::Ci::Config::External::File::Component, feature_category: 
               env:
           ---
           deploy:
-            script: deploy $[[ inputs.env ]]
+            script: deploy $[[ inputs.env | shellescape ]]
         YAML
       end
 

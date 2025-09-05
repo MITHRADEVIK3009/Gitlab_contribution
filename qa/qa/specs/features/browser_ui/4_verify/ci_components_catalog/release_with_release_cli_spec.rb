@@ -163,7 +163,7 @@ module QA
                     default: json
               ---
               my-scanner:
-                script: my-scan --output $[[ inputs.scanner-output ]]
+                script: my-scan --output $[[ inputs.scanner-output | shellescape ]]
             YAML
           }
         ])

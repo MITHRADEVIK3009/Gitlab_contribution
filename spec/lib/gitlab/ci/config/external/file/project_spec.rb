@@ -309,7 +309,7 @@ RSpec.describe Gitlab::Ci::Config::External::File::Project, feature_category: :p
               name:
           ---
           rspec:
-            script: rspec --suite $[[ inputs.name ]]
+            script: rspec --suite $[[ inputs.name | shellescape ]]
         YAML
       end
 

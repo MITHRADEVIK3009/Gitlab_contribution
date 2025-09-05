@@ -101,7 +101,7 @@ RSpec.describe 'Creating a pipeline that includes CI components', feature_catego
               ---
               test:
                 stage: $[[ inputs.stage ]]
-                script: rspec --suite $[[ inputs.suite ]]
+                script: rspec --suite $[[ inputs.suite | shellescape ]]
         YAML
       end
 

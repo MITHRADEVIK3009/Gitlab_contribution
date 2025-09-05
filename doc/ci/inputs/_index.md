@@ -74,7 +74,7 @@ spec:
 ---
 scan-website:
   stage: $[[ inputs.job-stage ]]
-  script: ./scan-website $[[ inputs.environment ]]
+  script: ./scan-website $[[ inputs.environment | shellescape ]]
 ```
 
 In this example, the inputs are `job-stage` and `environment`.
@@ -146,8 +146,8 @@ spec:
 "$[[ inputs.job-prefix ]]-scan-website":
   stage: $[[ inputs.job-stage ]]
   script:
-    - echo "scanning website -e $[[ inputs.environment ]] -c $[[ inputs.concurrency ]] -v $[[ inputs.version ]]"
-    - if $[[ inputs.export_results ]]; then echo "export results"; fi
+    - echo "scanning website -e $[[ inputs.environment | shellescape ]] -c $[[ inputs.concurrency | shellescape ]] -v $[[ inputs.version | shellescape ]]"
+    - if $[[ inputs.export_results | shellescape ]]; then echo "export results"; fi
 ```
 
 In this example:
@@ -430,7 +430,7 @@ spec:
 ---
 
 test-job:
-  script: echo $[[ inputs.test | expand_vars | truncate(5,8) ]]
+  script: echo $[[ inputs.test | expand_vars | truncate(5,8) | shellescape ]]
 ```
 
 In this example, assuming the input uses the default value and `$MY_VAR` is an unmasked project variable with value `my value`:
@@ -465,11 +465,19 @@ spec:
 ---
 
 test-job:
-  script: echo $[[ inputs.test | expand_vars ]]
+  script: echo $[[ inputs.test | expand_vars | shellescape ]]
 ```
 
 In this example, if `$MY_VAR` is unmasked (exposed in job logs) with a value of `my value`, then the input
-would expand to `test my value`.
+would expand to `test\\ my\\ value` and be output as `test my value`.
+
+{{< alert type="note" >}}
+
+The order in which functions are chained is important here:
+`expand_vars` must be called before `shellescape`.
+Otherwise `shellescape` would escape the `$` first and `expand_vars` would do nothing for `\\$MY_VAR`.
+
+{{< /alert >}}
 
 #### `truncate`
 

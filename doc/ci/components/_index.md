@@ -561,7 +561,7 @@ For example, use `inputs` instead of variables to configure a scanner's output f
         default: json
   ---
   my-scanner:
-    script: my-scan --output $[[ inputs.scanner-output ]]
+    script: my-scan --output $[[ inputs.scanner-output | shellescape ]]
   ```
 
 - In the project using the component:

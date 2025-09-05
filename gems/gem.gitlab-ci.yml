@@ -45,7 +45,7 @@ include:
     paths:
       - "$[[inputs.gem_path_prefix]]$[[inputs.gem_name]]/vendor/ruby"
   before_script:
-    - cd $[[inputs.gem_path_prefix]]$[[inputs.gem_name]]
+    - cd $[[inputs.gem_path_prefix | shellescape]]$[[inputs.gem_name | shellescape]]
     - ruby -v                                   # Print out ruby version for debugging
     - gem update --system
     - bundle_version=$(grep -A 1 "BUNDLED WITH" Gemfile.lock | tail -n 1 | sed -e 's/[[:space:]]//')
@@ -76,7 +76,7 @@ validate-gem:
     # Validate all gems stored in `gems/`.
     - if: "'$[[inputs.gem_path_prefix]]' == 'gems/'"
   script:
-    - $CI_PROJECT_DIR/scripts/validate-monorepo-gem "$[[inputs.gem_name]]"
+    - $CI_PROJECT_DIR/scripts/validate-monorepo-gem $[[inputs.gem_name | shellescape]]
 
 validate-gemfile-lock:
   extends: .ruby_matrix

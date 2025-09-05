@@ -989,7 +989,7 @@ spec:
 
 scan-website:
   stage: $[[ inputs.job-stage ]]
-  script: ./scan-website $[[ inputs.environment ]]
+  script: ./scan-website $[[ inputs.environment | shellescape ]]
 ```
 
 **Additional details**:

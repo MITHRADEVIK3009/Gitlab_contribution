@@ -15,14 +15,14 @@ RSpec.describe Gitlab::Config::Loader::MultiDocYaml, feature_category: :pipeline
             env:
         ---
         test:
-          script: echo "$[[ inputs.env ]]"
+          script: echo $[[ inputs.env | shellescape ]]
         YAML
       end
 
       it 'returns the loaded YAML with all keys as symbols' do
         expect(loader.load!).to contain_exactly(
           { spec: { inputs: { env: nil } } },
-          { test: { script: 'echo "$[[ inputs.env ]]"' } }
+          { test: { script: 'echo $[[ inputs.env | shellescape ]]' } }
         )
       end
     end
@@ -35,14 +35,14 @@ RSpec.describe Gitlab::Config::Loader::MultiDocYaml, feature_category: :pipeline
             test_input:
         --- !test/content
         test_job:
-          script: echo "$[[ inputs.test_input ]]"
+          script: echo $[[ inputs.test_input | shellescape ]]
         YAML
       end
 
       it 'returns the loaded YAML with all keys as symbols' do
         expect(loader.load!).to contain_exactly(
           { spec: { inputs: { test_input: nil } } },
-          { test_job: { script: 'echo "$[[ inputs.test_input ]]"' } }
+          { test_job: { script: 'echo $[[ inputs.test_input | shellescape ]]' } }
         )
       end
     end
@@ -56,14 +56,14 @@ RSpec.describe Gitlab::Config::Loader::MultiDocYaml, feature_category: :pipeline
             test_input:
         --- !test/content
         test_job:
-          script: echo "$[[ inputs.test_input ]]"
+          script: echo $[[ inputs.test_input | shellescape ]]
         YAML
       end
 
       it 'returns the loaded YAML with all keys as symbols' do
         expect(loader.load!).to contain_exactly(
           { spec: { inputs: { test_input: nil } } },
-          { test_job: { script: 'echo "$[[ inputs.test_input ]]"' } }
+          { test_job: { script: 'echo $[[ inputs.test_input | shellescape ]]' } }
         )
       end
     end
@@ -173,14 +173,14 @@ RSpec.describe Gitlab::Config::Loader::MultiDocYaml, feature_category: :pipeline
           test_input:
       --- !test/content
       test_job:
-        script: echo "$[[ inputs.test_input ]]"
+        script: echo $[[ inputs.test_input | shellescape ]]
       YAML
     end
 
     it 'returns the loaded YAML with all keys as strings' do
       expect(loader.load_raw!).to contain_exactly(
         { 'spec' => { 'inputs' => { 'test_input' => nil } } },
-        { 'test_job' => { 'script' => 'echo "$[[ inputs.test_input ]]"' } }
+        { 'test_job' => { 'script' => 'echo $[[ inputs.test_input | shellescape ]]' } }
       )
     end
   end

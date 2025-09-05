@@ -46,7 +46,7 @@ default:
     - "sed -i 's/username: postgres$/username: gitlab/g' config/database.yml"
     - "sed -i 's/password:\\s*$/password: password/g' config/database.yml"
     - "sed -i 's/host: localhost$/host: postgres/g' config/database.yml"
-    - cd $[[inputs.gem_path_prefix]]$[[inputs.gem_name]]
+    - cd $[[inputs.gem_path_prefix | shellescape]]$[[inputs.gem_name | shellescape]]
     - ruby -v                                   # Print out ruby version for debugging
     - bundle_version=$(grep -A 1 "BUNDLED WITH" Gemfile.lock | tail -n 1 | sed -e 's/[[:space:]]//')
     - gem install bundler --version "$bundle_version" --no-document # Bundler is not installed with the image
@@ -76,7 +76,7 @@ validate-gem:
     # Validate all gems stored in `gems/`.
     - if: "'$[[inputs.gem_path_prefix]]' == 'gems/'"
   script:
-    - $CI_PROJECT_DIR/scripts/validate-monorepo-gem "$[[inputs.gem_name]]"
+    - $CI_PROJECT_DIR/scripts/validate-monorepo-gem $[[inputs.gem_name | shellescape]]
 
 validate-gemfile-lock:
   rules:

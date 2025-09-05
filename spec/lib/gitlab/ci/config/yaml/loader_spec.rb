@@ -16,15 +16,15 @@ RSpec.describe ::Gitlab::Ci::Config::Yaml::Loader, feature_category: :pipeline_c
         'my-job-build': {
           stage: 'build',
           script: [
-            'echo "Building with clang and optimization level 3"',
-            'echo "1.0.0"'
+            'echo "Building with "clang" and optimization level 3"',
+            'echo 1.0.0'
           ],
           parallel: 2
         },
         'my-job-test': {
           stage: 'build',
           script: [
-            'echo "Testing with pytest"',
+            'echo "Testing with "pytest',
             'if [ true == true ]; then echo "Coverage is enabled"; fi'
           ],
           allow_failure: false
@@ -137,8 +137,8 @@ RSpec.describe ::Gitlab::Ci::Config::Yaml::Loader, feature_category: :pipeline_c
         ---
         test_job:
           script:
-            - echo "$[[ inputs.first_input ]]"
-            - echo "$[[ inputs.second_input ]]"
+            - echo $[[ inputs.first_input | shellescape ]]
+            - echo $[[ inputs.second_input | shellescape ]]
         YAML
       end
 
@@ -160,7 +160,7 @@ RSpec.describe ::Gitlab::Ci::Config::Yaml::Loader, feature_category: :pipeline_c
         ---
         test_job:
           script:
-            - echo "$[[ inputs.test_input | expand_vars | truncate(0,1) ]]"
+            - echo $[[ inputs.test_input | expand_vars | truncate(0,1) | shellescape ]]
         YAML
       end
 
@@ -204,14 +204,14 @@ RSpec.describe ::Gitlab::Ci::Config::Yaml::Loader, feature_category: :pipeline_c
       ---
       test_job:
         script:
-          - echo "$[[ inputs.test_input ]]"
+          - echo $[[ inputs.test_input | shellescape ]]
       YAML
     end
 
     subject(:result) { described_class.new(yaml).load_uninterpolated_yaml }
 
     it 'returns the config' do
-      expected_content = { test_job: { script: ["echo \"$[[ inputs.test_input ]]\""] } }
+      expected_content = { test_job: { script: ["echo $[[ inputs.test_input | shellescape ]]"] } }
       expect(result).to be_valid
       expect(result.content).to eq(expected_content)
     end

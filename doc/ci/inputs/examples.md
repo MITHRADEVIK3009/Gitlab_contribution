@@ -45,7 +45,7 @@ spec:
     lint-path:
 ---
 "run-$[[ inputs.linter ]]-lint":
-  script: ./lint --$[[ inputs.linter ]] --path=$[[ inputs.lint-path ]]
+  script: ./lint --$[[ inputs.linter | shellescape ]] --path=$[[ inputs.lint-path | shellescape ]]
 ```
 
 ## Reuse configuration in `inputs`

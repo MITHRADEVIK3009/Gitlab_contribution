@@ -138,7 +138,7 @@ RSpec.describe Gitlab::Ci::Config::External::File::Base, feature_category: :pipe
               inputs:
             ---
             run:
-              script: deploy $[[ inputs.abcd ]]
+              script: deploy $[[ inputs.abcd | shellescape ]]
           YAML
         end
 
@@ -156,7 +156,7 @@ RSpec.describe Gitlab::Ci::Config::External::File::Base, feature_category: :pipe
               a: abc
             ---
             run:
-              script: deploy $[[ inputs.abcd ]]
+              script: deploy $[[ inputs.abcd | shellescape ]]
           YAML
         end
 
@@ -173,7 +173,7 @@ RSpec.describe Gitlab::Ci::Config::External::File::Base, feature_category: :pipe
             spec: abcd
             ---
             run:
-              script: deploy $[[ inputs.abcd ]]
+              script: deploy $[[ inputs.abcd | shellescape ]]
           YAML
         end
 

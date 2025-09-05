@@ -54,3 +54,28 @@ export const initWebauthnAuthenticate = () => {
   initLegacyWebauthnAuthenticate();
   initVueWebauthnAuthenticate();
 };
+
+const initVueWebauthnPasskeyAuthenticate = () => {
+  const el = document.getElementById('js-passkey-authentication-webauthn');
+
+  if (!el) {
+    return false;
+  }
+
+  const { targetPath, renderRememberMe, rememberMe } = el.dataset;
+
+  return new Vue({
+    el,
+    name: 'WebAuthnPasskeyRoot',
+    render(createElement) {
+      return createElement(WebAuthnPasskeyAuthenticateVue, {
+        props: {
+          webauthnParams: JSON.parse(gon.webauthn.options),
+          targetPath,
+          renderRememberMe: parseBoolean(renderRememberMe),
+          rememberMe,
+        },
+      });
+    },
+  });
+};

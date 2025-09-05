@@ -5,7 +5,7 @@
   = render 'shared/divider', text: _("or sign in with")
 
 .gl-mt-5.gl-text-center.gl-flex.gl-flex-col.gl-gap-3.js-oauth-login
-  #js-authentication-webauthn{ data: { target_path: session_path(:user), render_remember_me: render_remember_me.to_s } }
+  #js-passkey-authentication-webauthn{ data: { target_path: session_path(:user), render_remember_me: render_remember_me.to_s } }
 
   - if omniauth_enabled? && devise_mapping.omniauthable? && button_based_providers_enabled?
     - enabled_button_based_providers.each do |provider|

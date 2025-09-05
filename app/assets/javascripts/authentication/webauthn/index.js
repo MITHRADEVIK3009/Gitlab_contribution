@@ -73,8 +73,6 @@ export const initVueWebauthnPasskeyAuthenticate = () => {
         props: {
           webauthnParams: JSON.parse(gon.webauthn.options),
           targetPath,
-          renderRememberMe: parseBoolean(renderRememberMe),
-          rememberMe,
         },
       });
     },

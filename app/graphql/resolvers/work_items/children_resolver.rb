@@ -38,13 +38,15 @@ module Resolvers
           sort: sort
         }
 
-        # For group-level work items, don't set group_id to avoid restricting to group-only
-        # Instead, let our Epic expansion logic in WorkItemsFinder handle finding children
-        # across both group and project levels
+        # Provide resource parent context so EE finder can apply
+        # group-aware permission checks and namespace expansion.
         resource_parent = work_item.resource_parent
-        finder_params[:project_id] = resource_parent.id if resource_parent.is_a?(Project)
-        # Note: For group-level parents, we intentionally don't set group_id
-        # to allow finding children in both the group and its projects
+        if resource_parent.is_a?(Project)
+          finder_params[:project_id] = resource_parent.id
+        elsif resource_parent.is_a?(Group)
+          finder_params[:group_id] = resource_parent.id
+          finder_params[:include_descendants] = true
+        end
 
         # Add state filter if provided
         finder_params[:state] = state if state.present? && state.to_s.in?(%w[opened closed])

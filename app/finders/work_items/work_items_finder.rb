@@ -145,12 +145,14 @@ module WorkItems
 
     def should_include_group_items_for_parent_filtering?
       return false unless params[:work_item_parent_ids].present?
+      # When a group context is provided (resolver passes group_id), EE's
+      # WorkItemsFinder handles group-level items and permissions. Avoid
+      # running our expansion path in that case to preserve all filters
+      # (state, label, etc.) applied earlier in the pipeline.
+      return false if params.group
 
       # Check if any of the parent work items are group-level
       WorkItem.has_group_level_parents?(params[:work_item_parent_ids])
-
-      # Always apply our expansion logic when there are group-level parents,
-      # as it seems the EE finder might not be handling this case properly
     end
 
     def expand_items_for_parent_filtering(items)

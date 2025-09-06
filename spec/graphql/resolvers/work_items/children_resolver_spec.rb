@@ -27,6 +27,18 @@ RSpec.describe Resolvers::WorkItems::ChildrenResolver, feature_category: :team_p
       let_it_be(:parent_epic) { create(:work_item, :epic, namespace: group) }
       let_it_be(:epic_child) { create(:work_item, :epic, namespace: group, title: 'Epic Child') }
       let_it_be(:issue_child) { create(:work_item, :issue, project: project, title: 'Issue Child') }
+      let_it_be(:conf_epic_child) { create(:work_item, :epic, :confidential, namespace: group, title: 'Conf Epic') }
+      let_it_be(:conf_issue_child) { create(:work_item, :issue, :confidential, project: project, title: 'Conf Issue') }
+      let_it_be(:closed_epic_child) { create(:work_item, :epic, :closed, namespace: group, title: 'Closed Epic') }
+      let_it_be(:closed_issue_child) { create(:work_item, :issue, :closed, project: project, title: 'Closed Issue') }
+      let_it_be(:conf_closed_epic_child) do
+        create(:work_item, :epic, :confidential, :closed, namespace: group, title: 'Conf Closed Epic')
+      end
+
+      let_it_be(:conf_closed_issue_child) do
+        create(:work_item, :issue, :confidential, :closed, project: project,
+          title: 'Conf Closed Issue')
+      end
 
       let(:hierarchy_widget) { WorkItems::Widgets::Hierarchy.new(parent_epic) }
 
@@ -34,6 +46,12 @@ RSpec.describe Resolvers::WorkItems::ChildrenResolver, feature_category: :team_p
         group.add_developer(current_user)
         create(:parent_link, work_item_parent: parent_epic, work_item: epic_child)
         create(:parent_link, work_item_parent: parent_epic, work_item: issue_child)
+        create(:parent_link, work_item_parent: parent_epic, work_item: conf_epic_child)
+        create(:parent_link, work_item_parent: parent_epic, work_item: conf_issue_child)
+        create(:parent_link, work_item_parent: parent_epic, work_item: closed_epic_child)
+        create(:parent_link, work_item_parent: parent_epic, work_item: closed_issue_child)
+        create(:parent_link, work_item_parent: parent_epic, work_item: conf_closed_epic_child)
+        create(:parent_link, work_item_parent: parent_epic, work_item: conf_closed_issue_child)
       end
 
       before do
@@ -45,6 +63,134 @@ RSpec.describe Resolvers::WorkItems::ChildrenResolver, feature_category: :team_p
         results = resolve_children(hierarchy_widget, { sort: :title_asc })
 
         expect(results).to include(epic_child, issue_child)
+      end
+
+      context 'when handling confidential children visibility' do
+        before do
+          stub_feature_flags(create_group_level_work_items: true)
+          stub_licensed_features(epics: true)
+        end
+
+        it 'excludes confidential children for guest on group and project' do
+          group.members.find_by(user: current_user)&.destroy!
+          project.members.find_by(user: current_user)&.destroy!
+          group.add_guest(current_user)
+          project.add_guest(current_user)
+
+          results = resolve_children(hierarchy_widget, { sort: :title_asc })
+
+          expect(results).not_to include(conf_epic_child)
+          expect(results).not_to include(conf_issue_child)
+          expect(results).to include(epic_child, issue_child)
+        end
+
+        it 'includes confidential children for reporter on group and project' do
+          group.add_reporter(current_user)
+          project.add_reporter(current_user)
+
+          results = resolve_children(hierarchy_widget, { sort: :title_asc })
+
+          expect(results).to include(conf_epic_child)
+          expect(results).to include(conf_issue_child)
+        end
+      end
+
+      context 'when filtering by state for group parent' do
+        before do
+          stub_feature_flags(create_group_level_work_items: true)
+          stub_licensed_features(epics: true)
+        end
+
+        it 'returns only opened children for reporter, including confidential' do
+          group.members.find_by(user: current_user)&.destroy!
+          project.members.find_by(user: current_user)&.destroy!
+          group.add_reporter(current_user)
+          project.add_reporter(current_user)
+
+          results = resolve_children(hierarchy_widget, { sort: :title_asc, state: 'opened' })
+
+          expect(results).to include(epic_child, issue_child, conf_epic_child, conf_issue_child)
+          expect(results).not_to include(closed_epic_child, closed_issue_child, conf_closed_epic_child,
+            conf_closed_issue_child)
+        end
+
+        it 'returns only closed children for reporter, including confidential' do
+          group.members.find_by(user: current_user)&.destroy!
+          project.members.find_by(user: current_user)&.destroy!
+          group.add_reporter(current_user)
+          project.add_reporter(current_user)
+
+          results = resolve_children(hierarchy_widget, { sort: :title_asc, state: 'closed' })
+
+          expect(results).to include(closed_epic_child, closed_issue_child, conf_closed_epic_child,
+            conf_closed_issue_child)
+          expect(results).not_to include(epic_child, issue_child, conf_epic_child, conf_issue_child)
+        end
+
+        it 'excludes confidential children for guest when filtering opened' do
+          group.members.find_by(user: current_user)&.destroy!
+          project.members.find_by(user: current_user)&.destroy!
+          group.add_guest(current_user)
+          project.add_guest(current_user)
+
+          results = resolve_children(hierarchy_widget, { sort: :title_asc, state: 'opened' })
+
+          expect(results).to include(epic_child, issue_child)
+          expect(results).not_to include(conf_epic_child, conf_issue_child, closed_epic_child, closed_issue_child,
+            conf_closed_epic_child, conf_closed_issue_child)
+        end
+
+        it 'excludes confidential children for guest when filtering closed' do
+          group.members.find_by(user: current_user)&.destroy!
+          project.members.find_by(user: current_user)&.destroy!
+          group.add_guest(current_user)
+          project.add_guest(current_user)
+
+          results = resolve_children(hierarchy_widget, { sort: :title_asc, state: 'closed' })
+
+          expect(results).to include(closed_epic_child, closed_issue_child)
+          expect(results).not_to include(conf_closed_epic_child, conf_closed_issue_child, epic_child, issue_child,
+            conf_epic_child, conf_issue_child)
+        end
+      end
+
+      context 'when checking performance with group context' do
+        before_all do
+          stub_feature_flags(create_group_level_work_items: true)
+          stub_licensed_features(epics: true)
+          group.add_reporter(current_user)
+          project.add_reporter(current_user)
+        end
+
+        it 'uses index on parent links and avoids seq scan on that table', :request_store do
+          queries = ActiveRecord::QueryRecorder.new do
+            resolve_children(hierarchy_widget, { sort: :title_asc })
+          end
+
+          main_work_items_queries = queries.log.select do |query|
+            query.include?('SELECT') && query.include?('"issues"') && query.include?('work_item_parent_links')
+          end
+
+          expect(main_work_items_queries).not_to be_empty,
+            "Expected at least one main work items query. Total queries: #{queries.log.size}"
+
+          main_work_items_queries.each do |sql|
+            cleaned_sql = sql.gsub(%r{/\*.*?\*/}, '').strip
+            next if cleaned_sql.empty?
+
+            begin
+              explain_result = ApplicationRecord.connection.execute("EXPLAIN #{cleaned_sql}")
+              query_plan = explain_result.to_a.pluck('QUERY PLAN').join(' ')
+
+              expect(query_plan).to match(/Index (Only )?Scan .* on work_item_parent_links/i),
+                "Expected index scan on parent links. Query: #{cleaned_sql}, Plan: #{query_plan}"
+              expect(query_plan).not_to match(/Seq Scan on work_item_parent_links/i),
+                "Should not seq scan parent links. Query: #{cleaned_sql}, Plan: #{query_plan}"
+            rescue ActiveRecord::StatementInvalid
+              # ignore malformed queries
+            end
+          end
+        end
       end
     end
 
@@ -167,7 +313,7 @@ RSpec.describe Resolvers::WorkItems::ChildrenResolver, feature_category: :team_p
           expect(results).not_to be_empty
         end
 
-        it 'generates optimized query plans without sequential scans', :request_store do
+        it 'uses index on parent links and avoids seq scan on that table', :request_store do
           # Use ActiveRecord::QueryRecorder to capture all queries
           queries = ActiveRecord::QueryRecorder.new do
             resolve_children(hierarchy_widget, { sort: :title_asc })
@@ -183,7 +329,7 @@ RSpec.describe Resolvers::WorkItems::ChildrenResolver, feature_category: :team_p
           expect(main_work_items_queries).not_to be_empty,
             "Expected at least one main work items query. Total queries: #{queries.log.size}"
 
-          # Analyze query plans for sequential scans
+          # Analyze query plans for proper parent_links index usage
           main_work_items_queries.each do |sql|
             cleaned_sql = sql.gsub(%r{/\*.*?\*/}, '').strip
             next if cleaned_sql.empty?
@@ -192,8 +338,10 @@ RSpec.describe Resolvers::WorkItems::ChildrenResolver, feature_category: :team_p
               explain_result = ApplicationRecord.connection.execute("EXPLAIN #{cleaned_sql}")
               query_plan = explain_result.to_a.pluck('QUERY PLAN').join(' ')
 
-              expect(query_plan).not_to include('Seq Scan'),
-                "Query should not use sequential scan. Query: #{cleaned_sql}, Plan: #{query_plan}"
+              expect(query_plan).to match(/Index (Only )?Scan .* on work_item_parent_links/i),
+                "Expected index scan on parent links. Query: #{cleaned_sql}, Plan: #{query_plan}"
+              expect(query_plan).not_to match(/Seq Scan on work_item_parent_links/i),
+                "Should not seq scan parent links. Query: #{cleaned_sql}, Plan: #{query_plan}"
             rescue ActiveRecord::StatementInvalid => e
               Rails.logger.debug "Skipping malformed query for EXPLAIN: #{cleaned_sql}, Error: #{e.message}"
             end

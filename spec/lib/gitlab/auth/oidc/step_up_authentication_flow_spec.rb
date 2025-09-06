@@ -9,6 +9,17 @@ RSpec.describe Gitlab::Auth::Oidc::StepUpAuthenticationFlow, feature_category: :
 
   subject(:flow) { described_class.new(session: session, provider: provider, scope: scope) }
 
+  describe '#initialize' do
+    context 'when scope is not in predefined allowed scopes' do
+      let(:scope) { 'custom_scope' }
+
+      it 'allows initialization with any scope' do
+        expect { flow }.not_to raise_error
+        expect(flow.scope).to eq('custom_scope')
+      end
+    end
+  end
+
   describe '#requested?, #succeeded?, #failed?' do
     using RSpec::Parameterized::TableSyntax
 

@@ -25,6 +25,47 @@ module WorkItems
 
     private
 
+    # Override IssuesFinder confidentiality to avoid ORs that cause seq scans.
+    # Keep semantics: allow all when user can see all confidential items; honor explicit flags.
+    def by_confidential(items)
+      # If the caller explicitly requests only non-confidential, keep it simple and sargable.
+      return items.public_only if params[:confidential] == false
+
+      # If user can see all confidential items, no special handling needed.
+      if Ability.allowed?(current_user, :read_all_resources) ||
+          Ability.allowed?(current_user, :read_confidential_issues, params.parent) ||
+          assignee_filter.includes_user?(current_user)
+        return params[:confidential] == true ? items.confidential_only : items
+      end
+
+      # If explicitly confidential: intersect with visibility for confidential items only.
+      return confidential_visible(items) if params[:confidential] == true
+
+      # Default: public OR visible-confidential expressed as UNION to keep each branch indexable.
+      public_scope  = items.public_only
+      private_scope = confidential_visible(items)
+
+      klass.from_union([public_scope, private_scope])
+    end
+
+    def confidential_visible(items)
+      return items.none unless current_user
+
+      conf = items.confidential_only
+
+      author_scope   = conf.authored(current_user)
+      assignee_scope = conf.assigned_to(current_user)
+
+      member_exists_scope = conf.where_exists(
+        current_user.authorizations_for_projects(
+          min_access_level: Issues::ConfidentialityFilter::CONFIDENTIAL_ACCESS_LEVEL,
+          related_project_column: 'issues.project_id'
+        )
+      )
+
+      klass.from_union([author_scope, assignee_scope, member_exists_scope])
+    end
+
     def filter_items(items)
       items = super(items)
 
@@ -153,17 +194,21 @@ module WorkItems
       # leading to sequential scans on projects. The feature availability
       # scope still enforces the required access semantics for issues/work items.
       if params[:project_id].present?
-        # Ensure both: the project is visible to the user and
-        # the relevant feature is available for the user. Relying only on
-        # feature availability could include private projects with the feature
-        # set to ENABLED but without user authorization to read work items.
-        projects = Project
+        # For a specific project_id, compute the authorized projects separately
+        # and return a materialized list to force the finder to use IN filters
+        # rather than joining projects in the issues query.
+        authorized = Project
           .id_in(params[:project_id])
           .public_or_visible_to_user(
             current_user,
             ProjectFeature.required_minimum_access_level(klass.base_class)
           )
           .with_feature_available_for_user(klass.base_class, current_user)
+          .to_a
+
+        return if authorized.empty?
+
+        projects = authorized
       else
         projects = Project
           .public_or_visible_to_user(current_user, ProjectFeature.required_minimum_access_level(klass.base_class))

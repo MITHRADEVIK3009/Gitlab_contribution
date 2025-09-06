@@ -58,8 +58,11 @@ class WorkItem < Issue
   end
 
   scope :with_work_item_parent_ids, ->(parent_ids) {
-    joins("INNER JOIN work_item_parent_links ON work_item_parent_links.work_item_id = issues.id")
-      .where(work_item_parent_links: { work_item_parent_id: parent_ids })
+    # Anchor on parent links via a semi-join so PG can use
+    # index_work_item_parent_links_on_work_item_parent_id instead of
+    # scanning issues and probing by work_item_id.
+    where(id: WorkItems::ParentLink.select(:work_item_id)
+                                   .where(work_item_parent_id: parent_ids))
   }
 
   scope :no_parent, -> {

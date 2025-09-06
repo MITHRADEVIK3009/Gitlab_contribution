@@ -156,10 +156,13 @@ RSpec.describe Resolvers::WorkItems::ChildrenResolver, feature_category: :team_p
 
       context 'when checking performance with group context' do
         before_all do
-          stub_feature_flags(create_group_level_work_items: true)
-          stub_licensed_features(epics: true)
           group.add_reporter(current_user)
           project.add_reporter(current_user)
+        end
+
+        before do
+          stub_feature_flags(create_group_level_work_items: true)
+          stub_licensed_features(epics: true)
         end
 
         it 'uses index on parent links and avoids seq scan on that table', :request_store do

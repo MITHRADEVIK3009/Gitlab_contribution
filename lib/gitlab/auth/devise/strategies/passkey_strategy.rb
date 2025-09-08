@@ -4,7 +4,7 @@ module Gitlab
       module Strategies
         class PasskeyStrategy < Warden::Strategies::Base
           def valid?
-            params[:user][:device_response].present?
+            params.dig(:user, :device_response).present?
           end
 
           def authenticate!

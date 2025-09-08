@@ -223,19 +223,15 @@ class NamespaceSetting < ApplicationRecord
 
   def validate_step_up_auth_inheritance
     # Use the base method to check inheritance and get parent info in one call
-    inherited_setting = step_up_auth_required_oauth_provider_inherited_namespace_setting
-    return unless inherited_setting
+    inherited_namespace_setting = step_up_auth_required_oauth_provider_inherited_namespace_setting
+    return unless inherited_namespace_setting
 
-    parent_source = inherited_setting.namespace
-
-    if parent_source
-      errors.add(:step_up_auth_required_oauth_provider,
-        format(s_('GroupSettings|cannot be changed because it is inherited from parent group "%{parent_name}"'),
-          parent_name: parent_source.name))
-    else
-      errors.add(:step_up_auth_required_oauth_provider,
-        s_('GroupSettings|cannot be changed when inherited from a parent group'))
-    end
+    errors.add(:step_up_auth_required_oauth_provider,
+      format(
+        s_('GroupSettings|cannot be changed because it is inherited from parent group "%{parent_name}"'),
+        parent_name: inherited_namespace_setting.namespace.name
+      )
+    )
   end
 
   def set_pipeline_variables_default_role

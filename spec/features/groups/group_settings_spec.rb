@@ -471,7 +471,7 @@ RSpec.describe 'Edit group settings', :with_current_organization, feature_catego
 
           within_testid('permissions-settings') do
             expect(page).to have_content('Step-up authentication')
-            expect(page).to have_select('group_step_up_auth_required_oauth_provider', disabled: false, with_options: ['OpenID Connect'])
+            expect(page).to have_select('Step-up authentication', disabled: false, with_options: ['OpenID Connect'])
           end
         end
 
@@ -516,6 +516,12 @@ RSpec.describe 'Edit group settings', :with_current_organization, feature_catego
 
           within_testid('permissions-settings') do
             expect(page).to have_content('Step-up authentication')
+
+            # Check the alert exists and has correct properties
+            alert = find_by_testid('step-up-auth-inheritance-alert')
+            expect(alert).to be_present
+            expect(alert[:class]).to include('gl-alert-info')
+            expect(alert).to have_content("Step-up authentication is inherited from parent group \"#{parent_group.name}\"")
           end
         end
 
@@ -530,11 +536,7 @@ RSpec.describe 'Edit group settings', :with_current_organization, feature_catego
               .to have_content("Step-up authentication is inherited from parent group \"#{parent_group.name}\"")
 
             # Form controls should be disabled with correct inherited value
-            expect(page).to have_select(
-              'group_step_up_auth_required_oauth_provider_from_self_or_inherited',
-              disabled: true,
-              selected: 'OpenID Connect'
-            )
+            expect(page).to have_select('Step-up authentication', disabled: true, selected: 'OpenID Connect')
 
             child_group.namespace_settings.update!(step_up_auth_required_oauth_provider: nil)
           end
@@ -553,13 +555,7 @@ RSpec.describe 'Edit group settings', :with_current_organization, feature_catego
 
         within_testid('permissions-settings') do
           expect(page).to have_content('Step-up authentication')
-
-          expect(page).to have_select(
-            'group_step_up_auth_required_oauth_provider',
-            disabled: false,
-            selected: 'Disabled',
-            with_options: []
-          )
+          expect(page).to have_select('Step-up authentication', disabled: false, selected: 'Disabled', with_options: [])
         end
       end
     end

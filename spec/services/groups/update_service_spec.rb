@@ -574,8 +574,7 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
   end
 
   describe 'when updating namespace setting #step_up_auth_required_oauth_provider' do
-    let_it_be_with_reload(:private_group) { create(:group, :private) }
-    let_it_be_with_reload(:group) { private_group }
+    let_it_be_with_reload(:group) { create(:group, :private) }
     let_it_be(:user) { create(:user, owner_of: group) }
 
     let(:ommiauth_provider_config_oidc) do
@@ -672,7 +671,7 @@ RSpec.describe Groups::UpdateService, feature_category: :groups_and_projects do
     end
 
     context 'with inheritance from parent group' do
-      let_it_be_with_reload(:grandparent_group) { private_group }
+      let_it_be_with_reload(:grandparent_group) { group }
       let_it_be_with_reload(:parent_group) { create(:group, :private, parent: grandparent_group) }
       let_it_be_with_reload(:group) { create(:group, :private, parent: parent_group) }
       let_it_be(:user) { create(:user, owner_of: group) }

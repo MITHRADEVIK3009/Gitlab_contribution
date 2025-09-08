@@ -4,11 +4,11 @@ module Gitlab
       module Strategies
         class PasskeyStrategy < Warden::Strategies::Base
           def valid?
-            params[:passkey_public_key].present?
+            params[:user][:device_response].present?
           end
 
           def authenticate!
-            parsed_device_response = Gitlab::Json.parse(params[:passkey_public_key])
+            parsed_device_response = Gitlab::Json.parse(params[:user][:device_response])
 
             webauthn_credential = WebAuthn::Credential.from_get(parsed_device_response)
             encoded_raw_id = Base64.strict_encode64(webauthn_credential.raw_id)

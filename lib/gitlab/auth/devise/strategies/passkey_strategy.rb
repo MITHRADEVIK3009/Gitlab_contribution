@@ -12,7 +12,7 @@ module Gitlab
 
             webauthn_credential = WebAuthn::Credential.from_get(parsed_device_response)
             encoded_raw_id = Base64.strict_encode64(webauthn_credential.raw_id)
-            stored_webauthn_credential = @user.passkeys.find_by_credential_xid(encoded_raw_id)
+            stored_webauthn_credential = WebauthnRegistration.passkey.find_by_credential_xid(encoded_raw_id)
 
             encoder = WebAuthn.configuration.encoder
 
@@ -21,7 +21,7 @@ module Gitlab
                 verify_webauthn_credential(webauthn_credential, stored_webauthn_credential, @challenge, encoder)
 
               stored_webauthn_credential.update!(counter: webauthn_credential.sign_count)
-              return success!(passkey.user)
+              return success!(stored_webauthn_credential.user)
             end
 
             self.fail(:invalid_passkey)

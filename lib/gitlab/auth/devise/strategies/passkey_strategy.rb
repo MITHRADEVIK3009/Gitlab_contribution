@@ -18,7 +18,7 @@ module Gitlab
 
             if stored_webauthn_credential &&
                 validate_webauthn_credential(webauthn_credential) &&
-                verify_webauthn_credential(webauthn_credential, stored_webauthn_credential, @challenge, encoder)
+                verify_webauthn_credential(webauthn_credential, stored_webauthn_credential, session[:challenge], encoder)
 
               stored_webauthn_credential.update!(counter: webauthn_credential.sign_count)
               return success!(stored_webauthn_credential.user)

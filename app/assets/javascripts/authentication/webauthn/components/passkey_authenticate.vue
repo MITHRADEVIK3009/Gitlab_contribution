@@ -80,7 +80,7 @@ export default {
 <template>
   <div v-if="!fallbackMode" class="gl-text-center">
     <template v-if="!inProgress">
-      <gl-button variant="confirm" @click="authenticate">{{ __('Passkey') }}</gl-button>
+      <gl-button block size="medium" @click="authenticate">{{ __('Passkey') }}</gl-button>
     </template>
 
     <p v-if="inProgress">
@@ -111,7 +111,7 @@ export default {
     <div v-if="errorMessage" class="gl-mb-3">
       <p>{{ errorMessage }} ({{ errorName }})</p>
 
-      <gl-button variant="confirm" @click="tryAgain">{{ __('Try again?') }}</gl-button>
+      <gl-button block size="medium" @click="tryAgain">{{ __('Try again?') }}</gl-button>
     </div>
   </div>
 </template>

@@ -22,7 +22,9 @@ export default {
     data-testid="runner-field-maintenance-note"
     :label="s__('Runners|Maintenance note')"
     label-for="runner-maintenance-note"
-    :label-description="s__('Runners|Only administrators can view this.')"
+    :label-description="
+      s__('Runners|Only the users with the update permission for this runner can view the note.')
+    "
     :description="s__('Runners|Add notes such as the runner owner or what it should be used for.')"
   >
     <gl-form-textarea

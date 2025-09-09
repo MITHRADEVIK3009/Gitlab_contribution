@@ -16359,28 +16359,6 @@ CREATE SEQUENCE duo_workflows_workloads_id_seq
 
 ALTER SEQUENCE duo_workflows_workloads_id_seq OWNED BY duo_workflows_workloads.id;
 
-CREATE TABLE early_access_program_tracking_events (
-    id bigint NOT NULL,
-    user_id bigint NOT NULL,
-    event_name text NOT NULL,
-    event_label text,
-    category text,
-    created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL,
-    CONSTRAINT check_4faf711d09 CHECK ((char_length(event_label) <= 255)),
-    CONSTRAINT check_573cf46c14 CHECK ((char_length(event_name) <= 255)),
-    CONSTRAINT check_e631e07806 CHECK ((char_length(category) <= 255))
-);
-
-CREATE SEQUENCE early_access_program_tracking_events_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE early_access_program_tracking_events_id_seq OWNED BY early_access_program_tracking_events.id;
-
 CREATE TABLE elastic_group_index_statuses (
     namespace_id bigint NOT NULL,
     created_at timestamp with time zone NOT NULL,
@@ -20394,10 +20372,8 @@ CREATE TABLE namespace_settings (
     lock_duo_features_enabled boolean DEFAULT false NOT NULL,
     disable_personal_access_tokens boolean DEFAULT false NOT NULL,
     enable_auto_assign_gitlab_duo_pro_seats boolean DEFAULT false NOT NULL,
-    early_access_program_participant boolean DEFAULT false NOT NULL,
     remove_dormant_members boolean DEFAULT false NOT NULL,
     remove_dormant_members_period integer DEFAULT 90 NOT NULL,
-    early_access_program_joined_by_id bigint,
     seat_control smallint DEFAULT 0 NOT NULL,
     last_dormant_member_review_at timestamp with time zone,
     enterprise_users_extensions_marketplace_opt_in_status smallint DEFAULT 0 NOT NULL,
@@ -27416,8 +27392,6 @@ CREATE TABLE user_preferences (
     enabled_zoekt boolean DEFAULT true NOT NULL,
     keyboard_shortcuts_enabled boolean DEFAULT true NOT NULL,
     time_display_format smallint DEFAULT 0 NOT NULL,
-    early_access_program_participant boolean DEFAULT false NOT NULL,
-    early_access_program_tracking boolean DEFAULT false NOT NULL,
     extensions_marketplace_opt_in_status smallint DEFAULT 0 NOT NULL,
     organization_groups_projects_sort text,
     organization_groups_projects_display smallint DEFAULT 1 NOT NULL,
@@ -30677,8 +30651,6 @@ ALTER TABLE ONLY duo_workflows_workflows ALTER COLUMN id SET DEFAULT nextval('du
 
 ALTER TABLE ONLY duo_workflows_workloads ALTER COLUMN id SET DEFAULT nextval('duo_workflows_workloads_id_seq'::regclass);
 
-ALTER TABLE ONLY early_access_program_tracking_events ALTER COLUMN id SET DEFAULT nextval('early_access_program_tracking_events_id_seq'::regclass);
-
 ALTER TABLE ONLY elastic_index_settings ALTER COLUMN id SET DEFAULT nextval('elastic_index_settings_id_seq'::regclass);
 
 ALTER TABLE ONLY elastic_reindexing_slices ALTER COLUMN id SET DEFAULT nextval('elastic_reindexing_slices_id_seq'::regclass);
@@ -33530,9 +33502,6 @@ ALTER TABLE ONLY duo_workflows_workflows
 
 ALTER TABLE ONLY duo_workflows_workloads
     ADD CONSTRAINT duo_workflows_workloads_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY early_access_program_tracking_events
-    ADD CONSTRAINT early_access_program_tracking_events_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY elastic_group_index_statuses
     ADD CONSTRAINT elastic_group_index_statuses_pkey PRIMARY KEY (namespace_id);
@@ -39486,14 +39455,6 @@ CREATE INDEX index_duo_workflows_workloads_on_project_id ON duo_workflows_worklo
 CREATE INDEX index_duo_workflows_workloads_on_workflow_id ON duo_workflows_workloads USING btree (workflow_id);
 
 CREATE INDEX index_duo_workflows_workloads_on_workload_id ON duo_workflows_workloads USING btree (workload_id);
-
-CREATE INDEX index_early_access_program_tracking_events_on_category ON early_access_program_tracking_events USING btree (category);
-
-CREATE INDEX index_early_access_program_tracking_events_on_event_label ON early_access_program_tracking_events USING btree (event_label);
-
-CREATE INDEX index_early_access_program_tracking_events_on_event_name ON early_access_program_tracking_events USING btree (event_name);
-
-CREATE INDEX index_early_access_program_tracking_events_on_user_id ON early_access_program_tracking_events USING btree (user_id);
 
 CREATE UNIQUE INDEX index_elastic_index_settings_on_alias_name ON elastic_index_settings USING btree (alias_name);
 
@@ -50112,9 +50073,6 @@ ALTER TABLE ONLY snippet_user_mentions
 
 ALTER TABLE ONLY group_scim_identities
     ADD CONSTRAINT fk_rails_3e0678e2d9 FOREIGN KEY (group_id) REFERENCES namespaces(id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY early_access_program_tracking_events
-    ADD CONSTRAINT fk_rails_3e8c32b3dd FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY epic_user_mentions
     ADD CONSTRAINT fk_rails_3eaf4d88cc FOREIGN KEY (epic_id) REFERENCES epics(id) ON DELETE CASCADE;

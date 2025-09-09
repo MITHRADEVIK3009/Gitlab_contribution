@@ -37,6 +37,11 @@ export default {
     }
   },
   methods: {
+    tryAgain() {
+      this.errorMessage = '';
+      this.errorName = '';
+      this.authenticate();
+    },
     switchToFallbackUI() {
       this.fallbackMode = true;
     },
@@ -78,35 +83,35 @@ export default {
       <gl-button variant="confirm" @click="authenticate">{{ __('Passkey') }}</gl-button>
     </template>
 
-    <template v-if="inProgress">
+    <p v-if="inProgress">
+      {{
+        __(
+          "Trying to communicate with your device. Plug it in (if you haven't already) and press the button on the device now.",
+        )
+      }}
+    </p>
+
+    <div v-if="isAuthenticated">
       <p>
-        {{
-          __(
-            "Trying to communicate with your device. Plug it in (if you haven't already) and press the button on the device now.",
-          )
-        }}
+        {{ __('We heard back from your device. You have been authenticated.') }}
       </p>
 
-      <div v-if="isAuthenticated">
-        <p>
-          {{ __('We heard back from your device. You have been authenticated.') }}
-        </p>
+      <gl-form
+        id="js-passkey-authentication-form"
+        ref="passkeyAuthenticaionForm"
+        :action="targetPath"
+        method="post"
+        accept-charset="UTF-8"
+      >
+        <input type="hidden" name="authenticity_token" :value="$options.csrf.token" />
+        <input type="hidden" name="user[device_response]" :value="deviceResponse" />
+      </gl-form>
+    </div>
 
-        <gl-form
-          id="js-passkey-authentication-form"
-          ref="passkeyAuthenticaionForm"
-          :action="targetPath"
-          method="post"
-          accept-charset="UTF-8"
-        >
-          <input type="hidden" name="authenticity_token" :value="$options.csrf.token" />
-          <input type="hidden" name="user[device_response]" :value="deviceResponse" />
-        </gl-form>
-      </div>
+    <div v-if="errorMessage" class="gl-mb-3">
+      <p>{{ errorMessage }} ({{ errorName }})</p>
 
-      <div v-if="errorMessage" class="gl-mb-3">
-        <p>{{ errorMessage }} ({{ errorName }})</p>
-      </div>
-    </template>
+      <gl-button variant="confirm" @click="tryAgain">{{ __('Try again?') }}</gl-button>
+    </div>
   </div>
 </template>

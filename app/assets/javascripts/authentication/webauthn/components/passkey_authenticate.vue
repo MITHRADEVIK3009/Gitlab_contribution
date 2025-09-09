@@ -80,7 +80,15 @@ export default {
 <template>
   <div v-if="!fallbackMode" class="gl-text-center">
     <template v-if="!inProgress">
-      <gl-button block size="medium" @click="authenticate">{{ __('Passkey') }}</gl-button>
+      <template v-if="!errorMessage">
+        <gl-button block size="medium" @click="authenticate">{{ __('Passkey') }}</gl-button>
+      </template>
+
+      <div v-if="errorMessage" class="gl-mb-3">
+        <p>{{ errorMessage }} ({{ errorName }})</p>
+
+        <gl-button block size="medium" @click="tryAgain">{{ __('Retry Passkey') }}</gl-button>
+      </div>
     </template>
 
     <p v-if="inProgress">
@@ -106,12 +114,6 @@ export default {
         <input type="hidden" name="authenticity_token" :value="$options.csrf.token" />
         <input type="hidden" name="user[device_response]" :value="deviceResponse" />
       </gl-form>
-    </div>
-
-    <div v-if="errorMessage" class="gl-mb-3">
-      <p>{{ errorMessage }} ({{ errorName }})</p>
-
-      <gl-button block size="medium" @click="tryAgain">{{ __('Try again?') }}</gl-button>
     </div>
   </div>
 </template>

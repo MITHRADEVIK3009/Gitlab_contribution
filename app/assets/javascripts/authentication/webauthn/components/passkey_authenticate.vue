@@ -49,7 +49,7 @@ export default {
       return supported();
     },
     formSubmit() {
-      this.$refs.passkeyAuthenticaionForm.$el.submit();
+      this.$refs.passkeyAuthenticationForm.$el.submit();
     },
     async authenticate() {
       this.inProgress = true;
@@ -98,7 +98,7 @@ export default {
 
       <gl-form
         id="js-passkey-authentication-form"
-        ref="passkeyAuthenticaionForm"
+        ref="passkeyAuthenticationForm"
         :action="targetPath"
         method="post"
         accept-charset="UTF-8"

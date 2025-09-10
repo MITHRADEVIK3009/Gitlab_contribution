@@ -40,8 +40,7 @@ module Types
           markdown_field :readme_html, null: true
 
           def readme_html_resolver
-            ctx = context.to_h.dup.merge(project: object.project)
-            ::MarkupHelper.markdown(object.readme, ctx, { requested_path: object.project.path })
+            object.updated_cached_html_for(:readme)
           end
 
           def author

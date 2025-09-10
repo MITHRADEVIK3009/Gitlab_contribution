@@ -37,11 +37,11 @@ module Ci
         before_create :sync_with_release
         after_destroy :update_catalog_resource
         after_save :update_catalog_resource
+        after_commit :warm_readme_cache, on: :create
 
         class << self
           def latest(major = nil, minor = nil)
-            raise ArgumentError, 'semver minor version used without major version' if minor.present? &&
-              major.blank?
+            raise ArgumentError, 'semver minor version used without major version' if minor.present? && major.blank?
 
             relation = with_semver
             relation = relation.without_prerelease
@@ -71,9 +71,29 @@ module Ci
         end
 
         def readme
-          return unless project.repo_exists?
+          return unless project&.repo_exists?
+          return @readme if defined?(@readme)
 
-          project.repository.tree(sha).readme&.data
+          @readme = project.repository.blob_at(sha, readme_filename)&.data
+        end
+
+        def readme_filename
+          return 'README.md' unless project&.repo_exists?
+
+          @readme_filename ||= project.repository.tree(sha).readme&.path || 'README.md'
+        end
+
+        def banzai_render_context(field)
+          return super unless field == :readme
+
+          super.merge(
+            project: project,
+            ref: sha,
+            requested_path: readme_filename,
+            text_source: :blob,
+            include_directive_enabled: true,
+            include_directive_ref: sha
+          )
         end
 
         def sync_with_release!
@@ -97,6 +117,12 @@ module Ci
           return if published_by == release.author
 
           errors.add(:published_by, 'must be the same as the release author')
+        end
+
+        def warm_readme_cache
+          return unless project&.repo_exists?
+
+          refresh_markdown_cache!
         end
       end
     end

@@ -209,6 +209,75 @@ RSpec.describe Ci::Catalog::Resources::Version, type: :model, feature_category: 
     end
   end
 
+  describe 'markdown includes' do
+    let_it_be(:include_project) { create(:project, :repository) }
+    let!(:include_release) do
+      create(:release, project: include_project, tag: 'v1.5.0', sha: include_project.commit('v1.5.0').sha)
+    end
+
+    let_it_be(:include_resource) { create(:ci_catalog_resource, project: include_project) }
+
+    let!(:include_version) do
+      create(:ci_catalog_resource_version, catalog_resource: include_resource, release: include_release,
+        semver: 'v1.5.0')
+    end
+
+    before_all do
+      # Create a file to be included
+      include_project.repository.create_file(
+        current_user,
+        'templates/sample.md',
+        "Add to `.gitlab-ci.yml`:\n\n```yaml\ninclude:\n  - component: gitlab.com/your-group/component@v1.0.0\n```",
+        message: 'Add sample template',
+        branch_name: include_project.default_branch
+      )
+
+      # Create README with include directive
+      readme_content = <<~README
+        # Simple Component
+
+        This is a basic CI component.
+
+        ::include{file=templates/sample.md}
+      README
+
+      include_project.repository.update_file(
+        current_user,
+        'README.md',
+        readme_content,
+        message: 'Add README with includes',
+        branch_name: include_project.default_branch
+      )
+
+      # Create a release and version for this setup
+      include_project.repository.add_tag(current_user, 'v1.5.0', include_project.default_branch)
+    end
+
+    it 'processes markdown includes in cached readme_html field' do
+      # The cached markdown field should process includes
+      rendered_html = include_version.updated_cached_html_for(:readme)
+      text = Nokogiri::HTML.fragment(rendered_html).text
+
+      expect(text).to include('Add to ')
+      expect(text).to include('.gitlab-ci.yml')
+      expect(text).to include('Simple Component')
+      expect(text).to include('This is a basic CI component')
+      expect(text).to include('component: gitlab.com/your-group/component@v1.0.0')
+      expect(text).not_to include('::include{file=templates/sample.md}')
+    end
+
+    it 'provides proper banzai render context for readme field' do
+      context = include_version.banzai_render_context(:readme)
+
+      expect(context[:project]).to eq(include_project)
+      expect(context[:ref]).to eq(include_version.sha)
+      expect(context[:requested_path]).to eq('README.md')
+      expect(context[:text_source]).to eq(:blob)
+      expect(context[:include_directive_enabled]).to be(true)
+      expect(context[:include_directive_ref]).to eq(include_version.sha)
+    end
+  end
+
   describe 'synchronizing released_at with `releases` table using model callbacks' do
     let_it_be(:project) { create(:project, :repository) }
     let_it_be(:resource) { create(:ci_catalog_resource, project: project) }

@@ -1,5 +1,7 @@
 import $ from 'jquery';
 import Vue from 'vue';
+import VueApollo from 'vue-apollo';
+import createDefaultClient from '~/lib/graphql';
 import { BV_SHOW_MODAL } from '~/lib/utils/constants';
 import Translate from '~/vue_shared/translate';
 import DeleteLabelModal from './components/delete_label_modal.vue';
@@ -9,10 +11,17 @@ import eventHub, {
   EVENT_DELETE_LABEL_MODAL_SUCCESS,
   EVENT_OPEN_DELETE_LABEL_MODAL,
   EVENT_OPEN_PROMOTE_LABEL_MODAL,
+  EVENT_ARCHIVE_LABEL_SUCCESS,
 } from './event_hub';
 import GroupLabelSubscription from './group_label_subscription';
 import LabelManager from './label_manager';
 import ProjectLabelSubscription from './project_label_subscription';
+
+Vue.use(VueApollo);
+
+const apolloProvider = new VueApollo({
+  defaultClient: createDefaultClient(),
+});
 
 export function initDeleteLabelModal(optionalProps = {}) {
   document.querySelectorAll('.js-delete-label-modal-button').forEach((button) => {
@@ -45,10 +54,12 @@ export function initLabelActions(el) {
     editPath,
     promotePath,
     destroyPath,
+    archived,
   } = el.dataset;
 
   return new Vue({
     el,
+    apolloProvider,
     render(createElement) {
       return createElement(LabelActions, {
         props: {
@@ -61,6 +72,7 @@ export function initLabelActions(el) {
           editPath,
           promotePath,
           destroyPath,
+          archived: archived === 'true',
         },
       });
     },
@@ -84,6 +96,54 @@ export function initLabels() {
       new ProjectLabelSubscription($el); // eslint-disable-line no-new
     }
   });
+
+  function getVisibleLabelsCount(containerSelector) {
+    const container = document.querySelector(containerSelector);
+    if (!container) return 0;
+
+    return Array.from(container.querySelectorAll('.js-label-list-item')).filter(
+      (el) => !el.classList.contains('!gl-hidden'),
+    ).length;
+  }
+
+  function updateLabelCount(containerSelector, count) {
+    const container = document.querySelector(containerSelector);
+    if (!container) return;
+
+    const countElement = container.querySelector('.crud-count span:last-child, .gl-badge');
+    if (countElement) {
+      countElement.textContent = count;
+    }
+  }
+
+  function showPrioritizedEmptyState() {
+    const emptyState = document.querySelector('#js-priority-labels-empty-state');
+    if (!emptyState) return;
+
+    emptyState.classList.remove('hidden');
+  }
+
+  function removeLabelSuccessCallback(labelId) {
+    const labelElement = document.querySelector(`[data-id="${labelId}"]`);
+    if (labelElement) {
+      labelElement.classList.add('!gl-hidden');
+    }
+
+    const visiblePrioritizedLabels = getVisibleLabelsCount('.js-prioritized-labels');
+    updateLabelCount('.prioritized-labels', visiblePrioritizedLabels);
+
+    if (visiblePrioritizedLabels < 1) {
+      showPrioritizedEmptyState();
+    }
+
+    const visibleOtherLabels = getVisibleLabelsCount('.js-other-labels');
+    updateLabelCount('.other-labels', visibleOtherLabels);
+  }
+
+  if (window.gon?.features?.labelsArchive) {
+    eventHub.$on(EVENT_ARCHIVE_LABEL_SUCCESS, removeLabelSuccessCallback);
+  }
+
   initLabelsActions();
 }
 

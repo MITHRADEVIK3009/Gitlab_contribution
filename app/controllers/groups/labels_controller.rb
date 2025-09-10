@@ -16,6 +16,8 @@ class Groups::LabelsController < Groups::ApplicationController
   def index
     respond_to do |format|
       format.html do
+        push_frontend_feature_flag(:labels_archive) if Feature.enabled?(:labels_archive, :instance)
+
         # at group level we do not want to list project labels,
         # we only want `only_group_labels = false` when pulling labels for label filter dropdowns, fetched through json
         @labels = available_labels(params.merge(only_group_labels: true)).page(params[:page])

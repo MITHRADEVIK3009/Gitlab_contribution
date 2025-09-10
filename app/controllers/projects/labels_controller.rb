@@ -20,6 +20,8 @@ class Projects::LabelsController < Projects::ApplicationController
   def index
     respond_to do |format|
       format.html do
+        push_frontend_feature_flag(:labels_archive) if Feature.enabled?(:labels_archive, :instance)
+
         @prioritized_labels = if Feature.enabled?(:labels_archive, :instance) && params[:archived] == 'true'
                                 Label.none
                               else

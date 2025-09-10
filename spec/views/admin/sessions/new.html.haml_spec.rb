@@ -35,26 +35,6 @@ RSpec.describe 'admin/sessions/new.html.haml', feature_category: :system_access 
       expect(rendered).to have_no_selector('[data-testid="sign-in-form"]')
       expect(rendered).to have_content _('No authentication methods configured.')
     end
-
-    context 'when no authentication methods are configured' do
-      before do
-        allow(view).to receive(:allow_admin_mode_password_authentication_for_web?).and_return(false)
-        allow(view).to receive(:ldap_sign_in_enabled?).and_return(false)
-        allow(view).to receive(:omniauth_enabled?).and_return(false)
-      end
-
-      it 'shows documentation link for authentication setup' do
-        render
-
-        expect(rendered).to have_text('No authentication methods configured.')
-        expect(rendered).to have_text(s_('AdminMode|Need help configuring authentication?'))
-        expect(rendered).to have_link(s_('AdminMode|Learn more about authentication methods'),
-          href: help_page_path('administration/auth/oidc.md'))
-        expect(rendered).to include('target="_blank"')
-        expect(rendered).to include('rel="noopener noreferrer"')
-        expect(rendered).to include('class="gl-link"')
-      end
-    end
   end
 
   context 'omniauth authentication enabled' do

@@ -182,7 +182,7 @@ RSpec.describe Gitlab::Ci::YamlProcessor, feature_category: :pipeline_compositio
 
       it 'returns errors' do
         expect(result.errors).to include(
-          'jobs:bridge config should contain either a trigger or a needs:pipeline')
+          'jobs:bridge config should contain either a trigger, a needs:pipeline or a script')
       end
     end
 

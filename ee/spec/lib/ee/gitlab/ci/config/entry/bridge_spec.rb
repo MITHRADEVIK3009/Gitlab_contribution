@@ -97,7 +97,9 @@ RSpec.describe Gitlab::Ci::Config::Entry::Bridge, feature_category: :pipeline_co
 
       describe '#errors' do
         it 'is returns an error about empty trigger config' do
-          expect(subject.errors.first).to eq('bridge config should contain either a trigger or a needs:pipeline')
+          expect(subject.errors.first).to eq(
+            'bridge config should contain either a trigger, a needs:pipeline or a script'
+          )
         end
       end
     end
@@ -129,7 +131,9 @@ RSpec.describe Gitlab::Ci::Config::Entry::Bridge, feature_category: :pipeline_co
 
       describe '#errors' do
         it 'is returns an error about empty upstream config' do
-          expect(subject.errors.first).to eq('bridge config should contain either a trigger or a needs:pipeline')
+          expect(subject.errors.first).to eq(
+            'bridge config should contain either a trigger, a needs:pipeline or a script'
+          )
         end
       end
     end

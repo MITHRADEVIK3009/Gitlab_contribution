@@ -80,15 +80,30 @@ export default {
 <template>
   <div v-if="!fallbackMode" class="gl-text-center">
     <template v-if="!inProgress">
-      <template v-if="!errorMessage">
-        <gl-button block size="medium" @click="authenticate">{{ __('Passkey') }}</gl-button>
-      </template>
+      <div v-if="isAuthenticated">
+        <p>
+          {{ __('We heard back from your device. You have been authenticated.') }}
+        </p>
 
-      <div v-if="errorMessage" class="gl-mb-3">
+        <gl-form
+          id="js-passkey-authentication-form"
+          ref="passkeyAuthenticationForm"
+          :action="targetPath"
+          method="post"
+          accept-charset="UTF-8"
+        >
+          <input type="hidden" name="authenticity_token" :value="$options.csrf.token" />
+          <input type="hidden" name="user[device_response]" :value="deviceResponse" />
+        </gl-form>
+      </div>
+
+      <div v-else-if="errorMessage" class="gl-mb-3">
         <p>{{ errorMessage }} ({{ errorName }})</p>
 
         <gl-button block size="medium" @click="tryAgain">{{ __('Retry Passkey') }}</gl-button>
       </div>
+
+      <gl-button v-else block size="medium" @click="authenticate">{{ __('Passkey') }}</gl-button>
     </template>
 
     <p v-if="inProgress">
@@ -98,22 +113,5 @@ export default {
         )
       }}
     </p>
-
-    <div v-if="isAuthenticated">
-      <p>
-        {{ __('We heard back from your device. You have been authenticated.') }}
-      </p>
-
-      <gl-form
-        id="js-passkey-authentication-form"
-        ref="passkeyAuthenticationForm"
-        :action="targetPath"
-        method="post"
-        accept-charset="UTF-8"
-      >
-        <input type="hidden" name="authenticity_token" :value="$options.csrf.token" />
-        <input type="hidden" name="user[device_response]" :value="deviceResponse" />
-      </gl-form>
-    </div>
   </div>
 </template>

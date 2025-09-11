@@ -5,11 +5,7 @@ require 'spec_helper'
 RSpec.describe 'Duo Pro trial lead submission and creation with one eligible namespace', :saas_trial, :js, feature_category: :acquisition do
   # rubocop:disable Gitlab/RSpec/AvoidSetup -- to skip registration and creating group
   let_it_be(:user, reload: true) { create(:user) }
-  let_it_be(:group) do
-    create(:group_with_plan, plan: :premium_plan, name: 'gitlab').tap do |record|
-      record.add_owner(user)
-    end
-  end
+  let_it_be(:group) { create(:group_with_plan, plan: :premium_plan, name: 'gitlab', owners: user) }
 
   before_all do
     create(:gitlab_subscription_add_on, :duo_pro)
@@ -22,26 +18,26 @@ RSpec.describe 'Duo Pro trial lead submission and creation with one eligible nam
 
       visit new_trials_duo_pro_path
 
-      fill_in_company_information
+      fill_in_company_information_single_step
 
-      submit_single_namespace_duo_pro_trial_company_form(with_trial: true)
+      duo_pro_submit_trial_form
 
       expect_to_be_on_gitlab_duo_page
     end
 
     context 'when last name is blank' do
-      it 'fills out form, including last name, submits and lands on the duo page' do
+      it 'fills out form, submits and lands on the duo page' do
         user.update!(name: 'Bob')
 
         sign_in(user)
 
         visit new_trials_duo_pro_path
 
-        expect_to_be_on_lead_form_with_name_fields
+        expect_to_be_on_trial_form_with_name_fields
 
-        fill_in_company_information_with_last_name('Smith')
+        fill_in_company_information_single_step_with_last_name('Smith')
 
-        submit_single_namespace_duo_pro_trial_company_form(with_trial: true, last_name: 'Smith')
+        duo_pro_submit_trial_form(last_name: 'Smith')
 
         expect_to_be_on_gitlab_duo_page
       end
@@ -55,44 +51,40 @@ RSpec.describe 'Duo Pro trial lead submission and creation with one eligible nam
 
       visit new_trials_duo_pro_path
 
-      fill_in_company_information
+      fill_in_company_information_single_step
 
       # lead failure
-      submit_single_namespace_duo_pro_trial_company_form(lead_result: lead_failure)
+      duo_pro_submit_trial_form(lead_result: lead_failure)
 
-      expect_to_be_on_lead_form_with_errors
+      expect_to_be_on_form_with_trial_submission_error
 
       # success
-      submit_single_namespace_duo_pro_trial_company_form(with_trial: true)
+      duo_pro_resubmit_full_request
 
       expect_to_be_on_gitlab_duo_page
     end
   end
 
   context 'when applying trial fails' do
-    it 'fills out form, submits and is sent to select namespace with errors and is then resolved' do
+    it 'fills out form, submits and is sent back to information form with errors and is then resolved' do
       # setup
       sign_in(user)
 
       visit new_trials_duo_pro_path
 
-      fill_in_company_information
+      fill_in_company_information_single_step
 
       # trial failure
-      submit_single_namespace_duo_pro_trial_company_form(with_trial: true, trial_result: trial_failure)
+      duo_pro_submit_trial_form(trial_result: trial_failure)
 
-      expect_to_be_on_duo_pro_namespace_selection_with_errors
+      expect_to_be_on_form_with_trial_submission_error
+
+      wait_for_all_requests
 
       # success
-      fill_in_trial_selection_form(group_select: false)
-
-      submit_duo_pro_trial_selection_form
+      duo_pro_resubmit_trial_request
 
       expect_to_be_on_gitlab_duo_page
     end
-  end
-
-  def submit_single_namespace_duo_pro_trial_company_form(**kwargs)
-    submit_duo_pro_trial_company_form(**kwargs, button_text: 'Activate my trial')
   end
 end

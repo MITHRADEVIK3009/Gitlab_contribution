@@ -28,7 +28,7 @@ module EE
     override :project_permissions_panel_data
     def project_permissions_panel_data(project)
       super.merge({
-        canManageSecretManager: ::Feature.enabled?(:ci_tanukey_ui, project) &&
+        canManageSecretManager: ::Feature.enabled?(:secrets_manager, project) &&
           can?(current_user, :admin_project_secrets_manager, project),
         isSecretsManagerAvailable: project.licensed_feature_available?(:native_secrets_management),
         requirementsAvailable: project.feature_available?(:requirements),
@@ -49,7 +49,10 @@ module EE
         amazonQAvailable: Ai::AmazonQ.connected?,
         amazonQAutoReviewEnabled: project.amazon_q_integration&.auto_review_enabled.present?,
         duoFeaturesLocked: project.project_setting.duo_features_enabled_locked?,
-        duoContextExclusionSettings: project.project_setting.duo_context_exclusion_settings || {}
+        duoContextExclusionSettings: project.project_setting.duo_context_exclusion_settings || {},
+        initialDuoFlowEnabled: project.duo_remote_flows_enabled,
+        experimentFeaturesEnabled: project.root_ancestor.experiment_features_enabled || false,
+        paidDuoTier: paid_duo_tier_for_project(project)
       })
     end
 
@@ -212,6 +215,7 @@ module EE
         has_vulnerabilities: 'false',
         has_jira_vulnerabilities_integration_enabled: project.configured_to_create_issues_from_vulnerabilities?.to_s,
         empty_state_svg_path: image_path('illustrations/empty-state/empty-secure-md.svg'),
+        project_security_vulnerabilities_path: project_security_vulnerability_report_index_path(project),
         security_dashboard_empty_svg_path: image_path('illustrations/empty-state/empty-secure-md.svg'),
         no_vulnerabilities_svg_path: image_path('illustrations/empty-state/empty-search-md.svg'),
         project: { id: project.id, name: project.name },
@@ -388,6 +392,19 @@ module EE
     end
 
     private
+
+    def paid_duo_tier_for_project(project)
+      namespace = project.root_ancestor
+
+      addon_names = ::GitlabSubscriptions::AddOnPurchase
+        .by_namespace(namespace)
+        .for_duo_add_ons
+        .active
+        .uniq_add_on_names
+
+      # Check if there are any duo add-ons that aren't duo_core
+      addon_names.any? { |name| name != 'duo_core' }
+    end
 
     def security_dashboard_pipeline_data(project)
       pipeline = project.latest_ingested_security_pipeline

@@ -28,7 +28,8 @@ module Analytics
     private
 
     def process_next_batch
-      valid_objects = prepare_batch_objects(next_batch)
+      batch = next_batch
+      valid_objects = prepare_batch_objects(batch)
 
       return 0 if valid_objects.empty?
 
@@ -39,6 +40,9 @@ module Analytics
 
         res ? res.rows.size : 0
       end
+    rescue StandardError => e
+      current_model.write_buffer.add(batch)
+      raise e
     end
 
     def next_batch
@@ -50,7 +54,13 @@ module Analytics
     end
 
     def prepare_batch_objects(batch)
-      batch.map { |attrs| current_model.new(attrs.slice(*current_model.attribute_names)) }.select(&:valid?)
+      batch.map do |attrs|
+        current_model.new(compatible_attributes(attrs.slice(*current_model.attribute_names)))
+      end.select(&:valid?)
+    end
+
+    def compatible_attributes(buffered_attributes)
+      buffered_attributes
     end
   end
 end

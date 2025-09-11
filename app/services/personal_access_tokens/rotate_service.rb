@@ -32,6 +32,8 @@ module PersonalAccessTokens
         track_rotation_event
       end
 
+      NotificationService.new.access_token_rotated(token.user, token.name) if response.success?
+
       response
     end
 
@@ -41,7 +43,7 @@ module PersonalAccessTokens
 
     def create_access_token
       unless valid_access_level?
-        return error_response(s_('AccessTokens|Not eligible to rotate token with access level higher than the user'))
+        return error_response(s_('AccessTokens|Not eligible to rotate tokens with permissions not held by the user'))
       end
 
       new_token = target_user.personal_access_tokens.create(create_token_params)
@@ -108,6 +110,8 @@ module PersonalAccessTokens
 
     def create_token_params
       { name: token.name,
+        user_type: token.user_type,
+        group_id: token.group_id,
         description: token.description,
         previous_personal_access_token_id: token.id,
         impersonation: token.impersonation,

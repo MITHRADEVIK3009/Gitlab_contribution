@@ -132,9 +132,10 @@ RSpec.describe ::EE::API::Entities::Project, feature_category: :shared do
       before do
         stub_licensed_features(review_merge_request: true)
 
-        create(:gitlab_subscription_add_on_purchase,
-          namespace: project.namespace,
-          add_on: duo_add_on)
+        allow(project.namespace)
+          .to receive(:has_active_add_on_purchase?)
+          .with(:duo_enterprise)
+          .and_return(true)
       end
 
       it 'returns a boolean value' do
@@ -151,6 +152,30 @@ RSpec.describe ::EE::API::Entities::Project, feature_category: :shared do
 
       it 'returns nil' do
         expect(subject[:auto_duo_code_review_enabled]).to be_nil
+      end
+    end
+  end
+
+  describe 'duo_remote_flows_enabled' do
+    context 'when project is licensed to use duo_agent_platform' do
+      before do
+        stub_licensed_features(ai_workflows: true)
+      end
+
+      it 'returns a boolean value' do
+        expect(subject[:duo_remote_flows_enabled]).to be_in([true, false])
+      end
+    end
+
+    context 'when project is not licensed to use duo_agent_platform' do
+      let(:current_user) { developer }
+
+      before do
+        stub_licensed_features(ai_workflows: false)
+      end
+
+      it 'returns nil' do
+        expect(subject[:duo_remote_flows_enabled]).to be_nil
       end
     end
   end

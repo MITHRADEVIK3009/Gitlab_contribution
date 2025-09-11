@@ -26,13 +26,27 @@ module Security
         results += sbom_report_artifacts.map do |file_type, artifacts|
           StoreGroupedSbomScansService.execute(artifacts, pipeline, file_type)
         end
+
+        remove_dangling_dependency_scans
+        # We need to set this to ready so that dependency_scanning reports do not keep polling
+        # in the event that no dependency scanning reports were processed in `StoreGroupedSbomScansService`.
+        ::Ci::CompareSecurityReportsService.set_security_report_type_to_ready(
+          pipeline_id: pipeline.id,
+          report_type: 'dependency_scanning'
+        )
       end
 
       sync_findings_to_approval_rules unless pipeline.default_branch?
-      return unless results.any?(true)
+
+      unless results.any?(true)
+        schedule_sbom_records if has_sbom_reports? && pipeline.default_branch?
+
+        return
+      end
 
       schedule_store_reports_worker
       schedule_scan_security_report_secrets_worker
+      schedule_update_token_status_worker
     end
 
     private
@@ -66,6 +80,23 @@ module Security
     end
     strong_memoize_attr :sbom_report_artifacts
 
+    def remove_dangling_dependency_scans
+      # Security::InitializeSecurityScansServce creates scans in the `created` status as soon as the
+      # build completes. However, we can only produce a security report if the SBoM contains source information.
+      # After we've ingested findings, the SBoM scans that we were able to produce security reports for
+      # will have their status updated to `succeeded` or `job_failed`, and any ones which are still
+      # in the `created` status can be removed since the SBoMs must not have source information.
+      build_ids = grouped_report_artifacts['cyclonedx']&.pluck(:job_id)
+
+      return if build_ids.blank?
+
+      ::Security::Scan
+        .by_scan_types([:dependency_scanning])
+        .by_build_ids(build_ids)
+        .created
+        .delete_all
+    end
+
     def security_report_file_types
       EE::Enums::Ci::JobArtifact.security_report_and_cyclonedx_report_file_types
     end
@@ -88,6 +119,20 @@ module Security
       ScanSecurityReportSecretsWorker.perform_async(pipeline.id) if revoke_secret_detection_token?
     end
 
+    def schedule_update_token_status_worker
+      return unless should_update_token_status?
+
+      Security::SecretDetection::GitlabTokenVerificationWorker.perform_async(pipeline.id)
+    end
+
+    def should_update_token_status?
+      !pipeline.default_branch? &&
+        Feature.enabled?(:validity_checks_security_finding_status, project) &&
+        Feature.enabled?(:validity_checks, project) &&
+        project.security_setting&.validity_checks_enabled &&
+        secret_detection_scans_found?
+    end
+
     def revoke_secret_detection_token?
       pipeline.project.public? &&
         ::Gitlab::CurrentSettings.secret_detection_token_revocation_enabled? &&
@@ -102,6 +147,14 @@ module Security
       return unless project.licensed_feature_available?(:security_orchestration_policies)
 
       Security::ScanResultPolicies::SyncFindingsToApprovalRulesWorker.perform_async(pipeline.id)
+    end
+
+    def has_sbom_reports?
+      pipeline.has_sbom_reports?
+    end
+
+    def schedule_sbom_records
+      ::Sbom::ScheduleIngestReportsService.new(pipeline).execute
     end
   end
 end

@@ -2,6 +2,7 @@
 import { GlCollapsibleListbox, GlFormTextarea, GlFormGroup } from '@gitlab/ui';
 import { createAlert } from '~/alert';
 import DuoWorkflowAction from '../../../components/duo_workflow_action.vue';
+import AiLegalDisclaimer from './ai_legal_disclaimer.vue';
 
 export default {
   components: {
@@ -9,6 +10,7 @@ export default {
     GlFormTextarea,
     GlFormGroup,
     DuoWorkflowAction,
+    AiLegalDisclaimer,
   },
   props: {
     defaultAgentFlowType: {
@@ -21,6 +23,10 @@ export default {
     },
     projectId: {
       type: Number,
+      required: true,
+    },
+    projectPath: {
+      type: String,
       required: true,
     },
     flows: {
@@ -96,6 +102,7 @@ export default {
     <duo-workflow-action
       :agent-privileges="selectedAgentFlowItem.agentPrivileges"
       :project-id="projectId"
+      :project-path="projectPath"
       :title="s__('DuoAgentsPlatform|Start agent session')"
       :goal="prompt"
       :workflow-definition="selectedAgentFlowItem.value"
@@ -105,5 +112,7 @@ export default {
       @agent-flow-started="handleAgentFlowStarted"
       @prompt-validation-error="handleValidationError"
     />
+
+    <ai-legal-disclaimer />
   </div>
 </template>

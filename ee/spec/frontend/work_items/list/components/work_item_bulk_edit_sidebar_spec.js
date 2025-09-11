@@ -10,6 +10,7 @@ import getAvailableBulkEditWidgets from '~/work_items/graphql/list/get_available
 import WorkItemBulkEditSidebar from '~/work_items/components/work_item_bulk_edit/work_item_bulk_edit_sidebar.vue';
 import WorkItemBulkEditLabels from '~/work_items/components/work_item_bulk_edit/work_item_bulk_edit_labels.vue';
 import { createAlert } from '~/alert';
+import WorkItemBulkEditStatus from 'ee_component/work_items/components/work_item_bulk_edit/work_item_bulk_edit_status.vue';
 import WorkItemBulkEditIteration from 'ee_component/work_items/components/list/work_item_bulk_edit_iteration.vue';
 import { BULK_EDIT_NO_VALUE, WIDGET_TYPE_ITERATION } from '~/work_items/constants';
 import { availableBulkEditWidgetsQueryResponse } from '../../mock_data';
@@ -73,6 +74,7 @@ describe('WorkItemBulkEditSidebar component EE', () => {
       provide: {
         hasIssuableHealthStatusFeature: true,
         hasIterationsFeature: true,
+        hasStatusFeature: true,
         ...provide,
       },
       propsData: {
@@ -88,6 +90,7 @@ describe('WorkItemBulkEditSidebar component EE', () => {
   };
 
   const findForm = () => wrapper.findComponent(GlForm);
+  const findStatusComponent = () => wrapper.findComponent(WorkItemBulkEditStatus);
   const findIterationComponent = () => wrapper.findComponent(WorkItemBulkEditIteration);
   const findAddLabelsComponent = () => wrapper.findAllComponents(WorkItemBulkEditLabels).at(0);
   const findRemoveLabelsComponent = () => wrapper.findAllComponents(WorkItemBulkEditLabels).at(1);
@@ -136,72 +139,78 @@ describe('WorkItemBulkEditSidebar component EE', () => {
     });
   });
 
-  describe('when work_items_bulk_edit is enabled', () => {
-    it('calls mutation to bulk edit ee attributes', async () => {
-      createComponent({
-        provide: {
-          glFeatures: {
-            workItemsBulkEdit: true,
-          },
-        },
-        props: { isEpicsList: false },
-      });
-      await waitForPromises();
-
-      findIterationComponent().vm.$emit('input', 'gid://gitlab/Iteration/1215');
-      findForm().vm.$emit('submit', { preventDefault: () => {} });
-
-      expect(workItemBulkUpdateHandler).toHaveBeenCalledWith({
-        input: {
-          fullPath: 'group/project',
-          ids: ['gid://gitlab/WorkItem/11', 'gid://gitlab/WorkItem/22'],
-          iterationWidget: {
-            iterationId: 'gid://gitlab/Iteration/1215',
-          },
-          assigneesWidget: undefined,
-          confidential: undefined,
-          healthStatusWidget: undefined,
-          hierarchyWidget: undefined,
-          labelsWidget: undefined,
-          milestoneWidget: undefined,
-          stateEvent: undefined,
-          subscriptionEvent: undefined,
-        },
-      });
+  it('calls mutation to bulk edit ee attributes', async () => {
+    const status = 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/2';
+    const iterationId = 'gid://gitlab/Iteration/1215';
+    createComponent({
+      props: { isEpicsList: false },
     });
+    await waitForPromises();
 
-    it('calls mutation with null values to bulk edit when "No value" is chosen', async () => {
+    findIterationComponent().vm.$emit('input', iterationId);
+    findStatusComponent().vm.$emit('input', status);
+    findForm().vm.$emit('submit', { preventDefault: () => {} });
+
+    expect(workItemBulkUpdateHandler).toHaveBeenCalledWith({
+      input: {
+        fullPath: 'group/project',
+        ids: ['gid://gitlab/WorkItem/11', 'gid://gitlab/WorkItem/22'],
+        iterationWidget: {
+          iterationId,
+        },
+        statusWidget: {
+          status,
+        },
+        assigneesWidget: undefined,
+        confidential: undefined,
+        healthStatusWidget: undefined,
+        hierarchyWidget: undefined,
+        labelsWidget: undefined,
+        milestoneWidget: undefined,
+        stateEvent: undefined,
+        subscriptionEvent: undefined,
+      },
+    });
+  });
+
+  it('calls mutation with null values to bulk edit when "No value" is chosen', async () => {
+    createComponent({
+      props: { isEpicsList: false },
+    });
+    await waitForPromises();
+
+    findIterationComponent().vm.$emit('input', BULK_EDIT_NO_VALUE);
+    findForm().vm.$emit('submit', { preventDefault: () => {} });
+
+    expect(workItemBulkUpdateHandler).toHaveBeenCalledWith({
+      input: {
+        fullPath: 'group/project',
+        ids: ['gid://gitlab/WorkItem/11', 'gid://gitlab/WorkItem/22'],
+        iterationWidget: {
+          iterationId: null,
+        },
+      },
+    });
+  });
+
+  describe('"Status" component', () => {
+    it('renders status dropdown when required feature is available', async () => {
       createComponent({
-        provide: {
-          glFeatures: { workItemsBulkEdit: true },
-        },
-        props: { isEpicsList: false },
-      });
-      await waitForPromises();
-
-      findIterationComponent().vm.$emit('input', BULK_EDIT_NO_VALUE);
-      findForm().vm.$emit('submit', { preventDefault: () => {} });
-
-      expect(workItemBulkUpdateHandler).toHaveBeenCalledWith({
-        input: {
-          fullPath: 'group/project',
-          ids: ['gid://gitlab/WorkItem/11', 'gid://gitlab/WorkItem/22'],
-          iterationWidget: {
-            iterationId: null,
-          },
+        props: {
+          isEpicsList: false,
         },
       });
+
+      await nextTick();
+      await advanceApolloTimers();
+
+      expect(findStatusComponent().exists()).toBe(true);
     });
   });
 
   describe('"Iteration" component', () => {
     it.each([true, false])('renders depending on isEpicsList prop', (isEpicsList) => {
       createComponent({
-        provide: {
-          glFeatures: {
-            workItemsBulkEdit: true,
-          },
-        },
         props: { isEpicsList },
       });
 
@@ -210,11 +219,6 @@ describe('WorkItemBulkEditSidebar component EE', () => {
 
     it('updates iteration when "Iteration" component emits "input" event', async () => {
       createComponent({
-        provide: {
-          glFeatures: {
-            workItemsBulkEdit: true,
-          },
-        },
         props: { isEpicsList: false },
       });
 
@@ -226,11 +230,6 @@ describe('WorkItemBulkEditSidebar component EE', () => {
 
     it('enables "Iteration" component when "Iteration" widget is available', async () => {
       createComponent({
-        provide: {
-          glFeatures: {
-            workItemsBulkEdit: true,
-          },
-        },
         props: { isEpicsList: false },
       });
 
@@ -242,11 +241,6 @@ describe('WorkItemBulkEditSidebar component EE', () => {
 
     it('disables "Iteration" component when "Iteration" widget is unavailable', async () => {
       createComponent({
-        provide: {
-          glFeatures: {
-            workItemsBulkEdit: true,
-          },
-        },
         props: { isEpicsList: false },
         availableWidgetsHandler: jest
           .fn()

@@ -114,7 +114,7 @@ export default {
         },
         noteParent: {
           'gl-rounded-lg gl-border gl-border-section': !this.replyNote,
-          'gl-ml-7': this.replyNote,
+          'gl-pl-8 gl-pr-5 -gl-mx-5': this.replyNote,
           'gl-bg-section gl-ml-8': !this.replyNote,
           'internal-note-bg': this.note.internal,
         },
@@ -288,7 +288,7 @@ export default {
             :email-participant="note.externalAuthor"
             :is-internal-note="note.internal"
           >
-            <span class="gl-hidden sm:gl-inline">&middot;</span>
+            <span class="gl-hidden @sm/panel:gl-inline">&middot;</span>
           </note-header>
           <note-actions
             :class="{ '-gl-mr-5': replyNote }"

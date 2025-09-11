@@ -106,19 +106,6 @@ RSpec.describe Gitlab::EpicWorkItemSync::Diff, feature_category: :team_planning 
         it { is_expected.to be_empty }
       end
 
-      context 'when epic and work item hierarchy are not equal' do
-        before do
-          parent_link = epic.work_item_parent_link
-
-          epic.update!(work_item_parent_link: nil)
-          parent_link.destroy!
-          create(:parent_link, work_item_parent: create(:work_item, :epic),
-            work_item: epic.work_item)
-        end
-
-        it { is_expected.to include("parent_id") }
-      end
-
       context 'with relative position check' do
         let_it_be_with_reload(:epic) do
           create(:epic, :with_synced_work_item, group: group, parent: parent_epic, relative_position: 10)
@@ -134,18 +121,6 @@ RSpec.describe Gitlab::EpicWorkItemSync::Diff, feature_category: :team_planning 
           end
 
           it { is_expected.to include("relative_position") }
-        end
-
-        context 'when work_item_parent_link record is missing' do
-          before do
-            parent_link = epic.work_item_parent_link
-
-            epic.update!(work_item_parent_link: nil)
-            parent_link.destroy!
-          end
-
-          it { is_expected.not_to include("relative_position") }
-          it { is_expected.to include("parent_id") }
         end
       end
     end
@@ -207,18 +182,6 @@ RSpec.describe Gitlab::EpicWorkItemSync::Diff, feature_category: :team_planning 
         end
 
         it { is_expected.to be_empty }
-      end
-
-      context 'when work item has no related link but epic has' do
-        before do
-          related_epic_link = create(:related_epic_link, source: source, target: target)
-          work_item_link = related_epic_link.related_work_item_link
-
-          related_epic_link.update!(related_work_item_link: nil)
-          work_item_link.destroy!
-        end
-
-        it { is_expected.to include("related_links") }
       end
 
       context 'when epic has no related link but the work item has' do

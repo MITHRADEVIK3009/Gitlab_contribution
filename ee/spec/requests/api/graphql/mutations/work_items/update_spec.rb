@@ -4,6 +4,7 @@ require 'spec_helper'
 
 RSpec.describe 'Update a work item', feature_category: :team_planning do
   include GraphqlHelpers
+  include LegacyEpicsHelper
 
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, group: group) }
@@ -1072,7 +1073,8 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
         end
 
         before do
-          work_item_epic.synced_epic.update!(parent: existing_parent.synced_epic)
+          legacy_epic = work_item_epic.synced_epic
+          assign_epic_parent(legacy_epic, existing_parent.synced_epic)
         end
 
         it 'syncs with legacy epic if child is epic' do
@@ -1111,8 +1113,10 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
           end
 
           before do
-            create(:parent_link, work_item: child_in_new_parent, work_item_parent: new_parent, relative_position: 10)
-            child_in_new_parent.synced_epic.update!(parent: new_parent.synced_epic)
+            child_in_new_parent.synced_epic.work_item_parent_link = create(:parent_link,
+              work_item: child_in_new_parent, work_item_parent: new_parent, relative_position: 10)
+            child_in_new_parent.synced_epic.parent_id = new_parent.synced_epic.id
+            child_in_new_parent.synced_epic.save!
           end
 
           context 'when moving child is an epic' do
@@ -1214,11 +1218,14 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
     let_it_be(:project) { create(:project, group: group, reporters: [reporter]) }
     let_it_be(:work_item) { create(:work_item, work_item_type: issue_type, project: project) }
 
+    let(:old_date) { generate(:sequential_date).to_date }
+    let(:new_date) { generate(:sequential_date).to_date }
     let(:fields) { 'workItem { id }' }
     let(:input) do
       {
         'customFieldsWidget' => [
           { 'customFieldId' => global_id_of(text_field), 'textValue' => 'some text' },
+          { 'customFieldId' => global_id_of(date_field), 'dateValue' => new_date.to_s },
           { 'customFieldId' => global_id_of(select_field), 'selectedOptionIds' => [
             global_id_of(select_option_1)
           ] }
@@ -1234,12 +1241,16 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
       existing_text_value = create(
         :work_item_text_field_value, work_item: work_item, custom_field: text_field, value: 'old text'
       )
+      existing_date_value = create(
+        :work_item_date_field_value, work_item: work_item, custom_field: date_field, value: old_date
+      )
 
       post_graphql_mutation(mutation, current_user: reporter)
 
       expect(response).to have_gitlab_http_status(:success)
 
       expect(existing_text_value.reload.value).to eq('some text')
+      expect(existing_date_value.reload.value).to eq(new_date)
       expect(WorkItems::SelectFieldValue.last).to have_attributes(
         work_item_id: work_item.id,
         custom_field_id: select_field.id,
@@ -1304,5 +1315,22 @@ RSpec.describe 'Update a work item', feature_category: :team_planning do
 
   def mutation_for(item)
     graphql_mutation(:workItemUpdate, input.merge('id' => item.to_global_id.to_s), fields)
+  end
+
+  describe '.authorization' do
+    it 'allows ai_workflows scope token' do
+      expect(Mutations::WorkItems::Update.authorization.permitted_scopes).to include(:ai_workflows)
+    end
+  end
+
+  describe 'work_item field with :ai_workflows scope' do
+    let(:mutation_class) { Mutations::WorkItems::Create }
+
+    %w[errors workItem].each do |field_name|
+      it "includes :ai_workflows scope for the #{field_name} field" do
+        field = mutation_class.fields[field_name]
+        expect(field.instance_variable_get(:@scopes)).to include(:ai_workflows)
+      end
+    end
   end
 end

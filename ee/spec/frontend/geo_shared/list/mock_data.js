@@ -65,11 +65,13 @@ export const MOCK_STATUSES = [
     tooltip: 'Status: A',
     icon: 'status_preparing',
     variant: 'warning',
+    label: 'Label A',
   },
   {
     tooltip: 'Status: B',
     icon: 'status_success',
     variant: 'success',
+    label: 'Label B',
   },
 ];
 
@@ -104,5 +106,21 @@ export const MOCK_ERRORS = [
   {
     label: 'Error type B',
     message: 'There was another error',
+  },
+];
+
+export const MOCK_SORT = {
+  value: 'sort_value',
+  direction: 'asc',
+};
+
+export const MOCK_SORT_OPTIONS = [
+  {
+    text: 'Sort value',
+    value: 'sort_value',
+  },
+  {
+    text: 'Another sort value',
+    value: 'another_sort_value',
   },
 ];

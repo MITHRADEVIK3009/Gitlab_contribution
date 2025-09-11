@@ -2,7 +2,9 @@ import { GlLink, GlSprintf, GlTabs, GlTab } from '@gitlab/ui';
 import RoleTabs from 'ee/roles_and_permissions/components/role_tabs.vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
-import RolesCrud from 'ee/roles_and_permissions/components/roles_crud/roles_crud.vue';
+import InstanceRolesCrud from 'ee/roles_and_permissions/components/roles_crud/instance_roles_crud.vue';
+import SaasGroupRolesCrud from 'ee/roles_and_permissions/components/roles_crud/saas_group_roles_crud.vue';
+import SaasAdminRolesCrud from 'ee/roles_and_permissions/components/roles_crud/saas_admin_roles_crud.vue';
 import LdapSyncCrud from 'ee/roles_and_permissions/components/ldap_sync/ldap_sync_crud.vue';
 import { ldapServers as ldapServersData } from '../mock_data';
 
@@ -11,26 +13,26 @@ describe('RoleTabs component', () => {
 
   const createWrapper = ({
     ldapServers = ldapServersData,
-    customAdminRoles = true,
-    adminModeSettingPath = '',
+    signInRestrictionsSettingsPath = '',
+    isSaas = false,
+    groupFullPath = null,
   } = {}) => {
     wrapper = shallowMountExtended(RoleTabs, {
-      propsData: { adminModeSettingPath },
-      provide: {
-        ldapServers,
-        glFeatures: { customAdminRoles },
-      },
+      propsData: { signInRestrictionsSettingsPath, isSaas },
+      provide: { ldapServers, groupFullPath },
       stubs: { GlSprintf },
     });
   };
 
   const findPageHeading = () => wrapper.findComponent(PageHeading);
   const findDocsLink = () => findPageHeading().findComponent(GlLink);
-  const findRolesCrud = () => wrapper.findComponent(RolesCrud);
+  const findRolesCrud = () => wrapper.findComponent(InstanceRolesCrud);
   const findTabs = () => wrapper.findComponent(GlTabs);
   const findTabAt = (index) => wrapper.findAllComponents(GlTab).at(index);
   const findLdapSyncCrud = () => wrapper.findComponent(LdapSyncCrud);
-  const findAdminRoleRecommendation = () => wrapper.findByTestId('admin-mode-recommendation');
+  const findSecurityRecommendationAlert = () =>
+    wrapper.findByTestId('security-recommendation-alert');
+  const findSettingsLinks = () => findSecurityRecommendationAlert().findAllComponents(GlLink);
 
   describe('page heading', () => {
     beforeEach(() => createWrapper());
@@ -54,12 +56,22 @@ describe('RoleTabs component', () => {
     });
   });
 
-  describe.each`
-    phrase                                                | options
-    ${'when ldap is disabled'}                            | ${{ ldapServers: null }}
-    ${'when custom admin roles feature flag is disabled'} | ${{ customAdminRoles: false }}
-  `('$phrase', ({ options }) => {
-    beforeEach(() => createWrapper(options));
+  it.each`
+    name            | isSaas   | groupFullPath      | rolesCrud
+    ${'instance'}   | ${false} | ${null}            | ${InstanceRolesCrud}
+    ${'SaaS group'} | ${true}  | ${'groupFullPath'} | ${SaasGroupRolesCrud}
+    ${'SaaS admin'} | ${true}  | ${null}            | ${SaasAdminRolesCrud}
+  `(
+    'shows expected roles crud component on $name roles and permissions page',
+    ({ isSaas, groupFullPath, rolesCrud }) => {
+      createWrapper({ isSaas, groupFullPath });
+
+      expect(wrapper.findComponent(rolesCrud).exists()).toBe(true);
+    },
+  );
+
+  describe('when ldap servers are not available', () => {
+    beforeEach(() => createWrapper({ ldapServers: null }));
 
     it('shows roles crud', () => {
       expect(findRolesCrud().exists()).toBe(true);
@@ -74,7 +86,7 @@ describe('RoleTabs component', () => {
     });
   });
 
-  describe('when ldap is enabled', () => {
+  describe('when ldap servers are available', () => {
     beforeEach(() => createWrapper());
 
     it('shows tabs', () => {
@@ -92,7 +104,7 @@ describe('RoleTabs component', () => {
     });
 
     it('shows roles crud in roles tab', () => {
-      expect(findTabAt(0).findComponent(RolesCrud).exists()).toBe(true);
+      expect(findTabAt(0).findComponent(InstanceRolesCrud).exists()).toBe(true);
     });
 
     it('shows ldap sync crud in ldap tab', () => {
@@ -100,26 +112,31 @@ describe('RoleTabs component', () => {
     });
   });
 
-  it('does not show admin mode recommendation alert by default', () => {
+  it('does not show security recommendation alert by default', () => {
     createWrapper();
 
-    expect(findAdminRoleRecommendation().exists()).toBe(false);
+    expect(findSecurityRecommendationAlert().exists()).toBe(false);
   });
 
-  describe('when enabling admin mode is recommended', () => {
-    beforeEach(() => createWrapper({ adminModeSettingPath: 'path/to/admin/mode/setting' }));
+  describe('when there is a path to the sign-in restriction settings', () => {
+    beforeEach(() =>
+      createWrapper({ signInRestrictionsSettingsPath: 'path/to/admin/mode/setting' }),
+    );
 
-    it('shows admin mode recommendation alert', () => {
-      expect(findAdminRoleRecommendation().text()).toMatchInterpolatedText(
-        'To enhance security, we recommend enabling Admin mode when using custom admin roles. Enabling Admin mode will require users to re-authenticate in GitLab before accessing the Admin area.',
+    it('shows security recommendation alert', () => {
+      expect(findSecurityRecommendationAlert().text()).toMatchInterpolatedText(
+        'To enhance security, we recommend enabling Admin Mode and Require administrators to enable 2FA when using custom admin roles. Enabling Admin Mode will require users to re-authenticate in GitLab before accessing the Admin area.',
       );
     });
 
-    it('shows link to admin mode setting', () => {
-      const link = findAdminRoleRecommendation().findComponent(GlLink);
+    it('shows Admin Mode link', () => {
+      expect(findSettingsLinks().at(0).text()).toBe('Admin Mode');
+      expect(findSettingsLinks().at(0).props('href')).toBe('path/to/admin/mode/setting');
+    });
 
-      expect(link.text()).toBe('enabling Admin mode');
-      expect(link.props('href')).toBe('path/to/admin/mode/setting');
+    it('shows Require administrators to enable 2FA link', () => {
+      expect(findSettingsLinks().at(1).text()).toBe('Require administrators to enable 2FA');
+      expect(findSettingsLinks().at(1).props('href')).toBe('path/to/admin/mode/setting');
     });
   });
 });

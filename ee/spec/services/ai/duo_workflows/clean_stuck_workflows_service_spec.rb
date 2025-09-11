@@ -2,7 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe Ai::DuoWorkflows::CleanStuckWorkflowsService, feature_category: :duo_workflow do
+RSpec.describe Ai::DuoWorkflows::CleanStuckWorkflowsService, feature_category: :agent_foundations do
+  subject(:execute) { described_class.new.execute }
+
   describe '#execute' do
     using RSpec::Parameterized::TableSyntax
 
@@ -35,7 +37,19 @@ RSpec.describe Ai::DuoWorkflows::CleanStuckWorkflowsService, feature_category: :
         updated_at = updated_when == "old" ? 2.days.ago : 1.minute.ago
         workflow = create(:duo_workflows_workflow, status: status_enum(current_status), updated_at: updated_at)
         expect(workflow.reload.status).to eq(status_enum(current_status))
-        described_class.new.execute
+
+        if current_status != expected_status
+          expect { execute }.to trigger_internal_events("cleanup_stuck_agent_platform_session")
+                                  .with(category: "Ai::DuoWorkflows::CleanStuckWorkflowsService",
+                                    user: workflow.user,
+                                    project: workflow.project,
+                                    additional_properties: {
+                                      label: workflow.workflow_definition,
+                                      value: workflow.id,
+                                      property: "failed"
+                                    })
+        end
+
         expect(workflow.reload.status).to eq(status_enum(expected_status))
       end
     end

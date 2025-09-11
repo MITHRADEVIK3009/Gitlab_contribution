@@ -22,11 +22,12 @@ export default {
   },
   inject: {
     canManageSelfHostedModels: { default: false },
+    canManageInstanceModelSelection: { default: false },
     duoSelfHostedPath: { default: '' },
     isSaaS: {},
+    isAdminInstanceDuoHome: { default: false },
     modelSwitchingEnabled: { default: false },
     modelSwitchingPath: { default: '' },
-    showDuoWorkflowSettings: { default: false },
   },
   i18n: {
     gitlabDuoHomeTitle: __('GitLab Duo'),
@@ -51,6 +52,17 @@ export default {
         };
       }
 
+      if (this.canManageInstanceModelSelection) {
+        return {
+          header: s__('AiPowered|GitLab Duo Model Selection'),
+          description: s__(
+            'AiPowered|Assign self-hosted or cloud-connected models to use with specific AI-native features.',
+          ),
+          buttonText: s__('AiPowered|Configure models for GitLab Duo'),
+          path: this.duoSelfHostedPath,
+        };
+      }
+
       if (this.isSelfHostedModelsEnabled) {
         return {
           header: s__('AiPowered|GitLab Duo Self-Hosted'),
@@ -61,6 +73,26 @@ export default {
       }
 
       return {};
+    },
+    shouldShowCodeSuggestionsUsage() {
+      /* Show when in self-managed admin instance settings */
+      if (!this.isSaaS) {
+        return true;
+      }
+
+      /*
+       * Do not show when in SaaS admin instance settings.
+       * For SaaS, these configs are managed via the Duo home page under namespace settings.
+       * i.e /groups/<group-name>/-/settings/gitlab_duo
+       */
+      return this.isSaaS && !this.isAdminInstanceDuoHome;
+    },
+    shouldShowDuoAgentPlatformSettings() {
+      if (!this.isSaaS) {
+        // Disabled in self-managed instances, will be released in a future milestone
+        return false;
+      }
+      return this.isAdminInstanceDuoHome;
     },
   },
   methods: {
@@ -77,9 +109,9 @@ export default {
 <template>
   <div>
     <code-suggestions-usage
+      v-if="shouldShowCodeSuggestionsUsage"
       :title="$options.i18n.gitlabDuoHomeTitle"
       :subtitle="$options.i18n.gitlabDuoHomeSubtitle"
-      :force-hide-title="false"
       v-bind="$attrs"
     >
       <template #health-check>
@@ -90,12 +122,16 @@ export default {
           <duo-core-upgrade-card v-if="shouldShowDuoCoreUpgradeCard(activeDuoTier)" />
           <duo-seat-utilization-info-card
             v-if="shouldShowSeatUtilizationInfoCard(activeDuoTier)"
+            data-testid="duo-seat-utilization-info-card"
             :total-value="totalValue"
             :usage-value="usageValue"
             :active-duo-tier="activeDuoTier"
             :add-on-purchases="addOnPurchases"
           />
-          <duo-configuration-settings-info-card :active-duo-tier="activeDuoTier" />
+          <duo-configuration-settings-info-card
+            data-testid="duo-configuration-settings-info-card"
+            :active-duo-tier="activeDuoTier"
+          />
         </section>
         <duo-models-configuration-info-card
           v-if="isModelSwitchingEnabled || isSelfHostedModelsEnabled"
@@ -103,6 +139,11 @@ export default {
         />
       </template>
     </code-suggestions-usage>
-    <duo-workflow-settings v-if="showDuoWorkflowSettings" />
+    <duo-workflow-settings
+      v-if="shouldShowDuoAgentPlatformSettings"
+      :title="$options.i18n.gitlabDuoHomeTitle"
+      :subtitle="$options.i18n.gitlabDuoHomeSubtitle"
+      :display-page-heading="!shouldShowCodeSuggestionsUsage"
+    />
   </div>
 </template>

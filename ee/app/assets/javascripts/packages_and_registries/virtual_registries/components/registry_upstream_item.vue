@@ -44,19 +44,19 @@ export default {
    * Emitted when an upstream is reordered
    * @event reorderUpstream
    * @property {string} direction - The direction to move the upstream ('up' or 'down')
-   * @property {string} upstreamId - The ID of the upstream to reorder
+   * @property {string} upstream - The upstream to reorder
    */
   /**
    * Emitted when the cache is cleared
    * @event clearCache
-   * @property {string} upstreamId - The ID of the upstream to clear the cache
+   * @property {string} upstream - The upstream to clear the cache
    */
   /**
-   * Emitted when the upstream is deleted
-   * @event deleteUpstream
-   * @property {string} upstreamId - The ID of the upstream to delete
+   * Emitted when the upstream is removed
+   * @event removeUpstream
+   * @property {string} upstreamId - ID of the registry upstream association
    */
-  emits: ['reorderUpstream', 'clearCache', 'deleteUpstream'],
+  emits: ['reorderUpstream', 'clearCache', 'removeUpstream'],
   computed: {
     name() {
       return this.upstream.name;
@@ -68,7 +68,7 @@ export default {
       return this.upstream.id;
     },
     idFromGraphQL() {
-      return getIdFromGraphQLId(this.upstream.id);
+      return getIdFromGraphQLId(this.id);
     },
     cacheSize() {
       return this.upstream.cacheSize;
@@ -76,14 +76,17 @@ export default {
     cacheValidityHours() {
       return this.upstream.cacheValidityHours;
     },
-    canClearCache() {
-      return this.upstream.canClearCache;
+    metadataCacheValidityHours() {
+      return this.upstream.metadataCacheValidityHours;
     },
-    canEdit() {
+    canUpdate() {
       return this.glAbilities.updateVirtualRegistry;
     },
-    canDelete() {
+    canRemove() {
       return this.glAbilities.destroyVirtualRegistry;
+    },
+    removeUpstreamAriaLabel() {
+      return sprintf(s__('VirtualRegistry|Remove upstream %{name}'), { name: this.upstream.name });
     },
     artifactCount() {
       return this.upstream.artifactCount;
@@ -108,9 +111,7 @@ export default {
       return this.upstream.warning?.text || this.$options.i18n.defaultWarningText;
     },
     showButtons() {
-      return (
-        this.hasWarning || this.canClearCache || (this.canEdit && this.editPath) || this.canDelete
-      );
+      return this.hasWarning || (this.canUpdate && this.editPath) || this.canRemove;
     },
     cacheSizeLabel() {
       return sprintf(s__('VirtualRegistry|Cache: %{size}'), { size: this.cacheSize });
@@ -118,11 +119,21 @@ export default {
     cacheValidityHoursLabel() {
       return sprintf(
         n__(
-          'VirtualRegistry|%{hours} hour cache',
-          'VirtualRegistry|%{hours} hours cache',
+          'VirtualRegistry|Artifact cache: %{hours} hour',
+          'VirtualRegistry|Artifact cache: %{hours} hours',
           this.cacheValidityHours,
         ),
         { hours: this.cacheValidityHours },
+      );
+    },
+    metadataCacheValidityHoursLabel() {
+      return sprintf(
+        n__(
+          'VirtualRegistry|Metadata cache: %{hours} hour',
+          'VirtualRegistry|Metadata cache: %{hours} hours',
+          this.metadataCacheValidityHours,
+        ),
+        { hours: this.metadataCacheValidityHours },
       );
     },
     artifactCountLabel() {
@@ -138,13 +149,14 @@ export default {
   },
   methods: {
     reorderUpstream(direction) {
-      this.$emit('reorderUpstream', direction, this.id);
+      this.$emit('reorderUpstream', direction, this.upstream);
     },
     clearCache() {
-      this.$emit('clearCache', this.id);
+      this.$emit('clearCache', this.upstream);
     },
-    deleteUpstream() {
-      this.$emit('deleteUpstream', this.id);
+    removeUpstream() {
+      const { id } = this.upstream.registryUpstreams[0];
+      this.$emit('removeUpstream', id);
     },
   },
   i18n: {
@@ -152,7 +164,7 @@ export default {
     moveDownLabel: s__('VirtualRegistry|Move upstream down'),
     clearCacheLabel: s__('VirtualRegistry|Clear cache'),
     editUpstreamLabel: s__('VirtualRegistry|Edit upstream'),
-    deleteUpstreamLabel: s__('VirtualRegistry|Delete upstream'),
+    removeUpstreamLabel: s__('VirtualRegistry|Remove upstream'),
     defaultWarningText: s__('VirtualRegistry|There is a problem with this cached upstream'),
   },
 };
@@ -162,7 +174,7 @@ export default {
     data-testid="registry-upstream-item"
     class="gl-border gl-grid gl-grid-cols-[auto_1fr] gl-gap-3 gl-rounded-base gl-bg-default gl-p-3"
   >
-    <div class="gl-flex gl-items-start gl-justify-between">
+    <div v-if="canUpdate" class="gl-flex gl-items-start gl-justify-between">
       <gl-button-group vertical>
         <gl-button
           size="small"
@@ -200,23 +212,26 @@ export default {
               with-tooltip
             />
           </gl-link>
-          <gl-link
+          <span
             data-testid="upstream-url"
-            :href="url"
             class="gl-min-w-0 gl-max-w-full gl-overflow-hidden gl-text-default"
           >
             <gl-truncate :text="url" class="gl-min-w-0 gl-max-w-full" with-tooltip />
-          </gl-link>
+          </span>
         </div>
         <div class="gl-flex gl-flex-wrap gl-items-center gl-gap-2">
           <div v-if="cacheSize" data-testid="cache-size">
             {{ cacheSizeLabel }}
           </div>
-          <div v-if="cacheSize && cacheValidityHours">&middot;</div>
-          <div v-if="cacheValidityHours" data-testid="cache-validity-hours">
+          <div v-if="cacheSize">&middot;</div>
+          <div data-testid="cache-validity-hours">
             {{ cacheValidityHoursLabel }}
           </div>
-          <div v-if="(cacheSize || cacheValidityHours) && artifactCount">&middot;</div>
+          <div>&middot;</div>
+          <div data-testid="metadata-cache-validity-hours">
+            {{ metadataCacheValidityHoursLabel }}
+          </div>
+          <div v-if="artifactCount">&middot;</div>
           <div v-if="artifactCount" data-testid="artifact-count">
             {{ artifactCountLabel }}
           </div>
@@ -237,7 +252,7 @@ export default {
             </button>
           </div>
           <gl-button
-            v-if="canClearCache"
+            v-if="canUpdate"
             size="small"
             category="tertiary"
             data-testid="clear-cache-button"
@@ -246,7 +261,7 @@ export default {
             {{ $options.i18n.clearCacheLabel }}</gl-button
           >
           <gl-button
-            v-if="canEdit && editPath"
+            v-if="canUpdate && editPath"
             v-gl-tooltip="$options.i18n.editUpstreamLabel"
             data-testid="edit-button"
             :aria-label="$options.i18n.editUpstreamLabel"
@@ -256,14 +271,14 @@ export default {
             :href="editPath"
           />
           <gl-button
-            v-if="canDelete"
-            v-gl-tooltip="$options.i18n.deleteUpstreamLabel"
-            data-testid="delete-button"
-            :aria-label="$options.i18n.deleteUpstreamLabel"
+            v-if="canRemove"
+            v-gl-tooltip="$options.i18n.removeUpstreamLabel"
+            data-testid="remove-button"
+            :aria-label="removeUpstreamAriaLabel"
             size="small"
             category="tertiary"
             icon="remove"
-            @click="deleteUpstream"
+            @click="removeUpstream"
           />
         </div>
       </template>

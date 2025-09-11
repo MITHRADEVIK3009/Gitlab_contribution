@@ -3,13 +3,15 @@
 %section.settings.monitoring
   .settings-header
     %h1
-      = _('Database Diagnostics')
+      = _('Database diagnostics')
     %p
-      = _('Tools for detecting and resolving database issues in self-managed GitLab instances.')
+      = _('Detect and resolve database issues.')
 
 #js-database-diagnostics{
   data: {
     run_collation_check_url: run_collation_check_admin_database_diagnostics_path(format: :json),
-    collation_check_results_url: collation_check_results_admin_database_diagnostics_path(format: :json)
+    collation_check_results_url: collation_check_results_admin_database_diagnostics_path(format: :json),
+    run_schema_check_url: run_schema_check_admin_database_diagnostics_path(format: :json),
+    schema_check_results_url: schema_check_results_admin_database_diagnostics_path(format: :json)
   }
 }

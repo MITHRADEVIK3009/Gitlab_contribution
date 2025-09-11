@@ -7,17 +7,17 @@ module EE
 
       group = container.is_a?(Group) ? container : container.group
       adherence_report = can?(current_user, :read_compliance_adherence_report, container)
-      violations_report = can?(current_user, :read_compliance_violations_report, container)
-      compliance_status_report_export_path =
-        group_security_compliance_dashboard_exports_compliance_status_report_path(group, format: :csv)
 
       if container.is_a?(Group)
+        compliance_status_report_export_path =
+          group_security_compliance_dashboard_exports_compliance_status_report_path(group, format: :csv)
+
         {
           feature_frameworks_report_enabled: true.to_s,
           feature_security_policies_enabled: can?(current_user, :read_security_orchestration_policies, group).to_s,
           framework_import_url: import_group_security_compliance_frameworks_path(group),
-          violations_csv_export_path: violations_report && group_security_compliance_violation_reports_path(
-            group, format: :csv),
+          compliance_violations_csv_export_path: _compliance_violations_csv_export_path(group),
+          violations_csv_export_path: _violations_csv_export_path(group),
           project_frameworks_csv_export_path: group_security_compliance_project_framework_reports_path(group,
             format: :csv),
           adherences_csv_export_path: adherence_report && group_security_compliance_standards_adherence_reports_path(
@@ -33,7 +33,8 @@ module EE
             anchor: 'pipeline-execution-policies-migration'),
           pipeline_execution_policy_path: new_group_security_policy_url(group, type: :pipeline_execution_policy),
           group_security_policies_path: group_security_policies_path(group),
-          disable_scan_policy_update: !can_modify_security_policy?(group).to_s
+          disable_scan_policy_update: !can_modify_security_policy?(group).to_s,
+          designated_as_csp: group.designated_as_csp?.to_s
         }.merge(general_app_data(container))
       else
         general_app_data(container)
@@ -42,9 +43,24 @@ module EE
 
     private
 
+    def _compliance_violations_csv_export_path(group)
+      return unless ::Feature.enabled?(:compliance_violations_report, group)
+      return unless can?(current_user, :read_compliance_violations_report, group)
+
+      group_security_compliance_dashboard_exports_violations_report_path(group, format: :csv)
+    end
+
+    # merge request violations (legacy)
+    def _violations_csv_export_path(group)
+      return unless can?(current_user, :read_compliance_violations_report, group)
+
+      group_security_compliance_violation_reports_path(group, format: :csv)
+    end
+
     def general_app_data(container)
       project = container.is_a?(Project) ? container : nil
       group = container.is_a?(Group) ? container : container.group
+      namespace_id = group.id
 
       can_admin_compliance_frameworks = can?(current_user, :admin_compliance_framework, container)
       adherence_report = can?(current_user, :read_compliance_adherence_report, container)
@@ -56,6 +72,7 @@ module EE
         project_id: project&.id,
         project_path: project&.full_path,
         project_name: project&.name,
+        namespace_id: namespace_id,
         group_path: group.full_path,
         group_compliance_center_path: group_security_compliance_dashboard_path(group, vueroute: 'projects'),
         group_name: group.name,

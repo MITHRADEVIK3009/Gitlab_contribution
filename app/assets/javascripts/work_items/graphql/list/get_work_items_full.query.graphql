@@ -27,6 +27,10 @@ query getWorkItemsFull(
   $updatedAfter: Time
   $updatedBefore: Time
   $crmOrganizationId: String
+  $crmContactId: String
+  $releaseTag: [String!]
+  $releaseTagWildcardId: ReleaseTagWildcardId
+  $hierarchyFilters: HierarchyFilterInput
   $in: [IssuableSearchableField!]
   $not: NegatedWorkItemFilterInput
   $or: UnionedWorkItemFilterInput
@@ -63,6 +67,10 @@ query getWorkItemsFull(
       updatedAfter: $updatedAfter
       updatedBefore: $updatedBefore
       crmOrganizationId: $crmOrganizationId
+      crmContactId: $crmContactId
+      releaseTag: $releaseTag
+      releaseTagWildcardId: $releaseTagWildcardId
+      hierarchyFilters: $hierarchyFilters
       in: $in
       not: $not
       or: $or
@@ -108,6 +116,7 @@ query getWorkItemsFull(
             TIME_TRACKING
             LINKED_ITEMS
             DEVELOPMENT
+            HIERARCHY
           ]
         ) {
           type

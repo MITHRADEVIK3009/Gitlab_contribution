@@ -1,60 +1,42 @@
 <script>
-import { GlButton, GlLoadingIcon } from '@gitlab/ui';
-import { s__ } from '~/locale';
-import { createAlert } from '~/alert';
+import { GlButton, GlExperimentBadge, GlLoadingIcon } from '@gitlab/ui';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
 import AgentFlowList from '../../components/common/agent_flow_list.vue';
-import { getAgentFlows } from '../../graphql/queries/get_agent_flows.query.graphql';
 import { AGENTS_PLATFORM_NEW_ROUTE } from '../../router/constants';
 import { AGENT_PLATFORM_INDEX_COMPONENT_NAME } from '../../constants';
 
 export default {
   name: AGENT_PLATFORM_INDEX_COMPONENT_NAME,
   components: {
-    GlButton,
-    GlLoadingIcon,
     AgentFlowList,
+    GlButton,
+    GlExperimentBadge,
+    GlLoadingIcon,
+    PageHeading,
   },
-  inject: ['emptyStateIllustrationPath', 'projectPath'],
-  data() {
-    return {
-      workflows: [],
-      workflowsPageInfo: {},
-    };
-  },
-  apollo: {
-    workflows: {
-      query: getAgentFlows,
-      variables() {
-        return {
-          projectPath: this.projectPath,
-          first: 20,
-          before: null,
-          last: null,
-        };
-      },
-      update(data) {
-        return data?.project?.duoWorkflowWorkflows?.edges?.map((w) => w.node) || [];
-      },
-      result({ data }) {
-        this.workflowsPageInfo = data?.project?.duoWorkflowWorkflows?.pageInfo || {};
-      },
-      error(error) {
-        createAlert({
-          message: error.message || s__('DuoAgentsPlatform|Failed to fetch workflows'),
-          captureError: true,
-        });
-      },
+  inject: ['emptyStateIllustrationPath'],
+  props: {
+    workflowQuery: {
+      required: true,
+      type: Object,
     },
-  },
-  computed: {
-    isLoadingWorkflows() {
-      return this.$apollo.queries.workflows.loading;
+    workflows: {
+      required: true,
+      type: Array,
+    },
+    workflowsPageInfo: {
+      required: true,
+      type: Object,
+    },
+    isLoadingWorkflows: {
+      required: true,
+      type: Boolean,
     },
   },
   methods: {
     handleNextPage() {
-      this.$apollo.queries.workflows.refetch({
-        projectPath: this.projectPath,
+      this.workflowQuery.refetch({
+        ...this.workflowQuery.variables,
         before: null,
         after: this.workflowsPageInfo.endCursor,
         first: 20,
@@ -62,8 +44,8 @@ export default {
       });
     },
     handlePrevPage() {
-      this.$apollo.queries.workflows.refetch({
-        projectPath: this.projectPath,
+      this.workflowQuery.refetch({
+        ...this.workflowQuery.variables,
         after: null,
         before: this.workflowsPageInfo.startCursor,
         first: null,
@@ -76,18 +58,25 @@ export default {
 </script>
 <template>
   <div class="gl-mt-3 gl-flex gl-flex-col">
-    <div class="gl-flex gl-justify-end">
-      <gl-button
-        variant="confirm"
-        :to="{ name: $options.newPage }"
-        data-testid="new-agent-flow-button"
-        >{{ s__('DuoAgentsPlatform|New session') }}</gl-button
-      >
-    </div>
+    <page-heading>
+      <template #heading>
+        <div class="gl-flex">
+          <span>{{ s__('DuoAgentsPlatform|Agent sessions') }}</span>
+          <gl-experiment-badge type="beta" class="gl-self-center" />
+        </div>
+      </template>
+      <template #actions>
+        <gl-button
+          variant="confirm"
+          :to="{ name: $options.newPage }"
+          data-testid="new-agent-flow-button"
+          >{{ s__('DuoAgentsPlatform|New session') }}</gl-button
+        >
+      </template>
+    </page-heading>
     <gl-loading-icon v-if="isLoadingWorkflows" size="lg" />
     <agent-flow-list
       v-else
-      class="gl-mt-5"
       :empty-state-illustration-path="emptyStateIllustrationPath"
       :workflows="workflows"
       :workflows-page-info="workflowsPageInfo"

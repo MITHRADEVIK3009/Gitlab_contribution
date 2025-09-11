@@ -84,21 +84,12 @@ function section_end () {
 
 function rspec_section() {
   section_start "rspec" "RSpec" "false"
-  run_with_custom_exit_code "$@"
+  "$@"
   section_end "rspec"
 }
 
 function bundle_install_script() {
-  local extra_install_args="${1}"
-
-  if [[ "${extra_install_args}" =~ "--without" ]]; then
-    echoerr "The '--without' flag shouldn't be passed as it would replace the default \${BUNDLE_WITHOUT} (currently set to '${BUNDLE_WITHOUT}')."
-    echoerr "Set the 'BUNDLE_WITHOUT' variable instead, e.g. '- export BUNDLE_WITHOUT=\"\${BUNDLE_WITHOUT}:any:other:group:not:to:install\"'."
-    exit 1;
-  fi;
-
-  section_start "bundle-install" "Installing gems"
-
+  section_start "bundle-info" "Ruby env info and bundle config"
   gem --version
   bundle --version
   test -d jh && bundle config set --local gemfile 'jh/Gemfile'
@@ -107,18 +98,14 @@ function bundle_install_script() {
 
   echo "${BUNDLE_WITHOUT}"
   bundle config
+  section_end "bundle-info"
 
-  # Call `eval` explicitly to run the shell functions stored inside BUNDLE_INSTALL_FLAGS
-  eval "bundle install ${BUNDLE_INSTALL_FLAGS} ${extra_install_args}"
+  section_start "bundle-install" "Installing gems"
 
-  if [[ "$GLCI_BUNDLE_SKIP_PG_REINSTALL" != "true" && $(bundle info pg) ]]; then
-    # Bundler will complain about replacing gems in world-writeable directories, so lock down access.
-    # This appears to happen when the gems are uncached, since the Runner uses a restrictive umask.
-    find vendor -type d -exec chmod 700 {} +
-    # When we test multiple versions of PG in the same pipeline, we have a single `setup-test-env`
-    # job but the `pg` gem needs to be rebuilt since it includes extensions (https://guides.rubygems.org/gems-with-extensions).
-    # Uncomment the following line if multiple versions of PG are tested in the same pipeline.
-    bundle pristine pg
+  echo "Checking if all dependencies are satisfied"
+  if ! bundle check; then
+    # Call `eval` explicitly to run the shell functions stored inside BUNDLE_INSTALL_FLAGS
+    eval "bundle install ${BUNDLE_INSTALL_FLAGS}"
   fi
 
   section_end "bundle-install"
@@ -138,14 +125,6 @@ function yarn_install_script_storybook() {
   retry yarn storybook:install --frozen-lockfile
 
   section_end "yarn-install-storybook"
-}
-
-function assets_compile_script() {
-  section_start "assets-compile" "Compiling frontend assets"
-
-  bin/rake gitlab:assets:compile
-
-  section_end "assets-compile"
 }
 
 function setup_database_yml() {
@@ -377,14 +356,16 @@ function fail_pipeline_early() {
 }
 
 function assets_image_tag() {
-  local cache_assets_hash_file="cached-assets-hash.txt"
-
   if [[ -n "${CI_COMMIT_TAG}" ]]; then
     echo -n "${CI_COMMIT_REF_NAME}"
-  elif [[ -f "${cache_assets_hash_file}" ]]; then
-    echo -n "assets-hash-$(cat ${cache_assets_hash_file} | cut -c1-10)"
+  elif [[ -f "${GLCI_GITLAB_ASSETS_HASH_FILE}" ]]; then
+    echo -n "assets-hash-$(cat ${GLCI_GITLAB_ASSETS_HASH_FILE} | cut -c1-10)"
   else
     echo -n "${CI_COMMIT_SHA}"
+  fi
+
+  if [[ "$VUE_VERSION" = "3" ]]; then
+    echo -n '-vue3'
   fi
 }
 
@@ -548,127 +529,7 @@ function log_disk_usage() {
       echo "NOTE: This job will be retried automatically."
       echo "********************************************************************"
 
-      exit_code=111
-
-      exit $exit_code
+      exit 201
     fi
   fi
-}
-
-# all functions below are for customizing CI job exit code
-function run_with_custom_exit_code() {
-  "$@"
-
-  # set -o pipefail # Take the exit status of the rightmost command that failed
-  # set +e          # temporarily disable exit on error to prevent premature exit
-
-  # local trace_file="/tmp/stdout_stderr_log.out"
-
-  # # Run the command and tee output to both the terminal and the file
-  # "$@" 2>&1 | tee "$trace_file"
-  # initial_exit_code=$?
-
-  # echo "initial_exit_code: $initial_exit_code"
-
-  # find_custom_exit_code "$initial_exit_code" "$trace_file"
-  # new_exit_code=$?
-
-  # echo "new_exit_code=$new_exit_code"
-
-  # # Restore shell default behavior
-  # set -e
-  # set +o pipefail
-
-  # exit "$new_exit_code"
-}
-
-function find_custom_exit_code() {
-  local exit_code="$1"
-  local trace_file="$2"
-
-  # Early return if exit code is 0
-  [ "$exit_code" -eq 0 ] && return 0
-
-  # Check if trace_file is set
-  if [ -z "$trace_file" ] || [ ! -f "$trace_file" ]; then
-      echoerr "$trace_file is not set or file does not exist"
-      exit "$exit_code"
-  fi
-
-  if grep -i -q \
-    -e "Failed to connect to 127.0.0.1" \
-    -e "Failed to open TCP connection to" \
-    -e "connection reset by peer" \
-    -e "OpenSSL::SSL::SSLError" "$trace_file"; then
-    echoerr "Detected network connection error. Changing exit code to 110."
-    exit_code=110
-
-  elif grep -i -q -e "no space left on device" "$trace_file"; then
-    echoerr "Detected no space left on device. Changing exit code to 111."
-    exit_code=111
-
-  elif grep -i -q \
-    -e "error: downloading artifacts from coordinator" \
-    -e "error: uploading artifacts as \"archive\" to coordinator" "$trace_file"; then
-    echoerr "Detected artifact transit error. Changing exit code to 160."
-    exit_code=160
-
-  elif grep -i -q \
-    -e "500 Internal Server Error" \
-    -e "Internal Server Error 500" \
-    -e "502 Bad Gateway" \
-    -e "502 Server Error" \
-    -e "502 \"Bad Gateway\"" \
-    -e "status code: 502" \
-    -e "503 Service Unavailable" "$trace_file"; then
-    echoerr "Detected 5XX error. Changing exit code to 161."
-    exit_code=161
-
-  elif grep -i -q -e "gitaly spawn failed" "$trace_file"; then
-    echoerr "Detected gitaly spawn failure error. Changing exit code to 162."
-    exit_code=162
-
-  elif grep -i -q -e \
-    "Rspec suite is exceeding the 80 minute limit and is forced to exit with error" "$trace_file"; then
-    echoerr "Detected rspec timeout risk. Changing exit code to 163."
-    exit_code=163
-
-  elif grep -i -q \
-    -e "Redis client could not fetch cluster information: Connection refused" \
-    -e "Redis::Cluster::CommandErrorCollection" \
-    -e "CLUSTERDOWN The cluster is down" "$trace_file"; then
-    echoerr "Detected Redis cluster error. Changing exit code to 164."
-    exit_code=164
-
-  elif grep -i -q -e "segmentation fault" "$trace_file"; then
-    echoerr "Detected segmentation fault. Changing exit code to 165."
-    exit_code=165
-
-  elif grep -i -q -e "Error: EEXIST: file already exists" "$trace_file"; then
-    echoerr "Detected EEXIST error. Changing exit code to 166."
-    exit_code=166
-
-  elif grep -i -q -e \
-    "fatal: remote error: GitLab is currently unable to handle this request due to load" "$trace_file"; then
-    echoerr "Detected GitLab overload error in job trace. Changing exit code to 167."
-    exit_code=167
-
-  elif grep -i -q -e "GRPC::ResourceExhausted" "$trace_file"; then
-    echoerr "Detected GRPC::ResourceExhausted. Changing exit code to 168."
-    exit_code=168
-
-  elif grep -i -q -e "Gitlab::QueryLimiting::Transaction::ThresholdExceededError" "$trace_file"; then
-    echoerr "Detected Gitlab::QueryLimiting::Transaction::ThresholdExceededError. Changing exit code to 169."
-    exit_code=169
-
-  elif grep -i -q -e \
-    "is write protected within this Gitlab database" "$trace_file"; then
-    echoerr "Detected SQL table is write-protected error in job trace. Changing exit code to 170."
-    exit_code=170
-  else
-    echoinfo "not changing exit code"
-  fi
-
-  echoinfo "will exit with $exit_code"
-  return "$exit_code"
 }

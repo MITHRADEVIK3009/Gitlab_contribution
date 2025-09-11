@@ -21,34 +21,26 @@ RSpec.describe 'Duo Pro trial lead submission and creation with multiple eligibl
 
       visit new_trials_duo_pro_path
 
-      fill_in_company_information
-
-      submit_duo_pro_trial_company_form
-
-      expect_to_be_on_duo_pro_namespace_selection
-
+      fill_in_company_information_single_step
       fill_in_trial_selection_form
 
-      submit_duo_pro_trial_selection_form
+      duo_pro_submit_trial_form
 
       expect_to_be_on_gitlab_duo_page
     end
 
     context 'when new trial is selected from within an existing namespace' do
       it 'fills out form, has the existing namespace preselected, submits and lands on the group duo page' do
+        glm_params = { glm_source: '_glm_source_', glm_content: '_glm_content_' }
+
         sign_in(user)
 
-        visit new_trials_duo_pro_path(namespace_id: group.id)
+        visit new_trials_duo_pro_path(namespace_id: group.id, **glm_params)
 
-        fill_in_company_information
-
-        submit_duo_pro_trial_company_form
-
-        expect_to_be_on_duo_pro_namespace_selection
-
+        fill_in_company_information_single_step
         fill_in_trial_selection_form(from: group.name)
 
-        submit_duo_pro_trial_selection_form
+        duo_pro_submit_trial_form(glm: glm_params)
 
         expect_to_be_on_gitlab_duo_page
       end
@@ -62,21 +54,16 @@ RSpec.describe 'Duo Pro trial lead submission and creation with multiple eligibl
 
       visit new_trials_duo_pro_path
 
-      fill_in_company_information
-
-      # lead failure
-      submit_duo_pro_trial_company_form(lead_result: lead_failure)
-
-      expect_to_be_on_lead_form_with_errors
-
-      # success
-      submit_duo_pro_trial_company_form
-
-      expect_to_be_on_duo_pro_namespace_selection
-
+      fill_in_company_information_single_step
       fill_in_trial_selection_form
 
-      submit_duo_pro_trial_selection_form
+      # lead failure
+      duo_pro_submit_trial_form(lead_result: lead_failure)
+
+      expect_to_be_on_form_with_trial_submission_error
+
+      # success
+      duo_pro_resubmit_full_request
 
       expect_to_be_on_gitlab_duo_page
     end
@@ -89,23 +76,16 @@ RSpec.describe 'Duo Pro trial lead submission and creation with multiple eligibl
 
       visit new_trials_duo_pro_path
 
-      fill_in_company_information
-
-      submit_duo_pro_trial_company_form
-
-      expect_to_be_on_duo_pro_namespace_selection
-
+      fill_in_company_information_single_step
       fill_in_trial_selection_form
 
       # trial failure
-      submit_duo_pro_trial_selection_form(result: trial_failure)
+      duo_pro_submit_trial_form(trial_result: trial_failure)
 
-      expect_to_be_on_duo_pro_namespace_selection_with_errors
+      expect_to_be_on_form_with_trial_submission_error
 
       # success
-      fill_in_trial_selection_form(from: group.name)
-
-      submit_duo_pro_trial_selection_form
+      duo_pro_resubmit_trial_request
 
       expect_to_be_on_gitlab_duo_page
     end

@@ -3,6 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe EpicsFinder, feature_category: :team_planning do
+  include LegacyEpicsHelper
   let_it_be(:user) { create(:user) }
   let_it_be(:search_user) { create(:user) }
   let_it_be(:group) { create(:group, :private) }
@@ -371,8 +372,8 @@ RSpec.describe EpicsFinder, feature_category: :team_planning do
 
         context 'by parent' do
           before do
-            epic3.update!(parent_id: epic2.id)
-            epic2.update!(parent_id: epic1.id)
+            assign_epic_parent(epic3, epic2)
+            assign_epic_parent(epic2, epic1)
           end
 
           it 'returns direct children of the parent' do
@@ -454,8 +455,8 @@ RSpec.describe EpicsFinder, feature_category: :team_planning do
 
         context 'by child' do
           before do
-            epic3.update!(parent_id: epic2.id)
-            epic2.update!(parent_id: epic1.id)
+            assign_epic_parent(epic3, epic2)
+            assign_epic_parent(epic2, epic1)
           end
 
           it 'returns ancestors of the child epic ordered from the bottom' do
@@ -927,6 +928,32 @@ RSpec.describe EpicsFinder, feature_category: :team_planning do
               expect(execute).to match_array([base_epic2, public_epic1, public_epic2, internal_epic])
             end
           end
+
+          context 'for checking group confidential permission' do
+            it 'checks permission when confidential is true' do
+              finder = described_class.new(search_user, group_id: base_group.id, confidential: true)
+
+              expect(finder).to receive(:groups_with_confidential_access)
+
+              finder.execute
+            end
+
+            it 'checks permission when confidential is not set' do
+              finder = described_class.new(search_user, group_id: base_group.id)
+
+              expect(finder).to receive(:groups_with_confidential_access)
+
+              finder.execute
+            end
+
+            it 'does not check permission when confidential is false' do
+              finder = described_class.new(search_user, group_id: base_group.id, confidential: false)
+
+              expect(finder).not_to receive(:groups_with_confidential_access)
+
+              finder.execute
+            end
+          end
         end
 
         context 'with negated labels' do
@@ -1056,7 +1083,7 @@ RSpec.describe EpicsFinder, feature_category: :team_planning do
     end
 
     context 'when filtering on a select field' do
-      let(:params) { { group_id: group.id, custom_field: { select_field.id => select_option_2.id } } }
+      let(:params) { { group_id: group.id, custom_field: [{ custom_field_id: select_field.id, selected_option_ids: [select_option_2.id] }] } }
 
       before_all do
         create(:work_item_select_field_value, work_item_id: epics[0].issue_id, custom_field: select_field, custom_field_select_option: select_option_1)
@@ -1080,7 +1107,7 @@ RSpec.describe EpicsFinder, feature_category: :team_planning do
     end
 
     context 'filtering on a multi-select field' do
-      let(:params) { { group_id: group.id, custom_field: { multi_select_field.id => [multi_select_option_1.id, multi_select_option_2.id] } } }
+      let(:params) { { group_id: group.id, custom_field: [{ custom_field_id: multi_select_field.id, selected_option_ids: [multi_select_option_1.id, multi_select_option_2.id] }] } }
 
       before do
         create(:work_item_select_field_value, work_item_id: epics[0].issue_id, custom_field: multi_select_field, custom_field_select_option: multi_select_option_1)

@@ -22,27 +22,26 @@ module Ai
           @active_context_repository = active_context_repository
           @project = active_context_repository.project
           @project_repository = project.repository
-
-          # get the from and to shas on initialize to ensure consistent values
-          @from_sha = active_context_repository.last_commit
-          @to_sha = project_repository.commit&.id
         end
 
         def run(&block)
           raise Error, 'Adapter not set' unless adapter
-          raise Error, 'Commit not found' unless to_sha
 
-          log_info('Start indexer')
+          # determine the commit-related values at the beginning of indexing
+          # to ensure we are logging the correct values
+          determine_shas_and_force_reindex_flag
 
           response_processor = IndexerResponseModifier.new(&block)
           stderr_output = []
 
-          status = Gitlab::Popen.popen_with_streaming(command, nil, environment_variables) do |stream_type, line|
-            case stream_type
-            when :stdout
-              response_processor.process_line(line)
-            when :stderr
-              stderr_output << line
+          status = log_duration('Run indexer') do
+            Gitlab::Popen.popen_with_streaming(command, nil, environment_variables) do |stream_type, line|
+              case stream_type
+              when :stdout
+                response_processor.process_line(line)
+              when :stderr
+                stderr_output << line
+              end
             end
           end
 
@@ -62,7 +61,55 @@ module Ai
 
         private
 
-        attr_reader :active_context_repository, :project, :project_repository, :to_sha, :from_sha
+        attr_reader :active_context_repository, :project, :project_repository, :from_sha, :to_sha, :force_reindex
+
+        def determine_shas_and_force_reindex_flag
+          @to_sha = project_repository.commit&.id
+          raise Error, "Project repository commit not found" unless @to_sha
+
+          if force_push?
+            @from_sha = ""
+            @force_reindex = true
+            return
+          end
+
+          @from_sha = last_indexed_commit
+          @force_reindex = false
+        end
+
+        def force_push?
+          return false if Feature.disabled?(:active_context_code_indexer_check_force_push, project)
+
+          if last_indexed_commit.blank? ||
+              Gitlab::Git.blank_ref?(last_indexed_commit) ||
+              last_indexed_commit == project_repository.empty_tree_id
+            return false
+          end
+
+          # force-push if the last_indexed_commit is no longer reachable in the repository
+          return true unless git_repository_contains_last_indexed_commit?
+
+          # force-push if the last_indexed_commit is NOT an ancestor of the to_sha (latest commit)
+          !last_indexed_commit_ancestor_of_to_sha?
+        end
+
+        def last_indexed_commit
+          @last_indexed_commit ||= active_context_repository.last_commit
+        end
+
+        def git_repository_contains_last_indexed_commit?
+          log_duration('git_repository_contains_last_indexed_commit?') do
+            last_indexed_commit.present? && project_repository.commit(last_indexed_commit).present?
+          end
+        end
+        strong_memoize_attr :git_repository_contains_last_indexed_commit?
+
+        def last_indexed_commit_ancestor_of_to_sha?
+          log_duration('last_indexed_commit_ancestor_of_to_sha?') do
+            project_repository.ancestor?(last_indexed_commit, to_sha)
+          end
+        end
+        strong_memoize_attr :last_indexed_commit_ancestor_of_to_sha?
 
         def command
           [
@@ -97,9 +144,10 @@ module Ai
 
         def options
           {
+            project_id: project.id,
             from_sha: from_sha,
             to_sha: to_sha,
-            project_id: project.id,
+            force_reindex: force_reindex,
             partition_name: collection_class.partition_name,
             partition_number: collection_class.partition_number(project.id),
             gitaly_config: gitaly_config,
@@ -123,6 +171,19 @@ module Ai
           ::ActiveContext.adapter
         end
         strong_memoize_attr :adapter
+
+        def log_duration(message, extra_params = {})
+          result = nil
+
+          duration = Benchmark.realtime do
+            result = yield
+          end
+
+          extra_params[:duration_s] = duration.round(2)
+          log_info(message, extra_params)
+
+          result
+        end
 
         def log_info(message, extra_params = {})
           logger.info(build_log_payload(message, extra_params))

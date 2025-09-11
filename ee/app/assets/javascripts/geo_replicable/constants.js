@@ -1,6 +1,7 @@
 import { GlFilteredSearchToken } from '@gitlab/ui';
 import { __, s__ } from '~/locale';
 import { helpPagePath } from '~/helpers/help_page_helper';
+import { SORT_DIRECTION } from 'ee/geo_shared/constants';
 import { OPERATORS_IS } from '~/vue_shared/components/filtered_search_bar/constants';
 
 export const FILTER_STATES = {
@@ -69,30 +70,65 @@ export const GEO_TROUBLESHOOTING_LINK = helpPagePath(
 
 export const GEO_FEEDBACK_BANNER_DISMISSED_KEY = 'geo_feedback_banner_dismissed';
 
-export const REPLICATION_STATUS_STATES = {
+const GEO_SHARED_STATUS_STATES = {
   PENDING: {
-    title: __('Pending'),
+    title: s__('Geo|Pending'),
     value: 'pending',
+    order: 0,
   },
   STARTED: {
-    title: __('Started'),
+    title: s__('Geo|Started'),
     value: 'started',
-  },
-  SYNCED: {
-    title: __('Synced'),
-    value: 'synced',
+    order: 1,
   },
   FAILED: {
-    title: __('Failed'),
+    title: s__('Geo|Failed'),
     value: 'failed',
+    order: 3,
+  },
+  UNKNOWN: {
+    title: s__('Geo|Unknown'),
+    value: null,
+    order: 5,
   },
 };
 
-export const REPLICATION_STATUS_STATES_ARRAY = Object.values(REPLICATION_STATUS_STATES);
+export const REPLICATION_STATUS_STATES = {
+  ...GEO_SHARED_STATUS_STATES,
+  SYNCED: {
+    title: s__('Geo|Synced'),
+    value: 'synced',
+    order: 2,
+  },
+};
+
+export const VERIFICATION_STATUS_STATES = {
+  ...GEO_SHARED_STATUS_STATES,
+  SUCCEEDED: {
+    title: s__('Geo|Succeeded'),
+    value: 'succeeded',
+    order: 2,
+  },
+  DISABLED: {
+    title: s__('Geo|Disabled'),
+    value: 'disabled',
+    order: 4,
+  },
+};
+
+export const REPLICATION_STATUS_STATES_ARRAY = Object.values(REPLICATION_STATUS_STATES).sort(
+  (a, b) => a.order - b.order,
+);
+
+export const VERIFICATION_STATUS_STATES_ARRAY = Object.values(VERIFICATION_STATUS_STATES).sort(
+  (a, b) => a.order - b.order,
+);
 
 export const TOKEN_TYPES = {
   REPLICABLE_TYPE: 'replicable_type',
+  IDS: 'ids',
   REPLICATION_STATUS: 'replication_status',
+  VERIFICATION_STATUS: 'verification_status',
 };
 
 export const FILTERED_SEARCH_TOKENS = [
@@ -105,6 +141,15 @@ export const FILTERED_SEARCH_TOKENS = [
     unique: true,
     options: REPLICATION_STATUS_STATES_ARRAY,
   },
+  {
+    title: s__('Geo|Verification status'),
+    type: TOKEN_TYPES.VERIFICATION_STATUS,
+    icon: 'check-circle',
+    token: GlFilteredSearchToken,
+    operators: OPERATORS_IS,
+    unique: true,
+    options: VERIFICATION_STATUS_STATES_ARRAY,
+  },
 ];
 
 export const BULK_ACTIONS = [
@@ -112,11 +157,19 @@ export const BULK_ACTIONS = [
     id: 'geo-bulk-action-resync',
     action: ACTION_TYPES.RESYNC_ALL,
     text: s__('Geo|Resync all'),
+    icon: 'retry',
     modal: {
       title: s__('Geo|Resync all %{type}'),
       description: s__(
-        'Geo|This will resync all %{type}. It may take some time to complete. Are you sure you want to continue?',
+        'Geo|This will schedule a future job to retry the synchronization process for all %{type}. It may take some time to complete. Are you sure you want to continue?',
       ),
+      helpLink: {
+        text: s__('Geo|Learn more about manual resynchronization'),
+        href: helpPagePath(
+          'administration/geo/replication/troubleshooting/synchronization_verification',
+          { anchor: 'manually-retry-replication-or-verification' },
+        ),
+      },
     },
   },
   {
@@ -126,8 +179,44 @@ export const BULK_ACTIONS = [
     modal: {
       title: s__('Geo|Reverify all %{type}'),
       description: s__(
-        'Geo|This will reverify all %{type}. It may take some time to complete. Are you sure you want to continue?',
+        'Geo|This will schedule a future job to retry the secondary verification process for all %{type}. It may take some time to complete. Are you sure you want to continue?',
       ),
+      helpLink: {
+        text: s__('Geo|Learn more about manual reverification'),
+        href: helpPagePath(
+          'administration/geo/replication/troubleshooting/synchronization_verification',
+          { anchor: 'manually-retry-replication-or-verification' },
+        ),
+      },
     },
   },
 ];
+
+export const DEFAULT_CURSOR = {
+  before: '',
+  after: '',
+  first: DEFAULT_PAGE_SIZE,
+  last: null,
+};
+
+export const SORT_OPTIONS = {
+  ID: {
+    text: s__('Geo|Registry ID'),
+    value: 'id',
+  },
+  LAST_SYNCED_AT: {
+    text: s__('Geo|Last synced at'),
+    value: 'last_synced_at',
+  },
+  LAST_VERIFIED_AT: {
+    text: s__('Geo|Last verified at'),
+    value: 'verified_at',
+  },
+};
+
+export const DEFAULT_SORT = {
+  value: SORT_OPTIONS.ID.value,
+  direction: SORT_DIRECTION.ASC,
+};
+
+export const SORT_OPTIONS_ARRAY = Object.values(SORT_OPTIONS);

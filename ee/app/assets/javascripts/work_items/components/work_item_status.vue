@@ -1,5 +1,5 @@
 <script>
-import { GlIcon } from '@gitlab/ui';
+import { GlIcon, GlButton } from '@gitlab/ui';
 import fuzzaldrinPlus from 'fuzzaldrin-plus';
 import { s__, __, sprintf } from '~/locale';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
@@ -11,8 +11,8 @@ import {
   WIDGET_TYPE_STATUS,
 } from '~/work_items/constants';
 import WorkItemSidebarDropdownWidget from '~/work_items/components/shared/work_item_sidebar_dropdown_widget.vue';
-
 import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
+import groupWorkspacePermissionsQuery from '~/work_items/graphql/group_workspace_permissions.query.graphql';
 import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.graphql';
 import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutation.graphql';
 import { findStatusWidget, newWorkItemId, newWorkItemFullPath } from '~/work_items/utils';
@@ -28,9 +28,10 @@ export default {
     GlIcon,
     WorkItemStatusBadge,
     WorkItemSidebarDropdownWidget,
+    GlButton,
   },
   mixins: [InternalEvents.mixin()],
-  inject: ['hasStatusFeature'],
+  inject: ['hasStatusFeature', 'issuesSettings'],
   props: {
     fullPath: {
       type: String,
@@ -61,6 +62,7 @@ export default {
       shouldFetch: false,
       updateInProgress: false,
       localStatus: {},
+      workspacePermissions: {},
     };
   },
   computed: {
@@ -117,6 +119,13 @@ export default {
         })) || []
       );
     },
+    adminWorkItemLifecycle() {
+      return this.workspacePermissions?.adminWorkItemLifecycle;
+    },
+    issuesSettingsLink() {
+      // null handling in case of old backend node
+      return this.issuesSettings ? `${this.issuesSettings}/#statuses` : null;
+    },
   },
   apollo: {
     workItem: {
@@ -161,6 +170,24 @@ export default {
         );
       },
     },
+    workspacePermissions: {
+      query: groupWorkspacePermissionsQuery,
+      variables() {
+        return {
+          fullPath: this.fullPath.split('/')[0], // get group full path
+        };
+      },
+      skip() {
+        return this.isLoading || !this.fullPath;
+      },
+      update(data) {
+        return data.workspace?.userPermissions ?? {};
+      },
+      error(error) {
+        Sentry.captureException(error);
+        this.$emit('error', s__('WorkItem|Something went wrong when fetching user permissions'));
+      },
+    },
   },
   methods: {
     getAdaptiveStatusColor,
@@ -178,13 +205,7 @@ export default {
       try {
         if (this.createFlow) {
           this.$emit('updateWidgetDraft', {
-            workItemType: this.workItemType,
-            fullPath: this.fullPath,
-            status: this.localStatus
-              ? {
-                  ...this.localStatus,
-                }
-              : null,
+            status: this.localStatus ? { ...this.localStatus } : null,
           });
           this.updateInProgress = true;
           return;
@@ -244,6 +265,7 @@ export default {
     :header-text="__('Select status')"
     data-testid="work-item-status"
     no-reset-button
+    :show-footer="adminWorkItemLifecycle"
     @searchStarted="search"
     @dropdownShown="shouldFetch = true"
     @dropdownHidden="search('')"
@@ -261,7 +283,18 @@ export default {
       </div>
     </template>
     <template #readonly>
-      <work-item-status-badge v-if="hasStatus" :item="localStatus" />
+      <work-item-status-badge v-if="hasStatus" :item="localStatus" class="gl-mt-2" />
+    </template>
+    <template #footer>
+      <gl-button
+        class="!gl-mt-2 !gl-justify-start"
+        block
+        category="tertiary"
+        :href="issuesSettingsLink"
+        data-testid="manage-statuses"
+      >
+        {{ __('Manage statuses') }}
+      </gl-button>
     </template>
   </work-item-sidebar-dropdown-widget>
 </template>

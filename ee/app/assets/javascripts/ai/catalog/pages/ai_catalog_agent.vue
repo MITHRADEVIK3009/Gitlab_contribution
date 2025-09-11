@@ -2,9 +2,9 @@
 import { GlEmptyState, GlLoadingIcon } from '@gitlab/ui';
 import emptySearchSvg from '@gitlab/svgs/dist/illustrations/empty-state/empty-search-md.svg';
 import { createAlert } from '~/alert';
+import { TYPENAME_AI_CATALOG_ITEM } from 'ee/graphql_shared/constants';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import aiCatalogAgentQuery from '../graphql/queries/ai_catalog_agent.query.graphql';
-import { TYPENAME_AI_CATALOG_ITEM } from '../constants';
 
 export default {
   name: 'AiCatalogAgent',
@@ -41,7 +41,7 @@ export default {
     isLoading() {
       return this.$apollo.queries.aiCatalogAgent.loading;
     },
-    agentNotFound() {
+    isAgentNotFound() {
       return this.aiCatalogAgent && Object.keys(this.aiCatalogAgent).length === 0;
     },
   },
@@ -54,7 +54,7 @@ export default {
     <gl-loading-icon v-if="isLoading" size="lg" class="gl-my-5" />
 
     <gl-empty-state
-      v-else-if="agentNotFound"
+      v-else-if="isAgentNotFound"
       :title="s__('AICatalog|Agent not found.')"
       :svg-path="$options.emptySearchSvg"
     />

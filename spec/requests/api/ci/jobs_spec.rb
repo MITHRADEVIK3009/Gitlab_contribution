@@ -283,6 +283,10 @@ RSpec.describe API::Ci::Jobs, feature_category: :continuous_integration do
     end
 
     before do |example|
+      allow(::Feature::Kas).to receive(:server_feature_flags_for_http_response).and_return(
+        { 'feature_flag_a' => 'true', 'feature_flag_b' => 'false' }
+      )
+
       unless example.metadata[:skip_before_request]
         subject
       end
@@ -314,6 +318,10 @@ RSpec.describe API::Ci::Jobs, feature_category: :continuous_integration do
 
           expect(json_response['allowed_agents']).to match_array expected_allowed_agents
         end
+
+        it 'returns feature flags in response header' do
+          expect(response.headers.to_h).to include({ 'Gitlab-Feature-Flag' => 'feature_flag_a=true, feature_flag_b=false' })
+        end
       end
 
       shared_examples_for 'valid allowed_agents request for a job with environment' do
@@ -330,6 +338,10 @@ RSpec.describe API::Ci::Jobs, feature_category: :continuous_integration do
           end
 
           expect(json_response['allowed_agents']).to match_array(expected_allowed_agents)
+        end
+
+        it 'returns feature flags in response header' do
+          expect(response.headers.to_h).to include({ 'Gitlab-Feature-Flag' => 'feature_flag_a=true, feature_flag_b=false' })
         end
       end
 
@@ -540,6 +552,12 @@ RSpec.describe API::Ci::Jobs, feature_category: :continuous_integration do
 
     def go
       get api("/projects/#{project.id}/jobs", api_user), params: query
+    end
+
+    it_behaves_like 'enforcing job token policies', :read_jobs do
+      let(:request) do
+        get api("/projects/#{project.id}/jobs"), params: { job_token: target_job.token }
+      end
     end
   end
 
@@ -809,9 +827,9 @@ RSpec.describe API::Ci::Jobs, feature_category: :continuous_integration do
       end
     end
 
-    describe 'when metadata debug_trace_enabled is set to true' do
+    describe 'when debug_trace_enabled is true' do
       before do
-        job.metadata.update!(debug_trace_enabled: true)
+        job.enable_debug_trace!
       end
 
       it_behaves_like "additional access criteria"
@@ -907,7 +925,7 @@ RSpec.describe API::Ci::Jobs, feature_category: :continuous_integration do
     end
 
     shared_examples 'job retry API call handler' do
-      context 'authorized user with :update_build permission' do
+      context 'authorized user with :retry_job permission' do
         context 'when the job is a build' do
           it 'retries non-running job' do
             expect(response).to have_gitlab_http_status(:created)
@@ -1000,7 +1018,7 @@ RSpec.describe API::Ci::Jobs, feature_category: :continuous_integration do
       context "when credit card validation is needed" do
         let_it_be(:subscription) { create(:gitlab_subscription, namespace: namespace, hosted_plan: free_plan) }
 
-        context 'user with :update_build permission' do
+        context 'user with :retry_job permission' do
           it "can't retry non-running job" do
             call_retry_job
 

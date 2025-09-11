@@ -21,7 +21,7 @@ import UserToken from '~/vue_shared/components/filtered_search_bar/tokens/user_t
 import { FILTERED_SEARCH_MAX_LABELS } from 'ee/analytics/analytics_dashboards/components/filters/constants';
 import { NULL_SERIES_ID } from 'ee/analytics/shared/constants';
 import { VISUALIZATION_SLUG_DORA_PERFORMERS_SCORE } from 'ee/analytics/analytics_dashboards/constants';
-import { getUniquePanelId } from 'ee/analytics/analytics_dashboards/utils';
+import { getUniquePanelId } from 'ee/analytics/analytics_dashboards/components/utils';
 import BranchToken from '~/vue_shared/components/filtered_search_bar/tokens/branch_token.vue';
 
 export const TEST_TRACKING_KEY = 'gid://gitlab/Project/2';
@@ -61,6 +61,10 @@ export const getGraphQLDashboardWithPanels = (options = {}) => ({
     nodes: [
       {
         title: 'Daily Active Users',
+        tooltip: {
+          description: `Number of unique users per day. %{linkStart}Learn more%{linkEnd}`,
+          descriptionLink: 'https://gitlab.com',
+        },
         gridAttributes: {
           yPos: 1,
           xPos: 0,
@@ -209,6 +213,7 @@ export const TEST_DASHBOARD_GRAPHQL_EMPTY_SUCCESS_RESPONSE = {
 const mockUsageOverviewPanel = {
   __typename: 'CustomizableDashboardPanel',
   title: 'Usage overview',
+  tooltip: null,
   gridAttributes: { yPos: 0, xPos: 0, width: 12, height: 1 },
   queryOverrides: null,
   visualization: {

@@ -17,8 +17,6 @@ module EE
       include UsageStatistics
       include IterationEventable
 
-      belongs_to :iteration, foreign_key: 'sprint_id', inverse_of: :merge_requests
-
       has_many :approvers, as: :target, dependent: :delete_all # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_many :approver_users, through: :approvers, source: :user
       has_many :approver_groups, as: :target, dependent: :delete_all # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
@@ -92,12 +90,16 @@ module EE
         'Security::ScanResultPolicyViolation', inverse_of: :merge_request
 
       has_many :merge_request_stage_events, class_name: 'Analytics::CycleAnalytics::MergeRequestStageEvent'
+      has_many :approval_policy_merge_request_bypass_events,
+        class_name: 'Security::ApprovalPolicyMergeRequestBypassEvent', inverse_of: :merge_request
 
       # WIP v2 approval rules as part of https://gitlab.com/groups/gitlab-org/-/epics/12955
       has_many :v2_approval_rules_merge_requests, class_name: 'MergeRequests::ApprovalRulesMergeRequest',
         inverse_of: :merge_request
       has_many :v2_approval_rules, through: :v2_approval_rules_merge_requests,
         class_name: 'MergeRequests::ApprovalRule', source: :approval_rule
+
+      has_many :policy_dismissals, class_name: 'Security::PolicyDismissal', inverse_of: :merge_request
 
       delegate :sha, to: :head_pipeline, prefix: :head_pipeline, allow_nil: true
       delegate :sha, to: :base_pipeline, prefix: :base_pipeline, allow_nil: true
@@ -372,7 +374,7 @@ module EE
     end
 
     def has_container_scanning_reports?
-      if ::Feature.enabled?(:show_child_reports_in_mr_page, project)
+      if ::Feature.enabled?(:show_child_security_reports_in_mr_widget, project)
         !!diff_head_pipeline&.complete_or_manual? && pipeline_has_report_in_self_or_descendants?(:container_scanning)
       else
         !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:container_scanning))
@@ -699,18 +701,17 @@ module EE
     def approval_rules_editable_by?(user)
       return unless user
 
-      user.can_admin_all_resources? ||
-        (project.can_override_approvers? &&
-         (assigned_or_authored_by_with_access?(user) ||
-          project.team.member?(user, ::Gitlab::Access::MAINTAINER)))
+      project.can_override_approvers? &&
+        (user.can_admin_all_resources? ||
+        (assigned_or_authored_by_with_access?(user) ||
+         project.team.member?(user, ::Gitlab::Access::MAINTAINER)))
     end
 
     private
 
     def assigned_or_authored_by_with_access?(user)
       assignee_or_author?(user) &&
-        (project.member?(user) ||
-         project.project_feature.merge_requests_access_level == ::Featurable::PUBLIC)
+        project.team.member?(user, ::Gitlab::Access::DEVELOPER)
     end
 
     def security_comparison?(service_class)

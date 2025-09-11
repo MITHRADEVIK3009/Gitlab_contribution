@@ -1,13 +1,15 @@
 <script>
 import { GlDashboardLayout } from '@gitlab/ui';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { s__ } from '~/locale';
 import { markRaw } from '~/lib/utils/vue3compat/mark_raw';
 import FilteredSearch from 'ee/security_dashboard/components/shared/security_dashboard_filtered_search/filtered_search.vue';
-import ProjectToken from 'ee/security_dashboard/components/shared/filtered_search_v2/tokens/project_token.vue';
-import ReportTypeToken from 'ee/security_dashboard/components/shared/filtered_search_v2/tokens/report_type_token.vue';
+import ProjectToken from 'ee/security_dashboard/components/shared/filtered_search/tokens/project_token.vue';
+import ReportTypeToken from 'ee/security_dashboard/components/shared/filtered_search/tokens/report_type_token.vue';
 import GroupVulnerabilitiesOverTimePanel from 'ee/security_dashboard/components/shared/group_vulnerabilities_over_time_panel.vue';
+import GroupRiskScorePanel from 'ee/security_dashboard/components/shared/group_risk_score_panel.vue';
 import { OPERATORS_OR } from '~/vue_shared/components/filtered_search_bar/constants';
-import { ALL_ID } from 'ee/security_dashboard/components/shared/filters/constants';
+import { generateVulnerabilitiesForSeverityPanels } from 'ee/security_dashboard/utils/chart_generators';
 
 const PROJECT_TOKEN_DEFINITION = {
   type: 'projectId',
@@ -32,7 +34,7 @@ export default {
     GlDashboardLayout,
     FilteredSearch,
   },
-  inject: ['groupFullPath'],
+  mixins: [glFeatureFlagMixin()],
   data() {
     return {
       filters: {},
@@ -47,17 +49,37 @@ export default {
           'SecurityReports|This dashboard provides an overview of your security vulnerabilities.',
         ),
         panels: [
+          ...(this.glFeatures.newSecurityDashboardVulnerabilitiesPerSeverity
+            ? generateVulnerabilitiesForSeverityPanels(this.filters)
+            : []),
+          ...(this.glFeatures.newSecurityDashboardTotalRiskScore
+            ? [
+                {
+                  id: 'risk-score',
+                  component: markRaw(GroupRiskScorePanel),
+                  componentProps: {
+                    filters: this.filters,
+                  },
+                  gridAttributes: {
+                    width: 5,
+                    height: 4,
+                    yPos: 0,
+                    xPos: 0,
+                  },
+                },
+              ]
+            : []),
           {
-            id: '1',
+            id: 'vulnerabilities-over-time',
             component: markRaw(GroupVulnerabilitiesOverTimePanel),
             componentProps: {
               filters: this.filters,
             },
             gridAttributes: {
-              width: 6,
+              width: 7,
               height: 4,
               yPos: 0,
-              xPos: 0,
+              xPos: 5,
             },
           },
         ],
@@ -66,20 +88,7 @@ export default {
   },
   methods: {
     updateFilters(newFilters) {
-      if (Object.keys(newFilters).length === 0) {
-        this.filters = {};
-      } else {
-        this.filters = { ...this.filters, ...this.removeAllID(newFilters) };
-      }
-    },
-    removeAllID(filters) {
-      const filtersWithoutAllID = {};
-
-      Object.entries(filters).forEach(([filterName, filterValues]) => {
-        filtersWithoutAllID[filterName] = filterValues.filter((v) => v !== ALL_ID);
-      });
-
-      return filtersWithoutAllID;
+      this.filters = newFilters;
     },
   },
   filteredSearchTokens: [PROJECT_TOKEN_DEFINITION, REPORT_TYPE_TOKEN_DEFINITION],

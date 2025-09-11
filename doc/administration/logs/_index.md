@@ -1,8 +1,9 @@
 ---
-stage: Monitor
+stage: Analytics
 group: Platform Insights
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Log system
+description: Access comprehensive logging and monitoring capabilities.
 ---
 
 {{< details >}}
@@ -1186,7 +1187,8 @@ This feature is available for testing, but not ready for production use.
 
 {{< /alert >}}
 
-LLM prompt input and response output can be logged by enabling the `expanded_ai_logging` feature flag.
+To log the LLM prompt input and response output, enable the `expanded_ai_logging` feature flag. This flag is intended for use on GitLab.com only, and not on GitLab Self-Managed instances.
+
 This flag is disabled by default and can only be enabled:
 
 - For GitLab.com, when you provide consent through a GitLab [Support Ticket](https://about.gitlab.com/support/portal/).

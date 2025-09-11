@@ -27,13 +27,14 @@ describe('AnalyticsDashboardPanel', () => {
   const findAlertDescriptionLink = () => wrapper.findComponent(GlLink);
   const findAlertBody = () => wrapper.findByTestId('alert-body');
   const findDashboardPanel = () => wrapper.findComponent(GlDashboardPanel);
-  const findDashboardPanelLicenseWarning = () =>
-    wrapper.findByTestId('dashboard-panel-license-warning');
+  const findDashboardPanelPermissionsWarning = () =>
+    wrapper.findByTestId('dashboard-panel-access-warning');
   const findVisualization = () => wrapper.findComponent(LineChart);
 
   const createWrapper = ({ props = {}, provide = {} } = {}) => {
     wrapper = shallowMountExtended(AnalyticsDashboardPanel, {
       provide: {
+        hasUltimateLicense: true,
         namespaceId: '1',
         namespaceName: 'Namespace name',
         namespaceFullPath: 'namespace/full/path',
@@ -44,6 +45,9 @@ describe('AnalyticsDashboardPanel', () => {
         overviewCountsAggregationEnabled: true,
         glAbilities: {
           readDora4Analytics: true,
+        },
+        glLicensedFeatures: {
+          dora4Analytics: true,
         },
         ...provide,
       },
@@ -89,14 +93,7 @@ describe('AnalyticsDashboardPanel', () => {
         loading: true,
         showAlertState: false,
         alertPopoverTitle: '',
-        actions: [
-          {
-            text: 'Delete',
-            action: expect.any(Function),
-            icon: 'remove',
-          },
-        ],
-        editing: false,
+        tooltip: {},
       });
     });
 
@@ -122,28 +119,29 @@ describe('AnalyticsDashboardPanel', () => {
     });
   });
 
-  describe('when editing', () => {
-    beforeEach(() => {
-      createWrapper({
-        props: { editing: true },
-      });
-    });
-
-    it('sets editing to true on the panels base', () => {
-      expect(findExtendedDashboardPanel().props()).toMatchObject({
-        editing: true,
-      });
-    });
-  });
-
-  describe('when the visualization is licensed invalid', () => {
+  describe('when the visualization is licensed', () => {
     describe('with the correct license', () => {
       it('renders the visualization', () => {
         createWrapper({
           props: { visualization: licensedVisualization },
         });
 
-        expect(findDashboardPanelLicenseWarning().exists()).toBe(false);
+        expect(findDashboardPanelPermissionsWarning().exists()).toBe(false);
+      });
+
+      it('renders insufficent permissions message without the correct abilities', () => {
+        createWrapper({
+          props: { visualization: licensedVisualization },
+          provide: {
+            glAbilities: {
+              readDora4Analytics: false,
+            },
+          },
+        });
+
+        expect(findDashboardPanelPermissionsWarning().text()).toBe(
+          'You have insufficient permissions to view this panel.',
+        );
       });
     });
 
@@ -152,8 +150,8 @@ describe('AnalyticsDashboardPanel', () => {
         createWrapper({
           props: { visualization: licensedVisualization },
           provide: {
-            glAbilities: {
-              readDora4Analytics: false,
+            glLicensedFeatures: {
+              dora4Analytics: false,
             },
           },
         });
@@ -166,7 +164,7 @@ describe('AnalyticsDashboardPanel', () => {
       });
 
       it('renders the missing license message', () => {
-        expect(findDashboardPanelLicenseWarning().text()).toBe(
+        expect(findDashboardPanelPermissionsWarning().text()).toBe(
           'This feature requires an Ultimate plan Learn more.',
         );
       });
@@ -657,17 +655,81 @@ describe('AnalyticsDashboardPanel', () => {
     );
   });
 
-  describe('when options includes a tooltip', () => {
-    const tooltip = { description: 'This is a tooltip' };
+  describe('tooltip', () => {
+    it('sets the tooltip on the panels base component', () => {
+      createWrapper({ props: { tooltip: mockPanel.tooltip } });
 
-    beforeEach(() => {
-      createWrapper({
-        props: { visualization: { ...mockPanel.visualization, options: { tooltip } } },
-      });
+      expect(findExtendedDashboardPanel().props('tooltip')).toEqual(mockPanel.tooltip);
     });
 
-    it('sets the tooltip on the panels base component', () => {
-      expect(findExtendedDashboardPanel().props('tooltip')).toEqual(tooltip);
+    it('ignores tooltip without `description` property', () => {
+      createWrapper({ props: { tooltip: { descriptionLink: 'https://gitlab.com' } } });
+
+      expect(findExtendedDashboardPanel().props('tooltip')).toEqual({});
+    });
+
+    it('ignores empty tooltip object', () => {
+      createWrapper({ props: { tooltip: {} } });
+
+      expect(findExtendedDashboardPanel().props('tooltip')).toEqual({});
+    });
+
+    describe('visualization options includes a tooltip', () => {
+      const vizOptionsTooltip = { description: 'This is a tooltip' };
+
+      it('sets the visualization tooltip on the panels base component', () => {
+        createWrapper({
+          props: {
+            visualization: { ...mockPanel.visualization, options: { tooltip: vizOptionsTooltip } },
+          },
+        });
+
+        expect(findExtendedDashboardPanel().props('tooltip')).toEqual(vizOptionsTooltip);
+      });
+
+      it('ignores visualization tooltip without `description` property', () => {
+        createWrapper({
+          props: {
+            visualization: {
+              ...mockPanel.visualization,
+              options: { tooltip: { descriptionLink: 'https://gitlab.com' } },
+            },
+          },
+        });
+
+        expect(findExtendedDashboardPanel().props('tooltip')).toEqual({});
+      });
+
+      it('ignores empty visualization tooltip object', () => {
+        createWrapper({
+          props: {
+            visualization: {
+              ...mockPanel.visualization,
+              options: { tooltip: {} },
+            },
+          },
+        });
+
+        expect(findExtendedDashboardPanel().props('tooltip')).toEqual({});
+      });
+
+      describe('tooltip already defined at the panel level', () => {
+        beforeEach(() => {
+          createWrapper({
+            props: {
+              tooltip: mockPanel.tooltip,
+              visualization: {
+                ...mockPanel.visualization,
+                options: { tooltip: vizOptionsTooltip },
+              },
+            },
+          });
+        });
+
+        it('takes precedence over visualization tooltip', () => {
+          expect(findExtendedDashboardPanel().props('tooltip')).toEqual(mockPanel.tooltip);
+        });
+      });
     });
   });
 });

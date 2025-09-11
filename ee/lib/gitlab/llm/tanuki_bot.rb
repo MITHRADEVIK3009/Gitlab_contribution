@@ -5,7 +5,6 @@ module Gitlab
     class TanukiBot
       def self.enabled_for?(user:, container: nil)
         return false unless chat_enabled?(user)
-        return false if authorized_by_duo_core?(user)
 
         authorizer_response = if container
                                 Gitlab::Llm::Chain::Utils::ChatAuthorizer.container(container: container, user: user)
@@ -17,8 +16,6 @@ module Gitlab
       end
 
       def self.agentic_mode_available?(user:, project:, group:)
-        return false unless Feature.enabled?(:duo_workflow_workhorse, user)
-
         if project.present? && project.persisted?
           user.can?(:access_duo_agentic_chat, project)
         elsif group.present? && group.persisted?
@@ -30,14 +27,8 @@ module Gitlab
 
       def self.show_breadcrumbs_entry_point?(user:, container: nil)
         return false unless chat_enabled?(user) && container
-        return false if authorized_by_duo_core?(user)
 
         Gitlab::Llm::Chain::Utils::ChatAuthorizer.user(user: user).allowed?
-      end
-
-      def self.authorized_by_duo_core?(user)
-        authorization_response = user.allowed_to_use(:duo_chat)
-        authorization_response.authorized_by_duo_core
       end
 
       def self.chat_disabled_reason(user:, container: nil)
@@ -55,6 +46,22 @@ module Gitlab
         true
       end
 
+      def self.namespace
+        namespace_path = Gitlab::ApplicationContext.current_context_attribute(:root_namespace).presence
+        return unless namespace_path
+
+        Group.find_by_full_path(namespace_path)
+      end
+
+      def self.user_model_selection_enabled?(user:)
+        return false unless namespace
+        return false if ::Feature.disabled?(:duo_agent_platform_model_selection, namespace)
+        return false if ::Feature.disabled?(:ai_model_switching, namespace)
+        return false if ::Feature.disabled?(:ai_user_model_switching, user)
+
+        true
+      end
+
       def self.resource_id
         Gitlab::ApplicationContext.current_context_attribute(:ai_resource).presence
       end
@@ -65,10 +72,6 @@ module Gitlab
       end
 
       def self.root_namespace_id
-        namespace_path = Gitlab::ApplicationContext.current_context_attribute(:root_namespace).presence
-        return unless namespace_path
-
-        namespace = Group.find_by_full_path(namespace_path)
         return unless namespace
         return unless ::Feature.enabled?(:ai_model_switching, namespace)
 

@@ -6,7 +6,7 @@ RSpec.describe Ci::BuildDependencies do
   let_it_be(:user) { create(:user) }
   let_it_be(:project, refind: true) { create(:project, :repository) }
 
-  let(:dependencies) {}
+  let(:dependencies) { [] }
 
   let(:pipeline) do
     create(:ci_pipeline,
@@ -102,8 +102,9 @@ RSpec.describe Ci::BuildDependencies do
 
       context 'with dependency names from environment variables' do
         before do
-          job.yaml_variables.push(key: 'DEPENDENCY_NAME', value: 'dependency', public: true)
-          job.save!
+          allow(job).to receive(:yaml_variables).and_return(
+            job.yaml_variables + [{ key: 'DEPENDENCY_NAME', value: 'dependency', public: true }]
+          )
         end
 
         let(:dependencies) do
@@ -248,15 +249,6 @@ RSpec.describe Ci::BuildDependencies do
 
       let(:build_stage) { create(:ci_stage, pipeline: pipeline2, name: 'build') }
 
-      before do
-        cross_dependencies_limit.next.times do |index|
-          create(:ci_build, :success,
-            pipeline: pipeline2, name: "dependency-#{index}",
-            stage_idx: 1, ci_stage: build_stage, user: user
-          )
-        end
-      end
-
       let(:dependencies) do
         Array.new(cross_dependencies_limit.next) do |index|
           {
@@ -265,6 +257,15 @@ RSpec.describe Ci::BuildDependencies do
             ref: pipeline2.ref,
             artifacts: true
           }
+        end
+      end
+
+      before do
+        cross_dependencies_limit.next.times do |index|
+          create(:ci_build, :success,
+            pipeline: pipeline2, name: "dependency-#{index}",
+            stage_idx: 1, ci_stage: build_stage, user: user
+          )
         end
       end
 
@@ -339,9 +340,11 @@ RSpec.describe Ci::BuildDependencies do
       end
 
       before do
-        job.yaml_variables.push(key: 'UPSTREAM_PIPELINE_ID', value: upstream_pipeline.id.to_s, public: true)
-        job.yaml_variables.push(key: 'UPSTREAM_JOB', value: upstream_pipeline_dependency.name, public: true)
-        job.save!
+        allow(job).to receive(:yaml_variables).and_return(
+          job.yaml_variables +
+          [{ key: 'UPSTREAM_PIPELINE_ID', value: upstream_pipeline.id.to_s, public: true }] +
+          [{ key: 'UPSTREAM_JOB', value: upstream_pipeline_dependency.name, public: true }]
+        )
 
         other_project.add_developer(user)
       end

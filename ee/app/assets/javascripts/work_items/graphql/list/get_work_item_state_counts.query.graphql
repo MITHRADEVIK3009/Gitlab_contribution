@@ -25,14 +25,21 @@ query EEgetWorkItemStateCounts(
   $updatedAfter: Time
   $updatedBefore: Time
   $crmOrganizationId: String
+  $crmContactId: String
   $customField: [WorkItemWidgetCustomFieldFilterInputType!]
-  $in: [IssuableSearchableField!]
-  $not: NegatedWorkItemFilterInput
-  $or: UnionedWorkItemFilterInput
   $weight: String
   $weightWildcardId: WeightWildcardId
   $healthStatusFilter: HealthStatusFilter
-  $status: String
+  $status: WorkItemWidgetStatusFilterInput
+  $releaseTag: [String!]
+  $releaseTagWildcardId: ReleaseTagWildcardId
+  $iterationId: [ID]
+  $iterationWildcardId: IterationWildcardId
+  $iterationCadenceId: [IterationsCadenceID!]
+  $hierarchyFilters: HierarchyFilterInput
+  $in: [IssuableSearchableField!]
+  $not: NegatedWorkItemFilterInput
+  $or: UnionedWorkItemFilterInput
 ) {
   group(fullPath: $fullPath) @include(if: $isGroup) {
     id
@@ -61,12 +68,17 @@ query EEgetWorkItemStateCounts(
       updatedAfter: $updatedAfter
       updatedBefore: $updatedBefore
       crmOrganizationId: $crmOrganizationId
+      crmContactId: $crmContactId
       customField: $customField
+      healthStatusFilter: $healthStatusFilter
+      status: $status
+      iterationId: $iterationId
+      iterationWildcardId: $iterationWildcardId
+      iterationCadenceId: $iterationCadenceId
+      hierarchyFilters: $hierarchyFilters
       in: $in
       not: $not
       or: $or
-      healthStatusFilter: $healthStatusFilter
-      status: { name: $status }
     ) {
       all
       closed
@@ -98,13 +110,20 @@ query EEgetWorkItemStateCounts(
       updatedAfter: $updatedAfter
       updatedBefore: $updatedBefore
       crmOrganizationId: $crmOrganizationId
-      in: $in
-      not: $not
-      or: $or
+      crmContactId: $crmContactId
       weight: $weight
       weightWildcardId: $weightWildcardId
       healthStatusFilter: $healthStatusFilter
-      status: { name: $status }
+      status: $status
+      releaseTag: $releaseTag
+      releaseTagWildcardId: $releaseTagWildcardId
+      iterationId: $iterationId
+      iterationWildcardId: $iterationWildcardId
+      iterationCadenceId: $iterationCadenceId
+      hierarchyFilters: $hierarchyFilters
+      in: $in
+      not: $not
+      or: $or
     ) {
       all
       closed

@@ -22,7 +22,9 @@ module GitlabSubscriptions
               userData: user_data,
               namespaceData: namespace_data,
               submitPath: submit_path,
-              gtmSubmitEventLabel: 'saasTrialSubmit'
+              gtmSubmitEventLabel: 'saasTrialSubmit',
+              border: true,
+              canCreateGroup: true
             }
           )
         end
@@ -33,10 +35,7 @@ module GitlabSubscriptions
             lastName: user.last_name,
             showNameFields: user.last_name.blank?,
             emailDomain: user.email_domain,
-            companyName: user.user_detail_organization,
-            phoneNumber: nil,
-            country: '',
-            state: ''
+            companyName: user.user_detail_organization
           }
         end
 

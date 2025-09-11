@@ -39,7 +39,7 @@ module EE
       has_one :insight, foreign_key: :namespace_id
       has_one :value_stream_dashboard_aggregation, class_name: 'Analytics::ValueStreamDashboard::Aggregation', foreign_key: :namespace_id
       accepts_nested_attributes_for :insight, allow_destroy: true
-      has_one :analytics_dashboards_pointer, class_name: 'Analytics::DashboardsPointer', foreign_key: :namespace_id
+      has_one :analytics_dashboards_pointer, class_name: 'Analytics::Dashboards::DashboardsPointer', foreign_key: :namespace_id
       accepts_nested_attributes_for :analytics_dashboards_pointer, allow_destroy: true
       accepts_nested_attributes_for :value_stream_dashboard_aggregation, update_only: true
       has_one :analytics_dashboards_configuration_project, through: :analytics_dashboards_pointer, source: :target_project
@@ -71,8 +71,6 @@ module EE
       # here since Group inherits from Namespace, the entity_type would be set to `Namespace`.
       has_many :audit_events, -> { where(entity_type: ::Group.name) }, foreign_key: 'entity_id'
 
-      has_many :project_templates, through: :projects, foreign_key: 'custom_project_templates_group_id'
-
       has_many :managed_users, class_name: 'User', foreign_key: 'managing_group_id', inverse_of: :managing_group
       has_many :enterprise_user_details, class_name: 'UserDetail', foreign_key: 'enterprise_group_id', inverse_of: :enterprise_group
       has_many :enterprise_users, through: :enterprise_user_details, source: :user
@@ -103,6 +101,7 @@ module EE
 
       has_many :analyzer_group_statuses, class_name: 'Security::AnalyzerNamespaceStatus', foreign_key: :namespace_id, inverse_of: :namespace
       has_many :ai_feature_settings, class_name: 'Ai::ModelSelection::NamespaceFeatureSetting', foreign_key: :namespace_id, inverse_of: :namespace
+      has_many :configured_ai_catalog_items, class_name: '::Ai::Catalog::ItemConsumer', inverse_of: :group
 
       delegate :repository_read_only,
         :default_compliance_framework,
@@ -114,6 +113,9 @@ module EE
       delegate :user_cap_enabled?, to: :namespace_settings
 
       delegate :disable_personal_access_tokens=, to: :namespace_settings
+      delegate :hide_email_on_profile=, to: :namespace_settings
+      delegate :hide_email_on_profile?, to: :namespace_settings
+
       delegate :enterprise_users_extensions_marketplace_enabled=, to: :namespace_settings
 
       delegate :wiki_access_level, :wiki_access_level=, to: :group_feature, allow_nil: true
@@ -304,10 +306,6 @@ module EE
 
     def work_item_epics_enabled?
       licensed_feature_available?(:epics)
-    end
-
-    def work_item_epics_ssot_enabled?
-      ::Feature.enabled?(:work_item_epics_ssot, root_ancestor)
     end
 
     def allow_group_items_in_project_autocompletion?
@@ -712,7 +710,7 @@ module EE
         if has_parent?
           parent.predefined_push_rule
         else
-          PushRuleFinder.new.execute
+          PushRuleFinder.new(organization).execute
         end
       end
     end
@@ -807,6 +805,14 @@ module EE
                     end
 
       execute_async_hooks(group_hooks, hooks_scope, data)
+    end
+
+    override :has_active_hooks?
+    def has_active_hooks?(hooks_scope = :push_hooks)
+      strong_memoize_with(:has_active_hooks, hooks_scope) do
+        feature_available?(:group_webhooks) &&
+          GroupHook.where(group_id: self_and_ancestors).hooks_for(hooks_scope).any?
+      end
     end
 
     override :git_transfer_in_progress?
@@ -1034,9 +1040,9 @@ module EE
       return false if current_user.can_admin_all_resources?
       return false unless access_level
 
-      current_user_role = max_member_access(current_user)
+      max_access_level = max_member_access(current_user)
 
-      access_level > current_user_role
+      !Authz::Role.access_level_encompasses?(current_access_level: max_access_level, level_to_assign: access_level)
     end
 
     def can_manage_extensions_marketplace_for_enterprise_users?
@@ -1079,6 +1085,12 @@ module EE
       self_and_ancestors
         .joins(:namespace_settings)
         .where(namespace_settings: { extended_grat_expiry_webhooks_execute: true })
+    end
+
+    def enterprise_user_settings_available?(user = nil)
+      root? &&
+        domain_verification_available? &&
+        Ability.allowed?(user, :owner_access, self)
     end
 
     def virtual_registry_policy_subject

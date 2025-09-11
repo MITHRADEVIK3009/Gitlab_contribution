@@ -33,7 +33,14 @@ export default {
     WorkItemGroupsListbox,
   },
   mixins: [glFeatureFlagsMixin()],
-  inject: ['hasIterationsFeature'],
+  inject: {
+    hasIterationsFeature: {
+      default: false,
+    },
+    projectNamespaceFullPath: {
+      default: '',
+    },
+  },
   props: {
     fullPath: {
       type: String,
@@ -404,10 +411,10 @@ export default {
     projectInputLabel: __('Project'),
     groupInputLabel: __('Group'),
     addChildErrorMessage: s__(
-      'WorkItem|Something went wrong when trying to add a child. Please try again.',
+      'WorkItem|Something went wrong when trying to add a child item. Please try again.',
     ),
     createChildErrorMessage: s__(
-      'WorkItem|Something went wrong when trying to create a child. Please try again.',
+      'WorkItem|Something went wrong when trying to create a child item. Please try again.',
     ),
     titleInputPlaceholder: s__('WorkItem|Add a title'),
     projectInputPlaceholder: s__('WorkItem|Select a project'),
@@ -451,6 +458,7 @@ export default {
             :full-path="fullPath"
             :current-project-name="fullName"
             :is-group="isGroup"
+            :project-namespace-full-path="projectNamespaceFullPath"
           />
         </gl-form-group>
         <gl-form-group

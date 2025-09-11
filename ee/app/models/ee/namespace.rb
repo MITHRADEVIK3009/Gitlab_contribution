@@ -173,11 +173,22 @@ module EE
         top_level.left_outer_joins(:zoekt_enabled_namespace).where(zoekt_enabled_namespace: { root_namespace_id: nil })
       end
 
+      scope :in_active_trial, -> do
+        top_level
+        .left_joins(gitlab_subscription: :hosted_plan)
+        .where(gitlab_subscriptions: { trial: true, trial_ends_on: Date.tomorrow.. })
+      end
+
+      scope :free_or_trial, -> do
+        in_specific_plans([::Plan.free.name]).or(in_active_trial)
+      end
+
       delegate :eligible_additional_purchased_storage_size, :additional_purchased_storage_size=,
         :additional_purchased_storage_ends_on, :additional_purchased_storage_ends_on=,
         to: :namespace_limit, allow_nil: true
       delegate :duo_core_features_enabled, :duo_core_features_enabled=, :duo_features_enabled,
         :lock_duo_features_enabled, :duo_availability,
+        :auto_duo_code_review_enabled, :auto_duo_code_review_enabled=,
         to: :namespace_settings, allow_nil: true
       delegate :pipeline_execution_policies_per_configuration_limit,
         :pipeline_execution_policies_per_configuration_limit=, :scan_execution_policies_per_configuration_limit,
@@ -256,13 +267,14 @@ module EE
 
     def has_active_add_on_purchase?(add_on)
       ::GitlabSubscriptions::AddOnPurchase
-        .joins(:add_on)
-        .where(
-          namespace_id: self_and_ancestor_ids,
-          subscription_add_ons: { name: GitlabSubscriptions::AddOn.names[add_on] }
-        )
-        .active
+        .for_active_add_ons(add_on, self)
         .any?
+    end
+
+    def auto_duo_code_review_settings_available?
+      return false unless ::Feature.enabled?(:cascading_auto_duo_code_review_settings, self)
+
+      namespace_settings&.duo_features_enabled? && has_active_add_on_purchase?(:duo_enterprise)
     end
 
     def namespace_limit
@@ -619,6 +631,12 @@ module EE
     end
     strong_memoize_attr :designated_as_csp?
 
+    def organization_csp_namespace
+      return unless csp_enabled?(self)
+
+      organization_policy_setting.csp_namespace
+    end
+
     def all_projects_with_csp_in_batches(of: 1000, only_active: false, &block)
       relation = designated_as_csp? ? ::Project.all : all_projects
       relation = relation.not_aimed_for_deletion.non_archived if only_active
@@ -637,6 +655,14 @@ module EE
       [*self_and_ancestor_ids, organization_policy_setting.csp_namespace_id].compact.uniq
     end
     strong_memoize_attr :self_and_ancestor_ids_with_csp
+
+    def compliance_framework_ids_with_csp
+      direct_ids = root_ancestor.compliance_management_frameworks.pluck_primary_key
+      return direct_ids if !csp_enabled?(self) || designated_as_csp? || ::Feature.disabled?(:include_csp_frameworks,
+        root_ancestor)
+
+      [*direct_ids, *organization_policy_setting.csp_namespace.compliance_management_frameworks.pluck_primary_key]
+    end
 
     def ancestor_ids_with_csp
       return ancestor_ids unless csp_enabled?(self)
@@ -692,6 +718,16 @@ module EE
 
     def custom_roles_enabled?
       root_ancestor.licensed_feature_available?(:custom_roles)
+    end
+
+    def can_assign_custom_roles_to_group_links?
+      return false unless custom_roles_enabled?
+
+      if ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+        return ::Feature.enabled?(:assign_custom_roles_to_group_links_saas, root_ancestor)
+      end
+
+      ::Feature.enabled?(:assign_custom_roles_to_group_links_sm, :instance)
     end
 
     # This method is used to optimize preloading of custom roles on SaaS
@@ -807,6 +843,8 @@ module EE
     end
 
     def load_feature_available(feature)
+      return false if user_namespace? && ::GitlabSubscriptions::Features::GROUP_ONLY_LICENSED_FEATURES.include?(feature)
+
       globally_available = License.feature_available?(feature)
 
       if ::Gitlab::CurrentSettings.should_check_namespace_plan?

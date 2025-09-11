@@ -161,6 +161,7 @@ export default {
       isContentEditorActive: false,
       switchEditingControlDisabled: false,
       isFormDirty: getIsFormDirty(this.pageInfo),
+      isTitleValid: null,
       formFieldProps: {
         placeholder: this.$options.i18n.content.placeholder,
         'aria-label': this.$options.i18n.content.label,
@@ -290,6 +291,12 @@ export default {
       this.isFormDirty = false;
 
       e.preventDefault();
+
+      this.validateTitle();
+
+      if (!this.isTitleValid) {
+        return;
+      }
 
       this.trackFormSubmit();
       this.trackWikiFormat();
@@ -472,6 +479,9 @@ export default {
         this.positionCursorAfterParentPath();
       }
     },
+    validateTitle() {
+      this.isTitleValid = Boolean(this.pageTitle.trim().length > 0);
+    },
   },
 };
 </script>
@@ -498,11 +508,12 @@ export default {
     />
 
     <div class="row">
-      <div class="col-12">
+      <div class="gl-col-12">
         <gl-form-group
           :label="$options.i18n.title.label"
           label-for="wiki_title"
           :class="{ 'gl-hidden': isCustomSidebar }"
+          :invalid-feedback="__('A title is required')"
         >
           <gl-form-input
             id="wiki_title"
@@ -514,14 +525,16 @@ export default {
             :required="true"
             :autofocus="!pageInfo.persisted"
             :placeholder="titlePlaceholder"
+            :state="isTitleValid"
             @input="handleTitleInput"
             @keydown="handleTitleKeydown"
             @focus="handleTitleFocus"
+            @blur="validateTitle"
           />
         </gl-form-group>
       </div>
 
-      <div class="col-12">
+      <div class="gl-col-12">
         <gl-form-group :label="$options.i18n.path.label" label-for="wiki_path">
           <gl-form-input
             id="wiki_path"
@@ -542,7 +555,7 @@ export default {
     </div>
 
     <div class="row">
-      <div class="col-sm-6">
+      <div class="gl-col-sm-6">
         <gl-form-group :label="$options.i18n.format.label" label-for="wiki_format">
           <gl-form-select
             id="wiki_format"
@@ -557,7 +570,7 @@ export default {
           </gl-form-select>
         </gl-form-group>
       </div>
-      <div v-if="!isTemplate" class="col-sm-6">
+      <div v-if="!isTemplate" class="gl-col-sm-6">
         <gl-form-group :label="$options.i18n.template.label" label-for="wiki_template">
           <wiki-template :format="format" :templates="templates" @input="setTemplate" />
         </gl-form-group>
@@ -565,7 +578,7 @@ export default {
     </div>
 
     <div class="row">
-      <div class="col-sm-12 row-sm-5">
+      <div class="gl-col-sm-12 row-sm-5">
         <gl-form-group :label="$options.i18n.content.label" label-for="wiki_content">
           <markdown-editor
             ref="markdownEditor"
@@ -614,7 +627,7 @@ export default {
     </div>
 
     <div class="row">
-      <div class="col-sm-12 row-sm-5">
+      <div class="gl-col-sm-12 row-sm-5">
         <gl-form-group :label="$options.i18n.commitMessage.label" label-for="wiki_message">
           <gl-form-input
             id="wiki_message"

@@ -8,7 +8,7 @@ module Users
     include ::Gitlab::InternalEventsTracking
     extend ::Gitlab::Utils::Override
 
-    helper_method :onboarding_status_presenter, :trial_registration?
+    helper_method :onboarding_status_presenter
 
     skip_before_action :authenticate_user!
 
@@ -29,7 +29,6 @@ module Users
         return render action: :arkose_labs_challenge
       end
 
-      track_arkose_challenge_result
       @user.assume_high_risk_if_phone_verification_limit_exceeded!
 
       redirect_to action: :show
@@ -146,10 +145,6 @@ module Users
 
     def required_params
       params.require(controller_name.to_sym)
-    end
-
-    def trial_registration?
-      @user.onboarding_status_initial_registration_type == ::Onboarding::REGISTRATION_TYPE[:trial]
     end
   end
 end

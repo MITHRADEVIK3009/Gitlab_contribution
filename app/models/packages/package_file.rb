@@ -17,7 +17,7 @@ module Packages
     delegate :project, :project_id, to: :package
     delegate :conan_file_type, to: :conan_file_metadatum
     delegate :file_type, :dsc?, :component, :architecture, :fields, to: :debian_file_metadatum, prefix: :debian
-    delegate :channel, :metadata, to: :helm_file_metadatum, prefix: :helm
+    delegate :channel, :metadata, to: :helm_file_metadatum, prefix: :helm, allow_nil: true
 
     enum :status, { default: 0, pending_destruction: 1, processing: 2, error: 3 }
 
@@ -58,7 +58,13 @@ module Packages
     }
 
     scope :preload_package, -> { preload(:package) }
+    scope :preload_project, -> { preload(package: :project) }
     scope :preload_pipelines, -> { preload(pipelines: :user) }
+
+    scope :preload_pipelines_with_user_project_namespace_route, -> do
+      preload(pipelines: [:user, { project: { namespace: :route } }])
+    end
+
     scope :preload_conan_file_metadata, -> { preload(:conan_file_metadatum) }
     scope :preload_debian_file_metadata, -> { preload(:debian_file_metadatum) }
     scope :preload_helm_file_metadata, -> { preload(:helm_file_metadatum) }

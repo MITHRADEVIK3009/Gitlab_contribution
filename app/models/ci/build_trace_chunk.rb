@@ -257,7 +257,11 @@ module Ci
       #
       # TODO consider using callbacks and state machine to remove old data
       #
-      unsafe_set_data!(current_data)
+      saved = unsafe_set_data!(current_data)
+
+      # We've seen save! fail silently so don't delete the redis data to allow
+      # a self-heal to happen automatically the next run, raise to re-try
+      raise FailedToPersistDataError, 'Failed to save record - Check Postgres logs' unless saved
 
       old_store_class.delete_data(self)
     end

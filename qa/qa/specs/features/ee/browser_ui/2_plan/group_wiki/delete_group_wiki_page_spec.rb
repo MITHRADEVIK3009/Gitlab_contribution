@@ -1,16 +1,22 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Plan', product_group: :knowledge do
-    describe 'Testing group wiki' do
+  RSpec.describe 'Plan', feature_category: :wiki do
+    describe 'Testing group wiki', feature_flag: {
+      name: 'tailwind_container_queries'
+    } do
       let(:initial_wiki) { create(:group_wiki_page) }
 
       before do
+        # We need to keep this feature flag disabled for now until Chrome has been updated in CI,
+        # which should resolve some related failures.
+        Runtime::Feature.disable(:tailwind_container_queries)
         Flow::Login.sign_in
       end
 
-      it 'can delete a group wiki page',
-        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/374707' do
+      it(
+        'can delete a group wiki page',
+        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/374707') do
         initial_wiki.visit!
 
         EE::Page::Group::Wiki::Show.perform(&:click_edit)

@@ -9,7 +9,7 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import InviteMembersTrigger from '~/invite_members/components/invite_members_trigger.vue';
 import CreateWorkItemModal from '~/work_items/components/create_work_item_modal.vue';
 import CreateMenu from '~/super_sidebar/components/create_menu.vue';
-import { WORK_ITEM_TYPE_NAME_EPIC } from '~/work_items/constants';
+import { CREATION_CONTEXT_SUPER_SIDEBAR, WORK_ITEM_TYPE_NAME_EPIC } from '~/work_items/constants';
 import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
 import { createNewMenuGroups, createNewMenuProjects } from '../mock_data';
 
@@ -31,6 +31,7 @@ describe('CreateMenu component', () => {
         fullPath: 'full-path',
         isGroup: false,
         workItemPlanningViewEnabled: true,
+        projectStudioEnabled: false,
         ...provide,
       },
       propsData: {
@@ -63,7 +64,7 @@ describe('CreateMenu component', () => {
       createWrapper();
 
       expect(findGlDisclosureDropdown().props('dropdownOffset')).toEqual({
-        crossAxis: -177,
+        crossAxis: -158,
         mainAxis: 4,
       });
     });
@@ -111,14 +112,32 @@ describe('CreateMenu component', () => {
         findCreateWorkItemModalTrigger().vm.$emit('action');
         await nextTick();
 
-        expect(findCreateWorkItemModal().exists()).toBe(true);
-        expect(findCreateWorkItemModal().props('isGroup')).toBe(false);
-        expect(findCreateWorkItemModal().props('visible')).toBe(true);
-        expect(findCreateWorkItemModal().props('hideButton')).toBe(true);
+        expect(findCreateWorkItemModal().props()).toMatchObject({
+          creationContext: CREATION_CONTEXT_SUPER_SIDEBAR,
+          hideButton: true,
+          isGroup: false,
+          visible: true,
+        });
       });
 
       it('hides modal when hideModal event is emitted', async () => {
         createWrapper({ props: { groups: createNewMenuProjects } });
+
+        findCreateWorkItemModalTrigger().vm.$emit('action');
+        await nextTick();
+
+        expect(findCreateWorkItemModal().props('visible')).toBe(true);
+
+        findCreateWorkItemModal().vm.$emit('hideModal');
+        await nextTick();
+
+        expect(findCreateWorkItemModal().props('visible')).toBe(false);
+      });
+
+      it('lazy loads CreateWorkItemModal but does not unmount it when hidden', async () => {
+        createWrapper({ props: { groups: createNewMenuProjects } });
+
+        expect(findCreateWorkItemModal().exists()).toBe(false);
 
         findCreateWorkItemModalTrigger().vm.$emit('action');
         await nextTick();
@@ -128,30 +147,7 @@ describe('CreateMenu component', () => {
         findCreateWorkItemModal().vm.$emit('hideModal');
         await nextTick();
 
-        expect(findCreateWorkItemModal().exists()).toBe(false);
-      });
-
-      it('shows a toast when work item is created', async () => {
-        const workItem = {
-          workItemType: { name: 'Epic' },
-          webUrl: 'https://gitlab.com/group/project/-/epics/123',
-        };
-        createWrapper({ props: { groups: createNewMenuProjects } });
-
-        findCreateWorkItemModalTrigger().vm.$emit('action');
-        await nextTick();
-
-        findCreateWorkItemModal().vm.$emit('workItemCreated', workItem);
-        await nextTick();
-
-        expect(findCreateWorkItemModal().exists()).toBe(false);
-        expect(mockToast).toHaveBeenCalledWith('Epic created', {
-          autoHideDelay: 10000,
-          action: {
-            text: 'View details',
-            onClick: expect.any(Function),
-          },
-        });
+        expect(findCreateWorkItemModal().exists()).toBe(true);
       });
 
       it('does not include href on dropdown item, to prevent it being rendered as an `<a>`', () => {
@@ -274,7 +270,7 @@ describe('CreateMenu component', () => {
     createWrapper({ provide: { isImpersonating: true } });
 
     expect(findGlDisclosureDropdown().props('dropdownOffset')).toEqual({
-      crossAxis: -143,
+      crossAxis: -158,
       mainAxis: 4,
     });
   });

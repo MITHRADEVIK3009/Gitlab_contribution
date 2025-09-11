@@ -7,109 +7,114 @@ RSpec.describe Ai::UsageEventsFinder, feature_category: :value_stream_management
   let_it_be(:subgroup) { create(:group, parent: group) }
   let_it_be(:user) { create(:user, namespace: group) }
 
-  let(:allowed) { false }
+  let_it_be(:to) { Time.current }
+  let_it_be(:from) { 20.days.ago(to) }
 
-  subject(:finder) { described_class.new(user, resource: group).execute }
+  let(:finder_params) do
+    { from: from, to: to }
+  end
+
+  subject(:finder) { described_class.new(user, **finder_params).execute }
 
   describe '#execute' do
-    before do
-      allow(Ability).to receive(:allowed?)
-        .with(user, :read_enterprise_ai_analytics, group)
-        .and_return(allowed)
-    end
-
-    context 'when user cannot read AI Usage events' do
-      let_it_be(:usage_event) do
-        create(:ai_usage_event, user: user, namespace: group)
-      end
-
+    context 'when there are no events' do
       it 'returns an empty relation' do
         expect(finder).to be_empty
       end
     end
 
-    context 'when user can read AI Usage events' do
-      let(:allowed) { true }
+    context 'when there are events' do
+      let_it_be(:event1) do
+        create(:ai_usage_event, user: user, namespace: group,
+          timestamp: 2.days.ago, event: 'code_suggestion_shown_in_ide')
+      end
 
-      context 'when there are not events' do
-        it 'returns an empty relation' do
-          expect(finder).to be_empty
+      let_it_be(:event2) do
+        create(:ai_usage_event, user: user, namespace: group,
+          timestamp: 1.day.ago, event: 'code_suggestion_accepted_in_ide')
+      end
+
+      let_it_be(:event_before_timeframe) do
+        create(:ai_usage_event, user: user, namespace: group, timestamp: from - 1.day)
+      end
+
+      let_it_be(:event_after_timeframe) do
+        create(:ai_usage_event, user: user, namespace: group, timestamp: to + 1.day)
+      end
+
+      context 'without additional filters' do
+        it 'returns usage events matching provided timeframe ordered by timestamp desc' do
+          expect(finder).to eq([event2, event1])
         end
       end
 
-      context 'when there are events' do
-        let_it_be(:usage_event) do
-          create(:ai_usage_event, user: user, namespace: group)
+      context 'with namespace filter' do
+        let(:finder_params) do
+          super().merge(namespace: group)
         end
 
-        it 'returns an array with ai usage events' do
-          expect(finder).to contain_exactly(usage_event)
-        end
-      end
+        it 'includes only events from namespace hierarchy' do
+          child_event = create(:ai_usage_event, user: user, namespace: subgroup, timestamp: to)
+          _other_namespace_event = create(:ai_usage_event, user: user, namespace: create(:group), timestamp: to)
 
-      context 'with keyset pagination' do
-        it 'uses QueryBuilder with correct parameters' do
-          expect(::Gitlab::Pagination::Keyset::InOperatorOptimization::QueryBuilder)
-            .to receive(:new)
-            .with(
-              scope: be_a(ActiveRecord::Relation),
-              array_scope: be_a(ActiveRecord::Relation),
-              array_mapping_scope: Ai::UsageEvent.method(:in_optimization_array_mapping_scope),
-              finder_query: Ai::UsageEvent.method(:in_optimization_finder_query)
-            )
-            .and_call_original
-
-          finder
-        end
-
-        it 'applies the default limit of 100' do
-          # Create a few events to test the limit
-          create_list(:ai_usage_event, 3, user: user, namespace: group)
-
-          result = finder
-          expect(result.limit_value).to eq(100)
-        end
-
-        it 'orders by timestamp desc' do
-          # Create events with different timestamps
-          old_event = create(:ai_usage_event, user: user, namespace: group, timestamp: 2.days.ago)
-          new_event = create(:ai_usage_event, user: user, namespace: group, timestamp: 1.day.ago)
-
-          result = finder.to_a
-          expect(result.first).to eq(new_event)
-          expect(result.last).to eq(old_event)
-        end
-
-        it 'includes events from descendant namespaces' do
-          parent_event = create(:ai_usage_event, user: user, namespace: group)
-          child_event = create(:ai_usage_event, user: user, namespace: subgroup)
-          other_namespace_event = create(:ai_usage_event, user: user, namespace: create(:group))
-
-          result = finder
-          expect(result).to contain_exactly(parent_event, child_event)
-          expect(result).not_to include(other_namespace_event)
-        end
-
-        it 'ignores events with future timestamps' do
-          # Create events with different timestamps
-          old_event = create(:ai_usage_event, user: user, namespace: group, timestamp: 2.days.ago)
-          create(:ai_usage_event, user: user, namespace: group, timestamp: 2.days.from_now)
-
-          result = finder.to_a
-          expect(result).to contain_exactly(old_event)
+          expect(finder).to contain_exactly(event1, event2, child_event)
         end
       end
 
-      context 'when retrieving an unrecognized enum' do
-        let_it_be(:usage_event) do
-          create(:ai_usage_event, :with_unknown_event, user: user, namespace: group)
+      context 'with event names filter' do
+        let(:finder_params) do
+          super().merge(events: ['code_suggestion_accepted_in_ide'])
         end
 
-        it 'returns an array with the event and an empty event type' do
-          result = finder
-          expect(result).to contain_exactly(usage_event)
-          expect(usage_event.event).to be_nil
+        it 'returns only events with corresponding event name' do
+          expect(finder.to_a).to eq([event2])
         end
+
+        context 'when event names filter is empty' do
+          let(:finder_params) do
+            super().merge(events: [])
+          end
+
+          it 'returns usage events for all users within the provided timeframe' do
+            expect(finder.to_a).to match_array([event1, event2])
+          end
+        end
+      end
+
+      context 'with users filter' do
+        let_it_be(:other_user_event) do
+          create(:ai_usage_event, timestamp: 2.days.ago, event: 'code_suggestion_shown_in_ide')
+        end
+
+        let(:finder_params) do
+          super().merge(users: [user.id])
+        end
+
+        it 'returns only events of corresponding users' do
+          expect(finder.to_a).to match_array([event1, event2])
+        end
+
+        context 'when users filter is empty' do
+          let(:finder_params) do
+            super().merge(users: [])
+          end
+
+          it "doesn't apply any users filtering" do
+            expect(finder.to_a).to match_array([other_user_event, event1, event2])
+          end
+        end
+      end
+    end
+
+    context 'when retrieving an unrecognized enum' do
+      let_it_be(:usage_event) do
+        create(:ai_usage_event, :with_unknown_event, user: user, namespace: group, timestamp: to)
+      end
+
+      it 'returns an array with the event and an empty event type' do
+        result = finder
+        expect(result).to contain_exactly(usage_event)
+        expect(result.first.event).to be_nil
       end
     end
   end

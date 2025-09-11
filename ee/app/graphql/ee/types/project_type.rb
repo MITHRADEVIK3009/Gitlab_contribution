@@ -371,8 +371,13 @@ module EE
 
         field :duo_workflow_workflows, ::Types::Ai::DuoWorkflows::WorkflowType.connection_type,
           null: true,
-          description: 'GitLab Duo Agent Platform flows for a project, for all users (remote execution only).',
+          description: 'GitLab Duo Agent Platform flows for a project, for all users (remote flows only).',
           resolver: ::Resolvers::Ai::DuoWorkflows::WorkflowsResolver
+
+        field :duo_workflow_events, ::Types::Ai::DuoWorkflows::WorkflowEventType.connection_type,
+          null: true,
+          description: 'Checkpoints for GitLab Duo Agent Platform flows, for all users (remote flows only).',
+          resolver: ::Resolvers::Ai::DuoWorkflows::WorkflowEventsResolver
 
         field :gitlab_subscriptions_preview_billable_user_change,
           ::Types::GitlabSubscriptions::PreviewBillableUserChangeType,
@@ -660,6 +665,13 @@ module EE
           description: 'Security metrics.' \
           'This feature is currently under development and not yet available for general use.',
           resolver: ::Resolvers::Security::SecurityMetricsResolver,
+          experiment: { milestone: '18.3' }
+
+        field :ai_flow_triggers,
+          type: ::Types::Ai::FlowTriggerType.connection_type,
+          null: true,
+          description: 'AI flow triggers of the project. This field can only be resolved for one project per request.',
+          resolver: ::Resolvers::Ai::FlowTriggersResolver,
           experiment: { milestone: '18.3' }
       end
 

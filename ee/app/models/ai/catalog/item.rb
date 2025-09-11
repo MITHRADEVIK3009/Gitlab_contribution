@@ -3,25 +3,38 @@
 module Ai
   module Catalog
     class Item < ApplicationRecord
+      include ActiveRecord::Sanitization::ClassMethods
+      include Gitlab::SQL::Pattern
+
       self.table_name = "ai_catalog_items"
 
-      validates :organization, :item_type, :description, :name, presence: true
+      validates :organization, :latest_version, :item_type, :description, :name, presence: true
 
-      validates :name, length: { maximum: 255 }
-      validates :description, length: { maximum: 1_024 }
+      validates :name, length: { minimum: 3, maximum: 255 }, allow_nil: true
+      validates :description, length: { maximum: 1_024 }, allow_nil: true
 
       validates_inclusion_of :public, in: [true, false]
       validate :validate_public_item_cannot_become_private
 
       belongs_to :organization, class_name: 'Organizations::Organization', optional: false
       belongs_to :project
+      belongs_to :latest_version, class_name: 'Ai::Catalog::ItemVersion', optional: false, autosave: true
+
+      validate :organization_match
 
       has_many :versions, class_name: 'Ai::Catalog::ItemVersion', foreign_key: :ai_catalog_item_id, inverse_of: :item
-      has_one :latest_version, -> { order(id: :desc) }, class_name: 'Ai::Catalog::ItemVersion',
-        foreign_key: :ai_catalog_item_id, inverse_of: :item
       has_many :consumers, class_name: 'Ai::Catalog::ItemConsumer', foreign_key: :ai_catalog_item_id, inverse_of: :item
 
+      has_many(
+        :dependents,
+        foreign_key: :dependency_id, inverse_of: :dependency, class_name: 'Ai::Catalog::ItemVersionDependency'
+      )
+
+      scope :for_organization, ->(organization) { where(organization: organization) }
       scope :not_deleted, -> { where(deleted_at: nil) }
+      scope :public_only, -> { where(public: true) }
+      scope :search, ->(query) { fuzzy_search(query, [:name, :description]) }
+      scope :with_ids, ->(ids) { where(id: ids) }
       scope :with_item_type, ->(item_type) { where(item_type: item_type) }
 
       before_destroy :prevent_deletion_if_consumers_exist
@@ -34,12 +47,63 @@ module Ai
         FLOW_TYPE => 2
       }
 
+      class << self
+        def public_or_visible_to_user(current_user)
+          return public_only if current_user.nil?
+
+          joins(
+            sanitize_sql_array([
+              'LEFT JOIN project_authorizations pa ON ai_catalog_items.project_id = pa.project_id ' \
+                'AND pa.user_id = ? AND pa.access_level >= ?',
+              current_user.id,
+              Gitlab::Access::DEVELOPER
+            ])
+          ).where('ai_catalog_items.public = ? OR pa.project_id IS NOT NULL', true)
+        end
+      end
+
       def deleted?
         deleted_at.present?
       end
 
+      def private?
+        !public?
+      end
+
       def soft_delete
         update(deleted_at: Time.zone.now)
+      end
+
+      def definition(pinned_version_prefix = nil, pinned_version_id = nil)
+        version = pinned_version_id ? ItemVersion.find(pinned_version_id) : resolve_version(pinned_version_prefix)
+
+        case item_type.to_sym
+        when AGENT_TYPE
+          AgentDefinition.new(self, version)
+        when FLOW_TYPE
+          raise ArgumentError, "pinned_version_id is not supported for flows" if pinned_version_id
+
+          FlowDefinition.new(self, version)
+        end
+      end
+
+      def resolve_version(pinned_version_prefix = nil)
+        # TODO: filter only released versions once possible!
+        if pinned_version_prefix.nil?
+          latest_version
+        elsif pinned_version_prefix.to_s.count('.') == 2
+          versions.find_by(version: pinned_version_prefix)
+        else
+          sanitized_prefix = sanitize_sql_like(pinned_version_prefix)
+          # TODO: switch to VersionSorter https://gitlab.com/gitlab-org/gitlab/-/merge_requests/200213#note_2668488811
+          versions.where('version LIKE ?', "#{sanitized_prefix}.%").order(id: :desc).first
+        end
+      end
+
+      def build_new_version(version_params)
+        versions.build(version_params).tap do |new_version|
+          self.latest_version = new_version
+        end
       end
 
       private
@@ -49,6 +113,12 @@ module Ai
 
         errors.add(:base, 'Cannot delete an item that has consumers')
         throw :abort # rubocop:disable Cop/BanCatchThrow -- We handle soft deleting in `ee/app/services/ai/catalog/agents/destroy_service.rb`
+      end
+
+      def organization_match
+        return if project_id.nil? || project.organization_id == organization_id
+
+        errors.add(:project, _("organization must match the item's organization"))
       end
 
       def validate_public_item_cannot_become_private

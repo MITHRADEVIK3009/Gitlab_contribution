@@ -1,23 +1,20 @@
-import { GlSkeletonLoader, GlEmptyState, GlSprintf, GlLink } from '@gitlab/ui';
-import Vue, { nextTick } from 'vue';
-import VueApollo from 'vue-apollo';
-import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import {
-  HTTP_STATUS_CREATED,
-  HTTP_STATUS_FORBIDDEN,
-  HTTP_STATUS_BAD_REQUEST,
-} from '~/lib/utils/http_status';
+  GlSkeletonLoader,
+  GlEmptyState,
+  GlSprintf,
+  GlLink,
+  GlDashboardLayout,
+  GlExperimentBadge,
+} from '@gitlab/ui';
+import Vue from 'vue';
+import VueApollo from 'vue-apollo';
 import { createAlert } from '~/alert';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import getCustomizableDashboardQuery from 'ee/analytics/analytics_dashboards/graphql/queries/get_customizable_dashboard.query.graphql';
-import getAvailableVisualizations from 'ee/analytics/analytics_dashboards/graphql/queries/get_all_customizable_visualizations.query.graphql';
 import AnalyticsDashboard from 'ee/analytics/analytics_dashboards/components/analytics_dashboard.vue';
 import AnalyticsDashboardPanel from 'ee/analytics/analytics_dashboards/components/analytics_dashboard_panel.vue';
-import AnalyticsCustomizableDashboard from 'ee/analytics/analytics_dashboards/components/analytics_customizable_dashboard.vue';
-import ProductAnalyticsFeedbackBanner from 'ee/analytics/dashboards/components/product_analytics_feedback_banner.vue';
 import ValueStreamFeedbackBanner from 'ee/analytics/dashboards/components/value_stream_feedback_banner.vue';
-import { updateApolloCache } from 'ee/analytics/analytics_dashboards/utils';
 import UsageOverviewBackgroundAggregationWarning from 'ee/analytics/dashboards/components/usage_overview_background_aggregation_warning.vue';
 import {
   DATE_RANGE_OPTION_TODAY,
@@ -33,16 +30,11 @@ import DateRangeFilter from 'ee/analytics/analytics_dashboards/components/filter
 import ProjectsFilter from 'ee/analytics/analytics_dashboards/components/filters/projects_filter.vue';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import {
-  NEW_DASHBOARD,
-  EVENT_LABEL_CREATED_DASHBOARD,
-  EVENT_LABEL_EDITED_DASHBOARD,
   EVENT_LABEL_EXCLUDE_ANONYMISED_USERS,
   EVENT_LABEL_VIEWED_CUSTOM_DASHBOARD,
   EVENT_LABEL_VIEWED_BUILTIN_DASHBOARD,
   EVENT_LABEL_VIEWED_DASHBOARD,
-  CUSTOM_VALUE_STREAM_DASHBOARD,
 } from 'ee/analytics/analytics_dashboards/constants';
-import { saveCustomDashboard } from 'ee/analytics/analytics_dashboards/api/dashboards_api';
 import { stubComponent } from 'helpers/stub_component';
 import { useMockInternalEventsTracking } from 'helpers/tracking_internal_events_helper';
 import UrlSync, {
@@ -51,7 +43,6 @@ import UrlSync, {
 } from '~/vue_shared/components/url_sync.vue';
 import FilteredSearchFilter from 'ee/analytics/analytics_dashboards/components/filters/filtered_search_filter.vue';
 import {
-  dashboard,
   TEST_CUSTOM_DASHBOARDS_GROUP,
   TEST_ROUTER_BACK_HREF,
   TEST_DASHBOARD_GRAPHQL_404_RESPONSE,
@@ -65,8 +56,6 @@ import {
   TEST_DASHBOARD_WITH_USAGE_OVERVIEW_GRAPHQL_SUCCESS_RESPONSE,
   TEST_CUSTOM_DASHBOARDS_PROJECT,
   TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE,
-  TEST_CUSTOM_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE,
-  TEST_VISUALIZATIONS_GRAPHQL_SUCCESS_RESPONSE,
   getGraphQLDashboardWithPanels,
   mockDateRangeFilterChangePayload,
   mockFilteredSearchChangePayload,
@@ -82,17 +71,6 @@ jest.mock('~/alert', () => ({
   })),
 }));
 
-jest.mock('ee/analytics/analytics_dashboards/api/dashboards_api', () => ({
-  saveCustomDashboard: jest.fn(),
-}));
-
-jest.mock('ee/analytics/analytics_dashboards/utils', () => ({
-  ...jest.requireActual('ee/analytics/analytics_dashboards/utils'),
-  updateApolloCache: jest.fn(),
-}));
-
-const showToast = jest.fn();
-
 Vue.use(VueApollo);
 
 describe('AnalyticsDashboard', () => {
@@ -103,33 +81,26 @@ describe('AnalyticsDashboard', () => {
 
   const namespaceId = '1';
 
-  const findDashboard = () => wrapper.findComponent(AnalyticsCustomizableDashboard);
+  const findDashboard = () => wrapper.findComponent(GlDashboardLayout);
   const findAllPanels = () => wrapper.findAllComponents(AnalyticsDashboardPanel);
   const findPanelByTitle = (title) =>
     findAllPanels().wrappers.find((w) => w.props('title') === title);
   const findLoader = () => wrapper.findComponent(GlSkeletonLoader);
   const findEmptyState = () => wrapper.findComponent(GlEmptyState);
-  const findProductAnalyticsFeedbackBanner = () =>
-    wrapper.findComponent(ProductAnalyticsFeedbackBanner);
   const findValueStreamFeedbackBanner = () => wrapper.findComponent(ValueStreamFeedbackBanner);
   const findInvalidDashboardAlert = () =>
     wrapper.findByTestId('analytics-dashboard-invalid-config-alert');
   const findUsageOverviewAggregationWarning = () =>
     wrapper.findComponent(UsageOverviewBackgroundAggregationWarning);
-  const findAfterDescriptionLink = () => wrapper.findByTestId('after-description-link');
+  const findCustomTitle = () => wrapper.findByTestId('custom-title');
+  const findCustomDescription = () => wrapper.findByTestId('custom-description');
+  const findCustomDescriptionLink = () => wrapper.findByTestId('custom-description-link');
+  const findExperimentBadge = () => wrapper.findComponent(GlExperimentBadge);
   const findAnonUsersFilter = () => wrapper.findComponent(AnonUsersFilter);
   const findDateRangeFilter = () => wrapper.findComponent(DateRangeFilter);
   const findProjectsFilter = () => wrapper.findComponent(ProjectsFilter);
   const findFilteredSearchFilter = () => wrapper.findComponent(FilteredSearchFilter);
   const findUrlSync = () => wrapper.findComponent(UrlSync);
-
-  const mockSaveDashboardImplementation = async (responseCallback, dashboardToSave = dashboard) => {
-    saveCustomDashboard.mockImplementation(responseCallback);
-
-    await waitForPromises();
-
-    findDashboard().vm.$emit('save', dashboardToSave.slug, dashboardToSave);
-  };
 
   const getFirstParsedDashboard = (dashboards) => {
     const firstDashboard = dashboards.data.project.customizableDashboards.nodes[0];
@@ -142,22 +113,14 @@ describe('AnalyticsDashboard', () => {
     };
   };
 
-  const mockCustomizableDashboardDeletePanel = jest.fn();
-
   let mockAnalyticsDashboardsHandler = jest.fn();
-  let mockAvailableVisualizationsHandler = jest.fn();
 
   const mockDashboardResponse = (response) => {
     mockAnalyticsDashboardsHandler = jest.fn().mockResolvedValue(response);
   };
-  const mockAvailableVisualizationsResponse = (response) => {
-    mockAvailableVisualizationsHandler = jest.fn().mockResolvedValue(response);
-  };
 
   afterEach(() => {
     mockAnalyticsDashboardsHandler = jest.fn();
-    mockAvailableVisualizationsHandler = jest.fn();
-    mockCustomizableDashboardDeletePanel.mockRestore();
   });
 
   const breadcrumbState = { updateName: jest.fn() };
@@ -167,31 +130,20 @@ describe('AnalyticsDashboard', () => {
     namespaceFullPath: TEST_CUSTOM_DASHBOARDS_PROJECT.fullPath,
   };
 
-  const createWrapper = ({
-    props = {},
-    routeSlug = '',
-    provide = {},
-    stubMockMethods = {},
-  } = {}) => {
+  const createWrapper = ({ props = {}, routeSlug = '', provide = {} } = {}) => {
     const mocks = {
-      $toast: {
-        show: showToast,
-      },
       $route: {
         params: {
           slug: routeSlug,
         },
       },
       $router: {
-        replace() {},
-        push() {},
         resolve: () => ({ href: TEST_ROUTER_BACK_HREF }),
       },
     };
 
     const mockApollo = createMockApollo([
       [getCustomizableDashboardQuery, mockAnalyticsDashboardsHandler],
-      [getAvailableVisualizations, mockAvailableVisualizationsHandler],
     ]);
 
     wrapper = shallowMountExtended(AnalyticsDashboard, {
@@ -205,20 +157,15 @@ describe('AnalyticsDashboard', () => {
         AnonUsersFilter,
         DateRangeFilter,
         FilteredSearchFilter,
-        RouterLink: true,
-        RouterView: true,
         ProjectsFilter,
-        AnalyticsCustomizableDashboard: stubComponent(AnalyticsCustomizableDashboard, {
-          methods: {
-            ...stubMockMethods,
-            deletePanel: mockCustomizableDashboardDeletePanel,
-          },
+        GlDashboardLayout: stubComponent(GlDashboardLayout, {
           template: `<div>
             <slot name="alert"></slot>
-            <slot name="after-description"></slot>
+            <slot name="title"></slot>
+            <slot name="description"></slot>
             <slot name="filters"></slot>
-            <template v-for="panel in initialDashboard.panels">
-              <slot name="panel" v-bind="{ panel, deletePanel, editing: false }"></slot>
+            <template v-for="panel in config.panels">
+              <slot name="panel" v-bind="{ panel }"></slot>
             </template>
           </div>`,
         }),
@@ -226,13 +173,11 @@ describe('AnalyticsDashboard', () => {
       mocks,
       provide: {
         ...mockNamespace,
-        customDashboardsProject: TEST_CUSTOM_DASHBOARDS_PROJECT,
         dashboardEmptyStateIllustrationPath: TEST_EMPTY_DASHBOARD_SVG_PATH,
         breadcrumbState,
         isGroup: false,
         isProject: true,
         overviewCountsAggregationEnabled: true,
-        customizableDashboardsAvailable: true,
         ...provide,
       },
     });
@@ -240,7 +185,6 @@ describe('AnalyticsDashboard', () => {
 
   const setupDashboard = (dashboardResponse, slug = '', provide = {}) => {
     mockDashboardResponse(dashboardResponse);
-    mockAvailableVisualizationsResponse(TEST_VISUALIZATIONS_GRAPHQL_SUCCESS_RESPONSE);
     createWrapper({
       routeSlug: slug,
       provide,
@@ -248,6 +192,33 @@ describe('AnalyticsDashboard', () => {
 
     return waitForPromises();
   };
+
+  describe('container classes updates', () => {
+    let wrapperLimited;
+
+    beforeEach(() => {
+      wrapperLimited = document.createElement('div');
+      wrapperLimited.classList.add('container-fluid', 'container-limited');
+      document.body.appendChild(wrapperLimited);
+
+      createWrapper();
+    });
+
+    afterEach(() => {
+      document.body.removeChild(wrapperLimited);
+    });
+
+    it('body container', () => {
+      expect(document.querySelectorAll('.container-fluid.not-container-limited')).toHaveLength(1);
+    });
+
+    it('body container after destroy', () => {
+      wrapper.destroy();
+
+      expect(document.querySelectorAll('.container-fluid.not-container-limited')).toHaveLength(0);
+      expect(document.querySelectorAll('.container-fluid.container-limited')).toHaveLength(1);
+    });
+  });
 
   describe('when mounted', () => {
     beforeEach(() => {
@@ -267,8 +238,7 @@ describe('AnalyticsDashboard', () => {
       });
 
       expect(findDashboard().props()).toMatchObject({
-        initialDashboard: getFirstParsedDashboard(TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE),
-        changesSaved: false,
+        config: getFirstParsedDashboard(TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE),
       });
 
       expect(breadcrumbState.updateName).toHaveBeenCalledWith('Audience');
@@ -326,7 +296,7 @@ describe('AnalyticsDashboard', () => {
 
       await waitForPromises();
 
-      expect(findDashboard().props().initialDashboard.panels).toEqual(
+      expect(findDashboard().props().config.panels).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             id: expect.stringContaining('panel-'),
@@ -350,31 +320,34 @@ describe('AnalyticsDashboard', () => {
           visualization: panel.visualization,
           queryOverrides: panel.queryOverrides || undefined,
           filters: buildDefaultDashboardFilters(''),
-          editing: false,
+          tooltip: panel.tooltip || undefined,
         });
       });
     });
 
-    it('should not add the after-description link to the dashboard by default', async () => {
+    it('should not render a custom title by default', async () => {
       createWrapper();
 
       await waitForPromises();
 
-      expect(findAfterDescriptionLink().exists()).toBe(false);
+      expect(findCustomTitle().exists()).toBe(false);
     });
 
-    describe('and a panel emits a "delete" event', () => {
-      beforeEach(async () => {
-        createWrapper();
+    it('should not render a badge by default', async () => {
+      createWrapper();
 
-        await waitForPromises();
+      await waitForPromises();
 
-        findAllPanels().at(0).vm.$emit('delete');
-      });
+      expect(findExperimentBadge().exists()).toBe(false);
+    });
 
-      it('calls the delete method on CustomizableDashboard', () => {
-        expect(mockCustomizableDashboardDeletePanel).toHaveBeenCalled();
-      });
+    it('should not render a custom description by default', async () => {
+      createWrapper();
+
+      await waitForPromises();
+
+      expect(findCustomDescription().exists()).toBe(false);
+      expect(findCustomDescriptionLink().exists()).toBe(false);
     });
 
     it('should not render filters by default', async () => {
@@ -402,7 +375,6 @@ describe('AnalyticsDashboard', () => {
     it('does not render the dashboard, loader or feedback banners', () => {
       expect(findDashboard().exists()).toBe(false);
       expect(findLoader().exists()).toBe(false);
-      expect(findProductAnalyticsFeedbackBanner().exists()).toBe(false);
       expect(findValueStreamFeedbackBanner().exists()).toBe(false);
       expect(breadcrumbState.updateName).toHaveBeenCalledWith('');
     });
@@ -504,360 +476,6 @@ describe('AnalyticsDashboard', () => {
     });
   });
 
-  describe('available visualizations', () => {
-    it('fetches the available visualizations when a custom dashboard is loaded', async () => {
-      await setupDashboard(TEST_CUSTOM_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE);
-
-      expect(mockAvailableVisualizationsHandler).toHaveBeenCalledWith({
-        fullPath: TEST_CUSTOM_DASHBOARDS_PROJECT.fullPath,
-        isGroup: false,
-        isProject: true,
-      });
-
-      const visualizations =
-        TEST_VISUALIZATIONS_GRAPHQL_SUCCESS_RESPONSE.data.project
-          .customizableDashboardVisualizations.nodes;
-
-      expect(findDashboard().props().availableVisualizations).toMatchObject({
-        loading: false,
-        visualizations,
-      });
-    });
-
-    it('fetches the available visualizations from the backend when a dashboard is new', async () => {
-      await setupDashboard(TEST_CUSTOM_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE, NEW_DASHBOARD);
-
-      expect(mockAvailableVisualizationsHandler).toHaveBeenCalledWith({
-        fullPath: TEST_CUSTOM_DASHBOARDS_PROJECT.fullPath,
-        isGroup: false,
-        isProject: true,
-      });
-    });
-
-    it('does not fetch the available visualizations when a builtin dashboard is loaded it', async () => {
-      await setupDashboard(TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE);
-
-      expect(mockAvailableVisualizationsHandler).not.toHaveBeenCalled();
-      expect(findDashboard().props().availableVisualizations).toMatchObject({});
-    });
-
-    it('does not fetch the available visualizations when a dashboard was not loaded', async () => {
-      await setupDashboard(TEST_DASHBOARD_GRAPHQL_404_RESPONSE);
-
-      expect(mockAvailableVisualizationsHandler).not.toHaveBeenCalled();
-      expect(findDashboard().exists()).toBe(false);
-    });
-
-    describe('when available visualizations fail to load', () => {
-      const error = new Error('ruh roh some error');
-
-      beforeEach(() => {
-        mockDashboardResponse(TEST_CUSTOM_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE);
-        mockAvailableVisualizationsHandler = jest.fn().mockRejectedValue(error);
-
-        createWrapper({
-          routeSlug:
-            TEST_CUSTOM_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE.data.project.customizableDashboards
-              .nodes[0]?.slug,
-        });
-        return waitForPromises();
-      });
-
-      it('renders the dashboard', () => {
-        expect(findDashboard().exists()).toBe(true);
-      });
-
-      it('sets error state on the visualizations drawer', () => {
-        expect(findDashboard().props().availableVisualizations).toMatchObject({
-          loading: false,
-          hasError: true,
-          visualizations: [],
-        });
-      });
-
-      it(`should capture the exception in Sentry`, () => {
-        expect(Sentry.captureException).toHaveBeenCalledWith(error);
-      });
-    });
-  });
-
-  describe('editingEnabled', () => {
-    describe.each`
-      userDefined | slug                             | customizableDashboardsAvailable | editingEnabled
-      ${true}     | ${'some_dashboard'}              | ${true}                         | ${true}
-      ${false}    | ${'some_dashboard'}              | ${true}                         | ${false}
-      ${true}     | ${CUSTOM_VALUE_STREAM_DASHBOARD} | ${true}                         | ${false}
-      ${false}    | ${CUSTOM_VALUE_STREAM_DASHBOARD} | ${true}                         | ${false}
-      ${true}     | ${'some_dashboard'}              | ${false}                        | ${false}
-      ${false}    | ${'some_dashboard'}              | ${false}                        | ${false}
-      ${true}     | ${CUSTOM_VALUE_STREAM_DASHBOARD} | ${false}                        | ${false}
-      ${false}    | ${CUSTOM_VALUE_STREAM_DASHBOARD} | ${false}                        | ${false}
-    `(
-      'when userDefined is $userDefined, customizableDashboardsAvailable is $customizableDashboardsAvailable, slug is $slug',
-      ({ userDefined, slug, customizableDashboardsAvailable, editingEnabled }) => {
-        beforeEach(async () => {
-          setupDashboard(
-            createDashboardGraphqlSuccessResponse(
-              getGraphQLDashboardWithPanels({ userDefined, slug }),
-            ),
-            slug,
-            { customizableDashboardsAvailable },
-          );
-
-          await waitForPromises();
-        });
-        it(`should set editingEnabled to ${editingEnabled}`, () => {
-          expect(findDashboard().props('editingEnabled')).toBe(editingEnabled);
-        });
-      },
-    );
-  });
-
-  describe('dashboard editor', () => {
-    beforeEach(() =>
-      mockAvailableVisualizationsResponse(TEST_VISUALIZATIONS_GRAPHQL_SUCCESS_RESPONSE),
-    );
-
-    describe('when saving', () => {
-      beforeEach(() => {
-        mockDashboardResponse(TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE);
-
-        createWrapper({
-          routeSlug: 'custom_dashboard',
-        });
-      });
-
-      describe('with a valid dashboard', () => {
-        let originalPanels;
-
-        beforeEach(async () => {
-          await waitForPromises();
-
-          originalPanels = findDashboard().props().initialDashboard.panels;
-
-          await mockSaveDashboardImplementation(() => ({ status: HTTP_STATUS_CREATED }));
-        });
-
-        it('saves the dashboard and shows a success toast', () => {
-          expect(saveCustomDashboard).toHaveBeenCalledWith({
-            dashboardSlug: 'analytics_overview',
-            dashboardConfig: expect.objectContaining({
-              title: 'Analytics Overview',
-              panels: expect.any(Array),
-            }),
-            projectInfo: TEST_CUSTOM_DASHBOARDS_PROJECT,
-            isNewFile: false,
-          });
-
-          expect(showToast).toHaveBeenCalledWith('Dashboard was saved successfully');
-        });
-
-        it('sets changesSaved to true on the dashboard component', () => {
-          expect(findDashboard().props('changesSaved')).toBe(true);
-        });
-
-        it(`tracks the "${EVENT_LABEL_EDITED_DASHBOARD}" event`, () => {
-          const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
-
-          expect(trackEventSpy).toHaveBeenCalledWith(
-            EVENT_LABEL_EDITED_DASHBOARD,
-            {
-              label: 'Analytics Overview',
-            },
-            undefined,
-          );
-        });
-
-        it('persists the original panels array after saving', () => {
-          expect(findDashboard().props().initialDashboard.panels).toStrictEqual(originalPanels);
-        });
-      });
-
-      describe('with an invalid dashboard', () => {
-        it('does not save when dashboard has no title', async () => {
-          const { title, ...dashboardWithNoTitle } = dashboard;
-          await mockSaveDashboardImplementation(
-            () => ({ status: HTTP_STATUS_CREATED }),
-            dashboardWithNoTitle,
-          );
-
-          expect(saveCustomDashboard).not.toHaveBeenCalled();
-        });
-      });
-
-      describe('dashboard errors', () => {
-        it('creates an alert when the response status is HTTP_STATUS_FORBIDDEN', async () => {
-          await mockSaveDashboardImplementation(() => ({ status: HTTP_STATUS_FORBIDDEN }));
-
-          expect(createAlert).toHaveBeenCalledWith({
-            message: 'Error while saving dashboard',
-            captureError: true,
-            error: new Error(`Bad save dashboard response. Status:${HTTP_STATUS_FORBIDDEN}`),
-            title: '',
-          });
-        });
-
-        it('creates an alert when the fetch request throws an error', async () => {
-          const newError = new Error();
-          await mockSaveDashboardImplementation(() => {
-            throw newError;
-          });
-
-          expect(createAlert).toHaveBeenCalledWith({
-            error: newError,
-            message: 'Error while saving dashboard',
-            captureError: true,
-            title: '',
-          });
-        });
-
-        it('clears the alert when the component is destroyed', async () => {
-          await mockSaveDashboardImplementation(() => {
-            throw new Error();
-          });
-
-          wrapper.destroy();
-
-          await nextTick();
-
-          expect(mockAlertDismiss).toHaveBeenCalled();
-        });
-
-        it('clears the alert when the dashboard saved successfully', async () => {
-          await mockSaveDashboardImplementation(() => {
-            throw new Error();
-          });
-
-          await mockSaveDashboardImplementation(() => ({ status: HTTP_STATUS_CREATED }));
-
-          expect(mockAlertDismiss).toHaveBeenCalled();
-        });
-      });
-
-      it('renders an alert with the server message when a bad request was made', async () => {
-        createWrapper({
-          routeSlug: 'custom_dashboard',
-        });
-
-        const message = 'File already exists';
-        const badRequestError = new Error();
-
-        badRequestError.response = {
-          status: HTTP_STATUS_BAD_REQUEST,
-          data: { message },
-        };
-
-        await mockSaveDashboardImplementation(() => {
-          throw badRequestError;
-        });
-
-        await waitForPromises();
-        expect(createAlert).toHaveBeenCalledWith({
-          message,
-          error: badRequestError,
-          captureError: false,
-          title: '',
-        });
-      });
-
-      it('updates the apollo cache', async () => {
-        createWrapper({
-          routeSlug: dashboard.slug,
-        });
-
-        await mockSaveDashboardImplementation(() => ({ status: HTTP_STATUS_CREATED }));
-        await waitForPromises();
-
-        expect(updateApolloCache).toHaveBeenCalledWith({
-          apolloClient: expect.any(Object),
-          slug: dashboard.slug,
-          dashboard: expect.objectContaining({
-            slug: 'analytics_overview',
-            title: 'Analytics Overview',
-            userDefined: true,
-          }),
-          fullPath: TEST_CUSTOM_DASHBOARDS_PROJECT.fullPath,
-          isGroup: false,
-          isProject: true,
-        });
-      });
-    });
-
-    describe('when a dashboard is new', () => {
-      beforeEach(() => {
-        createWrapper({
-          props: { isNewDashboard: true },
-        });
-
-        return waitForPromises();
-      });
-
-      it('creates a new dashboard', () => {
-        expect(findDashboard().props()).toMatchObject({
-          initialDashboard: {
-            ...NEW_DASHBOARD,
-          },
-        });
-      });
-
-      it(`tracks the "${EVENT_LABEL_VIEWED_CUSTOM_DASHBOARD}" event`, () => {
-        const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
-
-        expect(trackEventSpy).toHaveBeenCalledWith(
-          EVENT_LABEL_VIEWED_CUSTOM_DASHBOARD,
-          {},
-          undefined,
-        );
-      });
-
-      it(`tracks the "${EVENT_LABEL_VIEWED_DASHBOARD}" event`, () => {
-        const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
-
-        expect(trackEventSpy).toHaveBeenCalledWith(EVENT_LABEL_VIEWED_DASHBOARD, {}, undefined);
-      });
-
-      describe('when saving', () => {
-        let originalPanels;
-
-        beforeEach(async () => {
-          await waitForPromises();
-
-          originalPanels = findDashboard().props().initialDashboard.panels;
-
-          await mockSaveDashboardImplementation(() => ({ status: HTTP_STATUS_CREATED }));
-        });
-
-        it('saves the dashboard as a new file', () => {
-          expect(saveCustomDashboard).toHaveBeenCalledWith({
-            dashboardSlug: 'analytics_overview',
-            dashboardConfig: expect.objectContaining({
-              title: 'Analytics Overview',
-              panels: expect.any(Array),
-            }),
-            projectInfo: TEST_CUSTOM_DASHBOARDS_PROJECT,
-            isNewFile: true,
-          });
-        });
-
-        it(`tracks the "${EVENT_LABEL_CREATED_DASHBOARD}" event`, () => {
-          const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
-
-          expect(trackEventSpy).toHaveBeenCalledWith(
-            EVENT_LABEL_CREATED_DASHBOARD,
-            {
-              label: 'Analytics Overview',
-            },
-            undefined,
-          );
-        });
-
-        it('persists the original panels array after saving', () => {
-          expect(findDashboard().props().initialDashboard.panels).toStrictEqual(originalPanels);
-        });
-      });
-    });
-  });
-
   describe.each`
     userDefined | event                                   | title
     ${false}    | ${EVENT_LABEL_VIEWED_BUILTIN_DASHBOARD} | ${'Audience'}
@@ -896,27 +514,20 @@ describe('AnalyticsDashboard', () => {
     });
   });
 
-  describe('with a built-in product analytics dashboards dashboard', () => {
-    it.each`
-      slug          | userDefined | showsBanner
-      ${'audience'} | ${false}    | ${true}
-      ${'behavior'} | ${false}    | ${true}
-      ${'vsd'}      | ${false}    | ${false}
-      ${'audience'} | ${true}     | ${false}
-    `(
-      'when the dashboard slug is "$slug" and userDefined is $userDefined then the banner is $showsBanner',
-      async ({ slug, userDefined, showsBanner }) => {
-        setupDashboard(
-          createDashboardGraphqlSuccessResponse(
-            getGraphQLDashboardWithPanels({ slug, userDefined }),
-          ),
-        );
+  describe('status badge', () => {
+    beforeEach(async () => {
+      await setupDashboard(
+        createDashboardGraphqlSuccessResponse(
+          getGraphQLDashboardWithPanels({ status: 'beta', title: 'Beta dashboard' }),
+        ),
+        'test-beta-dashboard',
+      );
+    });
 
-        await waitForPromises();
-
-        expect(findProductAnalyticsFeedbackBanner().exists()).toBe(showsBanner);
-      },
-    );
+    it('renders the custom title with badge', () => {
+      expect(findCustomTitle().text()).toContain('Beta dashboard');
+      expect(findExperimentBadge().props('type')).toBe('beta');
+    });
   });
 
   describe('filters', () => {
@@ -1227,7 +838,7 @@ describe('AnalyticsDashboard', () => {
 
     it('renders the dashboard correctly', () => {
       expect(findDashboard().props()).toMatchObject({
-        initialDashboard: {
+        config: {
           ...getFirstParsedDashboard(TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE),
           title: 'AI impact analytics',
           slug: 'ai_impact',
@@ -1239,12 +850,10 @@ describe('AnalyticsDashboard', () => {
       expect(findValueStreamFeedbackBanner().exists()).toBe(false);
     });
 
-    it('does not render the product analytics feedback banner', () => {
-      expect(findProductAnalyticsFeedbackBanner().exists()).toBe(false);
-    });
-
-    it('adds the after-description link to the dashboard', () => {
-      const linkWrapper = findAfterDescriptionLink();
+    it('renders a custom description with links', () => {
+      const description = findCustomDescription();
+      expect(description.text()).toContain('Understand your audience');
+      const linkWrapper = findCustomDescriptionLink();
       const links = linkWrapper.findAllComponents(GlLink);
 
       expect(linkWrapper.text()).toBe('Learn more about AI impact analytics and GitLab Duo seats.');
@@ -1286,7 +895,7 @@ describe('AnalyticsDashboard', () => {
 
     it('renders the dashboard correctly', () => {
       expect(findDashboard().props()).toMatchObject({
-        initialDashboard: {
+        config: {
           ...getFirstParsedDashboard(TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE),
           title: 'Value Streams Dashboard',
           slug: 'value_streams_dashboard',
@@ -1298,12 +907,10 @@ describe('AnalyticsDashboard', () => {
       expect(findValueStreamFeedbackBanner().exists()).toBe(true);
     });
 
-    it('does not render the product analytics feedback banner', () => {
-      expect(findProductAnalyticsFeedbackBanner().exists()).toBe(false);
-    });
-
-    it('adds the after-description link to the dashboard', () => {
-      const linkWrapper = findAfterDescriptionLink();
+    it('renders a custom description with links', () => {
+      const description = findCustomDescription();
+      expect(description.text()).toContain('Understand your audience');
+      const linkWrapper = findCustomDescriptionLink();
 
       expect(linkWrapper.text()).toBe('Learn more.');
       expect(linkWrapper.findComponent(GlLink).attributes('href')).toBe(
@@ -1344,7 +951,7 @@ describe('AnalyticsDashboard', () => {
       });
     });
 
-    it('will set the initialDashboard data', async () => {
+    it('will set the dashboard data', async () => {
       mockDashboardResponse(TEST_CUSTOM_GROUP_VSD_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE);
 
       createWrapper({
@@ -1360,62 +967,13 @@ describe('AnalyticsDashboard', () => {
       await waitForPromises();
 
       expect(findDashboard().props()).toMatchObject({
-        initialDashboard: {
+        config: {
           ...getFirstParsedDashboard(TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE),
           title: 'Value Streams Dashboard',
           slug: 'value_streams_dashboard',
           panels: [],
         },
       });
-    });
-  });
-
-  describe('when the route changes', () => {
-    const nextMock = jest.fn();
-
-    beforeEach(() => {
-      mockDashboardResponse(TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE);
-    });
-
-    const setupWithConfirmation = async (confirmMock, provide = {}) => {
-      createWrapper({ stubMockMethods: { confirmDiscardIfChanged: confirmMock }, provide });
-
-      await waitForPromises();
-
-      wrapper.vm.$options.beforeRouteLeave.call(wrapper.vm, {}, {}, nextMock);
-
-      await waitForPromises();
-    };
-
-    it('routes to the next route when a user confirmed to discard changes', async () => {
-      const confirmMock = jest.fn().mockResolvedValue(true);
-
-      await setupWithConfirmation(confirmMock);
-
-      expect(confirmMock).toHaveBeenCalledTimes(1);
-      expect(nextMock).toHaveBeenCalled();
-    });
-
-    it('does not route to the next route when a user does not confirm to discard changes', async () => {
-      const confirmMock = jest.fn().mockResolvedValue(false);
-
-      await setupWithConfirmation(confirmMock);
-
-      expect(confirmMock).toHaveBeenCalledTimes(1);
-      expect(nextMock).not.toHaveBeenCalled();
-    });
-
-    describe('when customizableDashboardsAvailable is false', () => {
-      it.each([true, false])(
-        'routes to the next page when confirmed changes is %s',
-        async (confirmed) => {
-          const confirmMock = jest.fn().mockResolvedValue(confirmed);
-
-          await setupWithConfirmation(confirmMock, { customizableDashboardsAvailable: false });
-
-          expect(nextMock).toHaveBeenCalled();
-        },
-      );
     });
   });
 

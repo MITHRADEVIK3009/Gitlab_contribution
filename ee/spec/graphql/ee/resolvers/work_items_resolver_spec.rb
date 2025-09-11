@@ -290,6 +290,195 @@ RSpec.describe Resolvers::WorkItemsResolver do
         )).to be_empty
       end
     end
+
+    context 'when filtering by parent_ids' do
+      let(:epic_work_item)  { create(:work_item, :epic) }
+      let(:issue_work_item) { create(:work_item, :issue, project: project) }
+      let(:task_work_item)  { create(:work_item, :task, project: project) }
+
+      before do
+        create(:parent_link, work_item_parent: epic_work_item, work_item: issue_work_item)
+        create(:parent_link, work_item_parent: issue_work_item, work_item: task_work_item)
+      end
+
+      context 'when include_descendant_work_items is true' do
+        it 'returns items from descendant work items' do
+          expect(resolve_items(parent_ids: [epic_work_item], include_descendant_work_items: true))
+            .to contain_exactly(issue_work_item, task_work_item)
+        end
+      end
+
+      context 'when include_descendant_work_items is false' do
+        it 'does not return items from descendant work items' do
+          expect(resolve_items(parent_ids: [epic_work_item], include_descendant_work_items: false))
+            .to contain_exactly(issue_work_item)
+        end
+      end
+    end
+
+    context 'when searching for work items in ES' do
+      let(:glql_ctx) do
+        { request: instance_double(ActionDispatch::Request, params: request_params, referer: 'http://localhost') }
+      end
+
+      before do
+        stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+
+        allow(Gitlab::Search::Client).to receive(:execute_search).and_yield({
+          'hits' => {
+            'hits' => [
+              { '_id' => work_item1.id.to_s, '_source' => { 'id' => work_item1.id } }
+            ],
+            'total' => { 'value' => 1 }
+          }
+        })
+      end
+
+      shared_examples 'uses advanced finder for ES' do
+        it 'uses WorkItems::AdvancedFinders::WorkItemsFinder' do
+          expect(::Search::AdvancedFinders::WorkItemsFinder).to receive(:new).and_call_original
+
+          expect(::WorkItems::WorkItemsFinder).not_to receive(:new)
+
+          result = batch_sync { resolve_items({ label_name: work_item1.labels }, glql_ctx).to_a }
+          expect(result).to contain_exactly(work_item1)
+        end
+      end
+
+      shared_examples 'falls back to regular finder' do
+        it 'falls back to old WorkItemsFinder' do
+          expect(::WorkItems::WorkItemsFinder).to receive(:new).and_call_original
+
+          batch_sync { resolve_items({ label_name: work_item1.labels }, glql_ctx).to_a }
+        end
+      end
+
+      context 'with GLQL request' do
+        let(:request_params) { { 'operationName' => 'GLQL' } }
+
+        context 'when glql_es_integration feature flag is enabled' do
+          before do
+            stub_feature_flags(glql_es_integration: true, work_items_list_es_integration: false)
+          end
+
+          it_behaves_like 'uses advanced finder for ES'
+        end
+
+        context 'when glql_es_integration feature flag is disabled' do
+          before do
+            stub_feature_flags(glql_es_integration: false, work_items_list_es_integration: false)
+          end
+
+          it_behaves_like 'falls back to regular finder'
+        end
+
+        context 'when work_items_list_es_integration feature flag is enabled and glql_es_integration is disabled' do
+          before do
+            stub_feature_flags(glql_es_integration: false, work_items_list_es_integration: true)
+          end
+
+          it_behaves_like 'falls back to regular finder'
+        end
+      end
+
+      context 'with getWorkItemsFullEE request' do
+        let(:request_params) { { 'operationName' => 'getWorkItemsFullEE' } }
+
+        context 'when work_items_list_es_integration feature flag is enabled' do
+          before do
+            stub_feature_flags(glql_es_integration: false, work_items_list_es_integration: true)
+          end
+
+          it_behaves_like 'uses advanced finder for ES'
+        end
+
+        context 'when work_items_list_es_integration feature flag is disabled' do
+          before do
+            stub_feature_flags(glql_es_integration: false, work_items_list_es_integration: false)
+          end
+
+          it_behaves_like 'falls back to regular finder'
+        end
+
+        context 'when glql_es_integration feature flag is enabled and work_items_list_es_integration is disabled' do
+          before do
+            stub_feature_flags(glql_es_integration: true, work_items_list_es_integration: false)
+          end
+
+          it_behaves_like 'falls back to regular finder'
+        end
+      end
+
+      context 'with getWorkItemsSlimEE request' do
+        let(:request_params) { { 'operationName' => 'getWorkItemsSlimEE' } }
+
+        context 'when work_items_list_es_integration feature flag is enabled' do
+          before do
+            stub_feature_flags(glql_es_integration: false, work_items_list_es_integration: true)
+          end
+
+          it_behaves_like 'uses advanced finder for ES'
+        end
+
+        context 'when work_items_list_es_integration feature flag is disabled' do
+          before do
+            stub_feature_flags(glql_es_integration: false, work_items_list_es_integration: false)
+          end
+
+          it_behaves_like 'falls back to regular finder'
+        end
+
+        context 'when glql_es_integration feature flag is enabled and work_items_list_es_integration is disabled' do
+          before do
+            stub_feature_flags(glql_es_integration: true, work_items_list_es_integration: false)
+          end
+
+          it_behaves_like 'falls back to regular finder'
+        end
+      end
+
+      context 'when both feature flags are enabled' do
+        before do
+          stub_feature_flags(glql_es_integration: true, work_items_list_es_integration: true)
+        end
+
+        context 'with GLQL operation name' do
+          let(:request_params) { { 'operationName' => 'GLQL' } }
+
+          it_behaves_like 'uses advanced finder for ES'
+        end
+
+        context 'with getWorkItemsFullEE operation name' do
+          let(:request_params) { { 'operationName' => 'getWorkItemsFullEE' } }
+
+          it_behaves_like 'uses advanced finder for ES'
+        end
+
+        context 'with getWorkItemsSlimEE operation name' do
+          let(:request_params) { { 'operationName' => 'getWorkItemsSlimEE' } }
+
+          it_behaves_like 'uses advanced finder for ES'
+        end
+
+        context 'with unsupported operation name' do
+          let(:request_params) { { 'operationName' => 'UnsupportedOperation' } }
+
+          it_behaves_like 'falls back to regular finder'
+        end
+
+        context 'with no operation name' do
+          let(:request_params) { {} }
+
+          it_behaves_like 'falls back to regular finder'
+        end
+
+        context 'with nil operation name' do
+          let(:request_params) { { 'operationName' => nil } }
+
+          it_behaves_like 'falls back to regular finder'
+        end
+      end
+    end
   end
 
   def resolve_items(args = {}, context = { current_user: user })

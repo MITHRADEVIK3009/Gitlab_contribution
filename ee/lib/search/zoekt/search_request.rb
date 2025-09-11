@@ -13,14 +13,24 @@ module Search
         {
           version: 2,
           timeout: options.fetch(:timeout, '120s'),
-          num_context_lines: options.fetch(:num_context_lines, 20),
-          max_file_match_window: options.fetch(:max_file_match_window, 1000),
-          max_file_match_results: options.fetch(:max_file_match_results, 5),
-          max_line_match_window: options.fetch(:max_line_match_window, 500),
-          max_line_match_results: options.fetch(:max_line_match_results, 10),
-          max_line_match_results_per_file: options.fetch(:max_line_match_results_per_file, 3),
+          num_context_lines: options.fetch(:num_context_lines),
+          max_file_match_window: options.fetch(:max_file_match_window),
+          max_file_match_results: options.fetch(:max_file_match_results),
+          max_line_match_window: options.fetch(:max_line_match_window),
+          max_line_match_results: options.fetch(:max_line_match_results),
+          max_line_match_results_per_file: options.fetch(:max_line_match_results_per_file),
           forward_to: use_traversal_id_queries? ? build_node_queries : build_node_queries_from_targets
         }
+      end
+
+      def search_level
+        @search_level ||= if options[:project_id].present?
+                            :project
+                          elsif options[:group_id].present?
+                            :group
+                          else
+                            :global
+                          end
       end
 
       private
@@ -56,7 +66,7 @@ module Search
 
       def nodes
         @nodes ||= if search_level == :global
-                     ::Search::Zoekt::Node.online
+                     ::Search::Zoekt::Node.for_search.online
                    else
                      enabled_namespace = root_ancestor&.zoekt_enabled_namespace
 
@@ -72,16 +82,6 @@ module Search
                    end
       end
 
-      def search_level
-        @search_level ||= if options[:group_id].present?
-                            :group
-                          elsif options[:project_id].present?
-                            :project
-                          else
-                            :global
-                          end
-      end
-
       def root_ancestor
         @root_ancestor ||= if search_level == :group
                              ::Group.find(options[:group_id]).root_ancestor
@@ -91,11 +91,9 @@ module Search
       end
 
       def use_traversal_id_queries?
-        use_ast_search_payload? && Feature.enabled?(:zoekt_traversal_id_queries, current_user)
-      end
-
-      def use_ast_search_payload?
-        Feature.enabled?(:zoekt_ast_search_payload, current_user)
+        ::Search::Zoekt.feature_available?(
+          :traversal_id_search, current_user, group_id: options[:group_id], project_id: options[:project_id]
+        )
       end
 
       attr_reader :query, :current_user, :options

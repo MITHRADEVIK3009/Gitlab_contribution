@@ -4,6 +4,7 @@ require 'spec_helper'
 
 RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_planning do
   let_it_be(:group) { create(:group) }
+  let_it_be(:other_group) { create(:group) }
   let(:user) { create(:user, maintainer_of: group) }
 
   let_it_be(:system_defined_lifecycle) { WorkItems::Statuses::SystemDefined::Lifecycle.all.first }
@@ -26,6 +27,8 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
     }
   end
 
+  let(:lifecycle_name) { 'Default' }
+
   subject(:result) do
     described_class.new(container: group, current_user: user, params: params).execute
   end
@@ -34,21 +37,24 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
     stub_licensed_features(work_item_status: true, board_status_lists: true)
   end
 
-  RSpec.shared_examples 'creates custom lifecycle' do
-    it 'creates custom lifecycle' do
-      expect { result }.to change { WorkItems::Statuses::Custom::Lifecycle.count }.by(1)
-
-      expect(lifecycle).to have_attributes(
-        name: 'Default',
-        namespace: group,
-        created_by: user
-      )
+  RSpec.shared_examples 'accepts lifecycle attributes' do
+    let(:lifecycle_name) { 'Changed lifecycle name' }
+    let(:params) do
+      super().merge(name: lifecycle_name)
     end
-  end
 
-  RSpec.shared_examples 'does not create custom lifecycle' do
-    it 'does not create custom lifecycle' do
-      expect { result }.not_to change { WorkItems::Statuses::Custom::Lifecycle.count }
+    it 'assigns attributes to lifecycle' do
+      expect(result).not_to be_error
+      expect(lifecycle.name).to eq(lifecycle_name)
+    end
+
+    context 'when name is invalid' do
+      let(:expected_error_message) { "Validation failed: Name can't be blank" }
+      let(:params) do
+        super().merge(name: '')
+      end
+
+      it_behaves_like 'lifecycle service returns validation error'
     end
   end
 
@@ -78,10 +84,18 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
     end
   end
 
-  RSpec.shared_examples 'returns validation error' do
-    it 'returns validation error' do
-      expect(result).to be_error
-      expect(result.message).to eq(expected_error_message)
+  RSpec.shared_examples 'tracks lifecycle update event' do
+    it 'tracks lifecycle update event', :clean_gitlab_redis_shared_state do
+      expect { result }
+        .to trigger_internal_events('update_custom_lifecycle')
+        .with(user: user, namespace: group)
+        .and increment_usage_metrics(
+          'redis_hll_counters.count_distinct_namespace_id_from_update_custom_lifecycle_monthly',
+          'redis_hll_counters.count_distinct_namespace_id_from_update_custom_lifecycle_weekly',
+          'counts.count_total_update_custom_lifecycle_monthly',
+          'counts.count_total_update_custom_lifecycle_weekly',
+          'counts.count_total_update_custom_lifecycle'
+        )
     end
   end
 
@@ -89,8 +103,10 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
     let(:lifecycle) { result.payload[:lifecycle] }
 
     context 'when custom lifecycle does not exist' do
-      it_behaves_like 'creates custom lifecycle'
+      it_behaves_like 'lifecycle service creates custom lifecycle'
+      it_behaves_like 'accepts lifecycle attributes'
       it_behaves_like 'sets default statuses correctly'
+      it_behaves_like 'tracks lifecycle update event'
 
       it 'creates custom statuses from system-defined statuses' do
         expect { result }.to change { WorkItems::Statuses::Custom::Status.count }.by(5)
@@ -125,7 +141,7 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
           }
         end
 
-        it_behaves_like 'creates custom lifecycle'
+        it_behaves_like 'lifecycle service creates custom lifecycle'
         it_behaves_like 'sets default statuses correctly'
 
         it 'creates custom statuses from system-defined statuses' do
@@ -239,7 +255,7 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
           let!(:other_project_list) do
             create(
               :status_list,
-              board: create(:board),
+              board: create(:board, group: other_group),
               system_defined_status_identifier: build(:work_item_system_defined_status, :in_progress).id
             )
           end
@@ -267,8 +283,8 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
             "Cannot delete status '#{system_defined_in_progress_status.name}' because it is in use"
           end
 
-          it_behaves_like 'does not create custom lifecycle'
-          it_behaves_like 'returns validation error'
+          it_behaves_like 'lifecycle service does not create custom lifecycle'
+          it_behaves_like 'lifecycle service returns validation error'
         end
 
         context 'when trying to exclude a default status' do
@@ -287,42 +303,57 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
               "because it is marked as a default status"
           end
 
-          it_behaves_like 'does not create custom lifecycle'
-          it_behaves_like 'returns validation error'
+          it_behaves_like 'lifecycle service does not create custom lifecycle'
+          it_behaves_like 'lifecycle service returns validation error'
         end
       end
 
       context 'when attempting to exceed status limit' do
         let(:params) do
-          statuses_array = [
-            status_params_for(system_defined_lifecycle.default_open_status),
-            status_params_for(system_defined_in_progress_status),
-            status_params_for(system_defined_lifecycle.default_closed_status),
-            status_params_for(system_defined_wont_do_status),
-            status_params_for(system_defined_lifecycle.default_duplicate_status)
-          ]
-
-          26.times do |i|
-            statuses_array << {
-              name: "Custom To Do #{i + 1}",
-              color: '#737278',
-              description: nil,
-              category: 'to_do'
-            }
-          end
-
           {
             id: system_defined_lifecycle.to_gid,
-            statuses: statuses_array,
+            statuses: [
+              status_params_for(system_defined_lifecycle.default_open_status),
+              status_params_for(system_defined_in_progress_status),
+              status_params_for(system_defined_lifecycle.default_closed_status),
+              status_params_for(system_defined_wont_do_status),
+              status_params_for(system_defined_lifecycle.default_duplicate_status),
+              {
+                name: "Exceeding limit status",
+                color: '#737278',
+                description: nil,
+                category: 'to_do'
+              }
+            ],
             default_open_status_index: 0,
             default_closed_status_index: 2,
             default_duplicate_status_index: 4
           }
         end
 
-        it 'returns validation error' do
-          expect(result).to be_error
-          expect(result.message).to include('Lifecycle can only have a maximum of 30 statuses')
+        let(:expected_error_message) { 'Lifecycle can only have a maximum of 5 statuses' }
+
+        before do
+          stub_const("WorkItems::Statuses::Custom::Lifecycle::MAX_STATUSES_PER_LIFECYCLE", 5)
+        end
+
+        it_behaves_like 'lifecycle service returns validation error'
+      end
+
+      context 'when only name param is provided' do
+        let(:params) do
+          {
+            id: system_defined_lifecycle.to_gid
+            # Shared example passes name attribute
+          }
+        end
+
+        it_behaves_like 'accepts lifecycle attributes'
+        it_behaves_like 'sets default statuses correctly'
+
+        it 'uses statuses from system-defined lifecycle' do
+          expect { result }.to change { WorkItems::Statuses::Custom::Lifecycle.count }.by(1)
+                           .and change { WorkItems::Statuses::Custom::Status.count }.by(5)
         end
       end
     end
@@ -333,12 +364,23 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
       end
 
       context 'when system-defined lifecycle is provided' do
-        it_behaves_like 'does not create custom lifecycle'
+        it_behaves_like 'lifecycle service does not create custom lifecycle'
 
         it 'returns an error' do
           expect(result).to be_error
           expect(result.message).to eq('Invalid lifecycle type. Custom lifecycle already exists.')
         end
+      end
+
+      context 'when only name param is provided' do
+        let(:params) do
+          {
+            id: custom_lifecycle.to_gid
+            # Shared example passes name attribute
+          }
+        end
+
+        it_behaves_like 'accepts lifecycle attributes'
       end
 
       context 'when custom lifecycle is provided' do
@@ -368,6 +410,9 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
           }
         end
 
+        it_behaves_like 'accepts lifecycle attributes'
+        it_behaves_like 'tracks lifecycle update event'
+
         context 'when statuses are added' do
           it 'adds custom statuses' do
             expect { result }.to change { WorkItems::Statuses::Custom::Status.count }.by(2)
@@ -395,8 +440,6 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
           end
 
           context 'when other root namespace exists' do
-            let_it_be(:other_group) { create(:group) }
-
             let!(:other_custom_lifecycle) do
               create(:work_item_custom_lifecycle, name: system_defined_lifecycle.name, namespace: other_group)
             end
@@ -417,7 +460,7 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
             end
 
             shared_examples 'returns error and does not change data' do
-              it_behaves_like 'returns validation error'
+              it_behaves_like 'lifecycle service returns validation error'
 
               it 'does not add status from other lifecycle' do
                 expect { result }.not_to change { WorkItems::Statuses::Custom::Status.count }
@@ -580,7 +623,7 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
                 "Cannot delete status '#{custom_status.name}' because it is in use"
               end
 
-              it_behaves_like 'returns validation error'
+              it_behaves_like 'lifecycle service returns validation error'
             end
 
             context 'when trying to remove a default status' do
@@ -655,7 +698,7 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
               let!(:other_project_list) do
                 create(
                   :status_list,
-                  board: create(:board),
+                  board: create(:board, group: other_group),
                   system_defined_status_identifier: custom_status.converted_from_system_defined_status_identifier
                 )
               end
@@ -682,7 +725,7 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
                 "Cannot delete status '#{custom_status.name}' because it is in use"
               end
 
-              it_behaves_like 'returns validation error'
+              it_behaves_like 'lifecycle service returns validation error'
             end
 
             context 'when trying to remove a status in implicit use' do
@@ -697,7 +740,7 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
                 custom_lifecycle.update!(default_open_status: new_default_status)
               end
 
-              it_behaves_like 'returns validation error'
+              it_behaves_like 'lifecycle service returns validation error'
             end
 
             context 'when trying to remove a default status' do
@@ -804,31 +847,10 @@ RSpec.describe WorkItems::Lifecycles::UpdateService, feature_category: :team_pla
             }
           end
 
-          it 'returns validation error' do
-            expect(result).to be_error
-            expect(result.message).to include('Lifecycle can only have a maximum of 30 statuses')
-          end
+          let(:expected_error_message) { 'Lifecycle can only have a maximum of 30 statuses' }
+
+          it_behaves_like 'lifecycle service returns validation error'
         end
-      end
-    end
-
-    context 'when work_item_status_feature_flag is disabled' do
-      before do
-        stub_feature_flags(work_item_status_feature_flag: false)
-      end
-
-      it 'returns feature not available error' do
-        expect(result).to be_error
-        expect(result.message).to eq('This feature is currently behind a feature flag, and it is not available.')
-      end
-    end
-
-    context 'when user is not authorized' do
-      let(:user) { create(:user, guest_of: group) }
-
-      it 'returns authorization error' do
-        expect(result).to be_error
-        expect(result.message).to eq("You don't have permission to update a lifecycle for this namespace.")
       end
     end
   end

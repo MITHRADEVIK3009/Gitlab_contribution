@@ -8,11 +8,14 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
   specify do
     expected_ee_fields = [
       :add_on_purchases,
+      :ai_catalog_agent_flow_config,
       :ai_catalog_built_in_tools,
+      :ai_catalog_configured_items,
       :ai_catalog_item,
       :ai_catalog_items,
       :ai_messages,
       :ai_conversation_threads,
+      :ai_chat_available_models,
       :ai_chat_context_presets,
       :blob_search,
       :ci_catalog_resources,
@@ -21,7 +24,6 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
       :ci_dedicated_hosted_runner_filters,
       :ci_dedicated_hosted_runner_usage,
       :ci_queueing_history,
-      :configured_ai_catalog_items,
       :current_license,
       :devops_adoption_enabled_namespaces,
       :duo_workflow_events,
@@ -71,7 +73,11 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
       :ldap_admin_role_links,
       :ai_model_selection_namespace_settings,
       :dependency,
-      :project_compliance_violation
+      :project_compliance_violation,
+      :maven_virtual_registry,
+      :namespace_security_projects,
+      :maven_upstream_registry,
+      :work_item_allowed_statuses
     ]
 
     all_expected_fields = expected_foss_fields + expected_ee_fields

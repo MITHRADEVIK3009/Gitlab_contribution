@@ -54,16 +54,6 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
           expect(returned_widgets.map(&:widget_class)).to include(::WorkItems::Widgets::Milestone)
         end
       end
-
-      context 'when work_item_status_feature_flag is disabled?' do
-        before do
-          stub_feature_flags(work_item_status_feature_flag: false)
-        end
-
-        it 'does not return status widget' do
-          expect(returned_widgets.map(&:widget_class)).not_to include(::WorkItems::Widgets::Status)
-        end
-      end
     end
 
     where(feature_widget: WorkItems::Type::LICENSED_WIDGETS.transform_values { |v| Array(v) }.to_a)
@@ -88,7 +78,13 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
       context 'when parent is a project in user_namespace' do
         let(:parent) { create(:project) }
         let(:feature) { feature_widget.first }
-        let(:widget_classes) { WorkItems::Type::EXCLUDED_USER_NAMESPACE_LICENSED_WIDGETS }
+        let(:widget_classes) do
+          [
+            ::WorkItems::Widgets::CustomFields,
+            ::WorkItems::Widgets::Iteration,
+            ::WorkItems::Widgets::Status
+          ]
+        end
 
         subject(:returned_widgets) { work_item_type.widgets(parent) }
 

@@ -156,5 +156,46 @@ RSpec.describe 'Group routing', "routing" do
         vueroute: 'some/nested/path'
       )
     end
+
+    describe 'exports' do
+      it 'routes compliance status report export' do
+        expect(get: '/groups/gitlabhq/-/security/compliance_dashboard/exports/compliance_status_report.csv').to route_to(
+          controller: 'groups/security/compliance_dashboard/exports',
+          action: 'compliance_status_report',
+          group_id: 'gitlabhq',
+          format: 'csv'
+        )
+      end
+
+      it 'routes violations report export' do
+        expect(get: '/groups/gitlabhq/-/security/compliance_dashboard/exports/violations_report.csv').to route_to(
+          controller: 'groups/security/compliance_dashboard/exports',
+          action: 'violations_report',
+          group_id: 'gitlabhq',
+          format: 'csv'
+        )
+      end
+    end
+  end
+
+  describe Groups::Settings::GitlabDuo::UsageController, 'routing', feature_category: :consumables_cost_management do
+    it 'routes / to #index' do
+      expect(get('/groups/gitlabhq/-/settings/gitlab_duo/usage')).to route_to(
+        controller: 'groups/settings/gitlab_duo/usage',
+        action: 'index',
+        group_id: 'gitlabhq'
+      )
+    end
+  end
+
+  describe Groups::Settings::GitlabDuo::Usage::UsersController, 'routing', feature_category: :consumables_cost_management do
+    it 'routes / to #show' do
+      expect(get('/groups/gitlabhq/-/settings/gitlab_duo/usage/users/123')).to route_to(
+        controller: 'groups/settings/gitlab_duo/usage/users',
+        action: 'show',
+        group_id: 'gitlabhq',
+        user_id: '123'
+      )
+    end
   end
 end

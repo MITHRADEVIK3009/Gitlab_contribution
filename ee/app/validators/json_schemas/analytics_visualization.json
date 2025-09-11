@@ -1,5 +1,5 @@
 {
-  "$schema": "http://json-schema.org/draft-06/schema#",
+  "$schema": "http://json-schema.org/draft-07/schema#",
   "$ref": "#/definitions/AnalyticsVisualization",
   "definitions": {
     "AnalyticsVisualization": {
@@ -26,7 +26,8 @@
             "ContributionsIssuesChart",
             "ContributionsMergeRequestsChart",
             "NamespaceMetadata",
-            "MergeRequestsThroughputTable"
+            "MergeRequestsThroughputTable",
+            "BarChart"
           ]
         },
         "slug": {
@@ -138,11 +139,22 @@
                 "enum": [
                   "AssigneeAvatars",
                   "DiffLineChanges",
-                  "MergeRequestLink"
+                  "FormatTime",
+                  "FormatTimeRange",
+                  "MergeRequestLink",
+                  "ChangePercentageIndicator",
+                  "MetricLabel",
+                  "TrendLine"
                 ]
               }
             }
           }
+        },
+        "presentation": {
+          "enum": [
+            "stacked",
+            "tiled"
+          ]
         }
       },
       "title": "Options"
@@ -245,7 +257,26 @@
           "type": "string"
         },
         "descriptionLink": {
-          "type": "string"
+          "type": "string",
+          "format": "uri"
+        }
+      },
+      "if": {
+        "properties": {
+          "descriptionLink": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "descriptionLink"
+        ]
+      },
+      "then": {
+        "properties": {
+          "description": {
+            "pattern": ".*%\\{linkStart\\}.*%\\{linkEnd\\}.*"
+          }
         }
       },
       "required": [

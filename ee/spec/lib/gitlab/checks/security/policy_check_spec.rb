@@ -129,17 +129,25 @@ RSpec.describe Gitlab::Checks::Security::PolicyCheck, '#validate!', feature_cate
           )
         end
       end
-    end
 
-    context 'when the security_policies_bypass_options_tokens_accounts feature flag is disabled' do
-      before do
-        stub_feature_flags(security_policies_bypass_options_tokens_accounts: false)
-      end
+      context 'when bypass is allowed but no bypass_reason is provided' do
+        let_it_be(:regular_user) { create(:user) }
+        let_it_be(:user_access) { Gitlab::UserAccess.new(regular_user, container: project) }
 
-      it 'does not bypass and raises error' do
-        expect { policy_check! }.to raise_error(
-          Gitlab::GitAccess::ForbiddenError, described_class::FORCE_PUSH_ERROR_MESSAGE
-        )
+        before do
+          # Create a policy that allows user bypass but requires a reason
+          create(:security_policy, linked_projects: [project], content: {
+            bypass_settings: {
+              users: [{ id: regular_user.id }]
+            }
+          })
+        end
+
+        it 'raises bypass reason error' do
+          expect { policy_check! }.to raise_error(
+            Gitlab::GitAccess::ForbiddenError, described_class::BYPASS_REASON_ERROR_MESSAGE
+          )
+        end
       end
     end
   end

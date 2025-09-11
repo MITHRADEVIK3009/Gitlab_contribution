@@ -10,7 +10,7 @@ RSpec.describe Mutations::Ai::Catalog::ItemConsumer::Create, feature_category: :
   let_it_be(:consumer_project) { create(:project, group: consumer_group) }
 
   let_it_be(:item_project) { create(:project, developers: user) }
-  let_it_be(:item) { create(:ai_catalog_item, item_type: :flow, project: item_project) }
+  let_it_be(:item) { create(:ai_catalog_flow, public: true, project: item_project) }
 
   let(:current_user) { user }
   let(:mutation) { graphql_mutation(:ai_catalog_item_consumer_create, params) }
@@ -18,7 +18,8 @@ RSpec.describe Mutations::Ai::Catalog::ItemConsumer::Create, feature_category: :
   let(:params) do
     {
       target: target,
-      item_id: item.to_global_id
+      item_id: item.to_global_id,
+      pinned_version_prefix: '1.1'
     }
   end
 
@@ -44,6 +45,8 @@ RSpec.describe Mutations::Ai::Catalog::ItemConsumer::Create, feature_category: :
   end
 
   context 'when user is not authorized to read the catalog item' do
+    let_it_be(:item) { create(:ai_catalog_flow, public: false, project: item_project) }
+
     let(:current_user) do
       create(:user).tap do |user|
         consumer_project.add_maintainer(user)
@@ -66,10 +69,18 @@ RSpec.describe Mutations::Ai::Catalog::ItemConsumer::Create, feature_category: :
     it_behaves_like 'an invalid argument to the mutation', argument_name: :target
   end
 
-  context 'when the item is not a flow' do
-    let(:item) { create(:ai_catalog_item, item_type: :agent, project: item_project) }
+  context 'when the item is an agent' do
+    let(:item) { create(:ai_catalog_agent, public: true, project: item_project) }
 
-    it_behaves_like 'an authorization failure'
+    it 'creates a catalog item consumer with expected data' do
+      execute
+
+      expect(graphql_data_at(:ai_catalog_item_consumer_create, :item_consumer)).to match a_hash_including(
+        'item' => a_hash_including('id' => item.to_global_id.to_s),
+        'project' => a_hash_including('id' => consumer_project.to_global_id.to_s),
+        'pinnedVersionPrefix' => '1.1'
+      )
+    end
   end
 
   context 'when global_ai_catalog feature flag is disabled' do
@@ -86,14 +97,17 @@ RSpec.describe Mutations::Ai::Catalog::ItemConsumer::Create, feature_category: :
     expect(graphql_data_at(:ai_catalog_item_consumer_create, :item_consumer)).to match a_hash_including(
       'item' => a_hash_including('id' => item.to_global_id.to_s),
       'project' => a_hash_including('id' => consumer_project.to_global_id.to_s),
-      'enabled' => true,
-      'locked' => true
+      'pinnedVersionPrefix' => '1.1'
     )
   end
 
   context 'with a group_id' do
     let(:params) do
-      { item_id: item.to_global_id, target: { group_id: consumer_group.to_global_id }, enabled: false, locked: false }
+      {
+        item_id: item.to_global_id,
+        target: { group_id: consumer_group.to_global_id },
+        pinned_version_prefix: '1.0'
+      }
     end
 
     it 'creates a catalog item consumer with expected data' do
@@ -102,8 +116,7 @@ RSpec.describe Mutations::Ai::Catalog::ItemConsumer::Create, feature_category: :
       expect(graphql_data_at(:ai_catalog_item_consumer_create, :item_consumer)).to match a_hash_including(
         'item' => a_hash_including('id' => item.to_global_id.to_s),
         'group' => a_hash_including('id' => consumer_group.to_global_id.to_s),
-        'enabled' => false,
-        'locked' => false
+        'pinnedVersionPrefix' => '1.0'
       )
     end
   end

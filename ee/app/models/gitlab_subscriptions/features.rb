@@ -41,10 +41,10 @@ module GitlabSubscriptions
       seat_usage_quotas
       pipelines_usage_quotas
       transfer_usage_quotas
-      product_analytics_usage_quotas
       zoekt_code_search
       disable_private_profiles
       observability_alerts
+      usage_billing
     ].freeze
 
     STARTER_FEATURES = %i[
@@ -75,10 +75,10 @@ module GitlabSubscriptions
       seat_usage_quotas
       pipelines_usage_quotas
       transfer_usage_quotas
-      product_analytics_usage_quotas
       wip_limits
       zoekt_code_search
       seat_control
+      usage_billing
     ].freeze
 
     PREMIUM_FEATURES = %i[
@@ -98,7 +98,6 @@ module GitlabSubscriptions
       cluster_deployments
       code_owner_approval_required
       code_suggestions
-      combined_project_analytics_dashboards
       commit_committer_check
       commit_committer_name_check
       compliance_framework
@@ -204,6 +203,7 @@ module GitlabSubscriptions
       board_status_lists
       disable_invite_members
       self_hosted_models
+      native_secrets_management
     ].freeze
 
     ULTIMATE_FEATURES = %i[
@@ -250,7 +250,6 @@ module GitlabSubscriptions
       jira_issue_association_enforcement
       kubernetes_cluster_vulnerabilities
       license_scanning
-      native_secrets_management
       okrs
       personal_access_token_expiration_policy
       secret_push_protection
@@ -374,6 +373,16 @@ module GitlabSubscriptions
       'GitLab_FileLocks' => :file_locks,
       'GitLab_Geo' => :geo
     }.freeze
+
+    # These features require configuration at the group level
+    # and should not be available for personal namespaces.
+    GROUP_ONLY_LICENSED_FEATURES = [
+      :custom_fields,
+      :iterations,
+      :board_iteration_lists,
+      :work_item_status,
+      :board_status_lists
+    ].freeze
 
     class << self
       def features(plan:, add_ons:)

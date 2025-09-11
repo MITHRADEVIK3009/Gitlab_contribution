@@ -31,7 +31,7 @@ export const mockSelfHostedModels = [
     id: 'gid://gitlab/Ai::SelfHostedModel/5',
     name: 'Model 5',
     model: 'claude_3',
-    modelDisplayName: 'Claude 3',
+    modelDisplayName: 'Claude',
     releaseState: 'GA',
   },
 ];
@@ -132,6 +132,21 @@ export const mockIssueFeatureSettings = [
   },
 ];
 
+export const mockDuoAgentPlatformFeatureSettings = [
+  {
+    feature: 'duo_agent_platform',
+    title: 'GitLab Duo Agent Platform - all agents',
+    mainFeature: 'GitLab Duo Agent Platform',
+    releaseState: 'EXPERIMENT',
+    provider: 'self_hosted',
+    selfHostedModel: {
+      id: 'gid://gitlab/Ai::SelfHostedModel/1',
+      releaseState: 'GA',
+    },
+    validModels: { nodes: mockSelfHostedModels },
+  },
+];
+
 export const mockOtherDuoFeaturesSettings = [
   {
     feature: 'glab_ask_git_command',
@@ -149,5 +164,6 @@ export const mockAiFeatureSettings = [
   ...mockDuoChatFeatureSettings,
   ...mockMergeRequestFeatureSettings,
   ...mockIssueFeatureSettings,
+  ...mockDuoAgentPlatformFeatureSettings,
   ...mockOtherDuoFeaturesSettings,
 ];

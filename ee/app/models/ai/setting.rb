@@ -8,7 +8,7 @@ module Ai
 
     ignore_column :duo_nano_features_enabled, remove_with: '18.3', remove_after: '2025-07-15'
 
-    validates :ai_gateway_url, length: { maximum: 2048 }, allow_nil: true
+    validates :ai_gateway_url, :duo_agent_platform_service_url, length: { maximum: 2048 }, allow_nil: true
     validates :amazon_q_role_arn, length: { maximum: 2048 }, allow_nil: true
 
     validate :validate_ai_gateway_url
@@ -17,10 +17,10 @@ module Ai
       inclusion: { in: [true, false] },
       if: :will_save_change_to_duo_core_features_enabled?
 
-    belongs_to :amazon_q_oauth_application, class_name: 'Doorkeeper::Application', optional: true
+    belongs_to :amazon_q_oauth_application, class_name: 'Authn::OauthApplication', optional: true
     belongs_to :amazon_q_service_account_user, class_name: 'User', optional: true
 
-    belongs_to :duo_workflow_oauth_application, class_name: 'Doorkeeper::Application', optional: true
+    belongs_to :duo_workflow_oauth_application, class_name: 'Authn::OauthApplication', optional: true
     belongs_to :duo_workflow_service_account_user, class_name: 'User', optional: true
 
     after_commit :trigger_todo_creation, on: :update, if: :saved_change_to_duo_core_features_enabled?
@@ -51,11 +51,18 @@ module Ai
     end
 
     def validate_ai_gateway_url
-      return if ai_gateway_url.blank?
+      validate_url_attribute(
+        attribute: :ai_gateway_url,
+        value: ai_gateway_url
+      )
+    end
+
+    def validate_url_attribute(attribute:, value:)
+      return if value.blank?
 
       begin
         Gitlab::HTTP_V2::UrlBlocker.validate!(
-          ai_gateway_url,
+          value,
           schemes: %w[http https],
           allow_localhost: allow_localhost,
           enforce_sanitization: true,
@@ -63,7 +70,7 @@ module Ai
           outbound_local_requests_allowlist: Gitlab::CurrentSettings.outbound_local_requests_whitelist # rubocop:disable Naming/InclusiveLanguage -- existing setting
         )
       rescue Gitlab::HTTP_V2::UrlBlocker::BlockedUrlError => e
-        errors.add(:ai_gateway_url, e.message)
+        errors.add(attribute, e.message)
       end
     end
 

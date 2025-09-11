@@ -38,6 +38,7 @@ module EE
         mount ::API::License
         mount ::API::ProjectMirror
         mount ::API::ProjectPushRule
+        mount ::API::RemoteDevelopment::API
         mount ::API::GroupPushRule
         mount ::API::MergeTrains
         mount ::API::MemberRoles
@@ -78,11 +79,13 @@ module EE
         mount ::API::Ai::Llm::GitCommand
         mount ::API::Ai::DuoWorkflows::Workflows
         mount ::API::Ai::DuoWorkflows::WorkflowsInternal
+        mount ::API::Ai::ThirdPartyAgents
         mount ::API::CodeSuggestions
         mount ::API::Chat
         mount ::API::DuoCodeReview
         mount ::API::SecurityScans
         mount ::API::ComplianceExternalControls
+        mount ::API::Security::VulnerabilityScanning::SbomScans
         mount ::API::VirtualRegistries::Packages::Maven::Registries
         mount ::API::VirtualRegistries::Packages::Maven::Upstreams
         mount ::API::VirtualRegistries::Packages::Maven::RegistryUpstreams

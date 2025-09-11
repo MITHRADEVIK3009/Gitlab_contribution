@@ -221,7 +221,7 @@ module QA
         end
 
         def click_diffs_tab
-          click_element('diffs-tab')
+          click_element('diffs-tab', skip_finished_loading_check: true)
         end
 
         def has_reports_tab?
@@ -549,10 +549,6 @@ module QA
 
         def has_exposed_artifact_with_name?(name)
           has_link?(name)
-        end
-
-        def expand_collapsed_discussions
-          all_elements('left-discussions', minimum: 1).each(&:click)
         end
 
         private

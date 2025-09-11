@@ -11,6 +11,11 @@ module EE
           description: 'Retrieve all active add-on purchases. ' \
                        'This query can be used in GitLab.com and self-managed environments.',
           resolver: ::Resolvers::GitlabSubscriptions::AddOnPurchasesResolver
+        field :ai_catalog_agent_flow_config,
+          resolver: ::Resolvers::Ai::Catalog::AgentFlowConfigResolver,
+          null: true,
+          description: 'Get flow configuration for an AI Catalog agent.',
+          experiment: { milestone: '18.4' }
         field :ai_catalog_built_in_tools, ::Types::Ai::Catalog::BuiltInToolType.connection_type,
           null: false,
           description: 'List of AI Catalog built-in tools.',
@@ -63,7 +68,7 @@ module EE
             required: false,
             description: 'Runner ID to retrieve data for.'
         end
-        field :configured_ai_catalog_items,
+        field :ai_catalog_configured_items,
           resolver: ::Resolvers::Ai::Catalog::ConfiguredItemsResolver,
           null: false,
           description: 'AI Catalog items configured for use.',
@@ -165,7 +170,7 @@ module EE
         field :duo_workflow_events, ::Types::Ai::DuoWorkflows::WorkflowEventType.connection_type,
           resolver: ::Resolvers::Ai::DuoWorkflows::WorkflowEventsResolver,
           experiment: { milestone: '17.2' },
-          description: 'List the events for a Duo Workflow.'
+          description: 'List the events for a Duo Agent Platform.'
 
         field :duo_workflow_workflows, ::Types::Ai::DuoWorkflows::WorkflowType.connection_type,
           resolver: ::Resolvers::Ai::DuoWorkflows::WorkflowsResolver,
@@ -317,6 +322,11 @@ module EE
           resolver: ::Resolvers::Ai::SlashCommandsResolver,
           description: 'Get available GitLab Duo Chat slash commands for the current user for a specific URL'
 
+        field :ai_chat_available_models, ::Types::Ai::Chat::AvailableModelsType, null: true,
+          resolver: ::Resolvers::Ai::Chat::AvailableModelsResolver,
+          description: "Get available models for Duo Agentic Chat",
+          experiment: { milestone: '18.4' }
+
         field :ai_chat_context_presets, ::Types::Ai::Chat::ContextPresetsType, null: true,
           resolver: ::Resolvers::Ai::Chat::ContextPresetsResolver,
           calls_gitaly: true,
@@ -361,6 +371,39 @@ module EE
             required: true,
             description: 'Global ID of the project compliance violation.'
         end
+
+        field :maven_virtual_registry, EE::Types::VirtualRegistries::Packages::Maven::MavenVirtualRegistryType,
+          null: true,
+          description: 'Find a Maven virtual registry. ' \
+            'Returns null if the `maven_virtual_registry` feature flag is disabled.',
+          experiment: { milestone: '18.3' } do
+          argument :id,
+            type: ::Types::GlobalIDType[::VirtualRegistries::Packages::Maven::Registry],
+            required: true,
+            description: 'Global ID of the Maven virtual registry.'
+        end
+
+        field :namespace_security_projects,
+          connection_extension: ::Gitlab::Graphql::Extensions::ExternallyPaginatedArrayExtension,
+          null: true,
+          description: 'Security-filtered projects for a namespace',
+          resolver: ::Resolvers::Security::NamespaceSecurityProjectsResolver
+
+        field :maven_upstream_registry, EE::Types::VirtualRegistries::Packages::Maven::MavenUpstreamType,
+          null: true,
+          description: 'Find a Maven upstream registry. ' \
+            'Returns null if the `maven_virtual_registry` feature flag is disabled.',
+          experiment: { milestone: '18.4' } do
+          argument :id,
+            type: ::Types::GlobalIDType[::VirtualRegistries::Packages::Maven::Upstream],
+            required: true,
+            description: 'Global ID of the Maven upstream registry.'
+        end
+
+        field :work_item_allowed_statuses, ::Types::WorkItems::StatusType.connection_type,
+          null: true,
+          description: 'Allowed work item statuses from the root groups the current user belongs to.',
+          experiment: { milestone: '18.4' }
       end
 
       def vulnerability(id:)
@@ -416,6 +459,19 @@ module EE
         ::Ai::Catalog::BuiltInTool.all
       end
 
+      def maven_virtual_registry(id:)
+        find_maven_registry_by_id(id)
+      end
+
+      def maven_upstream_registry(id:)
+        find_maven_registry_by_id(id)
+      end
+
+      def work_item_allowed_statuses
+        # The API will be implemented via https://gitlab.com/gitlab-org/gitlab/-/issues/560683
+        []
+      end
+
       private
 
       def get_enabled_permissions(permission_keys)
@@ -429,6 +485,21 @@ module EE
         return unless namespace&.root?
 
         namespace
+      end
+
+      def find_maven_registry_by_id(id)
+        return unless ::Gitlab.config.dependency_proxy.enabled
+
+        ::Gitlab::Graphql::Lazy.with_value(::GitlabSchema.find_by_gid(id)) do |registry_object|
+          registry_object if maven_registry_available?(registry_object)
+        end
+      end
+
+      def maven_registry_available?(registry_object)
+        return false unless registry_object&.group
+
+        ::Feature.enabled?(:maven_virtual_registry, registry_object.group) &&
+          registry_object.group.licensed_feature_available?(:packages_virtual_registry)
       end
     end
   end

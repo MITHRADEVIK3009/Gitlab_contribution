@@ -46,9 +46,9 @@ RSpec.describe Resolvers::Security::SecurityMetricsResolver, feature_category: :
       end
     end
 
-    shared_examples 'returns resource not available error when unauthorized' do
-      it 'returns a resource not available error' do
-        expect(resolved_metrics).to be_a(Gitlab::Graphql::Errors::ResourceNotAvailable)
+    shared_examples 'returns nil when unauthorized' do
+      it 'returns nil' do
+        expect(resolved_metrics).to be_nil
       end
     end
 
@@ -70,6 +70,7 @@ RSpec.describe Resolvers::Security::SecurityMetricsResolver, feature_category: :
         context 'when group level feature flag is disabled' do
           before do
             stub_feature_flags(group_security_dashboard_new: false)
+            stub_feature_flags(new_security_dashboard_vulnerabilities_per_severity: false)
           end
 
           it 'returns nil' do
@@ -79,7 +80,7 @@ RSpec.describe Resolvers::Security::SecurityMetricsResolver, feature_category: :
       end
 
       context 'when the current user does not have access' do
-        it_behaves_like 'returns resource not available error when unauthorized'
+        it_behaves_like 'returns nil when unauthorized'
       end
     end
 
@@ -102,6 +103,7 @@ RSpec.describe Resolvers::Security::SecurityMetricsResolver, feature_category: :
         context 'when group level feature flag is disabled' do
           before do
             stub_feature_flags(project_security_dashboard_new: false)
+            stub_feature_flags(new_security_dashboard_vulnerabilities_per_severity: false)
           end
 
           it 'returns nil' do
@@ -111,7 +113,27 @@ RSpec.describe Resolvers::Security::SecurityMetricsResolver, feature_category: :
       end
 
       context 'when the current user does not have access' do
-        it_behaves_like 'returns resource not available error when unauthorized'
+        it_behaves_like 'returns nil when unauthorized'
+      end
+    end
+
+    context 'when operated on an object other than group or project' do
+      let_it_be(:operate_on) { InstanceSecurityDashboard.new(current_user, project_ids: [project.id]) }
+
+      let(:filter_args) do
+        {
+          project_id: [project.to_global_id.to_s]
+        }
+      end
+
+      context 'when the current user has access' do
+        before_all do
+          project.add_developer(current_user)
+        end
+
+        it 'returns nil' do
+          expect(resolved_metrics).to be_nil
+        end
       end
     end
 
@@ -126,7 +148,7 @@ RSpec.describe Resolvers::Security::SecurityMetricsResolver, feature_category: :
         stub_licensed_features(security_dashboard: false)
       end
 
-      it_behaves_like 'returns resource not available error when unauthorized'
+      it_behaves_like 'returns nil when unauthorized'
     end
   end
 end

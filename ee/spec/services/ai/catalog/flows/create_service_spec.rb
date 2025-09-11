@@ -5,13 +5,19 @@ require 'spec_helper'
 RSpec.describe Ai::Catalog::Flows::CreateService, feature_category: :workflow_catalog do
   let_it_be(:maintainer) { create(:user) }
   let_it_be(:project) { create(:project, maintainers: maintainer) }
+  let_it_be(:agent) { create(:ai_catalog_agent, project: project) }
+  let_it_be(:v1_0) { create(:ai_catalog_agent_version, item: agent, version: '1.0.0') }
+  let_it_be(:v1_1) { create(:ai_catalog_agent_version, item: agent, version: '1.1.0') }
 
   let(:user) { maintainer }
   let(:params) do
     {
       name: 'Agent',
       description: 'Description',
-      public: true
+      public: true,
+      steps: [
+        { agent: agent }
+      ]
     }
   end
 
@@ -51,11 +57,15 @@ RSpec.describe Ai::Catalog::Flows::CreateService, feature_category: :workflow_ca
         item_type: Ai::Catalog::Item::FLOW_TYPE.to_s,
         public: true
       )
-      expect(item.versions.first).to have_attributes(
-        schema_version: 1,
+      expect(item.latest_version).to have_attributes(
+        schema_version: ::Ai::Catalog::ItemVersion::FLOW_SCHEMA_VERSION,
         version: '1.0.0',
         definition: {
-          steps: [],
+          steps: [
+            {
+              agent_id: agent.id, current_version_id: v1_1.id, pinned_version_prefix: nil
+            }.stringify_keys
+          ],
           triggers: []
         }.stringify_keys
       )
@@ -67,7 +77,8 @@ RSpec.describe Ai::Catalog::Flows::CreateService, feature_category: :workflow_ca
        .with(user: user, project: project, additional_properties: { label: 'flow' })
        .and increment_usage_metrics(
          'redis_hll_counters.count_distinct_user_id_from_create_ai_catalog_item_weekly',
-         'redis_hll_counters.count_distinct_user_id_from_create_ai_catalog_item_monthly'
+         'redis_hll_counters.count_distinct_user_id_from_create_ai_catalog_item_monthly',
+         'counts.count_total_create_ai_catalog_item'
        )
     end
 
@@ -76,7 +87,26 @@ RSpec.describe Ai::Catalog::Flows::CreateService, feature_category: :workflow_ca
         params[:name] = nil
       end
 
-      it_behaves_like 'an error response', ["Name can't be blank", 'Versions is invalid']
+      it_behaves_like 'an error response', ["Name can't be blank"]
+    end
+
+    context 'when including a pinned_version_prefix' do
+      let(:params) { super().merge(steps: [{ agent: agent, pinned_version_prefix: '1.0' }]) }
+
+      it 'sets the correct current_version_id' do
+        response
+
+        item = Ai::Catalog::Item.last
+        expect(item.versions.first.definition['steps'].first).to match a_hash_including(
+          'agent_id' => agent.id, 'current_version_id' => v1_0.id, 'pinned_version_prefix' => '1.0'
+        )
+      end
+
+      context 'when the prefix is not valid' do
+        let(:params) { super().merge(steps: [{ agent: agent, pinned_version_prefix: '2' }]) }
+
+        it_behaves_like 'an error response', ['Step 1: Unable to resolve version with prefix 2']
+      end
     end
 
     context 'when user is a developer' do
@@ -91,6 +121,31 @@ RSpec.describe Ai::Catalog::Flows::CreateService, feature_category: :workflow_ca
       end
 
       it_behaves_like 'an error response', 'You have insufficient permissions'
+    end
+
+    context 'when user does not have access to read one of the agents' do
+      let_it_be(:agent) { create(:ai_catalog_agent, public: false) }
+
+      it_behaves_like 'an error response', 'You have insufficient permissions'
+    end
+
+    context 'when user has access to read one of the agents, but it is private to another project' do
+      let_it_be(:other_project) { create(:project, maintainers: maintainer) }
+      let_it_be(:agent) { create(:ai_catalog_agent, public: false, project: other_project) }
+
+      it_behaves_like 'an error response', 'Step 1: Agent is private to another project'
+    end
+
+    context 'when flow exceeds maximum steps' do
+      before do
+        stub_const("Ai::Catalog::Flows::FlowHelper::MAX_STEPS", 1)
+      end
+
+      let!(:params) do
+        super().merge(steps: [{ agent: agent }, { agent: agent }])
+      end
+
+      it_behaves_like 'an error response', 'Maximum steps for a flow (1) exceeded'
     end
   end
 end

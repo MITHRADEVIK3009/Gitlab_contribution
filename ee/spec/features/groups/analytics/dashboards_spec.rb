@@ -123,12 +123,12 @@ RSpec.describe 'Analytics Dashboards', :js, feature_category: :value_stream_mana
           end
 
           it 'renders custom VSD' do
-            within find_by_testid('dashboard-description') do |panel|
-              expect(panel).to have_content _('VSD from fixture')
-            end
+            expect(page).to have_content _('VSD from fixture')
+
             within find_by_testid('gridstack-grid') do |panel|
               expect(panel).to have_content _('Custom Panel 1')
             end
+
             within find_by_testid('vsd-feedback-survey') do |feedback_survey|
               expect(feedback_survey).to be_visible
               expect(feedback_survey).to have_content _("To help us improve the Value Stream Management Dashboard, " \
@@ -139,9 +139,7 @@ RSpec.describe 'Analytics Dashboards', :js, feature_category: :value_stream_mana
           it 'does not render 404 when refreshing the page' do
             visit current_path
 
-            within find_by_testid('dashboard-description') do |panel|
-              expect(panel).to have_content _('VSD from fixture')
-            end
+            expect(page).to have_content _('VSD from fixture')
           end
         end
 
@@ -204,7 +202,7 @@ RSpec.describe 'Analytics Dashboards', :js, feature_category: :value_stream_mana
           it_behaves_like 'renders DORA metrics chart panels with empty states'
         end
 
-        context 'with data available' do
+        context 'with data available', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/558470' do
           let_it_be(:environment) { create(:environment, :production, project: project) }
 
           before do

@@ -12,7 +12,9 @@ module Resolvers
         ::Ai::AdditionalContext::DUO_CHAT_CONTEXT_CATEGORIES.values
           .select { |category| category_enabled?(category) }
           .map { |category| "include_#{category}_context" }
-          .select { |service_name| current_user.allowed_to_use?(:chat, service_name: service_name.to_sym) }
+          .select do |unit_primitive|
+            current_user.allowed_to_use?(:chat, unit_primitive_name: unit_primitive.to_sym)
+          end
       end
 
       private
@@ -25,6 +27,12 @@ module Resolvers
       def category_enabled?(category)
         already_enabled_context = %w[file snippet user_rule].freeze
         return true if already_enabled_context.include?(category)
+
+        # both the `repository` and `directory` categories are part of the "Codebase as Additional Context" feature
+        # both are in turn toggled by the same Feature Flag (duo_include_context_repository)
+        # as they will be enabled at the same time
+        # https://gitlab.com/groups/gitlab-org/-/epics/17300#note_2711064088
+        return Feature.enabled?(:duo_include_context_repository, current_user) if category.to_sym == :directory
 
         Feature.enabled?(:"duo_include_context_#{category}", current_user)
       end

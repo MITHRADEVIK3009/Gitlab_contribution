@@ -1,13 +1,13 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Manage' do
+  RSpec.describe 'Manage', feature_category: :importers do
     describe(
       'Group WebHooks integration',
       :requires_admin,
       :integrations,
       :orchestrated,
-      product_group: :import
+      feature_category: :importers
     ) do
       before(:context) do
         toggle_local_requests(true)

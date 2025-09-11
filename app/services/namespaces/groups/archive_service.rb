@@ -20,15 +20,23 @@ module Namespaces
       UpdateError = Class.new(Error)
 
       def execute
-        return NotAuthorizedError unless can?(current_user, :archive_group, group)
+        unless can?(current_user, :archive_group, group) && Feature.enabled?(:archive_group, group.root_ancestor)
+          return NotAuthorizedError
+        end
+
         return AlreadyArchivedError if group.archived
         return AncestorAlreadyArchivedError if group.ancestors_archived?
         return ArchivingFailedError unless group.archive
 
+        after_archive
         ServiceResponse.success
       end
 
       private
+
+      def after_archive
+        system_hook_service.execute_hooks_for(group, :update)
+      end
 
       def error_response(message)
         ServiceResponse.error(message: message)
@@ -36,3 +44,5 @@ module Namespaces
     end
   end
 end
+
+Namespaces::Groups::ArchiveService.prepend_mod

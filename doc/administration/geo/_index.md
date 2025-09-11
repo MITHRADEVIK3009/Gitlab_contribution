@@ -3,6 +3,7 @@ stage: Tenant Scale
 group: Geo
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Geo
+description: Geographically distribute GitLab.
 ---
 
 {{< details >}}
@@ -219,8 +220,16 @@ The following table lists basic ports that must be open between the **primary** 
 | Secondary   | Any         | Primary          | 80               | TCP (HTTP)  |
 | Secondary   | Any         | Primary          | 443              | TCP (HTTPS) |
 | Secondary   | Any         | Primary          | 5432             | TCP         |
+| Secondary   | Any         | Primary          | 5000             | TCP (HTTPS) |
 
 See the full list of ports used by GitLab in [Package defaults](../package_information/defaults.md)
+
+{{< alert type="warning" >}}
+
+For PostgreSQL replication between Geo sites, you must use private network connections, such as internal VPC peering.
+Never expose PostgreSQL ports to the internet. Exposing PostgreSQL ports to the internet can result in unauthorized access with full write permissions to your GitLab database, potentially compromising your entire GitLab instance and all associated data.
+
+{{< /alert >}}
 
 {{< alert type="note" >}}
 
@@ -362,7 +371,7 @@ of the backfill.
 ### Runners
 
 - In addition to our standard best practices for deploying a [fleet of runners](https://docs.gitlab.com/runner/fleet_scaling/), runners can also be configured to connect to Geo secondaries to spread out job load. See how to [register runners against secondaries](secondary_proxy/runners.md).
-- See also how to handle [Disaster Recovery with runners](disaster_recovery/planned_failover.md#runner-failover).
+- See also how to handle [Runner connectivity during failover](disaster_recovery/planned_failover.md#runner-connectivity-during-failover).
 
 ### Upgrading Geo
 

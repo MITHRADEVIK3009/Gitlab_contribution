@@ -3,12 +3,13 @@ import { GlDashboardLayout } from '@gitlab/ui';
 import { markRaw } from '~/lib/utils/vue3compat/mark_raw';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { OPERATORS_OR } from '~/vue_shared/components/filtered_search_bar/constants';
+import { SEVERITY_LEVELS_KEYS } from 'ee/security_dashboard/constants';
 import FilteredSearch from 'ee/security_dashboard/components/shared/security_dashboard_filtered_search/filtered_search.vue';
 import GroupSecurityDashboardNew from 'ee/security_dashboard/components/shared/group_security_dashboard_new.vue';
-import ProjectToken from 'ee/security_dashboard/components/shared/filtered_search_v2/tokens/project_token.vue';
-import ReportTypeToken from 'ee/security_dashboard/components/shared/filtered_search_v2/tokens/report_type_token.vue';
+import ProjectToken from 'ee/security_dashboard/components/shared/filtered_search/tokens/project_token.vue';
+import ReportTypeToken from 'ee/security_dashboard/components/shared/filtered_search/tokens/report_type_token.vue';
 import GroupVulnerabilitiesOverTimePanel from 'ee/security_dashboard/components/shared/group_vulnerabilities_over_time_panel.vue';
-import { ALL_ID } from 'ee/security_dashboard/components/shared/filters/constants';
+import GroupRiskScorePanel from 'ee/security_dashboard/components/shared/group_risk_score_panel.vue';
 
 jest.mock('~/alert');
 
@@ -17,13 +18,20 @@ describe('Group Security Dashboard (new version) - Component', () => {
 
   const mockGroupFullPath = 'group/subgroup';
 
-  const createComponent = ({ props = {} } = {}) => {
+  const createComponent = ({
+    props = {},
+    glFeatures = {
+      newSecurityDashboardVulnerabilitiesPerSeverity: true,
+      newSecurityDashboardTotalRiskScore: true,
+    },
+  } = {}) => {
     wrapper = shallowMountExtended(GroupSecurityDashboardNew, {
       propsData: {
         ...props,
       },
       provide: {
         groupFullPath: mockGroupFullPath,
+        glFeatures,
       },
     });
   };
@@ -31,7 +39,9 @@ describe('Group Security Dashboard (new version) - Component', () => {
   const findDashboardLayout = () => wrapper.findComponent(GlDashboardLayout);
   const findFilteredSearch = () => wrapper.findComponent(FilteredSearch);
   const getDashboardConfig = () => findDashboardLayout().props('config');
-  const getFirstPanel = () => getDashboardConfig().panels[0];
+  const findPanelWithId = (panelId) => getDashboardConfig().panels.find(({ id }) => id === panelId);
+  const getVulnerabilitiesOverTimePanel = () => findPanelWithId('vulnerabilities-over-time');
+  const getRiskScorePanel = () => findPanelWithId('risk-score');
 
   beforeEach(() => {
     createComponent();
@@ -51,15 +61,32 @@ describe('Group Security Dashboard (new version) - Component', () => {
       );
     });
 
-    it('renders the panels with the correct configuration', () => {
-      const firstPanel = getFirstPanel();
+    it.each(SEVERITY_LEVELS_KEYS)('renders the %s severity panel', (severity) => {
+      expect(findPanelWithId(severity)).not.toBe(undefined);
+    });
 
-      expect(firstPanel.component).toBe(GroupVulnerabilitiesOverTimePanel);
-      expect(firstPanel.gridAttributes).toEqual({
-        width: 6,
+    it('renders the risk score panel with the correct configuration', () => {
+      const riskScorePanel = getRiskScorePanel();
+
+      expect(riskScorePanel.component).toBe(GroupRiskScorePanel);
+      expect(riskScorePanel.componentProps.filters).toEqual({});
+      expect(riskScorePanel.gridAttributes).toEqual({
+        width: 5,
         height: 4,
         yPos: 0,
         xPos: 0,
+      });
+    });
+
+    it('renders the vulnerabilities over time panel with the correct configuration', () => {
+      const vulnerabilitiesOverTimePanel = getVulnerabilitiesOverTimePanel();
+
+      expect(vulnerabilitiesOverTimePanel.component).toBe(GroupVulnerabilitiesOverTimePanel);
+      expect(vulnerabilitiesOverTimePanel.gridAttributes).toEqual({
+        width: 7,
+        height: 4,
+        xPos: 5,
+        yPos: 0,
       });
     });
   });
@@ -93,7 +120,7 @@ describe('Group Security Dashboard (new version) - Component', () => {
       findFilteredSearch().vm.$emit('filters-changed', newFilters);
       await nextTick();
 
-      expect(getFirstPanel().componentProps.filters).toEqual(newFilters);
+      expect(getVulnerabilitiesOverTimePanel().componentProps.filters).toEqual(newFilters);
     });
 
     it('clears filters when empty filters object is emitted', async () => {
@@ -101,13 +128,13 @@ describe('Group Security Dashboard (new version) - Component', () => {
       findFilteredSearch().vm.$emit('filters-changed', initialFilters);
       await nextTick();
 
-      expect(getFirstPanel().componentProps.filters).toEqual(initialFilters);
+      expect(getVulnerabilitiesOverTimePanel().componentProps.filters).toEqual(initialFilters);
 
       // Clear filters
       findFilteredSearch().vm.$emit('filters-changed', {});
       await nextTick();
 
-      expect(getFirstPanel().componentProps.filters).toEqual({});
+      expect(getVulnerabilitiesOverTimePanel().componentProps.filters).toEqual({});
     });
 
     it('passes filters to the vulnerabilities over time panel', async () => {
@@ -115,21 +142,27 @@ describe('Group Security Dashboard (new version) - Component', () => {
       findFilteredSearch().vm.$emit('filters-changed', { projectId });
       await nextTick();
 
-      expect(getFirstPanel().componentProps.filters).toEqual({ projectId });
+      expect(getVulnerabilitiesOverTimePanel().componentProps.filters).toEqual({ projectId });
+    });
+  });
+
+  describe('with vulnerabilities per severity feature flag disabled', () => {
+    beforeEach(() => {
+      createComponent({ glFeatures: { newSecurityDashboardVulnerabilitiesPerSeverity: false } });
     });
 
-    it('removes filter when ALL_ID is present in the filter value', async () => {
-      const projectId = ['gid://gitlab/Project/123'];
-      const newFilters = { projectId, reportType: [ALL_ID] };
+    it.each(SEVERITY_LEVELS_KEYS)('does not render the %s severity panel', (severity) => {
+      expect(findPanelWithId(severity)).toBeUndefined();
+    });
+  });
 
-      findFilteredSearch().vm.$emit('filters-changed', newFilters);
-      await nextTick();
+  describe('with total risk score feature flag disabled', () => {
+    beforeEach(() => {
+      createComponent({ glFeatures: { newSecurityDashboardTotalRiskScore: false } });
+    });
 
-      // projectId should remain, but reportType contains ALL_ID so it should be an empty array
-      expect(getFirstPanel().componentProps.filters).toEqual({
-        projectId,
-        reportType: [],
-      });
+    it('does not render the risk score panel', () => {
+      expect(findPanelWithId('risk-score')).toBeUndefined();
     });
   });
 });

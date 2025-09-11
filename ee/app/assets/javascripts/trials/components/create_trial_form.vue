@@ -1,6 +1,6 @@
 <script>
 import { GlForm, GlButton, GlSprintf, GlLink, GlFormFields, GlFormInput } from '@gitlab/ui';
-import { formValidators } from '@gitlab/ui/dist/utils';
+import { formValidators } from '@gitlab/ui/src/utils';
 import csrf from '~/lib/utils/csrf';
 import { __, s__ } from '~/locale';
 import { trackSaasTrialLeadSubmit } from 'ee/google_tag_manager';
@@ -61,6 +61,15 @@ export default {
       type: String,
       required: true,
     },
+    border: {
+      type: Boolean,
+      required: true,
+    },
+    canCreateGroup: {
+      type: Boolean,
+      default: false,
+      required: false,
+    },
   },
   data() {
     return {
@@ -84,7 +93,7 @@ export default {
       );
     },
     showCreateGroupButton() {
-      return this.formValues.group !== CREATE_GROUP_OPTION_VALUE;
+      return this.canCreateGroup && this.formValues.group !== CREATE_GROUP_OPTION_VALUE;
     },
     stateRequired() {
       return COUNTRIES_WITH_STATES_ALLOWED.includes(this.formValues.country);
@@ -302,7 +311,7 @@ export default {
     ref="form"
     :action="submitPath"
     method="post"
-    class="gl-border-1 gl-border-solid gl-border-gray-100 gl-p-6"
+    :class="['gl-p-6', { 'gl-border-1 gl-border-solid gl-border-gray-100 gl-p-6': border }]"
     data-testid="trial-form"
   >
     <input :value="$options.csrf.token" type="hidden" name="authenticity_token" />

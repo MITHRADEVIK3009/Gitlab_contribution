@@ -3,6 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe 'SaaS registration from an invite', :with_current_organization, :js, :saas_registration, feature_category: :onboarding do
+  include_context 'with lightweight trial registration redesign turned on' # rubocop:disable Gitlab/RSpec/AvoidSetup -- temporary during the experiment
   include Features::TwoFactorHelpers
 
   context 'when user has not completed welcome step before being added to group', :sidekiq_inline do
@@ -66,6 +67,8 @@ RSpec.describe 'SaaS registration from an invite', :with_current_organization, :
 
       ensure_onboarding { expect_to_see_welcome_form }
 
+      expect_to_receive_trial_duration
+
       fill_in_welcome_form(minimal: false)
       click_on 'Continue'
 
@@ -105,7 +108,7 @@ RSpec.describe 'SaaS registration from an invite', :with_current_organization, :
   end
 
   def expect_to_be_on_2fa_verification(with_invite_notification: false)
-    expect(page).to have_content('Register a one-time password')
+    expect(page).to have_content(_('Register authenticator'))
 
     return unless with_invite_notification # rubocop:disable RSpec/AvoidConditionalStatements
 

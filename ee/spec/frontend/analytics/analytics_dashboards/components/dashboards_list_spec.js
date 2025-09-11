@@ -1,6 +1,6 @@
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
-import { GlSkeletonLoader, GlSprintf } from '@gitlab/ui';
+import { GlSprintf } from '@gitlab/ui';
 import { mockTracking } from 'helpers/tracking_helper';
 import ProductAnalyticsOnboarding from 'ee/product_analytics/onboarding/components/onboarding_list_item.vue';
 import DashboardsList from 'ee/analytics/analytics_dashboards/components/dashboards_list.vue';
@@ -9,6 +9,7 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { InternalEvents } from '~/tracking';
 import { createAlert } from '~/alert';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
+import ResourceListsLoadingStateList from '~/vue_shared/components/resource_lists/loading_state_list.vue';
 import getAllCustomizableDashboardsQuery from 'ee/analytics/analytics_dashboards/graphql/queries/get_all_customizable_dashboards.query.graphql';
 import getCustomizableDashboardQuery from 'ee/analytics/analytics_dashboards/graphql/queries/get_customizable_dashboard.query.graphql';
 import createMockApollo from 'helpers/mock_apollo_helper';
@@ -29,7 +30,7 @@ jest.mock('~/alert', () => ({
   })),
 }));
 
-jest.mock('ee/analytics/analytics_dashboards/utils');
+jest.mock('ee/analytics/analytics_dashboards/components/utils');
 
 Vue.use(VueApollo);
 
@@ -39,12 +40,11 @@ describe('DashboardsList', () => {
   let trackingSpy;
 
   const findListItems = () => wrapper.findAllComponents(DashboardListItem);
-  const findListLoadingSkeletons = () => wrapper.findAllComponents(GlSkeletonLoader);
+  const findLoadingStateList = () => wrapper.findComponent(ResourceListsLoadingStateList);
   const findProductAnalyticsOnboarding = () => wrapper.findComponent(ProductAnalyticsOnboarding);
   const findPageTitle = () => wrapper.findByTestId('page-heading');
   const findPageDescription = () => wrapper.findByTestId('page-heading-description');
   const findHelpLink = () => wrapper.findByTestId('help-link');
-  const findDataExplorerButton = () => wrapper.findByTestId('data-explorer-button');
 
   const $router = {
     push: jest.fn(),
@@ -131,24 +131,12 @@ describe('DashboardsList', () => {
     });
 
     it('renders a loading state', () => {
-      expect(findListLoadingSkeletons()).toHaveLength(2);
+      expect(findLoadingStateList().exists()).toBe(true);
     });
   });
 
   describe('for projects', () => {
-    it('does not render the data explorer button', () => {
-      createWrapper();
-
-      expect(findDataExplorerButton().exists()).toBe(false);
-    });
-
     describe('when custom dashboards project is configured', () => {
-      it('does not render the data explorer button', () => {
-        createWrapper();
-
-        expect(findDataExplorerButton().exists()).toBe(false);
-      });
-
       describe('when product analytics is onboarded', () => {
         beforeEach(async () => {
           mockAnalyticsDashboardsHandler = jest
@@ -157,27 +145,17 @@ describe('DashboardsList', () => {
 
           createWrapper({
             features: ['productAnalytics'],
-            customDashboardsProject: TEST_CUSTOM_DASHBOARDS_PROJECT,
           });
 
           await waitForPromises();
 
           findProductAnalyticsOnboarding().vm.$emit('complete');
         });
-
-        it('should show the data explorer button', () => {
-          expect(findDataExplorerButton().exists()).toBe(true);
-        });
       });
     });
   });
 
   describe('for groups', () => {
-    it('does not render the data explorer button', () => {
-      createWrapper({ isProject: false, isGroup: true });
-
-      expect(findDataExplorerButton().exists()).toBe(false);
-    });
     describe('with successful dashboards query', () => {
       beforeEach(() => {
         mockAnalyticsDashboardsHandler = jest
@@ -227,8 +205,11 @@ describe('DashboardsList', () => {
       });
 
       it('refetches the list of dashboards', () => {
-        expect(findListLoadingSkeletons()).toHaveLength(2);
         expect(mockAnalyticsDashboardsHandler).toHaveBeenCalledTimes(2);
+      });
+
+      it('renders a loading state', () => {
+        expect(findLoadingStateList().exists()).toBe(true);
       });
     });
 
@@ -275,7 +256,7 @@ describe('DashboardsList', () => {
       });
 
       it('does not render a loading state', () => {
-        expect(findListLoadingSkeletons()).toHaveLength(0);
+        expect(findLoadingStateList().exists()).toBe(false);
       });
 
       it('renders a list item for each custom dashboard', () => {
@@ -308,7 +289,7 @@ describe('DashboardsList', () => {
       });
 
       it('does not render a loading state', () => {
-        expect(findListLoadingSkeletons()).toHaveLength(0);
+        expect(findLoadingStateList().exists()).toBe(false);
       });
 
       it('does not render any list items', () => {

@@ -38,9 +38,10 @@ export const getDefaultWorkItemTypes = ({
   hasEpicsFeature,
   hasOkrsFeature,
   hasQualityManagementFeature,
+  isGroupIssuesList = false,
 }) => {
   const types = getDefaultWorkItemTypesCE();
-  if (hasEpicsFeature) {
+  if (hasEpicsFeature && !isGroupIssuesList) {
     types.push(WORK_ITEM_TYPE_ENUM_EPIC);
   }
   if (hasOkrsFeature) {
@@ -56,9 +57,10 @@ export const getTypeTokenOptions = ({
   hasEpicsFeature,
   hasOkrsFeature,
   hasQualityManagementFeature,
+  isGroupIssuesList = false,
 }) => {
   const options = getTypeTokenOptionsCE();
-  if (hasEpicsFeature) {
+  if (hasEpicsFeature && !isGroupIssuesList) {
     options.push({
       icon: 'epic',
       title: __('Epic'),
@@ -171,6 +173,7 @@ export const mergeDuplicatedCustomFieldTokens = (filterTokensCustomFields) => {
 export const convertToApiParams = (filterTokens, options = {}) => {
   const params = new Map();
   const filterTokensFoss = filterTokens.filter((t) => !isCustomFieldToken(t));
+  const statusToken = filterTokens.find((t) => t.type === 'status');
 
   if (options.hasCustomFieldsFeature) {
     const filterTokensCustomFields = filterTokens.filter((t) => isCustomFieldToken(t));
@@ -204,6 +207,10 @@ export const convertToApiParams = (filterTokens, options = {}) => {
           : data,
       );
     });
+  }
+
+  if (options.hasStatusFeature && statusToken?.value?.data) {
+    params.set('status', { name: statusToken?.value?.data });
   }
 
   return {

@@ -5,6 +5,7 @@ module Ai
     include EachBatch
     include ClickHouseModel
     include PartitionedTable
+    include Analytics::HasWriteBuffer
 
     self.table_name = "ai_usage_events"
     self.clickhouse_table_name = "ai_usage_events"
@@ -14,6 +15,8 @@ module Ai
 
     populate_sharding_key(:organization_id) { Gitlab::Current::Organization.new(user: user).organization&.id }
 
+    self.write_buffer_options = { class: Analytics::LegacyAiUsageDatabaseWriteBuffer }
+
     belongs_to :user
     belongs_to :organization, class_name: 'Organizations::Organization'
     belongs_to :namespace, optional: true
@@ -22,6 +25,7 @@ module Ai
     enum :event, Gitlab::Tracking::AiTracking.registered_events
 
     validates :timestamp, :user_id, :organization_id, presence: true
+    validates :namespace, presence: true, if: :namespace_id?
     validates :extras, json_schema: { filename: "ai_usage_event_extras", size_limit: 16.kilobytes }
     validate :validate_recent_timestamp, on: :create
     validate :validate_event_status, on: :create
@@ -29,19 +33,36 @@ module Ai
     before_validation :floor_timestamp
 
     scope :with_namespace, -> { includes(:namespace) }
-    scope :exclude_future_events, -> { where(arel_table[:timestamp].lteq(Time.current)) }
     scope :sort_by_timestamp_id, ->(dir: :desc) { order(timestamp: dir, id: dir) }
 
-    # Keyset pagination optimization scopes
-    scope :in_optimization_array_mapping_scope, ->(id_expression) { where(arel_table[:namespace_id].eq(id_expression)) }
-    scope :in_optimization_finder_query, ->(timestamp_expression, id_expression) do
-      where(arel_table[:timestamp].eq(timestamp_expression)).where(arel_table[:id].eq(id_expression))
+    scope :in_timeframe, ->(range) { where(timestamp: range) }
+    scope :with_events, ->(event_names) { where(event: event_names) }
+    scope :with_users, ->(users) { where(user: users) }
+    scope :for_namespace_hierarchy, ->(namespace) do
+      base_usage_events = order_values.any? ? self : sort_by_timestamp_id
+      related_namespaces = namespace.self_and_descendant_ids(skope: Namespace)
+      namespace_mapping_scope = ->(namespace_ids) do
+        ::Ai::UsageEvent.where(arel_table[:namespace_id].eq(namespace_ids))
+      end
+      finder_query = ->(_timestamp_expression, id_expression) do
+        ::Ai::UsageEvent.where(arel_table[:id].eq(id_expression))
+      end
+
+      Gitlab::Pagination::Keyset::InOperatorOptimization::QueryBuilder.new(
+        scope: base_usage_events,
+        array_scope: related_namespaces,
+        array_mapping_scope: namespace_mapping_scope,
+        finder_query: finder_query
+      ).execute
     end
 
     def store_to_pg
       return false unless valid?
 
-      Ai::UsageEventWriteBuffer.add(self.class.name, attributes.compact)
+      attrs = attributes_for_database.compact
+      attrs['extras'] = attributes['extras'] # preserve JSON type for extras
+
+      self.class.write_buffer.add(attrs)
     end
 
     private

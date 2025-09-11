@@ -18,10 +18,8 @@ module Groups
           groups_to_refresh.uniq.each do |group|
             next if Feature.enabled?(:skip_group_share_unlink_auth_refresh, group.root_ancestor)
 
-            group.refresh_members_authorized_projects(
-              priority: priority_for_refresh(group),
-              direct_members_only: true
-            )
+            AuthorizedProjectUpdate::EnqueueGroupMembersRefreshAuthorizedProjectsWorker.perform_async(group.id,
+              { 'priority' => priority_for_refresh, 'direct_members_only' => true })
           end
         else
           Gitlab::AppLogger.info(

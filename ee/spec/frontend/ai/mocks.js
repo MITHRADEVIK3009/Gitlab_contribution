@@ -3,6 +3,7 @@ export const mockAgentFlowEdges = [
     node: {
       __typename: 'DuoWorkflow',
       id: 'gid://gitlab/DuoWorkflow::Workflow/1',
+      status: 'FINISHED',
       humanStatus: 'completed',
       updatedAt: '2024-01-01T00:00:00Z',
       workflowDefinition: 'software_development',
@@ -12,6 +13,7 @@ export const mockAgentFlowEdges = [
     node: {
       __typename: 'DuoWorkflow',
       id: 'gid://gitlab/DuoWorkflow::Workflow/2',
+      status: 'RUNNING',
       humanStatus: 'running',
       updatedAt: '2024-01-02T00:00:00Z',
       workflowDefinition: 'convert_to_ci',
@@ -55,8 +57,11 @@ export const mockGetAgentFlowResponse = {
           node: {
             __typename: 'DuoWorkflow',
             id: 'gid://gitlab/DuoWorkflow::Workflow/1',
+            createdAt: '2023-01-01T00:00:00Z',
+            status: 'RUNNING',
             updatedAt: '2024-01-01T00:00:00Z',
             latestCheckpoint: { checkpoint: mockAgentFlowCheckpoint },
+            lastExecutorLogsUrl: 'https://gitlab.com/gitlab-org/gitlab/-/pipelines/123',
             errors: null,
             humanStatus: 'running',
             workflowDefinition: 'software_development',
@@ -65,4 +70,31 @@ export const mockGetAgentFlowResponse = {
       ],
     },
   },
+};
+
+export const mockCreateFlowResponse = {
+  id: 1056241,
+  project_id: 46519181,
+  namespace_id: null,
+  agent_privileges: [1, 2, 3, 4, 5],
+  agent_privileges_names: [
+    'read_write_files',
+    'read_only_gitlab',
+    'read_write_gitlab',
+    'run_commands',
+    'use_git',
+  ],
+  pre_approved_agent_privileges: [1, 2],
+  pre_approved_agent_privileges_names: ['read_write_files', 'read_only_gitlab'],
+  workflow_definition: 'issue_to_merge_request',
+  status: 'created',
+  allow_agent_to_request_user: true,
+  image: null,
+  environment: 'web',
+  workload: {
+    id: 1000338,
+    message: null,
+  },
+  mcp_enabled: true,
+  gitlab_url: 'https://gitlab.com',
 };

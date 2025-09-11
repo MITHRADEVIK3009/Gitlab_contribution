@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Create', product_group: :code_review do
+  RSpec.describe 'Create', feature_category: :code_review_workflow do
     describe 'Merge request batch suggestions' do
       let(:project) { create(:project, name: 'batch-suggestions-project') }
       let(:merge_request) do
@@ -41,8 +41,6 @@ module QA
           merge_request.click_diffs_tab
           4.times { merge_request.add_suggestion_to_batch }
           merge_request.apply_suggestion_with_message("Custom commit message")
-
-          merge_request.expand_collapsed_discussions
 
           expect(merge_request).to have_suggestions_applied(4)
         end

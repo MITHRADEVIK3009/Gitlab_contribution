@@ -1,5 +1,5 @@
 <script>
-import { GlAlert, GlBadge, GlKeysetPagination, GlSkeletonLoader, GlPagination } from '@gitlab/ui';
+import { GlAlert, GlBadge, GlKeysetPagination, GlPagination } from '@gitlab/ui';
 import EmptyResult from '~/vue_shared/components/empty_result.vue';
 import LocalStorageSync from '~/vue_shared/components/local_storage_sync.vue';
 import PageSizeSelector from '~/vue_shared/components/page_size_selector.vue';
@@ -8,13 +8,12 @@ import { __ } from '~/locale';
 import { DRAG_DELAY } from '~/sortable/constants';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import FilteredSearchBar from '~/vue_shared/components/filtered_search_bar/filtered_search_bar_root.vue';
-
+import ResourceListsLoadingStateList from '~/vue_shared/components/resource_lists/loading_state_list.vue';
 import issuableEventHub from '~/issues/list/eventhub';
 import { DEFAULT_SKELETON_COUNT, PAGE_SIZE_STORAGE_KEY } from '../constants';
 import IssuableBulkEditSidebar from './issuable_bulk_edit_sidebar.vue';
 import IssuableItem from './issuable_item.vue';
 import IssuableTabs from './issuable_tabs.vue';
-import IssuableGrid from './issuable_grid.vue';
 
 const VueDraggable = () => import('vuedraggable');
 
@@ -31,15 +30,14 @@ export default {
     GlAlert,
     GlBadge,
     GlKeysetPagination,
-    GlSkeletonLoader,
     IssuableTabs,
     FilteredSearchBar,
     IssuableItem,
-    IssuableGrid,
     IssuableBulkEditSidebar,
     GlPagination,
     VueDraggable,
     PageSizeSelector,
+    ResourceListsLoadingStateList,
     LocalStorageSync,
     EmptyResult,
   },
@@ -207,11 +205,6 @@ export default {
       required: false,
       default: false,
     },
-    isGridView: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
     activeIssuable: {
       type: Object,
       required: false,
@@ -355,7 +348,7 @@ export default {
       :checkbox-checked="allIssuablesChecked"
       :show-friendly-text="showFilteredSearchFriendlyText"
       terms-as-tokens
-      class="row-content-block gl-grow gl-border-t-0 sm:gl-flex"
+      class="row-content-block gl-grow gl-border-t-0 @sm/panel:gl-flex"
       data-testid="issuable-search-container"
       @checked-input="handleAllIssuablesCheckedInput"
       @onFilter="$emit('filter', $event)"
@@ -383,15 +376,15 @@ export default {
       </template>
     </issuable-bulk-edit-sidebar>
     <slot name="list-body"></slot>
-    <ul v-if="issuablesLoading" class="content-list">
-      <li v-for="n in skeletonItemCount" :key="n" class="issue !gl-px-5 !gl-py-5">
-        <gl-skeleton-loader />
-      </li>
-    </ul>
+    <resource-lists-loading-state-list
+      v-if="issuablesLoading"
+      :left-lines-count="3"
+      :list-length="skeletonItemCount"
+    />
     <template v-else>
       <component
         :is="issuablesWrapper"
-        v-if="issuables.length > 0 && !isGridView"
+        v-if="issuables.length > 0"
         class="content-list issuable-list issues-list"
         :class="{ 'manual-ordering': isManualOrdering }"
         v-bind="$options.vueDraggableAttributes"
@@ -459,9 +452,6 @@ export default {
           </template>
         </issuable-item>
       </component>
-      <div v-else-if="issuables.length > 0 && isGridView">
-        <issuable-grid />
-      </div>
       <empty-result v-else-if="initialFilterValue.length > 0" />
       <slot v-else-if="!error" name="empty-state"></slot>
     </template>
@@ -497,7 +487,7 @@ export default {
       >
         <page-size-selector
           :value="defaultPageSize"
-          class="gl-relative gl-right-0 md:gl-absolute"
+          class="gl-relative gl-right-0 @md/panel:gl-absolute"
           @input="handlePageSizeChange"
         />
       </local-storage-sync>

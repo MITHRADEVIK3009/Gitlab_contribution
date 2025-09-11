@@ -151,7 +151,6 @@ RSpec.describe Registrations::GroupsController, feature_category: :onboarding do
     context 'with an authenticated user' do
       before do
         sign_in(user)
-        current_organization.users << user
       end
 
       it_behaves_like 'hides email confirmation warning'
@@ -178,7 +177,7 @@ RSpec.describe Registrations::GroupsController, feature_category: :onboarding do
           it 'sets the cookie' do
             post_create
 
-            expect(cookies[:confetti_post_signup]).to be true
+            expect(cookies[:confetti_post_signup].to_s).to eq('true')
           end
         end
       end

@@ -1,9 +1,29 @@
 #import "../fragments/ai_catalog_item.fragment.graphql"
+#import "~/graphql_shared/fragments/page_info.fragment.graphql"
+#import "../fragments/ai_catalog_agent_version.fragment.graphql"
 
-query aiCatalogAgents {
-  aiCatalogItems(itemType: AGENT) {
+query aiCatalogAgents($before: String, $after: String, $first: Int, $last: Int, $search: String) {
+  aiCatalogItems(
+    itemType: AGENT
+    before: $before
+    after: $after
+    first: $first
+    last: $last
+    search: $search
+  ) {
     nodes {
       ...BaseAiCatalogItem
+      project {
+        id
+      }
+      versions {
+        nodes {
+          ...BaseAiCatalogAgentVersion
+        }
+      }
+    }
+    pageInfo {
+      ...PageInfo
     }
   }
 }

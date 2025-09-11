@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
+RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :agent_foundations do
   let(:user) { create(:user) }
   let(:another_user) { create(:user) }
   let(:workflow) { create(:duo_workflows_workflow) }
@@ -14,6 +14,8 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
     it { is_expected.to have_many(:checkpoint_writes).class_name('Ai::DuoWorkflows::CheckpointWrite') }
     it { is_expected.to belong_to(:project).optional }
     it { is_expected.to belong_to(:namespace).optional }
+    it { is_expected.to belong_to(:ai_catalog_item_version).optional }
+    it { is_expected.to belong_to(:ai_catalog_item_version).class_name('Ai::Catalog::ItemVersion') }
   end
 
   describe '.for_user_with_id!' do
@@ -45,6 +47,7 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
   describe '.with_environment' do
     let_it_be(:ide_workflow) { create(:duo_workflows_workflow, environment: :ide) }
     let_it_be(:web_workflow) { create(:duo_workflows_workflow, environment: :web) }
+    let_it_be(:chat_partial_workflow) { create(:duo_workflows_workflow, environment: :chat_partial) }
 
     it 'finds the local workflows when environment is ide' do
       expect(described_class.with_environment(:ide)).to eq([ide_workflow])
@@ -52,6 +55,10 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
 
     it 'finds the remote workflows when environment is web' do
       expect(described_class.with_environment(:web)).to eq([web_workflow])
+    end
+
+    it 'finds the chat partial workflows when environment is chat_partial' do
+      expect(described_class.with_environment(:chat_partial)).to eq([chat_partial_workflow])
     end
   end
 

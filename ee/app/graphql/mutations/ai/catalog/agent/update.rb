@@ -8,7 +8,7 @@ module Mutations
           graphql_name 'AiCatalogAgentUpdate'
 
           field :item,
-            ::Types::Ai::Catalog::ItemInterface,
+            ::Types::Ai::Catalog::AgentType,
             null: true,
             description: 'Agent that was updated.'
 
@@ -26,7 +26,11 @@ module Mutations
 
           argument :public, GraphQL::Types::Boolean,
             required: false,
-            description: 'Whether the item is publicly visible in the catalog.'
+            description: 'Whether the agent is publicly visible in the catalog.'
+
+          argument :release, GraphQL::Types::Boolean,
+            required: false,
+            description: 'Whether to release the latest version of the agent.'
 
           argument :system_prompt, GraphQL::Types::String,
             required: false,
@@ -41,6 +45,10 @@ module Mutations
             required: false,
             description: 'User prompt for the agent.'
 
+          argument :version_bump, Types::Ai::Catalog::VersionBumpEnum,
+            required: false,
+            description: 'Bump version, calculated from the last released version name.'
+
           authorize :admin_ai_catalog_item
 
           def resolve(args)
@@ -54,7 +62,7 @@ module Mutations
             ).execute
 
             item = result.payload[:item]
-            item.reset unless result.success?
+            item.reset
 
             {
               item: item,

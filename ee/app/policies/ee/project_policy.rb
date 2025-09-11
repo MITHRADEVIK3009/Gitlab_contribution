@@ -10,6 +10,7 @@ module EE
       include ::Gitlab::Utils::StrongMemoize
       include Vulnerabilities::AdvancedVulnerabilityManagementPolicy
       include WorkItems::LifecycleAndStatusPolicy
+      include ::Ci::JobAbilities
 
       desc "User is a security policy bot on the project"
       condition(:security_policy_bot) { user&.security_policy_bot? && team_member? }
@@ -159,8 +160,8 @@ module EE
         @subject.feature_available?(:issues_analytics, @user)
       end
 
-      condition(:combined_project_analytics_dashboards_enabled) do
-        @subject.feature_available?(:combined_project_analytics_dashboards, @user)
+      condition(:project_level_analytics_dashboard_enabled) do
+        @subject.feature_available?(:project_level_analytics_dashboard, @user)
       end
 
       condition(:google_cloud_support_available, scope: :global) do
@@ -360,6 +361,10 @@ module EE
       rule { can?(:admin_runners) }.enable :read_runners
 
       rule { custom_role_enables_read_runners }.enable :read_runners
+
+      rule { admin_custom_role_enables_read_admin_projects }.policy do
+        enable :read_project_metadata
+      end
 
       rule { admin_custom_role_enables_read_admin_cicd }.policy do
         enable :read_project_metadata
@@ -663,11 +668,18 @@ module EE
         prevent :destroy_iteration
       end
 
-      rule { dependency_scanning_enabled & can?(:download_code) }.enable :read_dependency
+      rule { auditor | can?(:reporter_access) }.policy do
+        enable :read_dependency
+        enable :read_licenses
+        enable :read_software_license_policy
+      end
 
-      rule { license_scanning_enabled & can?(:download_code) }.enable :read_licenses
+      rule { ~dependency_scanning_enabled }.prevent :read_dependency
 
-      rule { can?(:read_licenses) }.enable :read_software_license_policy
+      rule { ~license_scanning_enabled }.policy do
+        prevent :read_licenses
+        prevent :read_software_license_policy
+      end
 
       rule { repository_mirrors_enabled & ((mirror_available & can?(:admin_project)) | admin) }.enable :admin_mirror
 
@@ -712,6 +724,7 @@ module EE
         enable :read_project_audit_events
         enable :read_cluster
         enable :read_terraform_state
+        enable :read_feature_flag
         enable :read_project_merge_request_analytics
         enable :read_approvers
         enable :read_on_demand_dast_scan
@@ -882,9 +895,9 @@ module EE
 
       rule { can?(:read_customizable_dashboards) & duo_usage_analytics_enabled }.enable :read_duo_usage_analytics
 
-      rule { combined_project_analytics_dashboards_enabled }.enable :read_combined_project_analytics_dashboards
+      rule { project_level_analytics_dashboard_enabled }.enable :read_project_level_analytics_dashboard
 
-      rule { combined_project_analytics_dashboards_enabled & can?(:read_cycle_analytics) }.enable :read_project_level_value_stream_dashboard_overview_counts
+      rule { project_level_analytics_dashboard_enabled & can?(:read_cycle_analytics) }.enable :read_project_level_value_stream_dashboard_overview_counts
 
       rule { can?(:read_project) & requirements_available }.enable :read_requirement
 
@@ -951,6 +964,8 @@ module EE
           prevent :"update_#{feature}"
           prevent :"admin_#{feature}"
         end
+
+        prevent(*all_job_write_abilities)
       end
 
       rule { auditor | can?(:developer_access) }.enable :add_project_to_instance_security_dashboard
@@ -986,9 +1001,10 @@ module EE
         enable :read_vulnerability
       end
 
-      rule { custom_role_enables_read_dependency & dependency_scanning_enabled }.policy do
+      rule { custom_role_enables_read_dependency }.policy do
         enable :access_security_and_compliance
         enable :read_dependency
+        enable :read_licenses
       end
 
       rule { custom_role_enables_admin_compliance_framework }.policy do
@@ -1140,6 +1156,18 @@ module EE
 
       rule { can_use_agentic_chat & duo_features_enabled & ~model_pinned_for_duo_chat & ~amazon_q_enabled }.policy do
         enable :access_duo_agentic_chat
+      end
+
+      condition(:ai_flow_triggers_enabled) do
+        ::Feature.enabled?(:ai_flow_triggers, @user)
+      end
+
+      rule { ai_flow_triggers_enabled & (amazon_q_enabled | assigned_to_duo_enterprise) & can?(:admin_project) }.policy do
+        enable :manage_ai_flow_triggers
+      end
+
+      rule { ai_flow_triggers_enabled & (amazon_q_enabled | assigned_to_duo_enterprise) & can?(:developer_access) & can?(:create_pipeline) }.policy do
+        enable :trigger_ai_flow
       end
 
       rule { can?(:read_project) & duo_features_enabled }.enable :access_duo_features

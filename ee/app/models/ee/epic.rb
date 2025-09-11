@@ -100,9 +100,22 @@ module EE
 
       validates :work_item, presence: true
 
-      validates :work_item_parent_link, presence: true, on: :create, if: -> { parent.present? }
-      validate :validate_same_work_item_parent_link, on: :create, if: -> { parent.present? }
+      validates :work_item_parent_link, presence: true, if: -> { parent.present? }
+      validate :validate_same_work_item_parent_link, if: -> { parent.present? }
 
+      with_options(comparison: {
+        allow_nil: true,
+        less_than_or_equal_to: ::WorkItems::DatesSource::MAX_DATE_LIMIT,
+        greater_than_or_equal_to: ::WorkItems::DatesSource::MIN_DATE_LIMIT
+      }, if: :validate_dates?) do
+        validates :start_date
+        validates :start_date_fixed
+        validates :due_date
+        validates :due_date_fixed
+      end
+
+      # Needed to use EntityDateHelper#remaining_days_in_words
+      alias_attribute(:due_date, :end_date)
       alias_attribute :parent_ids, :parent_id
       alias_attribute :issuing_parent_id, :group_id
       alias_method :issue, :work_item
@@ -270,9 +283,9 @@ module EE
             (?<group>#{::Gitlab::PathRegex::FULL_NAMESPACE_FORMAT_REGEX})
           }xo
           %r{
-            (#{group_regexp})?
-            (?:#{combined_prefix})#{::Gitlab::Regex.epic}
-          }x
+            ((#{group_regexp})?(?:#{combined_prefix})#{::Gitlab::Regex.epic}) |
+          (#{Regexp.escape(alternative_reference_prefix)}(#{group_regexp}/)?#{::Gitlab::Regex.epic(reference_postfix)})
+        }x
         end
       end
 
@@ -455,9 +468,6 @@ module EE
       (Date.today - start_date).to_i
     end
 
-    # Needed to use EntityDateHelper#remaining_days_in_words
-    alias_attribute(:due_date, :end_date)
-
     def start_date_from_milestones
       start_date_is_fixed? ? start_date_sourcing_milestone&.start_date : start_date
     end
@@ -545,8 +555,8 @@ module EE
       ::Gitlab::ObjectHierarchy.new(self.class.where(id: id))
     end
 
-    # we don't support project epics for epics yet, planned in the future #4019
-    def update_project_counter_caches; end
+    # we do not support cache counts for epics, but as epics are issuables, we need to define the method.
+    def invalidate_project_counter_caches; end
 
     def valid_parent?(parent_epic: nil)
       self.parent = parent_epic if parent_epic
@@ -780,6 +790,16 @@ module EE
     end
 
     private
+
+    # Validate for new records or when any date field has changed
+    def validate_dates?
+      new_record? || any_dates_changed?
+    end
+
+    def any_dates_changed?
+      (changed_attributes.keys & %w[start_date start_date_fixed end_date due_date_fixed])
+        .present?
+    end
 
     def validate_parent_epic
       if self == parent

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vulnerability_management do
+RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :security_asset_inventories do
   let_it_be(:root_group) { create(:group) }
   let_it_be(:group) { create(:group, parent: root_group) }
   let_it_be(:project) { create(:project, group: group) }
@@ -12,6 +12,7 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
   let(:service) { described_class.new(pipeline) }
   let(:diff_service) { instance_double(Security::AnalyzersStatus::DiffService) }
   let(:ancestors_update_service) { class_double(Security::AnalyzerNamespaceStatuses::AncestorsUpdateService) }
+  let(:inventory_filters_update_service) { class_double(Security::InventoryFilters::AnalyzerStatusUpdateService) }
   let(:status_diff) do
     {
       namespace_id: group.id,
@@ -26,6 +27,8 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
 
     stub_const('Security::AnalyzerNamespaceStatuses::AncestorsUpdateService', ancestors_update_service)
     allow(ancestors_update_service).to receive(:execute)
+    stub_const('Security::InventoryFilters::AnalyzerStatusUpdateService', inventory_filters_update_service)
+    allow(inventory_filters_update_service).to receive(:execute)
   end
 
   shared_examples 'calls namespace related services' do
@@ -38,6 +41,13 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
       )
       expect(diff_service).to have_received(:execute)
       expect(ancestors_update_service).to have_received(:execute).with(status_diff)
+    end
+  end
+
+  shared_examples 'does not call inventory filters service' do
+    it 'does not call InventoryFilters service' do
+      expect(inventory_filters_update_service).not_to receive(:execute)
+      execute
     end
   end
 
@@ -86,12 +96,18 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
   describe '#execute' do
     subject(:execute) { service.execute }
 
+    before do
+      stub_feature_flags(ci_validate_config_options: false)
+    end
+
     context 'when pipeline doesnt exist' do
       let(:service) { described_class.new(nil) }
 
       it 'returns nil without processing' do
         expect(execute).to be_nil
       end
+
+      include_examples 'does not call inventory filters service'
     end
 
     context 'when project doesnt exist' do
@@ -102,6 +118,8 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
       it 'returns nil without processing' do
         expect(execute).to be_nil
       end
+
+      include_examples 'does not call inventory filters service'
     end
 
     context 'when post_pipeline_analyzer_status_updates feature flag is disabled' do
@@ -112,6 +130,8 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
       it 'returns nil without processing' do
         expect(execute).to be_nil
       end
+
+      include_examples 'does not call inventory filters service'
     end
 
     context 'when post_pipeline_analyzer_status_updates feature flag is enabled' do
@@ -123,48 +143,62 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
           let!(:secret_detection_build) { create(:ci_build, :secret_detection, :success, pipeline: pipeline) }
 
           let!(:kics_build) do
-            build = create(:ci_build, :success, pipeline: pipeline, name: 'kics-iac-sast')
-            setup_build_reports(build, [:sast])
-            build
+            create(:ci_build, :success, pipeline: pipeline, name: 'kics-iac-sast',
+              options: setup_build_options_for_reports([:sast]))
           end
 
           let!(:advanced_sast_build) do
-            build = create(:ci_build, :success, pipeline: pipeline, name: 'gitlab-advanced-sast')
-            setup_build_reports(build, [:sast])
-            build
+            create(:ci_build, :success, pipeline: pipeline, name: 'gitlab-advanced-sast',
+              options: setup_build_options_for_reports([:sast]))
           end
 
           it 'creates new records for analyzers in the pipeline with their aggregated types' do
             expect { execute }.to change { Security::AnalyzerProjectStatus.count }.from(0).to(8)
+            statuses_by_type = Security::AnalyzerProjectStatus.where(project: project).index_by(&:analyzer_type)
 
-            expect(Security::AnalyzerProjectStatus.find_by(project: project, analyzer_type: :sast))
+            expect(statuses_by_type['sast'])
               .to have_attributes(status: 'success', build_id: sast_build.id)
 
-            expect(Security::AnalyzerProjectStatus
-              .find_by(project: project, analyzer_type: :container_scanning_pipeline_based))
+            expect(statuses_by_type['container_scanning_pipeline_based'])
               .to have_attributes(status: 'failed', build_id: container_scanning_build.id)
 
             # aggregated status
-            expect(Security::AnalyzerProjectStatus
-              .find_by(project: project, analyzer_type: :container_scanning))
+            expect(statuses_by_type['container_scanning'])
               .to have_attributes(status: 'failed')
 
-            expect(Security::AnalyzerProjectStatus
-              .find_by(project: project, analyzer_type: :secret_detection_pipeline_based))
+            expect(statuses_by_type['secret_detection_pipeline_based'])
               .to have_attributes(status: 'success', build_id: secret_detection_build.id)
 
             # aggregated status
-            expect(Security::AnalyzerProjectStatus.find_by(project: project, analyzer_type: :secret_detection))
+            expect(statuses_by_type['secret_detection'])
               .to have_attributes(status: 'success')
 
-            expect(Security::AnalyzerProjectStatus.find_by(project: project, analyzer_type: :sast_iac))
+            expect(statuses_by_type['sast_iac'])
               .to have_attributes(status: 'success', build_id: kics_build.id)
 
-            expect(Security::AnalyzerProjectStatus.find_by(project: project, analyzer_type: :sast_advanced))
+            expect(statuses_by_type['sast_advanced'])
               .to have_attributes(status: 'success', build_id: advanced_sast_build.id)
 
-            expect(Security::AnalyzerProjectStatus.find_by(project: project, analyzer_type: :dependency_scanning))
+            expect(statuses_by_type['dependency_scanning'])
               .to have_attributes(status: 'failed', build_id: dependency_scanning_build.id)
+          end
+
+          it 'calls InventoryFilters service with project and analyzer statuses' do
+            expect(inventory_filters_update_service).to receive(:execute).once.with(
+              [project],
+              array_including(
+                hash_including(analyzer_type: :sast, status: :success),
+                hash_including(analyzer_type: :container_scanning_pipeline_based, status: :failed),
+                hash_including(analyzer_type: :container_scanning, status: :failed),
+                hash_including(analyzer_type: :secret_detection_pipeline_based, status: :success),
+                hash_including(analyzer_type: :secret_detection, status: :success),
+                hash_including(analyzer_type: :sast_iac, status: :success),
+                hash_including(analyzer_type: :sast_advanced, status: :success),
+                hash_including(analyzer_type: :dependency_scanning, status: :failed)
+              )
+            )
+
+            execute
           end
 
           it 'updates existing records for analyzers in the pipeline' do
@@ -219,13 +253,38 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
           include_examples 'calls namespace related services'
         end
 
+        context 'with cyclonedx report' do
+          context 'when job name includes dependency-scanning' do
+            let!(:cyclonedx_build) do
+              create(:ci_build, :sbom_dependency_scanning, :success, pipeline: pipeline, name: "dependency_scanning")
+            end
+
+            it 'maps cyclonedx report to dependency_scanning analyzer type' do
+              execute
+
+              expect(Security::AnalyzerProjectStatus.find_by(project: project, analyzer_type: :dependency_scanning))
+                .to have_attributes(status: 'success', build_id: cyclonedx_build.id)
+            end
+          end
+
+          context 'when job name doesnt include dependency-scanning' do
+            let!(:cyclonedx_build) { create(:ci_build, :sbom_dependency_scanning, :success, pipeline: pipeline) }
+
+            it 'does not map cyclonedx report to dependency_scanning analyzer type' do
+              execute
+
+              expect(Security::AnalyzerProjectStatus.find_by(project: project, analyzer_type: :dependency_scanning))
+                .to be_nil
+            end
+          end
+        end
+
         context 'with multiple jobs of the same analyzer group type' do
           let!(:sast_build_1) { create(:ci_build, :sast, :success, pipeline: pipeline) }
           let!(:sast_build_2) { create(:ci_build, :sast, :failed, pipeline: pipeline) }
           let!(:advanced_sast_build) do
-            build = create(:ci_build, :failed, pipeline: pipeline, name: 'gitlab-advanced-sast')
-            setup_build_reports(build, [:sast])
-            build
+            create(:ci_build, :failed, pipeline: pipeline, name: 'gitlab-advanced-sast',
+              options: setup_build_options_for_reports([:sast]))
           end
 
           it 'prioritize failed jobs' do
@@ -236,15 +295,26 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
               .to eq('failed')
           end
 
+          it 'calls InventoryFilters service with analyzer statuses' do
+            expect(inventory_filters_update_service).to receive(:execute).once.with(
+              [project],
+              array_including(
+                hash_including(analyzer_type: :sast, status: :failed),
+                hash_including(analyzer_type: :sast_advanced, status: :failed)
+              )
+            )
+
+            execute
+          end
+
           include_examples 'calls namespace related services'
         end
 
         context 'with a build that has multiple security report types' do
           let!(:multi_report_build) do
-            build = create(:ci_build, :success, pipeline: pipeline, name: 'multi-scanner')
             # Setup multiple report types for the build
-            setup_build_reports(build, [:sast, :dast, :dependency_scanning])
-            build
+            create(:ci_build, :success, pipeline: pipeline, name: 'multi-scanner',
+              options: setup_build_options_for_reports([:sast, :dast, :dependency_scanning]))
           end
 
           it 'processes all analyzer types from the single build' do
@@ -258,6 +328,19 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
               .to eq('success')
             expect(Security::AnalyzerProjectStatus.find_by(project: project, analyzer_type: :dependency_scanning)
               .status).to eq('success')
+          end
+
+          it 'calls InventoryFilters service with all analyzer types from the build' do
+            expect(inventory_filters_update_service).to receive(:execute).once.with(
+              [project],
+              array_including(
+                hash_including(analyzer_type: :sast, status: :success),
+                hash_including(analyzer_type: :dast, status: :success),
+                hash_including(analyzer_type: :dependency_scanning, status: :success)
+              )
+            )
+
+            execute
           end
 
           include_examples 'calls namespace related services'
@@ -293,6 +376,7 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
             }.from(nil).to('not_configured')
           end
 
+          include_examples 'does not call inventory filters service'
           include_examples 'calls namespace related services'
         end
 
@@ -313,6 +397,8 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
 
             expect(ancestors_update_service).not_to have_received(:execute)
           end
+
+          include_examples 'does not call inventory filters service'
         end
 
         context 'with aggregated type handling' do
@@ -322,6 +408,18 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
             context 'when only pipeline-based status exists' do
               include_examples 'creates aggregated status from pipeline-based status',
                 :secret_detection, :secret_detection_pipeline_based, :success
+
+              it 'calls InventoryFilters service with pipeline and aggregated statuses' do
+                expect(inventory_filters_update_service).to receive(:execute).once.with(
+                  [project],
+                  array_including(
+                    hash_including(analyzer_type: :secret_detection_pipeline_based, status: :success),
+                    hash_including(analyzer_type: :secret_detection, status: :success)
+                  )
+                )
+
+                execute
+              end
             end
 
             context 'when aggregated status already exists' do
@@ -338,6 +436,12 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
 
                 include_examples 'preserves higher priority aggregated status',
                   :secret_detection, :success
+
+                it 'calls InventoryFilters service' do
+                  expect(inventory_filters_update_service).to receive(:execute).once
+
+                  execute
+                end
               end
 
               context 'when pipeline-based has higher priority (failed)' do
@@ -360,6 +464,12 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
 
                 include_examples 'creates aggregated status from pipeline-based status',
                   :secret_detection, :secret_detection_pipeline_based, :success
+
+                it 'calls InventoryFilters service' do
+                  expect(inventory_filters_update_service).to receive(:execute).once
+
+                  execute
+                end
               end
 
               context 'when setting-based is not_configured' do
@@ -370,6 +480,12 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
 
                 include_examples 'creates aggregated status from pipeline-based status',
                   :secret_detection, :secret_detection_pipeline_based, :success
+
+                it 'calls InventoryFilters service' do
+                  expect(inventory_filters_update_service).to receive(:execute).once
+
+                  execute
+                end
               end
             end
           end
@@ -380,6 +496,18 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
             context 'when only pipeline-based status exists' do
               include_examples 'creates aggregated status from pipeline-based status',
                 :container_scanning, :container_scanning_pipeline_based, :failed
+
+              it 'calls InventoryFilters service with pipeline and aggregated statuses' do
+                expect(inventory_filters_update_service).to receive(:execute).once.with(
+                  [project],
+                  array_including(
+                    hash_including(analyzer_type: :container_scanning_pipeline_based, status: :failed),
+                    hash_including(analyzer_type: :container_scanning, status: :failed)
+                  )
+                )
+
+                execute
+              end
             end
 
             context 'when aggregated status already exists' do
@@ -398,6 +526,12 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
 
                 include_examples 'preserves higher priority aggregated status',
                   :container_scanning, :failed
+
+                it 'calls InventoryFilters service' do
+                  expect(inventory_filters_update_service).to receive(:execute).once
+
+                  execute
+                end
               end
 
               context 'when pipeline-based has higher priority (failed)' do
@@ -463,14 +597,28 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
               expect(Security::AnalyzerProjectStatus.find_by(project: project, analyzer_type: :secret_detection))
                 .to have_attributes(status: 'success', build_id: secret_detection_build.id)
             end
+
+            it 'calls InventoryFilters service with correct types' do
+              expect(inventory_filters_update_service).to receive(:execute).once.with(
+                [project],
+                array_including(
+                  hash_including(analyzer_type: :secret_detection_pipeline_based),
+                  hash_including(analyzer_type: :secret_detection),
+                  hash_including(analyzer_type: :container_scanning_pipeline_based),
+                  hash_including(analyzer_type: :container_scanning)
+                )
+              )
+
+              execute
+            end
           end
         end
       end
     end
   end
 
-  def setup_build_reports(build, report_types)
-    options = build.options || {}
+  def setup_build_options_for_reports(report_types)
+    options = {}
     options[:artifacts] ||= {}
     options[:artifacts][:reports] ||= {}
 
@@ -478,6 +626,6 @@ RSpec.describe Security::AnalyzersStatus::UpdateService, feature_category: :vuln
       options[:artifacts][:reports][type] = {}
     end
 
-    build.update!(options: options)
+    options
   end
 end

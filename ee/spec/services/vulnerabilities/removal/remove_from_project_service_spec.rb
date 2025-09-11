@@ -87,7 +87,6 @@ RSpec.describe Vulnerabilities::Removal::RemoveFromProjectService, feature_categ
                                          .and change { Vulnerabilities::Finding.count }.by(-4)
                                          .and change { Vulnerabilities::Feedback.count }.by(-1)
                                          .and change { Vulnerabilities::IssueLink.count }.by(-4)
-                                         .and change { Vulnerabilities::Identifier.count }.by(-1)
                                          .and change { Vulnerabilities::FindingLink.count }.by(-1)
                                          .and change { Vulnerabilities::StateTransition.count }.by(-2)
                                          .and change { Vulnerabilities::MergeRequestLink.count }.by(-1)
@@ -161,6 +160,14 @@ RSpec.describe Vulnerabilities::Removal::RemoveFromProjectService, feature_categ
             expect(Vulnerabilities::Statistics::AdjustmentWorker).to have_received(:perform_async).with([project.id])
           end
         end
+      end
+    end
+
+    it_behaves_like 'sync vulnerabilities changes to ES' do
+      let(:expected_vulnerabilities) { vulnerabilities + [resolved_vulnerability] }
+
+      subject do
+        remove_vulnerabilities
       end
     end
   end

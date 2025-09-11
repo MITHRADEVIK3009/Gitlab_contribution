@@ -3,15 +3,15 @@
 module GitlabSubscriptions
   module Trials
     module Ultimate
-      class ResubmitComponent < ViewComponent::Base
-        def initialize(**kwargs)
-          @hidden_fields = kwargs[:hidden_fields]
-          @submit_path = kwargs[:submit_path]
-        end
+      class ResubmitComponent < Trials::ResubmitComponent
+        extend ::Gitlab::Utils::Override
 
         private
 
-        attr_reader :hidden_fields, :submit_path
+        override :top_page_component
+        def top_page_component
+          GitlabSubscriptions::Trials::Ultimate::TopPageComponent
+        end
       end
     end
   end

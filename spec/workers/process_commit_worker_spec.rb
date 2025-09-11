@@ -17,13 +17,11 @@ RSpec.describe ProcessCommitWorker, feature_category: :source_code_management do
   let(:worker) { described_class.new }
 
   it_behaves_like 'worker with data consistency', described_class, {
-    data_consistency: :sticky,
-    feature_flag: :process_commit_worker_sticky
+    data_consistency: :sticky
   }
 
   it "is deduplicated" do
     expect(described_class.get_deduplicate_strategy).to eq(:until_executed)
-    expect(described_class.get_deduplication_options).to include(feature_flag: :deduplicate_process_commit_worker)
   end
 
   describe '#track_time_from_commit_message' do
@@ -720,7 +718,7 @@ RSpec.describe ProcessCommitWorker, feature_category: :source_code_management do
   end
 
   it 'has a concurrency limit' do
-    expect(::Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkersMap.limit_for(worker: described_class)).to eq(1000)
+    expect(described_class.get_concurrency_limit).to eq(1000)
   end
 
   describe '#perform' do
@@ -807,7 +805,7 @@ RSpec.describe ProcessCommitWorker, feature_category: :source_code_management do
             expect { perform }.to change { Issues::CloseWorker.jobs.size }.by(1)
           end
 
-          it 'passes both author and user_id to CloseWorker' do
+          it 'passes user_id to CloseWorker' do
             expect { perform }.to change { Issues::CloseWorker.jobs.size }.by(1)
 
             last_job = Issues::CloseWorker.jobs.last
@@ -815,12 +813,12 @@ RSpec.describe ProcessCommitWorker, feature_category: :source_code_management do
               project.id,
               issue.id,
               issue.class.to_s,
-              hash_including('closed_by' => commit.author.id, 'user_id' => user.id)
+              hash_including('user_id' => user.id)
             )
           end
 
           it 'creates cross references' do
-            expect(commit).to receive(:create_cross_references!).with(author, [issue])
+            expect(commit).to receive(:create_cross_references!).with(user, [issue])
 
             perform
           end
@@ -931,7 +929,7 @@ RSpec.describe ProcessCommitWorker, feature_category: :source_code_management do
         end
 
         it 'still creates cross references' do
-          expect(commit).to receive(:create_cross_references!).with(commit.author, [])
+          expect(commit).to receive(:create_cross_references!).with(user, [])
 
           perform
         end

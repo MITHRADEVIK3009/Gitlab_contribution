@@ -7,8 +7,6 @@ import {
   mockInvalidDashboardErrors,
 } from '../../mock_data';
 
-jest.mock('ee/analytics/analytics_dashboards/api/dashboards_api');
-
 jest.mock('~/lib/utils/url_utility', () => ({
   ...jest.requireActual('~/lib/utils/url_utility'),
   visitUrl: jest.fn().mockName('visitUrlMock'),
@@ -138,7 +136,7 @@ describe('DashboardsListItem', () => {
     });
 
     it('renders the `Beta` badge', () => {
-      expect(findStatusBadge().text()).toBe('Beta');
+      expect(findStatusBadge().props('type')).toBe('beta');
     });
   });
 
@@ -148,7 +146,7 @@ describe('DashboardsListItem', () => {
     });
 
     it('renders the `Experiment` badge', () => {
-      expect(findStatusBadge().text()).toBe('Experiment');
+      expect(findStatusBadge().props('type')).toBe('experiment');
     });
   });
 

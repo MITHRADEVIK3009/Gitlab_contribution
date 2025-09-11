@@ -370,4 +370,63 @@ RSpec.describe Search::Zoekt, feature_category: :global_search do
 
     it { is_expected.to eq('tmp/tests/gitlab-zoekt/bin/gitlab-zoekt') }
   end
+
+  describe '.missing_repo?' do
+    let(:repo_exists) { true }
+    let(:empty_repo) { false }
+
+    subject { described_class.missing_repo?(project) }
+
+    before do
+      allow(project).to receive_messages(repo_exists?: repo_exists, empty_repo?: empty_repo)
+    end
+
+    context 'when repository does not exist' do
+      let(:repo_exists) { false }
+      let(:empty_repo) { true }
+
+      it { is_expected.to be true }
+    end
+
+    context 'when repository exists' do
+      context 'and is empty' do
+        let(:empty_repo) { true }
+
+        it { is_expected.to be true }
+      end
+
+      context 'and is not empty' do
+        it { is_expected.to be false }
+      end
+    end
+  end
+
+  describe '.feature_available?' do
+    context 'when feature class does not exist' do
+      it 'raises an error' do
+        expect { ::Search::Zoekt.feature_available?(:non_existent_feature) }
+          .to raise_error(Search::Zoekt::MissingFeatureError, "Zoekt feature 'non_existent_feature' does not exist")
+      end
+    end
+
+    context 'when feature class exists' do
+      it 'passes the arguments to the feature class and returns result' do
+        user = build(:user)
+        project_id = 1
+        group_id = 2
+
+        expect(::Search::Zoekt::Features::BaseFeature).to receive(:available?).with(user, project_id: project_id,
+          group_id: nil).and_return(true)
+        expect(::Search::Zoekt.feature_available?(:base_feature, user, project_id: project_id)).to be true
+
+        expect(::Search::Zoekt::Features::BaseFeature).to receive(:available?).with(user, project_id: nil,
+          group_id: group_id).and_return(false)
+        expect(::Search::Zoekt.feature_available?(:base_feature, user, group_id: group_id)).to be false
+
+        expect(::Search::Zoekt::Features::BaseFeature).to receive(:available?).with(user, project_id: nil,
+          group_id: nil).and_return(:stubbed_value)
+        expect(::Search::Zoekt.feature_available?(:base_feature, user)).to eq(:stubbed_value)
+      end
+    end
+  end
 end

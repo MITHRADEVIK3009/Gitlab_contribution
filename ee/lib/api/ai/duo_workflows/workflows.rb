@@ -9,7 +9,7 @@ module API
 
         helpers ::API::Helpers::DuoWorkflowHelpers
 
-        feature_category :duo_workflow
+        feature_category :agent_foundations
 
         before do
           authenticate!
@@ -55,6 +55,7 @@ module API
               workflow_service_token: duo_workflow_token[:token],
               use_service_account: use_service_account,
               source_branch: params[:source_branch],
+              additional_context: params[:additional_context],
               workflow_metadata: Gitlab::DuoWorkflow::Client.metadata(current_user).to_json
             }
           end
@@ -94,7 +95,13 @@ module API
           end
 
           def create_workflow_params
-            declared_params(include_missing: false).except(:start_workflow, :source_branch)
+            wrkf_params = declared_params(include_missing: false).except(:start_workflow, :source_branch,
+              :additional_context)
+            return wrkf_params unless wrkf_params[:ai_catalog_item_version_id]
+
+            wrkf_params[:ai_catalog_item_version] = ::Ai::Catalog::ItemVersion
+                                                      .find(wrkf_params.delete(:ai_catalog_item_version_id))
+            wrkf_params
           end
 
           params :workflow_params do
@@ -116,9 +123,9 @@ module API
             optional :workflow_definition, type: String, desc: 'workflow type based on its capability',
               documentation: { example: 'software_developer' }
             optional :allow_agent_to_request_user, type: Boolean,
-              desc: 'When this is enabled Duo Workflow may stop to ask the user questions before proceeding. ' \
-                'When it is disabled Duo Workflow will always just run through the workflow without ever asking ' \
-                'for user input. Defaults to true.',
+              desc: 'When this is enabled Duo Agent Platform may stop to ask the user questions before proceeding. ' \
+                'When it is disabled Duo Agent Platform will always just run through the workflow without ever ' \
+                'asking for user input. Defaults to true.',
               documentation: { example: true }
             optional :image, type: String, desc: 'Container image to use for running the workflow in CI pipeline.',
               documentation: { example: 'registry.gitlab.com/gitlab-org/duo-workflow/custom-image:latest' }
@@ -129,6 +136,23 @@ module API
               values: ::Ai::DuoWorkflows::Workflow.environments.keys.map(&:to_s),
               desc: 'Environment for the workflow.',
               documentation: { example: 'web' }
+            optional :ai_catalog_item_version_id, type: Integer,
+              desc: 'The ID of AI Catalog ItemVersion that sourced flow config used by the workflow.',
+              documentation: { example: 1 }
+            optional :additional_context, type: Array[Hash],
+              values: ->(array_entry) {
+                array_entry.is_a?(Hash) &&
+                  array_entry.key?('Category') &&
+                  array_entry.key?('Content') &&
+                  array_entry['Category'].is_a?(String) &&
+                  array_entry['Content'].is_a?(String)
+              },
+              desc: 'Additional Context required by the Flow, in JSON format. Contains an array of context details, ' \
+                'where each detail is a Hash with a minimum of "Category" and "Content" keys.',
+              documentation: {
+                example: '[{"Category": "agent_user_environment", "Content": "{\"merge_request_url\": ' \
+                  'https://gitlab.com/project/-/merge_requests/1\"}", "Metadata": "{}"}]'
+              }
             exactly_one_of :project_id, :namespace_id
           end
         end
@@ -136,7 +160,7 @@ module API
         namespace :ai do
           namespace :duo_workflows do
             resources :direct_access do
-              desc 'Connection details for accessing Duo Workflow Service directly' do
+              desc 'Connection details for accessing Duo Agent Platform Service directly' do
                 detail 'This feature is experimental.'
                 success code: 201
                 failure [
@@ -187,8 +211,6 @@ module API
             end
 
             get :ws do
-              forbidden! if Feature.disabled?(:duo_workflow_workhorse, current_user)
-
               authorize_feature_flag!
 
               require_gitlab_workhorse!
@@ -198,23 +220,12 @@ module API
 
               push_feature_flags
 
-              if Feature.enabled?(:agent_platform_model_selection) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- This is an instance level feature flag
-                duo_agent_platform_setting = ::Ai::FeatureSetting.find_by_feature(:duo_agent_platform)
+              model_metadata_headers = ::Ai::DuoWorkflows::DuoAgentPlatformModelMetadataService.new.execute
 
-                model_metadata_headers = Gitlab::Llm::AiGateway::AgentPlatform::ModelMetadata.new(
-                  feature_setting: duo_agent_platform_setting
-                ).execute || {}
-
-                headers = Gitlab::DuoWorkflow::Client.cloud_connector_headers(user: current_user).merge(
-                  'x-gitlab-oauth-token' => gitlab_oauth_token.plaintext_token,
-                  'x-gitlab-unidirectional-streaming' => 'enabled'
-                ).merge(model_metadata_headers)
-              else
-                headers = Gitlab::DuoWorkflow::Client.cloud_connector_headers(user: current_user).merge(
-                  'x-gitlab-oauth-token' => gitlab_oauth_token.plaintext_token,
-                  'x-gitlab-unidirectional-streaming' => 'enabled'
-                )
-              end
+              headers = Gitlab::DuoWorkflow::Client.cloud_connector_headers(user: current_user).merge(
+                'x-gitlab-oauth-token' => gitlab_oauth_token.plaintext_token,
+                'x-gitlab-unidirectional-streaming' => 'enabled'
+              ).merge(model_metadata_headers)
 
               {
                 DuoWorkflow: {
@@ -240,6 +251,10 @@ module API
                 use :workflow_params
               end
               post do
+                ::Gitlab::QueryLimiting.disable!(
+                  'https://gitlab.com/gitlab-org/gitlab/-/issues/566195', new_threshold: 105
+                )
+
                 container = if params[:project_id]
                               find_project!(params[:project_id])
                             elsif params[:namespace_id]
@@ -252,6 +267,7 @@ module API
                 result = service.execute
 
                 forbidden!(result.message) if result.error? && result.http_status == :forbidden
+                not_found!(result.message) if result.error? && result.http_status == :not_found
                 bad_request!(result[:message]) if result[:status] == :error
 
                 push_ai_gateway_headers

@@ -100,8 +100,6 @@ RSpec.describe Packages::Package, feature_category: :package_registry do
     subject(:for_projects) { described_class.for_projects(projects.select(:id)) }
 
     it 'returns package1 and package2' do
-      expect(projects).not_to receive(:any?)
-
       expect(for_projects).to match_array([package1, package2])
     end
   end
@@ -259,28 +257,29 @@ RSpec.describe Packages::Package, feature_category: :package_registry do
     end
 
     describe '.with_name_like' do
-      subject { described_class.with_name_like(name_term) }
+      where(:name_term, :case_sensitive, :result) do
+        'foobar' | false | [ref(:package1), ref(:package2)]
+        '%ar'    | false | [ref(:package1), ref(:package2)]
+        'foo%'   | false | [ref(:package1), ref(:package2)]
+        '%ooba%' | false | [ref(:package1), ref(:package2)]
 
-      context 'with downcase name' do
-        let(:name_term) { 'foobar' }
-
-        it { is_expected.to match_array([package1, package2]) }
+        'foobar' | true  | [ref(:package2)]
+        '%ar'    | true  | [ref(:package1), ref(:package2)]
+        '%Bar'   | true  | [ref(:package1)]
+        'foo%'   | true  | [ref(:package2)]
+        '%ooba%' | true  | [ref(:package2)]
+        '%ooBa%' | true  | [ref(:package1)]
+        'Foo%'   | true  | [ref(:package1)]
       end
 
-      context 'with prefix wildcard' do
-        let(:name_term) { '%ar' }
+      with_them do
+        subject { described_class.with_name_like(name_term, case_sensitive:) }
 
-        it { is_expected.to match_array([package1, package2]) }
+        it { is_expected.to match_array(result) }
       end
 
-      context 'with suffix wildcard' do
-        let(:name_term) { 'foo%' }
-
-        it { is_expected.to match_array([package1, package2]) }
-      end
-
-      context 'with surrounding wildcards' do
-        let(:name_term) { '%ooba%' }
+      context 'when case_sensitive is not set' do
+        subject { described_class.with_name_like('foobar') }
 
         it { is_expected.to match_array([package1, package2]) }
       end
@@ -415,6 +414,27 @@ RSpec.describe Packages::Package, feature_category: :package_registry do
 
     it 'preloads tags' do
       expect(packages.first.association(:tags)).to be_loaded
+    end
+  end
+
+  describe '.preload_pipelines_with_user_project_namespace_route' do
+    let_it_be(:project) { create(:project) }
+
+    let_it_be(:package) do
+      create(:generic_package, pipelines: [create(:ci_pipeline, project: project)], project: project)
+    end
+
+    subject(:execute) { described_class.preload_pipelines_with_user_project_namespace_route.id_in(package.id) }
+
+    it 'preloads pipelines with user, project, namespace and route' do
+      record = execute.first
+      pipeline = record.pipelines.first
+
+      expect(record.association(:pipelines)).to be_loaded
+      expect(pipeline.association(:user)).to be_loaded
+      expect(pipeline.association(:project)).to be_loaded
+      expect(pipeline.project.association(:namespace)).to be_loaded
+      expect(pipeline.project.namespace.association(:route)).to be_loaded
     end
   end
 

@@ -10,28 +10,29 @@ module Resolvers
       include Gitlab::Graphql::Authorize::AuthorizeResource
 
       type Types::Security::SecurityMetricsType, null: true
-      authorize :read_security_resource
 
       argument :project_id, [GraphQL::Types::ID],
         required: false,
-        description: 'Filter by project IDs.'
+        description: 'Filter by project IDs in a group. This argument is ignored when we are querying for a project.'
 
       argument :report_type, [Types::VulnerabilityReportTypeEnum],
         required: false,
         description: 'Filter by report types.'
 
       def resolve(**args)
-        authorize!(object)
+        return unless Ability.allowed?(current_user, :read_security_resource, object)
 
         if object.is_a?(Project)
-          return unless Feature.enabled?(:project_security_dashboard_new, object)
+          return if Feature.disabled?(:project_security_dashboard_new, object) &&
+            Feature.disabled?(:new_security_dashboard_vulnerabilities_per_severity, object)
         elsif object.is_a?(Group)
-          return unless Feature.enabled?(:group_security_dashboard_new, object)
+          return if Feature.disabled?(:group_security_dashboard_new, object) &&
+            Feature.disabled?(:new_security_dashboard_vulnerabilities_per_severity, object)
         else
           return
         end
 
-        context[:project_id] = args[:project_id] if args[:project_id].present?
+        context[:project_id] = args[:project_id] if args[:project_id].present? && object.is_a?(Group)
         context[:report_type] = args[:report_type] if args[:report_type].present?
 
         object

@@ -1,10 +1,10 @@
 import { GlFilteredSearchToken, GlDropdownSectionHeader, GlBadge } from '@gitlab/ui';
 import Vue, { nextTick } from 'vue';
 import VueRouter from 'vue-router';
-import ActivityToken from 'ee/security_dashboard/components/shared/filtered_search/tokens/activity_token.vue';
+import ActivityToken, {
+  GROUPS,
+} from 'ee/security_dashboard/components/shared/filtered_search/tokens/activity_token.vue';
 import SearchSuggestion from 'ee/security_dashboard/components/shared/filtered_search/components/search_suggestion.vue';
-import QuerystringSync from 'ee/security_dashboard/components/shared/filters/querystring_sync.vue';
-import eventHub from 'ee/security_dashboard/components/shared/filtered_search/event_hub';
 import { OPERATORS_OR } from '~/vue_shared/components/filtered_search_bar/constants';
 import { mountExtended, shallowMountExtended } from 'helpers/vue_test_utils_helper';
 
@@ -43,14 +43,12 @@ describe('ActivityToken', () => {
         ...provide,
       },
       stubs: {
-        QuerystringSync: true,
         SearchSuggestion,
         ...stubs,
       },
     });
   };
 
-  const findQuerystringSync = () => wrapper.findComponent(QuerystringSync);
   const findFilteredSearchToken = () => wrapper.findComponent(GlFilteredSearchToken);
   const isOptionChecked = (v) => wrapper.findByTestId(`suggestion-${v}`).props('selected') === true;
 
@@ -69,18 +67,24 @@ describe('ActivityToken', () => {
   const allOptionsExcept = (value) => {
     const exempt = Array.isArray(value) ? value : [value];
 
-    return ActivityToken.GROUPS.flatMap((i) => i.options)
+    return GROUPS.flatMap((i) => i.options)
       .map((i) => i.value)
       .filter((i) => !exempt.includes(i));
   };
 
   describe('default view', () => {
     const findAllBadges = () => wrapper.findAllComponents(GlBadge);
-    const createWrapperWithAbility = ({ resolveVulnerabilityWithAi } = {}) => {
+    const createWrapperWithAbility = ({
+      resolveVulnerabilityWithAi,
+      securityPolicyApprovalWarnMode,
+    } = {}) => {
       createWrapper({
         provide: {
           glAbilities: {
             resolveVulnerabilityWithAi,
+          },
+          glFeatures: {
+            securityPolicyApprovalWarnMode,
           },
         },
       });
@@ -89,10 +93,10 @@ describe('ActivityToken', () => {
     it('shows the label', () => {
       createWrapperWithAbility();
       expect(findFilteredSearchToken().props('value')).toEqual({
-        data: ['STILL_DETECTED'],
+        data: ['ALL'],
         operator: '||',
       });
-      expect(wrapper.findByTestId('activity-token-placeholder').text()).toBe('Still detected');
+      expect(wrapper.findByTestId('activity-token-placeholder').text()).toBe('All activity');
     });
 
     const baseOptions = [
@@ -112,18 +116,24 @@ describe('ActivityToken', () => {
       'Vulnerability Resolution unavailable',
     ];
 
+    const policyViolationOptions = ['Dismissed in MR'];
+
     const baseGroupHeaders = ['Detection', 'Issue', 'Merge Request', 'Solution available'];
 
     const aiGroupHeaders = ['GitLab Duo (AI)'];
 
+    const policyViolationsGroupHeaders = ['Policy violations'];
+
     it.each`
-      resolveVulnerabilityWithAi | expectedOptions
-      ${true}                    | ${[...baseOptions, ...aiOptions]}
-      ${false}                   | ${baseOptions}
+      resolveVulnerabilityWithAi | securityPolicyApprovalWarnMode | expectedOptions
+      ${true}                    | ${true}                        | ${[...baseOptions, ...aiOptions, ...policyViolationOptions]}
+      ${true}                    | ${false}                       | ${[...baseOptions, ...aiOptions]}
+      ${false}                   | ${true}                        | ${[...baseOptions, ...policyViolationOptions]}
+      ${false}                   | ${false}                       | ${baseOptions}
     `(
-      'shows the dropdown with correct options when resolveVulnerabilityWithAi=$resolveVulnerabilityWithAi',
-      ({ resolveVulnerabilityWithAi, expectedOptions }) => {
-        createWrapperWithAbility({ resolveVulnerabilityWithAi });
+      'shows the dropdown with correct options when resolveVulnerabilityWithAi=$resolveVulnerabilityWithAi and securityPolicyApprovalWarnMode=$securityPolicyApprovalWarnMode',
+      ({ resolveVulnerabilityWithAi, securityPolicyApprovalWarnMode, expectedOptions }) => {
+        createWrapperWithAbility({ resolveVulnerabilityWithAi, securityPolicyApprovalWarnMode });
 
         const findDropdownOptions = () =>
           wrapper.findAllComponents(SearchSuggestion).wrappers.map((c) => c.text());
@@ -133,13 +143,15 @@ describe('ActivityToken', () => {
     );
 
     it.each`
-      resolveVulnerabilityWithAi | expectedGroups
-      ${true}                    | ${[...baseGroupHeaders, ...aiGroupHeaders]}
-      ${false}                   | ${baseGroupHeaders}
+      resolveVulnerabilityWithAi | securityPolicyApprovalWarnMode | expectedGroups
+      ${true}                    | ${true}                        | ${[...baseGroupHeaders, ...aiGroupHeaders, ...policyViolationsGroupHeaders]}
+      ${true}                    | ${false}                       | ${[...baseGroupHeaders, ...aiGroupHeaders]}
+      ${false}                   | ${true}                        | ${[...baseGroupHeaders, ...policyViolationsGroupHeaders]}
+      ${false}                   | ${false}                       | ${baseGroupHeaders}
     `(
-      'shows the group headers correctly resolveVulnerabilityWithAi=$resolveVulnerabilityWithAi',
-      ({ resolveVulnerabilityWithAi, expectedGroups }) => {
-        createWrapperWithAbility({ resolveVulnerabilityWithAi });
+      'shows the correct group headers when resolveVulnerabilityWithAi=$resolveVulnerabilityWithAi and securityPolicyApprovalWarnMode=$securityPolicyApprovalWarnMode',
+      ({ resolveVulnerabilityWithAi, securityPolicyApprovalWarnMode, expectedGroups }) => {
+        createWrapperWithAbility({ resolveVulnerabilityWithAi, securityPolicyApprovalWarnMode });
 
         const findDropdownGroupHeaders = () =>
           wrapper.findAllComponents(GlDropdownSectionHeader).wrappers.map((c) => c.text());
@@ -149,13 +161,15 @@ describe('ActivityToken', () => {
     );
 
     it.each`
-      resolveVulnerabilityWithAi | expectedBadges
-      ${true}                    | ${['check-circle-dashed', 'issues', 'merge-request', 'bulb', 'tanuki-ai']}
-      ${false}                   | ${['check-circle-dashed', 'issues', 'merge-request', 'bulb']}
+      resolveVulnerabilityWithAi | securityPolicyApprovalWarnMode | expectedBadges
+      ${true}                    | ${true}                        | ${['check-circle-dashed', 'issues', 'merge-request', 'bulb', 'tanuki-ai', 'flag']}
+      ${true}                    | ${false}                       | ${['check-circle-dashed', 'issues', 'merge-request', 'bulb', 'tanuki-ai']}
+      ${false}                   | ${true}                        | ${['check-circle-dashed', 'issues', 'merge-request', 'bulb', 'flag']}
+      ${false}                   | ${false}                       | ${['check-circle-dashed', 'issues', 'merge-request', 'bulb']}
     `(
-      'shows the correct badges when resolveVulnerabilityWithAi=$resolveVulnerabilityWithAi',
-      ({ resolveVulnerabilityWithAi, expectedBadges }) => {
-        createWrapperWithAbility({ resolveVulnerabilityWithAi });
+      'shows the correct badges when resolveVulnerabilityWithAi=$resolveVulnerabilityWithAi and securityPolicyApprovalWarnMode=$securityPolicyApprovalWarnMode',
+      ({ resolveVulnerabilityWithAi, securityPolicyApprovalWarnMode, expectedBadges }) => {
+        createWrapperWithAbility({ resolveVulnerabilityWithAi, securityPolicyApprovalWarnMode });
 
         expect(findAllBadges().wrappers.map((component) => component.props('icon'))).toEqual(
           expectedBadges,
@@ -204,52 +218,12 @@ describe('ActivityToken', () => {
       });
       expect(isOptionChecked('ALL')).toBe(true);
     });
-
-    it('emits filters-changed event when a filter is selected', async () => {
-      const spy = jest.fn();
-      eventHub.$on('filters-changed', spy);
-
-      await clickDropdownItem('STILL_DETECTED', 'HAS_ISSUE', 'HAS_MERGE_REQUEST', 'HAS_SOLUTION');
-      expect(spy).toHaveBeenCalledWith({
-        hasResolution: false,
-        hasIssues: true,
-        hasMergeRequest: true,
-        hasRemediations: true,
-      });
-
-      await clickDropdownItem(
-        'NO_LONGER_DETECTED',
-        'DOES_NOT_HAVE_ISSUE',
-        'DOES_NOT_HAVE_MERGE_REQUEST',
-        'DOES_NOT_HAVE_SOLUTION',
-      );
-      expect(spy).toHaveBeenCalledWith({
-        hasResolution: true,
-        hasIssues: false,
-        hasMergeRequest: false,
-        hasRemediations: false,
-      });
-    });
   });
 
   describe('on clear', () => {
     beforeEach(async () => {
-      createWrapper({ mountFn: mountExtended, stubs: { QuerystringSync: false } });
+      createWrapper({ mountFn: mountExtended });
       await nextTick();
-    });
-
-    it('emits filters-changed event and clears the query string', () => {
-      const spy = jest.fn();
-      eventHub.$on('filters-changed', spy);
-
-      findFilteredSearchToken().vm.$emit('destroy');
-
-      expect(spy).toHaveBeenCalledWith({
-        hasResolution: undefined,
-        hasIssues: undefined,
-        hasMergeRequest: undefined,
-        hasRemediations: undefined,
-      });
     });
   });
 
@@ -283,56 +257,6 @@ describe('ActivityToken', () => {
     it('shows "All activity" when "All activity" is selected', async () => {
       await clickDropdownItem('ALL');
       expect(findViewSlot().text()).toBe('All activity');
-    });
-  });
-
-  describe('QuerystringSync component', () => {
-    beforeEach(() => {
-      createWrapper({});
-    });
-
-    it('has expected props', () => {
-      expect(findQuerystringSync().props()).toMatchObject({
-        querystringKey: 'activity',
-        defaultValues: ActivityToken.queryStringDefaultValues,
-        value: ActivityToken.DEFAULT_VALUES,
-        validValues: [
-          'ALL',
-          'STILL_DETECTED',
-          'NO_LONGER_DETECTED',
-          'HAS_ISSUE',
-          'DOES_NOT_HAVE_ISSUE',
-          'HAS_MERGE_REQUEST',
-          'DOES_NOT_HAVE_MERGE_REQUEST',
-          'HAS_SOLUTION',
-          'DOES_NOT_HAVE_SOLUTION',
-          'AI_RESOLUTION_AVAILABLE',
-          'AI_RESOLUTION_UNAVAILABLE',
-        ],
-      });
-    });
-
-    it('receives `ALL_ACTIVITY_VALUE` when "All activity" option is clicked', async () => {
-      await clickDropdownItem('ALL');
-
-      expect(findQuerystringSync().props('value')).toEqual(['ALL']);
-    });
-
-    it.each`
-      emitted                                                         | expected
-      ${['HAS_ISSUE', 'HAS_MERGE_REQUEST', 'DOES_NOT_HAVE_SOLUTION']} | ${['HAS_ISSUE', 'HAS_MERGE_REQUEST', 'DOES_NOT_HAVE_SOLUTION']}
-      ${['ALL']}                                                      | ${['ALL']}
-    `('restores selected items - $emitted', async ({ emitted, expected }) => {
-      findQuerystringSync().vm.$emit('input', emitted);
-      await nextTick();
-
-      expected.forEach((item) => {
-        expect(isOptionChecked(item)).toBe(true);
-      });
-
-      allOptionsExcept(expected).forEach((item) => {
-        expect(isOptionChecked(item)).toBe(false);
-      });
     });
   });
 });

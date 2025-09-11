@@ -49,22 +49,27 @@ module Gitlab
             return Gitlab::Search::Zoekt::Response.empty
           end
 
-          if use_ast_search_payload?(current_user)
-            payload = ::Search::Zoekt::SearchRequest.new(
-              current_user: current_user,
-              query: format_query(query, source: options[:source], search_mode: search_mode),
-              num_context_lines: CONTEXT_LINES_COUNT,
-              max_line_match_results: num,
-              search_mode: search_mode,
-              **options
-            ).as_json
-          else
-            payload = build_search_payload(query, source: options[:source], num: num, search_mode: search_mode)
-            payload[:ForwardTo] = targets.map do |node_id, project_ids|
-              target_node = node(node_id)
-              { Endpoint: target_node.search_base_url, RepoIds: project_ids }
-            end
+          project_id = options[:project_id]
+          group_id = options[:group_id]
+
+          if !use_traversal_id_query?(current_user, project_id: project_id, group_id: group_id) && targets.blank?
+            log_debug('No targets provided, returning empty response') if debug?
+            return Gitlab::Search::Zoekt::Response.empty
           end
+
+          params = ::Search::Zoekt::Params.new(current_user, limit: num, **options)
+          payload = ::Search::Zoekt::SearchRequest.new(
+            current_user: current_user,
+            query: format_query(query, source: options[:source], search_mode: search_mode),
+            num_context_lines: CONTEXT_LINES_COUNT,
+            max_file_match_window: params.max_file_match_window,
+            max_file_match_results: params.max_file_match_results,
+            max_line_match_window: params.max_line_match_window,
+            max_line_match_results: params.max_line_match_results,
+            max_line_match_results_per_file: params.max_line_match_results_per_file,
+            search_mode: search_mode,
+            **options
+          ).as_json
 
           proxy_node = fetch_proxy_node(**options)
           raise 'Node can not be found' unless proxy_node
@@ -72,7 +77,7 @@ module Gitlab
           response = post_request(join_url(proxy_node.search_base_url, PROXY_SEARCH_PATH), payload)
           log_error('Zoekt search failed', status: response.code, response: response.body) unless response.success?
           log_debug('Zoekt AST request', payload: payload) if debug?
-          Gitlab::Search::Zoekt::Response.new parse_response(response)
+          Gitlab::Search::Zoekt::Response.new parse_response(response), current_user: current_user
         ensure
           add_request_details(start_time: start, path: PROXY_SEARCH_PATH, body: payload)
         end
@@ -91,7 +96,7 @@ module Gitlab
 
             node(node_id)
           else # Otherwise pick a random online node
-            ::Search::Zoekt::Node.online.sample
+            ::Search::Zoekt::Node.for_search.online.sample
           end
         end
 
@@ -210,10 +215,6 @@ module Gitlab
           ::Search::Zoekt::Query.new(query, source: source).formatted_query(search_mode)
         end
 
-        def use_ast_search_payload?(current_user)
-          Feature.enabled?(:zoekt_ast_search_payload, current_user)
-        end
-
         def search_level(options)
           @search_level ||= if options[:group_id].present?
                               :group
@@ -222,6 +223,12 @@ module Gitlab
                             else
                               :global
                             end
+        end
+
+        def use_traversal_id_query?(current_user, project_id:, group_id:)
+          ::Search::Zoekt.feature_available?(
+            :traversal_id_search, current_user, project_id: project_id, group_id: group_id
+          )
         end
       end
     end

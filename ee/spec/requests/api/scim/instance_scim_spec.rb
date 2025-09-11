@@ -243,7 +243,7 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
         it 'responds with 201 and the scim user attributes' do
           create(:user, email: email)
 
-          expect(::EE::Gitlab::Scim::ProvisioningService).to receive(:new).with(
+          expect(::Gitlab::Scim::ProvisioningService).to receive(:new).with(
             hash_including(organization_id: organization.id)
           ).and_call_original
 
@@ -257,9 +257,9 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
 
       context 'when a provisioning error occurs' do
         before do
-          allow_next_instance_of(::EE::Gitlab::Scim::ProvisioningService) do |instance|
+          allow_next_instance_of(::Gitlab::Scim::ProvisioningService) do |instance|
             allow(instance).to receive(:execute).and_return(
-              ::EE::Gitlab::Scim::ProvisioningResponse.new(status: :error)
+              ::Gitlab::Scim::ProvisioningResponse.new(status: :error)
             )
           end
         end
@@ -276,9 +276,9 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
 
       context 'when a conflict occurs' do
         before do
-          allow_next_instance_of(::EE::Gitlab::Scim::ProvisioningService) do |instance|
+          allow_next_instance_of(::Gitlab::Scim::ProvisioningService) do |instance|
             allow(instance).to receive(:execute).and_return(
-              ::EE::Gitlab::Scim::ProvisioningResponse.new(status: :conflict)
+              ::Gitlab::Scim::ProvisioningResponse.new(status: :conflict)
             )
           end
         end
@@ -390,7 +390,7 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
         end
 
         before do
-          allow_next_instance_of(::EE::Gitlab::Scim::DeprovisioningService) do |instance|
+          allow_next_instance_of(::Gitlab::Scim::DeprovisioningService) do |instance|
             allow(instance).to receive(:execute).and_raise(ActiveRecord::RecordInvalid)
           end
         end
@@ -410,7 +410,7 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
         end
 
         before do
-          allow_next_instance_of(::EE::Gitlab::Scim::ReprovisioningService) do |instance|
+          allow_next_instance_of(::Gitlab::Scim::ReprovisioningService) do |instance|
             allow(instance).to receive(:execute).and_raise(ActiveRecord::RecordInvalid)
           end
         end
@@ -456,7 +456,7 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
         end
 
         it 'does not call reprovision service when identity is already active' do
-          expect(::EE::Gitlab::Scim::Group::ReprovisioningService).not_to receive(:new)
+          expect(::Gitlab::Scim::Group::ReprovisioningService).not_to receive(:new)
 
           api_request
         end
@@ -499,7 +499,7 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
 
       context 'when deprovision fails' do
         before do
-          allow_next_instance_of(::EE::Gitlab::Scim::DeprovisioningService) do |instance|
+          allow_next_instance_of(::Gitlab::Scim::DeprovisioningService) do |instance|
             allow(instance).to receive(:execute).and_raise(ActiveRecord::RecordInvalid)
           end
         end
@@ -844,7 +844,7 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
         let(:filter_query) { '?excludedAttributes=members,meta' }
 
         it 'passes excluded attributes to the presenter' do
-          expect(::EE::API::Entities::Scim::Groups).to receive(:represent)
+          expect(::API::Entities::Scim::Groups).to receive(:represent)
             .with(anything, hash_including(excluded_attributes: %w[members meta]))
             .and_call_original
 
@@ -1446,7 +1446,7 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
         end
 
         it 'calls the deletion service' do
-          expect(::EE::Gitlab::Scim::GroupSyncDeletionService).to receive(:new)
+          expect(::Gitlab::Scim::GroupSyncDeletionService).to receive(:new)
             .with(scim_group_uid: scim_group_uid)
             .and_call_original
 
@@ -1469,7 +1469,7 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
         end
 
         it 'returns 404 without calling the service' do
-          expect(::EE::Gitlab::Scim::GroupSyncDeletionService).not_to receive(:new)
+          expect(::Gitlab::Scim::GroupSyncDeletionService).not_to receive(:new)
 
           api_request
 
@@ -1480,7 +1480,7 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
 
       context 'when service returns error' do
         before do
-          allow_next_instance_of(::EE::Gitlab::Scim::GroupSyncDeletionService) do |service|
+          allow_next_instance_of(::Gitlab::Scim::GroupSyncDeletionService) do |service|
             allow(service).to receive(:execute).and_return(ServiceResponse.error(message: 'Database error'))
           end
         end

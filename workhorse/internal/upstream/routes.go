@@ -2,6 +2,7 @@ package upstream
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -59,6 +60,7 @@ type routeOptions struct {
 	matchers        []matcherFunc
 	allowOrigins    *regexp.Regexp
 	bodyLimit       int64
+	bodyLimitMode   bodylimit.Mode
 }
 
 const (
@@ -86,6 +88,8 @@ var (
 	// from downloading it we configure static.ServeExisting to treat files
 	// under public/uploads/ as if they do not exist.
 	staticExclude = []string{"/uploads/"}
+	// XGitalyCorrelationID is the header name for Git operation correlation IDs
+	XGitalyCorrelationID = "X-Gitaly-Correlation-Id"
 )
 
 func newRoute(regexpStr, routeID string, backendID routeBackend) routeMetadata {
@@ -130,12 +134,21 @@ func withBodyLimit(bodyLimit int64) func(*routeOptions) {
 	}
 }
 
+func withBodyLimitMode(bodyLimitMode bodylimit.Mode) func(*routeOptions) {
+	return func(options *routeOptions) {
+		if bodyLimitMode < bodylimit.ModeDisabled || bodyLimitMode > bodylimit.ModeEnforced {
+			panic(fmt.Sprintf("invalid body limit mode: %d", bodyLimitMode))
+		}
+		options.bodyLimitMode = bodyLimitMode
+	}
+}
+
 func (u *upstream) observabilityMiddlewares(handler http.Handler, method string, metadata routeMetadata, opts *routeOptions) http.Handler {
 	handler = log.AccessLogger(
 		handler,
 		log.WithAccessLogger(u.accessLogger),
 		log.WithTrustedProxies(u.TrustedCIDRsForXForwardedFor),
-		log.WithExtraFields(func(_ *http.Request) log.Fields {
+		log.WithExtraFields(func(r *http.Request) log.Fields {
 			fields := log.Fields{
 				"route":      metadata.regexpStr, // This field matches the `route` label in Prometheus metrics
 				"route_id":   metadata.routeID,
@@ -144,6 +157,10 @@ func (u *upstream) observabilityMiddlewares(handler http.Handler, method string,
 
 			if opts != nil {
 				fields["body_limit"] = opts.bodyLimit
+			}
+
+			if correlationID := r.Header.Get(XGitalyCorrelationID); correlationID != "" {
+				fields["gitaly_correlation_id"] = correlationID
 			}
 
 			return fields
@@ -172,8 +189,9 @@ func (u *upstream) observabilityMiddlewares(handler http.Handler, method string,
 func (u *upstream) route(method string, metadata routeMetadata, handler http.Handler, opts ...func(*routeOptions)) routeEntry {
 	// Instantiate a route with the defaults
 	options := routeOptions{
-		tracing:   true,
-		bodyLimit: 100 * 1024 * 1024, // 100MB
+		tracing:       true,
+		bodyLimit:     100 * 1024 * 1024,       // 100MB
+		bodyLimitMode: bodylimit.ModeUseGlobal, // use global mode without redefining
 	}
 
 	for _, f := range opts {
@@ -191,7 +209,7 @@ func (u *upstream) route(method string, metadata routeMetadata, handler http.Han
 	}
 
 	if options.bodyLimit > 0 {
-		handler = withBodyLimitContext(options.bodyLimit, handler)
+		handler = withBodyLimitContext(options.bodyLimit, options.bodyLimitMode, handler)
 	}
 
 	return routeEntry{
@@ -420,6 +438,9 @@ func configureRoutes(u *upstream) {
 			newRoute(apiGroupPattern+`/wikis/attachments\z`, "api_groups_wikis_attachments", railsBackend), tempfileMultipartProxy),
 		u.route("POST",
 			newRoute(apiPattern+`graphql\z`, "api_graphql", railsBackend), tempfileMultipartProxy, withBodyLimit(20*1024*1024)), // 20 Mb
+		// See https://gitlab.com/gitlab-org/gitlab/-/issues/535366
+		u.route("POST",
+			newRoute(apiProjectPattern+`/remote_mirrors\z`, "api_projects_remote_mirrors", railsBackend), proxy, withBodyLimit(100*1024), withBodyLimitMode(bodylimit.ModeEnforced)), // 100 Kb
 		u.route("POST",
 			newRoute(apiTopicPattern, "api_topics", railsBackend), tempfileMultipartProxy),
 		u.route("PUT",
@@ -486,6 +507,10 @@ func configureRoutes(u *upstream) {
 			newRoute(apiPattern+`v4/users\z`, "api_users", railsBackend), tempfileMultipartProxy),
 		u.route("PUT",
 			newRoute(apiPattern+`v4/users/[0-9]+\z`, "api_users", railsBackend), tempfileMultipartProxy),
+
+		// SBOM Vulnerability Scans
+		u.route("POST",
+			newRoute(apiPattern+`v4/jobs/[0-9]+/sbom_scans\z`, "api_jobs_sbom_scans", railsBackend), mimeMultipartUploader),
 
 		// GitLab Observability Backend (GOB). Write paths are versioned with v1 to align with
 		// OpenTelemetry compatibility, where SDKs POST to /v1/traces, /v1/logs and /v1/metrics.
@@ -653,9 +678,16 @@ func allowedProxy(proxy http.Handler, dependencyProxyInjector *dependencyproxy.I
 }
 
 // Define a context key with a body limit value for route
-func withBodyLimitContext(bodyLimit int64, next http.Handler) http.Handler {
+func withBodyLimitContext(bodyLimit int64, bodyLimitMode bodylimit.Mode, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := context.WithValue(r.Context(), bodylimit.BodyLimitKey, bodyLimit)
+		ctx := r.Context()
+		ctx = context.WithValue(ctx, bodylimit.BodyLimitKey, bodyLimit)
+
+		// if mode is redefined for the route
+		if bodyLimitMode != bodylimit.ModeUseGlobal {
+			ctx = context.WithValue(ctx, bodylimit.BodyLimitMode, bodyLimitMode)
+		}
+
 		r = r.WithContext(ctx)
 		next.ServeHTTP(w, r)
 	})

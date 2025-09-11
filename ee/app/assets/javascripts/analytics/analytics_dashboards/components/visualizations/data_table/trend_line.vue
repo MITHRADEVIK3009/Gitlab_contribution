@@ -1,7 +1,11 @@
 <script>
 import { GlSkeletonLoader, GlTooltipDirective } from '@gitlab/ui';
-import { GlSparklineChart } from '@gitlab/ui/dist/charts';
-import { CHART_GRADIENT, CHART_GRADIENT_INVERTED } from '../../../../dashboards/constants';
+import { GlSparklineChart } from '@gitlab/ui/src/charts';
+import {
+  GL_COLOR_THEME_GREEN_400,
+  GL_COLOR_THEME_INDIGO_600,
+} from '@gitlab/ui/src/tokens/build/js/tokens';
+import { TREND_STYLES, TREND_STYLE_ASC, TREND_STYLE_DESC } from '../../../../dashboards/constants';
 
 export default {
   name: 'TrendLine',
@@ -22,15 +26,23 @@ export default {
       required: false,
       default: '',
     },
-    invertTrendColor: {
-      type: Boolean,
+    trendStyle: {
+      type: String,
       required: false,
-      default: false,
+      default: TREND_STYLE_ASC,
+      validator: (style) => TREND_STYLES.includes(style),
     },
   },
   computed: {
-    chartGradient() {
-      return this.invertTrendColor ? CHART_GRADIENT_INVERTED : CHART_GRADIENT;
+    gradient() {
+      switch (this.trendStyle) {
+        case TREND_STYLE_ASC:
+          return [GL_COLOR_THEME_GREEN_400, GL_COLOR_THEME_INDIGO_600];
+        case TREND_STYLE_DESC:
+          return [GL_COLOR_THEME_INDIGO_600, GL_COLOR_THEME_GREEN_400];
+        default:
+          return [];
+      }
     },
   },
 };
@@ -44,7 +56,7 @@ export default {
       :show-last-y-value="false"
       :data="data"
       :smooth="0.2"
-      :gradient="chartGradient"
+      :gradient="gradient"
       connect-nulls
       data-testid="metric-chart"
     />

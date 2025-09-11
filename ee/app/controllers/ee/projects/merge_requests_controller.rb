@@ -11,12 +11,17 @@ module EE
 
         before_action only: [:show] do
           push_frontend_feature_flag(:merge_trains_skip_train, @project)
+          push_frontend_feature_flag(:vulnerability_partial_scans, @project)
+          push_frontend_feature_flag(:security_policy_approval_warn_mode, @project)
           push_frontend_ability(ability: :resolve_vulnerability_with_ai, resource: @project, user: current_user)
           push_frontend_ability(ability: :measure_comment_temperature, resource: merge_request, user: current_user)
+          push_frontend_feature_flag(:ai_duo_agent_fix_pipeline_button, project)
         end
 
         before_action do
           push_frontend_feature_flag(:mr_reports_tab, @project)
+          push_frontend_feature_flag(:validity_checks_security_finding_status, @project)
+          push_frontend_feature_flag(:secret_detection_validity_checks_refresh_token, @project)
         end
 
         before_action :authorize_read_pipeline!, only: [:metrics_reports]
@@ -95,7 +100,9 @@ module EE
       end
 
       def security_reports
-        report = ::Security::MergeRequestSecurityReportGenerationService.execute(merge_request, params[:type])
+        params[:report_type] = params[:type]
+        comparison_params = params.permit(:report_type, :scan_mode)
+        report = ::Security::MergeRequestSecurityReportGenerationService.execute(merge_request, comparison_params)
 
         reports_response(report, head_pipeline)
       rescue ::Security::MergeRequestSecurityReportGenerationService::InvalidReportTypeError

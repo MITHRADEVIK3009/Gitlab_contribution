@@ -1,6 +1,14 @@
 <script>
 import { GlButton } from '@gitlab/ui';
-import { AI_CATALOG_AGENTS_NEW_ROUTE, AI_CATALOG_FLOWS_ROUTE } from '../router/constants';
+import { s__ } from '~/locale';
+import { isLoggedIn } from '~/lib/utils/common_utils';
+import {
+  AI_CATALOG_INDEX_ROUTE,
+  AI_CATALOG_AGENTS_ROUTE,
+  AI_CATALOG_AGENTS_NEW_ROUTE,
+  AI_CATALOG_FLOWS_ROUTE,
+  AI_CATALOG_FLOWS_NEW_ROUTE,
+} from '../router/constants';
 
 export default {
   name: 'AiCatalogNavActions',
@@ -8,16 +16,39 @@ export default {
     GlButton,
   },
   computed: {
-    shouldDisplayButton() {
-      return this.$route.path !== AI_CATALOG_FLOWS_ROUTE;
+    buttonProps() {
+      switch (this.$route.name) {
+        case AI_CATALOG_INDEX_ROUTE:
+        case AI_CATALOG_AGENTS_ROUTE:
+          return {
+            route: AI_CATALOG_AGENTS_NEW_ROUTE,
+            label: s__('AICatalog|New agent'),
+          };
+        case AI_CATALOG_FLOWS_ROUTE:
+          return {
+            route: AI_CATALOG_FLOWS_NEW_ROUTE,
+            label: s__('AICatalog|New flow'),
+          };
+        default:
+          return {
+            route: null,
+            label: '',
+          };
+      }
     },
   },
-  newAgentRoute: AI_CATALOG_AGENTS_NEW_ROUTE,
+  isLoggedIn,
 };
 </script>
 
 <template>
-  <gl-button v-if="shouldDisplayButton" :to="{ name: $options.newAgentRoute }" variant="confirm">
-    {{ s__('AICatalog|Create agent') }}
-  </gl-button>
+  <div class="gl-flex gl-items-center">
+    <gl-button
+      v-if="$options.isLoggedIn() && buttonProps.route"
+      :to="{ name: buttonProps.route }"
+      variant="confirm"
+    >
+      {{ buttonProps.label }}
+    </gl-button>
+  </div>
 </template>

@@ -12,11 +12,13 @@ import {
   GlTable,
 } from '@gitlab/ui';
 import { kebabCase } from 'lodash';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { STATUS_OPEN, WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
 import { isScopedLabel } from '~/lib/utils/common_utils';
 import { __, n__, sprintf } from '~/locale';
 import { DEFAULT_PAGE_SIZE } from '~/vue_shared/issuable/list/constants';
+import WorkItemStatusBadge from 'ee/work_items/components/shared/work_item_status_badge.vue';
 import WorkItemTypeIcon from '~/work_items/components/work_item_type_icon.vue';
 import iterationIssuesQuery from '../queries/iteration_issues.query.graphql';
 import iterationIssuesWithLabelFilterQuery from '../queries/iteration_issues_with_label_filter.query.graphql';
@@ -41,13 +43,13 @@ export default {
       key: 'assignees',
       label: __('Assignees'),
       class: '!gl-bg-transparent',
-      thClass: 'gl-w-1/4 xl:gl-w-1/5',
+      thClass: 'gl-w-1/4 @xl/panel:gl-w-1/5',
     },
     {
       key: 'status',
       label: __('Status'),
       class: '!gl-bg-transparent gl-truncate',
-      thClass: 'gl-w-1/8 sm:gl-w-1/6 xl:gl-w-1/8',
+      thClass: 'gl-w-1/8 @sm/panel:gl-w-1/6 @xl/panel:gl-w-1/8',
     },
   ],
   components: {
@@ -61,8 +63,11 @@ export default {
     GlPagination,
     GlSkeletonLoader,
     GlTable,
+    WorkItemStatusBadge,
     WorkItemTypeIcon,
   },
+  mixins: [glFeatureFlagMixin()],
+  inject: ['hasStatusFeature'],
   apollo: {
     issues: {
       query() {
@@ -258,7 +263,7 @@ export default {
         :title="label.title"
         @close="$emit('removeLabel', label.id)"
       />
-      <gl-badge class="gl-ml-2" variant="muted" :aria-label="badgeAriaLabel">
+      <gl-badge class="gl-ml-2" variant="neutral" :aria-label="badgeAriaLabel">
         {{ issues.count }}
       </gl-badge>
     </div>
@@ -317,7 +322,7 @@ export default {
       </template>
 
       <template #cell(assignees)="{ item: { assignees } }">
-        <div class="gl-flex gl-flex-col gl-items-end gl-gap-3 sm:gl-items-start">
+        <div class="gl-flex gl-flex-col gl-items-end gl-gap-3 @sm/panel:gl-items-start">
           <div
             v-for="assignee in assignees"
             :key="assignee.username"
@@ -331,8 +336,11 @@ export default {
         </div>
       </template>
 
-      <template #cell(status)="{ item: { state, assignees = [] } }">
-        {{ issueState(state, assignees.length) }}
+      <template #cell(status)="{ item: { status, state, assignees = [] } }">
+        <div class="gl-text-sm gl-text-default">
+          {{ issueState(state, assignees.length) }}
+        </div>
+        <work-item-status-badge v-if="hasStatusFeature && status" class="gl-mt-2" :item="status" />
       </template>
     </gl-table>
     <div v-show="isExpanded" class="gl-mt-3">

@@ -14,8 +14,19 @@ module Resolvers
           description: 'Global ID of the catalog item to find.'
 
         def resolve(id:)
-          return unless ::Feature.enabled?(:global_ai_catalog, current_user)
+          Gitlab::Graphql::Lazy.with_value(find_object(id: id)) do |item|
+            # TODO We can remove this line when organization checks apply to all policy checks
+            # as the type authorization will take care of this.
+            # https://gitlab.com/gitlab-org/gitlab/-/merge_requests/196700
+            next unless item&.organization == current_organization
 
+            item
+          end
+        end
+
+        private
+
+        def find_object(id:)
           GitlabSchema.find_by_gid(id)
         end
       end

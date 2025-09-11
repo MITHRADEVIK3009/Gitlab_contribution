@@ -1,7 +1,7 @@
 <script>
 import { debounce } from 'lodash';
 import produce from 'immer';
-import { GlAvatarLabeled, GlButton, GlCollapsibleListbox } from '@gitlab/ui';
+import { GlAvatarLabeled, GlButton, GlCollapsibleListbox, GlTooltipDirective } from '@gitlab/ui';
 import { visitUrl } from '~/lib/utils/url_utility';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
 import { TYPENAME_GROUP } from '~/graphql_shared/constants';
@@ -9,7 +9,7 @@ import { s__ } from '~/locale';
 import { convertToGraphQLId, getIdFromGraphQLId } from '~/graphql_shared/utils';
 import Api from 'ee/api';
 import getGroups from 'ee/security_orchestration/graphql/queries/get_groups_by_ids.query.graphql';
-import UnassignGroupModal from './unassign_modal.vue';
+import ConfirmationModal from './confirmation_modal.vue';
 
 export default {
   name: 'CentralizedSecurityPolicyManagement',
@@ -52,12 +52,19 @@ export default {
     },
   },
   components: {
+    ConfirmationModal,
     GlAvatarLabeled,
     GlButton,
     GlCollapsibleListbox,
-    UnassignGroupModal,
+  },
+  directives: {
+    GlTooltip: GlTooltipDirective,
   },
   props: {
+    centralizedSecurityPolicyGroupLocked: {
+      type: Boolean,
+      required: true,
+    },
     formId: {
       type: String,
       required: true,
@@ -82,6 +89,9 @@ export default {
     };
   },
   computed: {
+    disableSave() {
+      return this.centralizedSecurityPolicyGroupLocked || this.loading;
+    },
     hasNextPage() {
       return this.pageInfo.hasNextPage;
     },
@@ -90,9 +100,6 @@ export default {
     },
     selectedGroupId() {
       return this.selectedGroup?.id;
-    },
-    selectedGroupName() {
-      return this.selectedGroup?.fullName;
     },
     toggleText() {
       return this.selectedGroup?.fullName || s__('SecurityOrchestration|Select a group');
@@ -134,11 +141,12 @@ export default {
     setSearchValue(value = '') {
       this.searchValue = value;
     },
-    async assignGroup(groupId) {
+    async assignGroup() {
       this.saving = true;
       try {
         await Api.updateCompliancePolicySettings({
-          csp_namespace_id: groupId,
+          // If no group selected, group will be cleared (null)
+          csp_namespace_id: this.selectedGroupId || null,
         });
         document.getElementById(this.formId).submit();
       } catch (error) {
@@ -146,10 +154,11 @@ export default {
       }
     },
     handleSelect(groupId) {
-      this.selectedGroup = this.groups.find((group) => group.id === groupId);
+      this.selectedGroup = this.groups.find((group) => group.id === groupId) || null;
     },
     showModalWindow() {
-      this.$refs.modal.showModalWindow();
+      if (this.disableSave) return;
+      this.$refs.confirmationModal.showModalWindow();
     },
   },
 };
@@ -169,7 +178,7 @@ export default {
       :selected="selectedGroupId"
       :toggle-text="toggleText"
       @bottom-reached="loadMoreGroups"
-      @reset="showModalWindow"
+      @reset="handleSelect"
       @search="handleSearch"
       @select="handleSelect"
     >
@@ -199,21 +208,27 @@ export default {
       </template>
     </gl-collapsible-listbox>
     <div>
-      <gl-button
-        data-testid="save-button"
-        class="gl-mt-5"
-        category="primary"
-        variant="confirm"
-        :disabled="loading"
-        @click="assignGroup(selectedGroupId)"
+      <div
+        v-gl-tooltip="{
+          disabled: !centralizedSecurityPolicyGroupLocked,
+          title: s__(
+            'SecurityOrchestration|This setting will be locked for 10 minutes after making changes to prevent further performance issues.',
+          ),
+        }"
+        class="gl-inline"
       >
-        {{ s__('SecurityOrchestration|Save changes') }}
-      </gl-button>
+        <gl-button
+          data-testid="save-button"
+          class="gl-mt-5"
+          category="primary"
+          variant="confirm"
+          :disabled="disableSave"
+          @click="showModalWindow"
+        >
+          {{ s__('SecurityOrchestration|Save changes') }}
+        </gl-button>
+      </div>
     </div>
-    <unassign-group-modal
-      ref="modal"
-      :group-name="selectedGroupName"
-      @unassign="assignGroup(null)"
-    />
+    <confirmation-modal ref="confirmationModal" @change="assignGroup" />
   </div>
 </template>

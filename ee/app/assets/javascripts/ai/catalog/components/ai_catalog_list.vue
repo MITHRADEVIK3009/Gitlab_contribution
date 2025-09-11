@@ -1,7 +1,10 @@
 <script>
-import { GlEmptyState, GlSkeletonLoader, GlSprintf } from '@gitlab/ui';
-import EMPTY_SVG_URL from '@gitlab/svgs/dist/illustrations/empty-state/empty-ai-catalog-md.svg';
+import { GlKeysetPagination, GlSprintf } from '@gitlab/ui';
+import EMPTY_SVG_URL from '@gitlab/svgs/dist/illustrations/empty-state/empty-ai-catalog-md.svg?url';
+import { __ } from '~/locale';
 import ConfirmActionModal from '~/vue_shared/components/confirm_action_modal.vue';
+import ResourceListsLoadingStateList from '~/vue_shared/components/resource_lists/loading_state_list.vue';
+import ResourceListsEmptyState from '~/vue_shared/components/resource_lists/empty_state.vue';
 import AiCatalogListItem from './ai_catalog_list_item.vue';
 
 export default {
@@ -9,13 +12,18 @@ export default {
   components: {
     AiCatalogListItem,
     ConfirmActionModal,
-    GlEmptyState,
-    GlSkeletonLoader,
+    GlKeysetPagination,
     GlSprintf,
+    ResourceListsLoadingStateList,
+    ResourceListsEmptyState,
   },
   props: {
     items: {
       type: Array,
+      required: true,
+    },
+    itemTypeConfig: {
+      type: Object,
       required: true,
     },
     isLoading: {
@@ -24,18 +32,19 @@ export default {
     },
     deleteConfirmTitle: {
       type: String,
-      required: false,
-      default: '',
+      required: true,
     },
     deleteConfirmMessage: {
       type: String,
-      required: false,
-      default: '',
+      required: true,
     },
     deleteFn: {
       type: Function,
-      required: false,
-      default: () => {},
+      required: true,
+    },
+    pageInfo: {
+      type: Object,
+      required: true,
     },
   },
   data() {
@@ -43,9 +52,14 @@ export default {
       itemToDelete: null,
     };
   },
+  computed: {
+    deleteActionText() {
+      return this.itemTypeConfig.deleteActionItem?.text || __('Delete');
+    },
+  },
   methods: {
     async deleteItem() {
-      await this.deleteFn(this.itemToDelete.id);
+      await this.deleteFn(this.itemToDelete);
 
       this.itemToDelete = null;
     },
@@ -55,19 +69,26 @@ export default {
 </script>
 
 <template>
-  <div data-testid="ai-catalog-list">
-    <gl-skeleton-loader v-if="isLoading" :lines="2" />
+  <div>
+    <resource-lists-loading-state-list v-if="isLoading" />
 
     <template v-else-if="items.length > 0">
-      <ul class="gl-list-style-none gl-m-0 gl-p-0">
+      <ul class="gl-list-none gl-p-0">
         <ai-catalog-list-item
           v-for="item in items"
           :key="item.id"
           :item="item"
+          :item-type-config="itemTypeConfig"
           @delete="itemToDelete = item"
-          @select-item="$emit('select-item', item)"
         />
       </ul>
+
+      <gl-keyset-pagination
+        v-bind="pageInfo"
+        class="gl-mt-5 gl-flex gl-justify-center"
+        @prev="$emit('prev-page')"
+        @next="$emit('next-page')"
+      />
 
       <confirm-action-modal
         v-if="itemToDelete"
@@ -75,7 +96,7 @@ export default {
         variant="danger"
         :title="deleteConfirmTitle"
         :action-fn="deleteItem"
-        :action-text="__('Delete')"
+        :action-text="deleteActionText"
         @close="itemToDelete = null"
       >
         <gl-sprintf :message="deleteConfirmMessage">
@@ -86,13 +107,16 @@ export default {
       </confirm-action-modal>
     </template>
 
-    <gl-empty-state
-      v-else
-      :title="s__('AICatalog|Get started with the AI Catalog')"
-      :description="
-        s__('AICatalog|Build AI agents and flows to automate repetitive tasks and processes.')
-      "
-      :svg-path="$options.EMPTY_SVG_URL"
-    />
+    <template v-else>
+      <slot name="empty-state">
+        <resource-lists-empty-state
+          :title="s__('AICatalog|Get started with the AI Catalog')"
+          :description="
+            s__('AICatalog|Build AI agents and flows to automate repetitive tasks and processes.')
+          "
+          :svg-path="$options.EMPTY_SVG_URL"
+        />
+      </slot>
+    </template>
   </div>
 </template>

@@ -16,6 +16,7 @@ import { InternalEvents } from '~/tracking';
 import { getParameterByName, updateHistory, removeParams } from '~/lib/utils/url_utility';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import LocalStorageSync from '~/vue_shared/components/local_storage_sync.vue';
+import toast from '~/vue_shared/plugins/global_toast';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { TYPENAME_GROUP } from '~/graphql_shared/constants';
 import { isLoggedIn } from '~/lib/utils/common_utils';
@@ -54,7 +55,7 @@ import workItemByIdQuery from '../graphql/work_item_by_id.query.graphql';
 import workItemByIidQuery from '../graphql/work_item_by_iid.query.graphql';
 import getAllowedWorkItemChildTypes from '../graphql/work_item_allowed_children.query.graphql';
 import workspacePermissionsQuery from '../graphql/workspace_permissions.query.graphql';
-import { findHierarchyWidgetDefinition } from '../utils';
+import { findHierarchyWidgetDefinition, activeWorkItemIds } from '../utils';
 import { updateWorkItemCurrentTodosWidget } from '../graphql/cache_utils';
 
 import getWorkItemDesignListQuery from './design_management/graphql/design_collection.query.graphql';
@@ -145,7 +146,21 @@ export default {
     DuoWorkflowAction,
   },
   mixins: [glFeatureFlagMixin(), trackingMixin],
-  inject: ['groupPath', 'hasSubepicsFeature', 'hasLinkedItemsEpicsFeature'],
+  inject: {
+    groupPath: {
+      from: 'groupPath',
+    },
+    hasSubepicsFeature: {
+      from: 'hasSubepicsFeature',
+    },
+    hasLinkedItemsEpicsFeature: {
+      from: 'hasLinkedItemsEpicsFeature',
+    },
+    duoRemoteFlowsEnabled: {
+      from: 'duoRemoteFlowsEnabled',
+      default: false,
+    },
+  },
   props: {
     isModal: {
       type: Boolean,
@@ -239,7 +254,7 @@ export default {
         if (this.workItemId) {
           return data.workItem ?? {};
         }
-        return data.workspace.workItem ?? {};
+        return data.workspace?.workItem ?? {};
       },
       error() {
         if (this.workItem?.id === this.workItemId || this.workItem?.iid === this.workItemIid) {
@@ -308,6 +323,9 @@ export default {
     },
     workItemType() {
       return this.workItem.workItemType?.name;
+    },
+    workItemTypeId() {
+      return this.workItem.workItemType?.id;
     },
     workItemAuthorId() {
       return getIdFromGraphQLId(this.workItem.author?.id);
@@ -437,7 +455,7 @@ export default {
         : __('Resolved 1 discussion.');
     },
     showIntersectionObserver() {
-      return !this.isModal && !this.editMode && !this.isDrawer;
+      return !this.isModal && !this.editMode;
     },
     workItemLinkedItems() {
       return this.workItemType === WORK_ITEM_TYPE_NAME_EPIC
@@ -477,7 +495,7 @@ export default {
     },
     modalCloseButtonClass() {
       return {
-        'sm:gl-hidden': !this.error,
+        '@sm/panel:gl-hidden': !this.error,
         'gl-flex': true,
       };
     },
@@ -541,7 +559,7 @@ export default {
         canReportSpam: this.canReportSpam,
         canUpdate: this.canUpdate,
         canUpdateMetadata: this.canUpdateMetadata,
-        canMove: this.canMove,
+        canMove: this.canMove && !this.workItem.movedToWorkItemUrl,
         isConfidential: this.workItem.confidential,
         isDiscussionLocked: this.isDiscussionLocked,
         isParentConfidential: this.parentWorkItemConfidentiality,
@@ -563,10 +581,6 @@ export default {
         truncationEnabled: this.truncationEnabled,
       };
     },
-    uploadsPath() {
-      const rootPath = this.workItem?.namespace?.webUrl || '';
-      return this.isGroupWorkItem ? `${rootPath}/-/uploads` : `${rootPath}/uploads`;
-    },
     canAddDesign() {
       return this.workspacePermissions.createDesign;
     },
@@ -577,7 +591,7 @@ export default {
       return !this.isSaving && !this.isAddingNotes && !this.editMode && !this.activeChildItem;
     },
     isDuoWorkflowEnabled() {
-      return this.glFeatures.aiDuoAgentIssueToMr;
+      return this.duoRemoteFlowsEnabled && this.glFeatures.duoWorkflowInCi;
     },
     projectIdAsNumber() {
       return getIdFromGraphQLId(this.workItemProjectId);
@@ -588,11 +602,19 @@ export default {
     agentInvokePath() {
       return buildApiUrl(`/api/:version/ai/duo_workflows/workflows`);
     },
+    confidentialityToggledText() {
+      return this.workItem.confidential
+        ? s__('WorkItem|Confidentiality turned on.')
+        : s__('WorkItem|Confidentiality turned off.');
+    },
   },
   watch: {
     'workItem.id': {
       immediate: true,
       async handler(newId) {
+        if (newId) {
+          activeWorkItemIds.value.push(newId);
+        }
         // Update allowedChildTypes using manual query instead of a smart query to prevent cache inconsistency (issue: #521771)
         const { workItem } = await this.fetchAllowedChildTypes(newId);
         this.allowedChildTypes = workItem
@@ -603,6 +625,7 @@ export default {
   },
   beforeDestroy() {
     document.removeEventListener('actioncable:reconnected', this.refetchIfStale);
+    activeWorkItemIds.value = activeWorkItemIds.value.filter((id) => id !== this.workItem.id);
   },
   mounted() {
     addShortcutsExtension(ShortcutsWorkItems);
@@ -658,6 +681,7 @@ export default {
             this.$emit('workItemUpdated', {
               confidential: workItem?.confidential,
             });
+            toast(this.confidentialityToggledText);
           },
         )
         .catch((error) => {
@@ -911,6 +935,7 @@ export default {
   <work-item-metadata-provider :full-path="workItemFullPath">
     <div
       ref="workItemDetail"
+      class="work-item-detail"
       data-testid="work-item-detail"
       @dragstart.prevent.stop
       @dragend.prevent.stop
@@ -926,6 +951,7 @@ export default {
         :parent-work-item-confidentiality="parentWorkItemConfidentiality"
         :full-path="workItemFullPath"
         :is-modal="isModal"
+        :is-drawer="isDrawer"
         :work-item="workItem"
         :is-sticky-header-showing="isStickyHeaderShowing"
         @hideStickyHeader="hideStickyHeader"
@@ -1109,7 +1135,7 @@ export default {
                 />
                 <div
                   v-if="!showSidebar"
-                  class="work-item-container-xs-hidden gl-hidden md:gl-block"
+                  class="work-item-container-xs-hidden gl-hidden @md/panel:gl-block"
                 >
                   <gl-button
                     size="small"
@@ -1160,19 +1186,6 @@ export default {
                     @emoji-updated="$emit('work-item-emoji-updated', $event)"
                   />
                   <div class="gl-mt-2 gl-flex gl-flex-wrap gl-gap-3 gl-gap-y-3">
-                    <div class="sm:gl-ml-auto">
-                      <duo-workflow-action
-                        v-if="isDuoWorkflowEnabled"
-                        :project-id="projectIdAsNumber"
-                        :title="__('Generate MR with Duo')"
-                        :hover-message="__('Generate merge request with Duo')"
-                        :goal="workItem.webUrl"
-                        workflow-definition="issue_to_merge_request"
-                        :agent-privileges="agentPrivileges"
-                        :duo-workflow-invoke-path="agentInvokePath"
-                        size="medium"
-                      />
-                    </div>
                     <gl-intersection-observer
                       v-if="showUploadDesign"
                       @appear="isDesignUploadButtonInViewport = true"
@@ -1194,6 +1207,20 @@ export default {
                       :is-confidential-work-item="workItem.confidential"
                       :project-id="workItemProjectId"
                     />
+                    <div>
+                      <duo-workflow-action
+                        v-if="isDuoWorkflowEnabled"
+                        :project-id="projectIdAsNumber"
+                        :project-path="workItemFullPath"
+                        :title="__('Generate MR with Duo')"
+                        :hover-message="__('Generate merge request with Duo')"
+                        :goal="workItem.webUrl"
+                        workflow-definition="issue_to_merge_request"
+                        :agent-privileges="agentPrivileges"
+                        :duo-workflow-invoke-path="agentInvokePath"
+                        size="medium"
+                      />
+                    </div>
                   </div>
                 </div>
               </section>
@@ -1204,11 +1231,11 @@ export default {
               <section
                 data-testid="work-item-overview-right-sidebar"
                 class="work-item-overview-right-sidebar"
-                :class="{ 'is-modal': isModal, 'md:gl-hidden': !showSidebar }"
+                :class="{ 'is-modal': isModal, '@md/panel:gl-hidden': !showSidebar }"
               >
                 <h2 class="gl-sr-only">{{ s__('WorkItem|Attributes') }}</h2>
                 <work-item-attributes-wrapper
-                  :class="{ 'gl-top-5': isDrawer }"
+                  :class="{ 'gl-top-9': isDrawer }"
                   :full-path="workItemFullPath"
                   :work-item="workItem"
                   :group-path="groupPath"
@@ -1319,6 +1346,7 @@ export default {
                 :work-item-id="workItem.id"
                 :work-item-iid="workItem.iid"
                 :work-item-type="workItemType"
+                :work-item-type-id="workItemTypeId"
                 :is-modal="isModal"
                 :is-drawer="isDrawer"
                 :assignees="workItemAssignees && workItemAssignees.assignees.nodes"
@@ -1333,7 +1361,6 @@ export default {
                 :small-header-style="isModal"
                 :parent-id="parentWorkItemId"
                 :hide-fullscreen-markdown-button="isDrawer"
-                :uploads-path="uploadsPath"
                 @error="updateError = $event"
                 @openReportAbuse="openReportAbuseModal"
                 @startEditing="isAddingNotes = true"

@@ -23,6 +23,7 @@ export default () => {
     frameworkImportUrl,
     mergeCommitsCsvExportPath,
     violationsCsvExportPath,
+    complianceViolationsCsvExportPath,
     projectFrameworksCsvExportPath,
     complianceStatusReportExportPath,
     adherencesCsvExportPath,
@@ -30,6 +31,7 @@ export default () => {
     groupPath,
     groupComplianceCenterPath,
     groupName,
+    namespaceId,
     projectPath,
     projectName,
     projectId,
@@ -50,6 +52,7 @@ export default () => {
     violationsV2Enabled,
     policyDisplayLimit,
     activeComplianceFrameworks,
+    designatedAsCsp,
   } = el.dataset;
 
   Vue.use(VueApollo);
@@ -93,6 +96,7 @@ export default () => {
       namespaceType: projectPath ? 'project' : 'group',
       canAdminComplianceFrameworks: parseBoolean(canAdminComplianceFrameworks),
       canAccessRootAncestorComplianceCenter: parseBoolean(canAccessRootAncestorComplianceCenter),
+      namespaceId,
       groupPath,
       rootAncestorPath,
       pipelineConfigurationFullPathEnabled: parseBoolean(pipelineConfigurationFullPathEnabled),
@@ -100,6 +104,7 @@ export default () => {
       disableScanPolicyUpdate: parseBoolean(disableScanPolicyUpdate),
       mergeCommitsCsvExportPath,
       violationsCsvExportPath,
+      complianceViolationsCsvExportPath,
       projectFrameworksCsvExportPath,
       complianceStatusReportExportPath,
       adherencesCsvExportPath,
@@ -112,6 +117,7 @@ export default () => {
       violationsV2Enabled: parseBoolean(violationsV2Enabled),
       policyDisplayLimit: Number(policyDisplayLimit),
       activeComplianceFrameworks: parseBoolean(activeComplianceFrameworks),
+      designatedAsCsp: parseBoolean(designatedAsCsp),
     },
 
     render: (createElement) => createElement('router-view'),

@@ -25,17 +25,23 @@ module Registrations
         user: current_user, **progress_params).execute
 
       if result.success?
-        namespace = Namespace.find_by(id: result.payload[:namespace_id]) # rubocop: disable CodeReuse/ActiveRecord -- Using `find` would raise error
+        namespace = result.payload[:namespace]
 
         experiment(:lightweight_trial_registration_redesign, actor: current_user).track(
           :completed_group_project_creation, namespace: namespace)
 
-        redirect_to namespace_project_learn_gitlab_path(result.payload[:namespace_id], result.payload[:project_id])
+        redirect_to namespace_project_get_started_path(namespace, result.payload[:project])
       elsif result.reason == GitlabSubscriptions::Trials::UltimateCreateService::NOT_FOUND
         render_404
       elsif result.payload[:model_errors].present?
         render GitlabSubscriptions::Trials::Welcome::TrialFormComponent.new(user: current_user,
           params: resubmit_params(result))
+      else
+        render :resubmit, locals: {
+          hidden_fields: result.payload,
+          content: result.message,
+          submit_path: users_sign_up_trial_welcome_path(**glm_params)
+        }
       end
     end
 
@@ -61,6 +67,10 @@ module Registrations
       progress = params.permit(:namespace_id, :project_id, :lead_created)
       progress[:lead_created] = !!ActiveModel::Type::Boolean.new.cast(progress[:lead_created])
       progress.to_h.symbolize_keys
+    end
+
+    def glm_params
+      params.permit(*::Onboarding::StatusPresenter::GLM_PARAMS).slice(*::Onboarding::StatusPresenter::GLM_PARAMS)
     end
   end
 end

@@ -1462,19 +1462,35 @@ RSpec.describe User, feature_category: :system_access do
 
     context 'without guests' do
       let(:expected_where) do
-        'WHERE \("users"."state" IN \(\'active\'\)\)
-        AND
-        "users"."user_type" IN \(0, 6, 4, 13\)
-        AND
-        "users"."user_type" IN \(0, 4, 5, 15, 17\)
-        AND
-        \(EXISTS \(SELECT 1 FROM "members"
-           LEFT OUTER JOIN "member_roles" ON "member_roles"."id" = "members"."member_role_id"
-           WHERE "members"."user_id" = "users"."id"
-             AND \(members.access_level > 10
-             OR "members"."access_level" = 10
-             AND "member_roles"."occupies_seat" = TRUE\)
-             AND "members"."requested_at" IS NULL\)\)'.squish # allow_cross_joins_across_databases
+        if Gitlab.next_rails?
+          'WHERE \("users"."state" IN \(\'active\'\)\)
+          AND
+          "users"."user_type" IN \(0, 6, 4, 13\)
+          AND
+          "users"."user_type" IN \(0, 4, 5, 15, 17\)
+          AND
+          \(EXISTS \(SELECT 1 FROM "members"
+            LEFT OUTER JOIN "member_roles" ON "member_roles"."id" = "members"."member_role_id"
+            WHERE "members"."user_id" = "users"."id"
+              AND \(\(members.access_level > 10\)
+              OR "members"."access_level" = 10
+              AND "member_roles"."occupies_seat" = TRUE\)
+              AND "members"."requested_at" IS NULL\)\)'.squish # allow_cross_joins_across_databases
+        else
+          'WHERE \("users"."state" IN \(\'active\'\)\)
+          AND
+          "users"."user_type" IN \(0, 6, 4, 13\)
+          AND
+          "users"."user_type" IN \(0, 4, 5, 15, 17\)
+          AND
+          \(EXISTS \(SELECT 1 FROM "members"
+            LEFT OUTER JOIN "member_roles" ON "member_roles"."id" = "members"."member_role_id"
+            WHERE "members"."user_id" = "users"."id"
+              AND \(members.access_level > 10
+              OR "members"."access_level" = 10
+              AND "member_roles"."occupies_seat" = TRUE\)
+              AND "members"."requested_at" IS NULL\)\)'.squish # allow_cross_joins_across_databases
+        end
       end
 
       before do
@@ -2463,17 +2479,6 @@ RSpec.describe User, feature_category: :system_access do
     end
 
     let(:user) { create(:user, namespace: create(:user_namespace)) }
-
-    describe '#zoekt_indexed_namespaces' do
-      it 'returns zoekt indexed namespaces for user' do
-        indexed_parent_namespace.add_maintainer(user)
-        expect(user.zoekt_indexed_namespaces).to match_array([zoekt_enabled_namespace])
-      end
-
-      it 'returns empty array if there are user is not have access of reporter or above' do
-        expect(user.zoekt_indexed_namespaces).to be_empty
-      end
-    end
 
     describe '#has_exact_code_search?' do
       it 'returns true if zoekt search is enabled in application settings' do
@@ -3500,8 +3505,8 @@ RSpec.describe User, feature_category: :system_access do
   end
 
   describe '#lock_access!' do
-    let_it_be(:gitlab_admin_bot) { Users::Internal.admin_bot }
     let_it_be_with_reload(:user) { create(:user) }
+    let_it_be(:gitlab_admin_bot) { Users::Internal.for_organization(user.organization).admin_bot }
 
     subject { user.lock_access! }
 

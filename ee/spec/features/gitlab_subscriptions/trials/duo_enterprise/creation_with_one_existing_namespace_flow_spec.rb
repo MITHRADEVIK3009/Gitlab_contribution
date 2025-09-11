@@ -18,26 +18,26 @@ RSpec.describe 'Duo Enterprise trial lead submission and creation with one eligi
 
       visit new_trials_duo_enterprise_path
 
-      fill_in_company_information
+      fill_in_company_information_single_step
 
-      submit_single_namespace_duo_enterprise_trial_company_form(with_trial: true)
+      duo_enterprise_submit_trial_form
 
       expect_to_be_on_gitlab_duo_page
     end
 
     context 'when last name is blank' do
-      it 'fills out form, including last name, submits and lands on the duo page' do
+      it 'fills out form, submits and lands on the duo page' do
         user.update!(name: 'Bob')
 
         sign_in(user)
 
         visit new_trials_duo_enterprise_path
 
-        expect_to_be_on_lead_form_with_name_fields
+        expect_to_be_on_trial_form_with_name_fields
 
-        fill_in_company_information_with_last_name('Smith')
+        fill_in_company_information_single_step_with_last_name('Smith')
 
-        submit_single_namespace_duo_enterprise_trial_company_form(with_trial: true, last_name: 'Smith')
+        duo_enterprise_submit_trial_form(last_name: 'Smith')
 
         expect_to_be_on_gitlab_duo_page
       end
@@ -51,15 +51,15 @@ RSpec.describe 'Duo Enterprise trial lead submission and creation with one eligi
 
       visit new_trials_duo_enterprise_path
 
-      fill_in_company_information
+      fill_in_company_information_single_step
 
       # lead failure
-      submit_single_namespace_duo_enterprise_trial_company_form(lead_result: lead_failure)
+      duo_enterprise_submit_trial_form(lead_result: lead_failure)
 
-      expect_to_be_on_lead_form_with_errors
+      expect_to_be_on_form_with_trial_submission_error
 
       # success
-      submit_single_namespace_duo_enterprise_trial_company_form(with_trial: true)
+      duo_enterprise_resubmit_full_request
 
       expect_to_be_on_gitlab_duo_page
     end
@@ -72,25 +72,19 @@ RSpec.describe 'Duo Enterprise trial lead submission and creation with one eligi
 
       visit new_trials_duo_enterprise_path
 
-      fill_in_company_information
+      fill_in_company_information_single_step
 
       # trial failure
-      submit_single_namespace_duo_enterprise_trial_company_form(with_trial: true, trial_result: trial_failure)
+      duo_enterprise_submit_trial_form(trial_result: trial_failure)
 
-      expect_to_be_on_duo_enterprise_namespace_selection_with_errors
+      expect_to_be_on_form_with_trial_submission_error
 
       wait_for_all_requests
 
       # success
-      fill_in_duo_enterprise_trial_selection_form(group_select: false)
-
-      submit_duo_enterprise_trial_selection_form
+      duo_enterprise_resubmit_trial_request
 
       expect_to_be_on_gitlab_duo_page
     end
-  end
-
-  def submit_single_namespace_duo_enterprise_trial_company_form(**kwargs)
-    submit_duo_enterprise_trial_company_form(**kwargs, button_text: 'Activate my trial')
   end
 end

@@ -2,7 +2,7 @@
 
 FactoryBot.define do
   factory :ai_catalog_item_version, class: 'Ai::Catalog::ItemVersion' do
-    version { '1.0.0' }
+    sequence(:version) { |n| "#{n}.0.99" }
     schema_version { 1 }
     for_agent
     release_date { nil }
@@ -30,11 +30,15 @@ FactoryBot.define do
       definition do
         {
           'triggers' => [1],
-          'steps' => [
-            { 'agent_id' => 1 }
-          ]
+          'steps' => []
         }
       end
+    end
+
+    after(:create) do |version, _|
+      item = version.item
+      item.latest_version = version
+      item.save!
     end
   end
 end

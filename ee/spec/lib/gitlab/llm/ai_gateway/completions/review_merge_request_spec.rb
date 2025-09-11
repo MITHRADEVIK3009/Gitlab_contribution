@@ -5,10 +5,10 @@ require 'spec_helper'
 RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_category: :code_review_workflow do
   let(:review_prompt_class) { Gitlab::Llm::Templates::ReviewMergeRequest }
   let(:summarize_review_class) { Gitlab::Llm::AiGateway::Completions::SummarizeReview }
-  let(:tracking_context) { { action: :review_merge_request, request_id: 'uuid' } }
+  let(:tracking_context) { { request_id: 'uuid', action: :review_merge_request } }
   let(:options) { { progress_note_id: progress_note.id } }
   let(:create_note_allowed?) { true }
-  let(:prompt_version) { '1.1.0' }
+  let(:prompt_version) { '1.3.0' }
   let(:received_model_metadata) { nil }
 
   let_it_be(:duo_code_review_bot) { create(:user, :duo_code_review_bot) }
@@ -57,6 +57,11 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
 
   let(:review_prompt_message) do
     build(:ai_message, :review_merge_request, user: user, resource: merge_request, request_id: 'uuid')
+  end
+
+  let(:help_page_link) do
+    ::Gitlab::Utils.append_path(Gitlab::Routing.url_helpers.root_url,
+      Gitlab::Routing.url_helpers.help_page_path('user/gitlab_duo/context_exclusion.md'))
   end
 
   subject(:completion) { described_class.new(review_prompt_message, review_prompt_class, options) }
@@ -117,8 +122,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
 
     before do
       stub_feature_flags(ai_model_switching: false)
-      stub_feature_flags(duo_code_review_custom_instructions: false)
-      stub_feature_flags(use_claude_code_completion: false)
+      stub_feature_flags(use_duo_context_exclusion: false)
 
       allow_next_instance_of(
         review_prompt_class,
@@ -133,7 +137,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
       end
 
       allow_next_instance_of(Gitlab::Llm::AiGateway::Client, user,
-        service_name: :review_merge_request,
+        unit_primitive_name: :review_merge_request,
         tracking_context: tracking_context
       ) do |client|
         allow(client)
@@ -158,7 +162,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
     shared_examples_for 'review merge request with prompt version' do
       it 'sends AIGW request with correct model metadata' do
         expect_next_instance_of(Gitlab::Llm::AiGateway::Client, user,
-          service_name: :review_merge_request,
+          unit_primitive_name: :review_merge_request,
           tracking_context: tracking_context
         ) do |client|
           allow(client)
@@ -187,6 +191,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
         [
           instance_double(Gitlab::Diff::File,
             new_path: 'UPDATED.md',
+            file_path: 'UPDATED.md',
             new_file?: false,
             deleted_file?: false,
             old_path: 'UPDATED.md',
@@ -194,12 +199,14 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
             raw_diff: '@@ -1,2 +1,2 @@ existing line'),
           instance_double(Gitlab::Diff::File,
             new_path: 'NEW.md',
+            file_path: 'NEW.md',
             new_file?: true,
             deleted_file?: false,
             old_path: 'NEW.md',
             raw_diff: '@@ -0,0 +1,2 @@ new line'),
           instance_double(Gitlab::Diff::File,
             new_path: 'DELETED.md',
+            file_path: 'DELETED.md',
             new_file?: false,
             deleted_file?: true,
             old_path: 'DELETED.md',
@@ -219,7 +226,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
         end
 
         allow_next_instance_of(Gitlab::Llm::AiGateway::Client, user,
-          service_name: :review_merge_request,
+          unit_primitive_name: :review_merge_request,
           tracking_context: tracking_context
         ) do |client|
           allow(client)
@@ -265,7 +272,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
       it 'creates a note with nothing to review message' do
         expect(completion).to receive(:update_progress_note).with(described_class.nothing_to_review_msg)
 
-        completion.send(:perform_review)
+        completion.execute
       end
     end
 
@@ -398,7 +405,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
         let(:combined_review_response) do
           <<~RESPONSE
           <review>
-          1. Renaming the test category from "Govern" to "Software Supply Chain Security" across multiple test files
           </review>
           RESPONSE
         end
@@ -412,8 +418,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
 
           expected_message = <<~RESPONSE.chomp
           #{described_class.no_comment_msg}
-
-          1. Renaming the test category from "Govern" to "Software Supply Chain Security" across multiple test files
           RESPONSE
           expect(merge_request.notes.non_diff_notes.last.note).to eq(expected_message)
         end
@@ -947,7 +951,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
           allow_next_instance_of(
             Gitlab::Llm::AiGateway::Client,
             user,
-            service_name: :review_merge_request,
+            unit_primitive_name: :review_merge_request,
             tracking_context: tracking_context
           ) do |client|
             expect(client)
@@ -965,7 +969,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
             allow_next_instance_of(
               Gitlab::Llm::AiGateway::Client,
               user,
-              service_name: :review_merge_request,
+              unit_primitive_name: :review_merge_request,
               tracking_context: tracking_context
             ) do |client2|
               expect(client2)
@@ -1198,6 +1202,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
       before do
         allow(merge_request).to receive(:ai_reviewable_diff_files).and_return([instance_double(Gitlab::Diff::File,
           new_path: 'UPDATED.md',
+          file_path: 'UPDATED.md',
           new_file?: false,
           old_path: 'UPDATED.md',
           old_blob: instance_double(Blob, data: 'content'),
@@ -1271,12 +1276,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
     end
 
     context "with custom instructions" do
-      let(:prompt_version) { '1.2.0' }
-
-      before do
-        stub_feature_flags(duo_code_review_custom_instructions: true)
-      end
-
       context 'when custom instructions file does not exist' do
         it 'passes empty custom instructions to the review prompt' do
           expect(review_prompt_class).to receive(:new).with(
@@ -1506,6 +1505,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
               [
                 instance_double(Gitlab::Diff::File,
                   new_path: 'app/components/button.ts',
+                  file_path: 'app/components/button.ts',
                   new_file?: false,
                   deleted_file?: false,
                   old_path: 'app/components/button.ts',
@@ -1513,6 +1513,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
                   raw_diff: '@@ -1,2 +1,2 @@ existing line'),
                 instance_double(Gitlab::Diff::File,
                   new_path: 'app/components/button.test.ts',
+                  file_path: 'app/components/button.test.ts',
                   new_file?: false,
                   deleted_file?: false,
                   old_path: 'app/components/button.test.ts',
@@ -1550,6 +1551,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
               [
                 instance_double(Gitlab::Diff::File,
                   new_path: 'app/components/button.test.ts',
+                  file_path: 'app/components/button.test.ts',
                   new_file?: false,
                   deleted_file?: false,
                   old_path: 'app/components/button.test.ts',
@@ -1573,78 +1575,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
             end
           end
         end
-      end
-
-      context 'when duo_code_review_custom_instructions feature flag is disabled' do
-        let(:prompt_version) { '1.1.0' }
-
-        let(:yaml_content) do
-          <<~YAML
-            ---
-            instructions:
-              - name: Markdown Standards
-                instructions: Check for proper markdown formatting
-                fileFilters:
-                  - "*.md"
-          YAML
-        end
-
-        let(:blob_data) { yaml_content }
-        let(:blob) { instance_double(Blob, data: blob_data) }
-
-        before do
-          stub_feature_flags(duo_code_review_custom_instructions: false)
-          allow(merge_request.project.repository).to receive(:blob_at)
-            .with(merge_request.target_branch_sha, '.gitlab/duo/mr-review-instructions.yaml')
-            .and_return(blob)
-        end
-
-        it 'does not load custom instructions even if file exists' do
-          expect(review_prompt_class).to receive(:new).with(
-            hash_including(
-              custom_instructions: []
-            )
-          )
-
-          completion.execute
-        end
-
-        it 'does not attempt to read the custom instructions file' do
-          expect(merge_request.project.repository).not_to receive(:blob_at)
-            .with(merge_request.target_branch_sha, '.gitlab/duo/mr-review-instructions.yaml')
-
-          completion.execute
-        end
-
-        it 'uses prompt version 1.1.0' do
-          allow_next_instance_of(Gitlab::Llm::AiGateway::Client, user,
-            service_name: :review_merge_request,
-            tracking_context: tracking_context
-          ) do |client|
-            expect(client)
-              .to receive(:complete_prompt)
-              .with(
-                hash_including(prompt_version: '1.1.0')
-              )
-          end
-
-          completion.execute
-        end
-      end
-    end
-
-    context 'when use_claude_code_completion feature flag is enabled for the root namespace of the merge request' do
-      let_it_be(:group) { create(:group) }
-      let_it_be(:subgroup) { create(:group, parent: group) }
-      let_it_be(:project) { create(:project, :repository, group: subgroup) }
-      let_it_be(:merge_request) { create(:merge_request, source_project: project, target_project: project) }
-
-      before do
-        stub_feature_flags(use_claude_code_completion: group)
-      end
-
-      it_behaves_like 'review merge request with prompt version' do
-        let(:prompt_version) { '0.9.0' }
       end
     end
 
@@ -1677,6 +1607,259 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest, feature_
         end
 
         it_behaves_like 'review merge request with prompt version'
+      end
+    end
+
+    context 'with excluded files functionality' do
+      let(:combined_review_response) { '<review></review>' }
+
+      before do
+        allow(merge_request).to receive(:ai_reviewable_diff_files).and_return([])
+      end
+
+      context 'when use_duo_context_exclusion feature flag is enabled' do
+        before do
+          stub_feature_flags(use_duo_context_exclusion: true)
+        end
+
+        context 'when FileExclusionService returns excluded files' do
+          let(:excluded_files) { ['app/logs/application.log', 'secret_key.txt'] }
+          let(:file_paths) { ['app/models/user.rb', 'app/logs/application.log', 'secret_key.txt'] }
+          let(:exclusion_service_result) do
+            ServiceResponse.success(payload: [
+              { path: 'app/models/user.rb', excluded: false },
+              { path: 'app/logs/application.log', excluded: true },
+              { path: 'secret_key.txt', excluded: true }
+            ])
+          end
+
+          before do
+            # Mock the diff files to simulate files in the merge request
+            diff_files = file_paths.map do |file_path|
+              instance_double(Gitlab::Diff::File, file_path: file_path)
+            end
+
+            allow(merge_request).to receive_message_chain(:diffs, :diff_files).and_return(diff_files)
+
+            # Mock the FileExclusionService
+            exclusion_service = instance_double(::Ai::FileExclusionService)
+            allow(::Ai::FileExclusionService).to receive(:new).with(merge_request.project).and_return(exclusion_service)
+            allow(exclusion_service).to receive(:execute).with(file_paths).and_return(exclusion_service_result)
+          end
+
+          it 'includes exclusion message in the progress note' do
+            expected_message = <<~MESSAGE.chomp
+              I do not have access to the following files due to an active context exclusion policy:
+              * app/logs/application.log
+              * secret_key.txt
+              [Learn more](#{help_page_link})
+
+              #{described_class.nothing_to_review_msg}
+            MESSAGE
+
+            expect(completion).to receive(:update_progress_note).with(expected_message)
+
+            completion.execute
+          end
+
+          it 'tracks excluded files internal event' do
+            expect { completion.execute }
+              .to trigger_internal_events('excluded_files_from_duo_code_review')
+              .with(user: user, project: merge_request.project)
+              .exactly(1).times
+          end
+
+          context 'when there are reviewable files and excluded files' do
+            before do
+              diff_file = instance_double(Gitlab::Diff::File,
+                new_path: 'app/models/user.rb',
+                file_path: 'app/models/user.rb',
+                new_file?: false,
+                deleted_file?: false,
+                old_path: 'app/models/user.rb',
+                old_blob: instance_double(Blob, data: 'class User'),
+                raw_diff: '@@ -1,2 +1,2 @@ class User',
+                diff_lines: [instance_double(Gitlab::Diff::Line, old_line: nil, new_line: 1)]
+              )
+
+              allow(diff_file).to receive(:line_for_position).and_return(instance_double(Gitlab::Diff::Line,
+                old_line: nil, new_line: 1))
+
+              allow(merge_request).to receive(:ai_reviewable_diff_files).and_return([diff_file])
+            end
+
+            it 'includes exclusion message in the summary note' do
+              expected_exclusion_message = <<~MESSAGE.chomp
+                I do not have access to the following files due to an active context exclusion policy:
+                * app/logs/application.log
+                * secret_key.txt
+                [Learn more](#{help_page_link})
+              MESSAGE
+
+              expected_full_message = "#{expected_exclusion_message}\n\n#{described_class.no_comment_msg}"
+
+              expect(completion).to receive(:update_progress_note).with(expected_full_message, with_todo: true)
+
+              completion.execute
+            end
+          end
+
+          context 'when there are comments and excluded files' do
+            let(:combined_review_response) do
+              <<~RESPONSE
+                        <review>
+                        <comment file="app/models/user.rb" old_line="" new_line="1">Good code structure</comment>
+                        </review>
+              RESPONSE
+            end
+
+            let(:summary_answer) { 'Review completed successfully' }
+
+            before do
+              diff_file = instance_double(Gitlab::Diff::File,
+                new_path: 'app/models/user.rb',
+                file_path: 'app/models/user.rb',
+                new_file?: false,
+                deleted_file?: false,
+                old_path: 'app/models/user.rb',
+                old_blob: instance_double(Blob, data: 'class User'),
+                raw_diff: '@@ -1,2 +1,2 @@ class User',
+                diff_lines: [instance_double(Gitlab::Diff::Line, old_line: nil, new_line: 1)]
+              )
+
+              allow(diff_file).to receive(:line_for_position).and_return(instance_double(Gitlab::Diff::Line,
+                old_line: nil, new_line: 1))
+              allow(merge_request).to receive(:ai_reviewable_diff_files).and_return([diff_file])
+              allow(DraftNotes::PublishService).to receive_message_chain(:new, :execute)
+            end
+
+            it 'includes exclusion message in the summary note with AI response' do
+              expected_exclusion_message = <<~MESSAGE.chomp
+                I do not have access to the following files due to an active context exclusion policy:
+                * app/logs/application.log
+                * secret_key.txt
+                [Learn more](#{help_page_link})
+              MESSAGE
+
+              expected_full_message = "#{expected_exclusion_message}\n\n#{summary_answer}"
+
+              completion.execute
+
+              expect(merge_request.notes.non_diff_notes.last.note).to eq(expected_full_message)
+            end
+          end
+        end
+
+        context 'when FileExclusionService returns no excluded files' do
+          let(:file_paths) { ['app/models/user.rb', 'app/controllers/users_controller.rb'] }
+          let(:exclusion_service_result) do
+            ServiceResponse.success(payload: [
+              { path: 'app/models/user.rb', excluded: false },
+              { path: 'app/controllers/users_controller.rb', excluded: false }
+            ])
+          end
+
+          before do
+            diff_files = file_paths.map do |file_path|
+              instance_double(Gitlab::Diff::File, file_path: file_path)
+            end
+
+            allow(merge_request).to receive_message_chain(:diffs, :diff_files).and_return(diff_files)
+
+            exclusion_service = instance_double(::Ai::FileExclusionService)
+            allow(::Ai::FileExclusionService).to receive(:new).with(merge_request.project).and_return(exclusion_service)
+            allow(exclusion_service).to receive(:execute).with(file_paths).and_return(exclusion_service_result)
+          end
+
+          it 'does not include exclusion message' do
+            expect(completion).to receive(:update_progress_note).with(described_class.nothing_to_review_msg)
+
+            completion.execute
+          end
+
+          it 'does not track excluded files internal event' do
+            expect { completion.execute }
+              .not_to trigger_internal_events('excluded_files_from_duo_code_review')
+          end
+        end
+
+        context 'when FileExclusionService returns an error' do
+          let(:file_paths) { ['app/models/user.rb'] }
+          let(:exclusion_service_result) do
+            ServiceResponse.error(message: 'Service unavailable')
+          end
+
+          before do
+            diff_files = file_paths.map do |file_path|
+              instance_double(Gitlab::Diff::File, file_path: file_path)
+            end
+
+            allow(merge_request).to receive_message_chain(:diffs, :diff_files).and_return(diff_files)
+
+            exclusion_service = instance_double(::Ai::FileExclusionService)
+            allow(::Ai::FileExclusionService).to receive(:new).with(merge_request.project).and_return(exclusion_service)
+            allow(exclusion_service).to receive(:execute).with(file_paths).and_return(exclusion_service_result)
+          end
+
+          it 'does not include exclusion message when service fails' do
+            expect(completion).to receive(:update_progress_note).with(described_class.nothing_to_review_msg)
+
+            completion.execute
+          end
+
+          it 'does not track excluded files internal event' do
+            expect { completion.execute }
+              .not_to trigger_internal_events('excluded_files_from_duo_code_review')
+          end
+        end
+
+        context 'when merge request has no diff files' do
+          before do
+            allow(merge_request).to receive_message_chain(:diffs, :diff_files).and_return([])
+          end
+
+          it 'does not call FileExclusionService' do
+            expect(::Ai::FileExclusionService).not_to receive(:new)
+
+            completion.execute
+          end
+
+          it 'does not include exclusion message' do
+            expect(completion).to receive(:update_progress_note).with(described_class.nothing_to_review_msg)
+
+            completion.execute
+          end
+        end
+      end
+
+      context 'when use_duo_context_exclusion feature flag is disabled' do
+        before do
+          stub_feature_flags(use_duo_context_exclusion: false)
+
+          # Mock diff files
+          diff_files = [
+            instance_double(Gitlab::Diff::File, file_path: 'app/logs/application.log')
+          ]
+
+          allow(merge_request).to receive_message_chain(:diffs, :diff_files).and_return(diff_files)
+        end
+
+        it 'does not call FileExclusionService' do
+          expect(::Ai::FileExclusionService).not_to receive(:new)
+
+          completion.execute
+        end
+
+        it 'does not include exclusion message even with potential excluded files' do
+          expect(completion).to receive(:update_progress_note).with(described_class.nothing_to_review_msg)
+
+          completion.execute
+        end
+
+        it 'does not track excluded files internal event' do
+          expect { completion.execute }
+            .not_to trigger_internal_events('excluded_files_from_duo_code_review')
+        end
       end
     end
   end

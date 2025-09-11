@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe 'Trial Sign Up', :with_current_organization, :saas, feature_category: :acquisition do
+  include IdentityVerificationHelpers
+
   before do
     stub_application_setting(require_admin_approval_after_user_signup: false)
   end
@@ -75,11 +77,38 @@ RSpec.describe 'Trial Sign Up', :with_current_organization, :saas, feature_categ
     context 'when experiment `lightweight_trial_registration_redesign` is candidate', :js do
       include IdentityVerificationHelpers
 
+      let_it_be(:user) { create(:user) }
       let(:user_email) { new_user.email }
 
       before do
         stub_application_setting_enum('email_confirmation_setting', 'hard')
         stub_experiments(lightweight_trial_registration_redesign: :candidate)
+
+        # The groups_and_projects_controller (on `click_on 'Create project'`) is over
+        # the query limit threshold, so we have to adjust it.
+        # https://gitlab.com/gitlab-org/gitlab/-/issues/340302
+        allow(Gitlab::QueryLimiting::Transaction).to receive(:threshold).and_return(163)
+
+        subscription_portal_url = ::Gitlab::Routing.url_helpers.subscription_portal_url
+
+        stub_request(:post, "#{subscription_portal_url}/trials")
+
+        allow_next_instance_of(GitlabSubscriptions::CreateLeadService) do |service|
+          allow(service).to receive(:execute)
+            .and_return(ServiceResponse.success(
+              message: 'Trial applied',
+              payload: {
+                namespace: 1,
+                project: 1
+              }
+            ))
+        end
+
+        allow_next_instance_of(GitlabSubscriptions::Trials::ApplyTrialService) do |service|
+          allow(service).to receive(:execute).and_return(ServiceResponse.success)
+        end
+
+        allow(GitlabSubscriptions::Trials).to receive(:namespace_eligible?).and_return(true)
       end
 
       it 'goes through the experiment trial registration flow' do
@@ -110,9 +139,104 @@ RSpec.describe 'Trial Sign Up', :with_current_organization, :saas, feature_categ
         wait_for_all_requests
 
         # Step 4
-        # To be updated once Step 4 is completed in https://gitlab.com/gitlab-org/gitlab/-/issues/550313
         expect(page).to have_content('Welcome to GitLab')
+        expect(page).to have_content('Help us personalize your GitLab experience by answering a few questions')
         expect(page).to have_current_path(new_users_sign_up_trial_welcome_path)
+
+        wait_for_all_requests
+
+        fill_in 'first_name', with: 'John'
+        fill_in 'last_name', with: 'Doe'
+        fill_in 'company_name', with: 'My Company'
+
+        select 'United States of America', from: 'country'
+        wait_for_all_requests
+        select 'California', from: 'state'
+
+        fill_in 'group_name', with: 'My Group'
+        fill_in 'project_name', with: 'My Project'
+
+        click_button _('Continue to GitLab')
+
+        wait_for_all_requests
+
+        expect(page).to have_content('Get started')
+      end
+
+      it 'when model errors occur form can be resubmitted' do
+        sign_in(user)
+
+        visit new_users_sign_up_trial_welcome_path
+
+        fill_in 'first_name', with: 'John'
+        fill_in 'last_name', with: 'Doe'
+        fill_in 'company_name', with: 'My Company'
+
+        select 'United States of America', from: 'country'
+        wait_for_all_requests
+        select 'California', from: 'state'
+
+        fill_in 'group_name', with: 'My Group'
+        fill_in 'project_name', with: 'My Project*'
+
+        click_button _('Continue to GitLab')
+
+        expect(find_by_testid("group-name-input").disabled?).to be(true)
+
+        fill_in 'project_name', with: 'My Project'
+
+        group_count = Group.count
+        click_button _('Continue to GitLab')
+
+        wait_for_all_requests
+
+        expect(group_count).to eq(Group.count)
+      end
+
+      context 'when trial submission fails', :js do
+        let_it_be(:user) { create(:user) }
+
+        before do
+          allow_next_instance_of(GitlabSubscriptions::CreateLeadService) do |service|
+            allow(service).to receive(:execute)
+              .and_return(ServiceResponse.error(message: 'Trial failed'))
+          end
+        end
+
+        it 'can be retired successfully' do
+          sign_in(user)
+
+          visit new_users_sign_up_trial_welcome_path
+
+          fill_in 'first_name', with: 'John'
+          fill_in 'last_name', with: 'Doe'
+          fill_in 'company_name', with: 'My Company'
+
+          select 'United States of America', from: 'country'
+          wait_for_all_requests
+          select 'California', from: 'state'
+
+          fill_in 'group_name', with: 'My Group'
+          fill_in 'project_name', with: 'My Project'
+
+          click_button _('Continue to GitLab')
+
+          wait_for_all_requests
+
+          expect(page).to have_content("Trial registration unsuccessful")
+
+          allow(GitlabSubscriptions::Trials).to receive(:namespace_eligible?).with(Group.last).and_return(true)
+
+          allow_next_instance_of(GitlabSubscriptions::CreateLeadService) do |service|
+            allow(service).to receive(:execute).and_return(ServiceResponse.success(message: 'Trial applied'))
+          end
+
+          click_button _('Resubmit request')
+
+          wait_for_all_requests
+
+          expect(page).to have_content('Get started')
+        end
       end
     end
   end

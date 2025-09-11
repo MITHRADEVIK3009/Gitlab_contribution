@@ -51,15 +51,23 @@ module Search
         where(state: [:orphaned, :pending_deletion])
       end
 
-      scope :should_be_indexed, -> do
+      scope :should_be_indexed, -> { pending }
+      scope :should_be_reindexed, -> do
         indexable.joins(zoekt_index: :node).where("#{table_name}.schema_version != #{Node.table_name}.schema_version")
-          .or(pending)
+      end
+
+      scope :with_pending_or_processing_tasks, -> do
+        joins(:tasks).merge(Search::Zoekt::Task.pending_or_processing)
       end
 
       scope :for_zoekt_indices, ->(indices) { where(zoekt_index: indices) }
 
       scope :indexable, -> { where(state: INDEXABLE_STATES) }
       scope :searchable, -> { where(state: SEARCHABLE_STATES) }
+
+      def self.minimum_schema_version
+        searchable.minimum(:schema_version)
+      end
 
       # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- Limit is on the call. It is temporary debugging code.
       # rubocop:disable Metrics/AbcSize -- Temporary debugging code.

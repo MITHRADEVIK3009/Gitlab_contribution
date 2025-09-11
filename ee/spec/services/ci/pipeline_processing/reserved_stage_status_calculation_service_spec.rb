@@ -4,7 +4,6 @@ require 'spec_helper'
 
 RSpec.describe Ci::PipelineProcessing::ReservedStageStatusCalculationService, '#execute', feature_category: :continuous_integration do
   using RSpec::Parameterized::TableSyntax
-
   let_it_be(:project) { create(:project, :repository) }
   let_it_be_with_reload(:pipeline) { create(:ci_empty_pipeline, ref: 'master', project: project) }
 

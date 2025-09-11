@@ -27,6 +27,7 @@ import WorkItemChangeTypeModal from 'ee_else_ce/work_items/components/work_item_
 import {
   sprintfWorkItem,
   BASE_ALLOWED_CREATE_TYPES,
+  CREATION_CONTEXT_RELATED_ITEM,
   STATE_CLOSED,
   WORK_ITEM_TYPE_NAME_KEY_RESULT,
   WORK_ITEM_TYPE_NAME_OBJECTIVE,
@@ -44,11 +45,10 @@ import CreateWorkItemModal from './create_work_item_modal.vue';
 import MoveWorkItemModal from './move_work_item_modal.vue';
 
 export default {
+  CREATION_CONTEXT_RELATED_ITEM,
   i18n: {
     enableConfidentiality: s__('WorkItem|Turn on confidentiality'),
     disableConfidentiality: s__('WorkItem|Turn off confidentiality'),
-    confidentialityEnabled: s__('WorkItem|Confidentiality turned on.'),
-    confidentialityDisabled: s__('WorkItem|Confidentiality turned off.'),
     confidentialParentTooltip: s__(
       'WorkItem|Child items of a confidential parent must be confidential. Turn off confidentiality on the parent item first.',
     ),
@@ -381,11 +381,6 @@ export default {
     isEpic() {
       return this.workItemType === WORK_ITEM_TYPE_NAME_EPIC;
     },
-    confidentialityToggledText() {
-      return this.isConfidential
-        ? this.$options.i18n.confidentialityDisabled
-        : this.$options.i18n.confidentialityEnabled;
-    },
     showChangeType() {
       return !this.isEpic && this.canUpdateMetadata;
     },
@@ -435,7 +430,6 @@ export default {
     },
     async handleToggleWorkItemConfidentiality() {
       this.track('click_toggle_work_item_confidentiality');
-      const message = this.confidentialityToggledText;
       this.$emit('toggleWorkItemConfidentiality', !this.isConfidential);
 
       await nextTick();
@@ -447,7 +441,6 @@ export default {
       }
 
       this.closeDropdown();
-      toast(message);
     },
     handleDelete() {
       this.$refs.modal.show();
@@ -820,7 +813,7 @@ export default {
         </gl-disclosure-dropdown-item>
         <gl-disclosure-dropdown-item
           data-testid="sidebar-toggle-action"
-          class="work-item-container-xs-hidden js-sidebar-toggle-action gl-hidden md:gl-block"
+          class="work-item-container-xs-hidden js-sidebar-toggle-action gl-hidden @md/panel:gl-block"
           @action="$emit('toggleSidebar')"
         >
           <template #list-item>
@@ -840,6 +833,7 @@ export default {
       ref="modal"
       modal-id="work-item-confirm-delete"
       data-testid="work-item-confirm-delete"
+      modal-class="gl-@container"
       :title="i18n.deleteWorkItem"
       :ok-title="i18n.deleteWorkItem"
       ok-variant="danger"
@@ -852,6 +846,7 @@ export default {
     <create-work-item-modal
       :allowed-work-item-types="allowedWorkItemTypes"
       :always-show-work-item-type-select="!isGroup"
+      :creation-context="$options.CREATION_CONTEXT_RELATED_ITEM"
       :full-path="fullPath"
       :visible="isCreateWorkItemModalVisible"
       :related-item="relatedItemData"

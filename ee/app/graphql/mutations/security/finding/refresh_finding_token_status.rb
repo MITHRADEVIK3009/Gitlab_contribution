@@ -4,6 +4,9 @@ module Mutations
   module Security
     module Finding
       class RefreshFindingTokenStatus < BaseMutation
+        # We will deprecate this mutation in 18.3
+        # See https://gitlab.com/gitlab-org/gitlab/-/merge_requests/200878#note_2694064620
+
         graphql_name 'RefreshFindingTokenStatus'
 
         include Gitlab::Graphql::Authorize::AuthorizeResource
@@ -30,12 +33,10 @@ module Mutations
 
           ::Security::SecretDetection::UpdateTokenStatusService
             .new
-            .execute_for_finding(finding.id)
+            .execute_for_vulnerability_finding(finding.id)
 
           token_status = finding.reset.finding_token_status
-          unless token_status
-            return { errors: [], finding_token_status: "Token status not found for finding #{finding.id}" }
-          end
+          return { errors: ["Token status not found."], finding_token_status: nil } unless token_status
 
           { errors: [], finding_token_status: token_status }
         end

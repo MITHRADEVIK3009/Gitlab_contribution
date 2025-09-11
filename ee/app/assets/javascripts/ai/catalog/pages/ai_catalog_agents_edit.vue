@@ -20,7 +20,7 @@ export default {
   },
   data() {
     return {
-      errorMessages: [],
+      errors: [],
       isSubmitting: false,
     };
   },
@@ -39,6 +39,7 @@ export default {
         systemPrompt: this.aiCatalogAgent.latestVersion?.systemPrompt,
         userPrompt: this.aiCatalogAgent.latestVersion?.userPrompt,
         public: this.aiCatalogAgent.public,
+        tools: this.aiCatalogAgent.latestVersion?.tools?.nodes.map((t) => t.id) || [],
       };
     },
   },
@@ -47,18 +48,12 @@ export default {
       this.isSubmitting = true;
       this.resetErrorMessages();
       try {
-        const { name, description, userPrompt, systemPrompt } = formValues;
-
         const { data } = await this.$apollo.mutate({
           mutation: updateAiCatalogAgent,
           variables: {
             input: {
+              ...formValues,
               id: this.aiCatalogAgent.id,
-              name,
-              description,
-              userPrompt,
-              systemPrompt,
-              public: formValues.public,
             },
           },
         });
@@ -66,7 +61,7 @@ export default {
         if (data) {
           const { errors } = data.aiCatalogAgentUpdate;
           if (errors.length > 0) {
-            this.errorMessages = errors;
+            this.errors = errors;
             return;
           }
 
@@ -77,14 +72,14 @@ export default {
           });
         }
       } catch (error) {
-        this.errorMessages = [s__('AICatalog|The agent could not be updated. Please try again.')];
+        this.errors = [s__('AICatalog|The agent could not be updated. Try again.')];
         Sentry.captureException(error);
       } finally {
         this.isSubmitting = false;
       }
     },
     resetErrorMessages() {
-      this.errorMessages = [];
+      this.errors = [];
     },
   },
 };
@@ -92,16 +87,19 @@ export default {
 
 <template>
   <div>
-    <page-heading :heading="pageTitle" />
-    <p>
-      {{ s__('AICatalog|Modify the agent settings and configuration.') }}
-    </p>
+    <page-heading :heading="pageTitle">
+      <template #description>
+        <div class="gl-border-b gl-pb-3">
+          {{ s__('AICatalog|Modify the agent settings and configuration.') }}
+        </div>
+      </template>
+    </page-heading>
     <ai-catalog-agent-form
       mode="edit"
-      :error-messages="errorMessages"
+      :errors="errors"
       :initial-values="initialValues"
       :is-loading="isSubmitting"
-      @dismiss-error="resetErrorMessages"
+      @dismiss-errors="resetErrorMessages"
       @submit="handleSubmit"
     />
   </div>

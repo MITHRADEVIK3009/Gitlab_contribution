@@ -41,11 +41,15 @@ export default async (el, dashboardType) => {
     securityDashboardEmptySvgPath,
     instanceDashboardSettingsPath,
     vulnerabilitiesPdfExportEndpoint,
+    newVulnerabilityPath,
+    groupSecurityVulnerabilitiesPath,
+    projectSecurityVulnerabilitiesPath,
   } = el.dataset;
 
   const hasProjects = parseBoolean(el.dataset.hasProjects);
   const hasVulnerabilities = parseBoolean(el.dataset.hasVulnerabilities);
   const hideThirdPartyOffers = parseBoolean(el.dataset.hideThirdPartyOffers);
+  const canAdminVulnerability = parseBoolean(el.dataset.canAdminVulnerability);
   const provide = {
     emptyStateSvgPath,
     groupFullPath,
@@ -54,7 +58,10 @@ export default async (el, dashboardType) => {
     securityDashboardEmptySvgPath,
     instanceDashboardSettingsPath,
     vulnerabilitiesPdfExportEndpoint,
+    canAdminVulnerability,
+    newVulnerabilityPath,
     dashboardType,
+    securityVulnerabilitiesPath: null,
   };
 
   let props;
@@ -72,6 +79,7 @@ export default async (el, dashboardType) => {
       const { default: GroupSecurityDashboardNew } = await import(
         './components/shared/group_security_dashboard_new.vue'
       );
+      provide.securityVulnerabilitiesPath = groupSecurityVulnerabilitiesPath;
       component = GroupSecurityDashboardNew;
     } else {
       component = SecurityDashboard;
@@ -94,6 +102,7 @@ export default async (el, dashboardType) => {
     if (!hasVulnerabilities) {
       component = ReportNotConfiguredProject;
     } else if (isProjectSecurityDashboardNewEnabled && hasAccessAdvancedVulnerabilityManagement) {
+      provide.securityVulnerabilitiesPath = projectSecurityVulnerabilitiesPath;
       const { default: ProjectSecurityDashboardNew } = await import(
         './components/shared/project_security_dashboard_new.vue'
       );

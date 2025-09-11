@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :duo_workflow do
+RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :agent_foundations do
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, :repository, group: group) }
   let_it_be(:developer) { create(:user, developer_of: project) }
@@ -23,13 +23,18 @@ RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :duo_
     }
   end
 
+  before do
+    stub_feature_flags(ci_validate_config_options: false)
+  end
+
   shared_examples "success" do
     it 'creates a workload to execute workflow with the correct definition' do
       shadowed_project = project
-      expect(Ci::Workloads::RunWorkloadService).to receive(:new) do |project:, workload_definition:, **_kwargs|
+      expect(Ci::Workloads::RunWorkloadService).to receive(:new).and_wrap_original do |method, **kwargs|
+        project = kwargs[:project]
         expect(project).to eq(shadowed_project)
-        expect(workload_definition.image).to eq("example.com/example-image:latest")
-      end.and_call_original
+        method.call(**kwargs)
+      end
 
       expect(execute).to be_success
 
@@ -41,18 +46,6 @@ RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :duo_
       expect(workload.branch_name).to start_with('workloads/')
       expect(workload.branch_name).to start_with('workloads/')
     end
-
-    context 'when image is not provided' do
-      let(:image) { nil }
-
-      it 'executes the workflow with the default image' do
-        expect(Ci::Workloads::RunWorkloadService).to receive(:new) do |workload_definition:, **_kwargs|
-          expect(workload_definition.image).to eq(described_class::IMAGE)
-        end.and_call_original
-
-        expect(execute).to be_success
-      end
-    end
   end
 
   shared_examples 'failure' do
@@ -63,17 +56,140 @@ RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :duo_
     end
   end
 
+  shared_examples 'successful flow config' do
+    let(:flow_config) do
+      { 'version' => 'experimental', 'environment' => 'remote' }
+    end
+
+    let(:schema_version) { 'experimental' }
+
+    context 'when flow_config is provided' do
+      let(:params) do
+        super().merge(
+          flow_config: flow_config,
+          flow_config_schema_version: schema_version
+        )
+      end
+
+      it 'sets DUO_WORKFLOW_FLOW_CONFIG as JSON string and DUO_WORKFLOW_FLOW_CONFIG_SCHEMA_VERSION' do
+        expect(Ci::Workloads::RunWorkloadService)
+          .to receive(:new).and_wrap_original do |method, **kwargs|
+          workload_definition = kwargs[:workload_definition]
+          variables = workload_definition.variables
+
+          expect(variables[:DUO_WORKFLOW_FLOW_CONFIG]).to eq(::Gitlab::Json.dump(flow_config))
+          expect(variables[:DUO_WORKFLOW_FLOW_CONFIG_SCHEMA_VERSION]).to eq(schema_version)
+          method.call(**kwargs)
+        end
+
+        expect(execute).to be_success
+      end
+    end
+
+    context 'when flow_config is not provided' do
+      it 'sets DUO_WORKFLOW_FLOW_CONFIG as empty string and DUO_WORKFLOW_FLOW_CONFIG_SCHEMA_VERSION as nil' do
+        expect(Ci::Workloads::RunWorkloadService)
+          .to receive(:new).and_wrap_original do |method, **kwargs|
+          workload_definition = kwargs[:workload_definition]
+          variables = workload_definition.variables
+
+          expect(variables[:DUO_WORKFLOW_FLOW_CONFIG]).to be_nil
+          expect(variables[:DUO_WORKFLOW_FLOW_CONFIG_SCHEMA_VERSION]).to be_nil
+          method.call(**kwargs)
+        end
+
+        expect(execute).to be_success
+      end
+    end
+
+    context 'when flow_config is not in Hash format' do
+      let(:params) do
+        super().merge(
+          flow_config: "flow_config",
+          flow_config_schema_version: schema_version
+        )
+      end
+
+      it 'sets DUO_WORKFLOW_FLOW_CONFIG as nil' do
+        expect(Ci::Workloads::RunWorkloadService)
+          .to receive(:new).and_wrap_original do |method, **kwargs|
+          workload_definition = kwargs[:workload_definition]
+          variables = workload_definition.variables
+
+          expect(variables[:DUO_WORKFLOW_FLOW_CONFIG]).to be_nil
+
+          method.call(**kwargs)
+        end
+
+        expect(execute).to be_success
+      end
+    end
+  end
+
+  shared_examples 'additional context' do
+    let(:additional_context) do
+      [
+        {
+          Category: "agent_user_environment",
+          Content: "some content",
+          Metadata: "{}"
+        }
+      ]
+    end
+
+    context 'when additional_context is provided' do
+      let(:params) do
+        super().merge(additional_context: additional_context)
+      end
+
+      it 'sets DUO_WORKFLOW_ADDITIONAL_CONTEXT_CONTENT as JSON string' do
+        expect(Ci::Workloads::RunWorkloadService)
+          .to receive(:new).and_wrap_original do |method, **kwargs|
+          workload_definition = kwargs[:workload_definition]
+          variables = workload_definition.variables
+
+          expect(variables[:DUO_WORKFLOW_ADDITIONAL_CONTEXT_CONTENT]).to eq(
+            ::Gitlab::Json.dump(additional_context)
+          )
+          method.call(**kwargs)
+        end
+
+        expect(execute).to be_success
+      end
+    end
+
+    context 'when additional_context is not provided' do
+      it 'sets DUO_WORKFLOW_ADDITIONAL_CONTEXT_CONTENT as empty array' do
+        expect(Ci::Workloads::RunWorkloadService)
+          .to receive(:new).and_wrap_original do |method, **kwargs|
+          workload_definition = kwargs[:workload_definition]
+          variables = workload_definition.variables
+
+          expect(variables[:DUO_WORKFLOW_ADDITIONAL_CONTEXT_CONTENT]).to eq("[]")
+          method.call(**kwargs)
+        end
+
+        expect(execute).to be_success
+      end
+    end
+  end
+
   subject(:execute) { described_class.new(workflow: workflow, params: params).execute }
 
   context 'with workflow enablement checks' do
     using RSpec::Parameterized::TableSyntax
-    where(:duo_workflow_ff, :duo_workflow_in_ci_ff, :duo_features_enabled, :current_user, :shared_examples) do
-      false | false | true   | ref(:maintainer) | 'failure'
-      true  | false | true   | ref(:developer)  | 'failure'
-      false | true  | true   | ref(:developer)  | 'failure'
-      true  | true  | true   | ref(:maintainer) | 'success'
-      true  | true  | true   | ref(:reporter)   | 'failure'
-      true  | true  | false  | ref(:developer)  | 'failure'
+    where(:duo_workflow_ff, :duo_workflow_in_ci_ff, :duo_features_enabled, :duo_remote_flows_enabled, :current_user,
+      :shared_examples) do
+      false | false | true  | true  | ref(:maintainer) | 'failure'
+      true  | false | true  | true  | ref(:developer)  | 'failure'
+      false | true  | true  | true  | ref(:developer)  | 'failure'
+      true  | true  | true  | false | ref(:maintainer) | 'failure'
+      true  | true  | true  | true  | ref(:maintainer) | 'success'
+      true  | true  | true  | true  | ref(:reporter)   | 'failure'
+      true  | true  | false | true  | ref(:developer)  | 'failure'
+      true  | true  | false | false | ref(:developer)  | 'failure'
+      true  | true  | true  | true  | ref(:maintainer) | 'successful flow config'
+      true  | true  | true  | true  | ref(:developer) | 'additional context'
     end
 
     with_them do
@@ -81,7 +197,8 @@ RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :duo_
         stub_feature_flags(duo_workflow: duo_workflow_ff, duo_workflow_in_ci: duo_workflow_in_ci_ff)
         allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :duo_workflow).and_return(true)
         allow(current_user).to receive(:allowed_to_use?).and_return(true)
-        project.project_setting.update!(duo_features_enabled: duo_features_enabled)
+        project.project_setting.update!(duo_features_enabled: duo_features_enabled,
+          duo_remote_flows_enabled: duo_remote_flows_enabled)
         workflow.update!(user: current_user)
       end
 
@@ -114,7 +231,7 @@ RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :duo_
       allow_next_instance_of(Ci::CreatePipelineService) do |instance|
         allow(instance).to receive(:execute).and_return(service_response)
       end
-      project.project_setting.update!(duo_features_enabled: true)
+      project.project_setting.update!(duo_features_enabled: true, duo_remote_flows_enabled: true)
     end
 
     it 'does not start a pipeline to execute workflow' do
@@ -129,13 +246,16 @@ RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :duo_
 
     before do
       params[:use_service_account] = true
-      settings_double = instance_double(::Ai::Setting, duo_workflow_service_account_user: service_account)
+      settings_double = instance_double(::Ai::Setting,
+        duo_workflow_service_account_user: service_account,
+        duo_agent_platform_service_url: 'http://agent-platform-url:50052'
+      )
       allow(::Ai::Setting).to receive(:instance).and_return(settings_double)
       allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :duo_workflow).and_return(true)
       # rubocop:disable RSpec/AnyInstanceOf -- not the next instance
       allow_any_instance_of(User).to receive(:allowed_to_use?).and_return(true)
       # rubocop:enable RSpec/AnyInstanceOf
-      project.project_setting.update!(duo_features_enabled: true)
+      project.project_setting.update!(duo_features_enabled: true, duo_remote_flows_enabled: true)
 
       mock_workload = instance_double(Ci::Workloads::Workload, id: 123)
 
@@ -144,10 +264,6 @@ RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :duo_
       ) do |service|
         allow(service).to receive(:execute).and_return(ServiceResponse.success(payload: mock_workload))
       end
-    end
-
-    after do
-      params[:use_service_account] = false
     end
 
     it 'creates developer authorization for service account' do
@@ -166,7 +282,7 @@ RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :duo_
       # rubocop:disable RSpec/AnyInstanceOf -- not the next instance
       allow_any_instance_of(User).to receive(:allowed_to_use?).and_return(true)
       # rubocop:enable RSpec/AnyInstanceOf
-      project.project_setting.update!(duo_features_enabled: true)
+      project.project_setting.update!(duo_features_enabled: true, duo_remote_flows_enabled: true)
     end
 
     it 'passes source_branch to RunWorkloadService when provided' do
@@ -186,6 +302,136 @@ RSpec.describe ::Ai::DuoWorkflows::StartWorkflowService, feature_category: :duo_
       ).and_call_original
 
       expect(execute).to be_success
+    end
+  end
+
+  context 'with custom image configuration' do
+    let(:custom_image) { 'registry.gitlab.com/custom/image:v1.0' }
+    let(:duo_config) { instance_double(::Gitlab::DuoAgentPlatform::Config) }
+
+    before do
+      allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :duo_workflow).and_return(true)
+      allow(maintainer).to receive(:allowed_to_use?).and_return(true)
+      project.project_setting.update!(duo_features_enabled: true, duo_remote_flows_enabled: true)
+      allow(::Gitlab::DuoAgentPlatform::Config).to receive(:new).with(project).and_return(duo_config)
+    end
+
+    context 'when .gitlab/duo/agent-config.yml exists with valid configuration' do
+      before do
+        allow(duo_config).to receive_messages(valid?: true, default_image: custom_image)
+      end
+
+      context 'when workflow has no image specified' do
+        let(:image) { nil }
+
+        it 'uses the configured image from .gitlab/duo/agent-config.yml' do
+          expect(Ci::Workloads::RunWorkloadService)
+            .to receive(:new).and_wrap_original do |method, **kwargs|
+            workload_definition = kwargs[:workload_definition]
+            expect(workload_definition.image).to eq(custom_image)
+            method.call(**kwargs)
+          end
+
+          expect(execute).to be_success
+        end
+      end
+
+      context 'when workflow already has an image specified' do
+        let(:image) { 'workflow-specific-image:latest' }
+
+        it 'prefers the workflow image over the configured image' do
+          expect(Ci::Workloads::RunWorkloadService)
+            .to receive(:new).and_wrap_original do |method, **kwargs|
+            workload_definition = kwargs[:workload_definition]
+            expect(workload_definition.image).to eq(image)
+            method.call(**kwargs)
+          end
+
+          expect(execute).to be_success
+        end
+      end
+    end
+
+    context 'when .gitlab/duo/agent-config.yml exists but has no default_image' do
+      before do
+        allow(duo_config).to receive_messages(valid?: true, default_image: nil)
+      end
+
+      let(:image) { nil }
+
+      it 'falls back to the default IMAGE constant' do
+        expect(Ci::Workloads::RunWorkloadService)
+          .to receive(:new).and_wrap_original do |method, **kwargs|
+          workload_definition = kwargs[:workload_definition]
+          expect(workload_definition.image).to eq(described_class::IMAGE)
+          method.call(**kwargs)
+        end
+
+        expect(execute).to be_success
+      end
+    end
+  end
+
+  context 'with image priority' do
+    let(:workflow_image) { 'workflow-image:latest' }
+    let(:config_image) { 'config-image:latest' }
+    let(:duo_config) { instance_double(::Gitlab::DuoAgentPlatform::Config) }
+
+    before do
+      allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :duo_workflow).and_return(true)
+      allow(maintainer).to receive(:allowed_to_use?).and_return(true)
+      project.project_setting.update!(duo_features_enabled: true, duo_remote_flows_enabled: true)
+      allow(::Gitlab::DuoAgentPlatform::Config).to receive(:new).with(project).and_return(duo_config)
+      allow(duo_config).to receive_messages(valid?: true, default_image: config_image)
+    end
+
+    context 'when workflow image is present' do
+      let(:image) { workflow_image }
+
+      it 'uses the workflow image' do
+        expect(Ci::Workloads::RunWorkloadService)
+          .to receive(:new).and_wrap_original do |method, **kwargs|
+          workload_definition = kwargs[:workload_definition]
+          expect(workload_definition.image).to eq(workflow_image)
+          method.call(**kwargs)
+        end
+
+        expect(execute).to be_success
+      end
+    end
+
+    context 'when only config image is present' do
+      let(:image) { nil }
+
+      it 'uses the config image' do
+        expect(Ci::Workloads::RunWorkloadService)
+          .to receive(:new).and_wrap_original do |method, **kwargs|
+          workload_definition = kwargs[:workload_definition]
+          expect(workload_definition.image).to eq(config_image)
+          method.call(**kwargs)
+        end
+
+        expect(execute).to be_success
+      end
+    end
+
+    context 'when neither workflow nor config image are present' do
+      let(:image) { nil }
+
+      before do
+        allow(duo_config).to receive(:default_image).and_return(nil)
+      end
+
+      it 'uses the default IMAGE constant' do
+        expect(Ci::Workloads::RunWorkloadService)
+          .to receive(:new).and_wrap_original do |method, **kwargs|
+          workload_definition = kwargs[:workload_definition]
+          expect(workload_definition.image).to eq(described_class::IMAGE)
+          method.call(**kwargs)
+        end
+
+        expect(execute).to be_success
+      end
     end
   end
 end

@@ -30,6 +30,15 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt_cache_disabled, :zoekt_set
     zoekt_ensure_project_indexed!(project_2)
   end
 
+  describe '#initialize' do
+    context 'when options has search_level' do
+      it 'raises an error' do
+        expect { described_class.new(nil, 'test', nil, search_level: :project) }
+          .to raise_error('Specifying search level is not supported. Pass group_id or project_id instead.')
+      end
+    end
+  end
+
   describe '#objects' do
     using RSpec::Parameterized::TableSyntax
     let(:query) { 'use.*egex' }
@@ -56,8 +65,9 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt_cache_disabled, :zoekt_set
             current_user: user,
             page: 1,
             per_page: described_class::DEFAULT_PER_PAGE,
-            project_ids: [], # TODO: https://gitlab.com/gitlab-org/gitlab/-/issues/557418
             max_per_page: described_class::DEFAULT_PER_PAGE * 2,
+            project_id: nil,
+            group_id: nil,
             search_mode: :regex,
             multi_match: nil
           ).and_call_original
@@ -75,8 +85,9 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt_cache_disabled, :zoekt_set
             current_user: user,
             page: 1,
             per_page: described_class::DEFAULT_PER_PAGE,
-            project_ids: [],
             max_per_page: described_class::DEFAULT_PER_PAGE * 2,
+            project_id: nil,
+            group_id: nil,
             search_mode: :regex,
             multi_match: an_instance_of(Search::Zoekt::MultiMatch)
           ).and_call_original
@@ -133,11 +144,11 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt_cache_disabled, :zoekt_set
         end
 
         context 'when a node id is not specified' do
-          context 'and traversal ids feature flag is disabled' do
+          context 'and traversal ids feature is unavailable' do
             let(:limit_projects) { ::Project.id_in([project_1.id]) }
 
             before do
-              stub_feature_flags(zoekt_traversal_id_queries: false)
+              stub_zoekt_features(traversal_id_search: false)
             end
 
             it 'calls search on Gitlab::Search::Zoekt::Client with correct parameters' do
@@ -462,8 +473,8 @@ RSpec.describe ::Search::Zoekt::SearchResults, :zoekt_cache_disabled, :zoekt_set
       'asdfg'     | false | true  | 0
       '# good'    | true  | false | 134
       '# good'    | true  | true  | 564
-      '# good'    | false | false | 134
-      '# good'    | false | true  | 564
+      '# good'    | false | false | 50
+      '# good'    | false | true  | 105
     end
 
     with_them do

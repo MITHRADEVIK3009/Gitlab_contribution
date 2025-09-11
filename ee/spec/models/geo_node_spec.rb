@@ -18,7 +18,7 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model, feature_category: :g
   let(:api_version) { API::API.version }
 
   context 'associations' do
-    it { is_expected.to belong_to(:oauth_application).class_name('Doorkeeper::Application').dependent(:destroy).autosave(true) }
+    it { is_expected.to belong_to(:oauth_application).class_name('Authn::OauthApplication').dependent(:destroy).autosave(true) }
 
     it { is_expected.to have_many(:geo_node_namespace_links) }
     it { is_expected.to have_many(:namespaces).through(:geo_node_namespace_links) }
@@ -206,7 +206,7 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model, feature_category: :g
 
             expect do
               expect(primary_node).to be_valid
-            end.to change(Doorkeeper::Application, :count).by(-1)
+            end.to change(Authn::OauthApplication, :count).by(-1)
 
             expect(primary_node.oauth_application).to be_nil
           end
@@ -734,7 +734,7 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model, feature_category: :g
   end
 
   describe '#selective_sync?' do
-    subject { node.selective_sync? }
+    subject(:selective_sync?) { node.selective_sync? }
 
     it 'returns true when selective sync is by namespaces' do
       node.update!(selective_sync_type: 'namespaces')
@@ -756,6 +756,49 @@ RSpec.describe GeoNode, :request_store, :geo, type: :model, feature_category: :g
       )
 
       is_expected.to be_falsy
+    end
+
+    it 'returns false when selective_sync_type is nil' do
+      node.update!(selective_sync_type: nil)
+
+      is_expected.to be_falsy
+    end
+
+    it 'raises when selective_sync_type is invalid' do
+      node.selective_sync_type = 'invalid_type'
+
+      expect { selective_sync? }.to raise_error(Geo::Errors::UnknownSelectiveSyncType, /Selective sync type is not known: invalid_type/)
+    end
+  end
+
+  describe '#namespaces_for_group_owned_replicables' do
+    subject(:namespace_ids_for_group_owned_replicables) { node.namespaces_for_group_owned_replicables.pluck(:id) }
+
+    context 'when selective sync is disabled' do
+      it 'raises an error' do
+        expect { namespace_ids_for_group_owned_replicables }
+          .to raise_error('This scope should not be needed without selective sync')
+      end
+    end
+
+    context 'when selective sync is by shards' do
+      it 'returns namespaces for projects in selected shards' do
+        project = create(:project)
+        node.update!(selective_sync_type: 'shards', selective_sync_shards: [project.repository_storage])
+
+        is_expected.to contain_exactly(project.namespace_id)
+      end
+    end
+
+    context 'when selective sync is by namespace' do
+      it 'returns the selected namespace and its descendants' do
+        selected_namespace = create(:group)
+        child_namespace = create(:group, parent: selected_namespace)
+
+        node.update!(selective_sync_type: 'namespaces', namespaces: [selected_namespace])
+
+        is_expected.to contain_exactly(selected_namespace.id, child_namespace.id)
+      end
     end
   end
 

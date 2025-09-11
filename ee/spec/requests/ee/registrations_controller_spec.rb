@@ -4,6 +4,7 @@ require 'spec_helper'
 
 RSpec.describe RegistrationsController, :with_current_organization, type: :request, feature_category: :system_access do
   include SessionHelpers
+  include IdentityVerificationHelpers
 
   let_it_be(:user_attrs) do
     build_stubbed(:user).slice(:first_name, :last_name, :username, :email, :password)
@@ -249,24 +250,6 @@ RSpec.describe RegistrationsController, :with_current_organization, type: :reque
 
           created_user = User.find_by(email: user_attrs[:email])
           expect(created_user.onboarding_in_progress).to be_truthy
-        end
-
-        it 'step_url points to trial welcome path' do
-          create_user
-          user = User.find_by_username(user_attrs[:username])
-          expect(user.onboarding_status[:step_url]).to eq(users_sign_up_welcome_path)
-        end
-
-        context 'with LightweightTrialRegistrationRedesignExperiment candidate experience' do
-          before do
-            stub_experiments(lightweight_trial_registration_redesign: :candidate)
-          end
-
-          it 'step_url points to trial welcome path' do
-            create_user
-            user = User.find_by_username(user_attrs[:username])
-            expect(user.onboarding_status[:step_url]).to eq(new_users_sign_up_trial_welcome_path)
-          end
         end
 
         context 'and the user is eligible to be an enterprise user', :saas do

@@ -88,6 +88,14 @@ module EE
         @subject.feature_available?(:security_dashboard)
       end
 
+      condition(:dependency_scanning_enabled, scope: :subject) do
+        @subject.feature_available?(:dependency_scanning)
+      end
+
+      condition(:license_scanning_enabled, scope: :subject) do
+        @subject.feature_available?(:license_scanning)
+      end
+
       condition(:security_inventory_available, scope: :subject) do
         @subject.licensed_feature_available?(:security_inventory) &&
           ::Feature.enabled?(:security_inventory_dashboard, @subject.root_ancestor)
@@ -103,13 +111,6 @@ module EE
 
       condition(:no_active_sso_session) do
         ::Gitlab::Auth::GroupSaml::SessionEnforcer.new(@user, @subject).access_restricted?
-      end
-
-      condition(:sso_enforced, scope: :subject) do
-        saml_provider = @subject.root_ancestor.saml_provider
-        next false unless saml_provider
-
-        saml_provider.enabled? && saml_provider.enforced_sso?
       end
 
       condition(:ip_enforcement_prevents_access, scope: :subject) do
@@ -292,8 +293,6 @@ module EE
       end
 
       condition(:agentic_chat_allowed_for_group, scope: :subject) do
-        next true unless ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
-
         ::Gitlab::Llm::StageCheck.available?(@subject, :agentic_chat)
       end
 
@@ -466,11 +465,8 @@ module EE
 
       rule { (reporter | admin) & cycle_analytics_available }.policy do
         enable :admin_value_stream
-        enable :create_group_stage
-        enable :delete_group_stage
         enable :read_cycle_analytics
         enable :read_group_stage
-        enable :update_group_stage
         enable :view_type_of_work_charts
       end
 
@@ -631,10 +627,20 @@ module EE
         enable :update_security_orchestration_policy_project
       end
 
-      rule { security_dashboard_enabled & (auditor | developer) }.policy do
+      rule { auditor | can?(:developer_access) }.policy do
         enable :read_dependency
         enable :read_vulnerability
+        enable :read_licenses
       end
+
+      rule { custom_role_enables_read_dependency }.policy do
+        enable :read_dependency
+        enable :read_licenses
+      end
+
+      rule { ~dependency_scanning_enabled }.prevent :read_dependency
+
+      rule { ~license_scanning_enabled }.prevent :read_licenses
 
       rule { security_dashboard_enabled & can?(:maintainer_access) }.policy do
         enable :admin_vulnerability
@@ -648,10 +654,6 @@ module EE
 
       rule { ~security_inventory_available }.prevent :read_security_inventory
 
-      rule { custom_role_enables_read_dependency }.policy do
-        enable :read_dependency
-      end
-
       rule { custom_role_enables_read_vulnerability }.policy do
         enable :read_vulnerability
       end
@@ -659,6 +661,11 @@ module EE
       rule { custom_role_enables_admin_vulnerability }.policy do
         enable :admin_vulnerability
         enable :read_security_inventory
+      end
+
+      rule { ~security_dashboard_enabled }.policy do
+        prevent :read_vulnerability
+        prevent :admin_vulnerability
       end
 
       rule { custom_role_enables_admin_security_testing }.policy do
@@ -818,10 +825,6 @@ module EE
         enable :read_vulnerability
       end
 
-      rule { can?(:read_dependency) }.policy do
-        enable :read_licenses
-      end
-
       rule { custom_role_enables_admin_runners }.policy do
         enable :admin_runners
         enable :create_runners
@@ -962,10 +965,6 @@ module EE
 
       rule { can?(:read_group) & duo_features_enabled }.enable :access_duo_features
 
-      rule { can?(:admin_group_member) & sso_enforced }.policy do
-        enable :read_saml_user
-      end
-
       rule { supports_saved_replies & guest }.enable :read_saved_replies
 
       rule { supports_saved_replies & developer }.policy do
@@ -1069,6 +1068,43 @@ module EE
       end
 
       rule { can?(:admin_group) & group_model_selection_enabled }.enable :admin_group_model_selection
+
+      rule { archived & archive_group_enabled }.policy do
+        prevent :admin_custom_field
+        prevent :admin_epic
+        prevent :admin_epic_board
+        prevent :admin_epic_board_list
+        prevent :admin_iteration
+        prevent :admin_iteration_cadence
+        prevent :admin_member_role
+        prevent :admin_value_stream
+        prevent :admin_vulnerability
+        prevent :admin_web_hook
+        prevent :admin_wiki
+        prevent :bulk_admin_epic
+        prevent :create_epic
+        prevent :create_iteration
+        prevent :create_iteration_cadence
+        prevent :create_saved_replies
+        prevent :create_service_account
+        prevent :create_vulnerability_export
+        prevent :create_wiki
+        prevent :rollover_issues
+        prevent :set_epic_created_at
+        prevent :set_epic_updated_at
+        prevent :update_approval_rule
+        prevent :update_epic
+        prevent :update_runner
+        prevent :update_saved_replies
+        prevent :update_security_orchestration_policy_project
+        prevent :update_wiki
+      end
+
+      rule { archived & archive_group_enabled & ~group_scheduled_for_deletion }.policy do
+        prevent :destroy_epic
+        prevent :destroy_saved_replies
+        prevent :destroy_wiki
+      end
     end
 
     override :lookup_access_level!

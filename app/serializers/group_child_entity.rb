@@ -17,6 +17,10 @@ class GroupChildEntity < Grape::Entity
     can_edit?
   end
 
+  expose :can_archive do |_instance|
+    can_archive?
+  end
+
   expose :edit_path do |instance|
     # We know `type` will be one either `project` or `group`.
     # The `edit_polymorphic_path` helper would try to call the path helper
@@ -78,9 +82,7 @@ class GroupChildEntity < Grape::Entity
     end
   end
 
-  expose :can_remove, unless: ->(_instance, _options) { project? } do |group|
-    can?(request.current_user, :admin_group, group)
-  end
+  expose :can_remove?, as: :can_remove
 
   expose :number_users_with_delimiter, unless: ->(_instance, _options) { project? } do |instance|
     number_with_delimiter(instance.member_count)
@@ -138,6 +140,23 @@ class GroupChildEntity < Grape::Entity
       # user cannot read cross project.
       can?(request.current_user, :read_cross_project) &&
         can?(request.current_user, :admin_project, object)
+    else
+      can?(request.current_user, :admin_group, object)
+    end
+  end
+
+  def can_archive?
+    return false unless request.try(:current_user)
+
+    ability = project? ? :archive_project : :archive_group
+    can?(request.current_user, ability, object)
+  end
+
+  def can_remove?
+    return false unless request.try(:current_user)
+
+    if project?
+      can?(request.current_user, :remove_project, object)
     else
       can?(request.current_user, :admin_group, object)
     end

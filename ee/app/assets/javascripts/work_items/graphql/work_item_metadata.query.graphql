@@ -12,6 +12,7 @@ query workItemMetadataEE($fullPath: ID!) {
       hasQualityManagementFeature
       hasLinkedItemsEpicsFeature
       hasIssueDateFilterFeature
+      hasWorkItemStatusFeature
     }
     linkPaths {
       issuesList
@@ -24,6 +25,17 @@ query workItemMetadataEE($fullPath: ID!) {
       register
       reportAbuse
       signIn
+      issuesSettings
+      userExportEmail
+      emailsHelpPagePath
+      markdownHelpPath
+      quickActionsHelpPath
+      ... on ProjectNamespaceLinks {
+        newWorkItemEmailAddress
+      }
+    }
+    userPermissions {
+      createWorkItem
     }
   }
 }

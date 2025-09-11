@@ -35,7 +35,7 @@ RSpec.shared_context 'GroupPolicy context' do
 
   let(:guest_permissions) do
     %i[
-      read_label read_group read_group_metadata upload_file read_namespace_via_membership read_group_activity
+      read_label read_group read_group_metadata read_namespace_via_membership read_group_activity
       read_group_issues read_group_boards read_group_labels read_group_milestones
       read_group_merge_requests
     ]
@@ -44,7 +44,7 @@ RSpec.shared_context 'GroupPolicy context' do
   let(:planner_permissions) do
     guest_permissions + %i[
       admin_label admin_milestone admin_issue_board admin_issue_board_list
-      admin_issue admin_work_item update_issue destroy_issue read_confidential_issues read_internal_note
+      admin_issue admin_work_item update_issue read_confidential_issues read_internal_note
       read_crm_contact read_crm_organization
     ]
   end
@@ -70,6 +70,9 @@ RSpec.shared_context 'GroupPolicy context' do
     %i[
       create_custom_emoji
       create_package
+      create_observability_access_request
+      update_o11y_settings
+      delete_o11y_settings
       read_cluster
       read_observability_portal
     ]
@@ -115,6 +118,7 @@ RSpec.shared_context 'GroupPolicy context' do
       set_issue_updated_at
       set_issue_created_at
       activate_group_member
+      archive_group
     ]
   end
 

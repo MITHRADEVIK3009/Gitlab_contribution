@@ -1,9 +1,10 @@
 <script>
-import { GlLink, GlAlert, GlButton, GlSkeletonLoader, GlSprintf } from '@gitlab/ui';
+import { GlLink, GlAlert, GlButton, GlSprintf } from '@gitlab/ui';
 import { InternalEvents } from '~/tracking';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { createAlert } from '~/alert';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
+import ResourceListsLoadingStateList from '~/vue_shared/components/resource_lists/loading_state_list.vue';
 import getAllCustomizableDashboardsQuery from '../graphql/queries/get_all_customizable_dashboards.query.graphql';
 import DashboardListItem from './list/dashboard_list_item.vue';
 
@@ -16,13 +17,13 @@ const ONBOARDING_FEATURE_COMPONENTS = {
 export default {
   name: 'DashboardsList',
   components: {
-    PageHeading,
+    DashboardListItem,
+    GlAlert,
     GlButton,
     GlLink,
-    GlAlert,
-    GlSkeletonLoader,
-    DashboardListItem,
     GlSprintf,
+    PageHeading,
+    ResourceListsLoadingStateList,
   },
   mixins: [InternalEvents.mixin()],
   inject: {
@@ -30,13 +31,6 @@ export default {
       type: Boolean,
     },
     isGroup: {
-      type: Boolean,
-    },
-    customDashboardsProject: {
-      type: Object,
-      default: null,
-    },
-    canConfigureProjectSettings: {
       type: Boolean,
     },
     namespaceFullPath: {
@@ -58,9 +52,6 @@ export default {
     };
   },
   computed: {
-    showVizDesignerButton() {
-      return this.isProject && this.customDashboardsProject && this.productAnalyticsIsOnboarded;
-    },
     dashboards() {
       return this.userDashboards;
     },
@@ -72,12 +63,6 @@ export default {
         Object.entries(ONBOARDING_FEATURE_COMPONENTS)
           .filter(this.featureEnabled)
           .filter(this.featureRequiresOnboarding),
-      );
-    },
-    productAnalyticsIsOnboarded() {
-      return (
-        this.featureEnabled([productAnalyticsOnboardingType]) &&
-        !this.featureRequiresOnboarding([productAnalyticsOnboardingType])
       );
     },
   },
@@ -147,16 +132,6 @@ export default {
           </template>
         </gl-sprintf>
       </template>
-
-      <template v-if="showVizDesignerButton" #actions>
-        <gl-button
-          v-if="showVizDesignerButton"
-          to="data-explorer"
-          data-testid="data-explorer-button"
-        >
-          {{ s__('Analytics|Data explorer') }}
-        </gl-button>
-      </template>
     </page-heading>
     <ul data-testid="dashboards-list" class="content-list gl-border-t gl-border-subtle">
       <component
@@ -166,12 +141,7 @@ export default {
         @complete="onboardingComplete(feature)"
         @error="onError"
       />
-
-      <template v-if="isLoading">
-        <li v-for="n in 2" :key="n" class="!gl-px-5">
-          <gl-skeleton-loader :lines="2" />
-        </li>
-      </template>
+      <resource-lists-loading-state-list v-if="isLoading" />
       <template v-else>
         <dashboard-list-item
           v-for="dashboard in dashboards"

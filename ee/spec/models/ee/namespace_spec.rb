@@ -547,6 +547,69 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         expect(results).not_to include(top_namespace2)
       end
     end
+
+    describe '.in_active_trial', :saas do
+      let_it_be(:namespace_with_active_trial) do
+        create(:namespace_with_plan, plan: :ultimate_trial_plan,
+          trial: true,
+          trial_starts_on: 1.month.ago,
+          trial_ends_on: 1.month.from_now)
+      end
+
+      let_it_be(:namespace_with_expired_trial) do
+        create(:namespace_with_plan, plan: :ultimate_trial_plan,
+          trial: true,
+          trial_starts_on: 2.months.ago,
+          trial_ends_on: 1.day.ago)
+      end
+
+      let_it_be(:namespace_without_trial) do
+        create(:namespace_with_plan, plan: :ultimate_plan)
+      end
+
+      it 'returns only namespaces with active trials' do
+        expect(described_class.in_active_trial).to contain_exactly(namespace_with_active_trial)
+      end
+
+      it 'excludes namespaces with expired trials' do
+        expect(described_class.in_active_trial).not_to include(namespace_with_expired_trial)
+      end
+
+      it 'excludes namespaces without trials' do
+        expect(described_class.in_active_trial).not_to include(namespace_without_trial)
+      end
+    end
+
+    describe '.free_or_trial', :saas do
+      let_it_be(:namespace_with_active_trial) do
+        create(:namespace_with_plan, plan: :ultimate_trial_plan,
+          trial: true,
+          trial_starts_on: 1.month.ago,
+          trial_ends_on: 1.month.from_now)
+      end
+
+      let_it_be(:namespace_with_free_plan) do
+        create(:namespace_with_plan, plan: :free_plan)
+      end
+
+      let_it_be(:namespace_with_ultimate_plan) do
+        create(:namespace_with_plan, plan: :ultimate_plan)
+      end
+
+      let_it_be(:namespace_without_subscription) { create(:namespace) }
+
+      it 'returns namespaces with active trials' do
+        expect(described_class.free_or_trial).to include(namespace_with_active_trial)
+      end
+
+      it 'returns namespaces with free plan' do
+        expect(described_class.free_or_trial).to include(namespace_with_free_plan)
+      end
+
+      it 'excludes namespaces with paid plans' do
+        expect(described_class.free_or_trial).not_to include(namespace_with_ultimate_plan)
+      end
+    end
   end
 
   context 'validation' do
@@ -1181,52 +1244,154 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   describe '#has_active_add_on_purchase?' do
     let!(:duo_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
 
-    context 'when current namespace has duo enterprise add_on' do
-      let_it_be(:namespace) { create(:namespace) }
-      let!(:purchase) do
-        create(:gitlab_subscription_add_on_purchase,
-          namespace: namespace,
-          add_on: duo_add_on)
-      end
-
-      it 'has active duo enterprise add_on' do
-        expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_truthy
-      end
-    end
-
-    context 'when current namespace has no duo enterprise add_on' do
-      let_it_be(:namespace) { create(:namespace) }
-
-      it 'has no active duo enterprise add_on' do
-        expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_falsey
-      end
-    end
-
-    context 'when current namespace has expired duo enterprise add_on' do
-      let_it_be(:namespace) { create(:namespace) }
-      let!(:purchase) do
-        create(:gitlab_subscription_add_on_purchase,
-          expires_on: 1.day.ago,
-          namespace: namespace,
-          add_on: duo_add_on)
-      end
-
-      it 'has no active duo enterprise add_on' do
-        expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_falsey
-      end
-    end
-
-    context 'when parent namespace has active duo enterprise add_on' do
+    context 'when current gitlab instance is saas', :saas do
       let_it_be(:parent) { create(:group) }
       let_it_be(:namespace) { create(:group, parent: parent) }
-      let!(:purchase) do
-        create(:gitlab_subscription_add_on_purchase,
-          namespace: parent,
-          add_on: duo_add_on)
+
+      context 'when current namespace has no duo enterprise add_on' do
+        it 'has no active duo enterprise add_on' do
+          expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_falsey
+        end
       end
 
-      it 'has active duo enterprise add_on' do
-        expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_truthy
+      context 'when root parent namespace has expired duo enterprise add_on' do
+        it 'has no active duo enterprise add_on' do
+          create(:gitlab_subscription_add_on_purchase, :expired, namespace: parent, add_on: duo_add_on)
+
+          expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_falsey
+        end
+      end
+
+      context 'when root namespace has active duo enterprise add_on' do
+        let!(:purchase) do
+          create(:gitlab_subscription_add_on_purchase,
+            namespace: parent,
+            add_on: duo_add_on)
+        end
+
+        it 'has active duo enterprise add_on' do
+          expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_truthy
+        end
+      end
+    end
+
+    context 'when current gitlab instance is self managed' do
+      context 'when current self managed instance has duo enterprise add_on' do
+        let!(:purchase) do
+          create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: duo_add_on)
+        end
+
+        it 'has active duo enterprise add_on' do
+          expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_truthy
+        end
+      end
+
+      context 'when the instance has expired duo enterprise add_on' do
+        let!(:purchase) do
+          create(:gitlab_subscription_add_on_purchase, :expired, :self_managed, add_on: duo_add_on)
+        end
+
+        it 'has no active duo enterprise add_on' do
+          expect(namespace.has_active_add_on_purchase?(:duo_enterprise)).to be_falsey
+        end
+      end
+    end
+  end
+
+  describe '#auto_duo_code_review_settings_available?' do
+    let_it_be(:namespace) { create(:group) }
+    let!(:duo_enterprise_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+
+    subject { namespace.auto_duo_code_review_settings_available? }
+
+    context 'when feature flag is disabled' do
+      before do
+        stub_feature_flags(cascading_auto_duo_code_review_settings: false)
+      end
+
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when feature flag is enabled' do
+      before do
+        stub_feature_flags(cascading_auto_duo_code_review_settings: namespace)
+      end
+
+      context 'when duo_features_enabled is false' do
+        before do
+          allow(namespace.namespace_settings).to receive(:duo_features_enabled?).and_return(false)
+        end
+
+        it { is_expected.to be_falsey }
+      end
+
+      context 'when duo_features_enabled is true' do
+        before do
+          allow(namespace.namespace_settings).to receive(:duo_features_enabled?).and_return(true)
+        end
+
+        context 'when namespace does not have duo_enterprise add-on' do
+          it { is_expected.to be_falsey }
+        end
+
+        context 'when namespace has duo_enterprise add-on' do
+          context 'on SaaS', :saas do
+            before do
+              stub_ee_application_setting(should_check_namespace_plan: true)
+            end
+
+            context 'when add-on is expired' do
+              before do
+                create(:gitlab_subscription_add_on_purchase, :expired, namespace: namespace, add_on: duo_enterprise_add_on)
+              end
+
+              it { is_expected.to be_falsey }
+            end
+
+            context 'when add-on is active' do
+              before do
+                create(:gitlab_subscription_add_on_purchase, namespace: namespace, add_on: duo_enterprise_add_on)
+              end
+
+              it { is_expected.to be_truthy }
+            end
+
+            context 'for a subgroup' do
+              let_it_be(:parent) { create(:group) }
+              let_it_be(:subgroup) { create(:group, parent: parent) }
+
+              subject { subgroup.auto_duo_code_review_settings_available? }
+
+              before do
+                stub_feature_flags(cascading_auto_duo_code_review_settings: subgroup)
+                allow(subgroup.namespace_settings).to receive(:duo_features_enabled?).and_return(true)
+                create(:gitlab_subscription_add_on_purchase, namespace: parent, add_on: duo_enterprise_add_on)
+              end
+
+              it 'inherits from parent namespace' do
+                expect(subject).to be_truthy
+              end
+            end
+          end
+
+          context 'on self-managed' do
+            context 'when instance has duo_enterprise add-on' do
+              before do
+                create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: duo_enterprise_add_on)
+              end
+
+              it { is_expected.to be_truthy }
+            end
+
+            context 'when instance has expired duo_enterprise add-on' do
+              before do
+                create(:gitlab_subscription_add_on_purchase, :expired, :self_managed, add_on: duo_enterprise_add_on)
+              end
+
+              it { is_expected.to be_falsey }
+            end
+          end
+        end
       end
     end
   end
@@ -1866,7 +2031,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         end
 
         context 'when the subgroup "Membership lock" is disabled' do
-          let(:subgroup) { create(:group) }
+          let(:subgroup) { create(:group, organization: organization) }
 
           it 'the subgroup "Membership lock" not changed' do
             subgroup.parent = root_group
@@ -1892,7 +2057,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         end
 
         context 'when the subgroup "Membership lock" is disabled' do
-          let(:subgroup) { create(:group) }
+          let(:subgroup) { create(:group, organization: organization) }
 
           it 'the subgroup "Membership lock" does not change' do
             subgroup.parent = root_group
@@ -2231,6 +2396,32 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
         it 'yields only the group projects' do
           expect(yielded_projects(csp_group)).to contain_exactly(csp_policy_project)
         end
+      end
+    end
+  end
+
+  describe '#organization_csp_namespace' do
+    include Security::PolicyCspHelpers
+
+    subject { group.organization_csp_namespace }
+
+    let(:group) { create(:group) }
+
+    it { is_expected.to be_nil }
+
+    context 'when the group is designated as a CSP group' do
+      before do
+        stub_csp_group(group)
+      end
+
+      it { is_expected.to eq(group) }
+
+      context 'when feature flag "security_policies_csp" is disabled' do
+        before do
+          stub_feature_flags(security_policies_csp: false)
+        end
+
+        it { is_expected.to be_nil }
       end
     end
   end
@@ -2680,7 +2871,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#custom_roles_enabled?', feature_category: :system_access do
+  describe '#custom_roles_enabled?', feature_category: :permissions do
     let_it_be(:namespace) { create(:group) }
 
     let(:licensed_feature_available) { true }
@@ -2703,6 +2894,54 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       let(:subgroup) { create(:group, parent: namespace) }
 
       subject { subgroup.custom_roles_enabled? }
+
+      it { is_expected.to eq true }
+    end
+  end
+
+  describe '#can_assign_custom_roles_to_group_links?', feature_category: :permissions do
+    let_it_be(:namespace) { create(:group) }
+    let(:group) { namespace }
+
+    let(:licensed_feature_available) { true }
+
+    before do
+      stub_licensed_features(custom_roles: licensed_feature_available)
+    end
+
+    subject(:custom_roles_to_group_links) { group.can_assign_custom_roles_to_group_links? }
+
+    it { is_expected.to eq true }
+
+    context 'when on SaaS', :saas do
+      context 'when feature-flag `assign_custom_roles_to_group_links_saas` is disabled' do
+        before do
+          stub_feature_flags(assign_custom_roles_to_group_links_saas: false)
+        end
+
+        it { is_expected.to eq false }
+      end
+    end
+
+    context 'when on self-managed' do
+      context 'when feature-flag `assign_custom_roles_to_group_links_sm` is disabled' do
+        before do
+          stub_feature_flags(assign_custom_roles_to_group_links_sm: false)
+        end
+
+        it { is_expected.to eq false }
+      end
+    end
+
+    context 'when licensed feature is not available' do
+      let(:licensed_feature_available) { false }
+
+      it { is_expected.to eq false }
+    end
+
+    context 'when sub-group' do
+      let_it_be(:subgroup) { create(:group, parent: namespace) }
+      let(:group) { subgroup }
 
       it { is_expected.to eq true }
     end
@@ -2918,6 +3157,51 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
 
       it 'returns custom statuses' do
         expect(namespace.statuses).to contain_exactly(custom_status_1, custom_status_2)
+      end
+    end
+  end
+
+  describe '#compliance_framework_ids_with_csp' do
+    include Security::PolicyCspHelpers
+
+    let_it_be(:namespace) { create(:group) }
+    let_it_be(:csp_group) { create(:group) }
+
+    let_it_be(:direct_framework) { create(:compliance_framework, namespace: namespace) }
+
+    subject(:framework_ids_with_csp) { namespace.compliance_framework_ids_with_csp }
+
+    before do
+      stub_csp_group(csp_group)
+    end
+
+    context 'when include_csp_frameworks feature flag is disabled' do
+      before do
+        stub_feature_flags(include_csp_frameworks: false)
+      end
+
+      it 'returns only direct compliance framework IDs' do
+        expect(framework_ids_with_csp).to contain_exactly(direct_framework.id)
+      end
+    end
+
+    context 'when CSP namespace has frameworks along with the current group' do
+      it 'returns combined compliance framework IDs from both namespaces' do
+        csp_framework = create(:compliance_framework, namespace: csp_group)
+
+        expect(framework_ids_with_csp).to contain_exactly(direct_framework.id, csp_framework.id)
+      end
+    end
+
+    context 'when CSP namespace has no frameworks' do
+      let(:empty_csp_group) { create(:group) }
+
+      before do
+        stub_csp_group(empty_csp_group)
+      end
+
+      it 'returns only direct compliance framework IDs' do
+        expect(framework_ids_with_csp).to contain_exactly(direct_framework.id)
       end
     end
   end

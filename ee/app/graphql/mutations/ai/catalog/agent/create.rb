@@ -8,7 +8,7 @@ module Mutations
           graphql_name 'AiCatalogAgentCreate'
 
           field :item,
-            ::Types::Ai::Catalog::ItemInterface,
+            ::Types::Ai::Catalog::AgentType,
             null: true,
             description: 'Item created.'
 
@@ -27,6 +27,10 @@ module Mutations
           argument :public, GraphQL::Types::Boolean,
             required: true,
             description: 'Whether the agent is publicly visible in the catalog.'
+
+          argument :release, GraphQL::Types::Boolean,
+            required: false,
+            description: 'Whether to release the latest version of the agent.'
 
           argument :system_prompt, GraphQL::Types::String,
             required: true,

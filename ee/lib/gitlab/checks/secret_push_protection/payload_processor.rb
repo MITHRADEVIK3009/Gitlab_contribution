@@ -179,13 +179,59 @@ module Gitlab
 
         private
 
+        def diff_blobs(paths_slice)
+          blob_pair_ids = paths_slice
+          .filter_map do |path|
+            next if path.old_blob_id == path.new_blob_id
+
+            Gitaly::DiffBlobsRequest::BlobPair.new(
+              left_blob: path.old_blob_id,
+              right_blob: path.new_blob_id
+            )
+          end
+          project.repository.diff_blobs(blob_pair_ids, patch_bytes_limit: PAYLOAD_BYTES_LIMIT).to_a
+        end
+
+        def diff_blobs_with_raw_info(paths_slice)
+          raw_info_data = paths_slice.map do |path|
+            params = {
+              path: path.path,
+              status: path.status,
+              old_mode: path.old_mode.to_i(8),
+              new_mode: path.new_mode.to_i(8),
+              old_blob_id: path.old_blob_id.to_s,
+              new_blob_id: path.new_blob_id.to_s
+            }
+
+            # old_path should only be set for file renames.
+            # Remove this code when addressing https://gitlab.com/gitlab-org/gitlab/-/issues/568266
+            params[:old_path] = path.old_path if path.old_path != path.path
+
+            Gitaly::ChangedPaths.new(params)
+          end
+
+          project.repository.diff_blobs_with_raw_info(
+            raw_info_data,
+            patch_bytes_limit: PAYLOAD_BYTES_LIMIT
+          ).to_a
+        end
+
         def get_diffs
           diffs = []
           # Get new commits
           commits = project.repository.new_commits(revisions)
 
+          diff_filters = [
+            :DIFF_STATUS_ADDED,
+            :DIFF_STATUS_MODIFIED,
+            :DIFF_STATUS_TYPE_CHANGE,
+            :DIFF_STATUS_COPIED,
+            :DIFF_STATUS_RENAMED
+          ]
+
           # Get changed paths
-          paths = project.repository.find_changed_paths(commits, merge_commit_diff_mode: :all_parents)
+          paths = project.repository.find_changed_paths(commits, merge_commit_diff_mode: :all_parents,
+            find_renames: true, diff_filters: diff_filters)
 
           # Reject diff blob objects from paths that are excluded
           # -- TODO: pass changed paths with diff blob objects and move this exclusion process into the gem.
@@ -193,14 +239,11 @@ module Gitlab
 
           # Make multiple DiffBlobsRequests with smaller batch sizes to prevent timeout when generating diffs
           paths.each_slice(PATHS_BATCH_SIZE) do |paths_slice|
-            blob_pair_ids = paths_slice.map do |path|
-              Gitaly::DiffBlobsRequest::BlobPair.new(
-                left_blob: path.old_blob_id,
-                right_blob: path.new_blob_id
-              )
-            end
-
-            diff_slice = project.repository.diff_blobs(blob_pair_ids, patch_bytes_limit: PAYLOAD_BYTES_LIMIT).to_a
+            diff_slice = if Feature.enabled?(:secret_detection_transition_to_raw_info_gitaly_endpoint, project)
+                           diff_blobs_with_raw_info(paths_slice)
+                         else
+                           diff_blobs(paths_slice)
+                         end
 
             # Filter out diffs above 1 Megabyte and binary diffs
             filtered_diffs = diff_slice.reject { |diff| diff.over_patch_bytes_limit || diff.binary }

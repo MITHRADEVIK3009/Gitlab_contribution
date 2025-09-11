@@ -7,7 +7,7 @@ RSpec.describe Ai::DuoChatEvent, feature_category: :value_stream_management do
 
   let(:attributes) { { event: 'request_duo_chat_response' } }
   let_it_be(:personal_namespace) { create(:namespace) }
-  let_it_be(:user) { create(:user, namespace: personal_namespace, organizations: [personal_namespace.organization]) }
+  let_it_be(:user) { create(:user, namespace: personal_namespace) }
 
   it_behaves_like 'common ai_usage_event'
 
@@ -53,7 +53,7 @@ RSpec.describe Ai::DuoChatEvent, feature_category: :value_stream_management do
   describe '#store_to_pg', :freeze_time do
     context 'when the model is invalid' do
       it 'does not add anything to write buffer' do
-        expect(Ai::UsageEventWriteBuffer).not_to receive(:add)
+        expect(described_class.write_buffer).not_to receive(:add)
 
         event.store_to_pg
       end
@@ -65,13 +65,13 @@ RSpec.describe Ai::DuoChatEvent, feature_category: :value_stream_management do
       end
 
       it 'adds model attributes to write buffer' do
-        expect(Ai::UsageEventWriteBuffer).to receive(:add)
-                                               .with('Ai::DuoChatEvent', {
+        expect(described_class.write_buffer).to receive(:add)
+                                               .with({
                                                  event: 'request_duo_chat_response',
                                                  timestamp: 1.day.ago,
                                                  user_id: user.id,
                                                  personal_namespace_id: personal_namespace.id,
-                                                 organization_id: user.organizations.first.id
+                                                 organization_id: user.organization.id
                                                }.with_indifferent_access)
 
         event.store_to_pg

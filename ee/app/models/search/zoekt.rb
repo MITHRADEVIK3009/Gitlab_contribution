@@ -2,6 +2,8 @@
 
 module Search
   module Zoekt
+    MissingFeatureError = Class.new(StandardError)
+
     EXPIRED_SUBSCRIPTION_GRACE_PERIOD = 30.days
     MAX_INDICES_PER_REPLICA = 10
 
@@ -48,6 +50,13 @@ module Search
         user.enabled_zoekt?
       end
 
+      def feature_available?(feature_name, user = nil, project_id: nil, group_id: nil)
+        feature_class = "Search::Zoekt::Features::#{feature_name.to_s.camelize}".safe_constantize
+        raise MissingFeatureError, "Zoekt feature '#{feature_name}' does not exist" if feature_class.nil?
+
+        feature_class.available?(user, project_id: project_id, group_id: group_id)
+      end
+
       def index_async(project_id)
         return false unless licensed_and_indexing_enabled?
 
@@ -84,6 +93,10 @@ module Search
 
       def bin_path
         Gitlab.config.zoekt.bin_path
+      end
+
+      def missing_repo?(project)
+        !project.repo_exists? || project.empty_repo?
       end
 
       private

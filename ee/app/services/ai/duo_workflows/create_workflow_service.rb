@@ -4,6 +4,7 @@ module Ai
   module DuoWorkflows
     class CreateWorkflowService
       include ::Services::ReturnServiceResponses
+      include ::Gitlab::InternalEventsTracking
 
       def initialize(container:, current_user:, params:)
         @container = container
@@ -16,12 +17,23 @@ module Ai
           return error('container must be a Project or Namespace', :bad_request)
         end
 
-        response = check_access
+        response = check_ai_catalog_item_access || check_access
         return response if response&.error?
 
         workflow = Ai::DuoWorkflows::Workflow.new(workflow_attributes)
 
         return error(workflow.errors.full_messages, :bad_request) unless workflow.save
+
+        track_internal_event(
+          "agent_platform_session_created",
+          user: workflow.user,
+          project: workflow.project,
+          additional_properties: {
+            label: workflow.workflow_definition,
+            value: workflow.id,
+            property: workflow.environment
+          }
+        )
 
         success(workflow: workflow)
       end
@@ -34,6 +46,24 @@ module Ai
       end
 
       private
+
+      def check_ai_catalog_item_access
+        return unless @params[:ai_catalog_item_version]
+
+        finder_params = {
+          item_id: @params[:ai_catalog_item_version].ai_catalog_item_id
+        }
+
+        if @container.is_a?(::Project)
+          finder_params[:project_id] = @container.id
+        elsif @container.is_a?(::Namespace)
+          finder_params[:group_id] = @container.id
+        end
+
+        return if Ai::Catalog::ItemConsumersFinder.new(@current_user, params: finder_params).execute.exists?
+
+        error('ItemVersion not found', :not_found)
+      end
 
       def check_access
         if workflow_definition == 'chat' || workflow_definition == :chat

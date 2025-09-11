@@ -48,7 +48,7 @@ for a good example):
 
 - `desc` for the method summary. You should pass it a block for additional
   details such as:
-  - The GitLab version when the endpoint was added. If it is behind a feature flag, mention that instead: _This feature is gated by the :feature\_flag\_symbol feature flag._
+  - The GitLab version when the endpoint was added. If it is behind a feature flag, mention that instead: `This feature is gated by the :feature\_flag\_symbol feature flag.`
   - If the endpoint is deprecated, and if so, its planned removal date
 
 - `params` for the method parameters. This acts as description,
@@ -183,7 +183,7 @@ allowed. For more details, see the Ruby Grape [documentation for `declared()`](h
 ### Exclude parameters from parent namespaces
 
 By default `declared(params)` includes parameters that were defined in all
-parent namespaces. For more details, see the Ruby Grape [documetation for `include_parent_namespaces`](https://github.com/ruby-grape/grape#include-parent-namespaces).
+parent namespaces. For more details, see the Ruby Grape [documentation for `include_parent_namespaces`](https://github.com/ruby-grape/grape#include-parent-namespaces).
 
 In most cases you should exclude parameters from the parent namespaces:
 

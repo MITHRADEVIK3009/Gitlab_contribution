@@ -33,11 +33,14 @@ To change the appearance:
 1. In the **Mode** section, select an option.
 1. Select **Save changes**.
 
+<!-- When new navigation is released and feature flag `paneled_view` is removed, change **Navigation** to **Theme** -->
+
 ## Change the navigation theme
 
 {{< history >}}
 
 - [Changed](https://gitlab.com/gitlab-org/gitlab/-/issues/470413) from **Color theme** to **Navigation theme** in GitLab 18.1.
+- Themes: Light Indigo, Light Blue, Light Green, and Light Red [removed](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/200475) in GitLab 18.4.
 
 {{< /history >}}
 
@@ -111,16 +114,17 @@ To change the layout width of your UI:
 {{< history >}}
 
 - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/423104) in GitLab 17.7.
+- Default for new users [set to rich text editor](https://gitlab.com/gitlab-org/gitlab/-/issues/536611) in 18.2.
 
 {{< /history >}}
 
-You can set a default editor for editing content in GitLab.
-If you do not choose a default text editor, your last used choice is preserved.
+By default, all new users see the **Rich text editor** when editing content.
+You can change the default editor for editing content in GitLab.
 
 1. On the left sidebar, select your avatar.
 1. Select **Preferences**.
 1. Scroll to the **Behavior** section.
-1. Under **Default text editor**, select the **Enable default text editor** checkbox.
+1. Under **Default text editor**, enssure the **Enable default text editor** checkbox is selected.
 1. Choose either **Rich text editor** or **Plain text editor** as your default.
 1. Select **Save changes**.
 
@@ -391,7 +395,7 @@ For more information, see [epic 9404](https://gitlab.com/groups/gitlab-org/-/epi
 Prerequisites:
 
 - For [GitLab Self-Managed](../../subscriptions/self_managed/_index.md), an administrator must
-  [enable exact code search](../../integration/exact_code_search/zoekt.md#enable-exact-code-search).
+  [enable exact code search](../../integration/zoekt/_index.md#enable-exact-code-search).
 
 To disable [exact code search](../search/exact_code_search.md) in user preferences:
 

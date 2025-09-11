@@ -319,15 +319,30 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
     end
   end
 
-  describe '.trigger_pipeline_status_change_subscription' do
+  describe '.trigger_status_change_subscriptions' do
     let(:pipeline) { build(:ci_pipeline, user: user) }
 
     %w[run! succeed! drop! skip! cancel! block! delay!].each do |action|
       context "when pipeline receives #{action} event" do
-        it 'triggers GraphQL subscription ciPipelineStatusUpdated' do
-          expect(GraphqlTriggers).to receive(:ci_pipeline_status_updated).with(pipeline)
+        context 'without a schedule' do
+          it 'triggers only GraphQL subscription ciPipelineStatusUpdated' do
+            expect(GraphqlTriggers).to receive(:ci_pipeline_status_updated).with(pipeline)
+            expect(GraphqlTriggers).not_to receive(:ci_pipeline_schedule_status_updated)
 
-          pipeline.public_send(action)
+            pipeline.public_send(action)
+          end
+        end
+
+        context 'with a schedule' do
+          let(:schedule) { create(:ci_pipeline_schedule, :nightly, project: project) }
+          let(:pipeline) { build(:ci_pipeline, pipeline_schedule: schedule, project: project, user: user) }
+
+          it 'triggers both GraphQL subscriptions' do
+            expect(GraphqlTriggers).to receive(:ci_pipeline_status_updated).with(pipeline)
+            expect(GraphqlTriggers).to receive(:ci_pipeline_schedule_status_updated).with(schedule)
+
+            pipeline.public_send(action)
+          end
         end
       end
     end
@@ -756,6 +771,17 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
     end
   end
 
+  describe '.unlocked' do
+    subject { described_class.unlocked }
+
+    let_it_be(:unlocked_pipeline) { create(:ci_pipeline, locked: :unlocked) }
+    let_it_be(:artifacts_locked_pipeline) { create(:ci_pipeline, locked: :artifacts_locked) }
+
+    it 'contains all unlocked pipelines' do
+      is_expected.to contain_exactly(unlocked_pipeline)
+    end
+  end
+
   describe '.with_pipeline_source' do
     subject { described_class.with_pipeline_source(source) }
 
@@ -1000,6 +1026,50 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
       end
 
       it { expect(pipeline).not_to be_merge_request }
+    end
+  end
+
+  describe '#merge_request_from_forked_project?' do
+    context 'merge request from a forked project' do
+      let(:forked_project) do
+        fork_project(project, nil, repository: true)
+      end
+
+      let(:merge_request_from_forked_project) do
+        create(:merge_request, source_project: forked_project, target_project: project)
+      end
+
+      let(:forked_project_merge_request_pipeline) do
+        create(:ci_pipeline, project: project, merge_request: merge_request_from_forked_project)
+      end
+
+      it 'returns true for pipelines from a forked project' do
+        expect(forked_project_merge_request_pipeline).to be_merge_request_from_forked_project
+      end
+    end
+
+    context 'merge request from the same project' do
+      let(:same_project_merge_request) do
+        create(:merge_request, source_project: project, target_project: project)
+      end
+
+      let(:same_project_merge_request_pipeline) do
+        create(:ci_pipeline, project: project, merge_request: same_project_merge_request)
+      end
+
+      it 'returns false for pipelines from the same project' do
+        expect(same_project_merge_request_pipeline).not_to be_merge_request_from_forked_project
+      end
+    end
+
+    context 'when merge request is nil' do
+      let_it_be(:non_merge_request_pipeline) do
+        create(:ci_pipeline, project: project, merge_request_id: nil)
+      end
+
+      it 'returns false for pipelines without a merge request' do
+        expect(non_merge_request_pipeline).not_to be_merge_request_from_forked_project
+      end
     end
   end
 
@@ -2708,6 +2778,11 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
   end
 
   describe '#has_exposed_artifacts?' do
+    before do
+      stub_feature_flags(ci_validate_config_options: false)
+      create(:ci_build, pipeline: pipeline) # Job without artifacts
+    end
+
     let(:pipeline) { create(:ci_pipeline, :success) }
     let(:options) { nil }
     let!(:job) do
@@ -2717,10 +2792,6 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
     end
 
     subject { pipeline.has_exposed_artifacts? }
-
-    before do
-      create(:ci_build, pipeline: pipeline) # Job without artifacts
-    end
 
     it { is_expected.to eq(false) }
 
@@ -2751,30 +2822,13 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
         end
       end
 
-      context 'when job metadata record is deleted' do
+      context 'when job is degenerated' do
         before do
-          job.metadata.delete
+          job.degenerate!
+          job.reload
         end
 
         it 'reads from job_artifacts_metadata' do
-          is_expected.to eq(true)
-        end
-
-        context 'when FF `ci_use_job_artifacts_table_for_exposed_artifacts` is disabled' do
-          before do
-            stub_feature_flags(ci_use_job_artifacts_table_for_exposed_artifacts: false)
-          end
-
-          it { is_expected.to eq(false) }
-        end
-      end
-
-      context 'when FF `ci_use_job_artifacts_table_for_exposed_artifacts` is disabled' do
-        before do
-          stub_feature_flags(ci_use_job_artifacts_table_for_exposed_artifacts: false)
-        end
-
-        it 'reads from job options' do
           is_expected.to eq(true)
         end
       end
@@ -3197,12 +3251,12 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
       subject(:latest_successful_for_refs) { described_class.latest_successful_for_refs(refs) }
 
       context 'when refs are specified' do
-        let(:refs) { %w[first_ref second_ref third_ref] }
-
         before do
           create(:ci_empty_pipeline, status: :success, ref: 'first_ref', sha: 'sha')
           create(:ci_empty_pipeline, status: :success, ref: 'second_ref', sha: 'sha')
         end
+
+        let(:refs) { %w[first_ref second_ref third_ref] }
 
         let!(:latest_successful_pipeline_for_first_ref) do
           create(:ci_empty_pipeline, status: :success, ref: 'first_ref', sha: 'sha')
@@ -3270,16 +3324,41 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
       )
     end
 
-    before do
-      stub_feature_flags(source_filter_pipelines: true)
-    end
-
     it 'returns the newest pipeline by source' do
       expect(described_class.newest_first(source: :push)).to contain_exactly(merged_commit_pipeline)
     end
 
     it 'returns empty when a specified source has no pipelines' do
-      expect(described_class.newest_first(source: :schedule)).to be_empty
+      expect(described_class.newest_first(source: :api)).to be_empty
+    end
+  end
+
+  describe '.newest_without_schedules' do
+    let_it_be(:merged_commit_pipeline) do
+      create(
+        :ci_pipeline,
+        status: 'success',
+        ref: 'master',
+        sha: '123',
+        source: :push
+      )
+    end
+
+    let_it_be(:schedule_pipeline) do
+      create(
+        :ci_pipeline,
+        status: 'success',
+        ref: 'master',
+        sha: '123',
+        source: :schedule
+      )
+    end
+
+    it 'does not return pipelines ran by pipeline schedules' do
+      pipelines = described_class.newest_without_schedules
+
+      expect(pipelines.length).to eq(1)
+      expect(pipelines).not_to include(schedule_pipeline)
     end
   end
 
@@ -4588,11 +4667,34 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
     end
 
     context 'when pipeline is parent of another pipeline' do
-      let(:child_pipeline) { create(:ci_pipeline, child_of: pipeline) }
-      let!(:child_build) { create(:ci_build, pipeline: child_pipeline) }
+      let_it_be(:child_pipeline) { create(:ci_pipeline, child_of: pipeline) }
+      let_it_be(:child_build) { create(:ci_build, pipeline: child_pipeline) }
 
       it 'returns the list of builds' do
         expect(builds).to contain_exactly(build, child_build)
+      end
+
+      context 'when the trigger job for the child pipeline is retried' do
+        let_it_be(:new_child_pipeline) { create(:ci_pipeline, child_of: pipeline) }
+        let_it_be(:new_child_build) { create(:ci_build, pipeline: new_child_pipeline) }
+
+        before do
+          child_pipeline.source_bridge.update!(retried: true)
+        end
+
+        it 'does not return builds from previous child pipelines' do
+          expect(builds).to contain_exactly(build, new_child_build)
+        end
+
+        context 'when feature flag show_child_reports_in_mr_page is disabled' do
+          before do
+            stub_feature_flags(show_child_reports_in_mr_page: false)
+          end
+
+          it 'returns all child pipeline builds' do
+            expect(builds).to contain_exactly(build, child_build, new_child_build)
+          end
+        end
       end
     end
 
@@ -5128,11 +5230,55 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
       it 'returns test report summary with collected data' do
         expect(subject.total).to include(time: 0.84, count: 4, success: 0, failed: 0, skipped: 0, error: 4)
       end
+
+      context 'and the child pipeline has test reports' do
+        let(:child_pipeline) { create(:ci_pipeline, child_of: pipeline) }
+
+        before do
+          create(:ci_build, :success, :report_results, name: 'rspec2', pipeline: child_pipeline)
+        end
+
+        it 'aggregates reports from all pipelines' do
+          expect(subject.total).to include(time: 1.26, count: 6, success: 0, failed: 0, skipped: 0, error: 6)
+        end
+
+        context 'when FF show_child_reports_in_mr_page is disabled' do
+          before do
+            stub_feature_flags(show_child_reports_in_mr_page: false)
+          end
+
+          it 'only shows parent summary' do
+            expect(subject.total).to include(time: 0.84, count: 4, success: 0, failed: 0, skipped: 0, error: 4)
+          end
+        end
+      end
     end
 
     context 'when pipeline does not have any builds with report results' do
       it 'returns empty test report summary' do
         expect(subject.total).to include(time: 0, count: 0, success: 0, failed: 0, skipped: 0, error: 0)
+      end
+
+      context 'and the child pipeline has test reports' do
+        let(:child_pipeline) { create(:ci_pipeline, child_of: pipeline) }
+
+        before do
+          create(:ci_build, :success, :report_results, name: 'rspec2', pipeline: child_pipeline)
+        end
+
+        it 'aggregates reports from all pipelines' do
+          expect(subject.total).to include(time: 0.42, count: 2, success: 0, failed: 0, skipped: 0, error: 2)
+        end
+
+        context 'when FF show_child_reports_in_mr_page is disabled' do
+          before do
+            stub_feature_flags(show_child_reports_in_mr_page: false)
+          end
+
+          it 'only shows parent summary' do
+            expect(subject.total).to include(time: 0, count: 0, success: 0, failed: 0, skipped: 0, error: 0)
+          end
+        end
       end
     end
   end
@@ -5171,6 +5317,33 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
           expect(subject.failed_count).to be(0)
         end
       end
+
+      context 'and the child pipeline has test reports' do
+        let_it_be(:child_pipeline) { create(:ci_pipeline, child_of: pipeline) }
+        let!(:build_java2) { create(:ci_build, :success, name: 'java', pipeline: child_pipeline) }
+
+        before do
+          create(:ci_job_artifact, :junit_with_three_failures, job: build_java2)
+        end
+
+        it 'aggregates reports from all pipelines' do
+          expect(subject.total_count).to be(10)
+          expect(subject.success_count).to be(5)
+          expect(subject.failed_count).to be(5)
+        end
+
+        context 'when FF show_child_reports_in_mr_page is disabled' do
+          before do
+            stub_feature_flags(show_child_reports_in_mr_page: false)
+          end
+
+          it 'only shows parent summary' do
+            expect(subject.total_count).to be(7)
+            expect(subject.success_count).to be(5)
+            expect(subject.failed_count).to be(2)
+          end
+        end
+      end
     end
 
     context 'when the pipeline has parallel builds with test reports' do
@@ -5204,6 +5377,31 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
     context 'when pipeline does not have any builds with test reports' do
       it 'returns empty test reports' do
         expect(subject.total_count).to be(0)
+      end
+
+      context 'and the child pipeline has test reports' do
+        let_it_be(:child_pipeline) { create(:ci_pipeline, child_of: pipeline) }
+        let!(:build_java2) { create(:ci_build, :success, name: 'java', pipeline: child_pipeline) }
+
+        before do
+          create(:ci_job_artifact, :junit_with_three_failures, job: build_java2)
+        end
+
+        it 'fetches reports from child pipelines' do
+          expect(subject.total_count).to be(3)
+          expect(subject.success_count).to be(0)
+          expect(subject.failed_count).to be(3)
+        end
+
+        context 'when FF show_child_reports_in_mr_page is disabled' do
+          before do
+            stub_feature_flags(show_child_reports_in_mr_page: false)
+          end
+
+          it 'only shows parent summary' do
+            expect(subject.total_count).to be(0)
+          end
+        end
       end
     end
   end
@@ -6735,7 +6933,7 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
   describe "association dependent" do
     it_behaves_like "cleanup by a loose foreign key", on_delete: :async_nullify do
       let!(:lfk_column) { :trigger_id }
-      let!(:parent) { create(:ci_trigger) }
+      let!(:parent) { create(:ci_trigger, project: create(:project, maintainers: [user])) }
       let!(:model) { create(:ci_pipeline, trigger: parent) }
     end
   end

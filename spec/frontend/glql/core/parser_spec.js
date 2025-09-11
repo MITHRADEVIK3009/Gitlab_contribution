@@ -10,6 +10,16 @@ const prettify = (query) => print(parseGraphQL(query));
 
 const MOCK_FIELDS = 'title, author, state, description';
 
+beforeEach(() => {
+  gon.features = {
+    glqlTypescript: true,
+  };
+});
+
+afterEach(() => {
+  gon.features = {};
+});
+
 describe('parseQueryTextWithFrontmatter', () => {
   it('separates the presentation layer from the query and returns an object', () => {
     const text = `---
@@ -46,8 +56,15 @@ describe('parse', () => {
     "display": "list",
     "fields": "title",
   },
-  "query": "query GLQL {
-  issues(assigneeUsernames: "root") {
+  "fields": [
+    {
+      "key": "title",
+      "label": "Title",
+      "name": "title",
+    },
+  ],
+  "query": "query GLQL($before: String, $after: String, $limit: Int) {
+  issues(assigneeUsernames: "root", before: $before, after: $after, first: $limit) {
     nodes {
       id
       iid
@@ -67,7 +84,20 @@ describe('parse', () => {
   }
 }
 ",
-  "variables": [],
+  "variables": {
+    "after": {
+      "type": "String",
+      "value": undefined,
+    },
+    "before": {
+      "type": "String",
+      "value": undefined,
+    },
+    "limit": {
+      "type": "Int",
+      "value": undefined,
+    },
+  },
 }
 `);
   });
@@ -86,8 +116,25 @@ assignee = currentUser()`),
     "display": "table",
     "fields": "title, assignees, dueDate",
   },
-  "query": "query GLQL {
-  issues(assigneeUsernames: "root") {
+  "fields": [
+    {
+      "key": "title",
+      "label": "Title",
+      "name": "title",
+    },
+    {
+      "key": "assignees",
+      "label": "Assignees",
+      "name": "assignees",
+    },
+    {
+      "key": "dueDate",
+      "label": "Due date",
+      "name": "dueDate",
+    },
+  ],
+  "query": "query GLQL($before: String, $after: String, $limit: Int) {
+  issues(assigneeUsernames: "root", before: $before, after: $after, first: $limit) {
     nodes {
       id
       iid
@@ -117,7 +164,20 @@ assignee = currentUser()`),
   }
 }
 ",
-  "variables": [],
+  "variables": {
+    "after": {
+      "type": "String",
+      "value": undefined,
+    },
+    "before": {
+      "type": "String",
+      "value": undefined,
+    },
+    "limit": {
+      "type": "Int",
+      "value": undefined,
+    },
+  },
 }
 `);
   });
@@ -137,8 +197,25 @@ query: assignee = currentUser()
     "fields": "title, assignees, dueDate",
     "limit": 20,
   },
-  "query": "query GLQL {
-  issues(assigneeUsernames: "root", first: 20) {
+  "fields": [
+    {
+      "key": "title",
+      "label": "Title",
+      "name": "title",
+    },
+    {
+      "key": "assignees",
+      "label": "Assignees",
+      "name": "assignees",
+    },
+    {
+      "key": "dueDate",
+      "label": "Due date",
+      "name": "dueDate",
+    },
+  ],
+  "query": "query GLQL($before: String, $after: String, $limit: Int) {
+  issues(assigneeUsernames: "root", before: $before, after: $after, first: $limit) {
     nodes {
       id
       iid
@@ -168,7 +245,20 @@ query: assignee = currentUser()
   }
 }
 ",
-  "variables": [],
+  "variables": {
+    "after": {
+      "type": "String",
+      "value": undefined,
+    },
+    "before": {
+      "type": "String",
+      "value": undefined,
+    },
+    "limit": {
+      "type": "Int",
+      "value": undefined,
+    },
+  },
 }
 `);
   });
@@ -209,8 +299,13 @@ describe('parseQuery', () => {
     const { query: result } = await parseQuery(query, config);
 
     expect(prettify(result)).toMatchInlineSnapshot(`
-"query GLQL {
-  issues(assigneeUsernames: "foobar", first: 50) {
+"query GLQL($before: String, $after: String, $limit: Int) {
+  issues(
+    assigneeUsernames: "foobar"
+    before: $before
+    after: $after
+    first: $limit
+  ) {
     nodes {
       id
       iid
@@ -247,12 +342,14 @@ describe('parseQuery', () => {
     const { query: result } = await parseQuery(query, config);
 
     expect(prettify(result)).toMatchInlineSnapshot(`
-"query GLQL {
+"query GLQL($before: String, $after: String, $limit: Int) {
   project(fullPath: "gitlab-org/gitlab") {
     issues(
       assigneeUsernames: "foobar"
       or: {labelNames: ["bug", "feature"]}
-      first: 50
+      before: $before
+      after: $after
+      first: $limit
     ) {
       nodes {
         id
@@ -290,7 +387,7 @@ describe('parseQuery', () => {
     const config = { fields: MOCK_FIELDS, limit: 100 };
 
     await expect(parseQuery(query, config)).rejects.toThrow(
-      'Unexpected `query syntax`, expected operator (one of IN, =, !=, >, or <)',
+      'Error: Expected valid operator near `query syntax`',
     );
   });
 });

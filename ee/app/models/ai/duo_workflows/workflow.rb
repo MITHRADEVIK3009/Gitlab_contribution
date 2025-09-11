@@ -12,6 +12,7 @@ module Ai
       belongs_to :user
       belongs_to :project, optional: true
       belongs_to :namespace, optional: true
+      belongs_to :ai_catalog_item_version, optional: true, class_name: 'Ai::Catalog::ItemVersion'
       has_many :checkpoints, class_name: 'Ai::DuoWorkflows::Checkpoint'
       has_many :checkpoint_writes, class_name: 'Ai::DuoWorkflows::CheckpointWrite'
       has_many :events, class_name: 'Ai::DuoWorkflows::Event'
@@ -26,7 +27,7 @@ module Ai
       validate :only_known_pre_approved_agent_privileges
       validate :pre_approved_privileges_included_in_agent_privileges, on: :create
 
-      enum :environment, { ide: 1, web: 2 }
+      enum :environment, { ide: 1, web: 2, chat_partial: 3 }
 
       scope :for_user_with_id!, ->(user_id, id) { find_by!(user_id: user_id, id: id) }
       scope :for_user, ->(user_id) { where(user_id: user_id) }

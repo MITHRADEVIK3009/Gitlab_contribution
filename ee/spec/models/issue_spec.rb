@@ -1390,7 +1390,7 @@ RSpec.describe Issue, feature_category: :team_planning do
     end
 
     context 'when creating new issue' do
-      let(:issue) { build(:issue, project: project, epic: epic) }
+      let(:issue) { create(:issue, project: project, epic: epic) }
 
       it 'schedules cache update for epic' do
         expect(::Epics::UpdateCachedMetadataWorker).to receive(:perform_async).with([epic.id]).once
@@ -1497,13 +1497,6 @@ RSpec.describe Issue, feature_category: :team_planning do
         expect(issue.errors[:work_item_type_id])
           .to include(_('can not be changed when assigned to an epic'))
       end
-
-      it 'is possible to change back from incident to issue' do
-        issue = create(:issue, :incident, epic: epic)
-        issue.assign_attributes(work_item_type: WorkItems::Type.default_by_type(:issue))
-
-        expect(issue).to be_valid
-      end
     end
 
     context 'when it is not part of an epic' do
@@ -1531,6 +1524,17 @@ RSpec.describe Issue, feature_category: :team_planning do
 
     it 'returns to correct routing id' do
       expect(issue.es_parent).to eq("group_#{issue.namespace.root_ancestor.id}")
+    end
+  end
+
+  describe '#ensure_namespace_traversal_ids' do
+    let_it_be(:root_group) { create(:group) }
+    let_it_be(:group) { create(:group, parent: root_group) }
+
+    it 'set the namespace_traversal_ids for a group issue' do
+      issue = create(:issue, :group_level, namespace: group)
+
+      expect(issue.namespace_traversal_ids).to eq([root_group.id, group.id])
     end
   end
 end

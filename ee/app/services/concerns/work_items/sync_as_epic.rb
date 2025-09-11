@@ -15,15 +15,12 @@ module WorkItems
 
     BASE_ATTRIBUTE_PARAMS = %i[
       iid author_id created_at updated_at title title_html description description_html
-      confidential state_id last_edited_by_id last_edited_at external_key updated_by_id
+      confidential state_id last_edited_by_id last_edited_at updated_by_id
       closed_at closed_by_id imported_from
     ].freeze
 
     def create_epic_for!(work_item)
-      epic = Epic.create!(create_params(work_item))
-
-      work_item.relative_position = epic.id
-      work_item.save!(touch: false)
+      Epic.create!(create_params(work_item))
     rescue StandardError => error
       handle_error!(:create, error, work_item)
     end

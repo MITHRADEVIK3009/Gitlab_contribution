@@ -21,6 +21,13 @@ module EE
       })
     end
 
+    def show_plan_indicator?(group)
+      ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions) &&
+        ::Feature.enabled?(:group_page_plan_indicator, group) &&
+        group.root? &&
+        group.trial?
+    end
+
     def show_discover_group_security?(group)
       !!current_user &&
         ::Gitlab.com? &&
@@ -62,7 +69,8 @@ module EE
         add_seats_href: add_seats_url(group),
         max_free_namespace_seats: ::Namespaces::FreeUserCap.dashboard_limit,
         explore_plans_path: group_billings_path(group),
-        enforcement_free_user_cap_enabled: ::Namespaces::FreeUserCap::Enforcement.new(group).enforce_cap?.to_s
+        enforcement_free_user_cap_enabled: ::Namespaces::FreeUserCap::Enforcement.new(group).enforce_cap?.to_s,
+        trial_duration: ::GitlabSubscriptions::TrialDurationService.new.execute
       }
     end
 
@@ -132,14 +140,6 @@ module EE
       }
     end
 
-    def product_analytics_usage_quota_app_data(group)
-      {
-        namespace_path: group.full_path,
-        empty_state_illustration_path: image_path('illustrations/empty-state/empty-dashboard-md.svg'),
-        product_analytics_enabled: ::Gitlab::CurrentSettings.product_analytics_enabled?.to_s
-      }
-    end
-
     def show_usage_quotas_tab?(group, tab)
       case tab
       when :seats
@@ -152,8 +152,6 @@ module EE
       when :transfer
         ::Feature.enabled?(:data_transfer_monitoring, group) &&
           License.feature_available?(:transfer_usage_quotas)
-      when :product_analytics
-        License.feature_available?(:product_analytics_usage_quotas)
       when :pages
         group.root_ancestor == group && License.feature_available?(:pages_multiple_versions)
       else

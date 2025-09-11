@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe 'Standard flow for user picking company and creating a project', :js, :saas_registration, :with_current_organization, feature_category: :onboarding do
+  include_context 'with lightweight trial registration redesign turned on' # rubocop:disable Gitlab/RSpec/AvoidSetup -- temporary during the experiment
+
   where(:case_name, :sign_up_method) do
     [
       ['with regular sign up', ->(params = {}) { regular_sign_up(params) }],
@@ -17,6 +19,8 @@ RSpec.describe 'Standard flow for user picking company and creating a project', 
 
         ensure_onboarding { expect_to_see_welcome_form }
         expect_not_to_send_iterable_request
+
+        expect_to_receive_trial_duration
 
         fills_in_welcome_form
         click_on 'Continue'
@@ -42,6 +46,8 @@ RSpec.describe 'Standard flow for user picking company and creating a project', 
       sso_sign_up(name: 'Registering')
 
       ensure_onboarding { expect_to_see_welcome_form }
+
+      expect_to_receive_trial_duration
 
       fills_in_welcome_form
       click_on 'Continue'

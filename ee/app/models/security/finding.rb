@@ -41,6 +41,10 @@ module Security
 
     has_one :build, through: :scan, disable_joins: true
     has_one :vulnerability, through: :vulnerability_finding
+    has_one :token_status,
+      class_name: 'Security::FindingTokenStatus',
+      foreign_key: 'security_finding_id',
+      inverse_of: :security_finding
 
     has_many :state_transitions, through: :vulnerability
     has_many :issue_links, through: :vulnerability
@@ -72,6 +76,14 @@ module Security
     scope :by_partition_number, ->(partition_number) { where(partition_number: partition_number) }
     scope :by_project_id_and_pipeline_ids, ->(project_id, pipeline_ids) do
       joins(:scan).merge(Security::Scan.succeeded.by_project(project_id).by_pipeline_ids(pipeline_ids))
+    end
+    scope :by_project_id_and_uuid, ->(project_id, partition_numbers, uuid) do
+      relation = joins(:scan)
+        .merge(Security::Scan.by_project(project_id))
+        .by_uuid(uuid)
+      # if there is no partition number, fall back on scanning all partitions
+      partitions = Array(partition_numbers).presence
+      partitions ? relation.where(partition_number: partitions) : relation
     end
     scope :by_state, ->(states) do
       states = Array(states).map(&:to_s)
@@ -184,7 +196,9 @@ module Security
       # It is possible that this logic gets called before the `security_findings` table
       # becomes partitioned, therefore, we return the default column value if there is no partition yet.
       def active_partition_number
-        active_partition&.value || column_defaults['partition_number']
+        Gitlab::Database::SharedModel.using_connection(connection) do
+          active_partition&.value || column_defaults['partition_number']
+        end
       end
 
       def distinct_uuids
@@ -240,6 +254,7 @@ module Security
     ensure
       @symbolized_finding_data = nil
     end
+    alias_method :raw_metadata=, :finding_data=
 
     # Defines methods for the keys exist in `finding_data` to support the same
     # interface with `Vulnerabilities::Finding` model as these methods are used

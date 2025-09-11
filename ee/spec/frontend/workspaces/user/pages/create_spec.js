@@ -425,7 +425,6 @@ describe('workspaces/user/pages/create.vue', () => {
 
     describe('when devfile validation is invalid', () => {
       beforeEach(async () => {
-        // Set up Apollo with devfile validation mutation handler
         buildMockApolloForDevfileValidation();
         createWrapper();
 

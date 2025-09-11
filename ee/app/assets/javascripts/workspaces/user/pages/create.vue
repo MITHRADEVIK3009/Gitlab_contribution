@@ -13,7 +13,7 @@ import {
 } from '@gitlab/ui';
 import { omit } from 'lodash';
 import { DRAWER_Z_INDEX } from '~/lib/utils/constants';
-import { s__, __ } from '~/locale';
+import { s__, __, n__, sprintf } from '~/locale';
 import { createAlert } from '~/alert';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
@@ -71,6 +71,8 @@ export const i18n = {
     noDevFileContent: s__(
       'Workspaces|To create a workspace, add a devfile to this project. A devfile is a configuration file for your workspace.',
     ),
+    invalidDevfileMessage: s__('Workspaces|Devfile Validation Error'),
+    invalidDevfileValidationRules: s__('Workspaces|Devfile Validation Rules'),
     invalidDevfileErrorMessage: s__('Workspaces|Error processing the Devfile.'),
     invalidDevfileErrorInformation: s__('Workspaces|More Information.'),
     invalidDevfileMultipleErrorMessage: s__('Workspaces|Errors processing the Devfile.'),
@@ -167,7 +169,16 @@ export default {
       if (this.devfileErrors.length === 1) {
         return this.$options.i18n.invalidProjectAlert.invalidDevfileErrorMessage;
       }
-      return `${this.devfileErrors.length} ${this.$options.i18n.invalidProjectAlert.invalidDevfileMultipleErrorMessage}`;
+      return sprintf(
+        n__(
+          'Error processing the Devfile.',
+          '%{count} Errors processing the Devfile.',
+          this.devfileErrors.length,
+        ),
+        {
+          count: this.devfileErrors.length,
+        },
+      );
     },
   },
   watch: {
@@ -248,7 +259,7 @@ export default {
           errors: result.data.devfileValidate.errors,
         };
       } catch (e) {
-        this.devfileValidationError = i18n.validateDevfileFailedMessage;
+        this.devfileValidationError = this.$options.i18n.invalidProjectAlert.invalidDevfileMessage;
       }
     },
     async fetchBlobContent(projectPath, devfilePath, devfileRef) {
@@ -260,8 +271,8 @@ export default {
           ref: devfileRef,
         },
       });
-      const devfileYaml = data?.project?.repository?.blobs?.nodes?.[0]?.rawBlob || null;
-      return devfileYaml;
+      // Return YAML content
+      return data?.project?.repository?.blobs?.nodes?.[0]?.rawBlob || null;
     },
     async createWorkspace() {
       if (!this.validateWorkspaceVariables()) {
@@ -430,6 +441,15 @@ export default {
 
             <div v-if="invalidDevfile" class="gl-text-red-500">
               {{ $options.i18n.invalidProjectAlert.invalidDevfileErrorMessage }}
+              <gl-link
+                v-if="invalidDevfile"
+                id="gitlab-devfile-restrictions-rule"
+                class="gl-display-block gl-mt-2 gl-text-blue-500"
+                href="https://docs.gitlab.com/user/workspace/#validation-rules"
+                target="_blank"
+              >
+                {{ $options.i18n.invalidProjectAlert.invalidDevfileValidationRules }}
+              </gl-link>
             </div>
 
             <gl-link

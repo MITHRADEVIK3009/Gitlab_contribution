@@ -372,4 +372,16 @@ RSpec.describe Gitlab::Ci::Config::Entry::Service do
       expect(entry).to be_valid
     end
   end
+
+  context 'when service command use reference key word' do
+    let(:config) do
+      { name: 'postgresql:9.5',
+        alias: 'db',
+        command: '!reference [.service-command, script]' }
+    end
+
+    it 'alias field is optional' do
+      expect(entry).to be_valid
+    end
+  end
 end

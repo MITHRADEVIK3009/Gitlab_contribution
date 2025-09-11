@@ -332,7 +332,6 @@ export default {
         return {
           fullPath: this.fullPath,
           iid: this.workItemIid,
-          after: this.after,
           pageSize: DEFAULT_PAGE_SIZE_NOTES,
         };
       },

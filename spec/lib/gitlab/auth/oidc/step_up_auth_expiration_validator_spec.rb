@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::Auth::Oidc::StepUpSessionExpiryValidator, feature_category: :system_access do
+RSpec.describe Gitlab::Auth::Oidc::StepUpAuthExpirationValidator, feature_category: :system_access do
   let(:current_time) { Time.current }
 
   around do |example|
@@ -26,10 +26,10 @@ RSpec.describe Gitlab::Auth::Oidc::StepUpSessionExpiryValidator, feature_categor
     end
 
     with_them do
-      it { is_expected.to be_a(Gitlab::Auth::Oidc::StepUpSessionExpiryValidator::Result) }
+      it { is_expected.to be_a(Gitlab::Auth::Oidc::StepUpAuthExpirationValidator::Result) }
 
       it 'returns expected result' do
-        expect(validator_result).to be_a(Gitlab::Auth::Oidc::StepUpSessionExpiryValidator::Result)
+        expect(validator_result).to be_a(Gitlab::Auth::Oidc::StepUpAuthExpirationValidator::Result)
         expect(validator_result).to have_attributes(
           valid?: expected_valid,
           expired?: expected_expired,

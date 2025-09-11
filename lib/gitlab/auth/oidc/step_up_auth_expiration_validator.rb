@@ -7,7 +7,7 @@ module Gitlab
       #
       # This validator handles time-based expiration for step-up authentication sessions
       # using OIDC ID token exp claims.
-      class StepUpSessionExpiryValidator
+      class StepUpAuthExpirationValidator
         Result = Struct.new(:valid?, :expired?, :message, :current_time, :exp_timestamp, :expires_at,
           keyword_init: true)
 

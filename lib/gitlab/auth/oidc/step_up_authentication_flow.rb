@@ -89,7 +89,7 @@ module Gitlab
         def check_and_save_if_step_up_auth_expired!
           return unless provider_scope_session_data
 
-          result = ::Gitlab::Auth::Oidc::StepUpSessionExpiryValidator
+          result = ::Gitlab::Auth::Oidc::StepUpAuthExpirationValidator
                      .validate(provider_scope_session_data)
 
           # If the session is expired but state is not yet expired, transition to expired

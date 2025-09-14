@@ -115,6 +115,16 @@ RSpec.describe Security::StoreScansService, feature_category: :vulnerability_man
               expect(Security::StoreGroupedSbomScansService).to have_received(:execute)
                 .with([cyclonedx_artifact], pipeline, 'dependency_scanning')
             end
+
+            it 'marks dependency_scanning sbom reports as ready' do
+              expect(::Ci::CompareSecurityReportsService).to receive(:set_security_report_type_to_ready)
+                .with(
+                  pipeline_id: pipeline.id,
+                  report_type: 'dependency_scanning'
+                )
+
+              store_group_of_artifacts
+            end
           end
         end
 

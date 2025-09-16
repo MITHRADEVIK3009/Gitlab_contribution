@@ -134,7 +134,7 @@ export default {
             cache.updateQuery(
               {
                 query: getUserWorkItemsPreferences,
-                variables: { namespace: this.fullPath, workItemType: this.workItemTypeId },
+                variables: { namespace: this.fullPath, workItemTypeId: this.workItemTypeId },
               },
               (existingData) =>
                 produce(existingData, (draftData) => {
@@ -187,7 +187,7 @@ export default {
             cache.updateQuery(
               {
                 query: getUserWorkItemsPreferences,
-                variables: { namespace: this.fullPath, workItemType: this.workItemTypeId },
+                variables: { namespace: this.fullPath, workItemTypeId: this.workItemTypeId },
               },
               (existingData) =>
                 produce(existingData, (draftData) => {

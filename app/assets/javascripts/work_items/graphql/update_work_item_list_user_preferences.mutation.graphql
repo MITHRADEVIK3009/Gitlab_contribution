@@ -1,6 +1,6 @@
 mutation updateWorkItemListUserPreference(
   $namespace: ID!
-  $workItemType: WorkItemsTypeID
+  $workItemTypeId: WorkItemsTypeID
   $displaySettings: JSON
   $sort: WorkItemSort
 ) {
@@ -8,7 +8,7 @@ mutation updateWorkItemListUserPreference(
     input: {
       namespacePath: $namespace
       displaySettings: $displaySettings
-      workItemTypeId: $workItemType
+      workItemTypeId: $workItemTypeId
       sort: $sort
     }
   ) {

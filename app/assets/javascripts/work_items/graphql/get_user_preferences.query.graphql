@@ -1,19 +1,15 @@
-query getUserWorkItemsPreferences(
-  $namespace: ID!
-  $workItemType: WorkItemsTypeID!
-  $includeDisplaySettings: Boolean = true
-) {
+query getUserWorkItemsPreferences($namespace: ID!, $workItemTypeId: WorkItemsTypeID!) {
   currentUser {
     id
-    userPreferences @include(if: $includeDisplaySettings) {
+    userPreferences {
       workItemsDisplaySettings
     }
-    workItemPreferences(namespacePath: $namespace) @include(if: $includeDisplaySettings) {
+    workItemPreferences(namespacePath: $namespace) {
       displaySettings
     }
     workItemPreferencesWithType: workItemPreferences(
       namespacePath: $namespace
-      workItemTypeId: $workItemType
+      workItemTypeId: $workItemTypeId
     ) {
       sort
     }

@@ -1,5 +1,4 @@
 <script>
-<<<<<<< HEAD
 import { computed } from 'vue';
 import {
   GlButton,
@@ -12,10 +11,7 @@ import {
   GlDisclosureDropdownItem,
   GlModalDirective,
 } from '@gitlab/ui';
-=======
-import { GlButton, GlFilteredSearchToken, GlLoadingIcon } from '@gitlab/ui';
 import produce from 'immer';
->>>>>>> 4a938df5931f (Add suggested changes)
 import { isEmpty, unionBy } from 'lodash';
 import fuzzaldrinPlus from 'fuzzaldrin-plus';
 import { createAlert, VARIANT_INFO } from '~/alert';
@@ -141,13 +137,9 @@ import {
   WORK_ITEM_TYPE_NAME_OBJECTIVE,
   METADATA_KEYS,
 } from '../constants';
-<<<<<<< HEAD
-import getUserWorkItemsDisplaySettingsPreferences from '../graphql/get_user_preferences.query.graphql';
 import workItemsReorderMutation from '../graphql/work_items_reorder.mutation.graphql';
 import { findHierarchyWidget } from '../utils';
-=======
 import getUserWorkItemsPreferences from '../graphql/get_user_preferences.query.graphql';
->>>>>>> 4a938df5931f (Add suggested changes)
 
 const EmojiToken = () =>
   import('~/vue_shared/components/filtered_search_bar/tokens/emoji_token.vue');
@@ -300,7 +292,7 @@ export default {
       variables() {
         return {
           namespace: this.rootPageFullPath,
-          workItemType: this.workItemTypeId,
+          workItemTypeId: this.workItemTypeId,
         };
       },
       update(data) {
@@ -1128,7 +1120,7 @@ export default {
           mutation: updateWorkItemListUserPreference,
           variables: {
             namespace: this.rootPageFullPath,
-            workItemType: this.workItemTypeId,
+            workItemTypeId: this.workItemTypeId,
             sort: sortKey,
           },
           update: (
@@ -1145,7 +1137,10 @@ export default {
             cache.updateQuery(
               {
                 query: getUserWorkItemsPreferences,
-                variables: { namespace: this.rootPageFullPath, workItemType: this.workItemTypeId },
+                variables: {
+                  namespace: this.rootPageFullPath,
+                  workItemTypeId: this.workItemTypeId,
+                },
               },
               (existingData) =>
                 produce(existingData, (draftData) => {

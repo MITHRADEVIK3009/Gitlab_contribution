@@ -4,7 +4,6 @@ import {
   GlDisclosureDropdown,
   GlDisclosureDropdownGroup,
   GlFilteredSearchToken,
-  GlLoadingIcon,
   GlTooltipDirective,
 } from '@gitlab/ui';
 
@@ -104,9 +103,6 @@ import {
 import CreateWorkItemModal from '~/work_items/components/create_work_item_modal.vue';
 import WorkItemDrawer from '~/work_items/components/work_item_drawer.vue';
 import { makeDrawerUrlParam } from '~/work_items/utils';
-import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
-import updateWorkItemListUserPreference from '~/work_items/graphql/update_work_item_list_user_preferences.mutation.graphql';
-import getUserWorkItemsPreferences from '~/work_items/graphql/get_user_preferences.query.graphql';
 import {
   CREATED_DESC,
   i18n,
@@ -125,6 +121,7 @@ import {
 import eventHub from '../eventhub';
 import reorderIssuesMutation from '../queries/reorder_issues.mutation.graphql';
 import searchLabelsQuery from '../queries/search_labels.query.graphql';
+import setSortPreferenceMutation from '../queries/set_sort_preference.mutation.graphql';
 import { hasNewIssueDropdown } from '../has_new_issue_dropdown_mixin';
 import EmptyStateWithAnyIssues from './empty_state_with_any_issues.vue';
 import EmptyStateWithoutAnyIssues from './empty_state_without_any_issues.vue';
@@ -159,8 +156,6 @@ export default {
     EmptyStateWithAnyIssues,
     EmptyStateWithoutAnyIssues,
     GlButton,
-    GlButtonGroup,
-    GlLoadingIcon,
     IssuableByEmail,
     IssuableList,
     IssueCardStatistics,
@@ -195,6 +190,7 @@ export default {
     'hasQualityManagementFeature',
     'hasScopedLabelsFeature',
     'initialEmail',
+    'initialSort',
     'isIssueRepositioningDisabled',
     'isProject',
     'isPublicVisibilityRestricted',
@@ -247,8 +243,6 @@ export default {
         ],
       },
       activeIssuable: null,
-      workItemTypes: [],
-      isSortKeyInitialized: !this.isSignedIn,
     };
   },
   apollo: {
@@ -295,46 +289,6 @@ export default {
       },
       skip() {
         return !this.hasAnyIssues || isEmpty(this.pageParams);
-      },
-    },
-    workItemTypes: {
-      query: namespaceWorkItemTypesQuery,
-      variables() {
-        return {
-          fullPath: this.fullPath,
-        };
-      },
-      update(data) {
-        return data?.workspace?.workItemTypes?.nodes;
-      },
-      error(error) {
-        Sentry.captureException(error);
-      },
-    },
-    // eslint-disable-next-line @gitlab/vue-no-undef-apollo-properties
-    workItemUserPreference: {
-      query: getUserWorkItemsPreferences,
-      variables() {
-        return {
-          namespace: this.fullPath,
-          workItemType: this.workItemTypeId,
-          includeDisplaySettings: false,
-        };
-      },
-      skip() {
-        return !this.workItemTypeId || !this.isSignedIn;
-      },
-      update(data) {
-        return data?.currentUser?.workItemPreferencesWithType;
-      },
-      result({ data }) {
-        const { sort } = data?.currentUser?.workItemPreferencesWithType ?? {};
-        this.updateData(getParameterByName(PARAM_SORT) || sort);
-        this.isSortKeyInitialized = true;
-      },
-      error(error) {
-        this.isSortKeyInitialized = true;
-        Sentry.captureException(error);
       },
     },
   },
@@ -681,11 +635,6 @@ export default {
     issuesDrawerEnabled() {
       return this.glFeatures?.issuesListDrawer || this.glFeatures?.workItemViewForIssues;
     },
-    workItemTypeId() {
-      return this.workItemTypes?.find(
-        (workItemType) => workItemType.name === WORK_ITEM_TYPE_NAME_ISSUE,
-      )?.id;
-    },
   },
   watch: {
     $route(newValue, oldValue) {
@@ -700,7 +649,7 @@ export default {
     },
   },
   created() {
-    this.updateData(getParameterByName(PARAM_SORT));
+    this.updateData(getParameterByName(PARAM_SORT) || this.initialSort);
     this.cache = {};
     window.addEventListener('popstate', this.checkDrawerParams);
   },
@@ -882,44 +831,20 @@ export default {
 
       this.$router.push({ query: this.urlParams });
     },
-    async saveSortPreference(sortKey) {
-      try {
-        const { data } = await this.$apollo.mutate({
-          mutation: updateWorkItemListUserPreference,
-          variables: {
-            namespace: this.fullPath,
-            workItemType: this.workItemTypeId,
-            sort: sortKey,
-          },
-          update: (
-            cache,
-            {
-              data: {
-                workItemUserPreferenceUpdate: { userPreferences },
-              },
-            },
-          ) => {
-            if (!userPreferences) {
-              return;
-            }
-            cache.updateQuery(
-              {
-                query: getUserWorkItemsPreferences,
-                variables: { namespace: this.rootPageFullPath, workItemType: this.workItemTypeId },
-              },
-              (existingData) =>
-                produce(existingData, (draftData) => {
-                  draftData.currentUser.workItemPreferencesWithType.sort = userPreferences.sort;
-                }),
-            );
-          },
+    saveSortPreference(sortKey) {
+      this.$apollo
+        .mutate({
+          mutation: setSortPreferenceMutation,
+          variables: { input: { issuesSort: sortKey } },
+        })
+        .then(({ data }) => {
+          if (data.userPreferencesUpdate.errors.length) {
+            throw new Error(data.userPreferencesUpdate.errors);
+          }
+        })
+        .catch((error) => {
+          Sentry.captureException(error);
         });
-        if (data?.workItemUserPreferenceUpdate?.errors?.length) {
-          throw new Error(data.workItemUserPreferenceUpdate.errors);
-        }
-      } catch (error) {
-        Sentry.captureException(error);
-      }
     },
     showIssueRepositioningMessage() {
       createAlert({
@@ -1082,8 +1007,7 @@ export default {
 </script>
 
 <template>
-  <gl-loading-icon v-if="!isSortKeyInitialized" class="gl-mt-5" size="lg" />
-  <div v-else>
+  <div>
     <work-item-drawer
       v-if="issuesDrawerEnabled"
       :open="isIssuableSelected"

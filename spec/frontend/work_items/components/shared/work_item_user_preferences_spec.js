@@ -85,7 +85,10 @@ describe('WorkItemUserPreferences', () => {
     // Set up cache with initial data
     mockApolloProvider.clients.defaultClient.cache.writeQuery({
       query: getUserWorkItemsPreferences,
-      variables: { namespace: 'gitlab-org/gitlab', workItemType: 'gid://gitlab/WorkItems::Type/8' },
+      variables: {
+        namespace: 'gitlab-org/gitlab',
+        workItemTypeId: 'gid://gitlab/WorkItems::Type/8',
+      },
       data: mockCacheData,
     });
 
@@ -164,7 +167,7 @@ describe('WorkItemUserPreferences', () => {
           query: getUserWorkItemsPreferences,
           variables: {
             namespace: 'gitlab-org/gitlab',
-            workItemType: 'gid://gitlab/WorkItems::Type/8',
+            workItemTypeId: 'gid://gitlab/WorkItems::Type/8',
           },
         });
 
@@ -248,7 +251,7 @@ describe('WorkItemUserPreferences', () => {
           query: getUserWorkItemsPreferences,
           variables: {
             namespace: 'gitlab-org/gitlab',
-            workItemType: 'gid://gitlab/WorkItems::Type/8',
+            workItemTypeId: 'gid://gitlab/WorkItems::Type/8',
           },
         });
 
@@ -257,36 +260,6 @@ describe('WorkItemUserPreferences', () => {
         });
       });
 
-<<<<<<< HEAD
-=======
-      it('prevents multiple clicks from triggering duplicate API calls while loading', async () => {
-        const dropdownItems = findDropdownItems();
-        const firstMetadataItem = dropdownItems.at(0);
-        const secondMetadataItem = dropdownItems.at(1);
-
-        firstMetadataItem.vm.$emit('action');
-        secondMetadataItem.vm.$emit('action'); // Should be ignored while loading
-
-        await waitForPromises();
-
-        // Verify only one API call was made
-        expect(namespacePreferencesHandler).toHaveBeenCalledTimes(1);
-
-        // Verify cache was updated correctly (only once)
-        const updatedCacheData = mockApolloProvider.clients.defaultClient.cache.readQuery({
-          query: getUserWorkItemsPreferences,
-          variables: {
-            namespace: 'gitlab-org/gitlab',
-            workItemType: 'gid://gitlab/WorkItems::Type/8',
-          },
-        });
-
-        expect(updatedCacheData.currentUser.workItemPreferences.displaySettings).toEqual({
-          hiddenMetadataKeys: [firstMetadataKey],
-        });
-      });
-
->>>>>>> 4a938df5931f (Add suggested changes)
       it('handles namespace preference errors gracefully', async () => {
         const error = new Error('Network error');
         const errorHandler = jest.fn().mockRejectedValue(error);

@@ -20,7 +20,6 @@ import { createAlert, VARIANT_INFO } from '~/alert';
 import setWindowLocation from 'helpers/set_window_location_helper';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { STATUS_CLOSED, STATUS_OPEN } from '~/issues/constants';
-<<<<<<< HEAD
 import {
   CREATED_DESC,
   UPDATED_DESC,
@@ -28,11 +27,7 @@ import {
   RELATIVE_POSITION_ASC,
   RELATIVE_POSITION,
 } from '~/issues/list/constants';
-import getUserWorkItemsDisplaySettingsPreferences from '~/work_items/graphql/get_user_preferences.query.graphql';
-=======
-import { CREATED_DESC, UPDATED_DESC, urlSortParams } from '~/issues/list/constants';
 import getUserWorkItemsPreferences from '~/work_items/graphql/get_user_preferences.query.graphql';
->>>>>>> 4a938df5931f (Add suggested changes)
 import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
 import updateWorkItemListUserPreference from '~/work_items/graphql/update_work_item_list_user_preferences.mutation.graphql';
 import { scrollUp } from '~/lib/utils/scroll_utils';
@@ -1041,7 +1036,7 @@ describeSkipVue3(skipReason, () => {
           expect(userPreferenceMutationHandler).toHaveBeenCalledWith({
             sort: UPDATED_DESC,
             namespace: 'full/path',
-            workItemType: 'gid://gitlab/WorkItems::Type/1',
+            workItemTypeId: 'gid://gitlab/WorkItems::Type/1',
           });
         });
 

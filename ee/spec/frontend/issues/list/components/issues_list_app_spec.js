@@ -15,12 +15,6 @@ import IssuableList from '~/vue_shared/issuable/list/components/issuable_list_ro
 import IssuesListAppCE from '~/issues/list/components/issues_list_app.vue';
 import { CREATED_DESC } from '~/issues/list/constants';
 import { CUSTOM_FIELDS_TYPE_MULTI_SELECT } from '~/work_items/constants';
-import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
-import getUserWorkItemsPreferences from '~/work_items/graphql/get_user_preferences.query.graphql';
-import {
-  namespaceWorkItemTypesQueryResponse,
-  userPreferenceQueryResponse,
-} from 'jest/work_items/mock_data';
 import {
   OPERATORS_IS,
   TOKEN_TYPE_ASSIGNEE,
@@ -120,9 +114,6 @@ describe('EE IssuesListApp component', () => {
     __typename: 'WorkItemStatus',
   };
 
-  const namespaceQueryHandler = jest.fn().mockResolvedValue(namespaceWorkItemTypesQueryResponse);
-  const userPreferenceQueryHanlder = jest.fn().mockResolvedValue(userPreferenceQueryResponse);
-
   const findIssuableList = () => wrapper.findComponent(IssuableList);
   const findNewIssueDropdown = () => wrapper.findComponent(NewIssueDropdown);
   const findChildEpicIssueIndicator = () => wrapper.findComponent(ChildEpicIssueIndicator);
@@ -147,8 +138,6 @@ describe('EE IssuesListApp component', () => {
         [getIssuesCountsQuery, issuesCountsQueryResponse],
         [searchEpicsQuery, jest.fn().mockResolvedValue(mockGroupEpicsQueryResponse)],
         [namespaceCustomFieldsQuery, customFieldsQueryHandler],
-        [namespaceWorkItemTypesQuery, namespaceQueryHandler],
-        [getUserWorkItemsPreferences, userPreferenceQueryHanlder],
       ]),
       provide: {
         glFeatures: {
@@ -196,9 +185,8 @@ describe('EE IssuesListApp component', () => {
       ${'custom fields'}   | ${'hasCustomFieldsFeature'} | ${'CustomField'}               | ${TOKEN_TYPE_CUSTOM_FIELD}
       ${'custom statuses'} | ${'hasStatusFeature'}       | ${'WorkItemCustomStatusToken'} | ${TOKEN_TYPE_STATUS}
     `('when $feature are not available', ({ property, tokenName, type }) => {
-      beforeEach(async () => {
+      beforeEach(() => {
         wrapper = mountComponent({ provide: { [property]: '' } });
-        await waitForPromises();
       });
 
       it(`does not render ${tokenName} token`, () => {
@@ -207,7 +195,7 @@ describe('EE IssuesListApp component', () => {
     });
 
     describe('when all tokens are available', () => {
-      beforeEach(async () => {
+      beforeEach(() => {
         gon.current_user_id = mockCurrentUser.id;
         gon.current_user_fullname = mockCurrentUser.name;
         gon.current_username = mockCurrentUser.username;
@@ -220,11 +208,9 @@ describe('EE IssuesListApp component', () => {
             groupPath: 'group/path',
             hasIssueWeightsFeature: true,
             hasIterationsFeature: true,
-            hasCustomFieldsFeature: false,
             isSignedIn: true,
           },
         });
-        await waitForPromises();
       });
 
       it('renders all tokens alphabetically', () => {

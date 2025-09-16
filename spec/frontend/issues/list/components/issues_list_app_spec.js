@@ -1,4 +1,4 @@
-import { GlButton, GlDisclosureDropdown, GlLoadingIcon } from '@gitlab/ui';
+import { GlButton, GlDisclosureDropdown } from '@gitlab/ui';
 import { mount, shallowMount } from '@vue/test-utils';
 import AxiosMockAdapter from 'axios-mock-adapter';
 import { cloneDeep } from 'lodash';
@@ -22,6 +22,8 @@ import {
   getIssuesQueryResponse,
   groupedFilteredTokens,
   locationSearch,
+  setSortPreferenceMutationResponse,
+  setSortPreferenceMutationResponseWithErrors,
   urlParams,
 } from 'jest/issues/list/mock_data';
 import { createAlert, VARIANT_INFO } from '~/alert';
@@ -46,10 +48,8 @@ import {
   urlSortParams,
 } from '~/issues/list/constants';
 import eventHub from '~/issues/list/eventhub';
-import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
-import updateWorkItemListUserPreference from '~/work_items/graphql/update_work_item_list_user_preferences.mutation.graphql';
-import getUserWorkItemsPreferences from '~/work_items/graphql/get_user_preferences.query.graphql';
-import { getSortOptions } from '~/issues/list/utils';
+import setSortPreferenceMutation from '~/issues/list/queries/set_sort_preference.mutation.graphql';
+import { getSortKey, getSortOptions } from '~/issues/list/utils';
 import axios from '~/lib/utils/axios_utils';
 import { HTTP_STATUS_INTERNAL_SERVER_ERROR } from '~/lib/utils/http_status';
 import { scrollUp } from '~/lib/utils/scroll_utils';
@@ -90,10 +90,6 @@ import {
   mockAssignees,
   mockLabels,
   mockMilestone,
-  namespaceWorkItemTypesQueryResponse,
-  userPreferenceQueryResponse,
-  workItemUserPreferenceUpdateMutationResponse,
-  workItemUserPreferenceUpdateMutationResponseWithErrors,
 } from 'jest/work_items/mock_data';
 
 import('~/issuable');
@@ -136,6 +132,7 @@ describe('CE IssuesListApp component', () => {
     hasQualityManagementFeature: false,
     hasScopedLabelsFeature: true,
     initialEmail: 'email@example.com',
+    initialSort: CREATED_DESC,
     isIssueRepositioningDisabled: false,
     isProject: true,
     isPublicVisibilityRestricted: false,
@@ -175,11 +172,6 @@ describe('CE IssuesListApp component', () => {
 
   const mockIssuesQueryResponse = jest.fn().mockResolvedValue(defaultQueryResponse);
   const mockIssuesCountsQueryResponse = jest.fn().mockResolvedValue(getIssuesCountsQueryResponse);
-  const namespaceQueryHandler = jest.fn().mockResolvedValue(namespaceWorkItemTypesQueryResponse);
-  const userPreferenceQueryHanlder = jest.fn().mockResolvedValue(userPreferenceQueryResponse);
-  const userPreferenceMutationHandler = jest
-    .fn()
-    .mockResolvedValue(workItemUserPreferenceUpdateMutationResponse);
 
   const findCreateWorkItemModal = () => wrapper.findComponent(CreateWorkItemModal);
   const findCsvImportExportButtons = () => wrapper.findComponent(CsvImportExportButtons);
@@ -205,17 +197,14 @@ describe('CE IssuesListApp component', () => {
     data = {},
     issuesQueryResponse = mockIssuesQueryResponse,
     issuesCountsQueryResponse = mockIssuesCountsQueryResponse,
-    userPreferenceMutationResponse = userPreferenceMutationHandler,
-    userPreferenceQueryResponseHandler = userPreferenceQueryHanlder,
+    sortPreferenceMutationResponse = jest.fn().mockResolvedValue(setSortPreferenceMutationResponse),
     stubs = {},
     mountFn = shallowMount,
   } = {}) => {
     const requestHandlers = [
       [getIssuesQuery, issuesQueryResponse],
       [getIssuesCountsQuery, issuesCountsQueryResponse],
-      [namespaceWorkItemTypesQuery, namespaceQueryHandler],
-      [getUserWorkItemsPreferences, userPreferenceQueryResponseHandler],
-      [updateWorkItemListUserPreference, userPreferenceMutationResponse],
+      [setSortPreferenceMutation, sortPreferenceMutationResponse],
     ];
 
     router = new VueRouter({ mode: 'history' });
@@ -263,16 +252,10 @@ describe('CE IssuesListApp component', () => {
     axiosMock.reset();
   });
 
-  it('renders loading icon when initially fetching issues list', () => {
-    wrapper = mountComponent();
-
-    expect(wrapper.findComponent(GlLoadingIcon).exists()).toBe(true);
-  });
-
   describe('IssuableList', () => {
-    beforeEach(async () => {
+    beforeEach(() => {
       wrapper = mountComponent();
-      await waitForPromises();
+      return waitForPromises();
     });
 
     it('renders', () => {
@@ -306,9 +289,8 @@ describe('CE IssuesListApp component', () => {
 
   describe('header action buttons', () => {
     describe('actions dropdown', () => {
-      it('renders', async () => {
+      it('renders', () => {
         wrapper = mountComponent({ mountFn: mount });
-        await waitForPromises();
 
         expect(findDropdown().props()).toMatchObject({
           category: 'tertiary',
@@ -320,15 +302,15 @@ describe('CE IssuesListApp component', () => {
 
       describe('csv import/export buttons', () => {
         describe('when user is signed in', () => {
-          beforeEach(async () => {
+          beforeEach(() => {
             setWindowLocation('?search=refactor&state=opened');
 
             wrapper = mountComponent({
-              provide: { isSignedIn: true },
+              provide: { initialSortBy: CREATED_DESC, isSignedIn: true },
               mountFn: mount,
             });
 
-            await waitForPromises();
+            return waitForPromises();
           });
 
           it('renders', () => {
@@ -356,43 +338,38 @@ describe('CE IssuesListApp component', () => {
         });
       });
 
-      it('renders RSS button link', async () => {
+      it('renders RSS button link', () => {
         wrapper = mountComponent({ mountFn: mountExtended });
-        await waitForPromises();
 
         expect(findRssButton().attributes('href')).toBe(defaultProvide.rssPath);
       });
 
-      it('renders calendar button link', async () => {
+      it('renders calendar button link', () => {
         wrapper = mountComponent({ mountFn: mountExtended });
-        await waitForPromises();
 
         expect(findCalendarButton().attributes('href')).toBe(defaultProvide.calendarPath);
       });
     });
 
     describe('bulk edit button', () => {
-      it('renders when user has permissions', async () => {
+      it('renders when user has permissions', () => {
         wrapper = mountComponent({ provide: { canBulkUpdate: true }, mountFn: mount });
-        await waitForPromises();
 
         expect(findGlButton().text()).toBe('Bulk edit');
       });
 
-      it('does not render when user does not have permissions', async () => {
+      it('does not render when user does not have permissions', () => {
         wrapper = mountComponent({ provide: { canBulkUpdate: false }, mountFn: mount });
-        await waitForPromises();
 
         expect(findGlButtons().filter((button) => button.text() === 'Bulk edit')).toHaveLength(0);
       });
 
       it('emits "issuables:enableBulkEdit" event to legacy bulk edit class', async () => {
         wrapper = mountComponent({ provide: { canBulkUpdate: true }, mountFn: mount });
-        await waitForPromises();
         jest.spyOn(eventHub, '$emit');
 
         findGlButton().vm.$emit('click');
-        await nextTick();
+        await waitForPromises();
 
         expect(eventHub.$emit).toHaveBeenCalledWith('issuables:enableBulkEdit');
       });
@@ -401,9 +378,8 @@ describe('CE IssuesListApp component', () => {
     describe('create modal', () => {
       it.each([true, false])(
         'renders depending on whether issuesListCreateModal=%s',
-        async (issuesListCreateModal) => {
+        (issuesListCreateModal) => {
           wrapper = mountComponent({ provide: { glFeatures: { issuesListCreateModal } } });
-          await waitForPromises();
 
           expect(findCreateWorkItemModal().exists()).toBe(issuesListCreateModal);
         },
@@ -419,9 +395,8 @@ describe('CE IssuesListApp component', () => {
     });
 
     describe('new issue button', () => {
-      it('renders when user has permissions', async () => {
+      it('renders when user has permissions', () => {
         wrapper = mountComponent({ provide: { showNewIssueLink: true }, mountFn: mount });
-        await waitForPromises();
 
         expect(findGlButton().text()).toBe('New issue');
         expect(findGlButton().attributes('href')).toBe(defaultProvide.newIssuePath);
@@ -447,9 +422,8 @@ describe('CE IssuesListApp component', () => {
         expect(findNewResourceDropdown().exists()).toBe(false);
       });
 
-      it('renders in a group context', async () => {
+      it('renders in a group context', () => {
         wrapper = mountComponent({ provide: { isProject: false }, mountFn: mount });
-        await waitForPromises();
 
         expect(findNewResourceDropdown().exists()).toBe(true);
       });
@@ -501,25 +475,50 @@ describe('CE IssuesListApp component', () => {
         getParameterByName.mockImplementation((args) =>
           jest.requireActual('~/lib/utils/url_utility').getParameterByName(args),
         );
-        it.each(Object.keys(urlSortParams))('sort is set to value %s', async (sort) => {
+        it.each(Object.keys(urlSortParams))('sort is set to value %s', (sort) => {
           setWindowLocation(`?sort=${sort}`);
           wrapper = mountComponent();
-          await waitForPromises();
 
           expect(findIssuableList().props('initialSortBy')).toBe(sort);
         });
       });
 
-      describe('when sort is manual and issue repositioning is disabled', () => {
-        beforeEach(async () => {
-          const mockQuery = structuredClone(userPreferenceQueryResponse);
-          mockQuery.data.currentUser.workItemPreferencesWithType.sort = RELATIVE_POSITION;
+      describe('when initial sort value uses old enum values', () => {
+        const oldEnumSortValues = Object.values(urlSortParams);
 
+        it.each(oldEnumSortValues)('initial sort is set with value %s', (sort) => {
+          wrapper = mountComponent({ provide: { initialSort: sort } });
+
+          expect(findIssuableList().props('initialSortBy')).toBe(getSortKey(sort));
+        });
+      });
+
+      describe('when initial sort value uses new GraphQL enum values', () => {
+        const graphQLEnumSortValues = Object.keys(urlSortParams);
+
+        it.each(graphQLEnumSortValues)('initial sort is set with value %s', (sort) => {
+          wrapper = mountComponent({ provide: { initialSort: sort.toLowerCase() } });
+
+          expect(findIssuableList().props('initialSortBy')).toBe(sort);
+        });
+      });
+
+      describe('when initial sort value is invalid', () => {
+        it.each(['', 'asdf', null, undefined])(
+          'initial sort is set to value CREATED_DESC',
+          (sort) => {
+            wrapper = mountComponent({ provide: { initialSort: sort } });
+
+            expect(findIssuableList().props('initialSortBy')).toBe(CREATED_DESC);
+          },
+        );
+      });
+
+      describe('when sort is manual and issue repositioning is disabled', () => {
+        beforeEach(() => {
           wrapper = mountComponent({
-            provide: { isIssueRepositioningDisabled: true },
-            userPreferenceQueryResponseHandler: jest.fn().mockResolvedValue(mockQuery),
+            provide: { initialSort: RELATIVE_POSITION, isIssueRepositioningDisabled: true },
           });
-          await waitForPromises();
         });
 
         it('changes the sort to the default of created descending', () => {
@@ -536,24 +535,22 @@ describe('CE IssuesListApp component', () => {
     });
 
     describe('state', () => {
-      it('is set from the url params', async () => {
+      it('is set from the url params', () => {
         const initialState = STATUS_ALL;
         setWindowLocation(`?state=${initialState}`);
         getParameterByName.mockImplementation((args) =>
           jest.requireActual('~/lib/utils/url_utility').getParameterByName(args),
         );
         wrapper = mountComponent();
-        await waitForPromises();
 
         expect(findIssuableList().props('currentTab')).toBe(initialState);
       });
     });
 
     describe('filter tokens', () => {
-      it('groups url params of assignee and author', async () => {
+      it('groups url params of assignee and author', () => {
         setWindowLocation(locationSearch);
         wrapper = mountComponent();
-        await waitForPromises();
 
         expect(findIssuableList().props('initialFilterValue')).toEqual(groupedFilteredTokens);
       });
@@ -564,9 +561,8 @@ describe('CE IssuesListApp component', () => {
     describe.each([true, false])(
       'when "issuables:toggleBulkEdit" event is received with payload `%s`',
       (isBulkEdit) => {
-        beforeEach(async () => {
+        beforeEach(() => {
           wrapper = mountComponent();
-          await waitForPromises();
 
           eventHub.$emit('issuables:toggleBulkEdit', isBulkEdit);
         });
@@ -588,18 +584,16 @@ describe('CE IssuesListApp component', () => {
     `(
       `when issue creation by email is enabled=$initialEmail`,
       ({ initialEmail, canCreateIssue, exists }) => {
-        it(`${initialEmail ? 'renders' : 'does not render'}`, async () => {
+        it(`${initialEmail ? 'renders' : 'does not render'}`, () => {
           wrapper = mountComponent({ provide: { initialEmail, canCreateIssue } });
-          await waitForPromises();
 
           expect(findIssuableByEmail().exists()).toBe(exists);
         });
       },
     );
 
-    it('tracks IssuableByEmail', async () => {
+    it('tracks IssuableByEmail', () => {
       wrapper = mountComponent({ provide: { initialEmail: true, canCreateIssue: true } });
-      await waitForPromises();
 
       expect(findIssuableByEmail().attributes()).toMatchObject({
         'data-track-action': 'click_email_issue_project_issues_empty_list_page',
@@ -630,9 +624,8 @@ describe('CE IssuesListApp component', () => {
       });
 
       describe('when there are no issues', () => {
-        beforeEach(async () => {
+        beforeEach(() => {
           wrapper = mountComponent({ provide: { hasAnyIssues: false } });
-          await waitForPromises();
         });
 
         it('shows EmptyStateWithoutAnyIssues empty state', () => {
@@ -663,14 +656,12 @@ describe('CE IssuesListApp component', () => {
 
     it('includes IssueCardStatistics component', async () => {
       wrapper = mountComponent();
-      await waitForPromises();
       await nextTick();
       expect(findIssueCardStatistics().exists()).toBe(true);
     });
 
     it('includes IssuseCardTimeInfo component', async () => {
       wrapper = mountComponent();
-      await waitForPromises();
       await nextTick();
       expect(findIssueCardTimeInfo().exists()).toBe(true);
     });
@@ -685,9 +676,8 @@ describe('CE IssuesListApp component', () => {
     };
 
     describe('when user is signed out', () => {
-      beforeEach(async () => {
+      beforeEach(() => {
         wrapper = mountComponent({ provide: { isSignedIn: false } });
-        await waitForPromises();
       });
 
       it('does not render My reaction or Confidential tokens', () => {
@@ -701,11 +691,10 @@ describe('CE IssuesListApp component', () => {
     });
 
     describe('when user does not have CRM enabled', () => {
-      beforeEach(async () => {
+      beforeEach(() => {
         wrapper = mountComponent({
           provide: { canReadCrmContact: false, canReadCrmOrganization: false },
         });
-        await waitForPromises();
       });
 
       it('does not render Contact or Organization tokens', () => {
@@ -717,7 +706,7 @@ describe('CE IssuesListApp component', () => {
     });
 
     describe('when all tokens are available', () => {
-      beforeEach(async () => {
+      beforeEach(() => {
         window.gon = {
           current_user_id: mockCurrentUser.id,
           current_user_fullname: mockCurrentUser.name,
@@ -732,7 +721,6 @@ describe('CE IssuesListApp component', () => {
             isSignedIn: true,
           },
         });
-        await waitForPromises();
       });
 
       it('renders all tokens alphabetically', () => {
@@ -779,12 +767,10 @@ describe('CE IssuesListApp component', () => {
       });
     });
 
-    it('clears error message when "dismiss-alert" event is emitted from IssuableList', async () => {
+    it('clears error message when "dismiss-alert" event is emitted from IssuableList', () => {
       wrapper = mountComponent({ issuesQueryResponse: jest.fn().mockRejectedValue(new Error()) });
-      await waitForPromises();
 
       findIssuableList().vm.$emit('dismiss-alert');
-      await nextTick();
 
       expect(findIssuableList().props('error')).toBeNull();
     });
@@ -946,12 +932,14 @@ describe('CE IssuesListApp component', () => {
     });
 
     describe('when "sort" event is emitted by IssuableList', () => {
-      it.each(Object.keys(urlSortParams).filter((key) => key !== CREATED_DESC))(
+      it.each(Object.keys(urlSortParams))(
         'updates to the new sort when payload is `%s`',
-        async (sortKey) => {
+        (sortKey) => {
           // Ensure initial sort key is different so we can trigger an update when emitting a sort key
-          wrapper = mountComponent();
-          await waitForPromises();
+          wrapper =
+            sortKey === CREATED_DESC
+              ? mountComponent({ provide: { initialSort: UPDATED_DESC } })
+              : mountComponent();
           router.push = jest.fn();
 
           findIssuableList().vm.$emit('sort', sortKey);
@@ -963,15 +951,15 @@ describe('CE IssuesListApp component', () => {
       );
 
       describe('when issue repositioning is disabled', () => {
-        beforeEach(async () => {
+        const initialSort = CREATED_DESC;
+
+        beforeEach(() => {
           wrapper = mountComponent({
-            provide: { isIssueRepositioningDisabled: true },
+            provide: { initialSort, isIssueRepositioningDisabled: true },
           });
-          await waitForPromises();
           router.push = jest.fn();
 
           findIssuableList().vm.$emit('sort', RELATIVE_POSITION_ASC);
-          await nextTick();
         });
 
         it('does not update the sort to manual', () => {
@@ -987,28 +975,20 @@ describe('CE IssuesListApp component', () => {
       });
 
       describe('when user is signed in', () => {
-        it('calls mutation to save sort preference', async () => {
-          const mutationMock = jest
-            .fn()
-            .mockResolvedValue(workItemUserPreferenceUpdateMutationResponse);
-          wrapper = mountComponent({ userPreferenceMutationResponse: mutationMock });
-          await waitForPromises();
+        it('calls mutation to save sort preference', () => {
+          const mutationMock = jest.fn().mockResolvedValue(setSortPreferenceMutationResponse);
+          wrapper = mountComponent({ sortPreferenceMutationResponse: mutationMock });
 
           findIssuableList().vm.$emit('sort', UPDATED_DESC);
 
-          expect(mutationMock).toHaveBeenCalledWith({
-            namespace: 'path/to/project',
-            sort: 'UPDATED_DESC',
-            workItemType: 'gid://gitlab/WorkItems::Type/1',
-          });
+          expect(mutationMock).toHaveBeenCalledWith({ input: { issuesSort: UPDATED_DESC } });
         });
 
         it('captures error when mutation response has errors', async () => {
           const mutationMock = jest
             .fn()
-            .mockResolvedValue(workItemUserPreferenceUpdateMutationResponseWithErrors);
-          wrapper = mountComponent({ userPreferenceMutationResponse: mutationMock });
-          await waitForPromises();
+            .mockResolvedValue(setSortPreferenceMutationResponseWithErrors);
+          wrapper = mountComponent({ sortPreferenceMutationResponse: mutationMock });
 
           findIssuableList().vm.$emit('sort', UPDATED_DESC);
           await waitForPromises();
@@ -1018,15 +998,12 @@ describe('CE IssuesListApp component', () => {
       });
 
       describe('when user is signed out', () => {
-        it('does not call mutation to save sort preference', async () => {
-          const mutationMock = jest
-            .fn()
-            .mockResolvedValue(workItemUserPreferenceUpdateMutationResponse);
+        it('does not call mutation to save sort preference', () => {
+          const mutationMock = jest.fn().mockResolvedValue(setSortPreferenceMutationResponse);
           wrapper = mountComponent({
             provide: { isSignedIn: false },
-            userPreferenceMutationResponse: mutationMock,
+            sortPreferenceMutationResponse: mutationMock,
           });
-          await waitForPromises();
 
           findIssuableList().vm.$emit('sort', CREATED_DESC);
 
@@ -1036,9 +1013,8 @@ describe('CE IssuesListApp component', () => {
     });
 
     describe('when "update-legacy-bulk-edit" event is emitted by IssuableList', () => {
-      beforeEach(async () => {
+      beforeEach(() => {
         wrapper = mountComponent();
-        await waitForPromises();
         jest.spyOn(eventHub, '$emit');
 
         findIssuableList().vm.$emit('update-legacy-bulk-edit');
@@ -1052,7 +1028,6 @@ describe('CE IssuesListApp component', () => {
     describe('when "filter" event is emitted by IssuableList', () => {
       it('updates IssuableList with url params', async () => {
         wrapper = mountComponent();
-        await waitForPromises();
         router.push = jest.fn();
 
         findIssuableList().vm.$emit('filter', filteredTokens);
@@ -1067,7 +1042,6 @@ describe('CE IssuesListApp component', () => {
     describe('when "page-size-change" event is emitted by IssuableList', () => {
       it('updates url params with new page size', async () => {
         wrapper = mountComponent();
-        await waitForPromises();
         router.push = jest.fn();
 
         findIssuableList().vm.$emit('page-size-change', 50);
@@ -1081,7 +1055,6 @@ describe('CE IssuesListApp component', () => {
 
       it('calls the query with correct variables', async () => {
         wrapper = mountComponent();
-        await waitForPromises();
 
         findIssuableList().vm.$emit('page-size-change', 50);
         await nextTick();
@@ -1136,9 +1109,8 @@ describe('CE IssuesListApp component', () => {
   });
 
   describe('when providing token for labels', () => {
-    it('passes function to fetchLatestLabels property', async () => {
+    it('passes function to fetchLatestLabels property', () => {
       wrapper = mountComponent();
-      await waitForPromises();
 
       expect(typeof findLabelsToken().fetchLatestLabels).toBe('function');
     });
@@ -1341,7 +1313,6 @@ describe('CE IssuesListApp component', () => {
         },
       },
     });
-    await waitForPromises();
 
     findIssuableList().vm.$emit(
       'select-issuable',

@@ -73,7 +73,7 @@ RSpec.shared_examples 'handles archived labels' do
     allow(controller).to receive(:push_frontend_feature_flag)
 
     get :index, params: params
-    expect(controller).to have_received(:push_frontend_feature_flag).with(:labels_archive).at_least(:once)
+    expect(controller).to have_received(:push_frontend_feature_flag).with(:labels_archive, anything).at_least(:once)
   end
 
   context 'with feature flag labels_archive disabled' do
@@ -86,12 +86,6 @@ RSpec.shared_examples 'handles archived labels' do
     it 'returns all labels' do
       list_labels_with_archive
       expect(assigns(:labels)).to match_array all_labels
-    end
-
-    it 'does not push feature flag to frontend' do
-      expect(controller).not_to receive(:push_frontend_feature_flag).with(:labels_archive)
-
-      get :index, params: params
     end
   end
 end

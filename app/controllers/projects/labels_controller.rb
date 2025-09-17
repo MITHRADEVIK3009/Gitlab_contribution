@@ -12,6 +12,10 @@ class Projects::LabelsController < Projects::ApplicationController
     :set_priorities]
   before_action :authorize_admin_group_labels!, only: [:promote]
 
+  before_action only: [:index] do
+    push_frontend_feature_flag(:labels_archive, project)
+  end
+
   respond_to :js, :html
 
   feature_category :team_planning
@@ -20,8 +24,6 @@ class Projects::LabelsController < Projects::ApplicationController
   def index
     respond_to do |format|
       format.html do
-        push_frontend_feature_flag(:labels_archive) if Feature.enabled?(:labels_archive, :instance)
-
         @prioritized_labels = if Feature.enabled?(:labels_archive, :instance) && params[:archived] == 'true'
                                 Label.none
                               else

@@ -429,6 +429,19 @@ RSpec.describe Gitlab::GitAccessProject do
       expect { access.check('git-upload-pack', '_any') }.not_to raise_error
     end
 
+    it 'allows CI build access' do
+      access = described_class.new(
+        key,
+        project,
+        'http',
+        authentication_abilities: %i[build_download_code],
+        repository_path: "#{project.full_path}.git",
+        auth_result_type: :build
+      )
+
+      expect { access.check('git-upload-pack', '_any') }.not_to raise_error
+    end
+
     it 'allows non-enterprise users' do
       non_enterprise_user = create(:user)
       non_enterprise_key = create(:key, user: non_enterprise_user)
@@ -441,20 +454,6 @@ RSpec.describe Gitlab::GitAccessProject do
     it 'allows access when group setting is disabled' do
       enterprise_group.namespace_settings.update!(disable_ssh_keys: false)
       access = git_access_with_key(key)
-
-      expect { access.check('git-upload-pack', '_any') }.not_to raise_error
-    end
-
-    it 'allows access when feature flag is disabled' do
-      stub_feature_flags(enterprise_disable_ssh_keys: false)
-      access = git_access_with_key(key)
-
-      expect { access.check('git-upload-pack', '_any') }.not_to raise_error
-    end
-
-    it 'allows access when feature flag is disabled' do
-      stub_feature_flags(enterprise_disable_ssh_keys: false)
-      access = git_access_with_key(key, enterprise_user)
 
       expect { access.check('git-upload-pack', '_any') }.not_to raise_error
     end

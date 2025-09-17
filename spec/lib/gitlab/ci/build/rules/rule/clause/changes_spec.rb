@@ -60,6 +60,61 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
       it { is_expected.to be_truthy }
     end
 
+    context 'when changed paths exceed diff limits' do
+      # setup project with changes
+      let_it_be(:project) do
+        create(
+          :project,
+          :custom_repo,
+          files: { 'README.md' => 'readme' }
+        )
+      end
+
+      let_it_be(:user) { project.owner }
+      let(:globs) { { paths: ['file3.txt'] } }
+      let(:merge_request) do
+        build(:merge_request, source_project: project, target_project: project, source_branch: 'feature_foo',
+          target_branch: project.default_branch, compare: true)
+      end
+
+      let(:pipeline) do
+        build(:ci_pipeline, :detached_merge_request_pipeline, project: project, merge_request: merge_request)
+      end
+
+      before do
+        allow(pipeline).to receive(:merge_request_id).and_return(1)
+        # Ensure diff limits are beneath the number of
+        # changes made
+        stub_application_setting(diff_max_files: 1)
+        allow(Gitlab::Git::DiffCollection.limits)
+          .to receive(:default_limits)
+          .and_return({ max_files: 1 })
+      end
+
+      context 'when changes_changed_paths is enabled' do
+        before do
+          # FF to use changed_paths gitaly api
+          stub_feature_flags(changes_changed_paths: true)
+        end
+
+        it { is_expected.to be_truthy }
+      end
+
+      context 'when changes_changed_paths is disabled' do
+        before do
+          # Ensure diff limits are beneath the number of
+          # changes made
+          stub_application_setting(diff_max_files: 1)
+          allow(Gitlab::Git::DiffCollection.limits)
+            .to receive(:default_limits)
+            .and_return({ max_files: 1 })
+          stub_feature_flags(changes_changed_paths: false)
+        end
+
+        it { is_expected.to be_falsey }
+      end
+    end
+
     context 'when multiple rules have the same glob paths' do
       let(:pipeline) { build(:ci_pipeline) }
       let(:globs) { { paths: ['some/glob/*'] } }

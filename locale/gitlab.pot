@@ -72598,13 +72598,13 @@ msgstr ""
 msgid "Webhooks|Pipeline events"
 msgstr ""
 
+msgid "Webhooks|Project deploy token events"
+msgstr ""
+
 msgid "Webhooks|Project events"
 msgstr ""
 
 msgid "Webhooks|Project or group access token events"
-msgstr ""
-
-msgid "Webhooks|Project or group deploy token events"
 msgstr ""
 
 msgid "Webhooks|Rate limited"

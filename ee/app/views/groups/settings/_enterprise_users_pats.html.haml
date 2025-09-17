@@ -1,3 +1,4 @@
+- return if Gitlab::CurrentSettings.ssh_keys_disabled?
 - return unless group.disable_personal_access_tokens_available?
 
 = f.gitlab_ui_checkbox_component :disable_personal_access_tokens, checkbox_options: { checked: group.disable_personal_access_tokens? } do |c|

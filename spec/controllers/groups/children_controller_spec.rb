@@ -10,6 +10,13 @@ RSpec.describe Groups::ChildrenController, feature_category: :groups_and_project
   let_it_be(:user) { create(:user) }
   let_it_be_with_reload(:group_member) { create(:group_member, group: group, user: user) }
 
+  before do
+    # rubocop:disable RSpec/AnyInstanceOf -- Don't know of any other way to get this to work
+    pipeline_status_mock = instance_double(Gitlab::Cache::Ci::ProjectPipelineStatus, status: 'success')
+    allow_any_instance_of(Project).to receive(:pipeline_status).and_return(pipeline_status_mock)
+    # rubocop:enable RSpec/AnyInstanceOf
+  end
+
   describe 'GET #index' do
     context 'for projects' do
       let_it_be_with_reload(:public_project) { create(:project, :public, namespace: group) }
@@ -49,9 +56,9 @@ RSpec.describe Groups::ChildrenController, feature_category: :groups_and_project
       describe 'archived attribute' do
         where(:project_archived, :group_archived, :expected_archived_attribute) do
           false | false | false
-          false | true  | true
-          true  | false | true
-          true  | true  | true
+          false | true | true
+          true | false | true
+          true | true | true
         end
 
         with_them do

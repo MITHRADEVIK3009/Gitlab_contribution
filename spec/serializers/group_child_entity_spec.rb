@@ -54,6 +54,14 @@ RSpec.describe GroupChildEntity, feature_category: :groups_and_projects do
 
     before do
       object.add_maintainer(user)
+
+      create(:ci_pipeline,
+        project: object,
+        status: 'success'
+      )
+
+      # Set pipeline status
+      object.pipeline_status.status = 'success'
     end
 
     it 'has the correct type' do
@@ -84,6 +92,11 @@ RSpec.describe GroupChildEntity, feature_category: :groups_and_projects do
 
     it 'does not allow a maintainer to delete the project' do
       expect(json[:can_remove]).to be_falsy
+    end
+
+    it 'includes the ci status' do
+      expect(json[:ci_status]).to be_present
+      expect(json[:ci_status]).to eq('success')
     end
 
     it_behaves_like 'group child json'

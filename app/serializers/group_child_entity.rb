@@ -59,6 +59,10 @@ class GroupChildEntity < Grape::Entity
 
   expose :self_or_ancestors_archived?, as: :archived
 
+  expose :ci_status, if: ->(_instance, _options) { project? } do |instance|
+    instance.pipeline_status&.status
+  end
+
   # Group only attributes
   expose :children_count, :parent_id, unless: ->(_instance, _options) { project? }
 

@@ -397,6 +397,7 @@ RSpec.describe Gitlab::GitAccessProject do
     before do
       stub_licensed_features(disable_ssh_keys: true)
       stub_saas_features(disable_ssh_keys: true)
+      stub_feature_flags(enterprise_disable_ssh_keys: true)
       project.add_developer(enterprise_user)
       enterprise_group.namespace_settings.update!(disable_ssh_keys: true)
     end
@@ -452,6 +453,13 @@ RSpec.describe Gitlab::GitAccessProject do
 
     it 'allows access when group setting is disabled' do
       enterprise_group.namespace_settings.update!(disable_ssh_keys: false)
+      access = git_access_with_key(key, enterprise_user)
+
+      expect { access.check('git-upload-pack', '_any') }.not_to raise_error
+    end
+
+    it 'allows access when feature flag is disabled' do
+      stub_feature_flags(enterprise_disable_ssh_keys: false)
       access = git_access_with_key(key, enterprise_user)
 
       expect { access.check('git-upload-pack', '_any') }.not_to raise_error

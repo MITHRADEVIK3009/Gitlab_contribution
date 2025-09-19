@@ -3164,6 +3164,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         context 'on SaaS', :saas do
           before do
             stub_saas_features(disable_ssh_keys: true)
+            stub_feature_flags(enterprise_disable_ssh_keys: true)
           end
 
           it 'returns true' do
@@ -3188,6 +3189,7 @@ RSpec.describe Group, feature_category: :groups_and_projects do
         before do
           stub_licensed_features(disable_ssh_keys: true)
           stub_saas_features(disable_ssh_keys: true)
+          stub_feature_flags(enterprise_disable_ssh_keys: true)
         end
 
         it 'returns true for root group' do
@@ -3207,6 +3209,14 @@ RSpec.describe Group, feature_category: :groups_and_projects do
 
         it 'returns false when licensed but not SaaS' do
           stub_licensed_features(disable_ssh_keys: true)
+          expect(group.disable_ssh_keys_available?).to be_falsey
+        end
+
+        it 'returns false when feature flag is disabled', :saas do
+          stub_licensed_features(disable_ssh_keys: true)
+          stub_saas_features(disable_ssh_keys: true)
+          stub_feature_flags(enterprise_disable_ssh_keys: false)
+
           expect(group.disable_ssh_keys_available?).to be_falsey
         end
       end

@@ -188,7 +188,7 @@ describe('workspaces/user/pages/create.vue', () => {
       };
     }
 
-    const errorDiv = popover.find('div.gl-flex.gl-flex-col');
+    const errorDiv = popover.find('[data-testid="gl-error-div"]');
 
     if (!errorDiv.exists()) {
       return {

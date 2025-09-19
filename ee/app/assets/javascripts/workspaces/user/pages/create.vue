@@ -139,9 +139,11 @@ export default {
       return this.projectDetailsLoaded && this.emptyAgents;
     },
     saveWorkspaceEnabled() {
-      const isValidDevfile = !this.devfileValidationResult || this.devfileValidationResult.valid;
       return (
-        this.selectedProject && this.selectedAgent && this.selectedDevfilePath && isValidDevfile
+        this.selectedProject &&
+        this.selectedAgent &&
+        this.selectedDevfilePath &&
+        !this.invalidDevfile
       );
     },
     selectedProjectFullPath() {
@@ -439,12 +441,10 @@ export default {
               @input="onDevfileSelected"
             />
 
-            <div v-if="invalidDevfile" class="gl-text-red-500">
+            <div v-if="invalidDevfile" class="gl-text-control-error">
               {{ $options.i18n.invalidProjectAlert.invalidDevfileErrorMessage }}
               <gl-link
                 v-if="invalidDevfile"
-                id="gitlab-devfile-restrictions-rule"
-                class="gl-display-block gl-mt-2 gl-text-blue-500"
                 href="https://docs.gitlab.com/user/workspace/#validation-rules"
                 target="_blank"
               >
@@ -452,13 +452,7 @@ export default {
               </gl-link>
             </div>
 
-            <gl-link
-              v-if="invalidDevfile"
-              id="devfile-error-link"
-              class="gl-display-block gl-mt-2 gl-text-blue-500"
-              href="#"
-              @click.prevent
-            >
+            <gl-link v-if="invalidDevfile" id="devfile-error-link" href="#" @click.prevent>
               {{ $options.i18n.invalidProjectAlert.invalidDevfileErrorInformation }}
             </gl-link>
 
@@ -469,7 +463,7 @@ export default {
               :title="devfilePopoverErrorTitle"
               placement="bottom"
               target="devfile-error-link"
-              show-close-button="true"
+              show-close-button
             >
               <div class="gl-flex gl-flex-col" data-testid="gl-error-div">
                 <template v-if="devfileErrors.length === 1">

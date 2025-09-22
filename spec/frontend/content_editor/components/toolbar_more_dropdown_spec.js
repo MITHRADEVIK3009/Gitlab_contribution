@@ -36,6 +36,7 @@ describe('content_editor/components/toolbar_more_dropdown', () => {
   };
 
   const findDropdown = () => wrapper.findComponent(GlDisclosureDropdown);
+  const findTooltip = () => wrapper.findComponent(GlTooltip);
 
   beforeEach(() => {
     buildEditor();
@@ -135,5 +136,32 @@ describe('content_editor/components/toolbar_more_dropdown', () => {
     await nextTick();
 
     expect(wrapper.text()).not.toContain('Introducing embedded views');
+  });
+
+  describe('tooltip behavior', () => {
+    beforeEach(() => {
+      buildWrapper();
+    });
+
+    it('shows tooltip when dropdown is closed', () => {
+      expect(findTooltip().exists()).toBe(true);
+      expect(wrapper.vm.isDropdownOpen).toBe(false);
+    });
+
+    it('hides tooltip when dropdown is opened', async () => {
+      await findDropdown().vm.$emit('shown');
+
+      expect(wrapper.vm.isDropdownOpen).toBe(true);
+      expect(findTooltip().exists()).toBe(false);
+    });
+
+    it('shows tooltip when dropdown is closed after being opened', async () => {
+      await findDropdown().vm.$emit('shown');
+      expect(findTooltip().exists()).toBe(false);
+
+      await findDropdown().vm.$emit('hidden');
+      expect(wrapper.vm.isDropdownOpen).toBe(false);
+      expect(findTooltip().exists()).toBe(true);
+    });
   });
 });

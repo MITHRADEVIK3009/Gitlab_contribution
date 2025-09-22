@@ -25,6 +25,9 @@ describe('ToolbarMoreDropdown', () => {
     wrapper = mountExtended(ToolbarMoreDropdown);
   };
 
+  const findDropdown = () => wrapper.findComponent(GlDisclosureDropdown);
+  const findTooltip = () => wrapper.findComponent(GlTooltip);
+
   beforeEach(() => {
     createWrapper();
   });
@@ -216,6 +219,29 @@ describe('ToolbarMoreDropdown', () => {
       size: 'small',
       target: '_blank',
       href: '/help/user/glql/_index',
+    });
+  });
+
+  describe('tooltip behavior', () => {
+    it('shows tooltip when dropdown is closed', () => {
+      expect(findTooltip().exists()).toBe(true);
+      expect(wrapper.vm.isDropdownOpen).toBe(false);
+    });
+
+    it('hides tooltip when dropdown is opened', async () => {
+      await findDropdown().vm.$emit('shown');
+
+      expect(wrapper.vm.isDropdownOpen).toBe(true);
+      expect(findTooltip().exists()).toBe(false);
+    });
+
+    it('shows tooltip when dropdown is closed after being opened', async () => {
+      await findDropdown().vm.$emit('shown');
+      expect(findTooltip().exists()).toBe(false);
+
+      await findDropdown().vm.$emit('hidden');
+      expect(wrapper.vm.isDropdownOpen).toBe(false);
+      expect(findTooltip().exists()).toBe(true);
     });
   });
 });

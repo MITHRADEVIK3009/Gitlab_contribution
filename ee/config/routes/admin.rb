@@ -51,6 +51,11 @@ namespace :admin do
     resources :configuration, only: [:index]
     resources :self_hosted, only: [:index]
 
+    scope :usage do
+      get '/', action: :index, controller: 'usage', as: :usage
+      resources :users, only: [:show], controller: 'usage/users', param: :user_id, as: :usage_users
+    end
+
     get 'self_hosted(/*vueroute)', to: 'self_hosted#index'
   end
   get '/code_suggestions', to: redirect('admin/gitlab_duo/seat_utilization')
@@ -80,6 +85,7 @@ namespace :admin do
     get :advanced_search, to: redirect('admin/application_settings/search')
     get :geo, to: "geo/settings#show"
     put :update_microsoft_application
+    put :update_duo_agent_platform
 
     resource :scim_oauth, only: [:create], controller: :scim_oauth, module: 'application_settings'
 

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
+RSpec.describe ::Search::Elastic::Filters, :elastic_helpers, feature_category: :global_search do
   include_context 'with filters shared context'
   let_it_be_with_reload(:user) { create(:user) }
 
@@ -3044,6 +3044,9 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
     end
   end
 
+  # the feature `repository` and private project and group are used in these tests
+  # to ensure coverage when features have different access requirements for private projects
+  # `repository` requires access level of GUEST for public/internal projects and REPOSITORY for private projects
   describe '.by_search_level_and_membership' do
     using RSpec::Parameterized::TableSyntax
 
@@ -3051,16 +3054,13 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       described_class.by_search_level_and_membership(query_hash: query_hash, options: options)
     end
 
-    before do
-      # ensure the memoized value doesn't pollute tests
-      described_class.clear_memoization(:groups_for_user)
-    end
-
     let(:fixtures_path) { 'ee/spec/fixtures/search/elastic/filters/by_search_level_and_membership' }
     let(:expected_query) do
       json = File.read(Rails.root.join(fixtures_path, fixture_file))
       # the traversal_id for the group the user has access to
       json.gsub!('__NAMESPACE_ANCESTRY__', namespace_ancestry) if defined?(namespace_ancestry)
+      # the traversal_id for the parent group the user has access to
+      json.gsub!('__NAMESPACE_ANCESTRY_PARENT__', namespace_ancestry_parent) if defined?(namespace_ancestry_parent)
       # the traversal_id for the shared group the user has access to
       json.gsub!('__SHARED_NAMESPACE_ANCESTRY__', shared_namespace_ancestry) if defined?(shared_namespace_ancestry)
       # the project for the project the user has access to
@@ -3072,9 +3072,12 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       ::Gitlab::Json.parse(json).deep_symbolize_keys
     end
 
-    let_it_be(:group) { create(:group, :private) }
+    let_it_be(:group) { create(:group, :public) }
     let_it_be(:subgroup) { create(:group, :private, parent: group) }
     let_it_be(:project) { create(:project, :private, group: subgroup) }
+
+    let_it_be(:public_group) { create(:group, :public) }
+    let_it_be(:public_project) { create(:project, :public, group: public_group) }
 
     context 'when invalid search_level is provided' do
       let(:options) do
@@ -3124,7 +3127,55 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       end
 
       context 'when user has access' do
-        context 'in group' do
+        context 'in public group' do
+          context 'with reporter role' do
+            before_all do
+              public_group.add_reporter(user)
+            end
+
+            let(:namespace_ancestry) { public_group.elastic_namespace_ancestry }
+            let(:fixture_file) { 'global_search_user_access_to_group_as_reporter.json' }
+
+            it { is_expected.to eq(expected_query) }
+          end
+
+          context 'with guest role' do
+            before_all do
+              public_group.add_guest(user)
+            end
+
+            let(:namespace_ancestry) { public_group.elastic_namespace_ancestry }
+            let(:fixture_file) { 'global_search_user_access_to_public_group_as_guest.json' }
+
+            it { is_expected.to eq(expected_query) }
+          end
+        end
+
+        context 'in public project' do
+          context 'with reporter role' do
+            before_all do
+              public_project.add_reporter(user)
+            end
+
+            let(:project_id) { public_project.id.to_s }
+            let(:fixture_file) { 'global_search_user_access_to_public_project_as_reporter.json' }
+
+            it { is_expected.to eq(expected_query) }
+          end
+
+          context 'with guest role' do
+            before_all do
+              public_project.add_guest(user)
+            end
+
+            let(:project_id) { public_project.id.to_s }
+            let(:fixture_file) { 'global_search_user_access_to_public_project_as_guest.json' }
+
+            it { is_expected.to eq(expected_query) }
+          end
+        end
+
+        context 'in private group' do
           context 'with reporter role' do
             before_all do
               subgroup.add_reporter(user)
@@ -3148,7 +3199,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           end
         end
 
-        context 'in project' do
+        context 'in private project' do
           context 'with reporter role' do
             before_all do
               project.add_reporter(user)
@@ -3172,7 +3223,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           end
         end
 
-        context 'in group as guest with read_code custom role' do
+        context 'in private group as guest with read_code custom role' do
           before do
             stub_licensed_features(custom_roles: true)
 
@@ -3186,27 +3237,64 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           it { is_expected.to eq(expected_query) }
         end
 
-        context 'in group when access is shared through another group' do
+        context 'in private group when access is shared through another group', :sidekiq_inline do
+          let_it_be(:subgroup) { create(:group, :private, parent: group) }
+          let_it_be(:subproject) { create(:project, :private, namespace: subgroup) }
           let_it_be(:group_shared) { create(:group, :private, reporters: user) }
           let(:shared_namespace_ancestry) { group_shared.elastic_namespace_ancestry }
-          let(:namespace_ancestry) { group.elastic_namespace_ancestry }
+          let(:namespace_ancestry_parent) { group.elastic_namespace_ancestry }
+          let(:namespace_ancestry) { subgroup.elastic_namespace_ancestry }
           let(:fixture_file) { 'global_search_user_access_to_group_with_shared_group.json' }
 
           before_all do
-            create(:group_group_link, :reporter, shared_group: group, shared_with_group: group_shared)
+            # test access in a more complex auth structure
+            create(:group_group_link, :guest, shared_group: group, shared_with_group: group_shared)
+            create(:group_group_link, :reporter, shared_group: subgroup, shared_with_group: group_shared)
+            # ensure project authorizations are updated
+            group.refresh_members_authorized_projects
           end
 
-          it { is_expected.to eq(expected_query) }
+          it 'matches the expected query' do
+            actual_filter = by_search_level_and_membership.dig(:query, :bool, :filter)
+            expected_filter = expected_query[:query][:bool][:filter]
+
+            actual_should_queries = actual_filter.first[:bool][:should]
+            expected_should_queries = expected_filter.first[:bool][:should]
+
+            expect(actual_should_queries.length).to eq(expected_should_queries.length)
+
+            # cannot use `eq` for the bool query filters that contain multiple namespaces to avoid order flakiness
+            # use match_array for the filters that are populated and eq for filters which are null
+            actual_should_queries.each_with_index do |actual_bool_query, idx|
+              expected_bool_query = expected_should_queries[idx]
+
+              compare_query_bool_fields(actual_bool_query[:bool], expected_bool_query[:bool])
+            end
+          end
+
+          def compare_query_bool_fields(actual, expected)
+            expected.each_key do |key|
+              if expected[key].is_a?(Array)
+                expect(actual[key]).to match_array(expected[key])
+              else
+                expect(actual[key]).to eq(expected[key])
+              end
+            end
+          end
         end
 
-        context 'in project when access is shared through another group' do
+        context 'in private project when access is shared through another group' do
+          let_it_be(:subgroup) { create(:group, :private, parent: group) }
+          let_it_be(:subproject) { create(:project, :private, namespace: subgroup) }
           let_it_be(:group_shared) { create(:group, :private, reporters: user) }
-          let(:project_id) { project.id.to_s }
+          let(:project_id) { subproject.id.to_s }
           let(:namespace_ancestry) { group_shared.elastic_namespace_ancestry }
           let(:fixture_file) { 'global_search_user_access_to_project_with_shared_group.json' }
 
           before_all do
-            create(:project_group_link, :reporter, project: project, group: group_shared)
+            # test access in a more complex auth structure
+            create(:project_group_link, :guest, project: project, group: group_shared)
+            create(:project_group_link, :reporter, project: subproject, group: group_shared)
           end
 
           it { is_expected.to eq(expected_query) }
@@ -3250,7 +3338,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       end
 
       context 'when user has access' do
-        context 'in group' do
+        context 'in private group' do
           context 'with reporter role' do
             before_all do
               subgroup.add_reporter(user)
@@ -3274,7 +3362,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           end
         end
 
-        context 'in project' do
+        context 'in private project' do
           context 'with reporter role' do
             before_all do
               project.add_reporter(user)
@@ -3315,7 +3403,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           end
         end
 
-        context 'in group as guest with read_code custom role' do
+        context 'in private group as guest with read_code custom role' do
           before do
             stub_licensed_features(custom_roles: true)
 
@@ -3329,7 +3417,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           it { is_expected.to eq(expected_query) }
         end
 
-        context 'in group when access is shared through another group' do
+        context 'in private group when access is shared through another group' do
           let_it_be(:group_shared) { create(:group, :private, reporters: user) }
           let(:shared_namespace_ancestry) { group_shared.elastic_namespace_ancestry }
           let(:namespace_ancestry) { group.elastic_namespace_ancestry }
@@ -3342,7 +3430,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           it { is_expected.to eq(expected_query) }
         end
 
-        context 'in project when access is shared through another group' do
+        context 'in private project when access is shared through another group' do
           let(:fixture_file) { 'group_search_user_access_to_project_with_shared_group.json' }
           let_it_be(:group_shared) { create(:group, :private, reporters: user) }
           let(:project_id) { project.id.to_s }
@@ -3392,7 +3480,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       end
 
       context 'when user has access' do
-        context 'in group' do
+        context 'in private group' do
           context 'with reporter role' do
             before_all do
               subgroup.add_reporter(user)
@@ -3416,7 +3504,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           end
         end
 
-        context 'in project' do
+        context 'in private project' do
           context 'with reporter role' do
             before_all do
               project.add_reporter(user)
@@ -3440,7 +3528,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           end
         end
 
-        context 'in group as guest with read_code custom role' do
+        context 'in private group as guest with read_code custom role' do
           before do
             stub_licensed_features(custom_roles: true)
 
@@ -3454,7 +3542,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           it { is_expected.to eq(expected_query) }
         end
 
-        context 'in group when access is shared through another group' do
+        context 'in private group when access is shared through another group' do
           let_it_be(:group_shared) { create(:group, :private, reporters: user) }
           let(:namespace_ancestry) { project.group.elastic_namespace_ancestry }
           let(:fixture_file) { 'project_search_user_access_to_group_with_shared_group.json' }
@@ -3466,7 +3554,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           it { is_expected.to eq(expected_query) }
         end
 
-        context 'in project when access is shared through another group' do
+        context 'in private project when access is shared through another group' do
           let(:fixture_file) { 'project_search_user_access_to_project_with_shared_group.json' }
 
           let_it_be(:group_shared) { create(:group, :private, reporters: user) }
@@ -3554,8 +3642,23 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       end
     end
 
-    context 'when noteable_type is provided' do
+    context 'when invalid noteable_type is provided' do
+      let(:options) { { search_level: 'project', noteable_type: 'Hello' } }
+
+      it 'raises an error' do
+        expect { described_class.by_noteable_type(query_hash: query_hash, options: options) }
+          .to raise_error(ArgumentError)
+      end
+    end
+
+    context 'when valid noteable_type is provided' do
       let(:options) { { search_level: 'project', noteable_type: 'Issue' } }
+
+      it 'does not provide highlight' do
+        described_class.by_noteable_type(query_hash: query_hash, options: options)
+
+        expect(query_hash).not_to have_key(:highlight)
+      end
 
       it 'sets _source to only include noteable_id' do
         described_class.by_noteable_type(query_hash: query_hash, options: options)
@@ -4364,6 +4467,92 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
     end
   end
 
+  describe '.by_combined_search_level_and_membership' do
+    let_it_be(:user) { create(:user) }
+    let(:options) { { current_user: user, search_level: 'global' } }
+
+    subject(:by_combined_search_level_and_membership) do
+      described_class.by_combined_search_level_and_membership(query_hash: query_hash, options: options)
+    end
+
+    context 'when neither use_project_authorization nor use_group_authorization is provided' do
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when use_project_authorization is true' do
+      let(:options) { super().merge(use_project_authorization: true) }
+
+      it 'calls by_search_level_and_membership with use_project_authorization options' do
+        expect(described_class).to receive(:by_search_level_and_membership).once
+          .with(hash_including(query_hash: kind_of(Search::Elastic::BoolExpr),
+            options: hash_including(filter_path: [:filter])))
+          .and_call_original
+
+        expect { by_combined_search_level_and_membership }.not_to raise_error
+      end
+
+      it 'only adds project filters' do
+        result = by_combined_search_level_and_membership
+        expect(result.dig(:query, :bool, :filter)).to be_present
+        assert_names_in_query(result, with: %w[filters:permissions:global:visibility_level:public_and_internal],
+          without: %w[filters:permissions:global:namespace_visibility_level:public_and_internal])
+      end
+    end
+
+    context 'when use_group_authorization is true' do
+      let(:options) { super().merge(use_group_authorization: true) }
+
+      it 'calls by_search_level_and_group_membership with use_group_authorization options' do
+        expect(described_class).to receive(:by_search_level_and_group_membership).once
+          .with(hash_including(query_hash: kind_of(Search::Elastic::BoolExpr),
+            options: hash_including(filter_path: [:filter])))
+          .and_call_original
+
+        expect { by_combined_search_level_and_membership }.not_to raise_error
+      end
+
+      it 'only adds group filters' do
+        result = by_combined_search_level_and_membership
+        expect(result.dig(:query, :bool, :filter)).to be_present
+        assert_names_in_query(result,
+          with: %w[filters:permissions:global:namespace_visibility_level:public_and_internal],
+          without: %w[filters:permissions:global:visibility_level:public_and_internal])
+      end
+    end
+
+    context 'when both use_project_authorization and use_group_authorization are true' do
+      let(:options) { super().merge(use_project_authorization: true, use_group_authorization: true) }
+
+      it 'calls both underlying methods' do
+        expect(described_class).to receive(:by_search_level_and_membership).once
+          .with(hash_including(query_hash: kind_of(Search::Elastic::BoolExpr),
+            options: hash_including(filter_path: [:filter])))
+          .and_call_original
+
+        expect(described_class).to receive(:by_search_level_and_group_membership).once
+          .with(hash_including(query_hash: kind_of(Search::Elastic::BoolExpr),
+            options: hash_including(filter_path: [:filter])))
+          .and_call_original
+
+        expect { by_combined_search_level_and_membership }.not_to raise_error
+      end
+
+      it 'creates a combined filter with should clauses' do
+        result = by_combined_search_level_and_membership
+        filter = result.dig(:query, :bool, :filter)
+
+        expect(filter).to be_an(Array)
+        expect(filter.first).to have_key(:bool)
+        expect(filter.first[:bool]).to have_key(:should)
+        expect(filter.first[:bool][:should].length).to eq(2)
+        assert_names_in_query(filter, with: %w[
+          filters:permissions:global:visibility_level:public_and_internal
+          filters:permissions:global:namespace_visibility_level:public_and_internal
+        ])
+      end
+    end
+  end
+
   describe '.by_due_date' do
     subject(:by_due_date) { described_class.by_due_date(query_hash: query_hash, options: options) }
 
@@ -4435,6 +4624,58 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
                 'due_date' => {
                   lte: '2025-12-31T23:59:59Z'
                 }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+  end
+
+  describe '.by_iids' do
+    subject(:by_iids) { described_class.by_iids(query_hash: query_hash, options: options) }
+
+    context 'when iids option is empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when iids option is nil' do
+      let(:options) { { iids: nil } }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:iids] is provided with single iid' do
+      let(:options) { { iids: [1] } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:iids',
+            filter: {
+              terms: {
+                'iid' => [1]
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:iids] is provided with multiple iids' do
+      let(:options) { { iids: [1, 2, 3] } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:iids',
+            filter: {
+              terms: {
+                'iid' => [1, 2, 3]
               }
             }
           }

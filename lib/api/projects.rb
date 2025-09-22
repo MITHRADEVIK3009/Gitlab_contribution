@@ -86,7 +86,10 @@ module API
       end
 
       def immediately_delete_project_error(project)
-        if !project.marked_for_deletion_at?
+        # Admin frontend uses this endpoint to force-delete projects
+        if Feature.enabled?(:disallow_immediate_deletion, current_user) && !current_user.can_admin_all_resources?
+          '`permanently_remove` option is not available anymore (behind the :disallow_immediate_deletion feature flag).'
+        elsif !project.self_deletion_scheduled?
           'Project must be marked for deletion first.'
         elsif project.full_path != params[:full_path]
           '`full_path` is incorrect. You must enter the complete path for the project.'
@@ -98,15 +101,14 @@ module API
 
         if permanently_remove
           error = immediately_delete_project_error(user_project)
-
           return render_api_error!(error, 400) if error
-        end
 
-        if permanently_remove
           destroy_conditionally!(user_project) do
             ::Projects::DestroyService.new(user_project, current_user, {}).async_execute
           end
 
+          return accepted!
+        elsif user_project.ancestor_scheduled_for_deletion?
           return accepted!
         end
 

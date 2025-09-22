@@ -5,8 +5,8 @@ module Vulnerabilities
     include Gitlab::Utils::StrongMemoize
     include Gitlab::InternalEventsTracking
 
-    def initialize(project, vulnerability_ids, budget)
-      @project = project
+    def initialize(pipeline, vulnerability_ids, budget)
+      @pipeline = pipeline
       @vulnerability_ids = vulnerability_ids
       @budget = budget
     end
@@ -30,7 +30,9 @@ module Vulnerabilities
 
     private
 
-    attr_reader :project, :vulnerability_ids, :budget
+    attr_reader :pipeline, :vulnerability_ids, :budget
+
+    delegate :project, to: :pipeline
 
     def vulnerability_reads
       Vulnerabilities::Read.by_vulnerabilities(vulnerability_ids).with_states(auto_resolve_states)
@@ -56,6 +58,7 @@ module Vulnerabilities
         .vulnerability_management_policies
         .auto_resolve_policies_with_rules
     end
+    strong_memoize_attr :policies
 
     def rules
       policies
@@ -94,6 +97,7 @@ module Vulnerabilities
 
         Vulnerability.current_transaction.after_commit do
           Vulnerabilities::BulkEsOperationService.new(vulnerabilities_to_update).execute(&:itself)
+          trigger_webhook_events(vulnerabilities_to_update)
         end
       end
 
@@ -161,8 +165,21 @@ module Vulnerabilities
 
     def comment(vulnerability)
       rule = rules_by_vulnerability[vulnerability]
-      format(_("Auto-resolved by the vulnerability management policy named '%{policy_name}'"),
-        policy_name: rule.security_policy.name)
+      format(
+        _("Auto-resolved by the vulnerability management policy named '%{policy_name}' " \
+          "as the vulnerability was no longer detected in pipeline %{pipeline_link}."),
+        policy_name: rule.security_policy.name,
+        pipeline_link: pipeline_link
+      )
+    end
+
+    def pipeline_link
+      "[#{pipeline.id}](#{pipeline_url})"
+    end
+    strong_memoize_attr :pipeline_link
+
+    def pipeline_url
+      Gitlab::UrlBuilder.build(pipeline)
     end
 
     def user
@@ -183,6 +200,16 @@ module Vulnerabilities
     # created records will have the same timestamps.
     def now
       @now ||= Time.current.utc
+    end
+
+    def trigger_webhook_events(vulnerabilities_to_update)
+      return unless project.has_active_hooks?(:vulnerability_hooks)
+
+      vulnerabilities = vulnerabilities_to_update.with_projects_and_routes
+                                                 .with_issue_links_and_issues
+                                                 .with_findings_and_identifiers
+
+      vulnerabilities.each(&:trigger_webhook_event)
     end
 
     def error_response(reason:, exception: nil)

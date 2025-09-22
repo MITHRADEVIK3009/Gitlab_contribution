@@ -1,7 +1,7 @@
 <script>
 import { GlFormGroup, GlFormInput, GlTooltipDirective, GlFormCheckbox } from '@gitlab/ui';
 
-import { GlBreakpointInstance as bp } from '@gitlab/ui/src/utils';
+import { GlBreakpointInstance } from '@gitlab/ui/src/utils';
 import { debounce } from 'lodash';
 // eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions } from 'vuex';
@@ -74,7 +74,7 @@ export default {
   computed: {
     ...mapState(['storeGroupName', 'storeGroupPath']),
     placement() {
-      return bp.getBreakpointSize() === 'xs' ? 'bottom' : 'right';
+      return GlBreakpointInstance.getBreakpointSize() === 'xs' ? 'bottom' : 'right';
     },
     urlGroupPath() {
       // for persisted group we should not show suggestions but just slugify group name
@@ -153,7 +153,9 @@ export default {
   },
   i18n: {
     groupNameLabel: s__('ProjectsNew|Group name'),
+    groupNameRequired: __('Enter a name for your group.'),
     projectNameLabel: s__('ProjectsNew|Project name'),
+    projectNameRequired: __('Enter a name for your project.'),
     tooltipTitle: s__('ProjectsNew|Projects are organized into groups'),
     urlHeader: s__('ProjectsNew|Your project will be created at:'),
     urlFooter: s__('ProjectsNew|You can always change your URL later'),
@@ -199,6 +201,7 @@ export default {
           data-testid="group-name"
           data-placement="right"
           data-show="true"
+          :title="$options.i18n.groupNameRequired"
           :data-track-action-for-errors="trackActionForErrors"
           :value="groupName || storeGroupName"
           @update="onGroupUpdate"
@@ -231,6 +234,7 @@ export default {
           data-track-action="activate_form_input"
           data-track-property="project_name"
           data-track-value=""
+          :title="$options.i18n.projectNameRequired"
           :data-track-action-for-errors="trackActionForErrors"
           :value="projectName"
           @update="onProjectUpdate"

@@ -27,14 +27,17 @@ describe('GroupVulnerabilitiesForSeverityPanel', () => {
         id: 'gid://gitlab/Group/1',
         securityMetrics: {
           vulnerabilitiesPerSeverity: {
-            critical: 3,
-            high: 5,
-            medium: 8,
-            low: 10,
-            unknown: 5,
-            info: 3,
+            critical: { count: 3, __typename: 'VulnerabilitySeverityCount' },
+            high: { count: 5, __typename: 'VulnerabilitySeverityCount' },
+            medium: { count: 8, __typename: 'VulnerabilitySeverityCount' },
+            low: { count: 10, __typename: 'VulnerabilitySeverityCount' },
+            unknown: { count: 5, __typename: 'VulnerabilitySeverityCount' },
+            info: { count: 3, __typename: 'VulnerabilitySeverityCount' },
+            __typename: 'VulnerabilitiesPerSeverity',
           },
+          __typename: 'SecurityMetrics',
         },
+        __typename: 'Group',
       },
     },
   };
@@ -77,12 +80,17 @@ describe('GroupVulnerabilitiesForSeverityPanel', () => {
       expect(findVulnerabilitiesForSeverityPanel().props('severity')).toBe('medium');
     });
 
+    it('passes the filters to the panel', () => {
+      expect(findVulnerabilitiesForSeverityPanel().props('filters')).toBe(defaultProps.filters);
+    });
+
     it('passes the count based on the data', async () => {
       const { medium } =
         defaultMockVulnerabilitiesPerSeverityData.data.group.securityMetrics
           .vulnerabilitiesPerSeverity;
       await waitForPromises();
-      expect(findVulnerabilitiesForSeverityPanel().props('count')).toBe(medium);
+
+      expect(findVulnerabilitiesForSeverityPanel().props('count')).toBe(medium.count);
     });
 
     it('passes loading state to panels base', async () => {

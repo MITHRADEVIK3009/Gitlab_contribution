@@ -10,21 +10,15 @@ module Gitlab
           end
 
           def execute
-            return unless feature_flag_enabled?
-
             model_metadata = ::Gitlab::Llm::AiGateway::ModelMetadata.new(feature_setting: feature_setting).to_params
-            return unless model_metadata.present?
+            return {} unless model_metadata.present?
 
-            { 'x-gitlab-self-hosted-models-metadata' => model_metadata.to_json }
+            { 'x-gitlab-agent-platform-model-metadata' => model_metadata.to_json }
           end
 
           private
 
           attr_reader :feature_setting
-
-          def feature_flag_enabled?
-            Feature.enabled?(:agent_platform_model_selection) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- This is an instance level feature flag
-          end
         end
       end
     end

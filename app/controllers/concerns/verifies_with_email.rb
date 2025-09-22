@@ -6,7 +6,7 @@
 module VerifiesWithEmail
   extend ActiveSupport::Concern
   include ActionView::Helpers::DateHelper
-  include SessionsHelper
+  include VerifiesWithEmailHelper
 
   VERIFICATION_REASON_UNTRUSTED_IP = 'sign in from untrusted IP address'
   VERIFICATION_REASON_NEW_TOKEN_NEEDED = 'new unlock token needed'
@@ -144,15 +144,6 @@ module VerifiesWithEmail
     treat_as_locked?(user) || !trusted_ip_address?(user) || require_email_based_otp?(user)
   end
 
-  def treat_as_locked?(user)
-    # A user can have #access_locked? return false, but we still want
-    # to treat as locked during sign in if they were sent an unlock
-    # token in the past.
-    # See https://docs.gitlab.com/security/unlock_user/#gitlabcom-users
-    # and https://gitlab.com/gitlab-org/gitlab/-/issues/560080.
-    user.access_locked? || user.unlock_token
-  end
-
   def verify_email(user)
     return true unless requires_verify_email?(user)
 
@@ -204,6 +195,10 @@ module VerifiesWithEmail
     return false unless Feature.enabled?(:email_based_mfa, user)
 
     password_based_login? &&
+      # Skip on first log in (which occurs for most during account
+      # creation), to avoid double email verification with
+      # Devise::Confirmable
+      user.last_sign_in_at.present? &&
       user.email_otp_required_after.present? &&
       user.email_otp_required_after <= Time.zone.now
   end
@@ -272,10 +267,6 @@ module VerifiesWithEmail
     log_audit_event(current_user, user, with: authentication_method)
     log_user_activity(user)
     verify_known_sign_in
-  end
-
-  def trusted_ip_address?(user)
-    AuthenticationEvent.initial_login_or_known_ip_address?(user, request.ip)
   end
 
   def prompt_for_email_verification(user)

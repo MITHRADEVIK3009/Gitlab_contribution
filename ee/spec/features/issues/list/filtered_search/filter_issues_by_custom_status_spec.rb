@@ -35,8 +35,6 @@ RSpec.describe 'Filter issues by custom status', :js, feature_category: :team_pl
   end
 
   shared_examples 'filtering by custom status' do
-    let(:query) { nil }
-
     context 'when custom status feature is enabled' do
       before do
         stub_licensed_features(work_item_status: true)
@@ -48,6 +46,7 @@ RSpec.describe 'Filter issues by custom status', :js, feature_category: :team_pl
         select_tokens 'Status', 'To do', submit: true
 
         expect(page).to have_css('.issue', count: 1)
+        expect(page).to have_css('.issue [data-testid="work-item-status-badge"]', text: 'To do', count: 1)
         expect(page).to have_link(to_do_issue.title)
 
         click_button 'Clear'
@@ -55,6 +54,7 @@ RSpec.describe 'Filter issues by custom status', :js, feature_category: :team_pl
         select_tokens 'Status', 'In progress', submit: true
 
         expect(page).to have_css('.issue', count: 1)
+        expect(page).to have_css('.issue [data-testid="work-item-status-badge"]', text: 'In progress', count: 1)
         expect(page).to have_link(in_progress_issue.title)
 
         click_button 'Clear'
@@ -62,6 +62,7 @@ RSpec.describe 'Filter issues by custom status', :js, feature_category: :team_pl
         select_tokens 'Status', 'Done', submit: true
 
         expect(page).to have_css('.issue', count: 2)
+        expect(page).to have_css('.issue [data-testid="work-item-status-badge"]', text: 'Done', count: 2)
         expect(page).to have_link(done_1_issue.title)
         expect(page).to have_link(done_2_issue.title)
 
@@ -89,13 +90,13 @@ RSpec.describe 'Filter issues by custom status', :js, feature_category: :team_pl
   end
 
   context 'on project issues page' do
-    let(:issues_page_path) { project_issues_path(project, query) }
+    let(:issues_page_path) { project_issues_path(project) }
 
     it_behaves_like 'filtering by custom status'
   end
 
   context 'on group issues page' do
-    let(:issues_page_path) { issues_group_path(group, query) }
+    let(:issues_page_path) { issues_group_path(group) }
 
     it_behaves_like 'filtering by custom status'
   end

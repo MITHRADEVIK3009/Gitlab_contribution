@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'GitLab.com Google Analytics DataLayer', :saas, :js, feature_category: :application_instrumentation do
+RSpec.describe 'GitLab.com Google Analytics DataLayer', :with_trial_types, :saas, :js, feature_category: :application_instrumentation do
   include JavascriptFormHelper
 
   let(:google_tag_manager_id) { 'GTM-WWKMTWS' }

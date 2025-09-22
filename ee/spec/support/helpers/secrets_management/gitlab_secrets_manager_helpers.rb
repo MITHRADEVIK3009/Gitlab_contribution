@@ -21,6 +21,16 @@ module SecretsManagement
       end
     end
 
+    def clean_all_user_jwt_engines
+      client = secrets_manager_client
+      client.each_auth_engine do |path, info|
+        next unless info["type"] == "jwt"
+        next unless path.include? "user_jwt"
+
+        client.disable_auth_engine(path)
+      end
+    end
+
     def clean_all_policies
       client = secrets_manager_client
       client.each_acl_policy do |name|
@@ -53,6 +63,16 @@ module SecretsManagement
       expect(stored_data["custom_metadata"]).to include(metadata)
     end
 
+    def expect_kv_secret_not_to_have_custom_metadata(mount_path, path, metadata)
+      stored_data = secrets_manager_client.read_secret_metadata(mount_path, path)
+      expect(stored_data["custom_metadata"]).not_to include(metadata)
+    end
+
+    def expect_kv_secret_to_have_metadata_version(mount_path, path, version)
+      stored_data = secrets_manager_client.read_secret_metadata(mount_path, path)
+      expect(stored_data["current_metadata_version"]).to eq(version)
+    end
+
     def expect_project_secret_not_to_exist(project, name, user = nil)
       user ||= create(:user)
       result = ProjectSecrets::ReadService.new(project, user).execute(name)
@@ -74,23 +94,22 @@ module SecretsManagement
         .to raise_error(SecretsManagement::SecretsManagerClient::ApiError)
     end
 
-    def expect_policy_not_to_exist(path)
-      expect(secrets_manager_client.get_raw_policy(path)).to be_nil
-    end
-
     def secrets_manager_client
       jwt = TestJwt.new.encoded
 
       TestClient.new(jwt: jwt)
     end
 
-    def create_project_secret(user:, project:, name:, branch:, environment:, value:, description: nil)
+    def create_project_secret(
+      user:, project:, name:, branch:, environment:, value:, description: nil,
+      rotation_interval_days: nil)
       result = ProjectSecrets::CreateService.new(project, user).execute(
         name: name,
         value: value,
         description: description,
         branch: branch,
-        environment: environment
+        environment: environment,
+        rotation_interval_days: rotation_interval_days
       )
 
       project_secret = result.payload[:project_secret]
@@ -117,6 +136,67 @@ module SecretsManagement
       end
 
       secret_permission
+    end
+
+    def secret_rotation_info_for_project_secret(project, name, version = 1)
+      SecretRotationInfo.for_project_secret(project, name, version)
+    end
+
+    def update_kv_secret_with_metadata(mount_path, secret_path, value, custom_metadata)
+      client.update_kv_secret(
+        mount_path,
+        secret_path,
+        value
+      )
+
+      client.update_kv_secret_metadata(
+        mount_path,
+        secret_path,
+        custom_metadata
+      )
+    end
+
+    def expect_jwt_role_to_exist(mount_path, role_name)
+      expect { secrets_manager_client.read_jwt_role(mount_path, role_name) }.not_to raise_error
+    end
+
+    def expect_jwt_role_not_to_exist(mount_path, role_name)
+      expect { secrets_manager_client.read_jwt_role(mount_path, role_name) }
+        .to raise_error(SecretsManagement::SecretsManagerClient::ApiError)
+    end
+
+    def expect_jwt_cel_role_to_exist(mount_path, role_name)
+      expect { secrets_manager_client.read_jwt_cel_role(mount_path, role_name) }.not_to raise_error
+    end
+
+    def expect_jwt_cel_role_not_to_exist(mount_path, role_name)
+      expect { secrets_manager_client.read_jwt_cel_role(mount_path, role_name) }
+        .to raise_error(SecretsManagement::SecretsManagerClient::ApiError)
+    end
+
+    def expect_policy_to_exist(policy_name)
+      expect(secrets_manager_client.get_raw_policy(policy_name)).not_to be_nil,
+        "Expected policy '#{policy_name}' to exist, but it was not found"
+    end
+
+    def expect_policy_not_to_exist(path)
+      expect(secrets_manager_client.get_raw_policy(path)).to be_nil
+    end
+
+    def expect_project_to_have_no_policies(project)
+      project_policies = find_project_policies(project)
+      expect(project_policies).to be_empty,
+        "Expected project #{project.id} to have no policies, but found: #{project_policies.join(', ')}"
+    end
+
+    def find_project_policies(project)
+      project_policies = []
+
+      secrets_manager_client.each_acl_policy do |policy_name|
+        project_policies << policy_name if policy_name.start_with?("project_#{project.id}/")
+      end
+
+      project_policies
     end
   end
 end

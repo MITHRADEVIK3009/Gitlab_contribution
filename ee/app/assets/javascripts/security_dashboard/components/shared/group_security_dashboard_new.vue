@@ -1,13 +1,21 @@
 <script>
 import { GlDashboardLayout } from '@gitlab/ui';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { s__ } from '~/locale';
 import { markRaw } from '~/lib/utils/vue3compat/mark_raw';
 import FilteredSearch from 'ee/security_dashboard/components/shared/security_dashboard_filtered_search/filtered_search.vue';
-import ProjectToken from 'ee/security_dashboard/components/shared/filtered_search_v2/tokens/project_token.vue';
-import ReportTypeToken from 'ee/security_dashboard/components/shared/filtered_search_v2/tokens/report_type_token.vue';
+import ProjectToken from 'ee/security_dashboard/components/shared/filtered_search/tokens/project_token.vue';
+import ReportTypeToken from 'ee/security_dashboard/components/shared/filtered_search/tokens/report_type_token.vue';
 import GroupVulnerabilitiesOverTimePanel from 'ee/security_dashboard/components/shared/group_vulnerabilities_over_time_panel.vue';
+import GroupRiskScorePanel from 'ee/security_dashboard/components/shared/group_risk_score_panel.vue';
+import GroupVulnerabilitiesForSeverityPanel from 'ee/security_dashboard/components/shared/group_vulnerabilities_for_severity_panel.vue';
 import { OPERATORS_OR } from '~/vue_shared/components/filtered_search_bar/constants';
-import { generateVulnerabilitiesForSeverityPanels } from 'ee/security_dashboard/utils/chart_utils';
+import { generateVulnerabilitiesForSeverityPanels } from 'ee/security_dashboard/utils/chart_generators';
+import {
+  REPORT_TYPES_WITH_MANUALLY_ADDED,
+  REPORT_TYPES_CONTAINER_SCANNING_FOR_REGISTRY,
+  REPORT_TYPES_WITH_CLUSTER_IMAGE,
+} from 'ee/security_dashboard/constants';
 
 const PROJECT_TOKEN_DEFINITION = {
   type: 'projectId',
@@ -25,6 +33,11 @@ const REPORT_TYPE_TOKEN_DEFINITION = {
   unique: true,
   token: markRaw(ReportTypeToken),
   operators: OPERATORS_OR,
+  reportTypes: {
+    ...REPORT_TYPES_WITH_MANUALLY_ADDED,
+    ...REPORT_TYPES_WITH_CLUSTER_IMAGE,
+    ...REPORT_TYPES_CONTAINER_SCANNING_FOR_REGISTRY,
+  },
 };
 
 export default {
@@ -32,6 +45,7 @@ export default {
     GlDashboardLayout,
     FilteredSearch,
   },
+  mixins: [glFeatureFlagMixin()],
   data() {
     return {
       filters: {},
@@ -46,7 +60,29 @@ export default {
           'SecurityReports|This dashboard provides an overview of your security vulnerabilities.',
         ),
         panels: [
-          ...generateVulnerabilitiesForSeverityPanels(this.filters),
+          ...(this.glFeatures.newSecurityDashboardVulnerabilitiesPerSeverity
+            ? generateVulnerabilitiesForSeverityPanels({
+                panelComponent: GroupVulnerabilitiesForSeverityPanel,
+                filters: this.filters,
+              })
+            : []),
+          ...(this.glFeatures.newSecurityDashboardTotalRiskScore
+            ? [
+                {
+                  id: 'risk-score',
+                  component: markRaw(GroupRiskScorePanel),
+                  componentProps: {
+                    filters: this.filters,
+                  },
+                  gridAttributes: {
+                    width: 5,
+                    height: 4,
+                    yPos: 0,
+                    xPos: 0,
+                  },
+                },
+              ]
+            : []),
           {
             id: 'vulnerabilities-over-time',
             component: markRaw(GroupVulnerabilitiesOverTimePanel),
@@ -54,10 +90,10 @@ export default {
               filters: this.filters,
             },
             gridAttributes: {
-              width: 6,
+              width: 7,
               height: 4,
               yPos: 0,
-              xPos: 0,
+              xPos: 5,
             },
           },
         ],

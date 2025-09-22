@@ -1,43 +1,39 @@
 <script>
 import { uniqueId } from 'lodash';
+import { GlButton, GlForm, GlFormFields, GlFormTextarea } from '@gitlab/ui';
 import {
-  GlAlert,
-  GlButton,
-  GlForm,
-  GlFormFields,
-  GlFormRadio,
-  GlFormRadioGroup,
-  GlFormTextarea,
-  GlIcon,
-} from '@gitlab/ui';
+  VISIBILITY_LEVEL_PUBLIC_STRING,
+  VISIBILITY_LEVEL_PRIVATE_STRING,
+} from '~/visibility_level/constants';
 import {
   MAX_LENGTH_NAME,
   MAX_LENGTH_DESCRIPTION,
   VISIBILITY_LEVEL_PRIVATE,
   VISIBILITY_LEVEL_PUBLIC,
+  FLOW_VISIBILITY_LEVEL_DESCRIPTIONS,
 } from 'ee/ai/catalog/constants';
 import { __, s__ } from '~/locale';
+import ErrorsAlert from '~/vue_shared/components/errors_alert.vue';
 import { AI_CATALOG_FLOWS_ROUTE } from '../router/constants';
 import { createFieldValidators } from '../utils';
 import AiCatalogFormButtons from './ai_catalog_form_buttons.vue';
 import AiCatalogStepsEditor from './ai_catalog_steps_editor.vue';
-import ErrorsAlert from './errors_alert.vue';
+import AiCatalogFormSidePanel from './ai_catalog_form_side_panel.vue';
 import FormProjectDropdown from './form_project_dropdown.vue';
+import VisibilityLevelRadioGroup from './visibility_level_radio_group.vue';
 
 export default {
   components: {
     ErrorsAlert,
     AiCatalogFormButtons,
     AiCatalogStepsEditor,
+    AiCatalogFormSidePanel,
     FormProjectDropdown,
-    GlAlert,
     GlButton,
     GlForm,
     GlFormFields,
-    GlFormRadio,
-    GlFormRadioGroup,
     GlFormTextarea,
-    GlIcon,
+    VisibilityLevelRadioGroup,
   },
   props: {
     mode: {
@@ -49,7 +45,7 @@ export default {
       type: Boolean,
       required: true,
     },
-    errorMessages: {
+    errors: {
       type: Array,
       required: true,
     },
@@ -62,6 +58,8 @@ export default {
           name: '',
           description: '',
           steps: [],
+          release: true,
+          public: false,
         };
       },
     },
@@ -76,6 +74,8 @@ export default {
           : VISIBILITY_LEVEL_PRIVATE,
       },
       formErrors: [],
+      isAgentPanelVisible: false,
+      activeStepIndex: null,
     };
   },
   computed: {
@@ -85,11 +85,14 @@ export default {
     isEditMode() {
       return this.mode === 'edit';
     },
-    allErrorMessages() {
-      return [...this.errorMessages, ...this.formErrors];
+    allErrors() {
+      return [...this.errors, ...this.formErrors];
     },
     submitButtonText() {
       return this.isEditMode ? s__('AICatalog|Save changes') : s__('AICatalog|Create flow');
+    },
+    isPublic() {
+      return this.formValues.visibilityLevel === VISIBILITY_LEVEL_PUBLIC;
     },
     fields() {
       const projectIdField = this.isEditMode
@@ -136,6 +139,17 @@ export default {
             ),
           },
         },
+        visibilityLevel: {
+          label: __('Visibility level'),
+          validators: createFieldValidators({
+            requiredLabel: s__('AICatalog|Visibility level is required.'),
+          }),
+          groupAttrs: {
+            labelDescription: s__(
+              'AICatalog|Choose who can view and interact with this flow after it is published to the public AI catalog.',
+            ),
+          },
+        },
         steps: {
           label: s__('AICatalog|Flow nodes'),
           groupAttrs: {
@@ -151,8 +165,12 @@ export default {
         projectId: this.formValues.projectId,
         name: this.formValues.name.trim(),
         description: this.formValues.description.trim(),
-        public: this.formValues.visibilityLevel === VISIBILITY_LEVEL_PUBLIC,
-        steps: this.formValues.steps.map((s) => ({ agentId: s.id })),
+        public: this.isPublic,
+        steps: this.formValues.steps.map((s) => ({
+          agentId: s.id,
+          pinnedVersionPrefix: s.versionName,
+        })),
+        release: this.initialValues.release,
       };
       this.$emit('submit', transformedValues);
     },
@@ -163,90 +181,94 @@ export default {
       this.formErrors = [];
       this.$emit('dismiss-errors');
     },
+    openAgentPanel(stepIndex) {
+      this.isAgentPanelVisible = true;
+      this.activeStepIndex = stepIndex;
+    },
+    onCloseAgentPanel() {
+      this.isAgentPanelVisible = false;
+      this.activeStepIndex = null;
+    },
   },
   indexRoute: AI_CATALOG_FLOWS_ROUTE,
+  visibilityLevelTexts: {
+    textPrivate: FLOW_VISIBILITY_LEVEL_DESCRIPTIONS[VISIBILITY_LEVEL_PRIVATE_STRING],
+    textPublic: FLOW_VISIBILITY_LEVEL_DESCRIPTIONS[VISIBILITY_LEVEL_PUBLIC_STRING],
+    alertTextPrivate: s__('AICatalog|This flow can be made private if it is not used.'),
+    alertTextPublic: s__('AICatalog|A public flow can be made private only if it is not used.'),
+  },
 };
 </script>
 <template>
   <div>
-    <errors-alert :error-messages="allErrorMessages" @dismiss="dismissErrors" />
-    <gl-form :id="formId" class="gl-max-w-lg" @submit.prevent>
-      <gl-form-fields
-        v-model="formValues"
-        :form-id="formId"
-        :fields="fields"
-        @submit="handleSubmit"
-      >
-        <template #input(projectId)="{ id }">
-          <form-project-dropdown :id="id" v-model="formValues.projectId" @error="onError" />
-        </template>
-        <template #input(description)="{ id, input, value, blur, validation }">
-          <gl-form-textarea
-            :id="id"
-            :no-resize="false"
-            :placeholder="
-              s__(
-                'AICatalog|This flow specializes in... It can help you with... Best suited for...',
-              )
-            "
-            :state="validation.state"
-            :value="value"
-            data-testid="flow-form-textarea-description"
-            @blur="blur"
-            @update="input"
-          />
-        </template>
-        <template #input(visibilityLevel)="{ id, input, validation, value }">
-          <gl-form-radio-group
-            :id="id"
-            :state="validation.state"
-            :checked="value"
-            data-testid="flow-form-radio-group-visibility-level"
-            @input="input"
-          >
-            <gl-form-radio
-              v-for="level in visibilityLevels"
-              :key="level.value"
-              :value="level.value"
-              :state="validation.state"
-              :data-testid="`${level.value}-radio`"
-              class="gl-mb-3"
-            >
-              <div class="gl-flex gl-items-center gl-gap-2">
-                <gl-icon :size="16" :name="level.icon" />
-                <span class="gl-font-semibold">
-                  {{ level.label }}
-                </span>
-              </div>
-              <template #help>{{ level.text }}</template>
-            </gl-form-radio>
-          </gl-form-radio-group>
-          <gl-alert
-            v-if="visibilityLevelAlertText"
-            :dismissible="false"
-            data-testid="flow-form-visibility-level-alert"
-            class="gl-mt-3"
-            variant="info"
-          >
-            {{ visibilityLevelAlertText }}
-          </gl-alert>
-        </template>
-        <template #input(steps)>
-          <ai-catalog-steps-editor v-model="formValues.steps" class="gl-mb-4" />
-        </template>
-      </gl-form-fields>
-      <ai-catalog-form-buttons :is-disabled="isLoading" :index-route="$options.indexRoute">
-        <gl-button
-          class="js-no-auto-disable gl-w-full sm:gl-w-auto"
-          type="submit"
-          variant="confirm"
-          category="primary"
-          data-testid="flow-form-submit-button"
-          :loading="isLoading"
+    <errors-alert :errors="allErrors" @dismiss="dismissErrors" />
+    <div class="gl-flex gl-items-stretch gl-gap-8">
+      <gl-form :id="formId" class="gl-max-w-lg" @submit.prevent>
+        <gl-form-fields
+          v-model="formValues"
+          :form-id="formId"
+          :fields="fields"
+          @submit="handleSubmit"
         >
-          {{ submitButtonText }}
-        </gl-button>
-      </ai-catalog-form-buttons>
-    </gl-form>
+          <template #input(projectId)="{ id }">
+            <form-project-dropdown :id="id" v-model="formValues.projectId" @error="onError" />
+          </template>
+          <template #input(description)="{ id, input, value, blur, validation }">
+            <gl-form-textarea
+              :id="id"
+              :no-resize="false"
+              :placeholder="
+                s__(
+                  'AICatalog|This flow specializes in... It can help you with... Best suited for...',
+                )
+              "
+              :state="validation.state"
+              :value="value"
+              data-testid="flow-form-textarea-description"
+              @blur="blur"
+              @update="input"
+            />
+          </template>
+          <template #input(visibilityLevel)="{ id, input, validation, value }">
+            <visibility-level-radio-group
+              :id="id"
+              :is-edit-mode="isEditMode"
+              :initial-value="initialValues.public"
+              :validation-state="validation.state"
+              :value="value"
+              :texts="$options.visibilityLevelTexts"
+              @input="input"
+            />
+          </template>
+          <template #input(steps)>
+            <ai-catalog-steps-editor
+              :steps="formValues.steps"
+              class="gl-mb-4"
+              @openAgentPanel="openAgentPanel"
+            />
+          </template>
+        </gl-form-fields>
+        <ai-catalog-form-buttons :is-disabled="isLoading" :index-route="$options.indexRoute">
+          <gl-button
+            class="js-no-auto-disable gl-w-full sm:gl-w-auto"
+            type="submit"
+            variant="confirm"
+            category="primary"
+            data-testid="flow-form-submit-button"
+            :loading="isLoading"
+          >
+            {{ submitButtonText }}
+          </gl-button>
+        </ai-catalog-form-buttons>
+      </gl-form>
+      <ai-catalog-form-side-panel
+        v-show="isAgentPanelVisible"
+        v-model="formValues.steps"
+        class="gl-grow"
+        :active-step-index="activeStepIndex"
+        :is-flow-public="isPublic"
+        @close="onCloseAgentPanel"
+      />
+    </div>
   </div>
 </template>

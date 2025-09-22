@@ -189,7 +189,10 @@ module EE
       delegate :duo_core_features_enabled, :duo_core_features_enabled=, :duo_features_enabled,
         :lock_duo_features_enabled, :duo_availability,
         :auto_duo_code_review_enabled, :auto_duo_code_review_enabled=,
+        :duo_remote_flows_enabled, :lock_duo_remote_flows_enabled,
         to: :namespace_settings, allow_nil: true
+      delegate :duo_agent_platform_request_count, :duo_default_on?, :duo_default_off?,
+        :experiment_features_enabled?, to: :namespace_settings
       delegate :pipeline_execution_policies_per_configuration_limit,
         :pipeline_execution_policies_per_configuration_limit=, :scan_execution_policies_per_configuration_limit,
         :scan_execution_policies_per_configuration_limit=, :approval_policies_per_configuration_limit,
@@ -513,24 +516,12 @@ module EE
       actual_plan_name == ::Plan::FREE
     end
 
-    def bronze_plan?
-      actual_plan_name == ::Plan::BRONZE
-    end
-
-    def silver_plan?
-      actual_plan_name == ::Plan::SILVER
-    end
-
     def premium_plan?
       actual_plan_name == ::Plan::PREMIUM
     end
 
     def premium_trial_plan?
       actual_plan_name == ::Plan::PREMIUM_TRIAL
-    end
-
-    def gold_plan?
-      actual_plan_name == ::Plan::GOLD
     end
 
     def ultimate_plan?
@@ -718,6 +709,16 @@ module EE
 
     def custom_roles_enabled?
       root_ancestor.licensed_feature_available?(:custom_roles)
+    end
+
+    def can_assign_custom_roles_to_group_links?
+      return false unless custom_roles_enabled?
+
+      if ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+        return ::Feature.enabled?(:assign_custom_roles_to_group_links_saas, root_ancestor)
+      end
+
+      ::Feature.enabled?(:assign_custom_roles_to_group_links_sm, :instance)
     end
 
     # This method is used to optimize preloading of custom roles on SaaS

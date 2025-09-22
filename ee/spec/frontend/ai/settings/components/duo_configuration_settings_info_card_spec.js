@@ -13,6 +13,8 @@ describe('DuoConfigurationSettingsInfoCard', () => {
   const createComponent = (
     {
       aiGatewayUrl = 'http://0.0.0.0:5052',
+      duoAgentPlatformServiceUrl = '',
+      exposeDuoAgentPlatformServiceUrl = false,
       canManageSelfHostedModels = false,
       duoConfigurationPath = '/gitlab_duo/configuration',
       isSaaS = false,
@@ -28,6 +30,8 @@ describe('DuoConfigurationSettingsInfoCard', () => {
     wrapper = shallowMountExtended(DuoConfigurationSettingsInfoCard, {
       provide: {
         aiGatewayUrl,
+        duoAgentPlatformServiceUrl,
+        exposeDuoAgentPlatformServiceUrl,
         canManageSelfHostedModels,
         duoConfigurationPath,
         isSaaS,
@@ -126,6 +130,77 @@ describe('DuoConfigurationSettingsInfoCard', () => {
 
             expect(findDuoConfigurationRows()).toHaveLength(5);
             expect(findAllDuoConfigurationRowTitleProps()).not.toContain('Local AI gateway URL');
+          });
+        });
+
+        describe('Local URL for the GitLab Duo Agent Platform service', () => {
+          describe('when feature flag is enabled', () => {
+            describe('when URL is set', () => {
+              it('renders the Local URL for the GitLab Duo Agent Platform service row', () => {
+                createComponent({
+                  isSaaS: false,
+                  canManageSelfHostedModels: true,
+                  duoAgentPlatformServiceUrl: 'duo-agent-platform:50052',
+                  exposeDuoAgentPlatformServiceUrl: true,
+                });
+
+                expect(findDuoConfigurationRows()).toHaveLength(7);
+                expect(findDuoConfigurationRowTitlePropByRowIdx(6)).toBe(
+                  'Local URL for the GitLab Duo Agent Platform service',
+                );
+                expect(findDuoConfigurationRows().at(6).props('configValue')).toBe(
+                  'duo-agent-platform:50052',
+                );
+              });
+            });
+
+            describe('when URL is not set', () => {
+              it('does not render the Local URL for the GitLab Duo Agent Platform service row', () => {
+                createComponent({
+                  isSaaS: false,
+                  canManageSelfHostedModels: true,
+                  duoAgentPlatformServiceUrl: '',
+                  exposeDuoAgentPlatformServiceUrl: true,
+                });
+
+                expect(findDuoConfigurationRows()).toHaveLength(6);
+                expect(findAllDuoConfigurationRowTitleProps()).not.toContain(
+                  'Local URL for the GitLab Duo Agent Platform service',
+                );
+              });
+            });
+
+            describe('when URL is null', () => {
+              it('does not render the Local URL for the GitLab Duo Agent Platform service row', () => {
+                createComponent({
+                  isSaaS: false,
+                  canManageSelfHostedModels: true,
+                  duoAgentPlatformServiceUrl: null,
+                  exposeDuoAgentPlatformServiceUrl: true,
+                });
+
+                expect(findDuoConfigurationRows()).toHaveLength(6);
+                expect(findAllDuoConfigurationRowTitleProps()).not.toContain(
+                  'Local URL for the GitLab Duo Agent Platform service',
+                );
+              });
+            });
+          });
+
+          describe('when feature flag is disabled', () => {
+            it('does not render the Duo Agent Platform Service URL row', () => {
+              createComponent({
+                isSaaS: false,
+                canManageSelfHostedModels: true,
+                duoAgentPlatformServiceUrl: 'duo-agent-platform:50052',
+                exposeDuoAgentPlatformServiceUrl: false,
+              });
+
+              expect(findDuoConfigurationRows()).toHaveLength(6);
+              expect(findAllDuoConfigurationRowTitleProps()).not.toContain(
+                'Local URL for the GitLab Duo Agent Platform service',
+              );
+            });
           });
         });
       });

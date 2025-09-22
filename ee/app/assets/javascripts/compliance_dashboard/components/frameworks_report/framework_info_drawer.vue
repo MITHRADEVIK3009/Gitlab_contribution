@@ -65,6 +65,7 @@ export default {
         pageInfo: {
           hasNextPage: false,
         },
+        count: 0,
       },
       error: null,
     };
@@ -73,20 +74,28 @@ export default {
     projects: {
       query: projectsInNamespaceWithFrameworkQuery,
       skip() {
-        return !this.framework || !this.groupPath;
+        return !this.framework?.id || !this.groupPath;
       },
       variables() {
         return {
           fullPath: this.groupPath,
-          frameworkId: this.framework.id,
+          frameworkId: this.framework?.id,
           after: this.after,
         };
       },
       update(data) {
+        const isInitialLoad = !this.after;
+        const incomingProjects = data.namespace.projects;
+
+        if (isInitialLoad) {
+          return incomingProjects;
+        }
+        const existingIds = new Set(this.projects.nodes.map((node) => node.id));
+        const newUniqueNodes = incomingProjects.nodes.filter((node) => !existingIds.has(node.id));
+
         return {
-          ...this.projects,
-          ...data.namespace.projects,
-          nodes: [...this.projects.nodes, ...data.namespace.projects.nodes],
+          ...incomingProjects,
+          nodes: [...this.projects.nodes, ...newUniqueNodes],
         };
       },
     },
@@ -151,6 +160,26 @@ export default {
           return Number(idA) - Number(idB);
         }) || []
       );
+    },
+  },
+  watch: {
+    framework: {
+      handler(newFramework, oldFramework) {
+        const oldId = oldFramework?.id ?? null;
+        const newId = newFramework?.id ?? null;
+
+        if (oldId !== newId) {
+          this.projects = {
+            nodes: [],
+            pageInfo: {
+              hasNextPage: false,
+            },
+            count: 0,
+          };
+          this.after = null;
+        }
+      },
+      immediate: false,
     },
   },
   methods: {
@@ -325,7 +354,7 @@ export default {
               <h3 data-testid="sidebar-requirements-title" class="gl-heading-3 gl-mt-5 gl-px-5">
                 {{ $options.i18n.complianceRequirements }}
               </h3>
-              <gl-badge class="gl-ml-2" variant="muted" data-testid="requirements-count-badge">
+              <gl-badge class="gl-ml-2" variant="neutral" data-testid="requirements-count-badge">
                 <template v-if="$apollo.queries.controls.loading">
                   <gl-loading-icon size="sm" />
                 </template>
@@ -374,7 +403,7 @@ export default {
             <h3 data-testid="sidebar-projects-title" class="gl-heading-3 gl-mt-5">
               {{ associatedProjectsTitle }}
             </h3>
-            <gl-badge class="gl-ml-3" variant="muted">
+            <gl-badge class="gl-ml-3" variant="neutral">
               <template v-if="!associatedProjectsCount && $apollo.queries.projects.loading">
                 <gl-loading-icon size="sm" />
               </template>
@@ -407,7 +436,7 @@ export default {
             <h3 data-testid="sidebar-policies-title" class="gl-heading-3 gl-mt-5">
               {{ policiesTitle }}
             </h3>
-            <gl-badge class="gl-ml-3" variant="muted">{{ policiesCount }}</gl-badge>
+            <gl-badge class="gl-ml-3" variant="neutral">{{ policiesCount }}</gl-badge>
           </div>
           <ul v-if="policies.length" class="gl-pl-5">
             <li v-for="(policy, idx) in policies" :key="idx" class="gl-mt-1">

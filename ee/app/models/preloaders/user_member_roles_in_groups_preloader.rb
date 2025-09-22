@@ -32,7 +32,7 @@ module Preloaders
 
       log_statistics(group_ids)
 
-      get_results(union_query).tap do |existing_query_results|
+      get_results(query).tap do |existing_query_results|
         track_diff(existing_query_results)
       end
     end
@@ -112,6 +112,14 @@ module Preloaders
       union_queries.join(" UNION ALL ")
     end
 
+    def query
+      if ::Feature.enabled?(:use_user_group_member_roles, Feature.current_request)
+        user_group_member_roles_query
+      else
+        union_query
+      end
+    end
+
     def user_group_member_roles_query
       query = ::Authz::UserGroupMemberRole.joins(:member_role)
           .where('user_group_member_roles.group_id IN (SELECT UNNEST(namespace_ids) as ids)')
@@ -132,7 +140,7 @@ module Preloaders
 
     def enabled_group_permissions
       MemberRole.all_customizable_group_permissions
-        .filter { |permission| ::MemberRole.permission_enabled?(permission, user) }
+        .filter { |permission| ::MemberRole.permission_enabled?(permission) }
     end
     strong_memoize_attr :enabled_group_permissions
 

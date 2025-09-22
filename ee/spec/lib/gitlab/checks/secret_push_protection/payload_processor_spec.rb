@@ -17,9 +17,10 @@ RSpec.describe Gitlab::Checks::SecretPushProtection::PayloadProcessor, feature_c
   describe '#standardize_payloads' do
     context 'with a valid diff blob' do
       it 'returns a single GRPC payload built from the diff blob' do
-        expect(project.repository).to receive(:diff_blobs_with_raw_info) do |raw_info, _options|
+        expect(project.repository).to receive(:diff_blobs_with_raw_info)
+          .and_wrap_original do |method, raw_info, **kwargs|
           expect(raw_info).to be_an(Array)
-          expect(raw_info.size).to eq(1)
+          expect(raw_info.size).to eq(3)
 
           changed_path = raw_info.first
           expect(changed_path).to be_a(Gitaly::ChangedPaths)
@@ -31,7 +32,8 @@ RSpec.describe Gitlab::Checks::SecretPushProtection::PayloadProcessor, feature_c
           expect(changed_path.new_blob_id).to eq("da66bef46dbf0ad7fdcbeec97c9eaa24c2846dda")
           expect(changed_path.old_path).to eq("")
           expect(changed_path.score).to eq(0)
-        end.and_call_original
+          method.call(raw_info, **kwargs)
+        end
 
         expected_diff_filters = [
           :DIFF_STATUS_ADDED,
@@ -47,13 +49,28 @@ RSpec.describe Gitlab::Checks::SecretPushProtection::PayloadProcessor, feature_c
 
         payloads = payload_processor.standardize_payloads
         expect(payloads).to be_an(Array)
-        expect(payloads.size).to eq(1)
+        expect(payloads.size).to eq(2)
 
         payload = payloads.first
         expect(payload).to be_a(::Gitlab::SecretDetection::GRPC::ScanRequest::Payload)
         expect(payload.id).to eq(new_blob_reference)
         expect(payload.data).to include("BASE_URL=https://foo.bar")
         expect(payload.offset).to eq(1)
+      end
+    end
+
+    context 'when diff_blobs_with_raw_info fails' do
+      before do
+        allow(project.repository).to receive(:diff_blobs_with_raw_info).and_raise(GRPC::Internal,
+          "waiting for git-diff-pairs: exit status 128")
+      end
+
+      it 'logs the failing arguments and re-raises the error' do
+        expect(secret_detection_logger).to receive(:error).with(
+          a_string_starting_with("diff_blobs_with_raw_info Gitaly call failed with args:")
+        )
+
+        expect { payload_processor.standardize_payloads }.to raise_error(GRPC::Internal)
       end
     end
 
@@ -64,24 +81,36 @@ RSpec.describe Gitlab::Checks::SecretPushProtection::PayloadProcessor, feature_c
 
       context 'with a valid diff blob' do
         it 'returns a single GRPC payload built from the diff blob' do
-          expect(project.repository).to receive(:diff_blobs) do |blob_pairs, _options|
+          expect(project.repository).to receive(:diff_blobs).and_wrap_original do |method, blob_pairs, **kwargs|
             expect(blob_pairs).to be_an(Array)
-            expect(blob_pairs.size).to eq(1)
+            expect(blob_pairs.size).to eq(2)
 
             blob_pair = blob_pairs.first
             expect(blob_pair).to be_a(Gitaly::DiffBlobsRequest::BlobPair)
             expect(blob_pair.left_blob).to eq("0000000000000000000000000000000000000000")
             expect(blob_pair.right_blob).to eq("da66bef46dbf0ad7fdcbeec97c9eaa24c2846dda")
-          end.and_call_original
+
+            blob_pair = blob_pairs[1]
+            expect(blob_pair).to be_a(Gitaly::DiffBlobsRequest::BlobPair)
+            expect(blob_pair.left_blob).to eq("0d8457bf235000469845078c31d3371cb86209e7")
+            expect(blob_pair.right_blob).to eq("ed426f4235de33f1e5b539100c53e0002e143e3f")
+
+            method.call(blob_pairs, **kwargs)
+          end
 
           payloads = payload_processor.standardize_payloads
           expect(payloads).to be_an(Array)
-          expect(payloads.size).to eq(1)
+          expect(payloads.size).to eq(2)
 
           payload = payloads.first
           expect(payload).to be_a(::Gitlab::SecretDetection::GRPC::ScanRequest::Payload)
           expect(payload.id).to eq(new_blob_reference)
           expect(payload.data).to include("BASE_URL=https://foo.bar")
+
+          payload = payloads[1]
+          expect(payload).to be_a(::Gitlab::SecretDetection::GRPC::ScanRequest::Payload)
+          expect(payload.id).to eq('ed426f4235de33f1e5b539100c53e0002e143e3f')
+          expect(payload.data).to include("VAR=new")
           expect(payload.offset).to eq(1)
         end
       end

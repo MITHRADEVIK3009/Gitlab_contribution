@@ -6,15 +6,17 @@ import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
 describe('Search Suggestion', () => {
   let wrapper;
 
-  const createWrapper = ({ text, name, value, selected, truncate, tooltipText }) => {
+  const defaultProps = {
+    text: 'My text',
+    value: 'my_value',
+    selected: false,
+  };
+
+  const createWrapper = (props = {}) => {
     wrapper = shallowMountExtended(SearchSuggestion, {
       propsData: {
-        text,
-        name,
-        value,
-        selected,
-        truncate,
-        tooltipText,
+        ...defaultProps,
+        ...props,
       },
       directives: { GlTooltip: createMockDirective('gl-tooltip') },
     });
@@ -27,15 +29,11 @@ describe('Search Suggestion', () => {
     ${true}
     ${false}
   `('renders search suggestions as expected when selected is $selected', ({ selected }) => {
-    createWrapper({
-      text: 'My text',
-      value: 'my_value',
-      selected,
-    });
+    createWrapper({ selected });
 
-    expect(findGlSearchSuggestion().exists()).toBe(true);
-    expect(wrapper.findByText('My text').exists()).toBe(true);
-    expect(findGlSearchSuggestion().props('value')).toBe('my_value');
+    const { text, value } = defaultProps;
+    expect(wrapper.findByText(text).exists()).toBe(true);
+    expect(findGlSearchSuggestion().props('value')).toBe(value);
     expect(wrapper.findComponent(GlIcon).classes('gl-invisible')).toBe(!selected);
   });
 
@@ -44,13 +42,15 @@ describe('Search Suggestion', () => {
     ${true}
     ${false}
   `('truncates the text when `truncate` property is $truncate', ({ truncate }) => {
-    createWrapper({ text: 'My text', value: 'My value', selected: false, truncate });
+    createWrapper({ truncate });
     expect(wrapper.findComponent(GlTruncate).exists()).toBe(truncate);
   });
 
   it('truncates the text when `truncate` property is $truncate', () => {
-    createWrapper({ text: 'My text', value: 'My value', selected: false, truncate: true });
-    expect(wrapper.findComponent(GlTruncate).props('text')).toBe('My text');
+    createWrapper({ truncate: true });
+
+    const { text } = defaultProps;
+    expect(wrapper.findComponent(GlTruncate).props('text')).toBe(text);
   });
 
   describe('tooltip', () => {
@@ -59,23 +59,15 @@ describe('Search Suggestion', () => {
     it('shows tooltip icon when tooltipText is provided', () => {
       const tooltipText = 'Help text';
 
-      createWrapper({
-        text: 'My text',
-        value: 'my_value',
-        selected: false,
-        tooltipText,
-      });
+      createWrapper({ tooltipText });
+
       const tooltip = getBinding(findTooltipIcon().element, 'gl-tooltip');
       expect(tooltip).toBeDefined();
       expect(findTooltipIcon().attributes('title')).toBe(tooltipText);
     });
 
     it('hides tooltip icon when tooltipText is empty', () => {
-      createWrapper({
-        text: 'My text',
-        value: 'my_value',
-        selected: false,
-      });
+      createWrapper();
       expect(findTooltipIcon().exists()).toBe(false);
     });
   });

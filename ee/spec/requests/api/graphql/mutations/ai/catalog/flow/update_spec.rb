@@ -3,11 +3,16 @@
 require 'spec_helper'
 
 RSpec.describe Mutations::Ai::Catalog::Flow::Update, feature_category: :workflow_catalog do
+  include Ai::Catalog::TestHelpers
   include GraphqlHelpers
 
   let_it_be(:maintainer) { create(:user) }
   let_it_be(:project) { create(:project, maintainers: maintainer) }
   let_it_be_with_reload(:flow) { create(:ai_catalog_flow, project: project) }
+  let_it_be_with_reload(:latest_released_version) do
+    create(:ai_catalog_flow_version, :released, version: '1.0.0', item: flow)
+  end
+
   let_it_be_with_reload(:latest_version) { create(:ai_catalog_flow_version, version: '1.1.0', item: flow) }
   let_it_be(:agent) { create(:ai_catalog_agent, project: project) }
   let_it_be(:agent_v1) { create(:ai_catalog_agent_version, version: '1.0.0', item: agent) }
@@ -38,11 +43,16 @@ RSpec.describe Mutations::Ai::Catalog::Flow::Update, feature_category: :workflow
       steps: [
         { agent_id: agent.to_global_id },
         { agent_id: agent.to_global_id, pinned_version_prefix: '1.0' }
-      ]
+      ],
+      version_bump: 'PATCH'
     }
   end
 
   subject(:execute) { post_graphql_mutation(mutation, current_user: current_user) }
+
+  before do
+    enable_ai_catalog
+  end
 
   shared_examples 'an authorization failure' do
     it_behaves_like 'a mutation that returns a top-level access error'
@@ -128,7 +138,8 @@ RSpec.describe Mutations::Ai::Catalog::Flow::Update, feature_category: :workflow
       )
       expect(latest_version.reload).to have_attributes(
         schema_version: 1,
-        version: '1.1.0',
+        version: '1.0.1',
+        release_date: nil,
         definition: {
           steps: [
             {
@@ -142,6 +153,16 @@ RSpec.describe Mutations::Ai::Catalog::Flow::Update, feature_category: :workflow
         }.stringify_keys
       )
       expect(graphql_dig_at(mutation_response, :errors)).to be_empty
+    end
+
+    context 'when release argument is true' do
+      let(:params) { super().merge(release: true) }
+
+      it 'sets the flow version release date' do
+        execute
+
+        expect(latest_version.reload.release_date).not_to be_nil
+      end
     end
 
     context 'when passing only required arguments (test that mutation handles absence of optional args)' do

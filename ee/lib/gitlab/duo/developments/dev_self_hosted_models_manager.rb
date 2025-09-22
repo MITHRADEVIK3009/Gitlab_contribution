@@ -27,7 +27,7 @@ module Gitlab
           {
             name: "Llama 3.3 70b [Bedrock]",
             model: :llama3,
-            identifier: "bedrock/meta.llama3-3-70b-instruct-v1:0",
+            identifier: "bedrock/us.meta.llama3-3-70b-instruct-v1:0",
             endpoint: "http://ignorethis.com"
           },
           {
@@ -107,6 +107,13 @@ module Gitlab
           ::Ai::SelfHostedModel.find_each do |model|
             puts model.name
           end
+        end
+
+        def self.clean_up_duo_self_hosted
+          ::Ai::FeatureSetting.delete_all
+          ::Ai::SelfHostedModel.delete_all
+
+          puts "Self-hosted models and settings cleaned up"
         end
       end
     end

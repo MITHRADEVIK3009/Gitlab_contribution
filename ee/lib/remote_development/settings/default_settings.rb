@@ -24,8 +24,12 @@ module RemoteDevelopment
           ],
           default_resources_per_workspace_container: [{}, Hash],
           default_runtime_class: ["", String],
+          dns_zone: ["", String],
           full_reconciliation_interval_seconds: [3600, Integer],
+          gitlab_kas_external_url: ["", String],
+          gitlab_workspaces_proxy_http_enabled: [true, :Boolean],
           gitlab_workspaces_proxy_namespace: ["gitlab-workspaces", String],
+          gitlab_workspaces_proxy_ssh_enabled: [true, :Boolean],
           image_pull_secrets: [[], Array],
           labels: [{}, Hash],
           max_active_hours_before_stop: [36, Integer],
@@ -37,7 +41,6 @@ module RemoteDevelopment
           }], Array],
           network_policy_enabled: [true, :Boolean],
           partial_reconciliation_interval_seconds: [10, Integer],
-          project_cloner_image: ["alpine/git:2.45.2", String],
           shared_namespace: ["", String],
           tools_injector_image: [
             RemoteDevelopment::WorkspaceOperations::WorkspaceOperationsConstants::WORKSPACE_TOOLS_IMAGE, String

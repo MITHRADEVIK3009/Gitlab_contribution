@@ -1,10 +1,10 @@
 import { GlLoadingIcon } from '@gitlab/ui';
-import { shallowMount } from '@vue/test-utils';
 import { cloneDeep } from 'lodash';
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import MockAdapter from 'axios-mock-adapter';
 import VueRouter from 'vue-router';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import axios from '~/lib/utils/axios_utils';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import IssueCardStatistics from 'ee_else_ce/issues/list/components/issue_card_statistics.vue';
@@ -58,8 +58,10 @@ import {
   TOKEN_TYPE_PARENT,
 } from '~/vue_shared/components/filtered_search_bar/constants';
 import IssuableList from '~/vue_shared/issuable/list/components/issuable_list_root.vue';
+import IssuableItem from '~/vue_shared/issuable/list/components/issuable_item.vue';
 import CreateWorkItemModal from '~/work_items/components/create_work_item_modal.vue';
 import WorkItemUserPreferences from '~/work_items/components/shared/work_item_user_preferences.vue';
+import WorkItemByEmail from '~/work_items/components/work_item_by_email.vue';
 import WorkItemsListApp from '~/work_items/pages/work_items_list_app.vue';
 import getWorkItemStateCountsQuery from 'ee_else_ce/work_items/graphql/list/get_work_item_state_counts.query.graphql';
 import getWorkItemsFullQuery from 'ee_else_ce/work_items/graphql/list/get_work_items_full.query.graphql';
@@ -85,6 +87,7 @@ import {
   workItemsQueryResponseNoAssignees,
   groupWorkItemStateCountsQueryResponse,
   combinedQueryResultExample,
+  workItemsWithSubChildQueryResponse,
 } from '../../mock_data';
 
 jest.mock('~/lib/utils/scroll_utils', () => ({ scrollUp: jest.fn() }));
@@ -109,6 +112,9 @@ describeSkipVue3(skipReason, () => {
   Vue.use(VueRouter);
 
   const defaultQueryHandler = jest.fn().mockResolvedValue(workItemsQueryResponseNoLabels);
+  const workItemsSubChildQueryHandler = jest
+    .fn()
+    .mockResolvedValue(workItemsWithSubChildQueryResponse);
   const defaultSlimQueryHandler = jest.fn().mockResolvedValue(workItemsQueryResponseNoAssignees);
   const defaultCountsQueryHandler = jest
     .fn()
@@ -127,10 +133,18 @@ describeSkipVue3(skipReason, () => {
   const findDrawer = () => wrapper.findComponent(WorkItemDrawer);
   const findEmptyStateWithoutAnyIssues = () => wrapper.findComponent(EmptyStateWithoutAnyIssues);
   const findCreateWorkItemModal = () => wrapper.findComponent(CreateWorkItemModal);
-  const findBulkEditStartButton = () => wrapper.find('[data-testid="bulk-edit-start-button"]');
+  const findBulkEditStartButton = () => wrapper.findByTestId('bulk-edit-start-button');
   const findBulkEditSidebar = () => wrapper.findComponent(WorkItemBulkEditSidebar);
   const findWorkItemListHeading = () => wrapper.findComponent(WorkItemListHeading);
   const findWorkItemUserPreferences = () => wrapper.findComponent(WorkItemUserPreferences);
+  const findWorkItemByEmail = () => wrapper.findComponent(WorkItemByEmail);
+  const findChildItem1 = () => wrapper.findAllComponents(IssuableItem).at(0);
+  const findChildItem2 = () => wrapper.findAllComponents(IssuableItem).at(1);
+  const findSubChildIndicator = (item) =>
+    item.find('[data-testid="sub-child-work-item-indicator"]');
+  const findImportIssuesButton = () => wrapper.findByTestId('import-issues-dropdown');
+  const findImportCSVButton = () => wrapper.findByTestId('import-csv-button');
+  const findImportJiraIssueButton = () => wrapper.findByTestId('import-from-jira-link');
 
   const mountComponent = ({
     provide = {},
@@ -145,7 +159,7 @@ describeSkipVue3(skipReason, () => {
     additionalHandlers = [],
     canReadCrmOrganization = true,
     canReadCrmContact = true,
-    workItemsListParentFilter = false,
+    stubs = {},
   } = {}) => {
     window.gon = {
       ...window.gon,
@@ -154,7 +168,7 @@ describeSkipVue3(skipReason, () => {
         workItemViewForIssues: workItemsToggleEnabled,
       },
     };
-    wrapper = shallowMount(WorkItemsListApp, {
+    wrapper = shallowMountExtended(WorkItemsListApp, {
       router: createRouter({ fullPath: '/work_item' }),
       apolloProvider: createMockApollo([
         [getWorkItemsFullQuery, queryHandler],
@@ -168,7 +182,6 @@ describeSkipVue3(skipReason, () => {
         glFeatures: {
           okrsMvc: true,
           workItemPlanningView,
-          workItemsListParentFilter,
         },
         canReadCrmOrganization,
         canReadCrmContact,
@@ -189,9 +202,23 @@ describeSkipVue3(skipReason, () => {
         isSignedIn: true,
         showNewWorkItem: true,
         workItemType: null,
+        canCreateWorkItem: false,
+        newWorkItemEmailAddress: null,
+        emailsHelpPagePath: '/help/development/emails.md#email-namespace',
+        markdownHelpPath: '/help/user/markdown.md',
+        quickActionsHelpPath: '/help/user/project/quick_actions.md',
         hasStatusFeature: true,
         releasesPath: RELEASES_ENDPOINT,
         metadataLoading: false,
+        email: '',
+        hasAnyWorkItems: false,
+        projectImportJiraPath: '/project/import/jira',
+        isGroupIssuesList: false,
+        groupId: 'gid://gitlab/Group/1',
+        isProject: false,
+        exportCsvPath: '/export/csv',
+        canEdit: true,
+        canImportWorkItems: true,
         ...provide,
       },
       propsData: {
@@ -200,6 +227,7 @@ describeSkipVue3(skipReason, () => {
       },
       stubs: {
         WorkItemBulkEditSidebar: true,
+        ...stubs,
       },
       mocks: {
         $toast: {
@@ -301,6 +329,7 @@ describeSkipVue3(skipReason, () => {
           state: STATUS_OPEN,
           firstPageSize: 20,
           types: ['ISSUE', 'INCIDENT', 'TASK'],
+          excludeGroupWorkItems: false,
         }),
       );
 
@@ -313,6 +342,52 @@ describeSkipVue3(skipReason, () => {
 
     it('calls `getParameterByName` to get the `show` param', () => {
       expect(getParameterByName).toHaveBeenCalledWith(DETAIL_VIEW_QUERY_PARAM_NAME);
+    });
+
+    it('does not show tree icon if not searched parent', async () => {
+      mountComponent({ queryHandler: workItemsSubChildQueryHandler, stubs: { IssuableList } });
+
+      await waitForPromises();
+
+      expect(findSubChildIndicator(findChildItem1()).exists()).toBe(false);
+      expect(findSubChildIndicator(findChildItem2()).exists()).toBe(false);
+    });
+
+    it('shows tree icon based on a sub child of the searched parent', async () => {
+      setWindowLocation('?parent_id=1');
+
+      mountComponent({ queryHandler: workItemsSubChildQueryHandler, stubs: { IssuableList } });
+
+      await waitForPromises();
+
+      expect(findSubChildIndicator(findChildItem1()).exists()).toBe(true);
+      expect(findSubChildIndicator(findChildItem2()).exists()).toBe(false);
+    });
+
+    describe('when isGroupIssuesList is true', () => {
+      it('passes excludeGroupWorkItems: true to GraphQL queries', async () => {
+        mountComponent({ provide: { isGroupIssuesList: true } });
+
+        await waitForPromises();
+
+        expect(defaultQueryHandler).toHaveBeenCalledWith(
+          expect.objectContaining({
+            excludeGroupWorkItems: true,
+          }),
+        );
+
+        expect(defaultSlimQueryHandler).toHaveBeenCalledWith(
+          expect.objectContaining({
+            excludeGroupWorkItems: true,
+          }),
+        );
+
+        expect(defaultCountsQueryHandler).toHaveBeenCalledWith(
+          expect.objectContaining({
+            excludeGroupWorkItems: true,
+          }),
+        );
+      });
     });
   });
 
@@ -533,6 +608,7 @@ describeSkipVue3(skipReason, () => {
         TOKEN_TYPE_MILESTONE,
         TOKEN_TYPE_MY_REACTION,
         TOKEN_TYPE_ORGANIZATION,
+        TOKEN_TYPE_PARENT,
         TOKEN_TYPE_SEARCH_WITHIN,
         TOKEN_TYPE_SUBSCRIBED,
         TOKEN_TYPE_TYPE,
@@ -572,6 +648,7 @@ describeSkipVue3(skipReason, () => {
           TOKEN_TYPE_MILESTONE,
           TOKEN_TYPE_MY_REACTION,
           TOKEN_TYPE_ORGANIZATION,
+          TOKEN_TYPE_PARENT,
           TOKEN_TYPE_SEARCH_WITHIN,
           TOKEN_TYPE_SUBSCRIBED,
           TOKEN_TYPE_TYPE,
@@ -604,6 +681,7 @@ describeSkipVue3(skipReason, () => {
           TOKEN_TYPE_MILESTONE,
           TOKEN_TYPE_MY_REACTION,
           TOKEN_TYPE_ORGANIZATION,
+          TOKEN_TYPE_PARENT,
           TOKEN_TYPE_SEARCH_WITHIN,
           TOKEN_TYPE_SUBSCRIBED,
           TOKEN_TYPE_TYPE,
@@ -698,47 +776,24 @@ describeSkipVue3(skipReason, () => {
     });
 
     describe('Parent filter token', () => {
-      describe('when workItemsListParentFilter is true', () => {
-        beforeEach(async () => {
-          mountComponent({ workItemsListParentFilter: true, provide: { isGroup: false } });
-          await waitForPromises();
-        });
-
-        it('configures parent token with correct properties', () => {
-          const parentToken = findIssuableList()
-            .props('searchTokens')
-            .find((token) => token.type === TOKEN_TYPE_PARENT);
-
-          expect(parentToken).toMatchObject({
-            fullPath: 'full/path',
-            isProject: true,
-            recentSuggestionsStorageKey: 'full/path-issues-recent-tokens-parent',
-            operators: [
-              { description: 'is', value: '=' },
-              { description: 'is not one of', value: '!=' },
-            ],
-          });
-        });
+      beforeEach(async () => {
+        mountComponent({ provide: { isGroup: false } });
+        await waitForPromises();
       });
 
-      describe('when workItemsListParentFilter is false', () => {
-        beforeEach(async () => {
-          mountComponent({ workItemsListParentFilter: false, provide: { isGroup: false } });
-          await waitForPromises();
-        });
+      it('configures parent token with correct properties', () => {
+        const parentToken = findIssuableList()
+          .props('searchTokens')
+          .find((token) => token.type === TOKEN_TYPE_PARENT);
 
-        it('does not include parent token in available tokens', () => {
-          const tokens = findIssuableList()
-            .props('searchTokens')
-            .map((token) => token.type);
-
-          expect(tokens).not.toEqual(
-            expect.arrayContaining([
-              expect.objectContaining({
-                type: TOKEN_TYPE_PARENT,
-              }),
-            ]),
-          );
+        expect(parentToken).toMatchObject({
+          fullPath: 'full/path',
+          isProject: true,
+          recentSuggestionsStorageKey: 'full/path-issues-recent-tokens-parent',
+          operators: [
+            { description: 'is', value: '=' },
+            { description: 'is not one of', value: '!=' },
+          ],
         });
       });
     });
@@ -1368,12 +1423,134 @@ describeSkipVue3(skipReason, () => {
           queryHandler: jest.fn().mockResolvedValue(emptyWorkItemsResponse),
           slimQueryHandler: jest.fn().mockResolvedValue(emptyWorkItemsSlimResponse),
           countsQueryHandler: jest.fn().mockResolvedValue(emptyCountsResponse),
+          provide: {
+            isProject: false,
+          },
         });
         await waitForPromises();
       });
 
       it('renders the list empty state', () => {
         expect(findEmptyStateWithoutAnyIssues().exists()).toBe(true);
+      });
+
+      it('passes correct props to empty state component for groups', () => {
+        expect(findEmptyStateWithoutAnyIssues().props()).toMatchObject({
+          exportCsvPathWithQuery: null,
+          showNewIssueDropdown: false,
+        });
+      });
+
+      it('does not render the import issues dropdown', () => {
+        expect(findImportIssuesButton().exists()).toBe(false);
+      });
+    });
+
+    describe('when there are no work items in project context', () => {
+      const projectEmptyCountsResponse = cloneDeep(groupWorkItemStateCountsQueryResponse);
+      projectEmptyCountsResponse.data.project = {
+        id: 'gid://gitlab/Project/1',
+        workItemStateCounts: {
+          all: 0,
+          closed: 0,
+          opened: 0,
+        },
+      };
+      const emptyStateConfig = {
+        queryHandler: jest.fn().mockResolvedValue(emptyWorkItemsResponse),
+        slimQueryHandler: jest.fn().mockResolvedValue(emptyWorkItemsSlimResponse),
+        countsQueryHandler: jest.fn().mockResolvedValue(projectEmptyCountsResponse),
+        provide: {
+          isGroup: false,
+          isProject: true,
+        },
+        stubs: {
+          EmptyStateWithoutAnyIssues: {
+            template: `<div><slot name="import-export-buttons"></slot></div>`,
+          },
+        },
+      };
+
+      it('passes correct props to empty state component for projects', async () => {
+        mountComponent({
+          ...emptyStateConfig,
+          provide: { ...emptyStateConfig.provide, exportCsvPath: '/export/csv' },
+          stubs: {},
+        });
+
+        await waitForPromises();
+
+        expect(findEmptyStateWithoutAnyIssues().props()).toMatchObject({
+          exportCsvPathWithQuery: '/export/csv',
+          showNewIssueDropdown: false,
+        });
+      });
+
+      it('renders the import issues buttons in the dropdown', async () => {
+        mountComponent({
+          ...emptyStateConfig,
+        });
+        await waitForPromises();
+
+        expect(findImportJiraIssueButton().props()).toEqual({
+          item: { text: 'Import from Jira', href: '/project/import/jira' },
+          variant: null,
+        });
+        expect(findImportCSVButton().props()).toEqual({
+          item: { text: 'Import CSV' },
+          variant: null,
+        });
+      });
+
+      it('does not render the import CSV option when user permission is false', async () => {
+        mountComponent({
+          ...emptyStateConfig,
+          provide: { ...emptyStateConfig.provide, canImportWorkItems: false },
+        });
+        await waitForPromises();
+
+        expect(findImportCSVButton().exists()).toBe(false);
+      });
+
+      it('does not render the jira import option when user permission is false', async () => {
+        mountComponent({
+          ...emptyStateConfig,
+          provide: { ...emptyStateConfig.provide, canEdit: false },
+        });
+        await waitForPromises();
+
+        expect(findImportJiraIssueButton().exists()).toBe(false);
+      });
+
+      it('does not render the jira import option when jira path is missing', async () => {
+        mountComponent({
+          ...emptyStateConfig,
+          provide: { ...emptyStateConfig.provide, projectImportJiraPath: null },
+        });
+        await waitForPromises();
+
+        expect(findImportJiraIssueButton().exists()).toBe(false);
+      });
+
+      it('does not render the import issues dropdown when user not signed in', async () => {
+        mountComponent({
+          queryHandler: jest.fn().mockResolvedValue(emptyWorkItemsResponse),
+          slimQueryHandler: jest.fn().mockResolvedValue(emptyWorkItemsSlimResponse),
+          countsQueryHandler: jest.fn().mockResolvedValue(projectEmptyCountsResponse),
+          provide: {
+            isGroup: false,
+            isProject: true,
+            isSignedIn: false,
+          },
+          stubs: {
+            EmptyStateWithoutAnyIssues: {
+              template: `<div><slot name="import-export-buttons"></slot></div>`,
+            },
+          },
+        });
+        await waitForPromises();
+
+        expect(findImportIssuesButton().exists()).toBe(false);
       });
     });
   });
@@ -1658,6 +1835,86 @@ describeSkipVue3(skipReason, () => {
             });
           });
         },
+      );
+    });
+  });
+
+  describe('WorkItemByEmail component', () => {
+    describe.each`
+      canCreateWorkItem | isGroup  | newWorkItemEmailAddress | exists
+      ${false}          | ${true}  | ${null}                 | ${false}
+      ${false}          | ${true}  | ${'test@example.com'}   | ${false}
+      ${true}           | ${true}  | ${null}                 | ${false}
+      ${true}           | ${true}  | ${'test@example.com'}   | ${false}
+      ${false}          | ${false} | ${null}                 | ${false}
+      ${false}          | ${false} | ${'test@example.com'}   | ${false}
+      ${true}           | ${false} | ${null}                 | ${false}
+      ${true}           | ${false} | ${'test@example.com'}   | ${true}
+    `(
+      'when canCreateWorkItem=$canCreateWorkItem, isGroup=$isGroup, newWorkItemEmailAddress=$newWorkItemEmailAddress',
+      ({ canCreateWorkItem, isGroup, newWorkItemEmailAddress, exists }) => {
+        it(`${exists ? 'renders' : 'does not render'}`, async () => {
+          mountComponent({
+            provide: {
+              canCreateWorkItem,
+              isGroup,
+              newWorkItemEmailAddress,
+            },
+          });
+          await waitForPromises();
+
+          expect(findWorkItemByEmail().exists()).toBe(exists);
+        });
+      },
+    );
+
+    it('passes correct tracking attributes when rendered', async () => {
+      mountComponent({
+        provide: {
+          canCreateWorkItem: true,
+          isGroup: false,
+          newWorkItemEmailAddress: 'test@example.com',
+        },
+      });
+      await waitForPromises();
+
+      expect(findWorkItemByEmail().attributes()).toMatchObject({
+        'data-track-action': 'click_email_work_item_project_work_items_empty_list_page',
+        'data-track-label': 'email_work_item_project_work_items_empty_list',
+      });
+    });
+  });
+
+  describe('iid filter search', () => {
+    it('when user enters a number with #', async () => {
+      mountComponent();
+      await waitForPromises();
+
+      findIssuableList().vm.$emit('filter', [
+        { type: FILTERED_SEARCH_TERM, value: { data: '#23', operator: 'undefined' } },
+      ]);
+      await nextTick();
+
+      expect(defaultQueryHandler).toHaveBeenCalledWith(
+        expect.objectContaining({
+          iid: '23',
+        }),
+      );
+    });
+
+    it('when user enters a number without #', async () => {
+      mountComponent();
+      await waitForPromises();
+
+      findIssuableList().vm.$emit('filter', [
+        { type: FILTERED_SEARCH_TERM, value: { data: '23', operator: 'undefined' } },
+      ]);
+      await nextTick();
+
+      expect(defaultQueryHandler).toHaveBeenCalledWith(
+        expect.objectContaining({
+          search: '23',
+        }),
       );
     });
   });

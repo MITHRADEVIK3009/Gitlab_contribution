@@ -1,5 +1,7 @@
 query EEgetWorkItemStateCounts(
+  $iid: String
   $excludeProjects: Boolean = false
+  $excludeGroupWorkItems: Boolean = false
   $includeDescendants: Boolean = true
   $isGroup: Boolean = true
   $fullPath: ID!
@@ -27,9 +29,6 @@ query EEgetWorkItemStateCounts(
   $crmOrganizationId: String
   $crmContactId: String
   $customField: [WorkItemWidgetCustomFieldFilterInputType!]
-  $in: [IssuableSearchableField!]
-  $not: NegatedWorkItemFilterInput
-  $or: UnionedWorkItemFilterInput
   $weight: String
   $weightWildcardId: WeightWildcardId
   $healthStatusFilter: HealthStatusFilter
@@ -39,11 +38,17 @@ query EEgetWorkItemStateCounts(
   $iterationId: [ID]
   $iterationWildcardId: IterationWildcardId
   $iterationCadenceId: [IterationsCadenceID!]
+  $hierarchyFilters: HierarchyFilterInput
+  $in: [IssuableSearchableField!]
+  $not: NegatedWorkItemFilterInput
+  $or: UnionedWorkItemFilterInput
 ) {
   group(fullPath: $fullPath) @include(if: $isGroup) {
     id
     workItemStateCounts(
+      iid: $iid
       excludeProjects: $excludeProjects
+      excludeGroupWorkItems: $excludeGroupWorkItems
       includeDescendants: $includeDescendants
       search: $search
       sort: $sort
@@ -69,14 +74,15 @@ query EEgetWorkItemStateCounts(
       crmOrganizationId: $crmOrganizationId
       crmContactId: $crmContactId
       customField: $customField
-      in: $in
-      not: $not
-      or: $or
       healthStatusFilter: $healthStatusFilter
       status: $status
       iterationId: $iterationId
       iterationWildcardId: $iterationWildcardId
       iterationCadenceId: $iterationCadenceId
+      hierarchyFilters: $hierarchyFilters
+      in: $in
+      not: $not
+      or: $or
     ) {
       all
       closed
@@ -86,6 +92,7 @@ query EEgetWorkItemStateCounts(
   project(fullPath: $fullPath) @skip(if: $isGroup) {
     id
     workItemStateCounts(
+      iid: $iid
       search: $search
       sort: $sort
       state: $state
@@ -109,9 +116,6 @@ query EEgetWorkItemStateCounts(
       updatedBefore: $updatedBefore
       crmOrganizationId: $crmOrganizationId
       crmContactId: $crmContactId
-      in: $in
-      not: $not
-      or: $or
       weight: $weight
       weightWildcardId: $weightWildcardId
       healthStatusFilter: $healthStatusFilter
@@ -121,6 +125,10 @@ query EEgetWorkItemStateCounts(
       iterationId: $iterationId
       iterationWildcardId: $iterationWildcardId
       iterationCadenceId: $iterationCadenceId
+      hierarchyFilters: $hierarchyFilters
+      in: $in
+      not: $not
+      or: $or
     ) {
       all
       closed

@@ -3,19 +3,12 @@ import { GlFilteredSearchToken } from '@gitlab/ui';
 import { SEVERITY_LEVELS } from 'ee/security_dashboard/constants';
 import { getSelectedOptionsText } from '~/lib/utils/listbox_helpers';
 import { s__ } from '~/locale';
-import QuerystringSync from '../../filters/querystring_sync.vue';
 import { ALL_ID as ALL_SEVERITIES_VALUE } from '../../filters/constants';
 import SearchSuggestion from '../components/search_suggestion.vue';
-import eventHub from '../event_hub';
-
-const VALID_IDS = Object.entries(SEVERITY_LEVELS).map(([id]) => id.toUpperCase());
 
 export default {
-  VALID_IDS,
-
   components: {
     GlFilteredSearchToken,
-    QuerystringSync,
     SearchSuggestion,
   },
   props: {
@@ -39,15 +32,6 @@ export default {
     };
   },
   computed: {
-    tokenValue() {
-      return {
-        ...this.value,
-        // when the token is active (dropdown is open), we set the value to null to prevent an UX issue
-        // in which only the last selected item is being displayed.
-        // more information: https://gitlab.com/gitlab-org/gitlab-services/design.gitlab.com/-/issues/2467
-        data: this.active ? null : this.selectedSeverities,
-      };
-    },
     toggleText() {
       return getSelectedOptionsText({
         options: this.$options.items,
@@ -57,26 +41,6 @@ export default {
     },
   },
   methods: {
-    emitFiltersChanged() {
-      eventHub.$emit('filters-changed', {
-        severity: this.selectedSeverities.filter((value) => value !== ALL_SEVERITIES_VALUE),
-      });
-    },
-    resetSelected() {
-      this.selectedSeverities = [ALL_SEVERITIES_VALUE];
-      this.emitFiltersChanged();
-    },
-    updateSelectedFromQS(values) {
-      // This happens when we clear the token and re-select `Severity`
-      // to open the dropdown. At that stage we simply want to wait
-      // for the user to select new severities.
-      if (!values.length) {
-        return;
-      }
-
-      this.selectedSeverities = values;
-      this.emitFiltersChanged();
-    },
     toggleSelected(selectedValue) {
       const allSeveritiesSelected = selectedValue === ALL_SEVERITIES_VALUE;
 
@@ -112,35 +76,25 @@ export default {
 </script>
 
 <template>
-  <querystring-sync
-    querystring-key="severity"
-    :value="selectedSeverities"
-    :valid-values="$options.VALID_IDS"
-    @input="updateSelectedFromQS"
+  <gl-filtered-search-token
+    :config="config"
+    v-bind="{ ...$props, ...$attrs }"
+    :multi-select-values="selectedSeverities"
+    v-on="$listeners"
+    @select="toggleSelected"
   >
-    <gl-filtered-search-token
-      :config="config"
-      v-bind="{ ...$props, ...$attrs }"
-      :multi-select-values="selectedSeverities"
-      :value="tokenValue"
-      v-on="$listeners"
-      @select="toggleSelected"
-      @destroy="resetSelected"
-      @complete="emitFiltersChanged"
-    >
-      <template #view>
-        <span data-testid="severity-token-placeholder">{{ toggleText }}</span>
-      </template>
-      <template #suggestions>
-        <search-suggestion
-          v-for="severity in $options.items"
-          :key="severity.value"
-          :value="severity.value"
-          :text="severity.text"
-          :selected="isSeveritySelected(severity.value)"
-          :data-testid="`suggestion-${severity.value}`"
-        />
-      </template>
-    </gl-filtered-search-token>
-  </querystring-sync>
+    <template #view>
+      <span data-testid="severity-token-placeholder">{{ toggleText }}</span>
+    </template>
+    <template #suggestions>
+      <search-suggestion
+        v-for="severity in $options.items"
+        :key="severity.value"
+        :value="severity.value"
+        :text="severity.text"
+        :selected="isSeveritySelected(severity.value)"
+        :data-testid="`suggestion-${severity.value}`"
+      />
+    </template>
+  </gl-filtered-search-token>
 </template>

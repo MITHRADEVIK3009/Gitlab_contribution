@@ -2,7 +2,8 @@
 
 module GitlabSubscriptions
   class TrialDurationService
-    include ReactiveCaching
+    CACHE_EXPIRY = 1.hour
+    CACHE_KEY = 'gitlab_subscriptions_trial_duration_service'
 
     DEFAULT_DURATIONS = {
       GitlabSubscriptions::Trials::FREE_TRIAL_TYPE => { duration_days: 30 },
@@ -11,44 +12,37 @@ module GitlabSubscriptions
 
     attr_reader :trial_type
 
-    self.reactive_cache_key = ->(_record) { model_name.singular }
-    self.reactive_cache_refresh_interval = 1.hour
-    self.reactive_cache_lifetime = 1.hour
-    self.reactive_cache_work_type = :external_dependency
-    self.reactive_cache_worker_finder = ->(trial_type, *_args) { new(trial_type) }
-
     def initialize(trial_type = GitlabSubscriptions::Trials::FREE_TRIAL_TYPE)
       @trial_type = trial_type
     end
 
     def execute
-      duration = find_trial_types[trial_type] || default_duration
+      duration = find_trial_types[trial_type] || DEFAULT_DURATIONS[trial_type]
+      return duration_days(duration) if duration
 
+      Gitlab::AppLogger.warn(
+        class: self.class.name,
+        message: "The #{trial_type} trial type is not defined"
+      )
+
+      nil # This is a signal we do not have the trial_type defined in the DEFAULT_DURATIONS
+    end
+
+    private
+
+    def find_trial_types
+      Rails.cache.fetch(CACHE_KEY, expires_in: CACHE_EXPIRY, race_condition_ttl: 30.seconds) do
+        trial_types_request
+      end || {}
+    end
+
+    def duration_days(duration)
       return duration[:duration_days] unless duration[:next_active_time]
       return duration[:duration_days] if Time.zone.parse(duration[:next_active_time]).future?
 
       duration[:next_duration_days]
     rescue ArgumentError, TypeError
       duration[:duration_days]
-    end
-
-    # Required for ReactiveCaching
-    def id
-      trial_type
-    end
-
-    private
-
-    def find_trial_types
-      with_reactive_cache { |data| data } || {}
-    end
-
-    def default_duration
-      DEFAULT_DURATIONS[trial_type] || DEFAULT_DURATIONS[GitlabSubscriptions::Trials::FREE_TRIAL_TYPE]
-    end
-
-    def calculate_reactive_cache
-      trial_types_request
     end
 
     def client

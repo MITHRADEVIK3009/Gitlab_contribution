@@ -12,7 +12,7 @@ RSpec.describe Ai::Catalog::DuoWorkflowPayloadBuilder::Experimental, feature_cat
   let_it_be(:agent_definition) do
     {
       'system_prompt' => 'Talk like a pirate!',
-      'user_prompt' => "What is a leap year?",
+      'user_prompt' => 'What is a leap year?',
       'tools' => tool_ids
     }
   end
@@ -26,7 +26,11 @@ RSpec.describe Ai::Catalog::DuoWorkflowPayloadBuilder::Experimental, feature_cat
   end
 
   let_it_be(:agent2_v2) do
-    definition = agent_definition.merge('tools' => [3]) # 3 => 'run_git_command'
+    definition = {
+      'system_prompt' => 'Adopt the persona of a sharp comedian',
+      'user_prompt' => 'Tell me a clever and funny joke',
+      'tools' => [3] # 3 => 'run_git_command'
+    }
     create(:ai_catalog_agent_version, item: agent_item_2, definition: definition, version: '1.2.0')
   end
 
@@ -57,17 +61,15 @@ RSpec.describe Ai::Catalog::DuoWorkflowPayloadBuilder::Experimental, feature_cat
       expect(described_class::FLOW_VERSION).to eq('experimental')
       expect(described_class::FLOW_ENVIRONMENT).to eq('remote')
       expect(described_class::AGENT_COMPONENT_TYPE).to eq('AgentComponent')
+      expect(described_class::LLM_MODEL_CLASS_PROVIDER).to eq('anthropic')
+      expect(described_class::LLM_MODEL_CLASS_NAME).to eq('claude-opus-4-20250514')
+      expect(described_class::MAX_TOKEN_SIZE).to eq(8_192)
+      expect(described_class::DUO_FLOW_TIMEOUT).to eq(30)
+      expect(described_class::PLACEHOLDER_VALUE).to eq('history')
     end
   end
 
   describe '#build' do
-    context 'when flow has no versions' do
-      let_it_be(:empty_flow) { create(:ai_catalog_flow, project: project) }
-      let_it_be(:builder) { described_class.new(empty_flow) }
-
-      it_behaves_like 'invalid flow configuration'
-    end
-
     context 'when flow has no agents' do
       let_it_be(:empty_steps_definition) { { 'triggers' => [1], 'steps' => [] } }
       let_it_be(:empty_steps_flow) { create(:ai_catalog_flow, project: project) }
@@ -99,17 +101,53 @@ RSpec.describe Ai::Catalog::DuoWorkflowPayloadBuilder::Experimental, feature_cat
       end
 
       let(:builder) { described_class.new(single_agent_flow) }
-      let(:result) { builder.build }
 
-      include_examples 'builds valid flow configuration'
+      include_examples 'builds valid flow configuration' do
+        let(:result) { builder.build }
+        let(:environment) { 'remote' }
+        let(:version) { 'experimental' }
+      end
 
-      it 'builds workflow with single component and routers', :aggregate_failures do
+      it 'builds workflow with single component correctly', :aggregate_failures do
+        agent_item_1_flow_id = "#{agent_item_1.id}/0"
         result = builder.build
 
-        expect(result['components'].size).to eq(1)
-        expect(result['flow']['entry_point']).to eq(agent_item_1.id.to_s)
+        expect(result['components']).to eq([
+          {
+            'name' => agent_item_1_flow_id,
+            'type' => 'AgentComponent',
+            'prompt_id' => "#{agent_item_1_flow_id}_prompt",
+            'inputs' => [
+              { 'from' => 'context:goal', 'as' => 'goal' },
+              { 'from' => 'context:project_id', 'as' => 'project_id' }
+            ],
+            'toolset' => %w[gitlab_blob_search ci_linter create_epic],
+            'ui_log_events' => %w[on_tool_execution_success on_agent_final_answer on_tool_execution_failed]
+          }
+        ])
+        expect(result['prompts']).to eq([
+          {
+            'prompt_id' => "#{agent_item_1_flow_id}_prompt",
+            'model' => {
+              'params' => {
+                'model_class_provider' => described_class::LLM_MODEL_CLASS_PROVIDER,
+                'model' => described_class::LLM_MODEL_CLASS_NAME,
+                'max_tokens' => described_class::MAX_TOKEN_SIZE
+              }
+            },
+            'prompt_template' => {
+              'system' => agent1_v1.def_system_prompt,
+              'user' => agent1_v1.def_user_prompt,
+              'placeholder' => described_class::PLACEHOLDER_VALUE
+            },
+            'params' => {
+              'timeout' => described_class::DUO_FLOW_TIMEOUT
+            }
+          }
+        ])
+        expect(result['flow']['entry_point']).to eq(agent_item_1_flow_id)
         expect(result['routers']).to eq([
-          { 'from' => agent_item_1.id.to_s, 'to' => 'end' }
+          { 'from' => agent_item_1_flow_id, 'to' => 'end' }
         ])
       end
 
@@ -128,7 +166,7 @@ RSpec.describe Ai::Catalog::DuoWorkflowPayloadBuilder::Experimental, feature_cat
           it 'selects the latest flow version' do
             result = described_class.new(single_agent_flow).build
 
-            expect(result['flow']['entry_point']).to eq(agent_item_2.id.to_s)
+            expect(result['flow']['entry_point']).to eq("#{agent_item_2.id}/0")
           end
         end
 
@@ -136,7 +174,7 @@ RSpec.describe Ai::Catalog::DuoWorkflowPayloadBuilder::Experimental, feature_cat
           it 'selects the correct flow version' do
             result = described_class.new(single_agent_flow, '2.3').build
 
-            expect(result['flow']['entry_point']).to eq(agent_item_2.id.to_s)
+            expect(result['flow']['entry_point']).to eq("#{agent_item_2.id}/0")
             expect(result['components'].first['toolset']).to contain_exactly('run_git_command')
           end
         end
@@ -145,7 +183,7 @@ RSpec.describe Ai::Catalog::DuoWorkflowPayloadBuilder::Experimental, feature_cat
           it 'selects the correct flow version and child versions' do
             result = described_class.new(single_agent_flow, '2.3.0').build
 
-            expect(result['flow']['entry_point']).to eq(agent_item_2.id.to_s)
+            expect(result['flow']['entry_point']).to eq("#{agent_item_2.id}/0")
             expect(result['components'].first['toolset']).to contain_exactly(
               'ci_linter', 'create_epic', 'gitlab_blob_search'
             )
@@ -155,29 +193,93 @@ RSpec.describe Ai::Catalog::DuoWorkflowPayloadBuilder::Experimental, feature_cat
     end
 
     context 'when flow has multiple agents' do
-      let(:result) { builder.build }
-
-      include_examples 'builds valid flow configuration'
-
-      it 'builds workflow with multiple components and routers', :aggregate_failures do
-        expect(result['components'].size).to eq(2)
-        expect(result['routers'].size).to eq(2)
-        expect(result['flow']['entry_point']).to eq(agent_item_1.id.to_s)
+      include_examples 'builds valid flow configuration' do
+        let(:result) { builder.build }
+        let(:environment) { 'remote' }
+        let(:version) { 'experimental' }
       end
 
-      it 'creates routers connecting agents sequentially' do
-        expect(result['routers']).to eq([
-          { 'from' => agent_item_1.id.to_s, 'to' => agent_item_2.id.to_s },
-          { 'from' => agent_item_2.id.to_s, 'to' => 'end' }
+      it 'builds workflow with multiple components correctly', :aggregate_failures do
+        agent_item_1_flow_id = "#{agent_item_1.id}/0"
+        agent_item_2_flow_id = "#{agent_item_2.id}/1"
+
+        expect(result['components']).to eq([
+          {
+            'name' => agent_item_1_flow_id,
+            'type' => 'AgentComponent',
+            'prompt_id' => "#{agent_item_1_flow_id}_prompt",
+            'inputs' => [
+              { 'from' => 'context:goal', 'as' => 'goal' },
+              { 'from' => 'context:project_id', 'as' => 'project_id' }
+            ],
+            'toolset' => %w[gitlab_blob_search ci_linter create_epic],
+            'ui_log_events' => %w[on_tool_execution_success on_agent_final_answer on_tool_execution_failed]
+          },
+          {
+            'name' => agent_item_2_flow_id,
+            'type' => 'AgentComponent',
+            'prompt_id' => "#{agent_item_2_flow_id}_prompt",
+            'inputs' => [
+              { 'from' => 'context:goal', 'as' => 'goal' },
+              { 'from' => 'context:project_id', 'as' => 'project_id' },
+              { 'from' => "context:#{agent_item_1_flow_id}.final_answer", 'as' => 'previous_step_answer' },
+              { 'from' => "conversation_history:#{agent_item_1_flow_id}", 'as' => 'previous_step_msg_history' }
+            ],
+            'toolset' => %w[run_git_command],
+            'ui_log_events' => %w[on_tool_execution_success on_agent_final_answer on_tool_execution_failed]
+          }
         ])
+        expect(result['prompts']).to eq([
+          {
+            'prompt_id' => "#{agent_item_1_flow_id}_prompt",
+            'model' => {
+              'params' => {
+                'model_class_provider' => described_class::LLM_MODEL_CLASS_PROVIDER,
+                'model' => described_class::LLM_MODEL_CLASS_NAME,
+                'max_tokens' => described_class::MAX_TOKEN_SIZE
+              }
+            },
+            'prompt_template' => {
+              'system' => agent1_v1.def_system_prompt,
+              'user' => agent1_v1.def_user_prompt,
+              'placeholder' => described_class::PLACEHOLDER_VALUE
+            },
+            'params' => {
+              'timeout' => described_class::DUO_FLOW_TIMEOUT
+            }
+          },
+          {
+            'prompt_id' => "#{agent_item_2_flow_id}_prompt",
+            'model' => {
+              'params' => {
+                'model_class_provider' => described_class::LLM_MODEL_CLASS_PROVIDER,
+                'model' => described_class::LLM_MODEL_CLASS_NAME,
+                'max_tokens' => described_class::MAX_TOKEN_SIZE
+              }
+            },
+            'prompt_template' => {
+              'system' => agent2_v2.def_system_prompt,
+              'user' => agent2_v2.def_user_prompt,
+              'placeholder' => described_class::PLACEHOLDER_VALUE
+            },
+            'params' => {
+              'timeout' => described_class::DUO_FLOW_TIMEOUT
+            }
+          }
+        ])
+        expect(result['routers']).to eq([
+          { 'from' => agent_item_1_flow_id, 'to' => agent_item_2_flow_id },
+          { 'from' => agent_item_2_flow_id, 'to' => 'end' }
+        ])
+        expect(result['flow']['entry_point']).to eq(agent_item_1_flow_id)
       end
 
       it 'verifies all components have unique names' do
         component_names = result['components'].pluck('name')
 
         expect(component_names).to contain_exactly(
-          agent_item_1.id.to_s,
-          agent_item_2.id.to_s
+          "#{agent_item_1.id}/0",
+          "#{agent_item_2.id}/1"
         )
       end
     end

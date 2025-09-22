@@ -7,6 +7,7 @@ module Ai
         include Gitlab::Utils::StrongMemoize
 
         MAX_STEPS = 100
+        MAX_STEPS_ERROR = "Maximum steps for a flow (#{MAX_STEPS}) exceeded".freeze
 
         private
 
@@ -19,6 +20,10 @@ module Ai
             agent = step[:agent]
             pinned_version_prefix = step[:pinned_version_prefix]
             next steps_validation_errors << "Step #{index + 1}: Invalid agent" unless agent.agent?
+
+            if agent.private? && agent.project != project
+              next steps_validation_errors << "Step #{index + 1}: Agent is private to another project"
+            end
 
             current_version = agent.resolve_version(pinned_version_prefix)
             if current_version.nil?
@@ -40,8 +45,7 @@ module Ai
           steps_validation_errors.empty?
         end
 
-        def allowed?
-          return false unless super
+        def agents_allowed?
           return true if params[:steps].nil?
 
           params[:steps].all? { |step| Ability.allowed?(current_user, :read_ai_catalog_item, step[:agent]) }
@@ -51,8 +55,22 @@ module Ai
           params[:steps] && params[:steps].count > MAX_STEPS
         end
 
-        def error_max_steps
-          error("Maximum steps for a flow (#{MAX_STEPS}) exceeded")
+        def populate_dependencies(item_version, delete_no_longer_used_dependencies: true)
+          dependency_ids = item_version.dependency_ids
+
+          return unless dependency_ids
+
+          item_version.delete_no_longer_used_dependencies if delete_no_longer_used_dependencies
+
+          new_dependencies = dependency_ids.map do |dependency_id|
+            Ai::Catalog::ItemVersionDependency.build(
+              dependency_id: dependency_id,
+              organization_id: item_version.organization_id,
+              ai_catalog_item_version: item_version
+            )
+          end
+
+          Ai::Catalog::ItemVersionDependency.bulk_insert!(new_dependencies, validate: false, skip_duplicates: true)
         end
       end
     end

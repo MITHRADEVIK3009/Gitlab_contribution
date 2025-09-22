@@ -74,14 +74,38 @@ RSpec.describe ::Gitlab::Search::Zoekt::Response, feature_category: :global_sear
   end
 
   describe '#file_count' do
-    it 'returns the number of files' do
+    it 'counts the number of files' do
       expect(zoekt_response.file_count).to eq(3)
+    end
+
+    context 'when FileMatchCount is present' do
+      let(:parsed_response) do
+        resp = ::Gitlab::Json.parse(raw_response)
+        resp['Result']['FileMatchCount'] = 42
+        resp
+      end
+
+      it 'returns FileMatchCount' do
+        expect(zoekt_response.file_count).to eq(42)
+      end
     end
   end
 
   describe '#match_count' do
-    it 'returns the number of line matches' do
+    it 'counts the number of line matches' do
       expect(zoekt_response.match_count).to eq(20)
+    end
+
+    context 'when LineMatchCount is present' do
+      let(:parsed_response) do
+        resp = ::Gitlab::Json.parse(raw_response)
+        resp['Result']['LineMatchCount'] = 99
+        resp
+      end
+
+      it 'returns LineMatchCount' do
+        expect(zoekt_response.match_count).to eq(99)
+      end
     end
   end
 end

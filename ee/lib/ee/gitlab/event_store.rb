@@ -23,8 +23,6 @@ module EE
           ###
           # Add EE only subscriptions here:
 
-          store.subscribe ::Security::Scans::PurgeByJobIdWorker, to: ::Ci::JobArtifactsDeletedEvent
-          store.subscribe ::Security::Scans::IngestReportsWorker, to: ::Ci::JobSecurityScanCompletedEvent
           store.subscribe ::Geo::CreateRepositoryUpdatedEventWorker,
             to: ::Repositories::KeepAroundRefsCreatedEvent,
             if: ->(_) { ::Gitlab::Geo.primary? }
@@ -82,6 +80,7 @@ module EE
           subscribe_to_members_added_event(store)
           subscribe_to_users_activity_events(store)
           subscribe_to_merge_events(store)
+          subscribe_to_ci_events(store)
           subscribe_to_analytics_events(store)
         end
 
@@ -106,6 +105,9 @@ module EE
             to: ::MergeRequests::ClosedEvent
           store.subscribe ::Security::ScanResultPolicies::CleanupMergeRequestViolationsWorker,
             to: ::MergeRequests::MergedEvent
+
+          store.subscribe ::Security::ScanResultPolicies::ProcessPipelineCompletionWorker,
+            to: ::Ci::PipelineFinishedEvent
         end
 
         def register_threat_insights_subscribers(store)
@@ -141,6 +143,9 @@ module EE
             to: ::Projects::ProjectTransferedEvent
           store.subscribe ::Security::AnalyzerNamespaceStatuses::ProcessGroupDeletedEventsWorker,
             to: ::Groups::GroupDeletedEvent
+
+          store.subscribe ::Security::Attributes::CleanupScheduleWorker,
+            to: ::Groups::GroupTransferedEvent
         end
 
         def subscribe_to_external_issue_links_events(store)
@@ -328,14 +333,14 @@ module EE
         end
 
         def subscribe_to_analytics_events(store)
-          store.subscribe ::Analytics::DuoChatEventsBackfillWorker,
-            to: ::Analytics::ClickHouseForAnalyticsEnabledEvent
+          store.subscribe ::Analytics::AiUsageEventsBackfillWorker, to: ::Analytics::ClickHouseForAnalyticsEnabledEvent
+        end
 
-          store.subscribe ::Analytics::CodeSuggestionsEventsBackfillWorker,
-            to: ::Analytics::ClickHouseForAnalyticsEnabledEvent
-
-          store.subscribe ::Analytics::AiUsageEventsBackfillWorker,
-            to: ::Analytics::ClickHouseForAnalyticsEnabledEvent
+        def subscribe_to_ci_events(store)
+          store.subscribe ::Security::Scans::PurgeByJobIdWorker, to: ::Ci::JobArtifactsDeletedEvent
+          store.subscribe ::Security::Scans::IngestReportsWorker, to: ::Ci::JobSecurityScanCompletedEvent
+          store.subscribe ::Ai::DuoWorkflows::UpdateWorkflowStatusEventWorker,
+            to: ::Ci::Workloads::WorkloadFinishedEvent
         end
       end
     end

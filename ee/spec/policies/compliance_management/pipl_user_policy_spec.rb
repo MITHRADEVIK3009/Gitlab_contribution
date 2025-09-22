@@ -6,7 +6,7 @@ RSpec.describe ComplianceManagement::PiplUserPolicy, feature_category: :complian
   let_it_be(:pipl_user) { create(:pipl_user) }
 
   let_it_be(:simple_user) { create(:user) }
-  let_it_be(:admin_user) { Users::Internal.admin_bot }
+  let_it_be(:admin_user) { create(:user, :admin_bot) }
   let(:current_user) { admin_user }
 
   subject { described_class.new(current_user, pipl_user) }
@@ -35,10 +35,18 @@ RSpec.describe ComplianceManagement::PiplUserPolicy, feature_category: :complian
   end
 
   context 'when system admin_mode is enabled', :enable_admin_mode do
+    before do
+      stub_ee_application_setting(enforce_pipl_compliance: true)
+    end
+
     it_behaves_like 'rules work as expected'
   end
 
   context 'when system admin_mode is enabled', :do_not_mock_admin_mode_setting do
+    before do
+      stub_ee_application_setting(enforce_pipl_compliance: true)
+    end
+
     it_behaves_like 'rules work as expected'
   end
 end

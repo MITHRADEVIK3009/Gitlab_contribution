@@ -8,75 +8,96 @@
           }
         },
         {
+          "meta": {
+            "key": "archived",
+            "value": "f"
+          }
+        },
+        {
+          "_context": {
+            "name": "access_branches"
+          },
           "or": {
             "children": [
               {
+                "_context": {
+                  "name": "public_and_internal_branch"
+                },
                 "and": {
                   "children": [
+                    {
+                      "meta": {
+                        "key": "visibility_level",
+                        "value": "20|10"
+                      }
+                    },
                     {
                       "meta": {
                         "key": "repository_access_level",
                         "value": "20"
                       }
-                    },
-                    {
-                      "meta": {
-                        "key": "visibility_level",
-                        "value": "20"
-                      }
                     }
                   ]
-                },
-                "_context": {
-                  "name": "public_branch"
                 }
               },
               {
+                "_context": {
+                  "name": "public_and_internal_authorized_branch"
+                },
                 "and": {
                   "children": [
                     {
                       "meta": {
                         "key": "visibility_level",
+                        "value": "20|10"
+                      }
+                    },
+                    {
+                      "meta": {
+                        "key": "repository_access_level",
                         "value": "10"
                       }
                     },
                     {
-                      "meta": {
-                        "key": "repository_access_level",
-                        "value": "20"
-                      }
-                    }
-                  ]
-                },
-                "_context": {
-                  "name": "internal_branch"
-                }
-              },
-              {
-                "and": {
-                  "children": [
-                    {
+                      "_context": {
+                        "name": "user_authorizations"
+                      },
                       "or": {
                         "children": [
                           {
                             "meta": {
-                              "key": "repository_access_level",
-                              "value": "10"
+                              "key": "traversal_ids",
+                              "value": "^2270-"
                             }
                           },
                           {
                             "meta": {
-                              "key": "repository_access_level",
-                              "value": "20"
+                              "key": "project_id",
+                              "value": "^1$"
                             }
                           }
                         ]
-                      },
-                      "_context": {
-                        "name": "admin_branch"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "_context": {
+                  "name": "private_authorized_branch"
+                },
+                "and": {
+                  "children": [
+                    {
+                      "meta": {
+                        "key": "repository_access_level",
+                        "value": "20|10"
                       }
                     },
                     {
+                      "_context": {
+                        "name": "user_authorizations"
+                      },
                       "or": {
                         "children": [
                           {
@@ -97,12 +118,6 @@
                                 {
                                   "meta": {
                                     "key": "project_id",
-                                    "value": "^1$"
-                                  }
-                                },
-                                {
-                                  "meta": {
-                                    "key": "project_id",
                                     "value": "^56$"
                                   }
                                 },
@@ -116,24 +131,12 @@
                             }
                           }
                         ]
-                      },
-                      "_context": {
-                        "name": "user_authorizations"
                       }
                     }
                   ]
-                },
-                "_context": {
-                  "name": "private_branch"
                 }
               }
             ]
-          }
-        },
-        {
-          "meta": {
-            "key": "archived",
-            "value": "f"
           }
         }
       ]

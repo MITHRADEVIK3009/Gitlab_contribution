@@ -17,6 +17,7 @@ module EE
         mount_mutation ::Mutations::Ai::Catalog::Flow::Create, experiment: { milestone: '18.3' }
         mount_mutation ::Mutations::Ai::Catalog::Flow::Delete, experiment: { milestone: '18.3' }
         mount_mutation ::Mutations::Ai::Catalog::Flow::Update, experiment: { milestone: '18.3' }
+        mount_mutation ::Mutations::Ai::Catalog::Flow::Execute, experiment: { milestone: '18.5' }
         mount_mutation ::Mutations::Ai::Catalog::ItemConsumer::Create, experiment: { milestone: '18.3' }
         mount_mutation ::Mutations::Ai::Catalog::ItemConsumer::Delete, experiment: { milestone: '18.3' }
         mount_mutation ::Mutations::Ai::Catalog::ItemConsumer::Update, experiment: { milestone: '18.3' }
@@ -93,16 +94,19 @@ module EE
         mount_mutation ::Mutations::RequirementsManagement::ExportRequirements
         mount_mutation ::Mutations::RequirementsManagement::UpdateRequirement
         mount_mutation ::Mutations::SecretsManagement::ProjectSecretsManagers::Initialize
+        mount_mutation ::Mutations::SecretsManagement::ProjectSecretsManagers::Deprovision
         mount_mutation ::Mutations::SecretsManagement::ProjectSecrets::Create
         mount_mutation ::Mutations::SecretsManagement::ProjectSecrets::Delete
         mount_mutation ::Mutations::SecretsManagement::ProjectSecrets::Update
         mount_mutation ::Mutations::SecretsManagement::Permissions::Update
         mount_mutation ::Mutations::SecretsManagement::Permissions::Delete
         mount_mutation ::Mutations::Security::Finding::CreateIssue
+        mount_mutation ::Mutations::Security::Finding::CreateExternalIssueLink
         mount_mutation ::Mutations::Security::Finding::CreateMergeRequest
         mount_mutation ::Mutations::Security::Finding::CreateVulnerability, experiment: { milestone: '17.5' }
         mount_mutation ::Mutations::Security::Finding::Dismiss
         mount_mutation ::Mutations::Security::Finding::RefreshFindingTokenStatus
+        mount_mutation ::Mutations::Security::Finding::RefreshSecurityFindingTokenStatus
         mount_mutation ::Mutations::Security::Finding::RevertToDetected
         mount_mutation ::Mutations::Security::Finding::SeverityOverride
         mount_mutation ::Mutations::Vulnerabilities::Archival::Archive, experiment: { milestone: '17.10' }
@@ -116,8 +120,10 @@ module EE
         mount_mutation ::Mutations::Vulnerabilities::CreateIssueLink, scopes: [:api, :read_api, :ai_workflows]
         mount_mutation ::Mutations::Vulnerabilities::CreateExternalIssueLink
         mount_mutation ::Mutations::Vulnerabilities::DestroyExternalIssueLink
+        mount_mutation ::Mutations::Vulnerabilities::LinkMergeRequest, scopes: [:api, :ai_workflows]
         mount_mutation ::Mutations::Vulnerabilities::BulkSeverityOverride, scopes: [:api, :read_api, :ai_workflows]
         mount_mutation ::Mutations::Vulnerabilities::CreateIssue, experiment: { milestone: '17.9' }
+        mount_mutation ::Mutations::Vulnerabilities::RefreshVulnerabilityFindingTokenStatus
         mount_mutation ::Mutations::Boards::UpdateEpicUserPreferences,
           deprecated: { reason: 'Replaced by WorkItem type', milestone: '17.5' }
         mount_mutation ::Mutations::Boards::EpicBoards::Create,
@@ -190,6 +196,10 @@ module EE
         mount_mutation ::Mutations::Security::ProjectSecurityExclusionCreate
         mount_mutation ::Mutations::Security::ProjectSecurityExclusionUpdate
         mount_mutation ::Mutations::Security::ProjectSecurityExclusionDelete
+        mount_mutation ::Mutations::Security::Attributes::Create
+        mount_mutation ::Mutations::Security::Attributes::Update
+        mount_mutation ::Mutations::Security::Categories::Create
+        mount_mutation ::Mutations::Security::Categories::Update
         mount_mutation ::Mutations::Users::Abuse::NamespaceBans::Destroy
         mount_mutation ::Mutations::Users::MemberRoles::Assign, experiment: { milestone: '17.7' }
         mount_mutation ::Mutations::AuditEvents::ExternalAuditEventDestinations::Create
@@ -199,6 +209,7 @@ module EE
         mount_mutation ::Mutations::Ci::Runners::ExportUsage
         mount_mutation ::Mutations::RemoteDevelopment::WorkspaceOperations::Create
         mount_mutation ::Mutations::RemoteDevelopment::WorkspaceOperations::Update
+        mount_mutation ::Mutations::RemoteDevelopment::DevfileOperations::Validate, experiment: { milestone: '18.4' }
         mount_mutation ::Mutations::RemoteDevelopment::NamespaceClusterAgentMappingOperations::Create
         mount_mutation ::Mutations::RemoteDevelopment::NamespaceClusterAgentMappingOperations::Delete
         mount_mutation ::Mutations::RemoteDevelopment::OrganizationClusterAgentMappingOperations::Create, experiment: {
@@ -215,6 +226,7 @@ module EE
         mount_mutation ::Mutations::Deployments::DeploymentApprove
         mount_mutation ::Mutations::MergeRequests::UpdateApprovalRule
         mount_mutation ::Mutations::MergeRequests::DestroyRequestedChanges
+        mount_mutation ::Mutations::MergeRequests::DismissPolicyViolations, experiment: { milestone: '18.4' }
         mount_mutation ::Mutations::Ai::Action, experiment: { milestone: '15.11' }, scopes: [:api, :ai_features]
         mount_mutation ::Mutations::Ai::DuoUserFeedback, experiment: {
           milestone: '16.10'
@@ -333,6 +345,9 @@ module EE
         mount_mutation ::Mutations::Authz::AdminRoles::LdapSync, experiment: { milestone: '18.0' }
         mount_mutation ::Mutations::Ai::ModelSelection::Namespaces::Update, experiment: { milestone: '18.1' }
         mount_mutation ::Mutations::WorkItems::Lifecycles::Update, experiment: { milestone: '18.1' }
+        mount_mutation ::Mutations::WorkItems::Lifecycles::Create, experiment: { milestone: '18.4' }
+        mount_mutation ::Mutations::WorkItems::Lifecycles::AttachWorkItemType, experiment: { milestone: '18.4' }
+        mount_mutation ::Mutations::WorkItems::Lifecycles::Delete, experiment: { milestone: '18.4' }
         mount_mutation ::Mutations::VirtualRegistries::Packages::Maven::MavenUpstreamCreateMutation,
           experiment: { milestone: '18.2' }
         mount_mutation ::Mutations::ComplianceManagement::Projects::ComplianceViolations::Update,

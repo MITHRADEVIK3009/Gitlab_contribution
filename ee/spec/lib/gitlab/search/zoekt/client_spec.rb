@@ -2,10 +2,11 @@
 
 require 'spec_helper'
 
-RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt_settings_enabled, :zoekt_cache_disabled, feature_category: :global_search do
-  let_it_be(:project_1) { create(:project, :public, :repository) }
-  let_it_be(:project_2) { create(:project, :public, :repository) }
-  let_it_be(:project_3) { create(:project, :public, :repository) }
+RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt_settings_enabled, :zoekt_cache_disabled, :clean_gitlab_redis_cache, feature_category: :global_search do
+  let_it_be(:namespace) { create(:group) }
+  let_it_be(:project_1) { create(:project, :public, :repository, namespace: namespace) }
+  let_it_be(:project_2) { create(:project, :public, :repository, namespace: namespace) }
+  let_it_be(:project_3) { create(:project, :public, :repository, namespace: namespace) }
   let(:client) { described_class.new }
 
   before_all do
@@ -308,9 +309,10 @@ RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt_settings_enabled, :zoekt_
     let(:node_id) { node.id }
     let(:search_mode) { 'regex' }
     let(:targets) { { node_id => project_ids } }
+    let(:options) { {} }
 
     subject(:search) do
-      client.search_zoekt_proxy(query, num: 10, targets: targets, search_mode: search_mode)
+      client.search_zoekt_proxy(query, num: 10, targets: targets, search_mode: search_mode, **options)
     end
 
     context 'when user does not have permission to read across the projects' do
@@ -323,9 +325,9 @@ RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt_settings_enabled, :zoekt_
       end
     end
 
-    context 'when zoekt traversal ID queries are disabled' do
+    context 'when zoekt traversal ID search is unavailable' do
       before do
-        allow(::Search::Zoekt).to receive(:use_traversal_id_queries?).and_return(false)
+        stub_zoekt_features(traversal_id_search: false)
       end
 
       context 'and no targets are provided' do
@@ -338,6 +340,66 @@ RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt_settings_enabled, :zoekt_
       end
     end
 
+    context 'with load balancer' do
+      context 'with global search' do
+        it 'tracks correct load for node via load balancer' do
+          load_balancer = ::Search::Zoekt::LoadBalancer.new([node])
+          allow(::Search::Zoekt::LoadBalancer).to receive(:new).and_return(load_balancer)
+          expect(load_balancer).to receive(:increase_load).with(node, weight: 5)
+          expect(load_balancer).to receive(:decrease_load).with(node, weight: 5)
+
+          search
+
+          distribution = load_balancer.distribution
+          expect(distribution.find { |h| h[:node_id] == node.id }[:current_load]).to eq(0.0)
+        end
+      end
+
+      context 'with group search' do
+        let(:options) { { group_id: project_1.namespace.id } }
+
+        it 'tracks load for node via load balancer' do
+          load_balancer = ::Search::Zoekt::LoadBalancer.new([node])
+          expect(::Search::Zoekt::LoadBalancer).to receive(:new).and_return(load_balancer)
+          expect(load_balancer).to receive(:increase_load).with(node, weight: 3)
+          expect(load_balancer).to receive(:decrease_load).with(node, weight: 3)
+
+          search
+
+          distribution = load_balancer.distribution
+          expect(distribution.find { |h| h[:node_id] == node.id }[:current_load]).to eq(0.0)
+        end
+      end
+
+      context 'with project search' do
+        let(:options) { { project_id: project_1.id } }
+
+        it 'tracks correct load for node via load balancer' do
+          load_balancer = ::Search::Zoekt::LoadBalancer.new([node])
+          expect(::Search::Zoekt::LoadBalancer).to receive(:new).and_return(load_balancer)
+          expect(load_balancer).to receive(:increase_load).with(node, weight: 1)
+          expect(load_balancer).to receive(:decrease_load).with(node, weight: 1)
+
+          search
+
+          distribution = load_balancer.distribution
+          expect(distribution.find { |h| h[:node_id] == node.id }[:current_load]).to eq(0.0)
+        end
+      end
+
+      context 'when using traversal id search' do
+        let(:targets) { {} }
+
+        it 'calls #pick on the load balancer to select the appropriate node' do
+          load_balancer = ::Search::Zoekt::LoadBalancer.new([node])
+          expect(::Search::Zoekt::LoadBalancer).to receive(:new).and_return(load_balancer)
+          expect(load_balancer).to receive(:pick).and_return(node)
+
+          search
+        end
+      end
+    end
+
     it_behaves_like 'an authenticated zoekt request' do
       let(:make_request) { search }
     end
@@ -345,21 +407,6 @@ RSpec.describe ::Gitlab::Search::Zoekt::Client, :zoekt_settings_enabled, :zoekt_
     it_behaves_like 'with relative base_url', :post do
       let(:make_request) { search }
       let(:expected_path) { '/webserver/api/v2/search' }
-    end
-
-    context 'when zoekt_ast_search_payload feature flag is disabled' do
-      before do
-        stub_feature_flags(zoekt_ast_search_payload: false)
-      end
-
-      it_behaves_like 'an authenticated zoekt request' do
-        let(:make_request) { search }
-      end
-
-      it_behaves_like 'with relative base_url', :post do
-        let(:make_request) { search }
-        let(:expected_path) { '/webserver/api/v2/search' }
-      end
     end
   end
 

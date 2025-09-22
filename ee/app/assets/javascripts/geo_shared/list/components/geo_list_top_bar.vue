@@ -45,6 +45,11 @@ export default {
       required: false,
       default: () => [],
     },
+    filteredSearchOptionLabel: {
+      type: String,
+      required: false,
+      default: '',
+    },
     showActions: {
       type: Boolean,
       required: false,
@@ -55,6 +60,10 @@ export default {
       required: false,
       default: () => [],
     },
+    activeSort: {
+      type: Object,
+      required: true,
+    },
   },
   methods: {
     handleListboxChange(val) {
@@ -62,6 +71,9 @@ export default {
     },
     handleSearch(val) {
       this.$emit('search', val);
+    },
+    handleSort(sort) {
+      this.$emit('sort', sort);
     },
     handleBulkAction(action) {
       this.$emit('bulkAction', action);
@@ -93,8 +105,11 @@ export default {
       :listbox-header-text="listboxHeaderText"
       :active-listbox-item="activeListboxItem"
       :active-filtered-search-filters="activeFilteredSearchFilters"
+      :filtered-search-option-label="filteredSearchOptionLabel"
+      :active-sort="activeSort"
       @listboxChange="handleListboxChange"
       @search="handleSearch"
+      @sort="handleSort"
     />
   </div>
 </template>

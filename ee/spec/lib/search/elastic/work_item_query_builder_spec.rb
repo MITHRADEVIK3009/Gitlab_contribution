@@ -32,11 +32,11 @@ RSpec.describe ::Search::Elastic::WorkItemQueryBuilder, :elastic_helpers, featur
       filters:not_hidden
       filters:not_work_item_type_ids
       filters:non_archived
-      filters:non_confidential
-      filters:confidential
-      filters:confidential:as_author
-      filters:confidential:as_assignee
-      filters:confidential:project:membership:id
+      filters:confidentiality:projects:non_confidential
+      filters:confidentiality:projects:confidential
+      filters:confidentiality:projects:confidential:as_author
+      filters:confidentiality:projects:confidential:as_assignee
+      filters:confidentiality:projects:confidential:project:membership:id
     ])
   end
 
@@ -263,11 +263,11 @@ RSpec.describe ::Search::Elastic::WorkItemQueryBuilder, :elastic_helpers, featur
 
       expected_filters = %w[
         filters:permissions:global:project_visibility_level:public_and_internal
-        filters:non_confidential
-        filters:confidential
-        filters:confidential:as_author
-        filters:confidential:as_assignee
-        filters:confidential:project:membership:id
+        filters:confidentiality:projects:non_confidential
+        filters:confidentiality:projects:confidential
+        filters:confidentiality:projects:confidential:as_author
+        filters:confidentiality:projects:confidential:as_assignee
+        filters:confidentiality:projects:confidential:project:membership:id
       ]
 
       knn_filter = query[:knn][:filter]
@@ -929,6 +929,31 @@ RSpec.describe ::Search::Elastic::WorkItemQueryBuilder, :elastic_helpers, featur
 
         it 'applies both filters' do
           assert_names_in_query(build, with: %w[filters:due_after filters:due_before])
+        end
+      end
+    end
+
+    describe 'iids' do
+      it 'does not apply iids filter by default' do
+        assert_names_in_query(build,
+          without: %w[
+            filters:iids
+          ])
+      end
+
+      context 'when iids option is provided with single iid' do
+        let(:options) { base_options.merge(iids: [1]) }
+
+        it 'applies the filter' do
+          assert_names_in_query(build, with: %w[filters:iids])
+        end
+      end
+
+      context 'when iids option is provided with multiple iids' do
+        let(:options) { base_options.merge(iids: [1, 2, 3]) }
+
+        it 'applies the filter' do
+          assert_names_in_query(build, with: %w[filters:iids])
         end
       end
     end

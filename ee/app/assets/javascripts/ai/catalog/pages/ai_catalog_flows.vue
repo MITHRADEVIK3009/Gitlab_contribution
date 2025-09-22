@@ -1,31 +1,43 @@
 <script>
-import { GlAlert } from '@gitlab/ui';
 import { s__, sprintf } from '~/locale';
 import { getIdFromGraphQLId, convertToGraphQLId } from '~/graphql_shared/utils';
 import { fetchPolicies } from '~/lib/graphql';
+import { isLoggedIn } from '~/lib/utils/common_utils';
 import {
   VISIBILITY_LEVEL_PUBLIC_STRING,
   VISIBILITY_LEVEL_PRIVATE_STRING,
 } from '~/visibility_level/constants';
-import { FLOW_VISIBILITY_LEVEL_DESCRIPTIONS, PAGE_SIZE } from 'ee/ai/catalog/constants';
 import { TYPENAME_AI_CATALOG_ITEM } from 'ee/graphql_shared/constants';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
+import ErrorsAlert from '~/vue_shared/components/errors_alert.vue';
+import { InternalEvents } from '~/tracking';
 import aiCatalogFlowsQuery from '../graphql/queries/ai_catalog_flows.query.graphql';
 import aiCatalogFlowQuery from '../graphql/queries/ai_catalog_flow.query.graphql';
 import deleteAiCatalogFlowMutation from '../graphql/mutations/delete_ai_catalog_flow.mutation.graphql';
+import createAiCatalogItemConsumer from '../graphql/mutations/create_ai_catalog_item_consumer.mutation.graphql';
 import AiCatalogListHeader from '../components/ai_catalog_list_header.vue';
 import AiCatalogList from '../components/ai_catalog_list.vue';
 import AiCatalogItemDrawer from '../components/ai_catalog_item_drawer.vue';
+import AiCatalogItemConsumerModal from '../components/ai_catalog_item_consumer_modal.vue';
 import { AI_CATALOG_SHOW_QUERY_PARAM, AI_CATALOG_FLOWS_EDIT_ROUTE } from '../router/constants';
+import {
+  FLOW_VISIBILITY_LEVEL_DESCRIPTIONS,
+  PAGE_SIZE,
+  TRACK_EVENT_VIEW_AI_CATALOG_ITEM_INDEX,
+  TRACK_EVENT_VIEW_AI_CATALOG_ITEM,
+  TRACK_EVENT_TYPE_FLOW,
+} from '../constants';
 
 export default {
   name: 'AiCatalogFlows',
   components: {
-    GlAlert,
-    AiCatalogListHeader,
-    AiCatalogList,
     AiCatalogItemDrawer,
+    AiCatalogList,
+    AiCatalogListHeader,
+    AiCatalogItemConsumerModal,
+    ErrorsAlert,
   },
+  mixins: [InternalEvents.mixin()],
   apollo: {
     aiCatalogFlows: {
       query: aiCatalogFlowsQuery,
@@ -46,20 +58,29 @@ export default {
     aiCatalogFlow: {
       query: aiCatalogFlowQuery,
       skip() {
-        return !this.isItemSelected;
+        return !this.hasQueryParam;
       },
       variables() {
-        const iid = this.$route.query[AI_CATALOG_SHOW_QUERY_PARAM];
-        return { id: convertToGraphQLId(TYPENAME_AI_CATALOG_ITEM, iid) };
+        return { id: convertToGraphQLId(TYPENAME_AI_CATALOG_ITEM, this.showQueryParam) };
       },
       update(data) {
-        return data?.aiCatalogItem || {};
+        return data?.aiCatalogItem || null;
+      },
+      result({ data }) {
+        if (typeof data === 'undefined') return;
+
+        if (data.aiCatalogItem === null && this.hasQueryParam) {
+          this.handleNotFound();
+          return;
+        }
+
+        this.trackViewEvent();
       },
       error(error) {
-        if (this.$route.query[AI_CATALOG_SHOW_QUERY_PARAM]) {
+        if (this.showQueryParam) {
           this.closeDrawer();
         }
-        this.errorMessage = error.message;
+        this.errors = [error.message];
         Sentry.captureException(error);
       },
     },
@@ -67,9 +88,11 @@ export default {
   data() {
     return {
       aiCatalogFlows: [],
-      aiCatalogFlow: {},
-      errorMessage: null,
+      aiCatalogFlow: null,
+      aiCatalogFlowToBeAdded: null,
+      errors: [],
       pageInfo: {},
+      hasTrackedPageView: false,
     };
   },
   computed: {
@@ -79,21 +102,74 @@ export default {
     isItemDetailsLoading() {
       return this.$apollo.queries.aiCatalogFlow.loading;
     },
-    isItemSelected() {
-      return Boolean(this.$route.query[AI_CATALOG_SHOW_QUERY_PARAM]);
+    showQueryParam() {
+      return this.$route.query[AI_CATALOG_SHOW_QUERY_PARAM];
+    },
+    hasQueryParam() {
+      return Boolean(this.showQueryParam);
+    },
+    flowFromList() {
+      if (!this.hasQueryParam) return null;
+
+      return this.aiCatalogFlows.find(
+        (n) => getIdFromGraphQLId(n.id).toString() === String(this.showQueryParam),
+      );
+    },
+    isDrawerOpen() {
+      if (!this.hasQueryParam) return false;
+
+      // If we have the flow in the list, show drawer immediately
+      if (this.flowFromList) return true;
+
+      // If query is still loading, don't show drawer yet.
+      // It might be that the flow does not exist,
+      // or the user has no permission to view it.
+      if (this.isItemDetailsLoading) return false;
+
+      return Boolean(this.aiCatalogFlow);
+    },
+    activeFlow() {
+      // Prefer the fully loaded flow from the query
+      if (this.aiCatalogFlow) return this.aiCatalogFlow;
+
+      // Fall back to flow from list if available
+      if (this.flowFromList) return this.flowFromList;
+
+      // Return minimal object with IID for loading state
+      return this.hasQueryParam ? { iid: this.showQueryParam } : null;
     },
     itemTypeConfig() {
       return {
-        actionItems: (itemId) => [
-          {
-            text: s__('AICatalog|Edit'),
-            to: {
-              name: AI_CATALOG_FLOWS_EDIT_ROUTE,
-              params: { id: itemId },
+        actionItems: (item) => {
+          if (!isLoggedIn()) {
+            return [];
+          }
+
+          const items = [
+            {
+              text: s__('AICatalog|Add to project'),
+              action: () => this.setAiCatalogFlowToBeAdded(item),
+              icon: 'plus',
             },
-            icon: 'pencil',
-          },
-        ],
+          ];
+
+          if (!item.userPermissions?.adminAiCatalogItem) {
+            return items;
+          }
+
+          const adminItems = [
+            {
+              text: s__('AICatalog|Edit'),
+              to: {
+                name: AI_CATALOG_FLOWS_EDIT_ROUTE,
+                params: { id: getIdFromGraphQLId(item.id) },
+              },
+              icon: 'pencil',
+            },
+          ];
+
+          return [...items, ...adminItems];
+        },
         visibilityTooltip: {
           [VISIBILITY_LEVEL_PUBLIC_STRING]:
             FLOW_VISIBILITY_LEVEL_DESCRIPTIONS[VISIBILITY_LEVEL_PUBLIC_STRING],
@@ -102,22 +178,29 @@ export default {
         },
       };
     },
-    activeFlow() {
-      if (!this.isItemDetailsLoading) return this.aiCatalogFlow;
-
-      // Returns the fully-loaded flow if available from aiCatalogFlows
-      const iid = this.$route.query[AI_CATALOG_SHOW_QUERY_PARAM];
-      if (!iid) return {};
-
-      const fromList = this.aiCatalogFlows.find(
-        (n) => this.formatId(n.id).toString() === String(iid),
-      );
-      return fromList || { iid };
+  },
+  watch: {
+    hasQueryParam: {
+      handler: 'trackViewIndexEvent',
+      immediate: true,
     },
   },
   methods: {
-    formatId(id) {
-      return getIdFromGraphQLId(id);
+    trackViewIndexEvent() {
+      if (this.hasTrackedPageView || this.hasQueryParam) return;
+
+      this.hasTrackedPageView = true;
+      this.trackEvent(TRACK_EVENT_VIEW_AI_CATALOG_ITEM_INDEX, {
+        label: TRACK_EVENT_TYPE_FLOW,
+      });
+    },
+    trackViewEvent() {
+      this.trackEvent(TRACK_EVENT_VIEW_AI_CATALOG_ITEM, {
+        label: TRACK_EVENT_TYPE_FLOW,
+      });
+    },
+    setAiCatalogFlowToBeAdded(flow = null) {
+      this.aiCatalogFlowToBeAdded = flow;
     },
     closeDrawer() {
       const { show, ...otherQuery } = this.$route.query;
@@ -127,7 +210,12 @@ export default {
         query: otherQuery,
       });
     },
-    async deleteFlow(id) {
+    handleNotFound() {
+      this.errors = [s__('AICatalog|Flow not found.')];
+      this.closeDrawer();
+    },
+    async deleteFlow(item) {
+      const { id } = item;
       try {
         const { data } = await this.$apollo.mutate({
           mutation: deleteAiCatalogFlowMutation,
@@ -138,15 +226,62 @@ export default {
         });
 
         if (!data.aiCatalogFlowDelete.success) {
-          this.errorMessage = sprintf(s__('AICatalog|Failed to delete flow. %{error}'), {
-            error: data.aiCatalogFlowDelete.errors?.[0],
-          });
+          this.errors = [
+            sprintf(s__('AICatalog|Failed to delete flow. %{error}'), {
+              error: data.aiCatalogFlowDelete.errors?.[0],
+            }),
+          ];
           return;
         }
 
         this.$toast.show(s__('AICatalog|Flow deleted successfully.'));
       } catch (error) {
-        this.errorMessage = sprintf(s__('AICatalog|Failed to delete flow. %{error}'), { error });
+        this.errors = [sprintf(s__('AICatalog|Failed to delete flow. %{error}'), { error })];
+        Sentry.captureException(error);
+      }
+    },
+    async addFlowToTarget(target) {
+      const flow = this.aiCatalogFlowToBeAdded;
+
+      const input = {
+        itemId: flow.id,
+        target,
+      };
+
+      this.setAiCatalogFlowToBeAdded(null);
+
+      try {
+        const { data } = await this.$apollo.mutate({
+          mutation: createAiCatalogItemConsumer,
+          variables: {
+            input,
+          },
+        });
+
+        if (data) {
+          const { errors } = data.aiCatalogItemConsumerCreate;
+          if (errors.length > 0) {
+            // TODO: Once we have a project selector, we could add the project name in this message.
+            this.errors = [
+              sprintf(s__('AICatalog|Flow could not be added: %{flowName}'), {
+                flowName: flow.name,
+              }),
+              ...errors,
+            ];
+            return;
+          }
+
+          const name = data.aiCatalogItemConsumerCreate.itemConsumer.project?.name || '';
+
+          this.$toast.show(sprintf(s__('AICatalog|Flow added successfully to %{name}.'), { name }));
+        }
+      } catch (error) {
+        this.errors = [
+          sprintf(
+            s__('AICatalog|The flow could not be added to the project. Try again. %{error}'),
+            { error },
+          ),
+        ];
         Sentry.captureException(error);
       }
     },
@@ -176,13 +311,7 @@ export default {
 <template>
   <div>
     <ai-catalog-list-header />
-    <gl-alert
-      v-if="errorMessage"
-      class="gl-mb-3 gl-mt-5"
-      variant="danger"
-      @dismiss="errorMessage = null"
-      >{{ errorMessage }}
-    </gl-alert>
+    <errors-alert class="gl-mt-5" :errors="errors" @dismiss="errors = []" />
     <ai-catalog-list
       :is-loading="isLoading"
       :items="aiCatalogFlows"
@@ -195,11 +324,17 @@ export default {
       @prev-page="handlePrevPage"
     />
     <ai-catalog-item-drawer
-      :is-open="isItemSelected"
+      :is-open="isDrawerOpen"
       :is-item-details-loading="isItemDetailsLoading"
       :active-item="activeFlow"
       :edit-route="$options.editRoute"
       @close="closeDrawer"
+    />
+    <ai-catalog-item-consumer-modal
+      v-if="aiCatalogFlowToBeAdded"
+      :item="aiCatalogFlowToBeAdded"
+      @submit="addFlowToTarget"
+      @hide="setAiCatalogFlowToBeAdded(null)"
     />
   </div>
 </template>

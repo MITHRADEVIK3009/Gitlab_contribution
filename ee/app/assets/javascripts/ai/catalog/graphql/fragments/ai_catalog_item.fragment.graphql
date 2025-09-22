@@ -5,6 +5,11 @@ fragment BaseAiCatalogItem on AiCatalogItem {
   description
   name
   public
+  updatedAt
+  latestVersion {
+    id
+    updatedAt
+  }
   userPermissions {
     adminAiCatalogItem
   }

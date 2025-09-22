@@ -6,6 +6,7 @@ import {
   GlIcon,
   GlTooltipDirective,
 } from '@gitlab/ui';
+import { __ } from '~/locale';
 import ListItem from '~/vue_shared/components/resource_lists/list_item.vue';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import {
@@ -13,6 +14,10 @@ import {
   VISIBILITY_LEVEL_PUBLIC_STRING,
   VISIBILITY_LEVEL_PRIVATE_STRING,
 } from '~/visibility_level/constants';
+import {
+  TIMESTAMP_TYPE_UPDATED_AT,
+  TIMESTAMP_TYPE_CREATED_AT,
+} from '~/vue_shared/components/resource_lists/constants';
 import { AI_CATALOG_SHOW_QUERY_PARAM } from '../router/constants';
 
 export default {
@@ -39,7 +44,16 @@ export default {
   },
   computed: {
     canAdmin() {
-      return this.item.userPermissions.adminAiCatalogItem;
+      return this.item.userPermissions?.adminAiCatalogItem;
+    },
+    actionItems() {
+      return this.itemTypeConfig.actionItems(this.item);
+    },
+    hasActionItems() {
+      return this.actionItems.length > 0;
+    },
+    showActions() {
+      return this.canAdmin || this.hasActionItems;
     },
     formattedItemId() {
       return getIdFromGraphQLId(this.item.id);
@@ -51,6 +65,11 @@ export default {
       };
     },
     formattedItem() {
+      const updatedAt =
+        this.item.latestVersion.updatedAt > this.item.updatedAt
+          ? this.item.latestVersion.updatedAt
+          : this.item.updatedAt;
+
       return {
         ...this.item,
         id: this.formattedItemId,
@@ -59,7 +78,16 @@ export default {
         fullName: this.item.name,
         descriptionHtml: this.item.description,
         relativeWebUrl: this.$router.resolve(this.showItemRoute).href,
+        updatedAt,
       };
+    },
+    deleteActionText() {
+      return this.itemTypeConfig.deleteActionItem?.text || __('Delete');
+    },
+    timestampType() {
+      return this.formattedItem.updatedAt > this.formattedItem.createdAt
+        ? TIMESTAMP_TYPE_UPDATED_AT
+        : TIMESTAMP_TYPE_CREATED_AT;
     },
     visibilityLevel() {
       return this.item.public ? VISIBILITY_LEVEL_PUBLIC_STRING : VISIBILITY_LEVEL_PRIVATE_STRING;
@@ -68,7 +96,7 @@ export default {
       return VISIBILITY_TYPE_ICON[this.visibilityLevel];
     },
     visibilityTooltip() {
-      return this.itemTypeConfig.visibilityTooltip[this.visibilityLevel];
+      return this.itemTypeConfig.visibilityTooltip?.[this.visibilityLevel];
     },
   },
   methods: {
@@ -90,9 +118,15 @@ export default {
 </script>
 
 <template>
-  <list-item :resource="formattedItem" @click-avatar="(event) => onClickAvatar(event)">
+  <list-item
+    :resource="formattedItem"
+    :timestamp-type="timestampType"
+    data-testid="ai-catalog-item"
+    @click-avatar="(event) => onClickAvatar(event)"
+  >
     <template #avatar-meta>
       <gl-icon
+        v-if="visibilityTooltip"
         v-gl-tooltip
         :name="visibilityIconName"
         :title="visibilityTooltip"
@@ -101,16 +135,16 @@ export default {
     </template>
     <template #actions>
       <gl-disclosure-dropdown
-        v-if="canAdmin"
+        v-if="showActions"
         :toggle-text="__('More actions')"
         category="tertiary"
         icon="ellipsis_v"
         no-caret
         text-sr-only
       >
-        <gl-disclosure-dropdown-group>
+        <gl-disclosure-dropdown-group v-if="hasActionItems">
           <gl-disclosure-dropdown-item
-            v-for="(actionItem, index) in itemTypeConfig.actionItems(formattedItemId)"
+            v-for="(actionItem, index) in actionItems"
             :key="index"
             :item="actionItem"
           >
@@ -127,12 +161,12 @@ export default {
             </template>
           </gl-disclosure-dropdown-item>
         </gl-disclosure-dropdown-group>
-        <gl-disclosure-dropdown-group bordered>
+        <gl-disclosure-dropdown-group v-if="canAdmin" :bordered="hasActionItems">
           <gl-disclosure-dropdown-item variant="danger" @action="$emit('delete')">
             <template #list-item>
               <span>
                 <gl-icon name="remove" class="gl-mr-2" variant="current" aria-hidden="true" />
-                {{ __('Delete') }}
+                {{ deleteActionText }}
               </span>
             </template>
           </gl-disclosure-dropdown-item>

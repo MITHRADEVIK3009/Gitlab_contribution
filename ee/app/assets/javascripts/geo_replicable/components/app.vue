@@ -6,7 +6,13 @@ import replicableTypeBulkUpdateMutation from 'ee/geo_shared/graphql/replicable_t
 import { sprintf, s__, n__ } from '~/locale';
 import { createAlert } from '~/alert';
 import toast from '~/vue_shared/plugins/global_toast';
-import { visitUrl, pathSegments, queryToObject, setUrlParams } from '~/lib/utils/url_utility';
+import {
+  visitUrl,
+  pathSegments,
+  queryToObject,
+  setUrlParams,
+  updateHistory,
+} from '~/lib/utils/url_utility';
 import {
   isValidFilter,
   getReplicationStatusFilter,
@@ -14,7 +20,11 @@ import {
   getReplicableTypeFilter,
   processFilters,
   getGraphqlFilterVariables,
+  getSortVariableString,
+  getPaginationObject,
+  getSortObject,
 } from '../filters';
+import { getGraphqlBulkMutationVariables } from '../mutations';
 import {
   REPLICATION_STATUS_STATES_ARRAY,
   VERIFICATION_STATUS_STATES_ARRAY,
@@ -22,6 +32,8 @@ import {
   BULK_ACTIONS,
   GEO_TROUBLESHOOTING_LINK,
   DEFAULT_PAGE_SIZE,
+  DEFAULT_CURSOR,
+  DEFAULT_SORT,
 } from '../constants';
 import buildReplicableTypeQuery from '../graphql/replicable_type_query_builder';
 import GeoReplicable from './geo_replicable.vue';
@@ -50,25 +62,29 @@ export default {
     return {
       activeFilters: [],
       replicableItems: [],
-      cursor: {
-        before: '',
-        after: '',
-        first: DEFAULT_PAGE_SIZE,
-        last: null,
-      },
+      cursor: {},
       pageInfo: {},
+      activeSort: DEFAULT_SORT,
     };
   },
   apollo: {
     replicableItems: {
       query() {
-        return buildReplicableTypeQuery(
-          this.replicableClass.graphqlFieldName,
-          this.replicableClass.verificationEnabled,
-        );
+        return buildReplicableTypeQuery({
+          graphqlFieldName: this.replicableClass.graphqlFieldName,
+          graphqlRegistryIdType: this.replicableClass.graphqlRegistryIdType,
+          verificationEnabled: this.replicableClass.verificationEnabled,
+        });
       },
       variables() {
-        return { ...this.cursor, ...getGraphqlFilterVariables(this.activeFilteredSearchFilters) };
+        return {
+          sort: getSortVariableString(this.activeSort).toUpperCase(),
+          ...this.cursor,
+          ...getGraphqlFilterVariables({
+            filters: this.activeFilteredSearchFilters,
+            graphqlRegistryClass: this.replicableClass.graphqlRegistryClass,
+          }),
+        };
       },
       result({ data }) {
         const pageInfo = data?.geoNode?.[this.replicableClass.graphqlFieldName]?.pageInfo || {};
@@ -116,17 +132,18 @@ export default {
     },
     emptyState() {
       return {
-        title: sprintf(s__('Geo|There are no %{itemTitle} to show'), { itemTitle: this.itemTitle }),
+        title: sprintf(s__('Geo|No %{itemTitle} exist'), {
+          itemTitle: this.itemTitle,
+        }),
         description: s__(
-          'Geo|No %{itemTitle} were found. If you believe this may be an error, please refer to the %{linkStart}Geo Troubleshooting%{linkEnd} documentation for more information.',
+          'Geo|If you believe this is an error, see the %{linkStart}Geo troubleshooting%{linkEnd} documentation.',
         ),
-        itemTitle: this.itemTitle,
         helpLink: GEO_TROUBLESHOOTING_LINK,
         hasFilters: this.emptyStateHasFilters,
       };
     },
     pageHeadingTitle() {
-      return sprintf(s__('Geo|Geo Replication - %{siteName}'), { siteName: this.siteName });
+      return sprintf(s__('Geo|Geo replication - %{siteName}'), { siteName: this.siteName });
     },
     humanizedPageCount() {
       if (!this.pageInfo.count) {
@@ -140,14 +157,23 @@ export default {
   },
   created() {
     this.getFiltersFromQuery();
+    this.getPaginationFromQuery();
+    this.getSortFromQuery();
   },
   methods: {
     getFiltersFromQuery() {
       const filters = [];
       const url = new URL(window.location.href);
       const segments = pathSegments(url);
-      const { replication_status: replicationStatus, verification_status: verificationStatus } =
-        queryToObject(window.location.search || '');
+      const {
+        ids,
+        replication_status: replicationStatus,
+        verification_status: verificationStatus,
+      } = queryToObject(window.location.search || '');
+
+      if (ids) {
+        filters.push(ids);
+      }
 
       if (isValidFilter(replicationStatus, REPLICATION_STATUS_STATES_ARRAY)) {
         filters.push(getReplicationStatusFilter(replicationStatus));
@@ -162,13 +188,44 @@ export default {
 
       this.activeFilters = [getReplicableTypeFilter(segments.pop()), ...filters];
     },
+    getPaginationFromQuery() {
+      const { before, after, first, last } = queryToObject(window.location.search || '');
+      this.cursor = getPaginationObject({ before, after, first, last });
+    },
+    getSortFromQuery() {
+      const { sort } = queryToObject(window.location.search || '');
+
+      if (sort) {
+        this.activeSort = getSortObject(sort);
+      }
+    },
     handleListboxChange(val) {
-      this.handleSearch([getReplicableTypeFilter(val), ...this.activeFilteredSearchFilters]);
+      // This updates the replicable type filter which needs to re-interpolate the GraphQL Query
+      // in graphql/replicable_type_query_builder.js so we redirect the page
+      this.activeFilters = [getReplicableTypeFilter(val), ...this.activeFilteredSearchFilters];
+      this.cursor = DEFAULT_CURSOR;
+
+      this.updateUrl({ redirect: true });
     },
     handleSearch(filters) {
-      const { query, url } = processFilters(filters);
+      this.activeFilters = [getReplicableTypeFilter(this.activeReplicableType), ...filters];
+      this.cursor = DEFAULT_CURSOR;
 
-      visitUrl(setUrlParams(query, url.href, true));
+      this.updateUrl({ redirect: false });
+    },
+    updateUrl({ redirect }) {
+      const { query, url } = processFilters(this.activeFilters);
+      const urlWithParams = setUrlParams(
+        { ...query, ...this.cursor, sort: getSortVariableString(this.activeSort) },
+        url.href,
+        true,
+      );
+
+      if (redirect) {
+        visitUrl(urlWithParams);
+      } else {
+        updateHistory({ url: urlWithParams });
+      }
     },
     async handleSingleAction({ action, name, registryId }) {
       const actionName = action.toLowerCase();
@@ -195,34 +252,21 @@ export default {
         });
       }
     },
-    async handleBulkAction(action) {
-      const actionName = action.toLowerCase().replace(/_[^_]*$/, '');
-
+    async handleBulkAction(bulkAction) {
       try {
         await this.$apollo.mutate({
           mutation: replicableTypeBulkUpdateMutation,
-          variables: {
-            action: action.toUpperCase(),
+          variables: getGraphqlBulkMutationVariables({
+            action: bulkAction.action,
             registryClass: this.replicableClass.graphqlMutationRegistryClass,
-          },
+          }),
         });
 
-        toast(
-          sprintf(s__('Geo|Scheduled all %{replicableType} for %{actionName}.'), {
-            replicableType: this.itemTitle,
-            actionName,
-          }),
-        );
+        toast(sprintf(bulkAction.successMessage, { replicableType: this.itemTitle }));
         this.$apollo.queries.replicableItems.refetch();
       } catch (error) {
         createAlert({
-          message: sprintf(
-            s__('Geo|There was an error scheduling %{actionName} for all %{replicableType}.'),
-            {
-              replicableType: this.itemTitle,
-              actionName,
-            },
-          ),
+          message: sprintf(bulkAction.errorMessage, { replicableType: this.itemTitle }),
           error,
           captureError: true,
         });
@@ -235,6 +279,8 @@ export default {
         first: DEFAULT_PAGE_SIZE,
         last: null,
       };
+
+      this.updateUrl({ redirect: false });
     },
     handlePrevPage(item) {
       this.cursor = {
@@ -243,6 +289,14 @@ export default {
         first: null,
         last: DEFAULT_PAGE_SIZE,
       };
+
+      this.updateUrl({ redirect: false });
+    },
+    handleSort({ value, direction }) {
+      this.activeSort = { value, direction };
+      this.cursor = DEFAULT_CURSOR;
+
+      this.updateUrl({ redirect: false });
     },
   },
   BULK_ACTIONS,
@@ -264,10 +318,13 @@ export default {
       :listbox-header-text="s__('Geo|Select replicable type')"
       :active-listbox-item="activeReplicableType"
       :active-filtered-search-filters="activeFilteredSearchFilters"
+      :filtered-search-option-label="__('Search by ID')"
+      :active-sort="activeSort"
       :show-actions="hasReplicableItems"
       :bulk-actions="$options.BULK_ACTIONS"
       @listboxChange="handleListboxChange"
       @search="handleSearch"
+      @sort="handleSort"
       @bulkAction="handleBulkAction"
     />
 

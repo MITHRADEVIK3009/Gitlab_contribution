@@ -224,9 +224,9 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
         allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(true)
       end
 
-      context 'when `agent_platform_model_selection` feature flag is disabled' do
+      context 'when `self_hosted_agent_platform` feature flag is disabled' do
         before do
-          stub_feature_flags(agent_platform_model_selection: false)
+          stub_feature_flags(self_hosted_agent_platform: false)
         end
 
         it 'does not include duo_agent_platform' do
@@ -234,7 +234,7 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
         end
       end
 
-      context 'when `agent_platform_model_selection` feature flag is enabled' do
+      context 'when `self_hosted_agent_platform` feature flag is enabled' do
         it 'includes duo_agent_platform when its flag is enabled' do
           expect(described_class.allowed_features.keys).to include('duo_agent_platform')
         end
@@ -243,7 +243,7 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
       context 'when premium license restrictions also apply' do
         before do
           allow(::License).to receive(:current).and_return(instance_double(License, premium?: true))
-          stub_feature_flags(agent_platform_model_selection: false)
+          stub_feature_flags(self_hosted_agent_platform: false)
         end
 
         it 'applies both feature flag and license restrictions' do
@@ -408,7 +408,8 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
           duo_chat_explain_code: 3,
           duo_chat_write_tests: 4,
           duo_chat_refactor_code: 5,
-          duo_chat_fix_code: 6
+          duo_chat_fix_code: 6,
+          review_merge_request: 15
         }.freeze)
       end
 
@@ -426,7 +427,6 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
           summarize_review: 12,
           glab_ask_git_command: 13,
           duo_chat_summarize_comments: 14,
-          review_merge_request: 15,
           duo_agent_platform: 16
         }.freeze)
       end
@@ -495,9 +495,8 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
     it 'returns the feature' do
       expect(described_class.unit_primitive_to_feature_name_map).to eq(
         {
-          "agent_action" => "duo_agent_platform",
-          "agent_context" => "duo_agent_platform",
-          "agent_workflow" => "duo_agent_platform",
+          "duo_workflow_execute_workflow" => "duo_agent_platform",
+          "duo_agent_platform" => "duo_agent_platform",
           "complete_code" => "code_completions",
           "code_suggestions" => "code_completions",
           "generate_code" => "code_generations",
@@ -506,11 +505,13 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
           "include_file_context" => "duo_chat",
           "include_snippet_context" => "duo_chat",
           "include_merge_request_context" => "duo_chat",
-          "include_issue_context" => "duo_chat", "include_dependency_context" => "duo_chat",
+          "include_issue_context" => "duo_chat",
+          "include_dependency_context" => "duo_chat",
           "include_local_git_context" => "duo_chat",
           "include_terminal_context" => "duo_chat",
           "include_user_rule_context" => "duo_chat",
           "include_repository_context" => "duo_chat",
+          "include_agent_user_environment_context" => "duo_chat",
           "explain_code" => "duo_chat_explain_code",
           "write_tests" => "duo_chat_write_tests",
           "refactor_code" => "duo_chat_refactor_code",

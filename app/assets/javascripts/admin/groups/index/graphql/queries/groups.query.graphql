@@ -24,6 +24,9 @@ query adminGroupsQuery(
     nodes {
       ...Group
       ...AdminGroup
+      userPermissions {
+        adminAllResources
+      }
     }
     pageInfo {
       ...PageInfo

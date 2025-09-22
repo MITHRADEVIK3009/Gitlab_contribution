@@ -5,6 +5,7 @@ require 'spec_helper'
 
 RSpec.describe Authz::Permission, feature_category: :permissions do
   let(:scopes) { ['project'] }
+  let(:source_file) { 'config/authz/permissions/permission/test.yml' }
   let(:definition) do
     {
       name: 'test_permission',
@@ -14,7 +15,7 @@ RSpec.describe Authz::Permission, feature_category: :permissions do
     }
   end
 
-  subject(:permission) { described_class.new(definition) }
+  subject(:permission) { described_class.new(definition, source_file) }
 
   describe '.all' do
     it 'loads all permission definitions' do
@@ -33,6 +34,30 @@ RSpec.describe Authz::Permission, feature_category: :permissions do
 
     it 'returns nil for non-existent permission' do
       expect(described_class.get(:non_existent_permission)).to be_nil
+    end
+  end
+
+  describe '.defined?' do
+    subject(:defined) { described_class.defined?(permission) }
+
+    context 'when the permission exists' do
+      context 'when the permission is passed as a symbol' do
+        let(:permission) { :create_issue }
+
+        it { is_expected.to be(true) }
+      end
+
+      context 'when the permission is passed as a string' do
+        let(:permission) { 'create_issue' }
+
+        it { is_expected.to be(true) }
+      end
+    end
+
+    context 'when the permission does not exist' do
+      let(:permission) { :non_existent_permission }
+
+      it { is_expected.to be(false) }
     end
   end
 
@@ -65,6 +90,12 @@ RSpec.describe Authz::Permission, feature_category: :permissions do
       it 'returns an empty array' do
         expect(permission.scopes).to eq([])
       end
+    end
+  end
+
+  describe '#source_file' do
+    specify do
+      expect(permission.source_file).to eq(source_file)
     end
   end
 end

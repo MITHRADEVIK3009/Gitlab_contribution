@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Group', :with_current_organization, feature_category: :groups_and_projects do
+RSpec.describe 'Group', :with_trial_types, :with_current_organization, feature_category: :groups_and_projects do
   include NamespaceStorageHelpers
   include FreeUserCapHelpers
 

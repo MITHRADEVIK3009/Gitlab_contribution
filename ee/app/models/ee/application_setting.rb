@@ -20,6 +20,7 @@ module EE
       ERROR_NO_SEATS_AVAILABLE = 'NO_SEATS_AVAILABLE'
 
       belongs_to :file_template_project, class_name: "Project"
+      belongs_to :workspaces_oauth_application, class_name: 'Doorkeeper::Application', optional: true
 
       jsonb_accessor :search,
         global_search_code_enabled: [:boolean, { default: true }],
@@ -136,7 +137,7 @@ module EE
       validates :observability_settings, json_schema: { filename: "application_setting_observability_settings" }
 
       jsonb_accessor :security_and_compliance_settings,
-        enforce_pipl_compliance: [::Gitlab::Database::Type::JsonbBoolean.new, { default: true }]
+        enforce_pipl_compliance: [::Gitlab::Database::Type::JsonbBoolean.new, { default: false }]
 
       validates :security_and_compliance_settings,
         json_schema: { filename: "security_and_compliance_settings", detail_errors: true }
@@ -365,7 +366,7 @@ module EE
         allow_nil: false,
         inclusion: { in: [true, false], message: N_('must be a boolean value') }
 
-      validates :auto_duo_code_review_enabled, inclusion: { in: [true, false] }
+      validates :auto_duo_code_review_enabled, :duo_remote_flows_enabled, inclusion: { in: [true, false] }
 
       after_commit :update_personal_access_tokens_lifetime, if: :saved_change_to_max_personal_access_token_lifetime?
       after_commit :trigger_clickhouse_for_analytics_enabled_event
@@ -441,6 +442,13 @@ module EE
           virtual_registries_endpoints_api_limit: [:integer, { default: 1000 }]
         )
       end
+    end
+
+    def auto_duo_code_review_settings_available?
+      return false unless ::Feature.enabled?(:cascading_auto_duo_code_review_settings, :instance)
+
+      duo_features_enabled &&
+        ::GitlabSubscriptions::AddOnPurchase.for_active_add_ons(:duo_enterprise, resource: :instance).any?
     end
 
     def allowed_integrations_raw=(value)
@@ -692,8 +700,30 @@ module EE
       end
     end
 
+    def duo_remote_flows_availability
+      duo_remote_flows_enabled
+    end
+
+    def duo_remote_flows_availability=(value)
+      self.duo_remote_flows_enabled = value
+
+      self.lock_duo_remote_flows_enabled = if value
+                                             false
+                                           else
+                                             true
+                                           end
+    end
+
     def duo_never_on?
       duo_availability == :never_on
+    end
+
+    def duo_default_on?
+      duo_availability == :default_on
+    end
+
+    def duo_default_off?
+      duo_availability == :default_off
     end
 
     def enabled_expanded_logging

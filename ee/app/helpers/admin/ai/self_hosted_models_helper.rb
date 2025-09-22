@@ -11,7 +11,7 @@ module Admin
         "codestral" => "Mistral Codestral",
         "codellama" => "Code Llama",
         "deepseekcoder" => "DeepSeek Coder",
-        "claude_3" => "Claude 3",
+        "claude_3" => "Claude",
         "gpt" => "GPT",
         "general" => "General"
       }.freeze
@@ -34,9 +34,14 @@ module Admin
       end
 
       def show_self_hosted_vendored_model_option?
+        return false if ::Feature.enabled?(:instance_level_model_selection, :instance)
         return false unless ::Feature.enabled?(:ai_self_hosted_vendored_features, current_user)
 
         !!::License.current&.online_cloud_license?
+      end
+
+      def can_manage_instance_model_selection?
+        ::Ability.allowed?(current_user, :manage_instance_model_selection)
       end
 
       def beta_models_enabled?

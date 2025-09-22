@@ -1,0 +1,33 @@
+query groupTotalRiskScore(
+  $fullPath: ID!
+  $projectId: [ID!]
+  $includeByDefault: Boolean!
+  $includeByProject: Boolean!
+) {
+  group(fullPath: $fullPath) {
+    id
+    securityMetrics(projectId: $projectId) {
+      riskScore {
+        factors {
+          vulnerabilitiesAverageScore {
+            factor
+          }
+        }
+        score @include(if: $includeByDefault)
+        ... @include(if: $includeByProject) {
+          byProject {
+            nodes {
+              rating
+              score
+              project {
+                id
+                name
+                webUrl
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

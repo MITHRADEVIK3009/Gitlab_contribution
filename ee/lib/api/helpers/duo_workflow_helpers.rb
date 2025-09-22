@@ -9,17 +9,16 @@ module API
         Gitlab::AiGateway.public_headers(
           user: current_user,
           ai_feature_name: :duo_workflow,
-          service_name: :duo_workflow_execute_workflow).each do |name, value|
+          unit_primitive_name: :duo_workflow_execute_workflow).each do |name, value|
           header(name, value)
         end
       end
 
       def push_feature_flags
-        Gitlab::AiGateway.push_feature_flag(:duo_workflow_work_item_tools, current_user)
         Gitlab::AiGateway.push_feature_flag(:expanded_ai_logging, current_user)
-        Gitlab::AiGateway.push_feature_flag(:duo_workflow_prompt_registry, current_user)
         Gitlab::AiGateway.push_feature_flag(:use_duo_context_exclusion, current_user)
         Gitlab::AiGateway.push_feature_flag(:duo_agentic_chat_openai_gpt_5, current_user)
+        Gitlab::AiGateway.push_feature_flag(:dap_side_panel, current_user)
       end
     end
   end

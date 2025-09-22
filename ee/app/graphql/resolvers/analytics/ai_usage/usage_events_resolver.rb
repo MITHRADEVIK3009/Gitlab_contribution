@@ -8,11 +8,19 @@ module Resolvers
 
         argument :start_date, Types::DateType,
           required: false,
-          description: 'Date range to start from. Default is 7 days ago.'
+          description: 'Start date for the date range. Default is 7 days before the current date.'
 
         argument :end_date, Types::DateType,
           required: false,
-          description: 'Date range to end at. Default is the end of current day.'
+          description: 'End date for the date range. Default is the current day.'
+
+        argument :events, [Types::Analytics::AiUsage::AiUsageEventTypeEnum],
+          required: false,
+          description: 'Filters by events.'
+
+        argument :user_ids, [::Types::GlobalIDType[::User]],
+          required: false,
+          description: 'Filters by users.'
 
         def ready?(**args)
           validate_params!(args)
@@ -24,9 +32,12 @@ module Resolvers
           params = params_with_defaults(args)
 
           ::Ai::UsageEventsFinder.new(current_user,
-            resource: namespace,
+            namespace: namespace,
             from: params[:start_date],
-            to: params[:end_date]).execute
+            to: params[:end_date],
+            events: params[:events],
+            users: params[:user_ids]&.map(&:model_id)
+          ).execute
         end
 
         private

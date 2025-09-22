@@ -83,6 +83,46 @@ RSpec.describe Registrations::StandardNamespaceCreateService, :aggregate_failure
         )
       end
 
+      it 'adds nav experiment context and tracks group', :experiment do
+        stub_saas_features(onboarding: true)
+        stub_experiments(default_pinned_nav_items: :candidate)
+
+        user.user_detail.update!(onboarding_status: {
+          registration_type: 'trial',
+          role: 0, # software_developer
+          registration_objective: 1 # move_repository
+        })
+
+        expect_any_instance_of(DefaultPinnedNavItemsExperiment) do |instance|
+          expect(instance).to receive(:track).with(:assignment, namespace: anything).and_call_original
+        end
+
+        execute
+
+        user.reload
+        expect(user.onboarding_status[:experiments]).to include('default_pinned_nav_items')
+      end
+
+      context 'with experiment lightweight_trial_registration_redesign' do
+        let(:experiment) { instance_double(ApplicationExperiment) }
+
+        before do
+          allow_next_instance_of(described_class) do |service|
+            allow(service).to receive(:experiment).with(:lightweight_trial_registration_redesign,
+              actor: user).and_return(experiment)
+          end
+        end
+
+        it 'tracks experiment assignment' do
+          allow_next_instance_of(::Projects::CreateService) do |service|
+            allow(service).to receive(:after_create_actions)
+          end
+
+          expect(experiment).to receive(:track).with(:assignment, namespace: an_instance_of(Group))
+          expect(execute).to be_success
+        end
+      end
+
       it 'enqueues a create event worker' do
         expect(Groups::CreateEventWorker).to receive(:perform_async).with(anything, user.id, 'created')
 

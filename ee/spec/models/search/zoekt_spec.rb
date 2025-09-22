@@ -371,70 +371,6 @@ RSpec.describe Search::Zoekt, feature_category: :global_search do
     it { is_expected.to eq('tmp/tests/gitlab-zoekt/bin/gitlab-zoekt') }
   end
 
-  describe '.traversal_id_searchable?' do
-    let(:min_version) { described_class::MIN_SCHEMA_VERSION_FOR_TRAVERSAL_ID_SEARCH }
-
-    before do
-      Rails.cache.clear
-    end
-
-    it 'returns true when minimum_schema_version is greater than or equal to required minimum' do
-      allow(::Search::Zoekt::Repository).to receive(:minimum_schema_version).and_return(min_version)
-      expect(described_class.traversal_id_searchable?).to be true
-    end
-
-    it 'returns false when minimum_schema_version is less than required minimum' do
-      allow(::Search::Zoekt::Repository).to receive(:minimum_schema_version).and_return(min_version - 1)
-      expect(described_class.traversal_id_searchable?).to be false
-    end
-
-    it 'caches the result' do
-      allow(::Search::Zoekt::Repository).to receive(:minimum_schema_version).and_return(min_version)
-      expect(Rails.cache).to receive(:fetch).with('zoekt_traversal_id_searchable',
-        expires_in: 30.minutes).and_call_original
-      described_class.traversal_id_searchable?
-    end
-  end
-
-  describe '.use_traversal_id_queries?' do
-    let(:min_version) { described_class::MIN_SCHEMA_VERSION_FOR_TRAVERSAL_ID_SEARCH }
-    let(:returned_min_version) { min_version }
-    let(:user) { build(:user) }
-
-    before do
-      Rails.cache.clear
-      allow(::Search::Zoekt::Repository).to receive(:minimum_schema_version).and_return(returned_min_version)
-    end
-
-    context 'when feature flag is disabled' do
-      before do
-        stub_feature_flags(zoekt_traversal_id_queries: false)
-      end
-
-      it 'returns false regardless of schema version' do
-        expect(described_class.use_traversal_id_queries?(user)).to be false
-      end
-    end
-
-    context 'when feature flag is enabled' do
-      before do
-        stub_feature_flags(zoekt_traversal_id_queries: true)
-      end
-
-      it 'returns true if minimum_schema_version is sufficient' do
-        expect(described_class.use_traversal_id_queries?(user)).to be true
-      end
-
-      context 'when minimum schema version is insufficient' do
-        let(:returned_min_version) { min_version - 1 }
-
-        it 'returns false' do
-          expect(described_class.use_traversal_id_queries?(user)).to be false
-        end
-      end
-    end
-  end
-
   describe '.missing_repo?' do
     let(:repo_exists) { true }
     let(:empty_repo) { false }
@@ -465,30 +401,31 @@ RSpec.describe Search::Zoekt, feature_category: :global_search do
     end
   end
 
-  describe '.should_create_indexing_task?' do
-    subject { described_class.should_create_indexing_task?(project) }
-
-    before do
-      allow(described_class).to receive(:missing_repo?).with(project).and_return(missing_repo)
+  describe '.feature_available?' do
+    context 'when feature class does not exist' do
+      it 'raises an error' do
+        expect { ::Search::Zoekt.feature_available?(:non_existent_feature) }
+          .to raise_error(Search::Zoekt::MissingFeatureError, "Zoekt feature 'non_existent_feature' does not exist")
+      end
     end
 
-    context 'when repo is not missing' do
-      let(:missing_repo) { false }
+    context 'when feature class exists' do
+      it 'passes the arguments to the feature class and returns result' do
+        user = build(:user)
+        project_id = 1
+        group_id = 2
 
-      it { is_expected.to be true }
-    end
+        expect(::Search::Zoekt::Features::BaseFeature).to receive(:available?).with(user, project_id: project_id,
+          group_id: nil).and_return(true)
+        expect(::Search::Zoekt.feature_available?(:base_feature, user, project_id: project_id)).to be true
 
-    context 'when repo is missing' do
-      let(:missing_repo) { true }
+        expect(::Search::Zoekt::Features::BaseFeature).to receive(:available?).with(user, project_id: nil,
+          group_id: group_id).and_return(false)
+        expect(::Search::Zoekt.feature_available?(:base_feature, user, group_id: group_id)).to be false
 
-      it { is_expected.to be true }
-
-      context 'and zoekt_index_empty_repos feature flag is disabled' do
-        before do
-          stub_feature_flags(zoekt_index_empty_repos: false)
-        end
-
-        it { is_expected.to be false }
+        expect(::Search::Zoekt::Features::BaseFeature).to receive(:available?).with(user, project_id: nil,
+          group_id: nil).and_return(:stubbed_value)
+        expect(::Search::Zoekt.feature_available?(:base_feature, user)).to eq(:stubbed_value)
       end
     end
   end

@@ -5,15 +5,25 @@ import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import glAbilitiesMixin from '~/vue_shared/mixins/gl_abilities_mixin';
 import { sprintf, s__, __ } from '~/locale';
 import {
+  associateMavenUpstreamWithVirtualRegistry,
   deleteMavenRegistryCache,
   deleteMavenUpstreamCache,
+  getMavenUpstreamRegistriesList,
   updateMavenRegistryUpstreamPosition,
+  removeMavenUpstreamRegistryAssociation,
 } from 'ee/api/virtual_registries_api';
 import createUpstreamRegistryMutation from '../graphql/mutations/create_maven_upstream.mutation.graphql';
 import { convertToMavenRegistryGraphQLId } from '../utils';
 import { captureException } from '../sentry_utils';
+import AddUpstream from './add_upstream.vue';
+import LinkUpstreamForm from './link_upstream_form.vue';
 import RegistryUpstreamItem from './registry_upstream_item.vue';
 import RegistryUpstreamForm from './registry_upstream_form.vue';
+
+const FORM_TYPES = {
+  CREATE: 'create',
+  LINK: 'link',
+};
 
 export default {
   name: 'MavenRegistryDetailsApp',
@@ -21,12 +31,24 @@ export default {
     GlAlert,
     GlButton,
     GlModal,
+    AddUpstream,
     CrudComponent,
+    LinkUpstreamForm,
     RegistryUpstreamItem,
     RegistryUpstreamForm,
   },
   mixins: [glAbilitiesMixin()],
+  inject: {
+    groupPath: {
+      default: '',
+    },
+  },
   props: {
+    loading: {
+      type: Boolean,
+      default: false,
+      required: false,
+    },
     /**
      * The registry object
      */
@@ -42,14 +64,6 @@ export default {
       required: false,
       default: () => [],
     },
-    /**
-     * Whether the upstream can be tested
-     */
-    canTestUpstream: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
   },
   /**
    * Emitted when an upstream is reordered
@@ -60,22 +74,20 @@ export default {
    * @event upstreamCreated
    */
   /**
-   * Emitted when an upstream is tested
-   * @event testUpstream
-   * @property {Object} upstream - The upstream object being tested
-   */
-
-  /**
    * Emitted when the upstream is deleted
-   * @event deleteUpstream
-   * @property {string} upstreamId - The ID of the upstream to delete
+   * @event upstreamRemoved
    */
-  emits: ['upstreamReordered', 'upstreamCreated', 'testUpstream', 'deleteUpstream'],
+  emits: ['upstreamReordered', 'upstreamCreated', 'upstreamRemoved', 'upstreamLinked'],
   data() {
     return {
+      currentFormType: '',
       createUpstreamError: '',
       createUpstreamMutationLoading: false,
+      linkUpstreamInProgress: false,
       registryClearCacheModalIsShown: false,
+      topLevelUpstreams: [],
+      topLevelUpstreamsTotalCount: 0,
+      topLevelUpstreamsQueryInProgress: false,
       upstreamClearCacheModalIsShown: false,
       upstreamToBeCleared: null,
       upstreamItems: this.upstreams,
@@ -95,11 +107,23 @@ export default {
     canCreate() {
       return this.glAbilities.createVirtualRegistry;
     },
+    canLinkUpstream() {
+      return this.canEdit && this.topLevelUpstreamsTotalCount > this.upstreamsCount;
+    },
+    isCreateUpstreamForm() {
+      return this.currentFormType === FORM_TYPES.CREATE;
+    },
+    isLinkUpstreamForm() {
+      return this.currentFormType === FORM_TYPES.LINK;
+    },
     upstreamsCount() {
       return this.upstreams.length;
     },
     mavenVirtualRegistryID() {
       return convertToMavenRegistryGraphQLId(this.registryId);
+    },
+    queriesInProgress() {
+      return this.topLevelUpstreamsQueryInProgress || this.loading;
     },
     clearUpstreamCacheModalTitle() {
       if (!this.upstreamClearCacheModalIsShown) return '';
@@ -113,6 +137,21 @@ export default {
     upstreams(val) {
       this.upstreamItems = val || [];
     },
+  },
+  async created() {
+    if (!this.canEdit) return;
+
+    try {
+      this.topLevelUpstreamsQueryInProgress = true;
+      const { headers, data } = await getMavenUpstreamRegistriesList({ id: this.groupPath });
+
+      this.topLevelUpstreamsTotalCount = Number(headers['x-total']) || 0;
+      this.topLevelUpstreams = data;
+    } catch (error) {
+      this.handleError(error);
+    } finally {
+      this.topLevelUpstreamsQueryInProgress = false;
+    }
   },
   methods: {
     async reorderUpstream(direction, upstream) {
@@ -174,6 +213,29 @@ export default {
       this.$emit('upstreamCreated');
       this.hideForm();
     },
+    emitUpstreamLinked() {
+      this.$emit('upstreamLinked');
+      this.hideForm();
+    },
+    async linkUpstream(upstreamId) {
+      this.createUpstreamError = '';
+      try {
+        this.linkUpstreamInProgress = true;
+        await associateMavenUpstreamWithVirtualRegistry({
+          registryId: this.registryId,
+          upstreamId,
+        });
+        this.emitUpstreamLinked();
+        this.$toast.show(s__('VirtualRegistry|Upstream added to virtual registry successfully.'));
+      } catch (error) {
+        this.createUpstreamError = s__(
+          'VirtualRegistry|Something went wrong while adding the upstream to virtual registry. Try again.',
+        );
+        this.handleError(error);
+      } finally {
+        this.linkUpstreamInProgress = false;
+      }
+    },
     showClearRegistryCacheModal() {
       this.registryClearCacheModalIsShown = true;
     },
@@ -215,17 +277,34 @@ export default {
         this.handleError(error);
       }
     },
-    deleteUpstream(upstreamId) {
-      this.$emit('deleteUpstream', upstreamId);
+    async removeUpstream(upstreamAssociationId) {
+      const id = getIdFromGraphQLId(upstreamAssociationId);
+      this.resetUpdateActionErrorMessage();
+      try {
+        await removeMavenUpstreamRegistryAssociation({ id });
+        this.$toast.show(s__('VirtualRegistry|Removed upstream from virtual registry.'));
+        this.$emit('upstreamRemoved');
+      } catch (error) {
+        this.updateActionErrorMessage = s__(
+          'VirtualRegistry|Failed to remove upstream. Try again.',
+        );
+        this.handleError(error);
+      }
     },
     resetUpdateActionErrorMessage() {
       this.updateActionErrorMessage = '';
     },
-    testUpstream(upstreamId) {
-      this.$emit('testUpstream', upstreamId);
+    showCreateForm() {
+      this.currentFormType = FORM_TYPES.CREATE;
+      this.$refs.registryDetailsCrud.showForm();
+    },
+    showLinkForm() {
+      this.currentFormType = FORM_TYPES.LINK;
+      this.$refs.registryDetailsCrud.showForm();
     },
     hideForm() {
       this.$refs.registryDetailsCrud.hideForm();
+      this.currentFormType = '';
       if (this.createUpstreamError) {
         this.createUpstreamError = '';
       }
@@ -254,6 +333,7 @@ export default {
   <crud-component
     ref="registryDetailsCrud"
     :title="s__('VirtualRegistry|Upstreams')"
+    :is-loading="loading"
     icon="infrastructure-registry"
     :description="
       s__(
@@ -262,7 +342,7 @@ export default {
     "
     :count="upstreamsCount"
   >
-    <template #actions="{ showForm, isFormVisible }">
+    <template #actions="{ isFormVisible }">
       <gl-button
         v-if="canClearRegistryCache"
         data-testid="clear-registry-cache-button"
@@ -272,14 +352,14 @@ export default {
       >
         {{ s__('VirtualRegistry|Clear all caches') }}
       </gl-button>
-      <gl-button
+      <add-upstream
         v-if="canCreate"
+        :loading="queriesInProgress"
+        :can-link="canLinkUpstream"
         :disabled="isFormVisible"
-        data-testid="add-upstream-button"
-        size="small"
-        @click="showForm"
-        >{{ s__('VirtualRegistry|Add upstream') }}</gl-button
-      >
+        @create="showCreateForm"
+        @link="showLinkForm"
+      />
     </template>
     <template #default>
       <div v-if="upstreamsCount" class="gl-flex gl-flex-col gl-gap-3">
@@ -299,7 +379,7 @@ export default {
           :index="index"
           @reorderUpstream="reorderUpstream"
           @clearCache="showClearUpstreamCacheModal"
-          @deleteUpstream="deleteUpstream"
+          @removeUpstream="removeUpstream"
         />
         <gl-modal
           v-model="registryClearCacheModalIsShown"
@@ -345,10 +425,18 @@ export default {
         {{ createUpstreamError }}
       </gl-alert>
       <registry-upstream-form
+        v-if="isCreateUpstreamForm"
         :loading="createUpstreamMutationLoading"
-        :can-test-upstream="canTestUpstream"
         @submit="createUpstream"
-        @testUpstream="testUpstream"
+        @cancel="hideForm"
+      />
+      <link-upstream-form
+        v-if="isLinkUpstreamForm"
+        :loading="linkUpstreamInProgress"
+        :upstreams-count="topLevelUpstreamsTotalCount"
+        :linked-upstreams="upstreamItems"
+        :initial-upstreams="topLevelUpstreams"
+        @submit="linkUpstream"
         @cancel="hideForm"
       />
     </template>

@@ -2779,7 +2779,6 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
 
   describe '#has_exposed_artifacts?' do
     before do
-      stub_feature_flags(ci_validate_config_options: false)
       create(:ci_build, pipeline: pipeline) # Job without artifacts
     end
 
@@ -2822,9 +2821,10 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
         end
       end
 
-      context 'when job metadata record is deleted' do
+      context 'when job is degenerated' do
         before do
-          job.metadata.delete
+          job.degenerate!
+          job.reload
         end
 
         it 'reads from job_artifacts_metadata' do
@@ -3323,16 +3323,41 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
       )
     end
 
-    before do
-      stub_feature_flags(source_filter_pipelines: true)
-    end
-
     it 'returns the newest pipeline by source' do
       expect(described_class.newest_first(source: :push)).to contain_exactly(merged_commit_pipeline)
     end
 
     it 'returns empty when a specified source has no pipelines' do
-      expect(described_class.newest_first(source: :schedule)).to be_empty
+      expect(described_class.newest_first(source: :api)).to be_empty
+    end
+  end
+
+  describe '.newest_without_schedules' do
+    let_it_be(:merged_commit_pipeline) do
+      create(
+        :ci_pipeline,
+        status: 'success',
+        ref: 'master',
+        sha: '123',
+        source: :push
+      )
+    end
+
+    let_it_be(:schedule_pipeline) do
+      create(
+        :ci_pipeline,
+        status: 'success',
+        ref: 'master',
+        sha: '123',
+        source: :schedule
+      )
+    end
+
+    it 'does not return pipelines ran by pipeline schedules' do
+      pipelines = described_class.newest_without_schedules
+
+      expect(pipelines.length).to eq(1)
+      expect(pipelines).not_to include(schedule_pipeline)
     end
   end
 
@@ -6909,6 +6934,33 @@ RSpec.describe Ci::Pipeline, :mailer, factory_default: :keep, feature_category: 
       let!(:lfk_column) { :trigger_id }
       let!(:parent) { create(:ci_trigger, project: create(:project, maintainers: [user])) }
       let!(:model) { create(:ci_pipeline, trigger: parent) }
+    end
+  end
+
+  describe 'pipeline finished events' do
+    using RSpec::Parameterized::TableSyntax
+
+    let_it_be_with_reload(:pipeline) do
+      create(:ci_pipeline, project: project)
+    end
+
+    where(:status, :transition) do
+      'success'  | :succeed!
+      'failed'   | :drop!
+      'canceled' | :cancel!
+      'skipped'  | :skip!
+      'manual'   | :block!
+    end
+
+    with_them do
+      it 'publishes a PipelineFinishedEvent' do
+        expect(::Gitlab::EventStore).to receive(:publish) do |event|
+          expect(event).to be_an_instance_of(::Ci::PipelineFinishedEvent)
+          expect(event.data).to eq({ 'pipeline_id' => pipeline.id, 'status' => pipeline.status })
+        end
+
+        pipeline.public_send(transition)
+      end
     end
   end
 end

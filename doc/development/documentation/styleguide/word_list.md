@@ -40,14 +40,15 @@ Do not use Latin abbreviations. Use **and** instead, unless you are documenting 
 
 ## `@mention`
 
-Try to avoid **`@mention`**. Say **mention** instead, and consider linking to the
+Try to avoid **@mention**. Say **mention** instead, and consider linking to the
 [mentions topic](../../../user/discussions/_index.md#mentions).
 Don't use backticks.
 
 ## 2FA, two-factor authentication
 
 Spell out **two-factor authentication** in sentence case for the first use and in topic titles, and **2FA**
-thereafter. If the first word in a sentence, do not capitalize `factor` or `authentication`. For example:
+thereafter. If the first word in a sentence, do not capitalize **factor** or **authentication**.
+For example:
 
 - Two-factor authentication (2FA) helps secure your account. Set up 2FA when you first sign in.
 
@@ -140,12 +141,14 @@ Use title case for **Admin Mode**. The UI uses title case.
 
 ## administrator
 
-Use **administrator access** instead of **admin** when talking about a user's access level.
+Use **administrator access** instead of **admin** when talking about a user's access level
+to instance-wide settings on GitLab Self-Managed or GitLab Dedicated.
 
-![admin access level](img/admin_access_level_v15_9.png)
+For GitLab.com, instead of **administrator** use [**Owner**](#owner) to refer to the highest permission level of a user for groups or projects.
 
 An **administrator** is not a [role](#roles) or [permission](#permissions).
 
+On GitLab Self-Managed and GitLab Dedicated, users can be administrators and modify instance-wide settings.
 Use:
 
 - To do this thing, you must be an administrator.
@@ -223,16 +226,13 @@ The user can stop a session.
 
 One or more AI agents can be part of a [**flow**](#flows), where they are orchestrated to work together on a problem.
 
+## AI Catalog
+
+Use title case for the **AI Catalog**. Do not use **catalog**.
+
 ## AI gateway
 
 Use lowercase for **AI gateway** and do not hyphenate.
-
-## AI Impact Dashboard
-
-Use title case for **AI Impact Dashboard**.
-
-On first mention on a page, use **GitLab Duo AI Impact Dashboard**.
-Thereafter, use **AI Impact Dashboard** by itself.
 
 ## AI-powered, AI-native
 
@@ -639,7 +639,7 @@ Use **compute** for the resources used by runners to run CI/CD jobs.
 
 Related terms:
 
-- [**compute minutes**](#compute-minutes): How compute usage is calculated. For example, `400 compute minutes`.
+- [**compute minutes**](#compute-minutes): How compute usage is calculated. For example, 400 compute minutes.
 - [**compute quota**](../../../ci/pipelines/compute_minutes.md): The limit of compute minutes that a namespace can use each month.
 - **compute usage**: The number of compute minutes that the namespace has used from the monthly quota.
 
@@ -677,7 +677,7 @@ Do not use **confirmation box** or **confirmation dialog box**. See also [**dial
 
 ## container registry
 
-When documenting the GitLab container registry features and functionality, use lowercase.
+When documenting the GitLab **container registry** features and functionality, use lowercase.
 
 Use:
 
@@ -764,8 +764,8 @@ Do not use **grandchild**.
 
 Examples:
 
-- An descendant project, a project in the group's hierarchy.
-- An descendant issue, an issue in the epic's hierarchy.
+- A descendant project, a project in the group's hierarchy.
+- A descendant issue, an issue in the epic's hierarchy.
 - A group and all its descendants.
 
 See also: [ancestor](#ancestor), [child](#child), and [subgroup](#subgroup).
@@ -1112,9 +1112,9 @@ Use two words for **full screen**.
 
 When possible, use present tense instead of future tense. For example, use **after you execute this command, GitLab displays the result** instead of **after you execute this command, GitLab will display the result**. ([Vale](../testing/vale.md) rule: [`FutureTense.yml`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/.vale/gitlab_base/FutureTense.yml))
 
-## GB, gigabytes
+## GB, GiB, gigabytes, gibibytes
 
-For **GB** and **MB**, follow the [Microsoft guidance](https://learn.microsoft.com/en-us/style-guide/a-z-word-list-term-collections/term-collections/bits-bytes-terms).
+For **GB** and **GiB**, follow the [Microsoft guidance](https://learn.microsoft.com/en-us/style-guide/a-z-word-list-term-collections/term-collections/bits-bytes-terms).
 
 ## generally available, general availability
 
@@ -1179,7 +1179,6 @@ Do not use **Duo** by itself. Always use **GitLab Duo**.
 On first use on a page, use **GitLab Duo `<featurename>`**. As of Aug, 2024,
 the following are the names of GitLab Duo features:
 
-- GitLab Duo AI Impact Dashboard
 - GitLab Duo Chat
 - GitLab Duo Code Explanation
 - GitLab Duo Code Review
@@ -1190,6 +1189,7 @@ the following are the names of GitLab Duo features:
 - GitLab Duo Issue Discussion Summary
 - GitLab Duo Merge Commit Message Generation
 - GitLab Duo Merge Request Summary
+- GitLab Duo and SDLC trends
 - GitLab Duo Product Analytics
 - GitLab Duo Root Cause Analysis
 - GitLab Duo Self-Hosted
@@ -1496,6 +1496,10 @@ Do not use **build** to be synonymous with **job**. A job is defined in the `.gi
 
 If you want to use **CI** with the word **job**, use **CI/CD job** rather than **CI job**.
 
+## KB, KiB, kilobytes, kibibytes
+
+For **KB** and **KiB**, follow the [Microsoft guidance](https://learn.microsoft.com/en-us/style-guide/a-z-word-list-term-collections/term-collections/bits-bytes-terms).
+
 ## Kubernetes executor
 
 GitLab Runner can run jobs on a Kubernetes cluster. To do this, GitLab Runner uses the Kubernetes executor.
@@ -1532,7 +1536,7 @@ Instead of:
 
 ## level
 
-If you can, avoid `level` in the context of an instance, project, or group.
+If you can, avoid **level** in the context of an instance, project, or group.
 
 Use:
 
@@ -1699,9 +1703,9 @@ Instead of:
 - The `committed_date` and `authored_date` fields are generated from different sources, and may not be identical.
 - A typical pipeline might consist of four stages, executed in the following order:
 
-## MB, megabytes
+## MB, MiB, megabytes, mebibytes
 
-For **MB** and **GB**, follow the [Microsoft guidance](https://learn.microsoft.com/en-us/style-guide/a-z-word-list-term-collections/term-collections/bits-bytes-terms).
+For **MB** and **MiB**, follow the [Microsoft guidance](https://learn.microsoft.com/en-us/style-guide/a-z-word-list-term-collections/term-collections/bits-bytes-terms).
 
 ## member
 
@@ -1721,7 +1725,7 @@ Do not use **merge request branch**. See [branch](#branch).
 
 ## merge requests
 
-Use lowercase for **merge requests**. If you use **MR** as the acronym, spell it out on first use.
+Use lowercase for **merge requests**. Avoid the acronym **MR**, but if you must use it, spell it out on first use.
 
 ## Merge Request Summary
 
@@ -1768,6 +1772,19 @@ For usage, see [language models](#language-model-large-language-model).
 
 When possible, use **not applicable**. Spelling out the phrase helps non-English speaking users and avoids
 capitalization inconsistencies.
+
+## namespace
+
+Use **namespace** when distinguishing between personal and group namespaces.
+Don't use **namespace** as a synonym for **group** or **top-level group**.
+
+On GitLab.com, top-level group Owners have full control over their groups and projects. 
+Regular users can't have administrator access, as GitLab.com is managed by the GitLab team.
+
+For example:
+
+- You can do this thing in a personal namespace or a group namespace.
+- You must have the Owner role for the top-level group.
 
 ## navigate
 
@@ -1816,6 +1833,14 @@ Instead of:
 - In GitLab 14.4 and higher...
 - In GitLab 14.4 and above...
 - In GitLab 14.4 and newer...
+
+## node
+
+An individual server in a GitLab site. A single site can contain multiple nodes. Do not use
+**primary** or **secondary** to describe a node. Use **primary site** or **secondary site** instead.
+([Vale](../testing/vale.md) rule: [`SubstitutionWarning.yml`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/.vale/gitlab_base/SubstitutionWarning.yml))
+
+See also [**primary, secondary**](#primary-secondary).
 
 ## normal, normally
 
@@ -1925,8 +1950,8 @@ like deleting private projects, or adding users to them.
 ## optional
 
 If something is optional, such as a command argument, parameter value,
-or a file, use `Optional` followed by a period. For optional topics,
-append `(optional)` to the topic title.
+or a file, use **Optional** followed by a period. For optional topics,
+append **(optional)** to the topic title.
 
 For example:
 
@@ -1937,6 +1962,20 @@ For example:
 ```
 
 Follow the same guidance for [optional task steps](_index.md#optional-steps).
+
+## organizations
+
+When referring to the **organizations** top-level entity:
+
+- Use lowercase.
+- Use the plural form of the word.
+
+Use **organization** when referring to an individual organization.
+
+For example:
+
+- Use organizations to manage users, projects, and groups.
+- Add users to your organization.
 
 ## override
 
@@ -2077,6 +2116,15 @@ For tutorial page types, use [**before you begin**](#before-you-begin) instead.
 Use **press** when talking about keyboard keys. For example:
 
 - To stop the command, press <kbd>Control</kbd>+<kbd>C</kbd>.
+
+## primary, secondary
+
+Use as adjectives, not as nouns, to reduce confusion. For example:
+
+- primary database, secondary database
+- primary site, secondary site (for Geo)
+
+See [**primary node** or **secondary node**](#node).
 
 ## profanity
 
@@ -2447,7 +2495,7 @@ Instead of:
 
 ## slashes
 
-Instead of **and/or**, use **or** or re-write the sentence. This rule also applies to other slashes, like **follow/unfollow**. Some exceptions (like **CI/CD**) are allowed.
+Instead of **and/or**, use **or** or re-write the sentence. This rule also applies to other slashes, like **follow/unfollow**. Some exceptions (like **CI/CD**) are allowed. ([Vale](../testing/vale.md) rule: [`WordSlashWord.yml`](https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/.vale/gitlab_base/WordSlashWord.yml))
 
 ## slave
 
@@ -2496,6 +2544,10 @@ Examples:
 
 - Suggested Reviewers can recommend a person to review your merge request. (This phrase describes the feature.)
 - As you type, Suggested Reviewers are displayed. (This phrase is generic but still uses capital letters.)
+
+## TB, TiB, terabytes, tebibytes
+
+For **TB** and **TiB**, follow the [Microsoft guidance](https://learn.microsoft.com/en-us/style-guide/a-z-word-list-term-collections/term-collections/bits-bytes-terms).
 
 ## tab
 

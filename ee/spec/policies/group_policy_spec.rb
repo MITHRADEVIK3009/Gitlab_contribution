@@ -95,7 +95,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     context 'when user is guest' do
       let(:current_user) { guest }
 
-      it { is_expected.to be_allowed(:read_epic, :read_epic_board, :list_subgroup_epics) }
+      it { is_expected.to be_allowed(:read_epic, :read_epic_board, :read_subgroup_epic) }
       it { is_expected.to be_disallowed(*(epic_rules - [:read_epic, :read_epic_board, :read_epic_board_list])) }
     end
 
@@ -4895,26 +4895,21 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
     subject { described_class.new(user, group) }
 
-    before do
-      create(:admin_member_role, :read_admin_cicd, user: user)
+    where(:custom_admin_permission, :feature_available, :permissions, :allowed) do
+      :read_admin_cicd   | false | [:read_group_metadata] | false
+      :read_admin_cicd   | true  | [:read_group_metadata] | true
+      :read_admin_groups | false | [:read_group_metadata] | false
+      :read_admin_groups | true  | [:read_group_metadata] | true
     end
 
-    context 'when user can read_admin_cicd' do
-      context 'when custom roles feature is unavailable' do
-        before do
-          stub_licensed_features(custom_roles: false)
-        end
+    with_them do
+      before do
+        create(:admin_member_role, custom_admin_permission, user: user)
 
-        it { is_expected.to be_disallowed(:read_group_metadata) }
+        stub_licensed_features(custom_roles: feature_available)
       end
 
-      context 'when custom roles feature is available' do
-        before do
-          stub_licensed_features(custom_roles: true)
-        end
-
-        it { is_expected.to be_allowed(:read_group_metadata) }
-      end
+      it { is_expected.to(allowed ? be_allowed(*permissions) : be_disallowed(*permissions)) }
     end
   end
 
@@ -5112,34 +5107,96 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   end
 
   describe 'AI catalog abilities' do
-    let(:current_user) { maintainer }
+    let(:stage_check_available) { true }
 
-    context 'with global_ai_catalog feature flag enabled' do
-      context 'when maintainer' do
-        it { is_expected.to be_allowed(:admin_ai_catalog_item_consumer) }
-      end
+    shared_examples 'no permissions when StageCheck is not available' do
+      let(:stage_check_available) { false }
 
-      context 'when developer' do
-        let(:current_user) { developer }
-
-        it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
-        it { is_expected.to be_allowed(:read_ai_catalog_item_consumer) }
-      end
-
-      context 'when reporter' do
-        let(:current_user) { reporter }
-
-        it { is_expected.to be_disallowed(:read_ai_catalog_item_consumer) }
-      end
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
+      it { is_expected.to be_disallowed(:read_ai_catalog_item_consumer) }
     end
 
-    context 'when global_ai_catalog feature flag is disabled' do
+    shared_examples 'no permissions when global_ai_catalog feature flag is disabled' do
       before do
         stub_feature_flags(global_ai_catalog: false)
       end
 
       it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
       it { is_expected.to be_disallowed(:read_ai_catalog_item_consumer) }
+    end
+
+    before do
+      allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :ai_catalog).and_return(stage_check_available)
+    end
+
+    context 'when maintainer' do
+      let(:current_user) { maintainer }
+
+      it { is_expected.to be_allowed(:admin_ai_catalog_item_consumer) }
+      it { is_expected.to be_allowed(:read_ai_catalog_item_consumer) }
+
+      it_behaves_like 'no permissions when StageCheck is not available'
+      it_behaves_like 'no permissions when global_ai_catalog feature flag is disabled'
+    end
+
+    context 'when developer' do
+      let(:current_user) { developer }
+
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
+      it { is_expected.to be_allowed(:read_ai_catalog_item_consumer) }
+
+      it_behaves_like 'no permissions when StageCheck is not available'
+      it_behaves_like 'no permissions when global_ai_catalog feature flag is disabled'
+    end
+
+    context 'when reporter' do
+      let(:current_user) { reporter }
+
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
+      it { is_expected.to be_disallowed(:read_ai_catalog_item_consumer) }
+    end
+  end
+
+  it_behaves_like 'group archiving abilities' do
+    let(:archived_abilities) do
+      %i[
+        admin_custom_field
+        admin_epic
+        admin_epic_board
+        admin_epic_board_list
+        admin_iteration
+        admin_iteration_cadence
+        admin_member_role
+        admin_value_stream
+        admin_vulnerability
+        admin_web_hook
+        admin_wiki
+        bulk_admin_epic
+        create_epic
+        create_iteration
+        create_iteration_cadence
+        create_saved_replies
+        create_service_account
+        create_vulnerability_export
+        create_wiki
+        rollover_issues
+        set_epic_created_at
+        set_epic_updated_at
+        update_approval_rule
+        update_epic
+        update_runner
+        update_saved_replies
+        update_security_orchestration_policy_project
+        update_wiki
+      ]
+    end
+
+    let(:destroy_abilities) do
+      %i[
+        destroy_epic
+        destroy_saved_replies
+        destroy_wiki
+      ]
     end
   end
 end

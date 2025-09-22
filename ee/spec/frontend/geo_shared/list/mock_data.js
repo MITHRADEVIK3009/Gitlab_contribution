@@ -60,6 +60,13 @@ export const MOCK_BULK_ACTIONS = [
   },
 ];
 
+export const MOCK_ADDITIONAL_BULK_ACTION = {
+  id: 'nested_action',
+  text: 'Nested bulk action',
+  action: 'NESTED_TEST_ACTION',
+  modal: MOCK_MODAL_DEFINITION,
+};
+
 export const MOCK_STATUSES = [
   {
     tooltip: 'Status: A',
@@ -106,5 +113,21 @@ export const MOCK_ERRORS = [
   {
     label: 'Error type B',
     message: 'There was another error',
+  },
+];
+
+export const MOCK_SORT = {
+  value: 'sort_value',
+  direction: 'asc',
+};
+
+export const MOCK_SORT_OPTIONS = [
+  {
+    text: 'Sort value',
+    value: 'sort_value',
+  },
+  {
+    text: 'Another sort value',
+    value: 'another_sort_value',
   },
 ];

@@ -1,6 +1,21 @@
+import { readFileSync } from 'node:fs';
+import { styleText } from 'node:util';
+import memoize from 'lodash/memoize.js';
 import { BOOTSTRAP_MIGRATIONS } from './bootstrap_tailwind_equivalents.mjs';
 
 const BREAKPOINTS = ['sm', 'md', 'lg', 'xl'];
+
+const getExclusionPatterns = memoize(() => {
+  const exclusions = readFileSync(
+    'scripts/frontend/lib/container_queries_migration_exclusions.txt',
+    'utf-8',
+  );
+  return exclusions
+    .split('\n')
+    .map((s) => s.split('#')[0])
+    .filter(Boolean)
+    .map((pattern) => new RegExp(pattern));
+});
 
 function addFromRegExps(rawMigrations) {
   const classChars = ['-', '\\w', '!', ':', 'gl-'].join('|');
@@ -56,8 +71,8 @@ const UTILS_REPLACEMENTS = [
   },
   (content) => {
     return content.replace(
-      /(?<prefix>[^@])(?<breakpoint>sm|md|lg|xl):gl-/g,
-      '$<prefix>@$<breakpoint>/panel:gl-',
+      /(?<prefix>[^@])(?<breakpoint>sm|md|lg|xl):(?<important>!?)gl-/g,
+      '$<prefix>@$<breakpoint>/panel:$<important>gl-',
     );
   },
 ];
@@ -66,7 +81,7 @@ const MEDIA_QUERIES_REPLACEMENTS = [
   (content) => {
     return content.replace(
       /@include media-breakpoint-up\((?<breakpoint>sm|md|lg|xl)\)/g,
-      '@include panel-container-width-up($<breakpoint>)',
+      '@include gl-container-width-up($<breakpoint>, panel)',
     );
   },
   /**
@@ -78,7 +93,7 @@ const MEDIA_QUERIES_REPLACEMENTS = [
     const replacer = (_match, breakpoint) => {
       const breakpointIndex = BREAKPOINTS.findIndex((value) => value === breakpoint);
       const nextBreakpoint = BREAKPOINTS?.[breakpointIndex + 1];
-      return `@include panel-container-width-down(${nextBreakpoint})`;
+      return `@include gl-container-width-down(${nextBreakpoint}, panel)`;
     };
 
     return content.replace(
@@ -89,37 +104,25 @@ const MEDIA_QUERIES_REPLACEMENTS = [
   (content) => {
     return content.replace(
       /@include gl-media-breakpoint-up\((?<breakpoint>sm|md|lg|xl)\)/g,
-      '@include panel-container-width-up($<breakpoint>)',
+      '@include gl-container-width-up($<breakpoint>, panel)',
     );
   },
   (content) => {
     return content.replace(
       /@include gl-media-breakpoint-down\((?<breakpoint>sm|md|lg|xl)\)/g,
-      '@include panel-container-width-down($<breakpoint>)',
+      '@include gl-container-width-down($<breakpoint>, panel)',
     );
   },
   (content) => {
     return content.replace(
       /@media \(min-width: \$breakpoint-(?<breakpoint>sm|md|lg|xl)\)/g,
-      '@include panel-container-width-up($<breakpoint>)',
+      '@include gl-container-width-up($<breakpoint>, panel)',
     );
   },
   (content) => {
     return content.replace(
       /@media \(max-width: \$breakpoint-(?<breakpoint>sm|md|lg|xl)\)/g,
-      '@include panel-container-width-down($<breakpoint>)',
-    );
-  },
-  (content) => {
-    return content.replace(
-      /@media \(min-width: (?<width>\d+px)\)/g,
-      '@container panel (width >= $<width>)',
-    );
-  },
-  (content) => {
-    return content.replace(
-      /@media \(max-width: (?<width>\d+px)\)/g,
-      '@container panel (width <= $<width>)',
+      '@include gl-container-width-down($<breakpoint>, panel)',
     );
   },
   /**
@@ -127,18 +130,24 @@ const MEDIA_QUERIES_REPLACEMENTS = [
    * to warn about code that might need to be migrated but that this script doesn't know
    * how to handle.
    */
-  (content) => {
-    if (content.match(/@media \((min|max)-width/)) {
-      console.warn(
-        "Detected a media query that can't be migrated automatically. Please review the following code and proceed to the migration manually if needed.",
-      );
-      console.log(content);
+  (content, file) => {
+    const matches = content.match(/(@media \((min|max)-width.+)/g);
+    if (matches) {
+      console.warn(styleText('red', `\`${file}\`: contains media queries that can't be migrated automatically...`));
+      matches.forEach((m, index) => {
+        console.warn(styleText('red', `\`${file}\`:   query #${index}: \`${m}\``));
+      });
     }
     return content;
   },
 ];
 
-export function migrateCSSUtils(contents) {
+export function isFileExcluded(file) {
+  const exclusionPatterns = getExclusionPatterns();
+  return exclusionPatterns.some((pattern) => file.match(pattern));
+}
+
+export function migrateCSSUtils(file, contents) {
   let contentsCopy = contents;
   UTILS_REPLACEMENTS.forEach((replacer) => {
     contentsCopy = replacer(contentsCopy);
@@ -146,10 +155,10 @@ export function migrateCSSUtils(contents) {
   return contentsCopy;
 }
 
-export function migrateMediaQueries(contents) {
+export function migrateMediaQueries(file, contents) {
   let contentsCopy = contents;
   MEDIA_QUERIES_REPLACEMENTS.forEach((replacer) => {
-    contentsCopy = replacer(contentsCopy);
+    contentsCopy = replacer(contentsCopy, file);
   });
   return contentsCopy;
 }

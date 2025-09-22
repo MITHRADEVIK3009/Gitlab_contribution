@@ -13,7 +13,7 @@ RSpec.describe Admin::Ai::SelfHostedModelsHelper, feature_category: :"self-hoste
   describe '#model_choices_as_options' do
     it 'returns an array of hashes with model options sorted alphabetically' do
       expected_result = [
-        { modelValue: "CLAUDE_3", modelName: "Claude 3", releaseState: "GA" },
+        { modelValue: "CLAUDE_3", modelName: "Claude", releaseState: "GA" },
         { modelValue: "CODELLAMA", modelName: "Code Llama", releaseState: "BETA" },
         { modelValue: "CODEGEMMA", modelName: "CodeGemma", releaseState: "BETA" },
         { modelValue: "DEEPSEEKCODER", modelName: "DeepSeek Coder", releaseState: "BETA" },
@@ -44,7 +44,7 @@ RSpec.describe Admin::Ai::SelfHostedModelsHelper, feature_category: :"self-hoste
       allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(false)
 
       expect(helper.model_choices_as_options).to eq([
-        { modelValue: "CLAUDE_3", modelName: "Claude 3", releaseState: "GA" },
+        { modelValue: "CLAUDE_3", modelName: "Claude", releaseState: "GA" },
         { modelValue: "GPT", modelName: "GPT", releaseState: "GA" },
         { modelValue: "MISTRAL", modelName: "Mistral", releaseState: "GA" },
         { modelValue: "CODESTRAL", modelName: "Mistral Codestral", releaseState: "GA" },
@@ -54,7 +54,14 @@ RSpec.describe Admin::Ai::SelfHostedModelsHelper, feature_category: :"self-hoste
   end
 
   describe "#show_self_hosted_vendored_model_option?" do
-    it "returns false when the feature flag is disabled" do
+    it "returns false when the instance-level model selection flag is enabled" do
+      stub_feature_flags(instance_level_model_selection: true)
+
+      expect(helper.show_self_hosted_vendored_model_option?).to be(false)
+    end
+
+    it "returns false when the vendored model option feature flag is disabled" do
+      stub_feature_flags(instance_level_model_selection: false)
       stub_feature_flags(ai_self_hosted_vendored_features: false)
 
       expect(helper.show_self_hosted_vendored_model_option?).to be(false)
@@ -64,6 +71,7 @@ RSpec.describe Admin::Ai::SelfHostedModelsHelper, feature_category: :"self-hoste
       subject { helper.show_self_hosted_vendored_model_option? }
 
       before do
+        stub_feature_flags(instance_level_model_selection: false)
         stub_feature_flags(ai_self_hosted_vendored_features: true)
       end
 
@@ -94,6 +102,18 @@ RSpec.describe Admin::Ai::SelfHostedModelsHelper, feature_category: :"self-hoste
 
         it { is_expected.to be(false) }
       end
+    end
+  end
+
+  describe '#can_manage_instance_model_selection?' do
+    it 'returns false if ability is not allowed' do
+      allow(Ability).to receive(:allowed?).with(user, :manage_instance_model_selection).and_return(false)
+      expect(helper.can_manage_instance_model_selection?).to be(false)
+    end
+
+    it 'returns true if ability is allowed' do
+      allow(Ability).to receive(:allowed?).with(user, :manage_instance_model_selection).and_return(true)
+      expect(helper.can_manage_instance_model_selection?).to be(true)
     end
   end
 

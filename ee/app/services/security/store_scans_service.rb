@@ -28,10 +28,19 @@ module Security
         end
 
         remove_dangling_dependency_scans
+        # We need to set this to ready so that dependency_scanning reports do not keep polling
+        # in the event that no dependency scanning reports were processed in `StoreGroupedSbomScansService`.
+        ::Ci::CompareSecurityReportsService.set_security_report_type_to_ready(
+          pipeline_id: pipeline.id,
+          report_type: 'dependency_scanning'
+        )
       end
 
-      sync_findings_to_approval_rules unless pipeline.default_branch?
-      return unless results.any?(true)
+      unless results.any?(true)
+        schedule_sbom_records if has_sbom_reports? && pipeline.default_branch?
+
+        return
+      end
 
       schedule_store_reports_worker
       schedule_scan_security_report_secrets_worker
@@ -132,10 +141,12 @@ module Security
       pipeline.security_scans.by_scan_types(:secret_detection).any?
     end
 
-    def sync_findings_to_approval_rules
-      return unless project.licensed_feature_available?(:security_orchestration_policies)
+    def has_sbom_reports?
+      pipeline.has_sbom_reports?
+    end
 
-      Security::ScanResultPolicies::SyncFindingsToApprovalRulesWorker.perform_async(pipeline.id)
+    def schedule_sbom_records
+      ::Sbom::ScheduleIngestReportsService.new(pipeline).execute
     end
   end
 end

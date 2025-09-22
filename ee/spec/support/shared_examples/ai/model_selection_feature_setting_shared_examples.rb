@@ -64,8 +64,8 @@ RSpec.shared_context 'with model selections fetch definition service side-effect
 end
 
 RSpec.shared_context 'with the model selections fetch definition service as side-effect' do
-  let(:base_url) { 'http://0.0.0.0:5052' }
-  let(:code_suggestions_service) { instance_double(::CloudConnector::BaseAvailableServiceData, name: :any_name) }
+  let(:base_url) { ::Gitlab::AiGateway.cloud_connector_url }
+  let(:unit_primitive_name) { :code_suggestions }
   let(:fetch_service_endpoint_url) { "#{base_url}/v1/models%2Fdefinitions" }
 
   before do
@@ -73,10 +73,9 @@ RSpec.shared_context 'with the model selections fetch definition service as side
       allow(side_effect).to receive(:model_selection_enabled?).and_return(true)
     end
 
-    allow(::CloudConnector::AvailableServices).to receive(:find_by_name)
-                                                    .with(:code_suggestions).and_return(code_suggestions_service)
     allow(::Gitlab::AiGateway).to receive(:url).and_return(base_url)
-    allow(::Gitlab::AiGateway).to receive(:headers).with(user: user, service: code_suggestions_service)
+    allow(::Gitlab::AiGateway).to receive(:headers)
+      .with(user: user, unit_primitive_name: unit_primitive_name, ai_feature_name: unit_primitive_name)
   end
 end
 
@@ -172,7 +171,8 @@ RSpec.shared_examples 'model selection feature setting' do |scope_class_name:|
       let(:features_under_flags) do
         {
           summarize_review: 'summarize_my_code_review',
-          review_merge_request: 'add_ai_summary_for_new_mr'
+          review_merge_request: 'add_ai_summary_for_new_mr',
+          duo_agent_platform: 'duo_agent_platform_model_selection'
         }
       end
 

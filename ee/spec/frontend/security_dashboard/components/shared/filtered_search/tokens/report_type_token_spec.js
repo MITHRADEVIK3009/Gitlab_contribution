@@ -2,12 +2,11 @@ import { GlFilteredSearchToken } from '@gitlab/ui';
 import Vue, { nextTick } from 'vue';
 import VueRouter from 'vue-router';
 import ReportTypeToken from 'ee/security_dashboard/components/shared/filtered_search/tokens/report_type_token.vue';
-import QuerystringSync from 'ee/security_dashboard/components/shared/filters/querystring_sync.vue';
 import SearchSuggestion from 'ee/security_dashboard/components/shared/filtered_search/components/search_suggestion.vue';
-import eventHub from 'ee/security_dashboard/components/shared/filtered_search/event_hub';
 import { OPERATORS_OR } from '~/vue_shared/components/filtered_search_bar/constants';
 import { mountExtended, shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { ALL_ID as ALL_REPORT_TYPES_ID } from 'ee/security_dashboard/components/shared/filters/constants';
+import { REPORT_TYPES_WITH_MANUALLY_ADDED } from 'ee/security_dashboard/constants';
 
 Vue.use(VueRouter);
 
@@ -24,6 +23,7 @@ describe('ReportTypeToken', () => {
   const createWrapper = ({
     value = { data: ['ALL'], operator: '||' },
     active = false,
+    config = mockConfig,
     stubs,
     mountFn = shallowMountExtended,
   } = {}) => {
@@ -32,7 +32,7 @@ describe('ReportTypeToken', () => {
     wrapper = mountFn(ReportTypeToken, {
       router,
       propsData: {
-        config: mockConfig,
+        config,
         value,
         active,
       },
@@ -49,7 +49,6 @@ describe('ReportTypeToken', () => {
     });
   };
 
-  const findQuerystringSync = () => wrapper.findComponent(QuerystringSync);
   const findFilteredSearchToken = () => wrapper.findComponent(GlFilteredSearchToken);
   const isOptionChecked = (v) => wrapper.findByTestId(`suggestion-${v}`).props('selected') === true;
 
@@ -125,26 +124,6 @@ describe('ReportTypeToken', () => {
 
       expect(isOptionChecked('ALL')).toBe(true);
     });
-
-    it('emits filters-changed event when a filter is selected', async () => {
-      const spy = jest.fn();
-      eventHub.$on('filters-changed', spy);
-
-      await clickDropdownItem('SAST', 'DAST');
-      expect(spy).toHaveBeenCalledWith({
-        reportType: ['SAST', 'DAST'],
-      });
-    });
-
-    it('emits an empty filters-changed event when a all report types is selected', async () => {
-      const spy = jest.fn();
-      eventHub.$on('filters-changed', spy);
-
-      await clickDropdownItem('ALL');
-      expect(spy).toHaveBeenCalledWith({
-        reportType: [],
-      });
-    });
   });
 
   describe('on clear', () => {
@@ -153,14 +132,10 @@ describe('ReportTypeToken', () => {
       await nextTick();
     });
 
-    it('emits filters-changed event and resets selected values', async () => {
-      const spy = jest.fn();
-      eventHub.$on('filters-changed', spy);
-
+    it('resets selected values', async () => {
       findFilteredSearchToken().vm.$emit('destroy');
       await nextTick();
 
-      expect(spy).toHaveBeenCalledWith({ reportType: [] });
       expect(wrapper.vm.selectedReportTypes).toEqual([ALL_REPORT_TYPES_ID]);
     });
   });
@@ -198,43 +173,50 @@ describe('ReportTypeToken', () => {
     });
   });
 
-  describe('QuerystringSync component - reportType', () => {
-    beforeEach(() => {
-      createWrapper();
-    });
+  describe('config.reportTypes', () => {
+    describe('when config.reportTypes is not provided', () => {
+      beforeEach(() => {
+        createWrapper();
+      });
 
-    it('has expected props', () => {
-      expect(findQuerystringSync().props()).toMatchObject({
-        querystringKey: 'reportType',
-        value: ['ALL'],
-        validValues: [
-          'ALL',
-          'API_FUZZING',
-          'CONTAINER_SCANNING',
-          'COVERAGE_FUZZING',
-          'DAST',
-          'DEPENDENCY_SCANNING',
-          'SAST',
-          'SECRET_DETECTION',
-          'GENERIC',
-        ],
+      it('uses REPORT_TYPES_WITH_MANUALLY_ADDED as fallback', () => {
+        const expectedOptions = [
+          'All report types',
+          ...Object.values(REPORT_TYPES_WITH_MANUALLY_ADDED),
+        ];
+
+        const actualOptions = wrapper
+          .findAllComponents(SearchSuggestion)
+          .wrappers.map((c) => c.text());
+
+        expect(actualOptions).toEqual(expectedOptions);
       });
     });
 
-    it.each`
-      emitted             | expected
-      ${['SAST', 'DAST']} | ${['SAST', 'DAST']}
-      ${['ALL']}          | ${['ALL']}
-    `('restores selected items - $emitted', async ({ emitted, expected }) => {
-      findQuerystringSync().vm.$emit('input', emitted);
-      await nextTick();
+    describe('when config.reportTypes is provided with custom types', () => {
+      const customReportTypes = {
+        custom_type_1: 'Custom Type 1',
+        custom_type_2: 'Custom Type 2',
+        sast: 'SAST',
+      };
 
-      expected.forEach((item) => {
-        expect(isOptionChecked(item)).toBe(true);
+      beforeEach(() => {
+        createWrapper({
+          config: {
+            ...mockConfig,
+            reportTypes: customReportTypes,
+          },
+        });
       });
 
-      allOptionsExcept(expected).forEach((item) => {
-        expect(isOptionChecked(item)).toBe(false);
+      it('uses only the provided custom reportTypes', () => {
+        const expectedOptions = ['All report types', 'Custom Type 1', 'Custom Type 2', 'SAST'];
+
+        const actualOptions = wrapper
+          .findAllComponents(SearchSuggestion)
+          .wrappers.map((c) => c.text());
+
+        expect(actualOptions).toEqual(expectedOptions);
       });
     });
   });

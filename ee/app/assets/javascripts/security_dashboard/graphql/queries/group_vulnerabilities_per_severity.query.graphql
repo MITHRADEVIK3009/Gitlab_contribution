@@ -1,3 +1,5 @@
+#import "../fragments/vulnerabilities_per_severity.fragment.graphql"
+
 query groupVulnerabilitiesPerSeverity(
   $fullPath: ID!
   $projectId: [ID!]
@@ -7,12 +9,7 @@ query groupVulnerabilitiesPerSeverity(
     id
     securityMetrics(projectId: $projectId, reportType: $reportType) {
       vulnerabilitiesPerSeverity {
-        critical
-        high
-        medium
-        low
-        info
-        unknown
+        ...VulnerabilitiesPerSeverity
       }
     }
   }

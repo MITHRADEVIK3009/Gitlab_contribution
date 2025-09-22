@@ -39,8 +39,8 @@ module Search
       end
 
       def objects(_scope = 'blobs', page: 1, per_page: DEFAULT_PER_PAGE, preload_method: nil)
-        blobs, @file_count = blobs_and_file_count(page: page, per_page: per_page, preload_method: preload_method)
-        blobs
+        @blobs, @file_count = blobs_and_file_count(page: page, per_page: per_page, preload_method: preload_method)
+        @blobs
       end
 
       def formatted_count(_scope = 'blobs')
@@ -48,7 +48,7 @@ module Search
       end
 
       def blobs_count
-        @blobs_count ||= blobs_and_file_count[0].total_count
+        @blobs_count ||= @blobs&.total_count || blobs_and_file_count(count_only: true)[0].total_count
       end
 
       # These aliases act as an adapter to the Gitlab::SearchResults
@@ -333,7 +333,9 @@ module Search
       end
 
       def use_traversal_id_queries?
-        ::Search::Zoekt.use_traversal_id_queries?(current_user)
+        ::Search::Zoekt.feature_available?(
+          :traversal_id_search, current_user, group_id: options[:group_id], project_id: options[:project_id]
+        )
       end
 
       def logger

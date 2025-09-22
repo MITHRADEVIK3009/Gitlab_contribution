@@ -85,7 +85,7 @@ GitLab is a Ruby on Rails application that runs on the following software:
 - Ruby (MRI) 3.2.5
 - Git 2.33+
 - Redis 6.0+
-- PostgreSQL 14.9+
+- PostgreSQL 16.5+
 
 For more information please see the [architecture](https://docs.gitlab.com/ee/development/architecture.html) and [requirements](https://docs.gitlab.com/ee/install/requirements.html) documentation.
 
@@ -108,6 +108,10 @@ For upgrading information please see our [update page](https://about.gitlab.com/
 ## Documentation
 
 All documentation can be found on <https://docs.gitlab.com>.
+
+## Education
+
+Get up to speed quickly with comprehensive learning resources at [GitLab University](https://university.gitlab.com).
 
 ## Getting help
 

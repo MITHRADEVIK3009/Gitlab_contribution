@@ -4,23 +4,23 @@ require 'spec_helper'
 require_relative './shared_examples/internal_events_tracking'
 
 RSpec.describe Ai::Catalog::ItemConsumers::CreateService, feature_category: :workflow_catalog do
+  include Ai::Catalog::TestHelpers
+
   let_it_be(:user) { create(:user) }
   let_it_be(:consumer_group) { create(:group, maintainers: user) }
   let_it_be(:consumer_project) { create(:project, group: consumer_group) }
 
   let_it_be(:item_project) { create(:project, developers: user) }
-  let_it_be(:item) { create(:ai_catalog_item, item_type: :flow, project: item_project) }
+  let_it_be(:item) { create(:ai_catalog_flow, public: true, project: item_project) }
 
   let(:container) { consumer_project }
-  let(:params) do
-    {
-      item: item,
-      enabled: true,
-      locked: true
-    }
-  end
+  let(:params) { { item: item } }
 
   subject(:execute) { described_class.new(container: container, current_user: user, params: params).execute }
+
+  before do
+    enable_ai_catalog
+  end
 
   it_behaves_like 'ItemConsumers::InternalEventsTracking' do
     subject { described_class.new(container: container, current_user: user, params: params) }
@@ -123,6 +123,8 @@ RSpec.describe Ai::Catalog::ItemConsumers::CreateService, feature_category: :wor
   end
 
   context 'when user is not authorized to read the catalog item' do
+    let_it_be(:item) { create(:ai_catalog_flow, public: false, project: item_project) }
+
     let(:user) do
       create(:user).tap do |user|
         consumer_project.add_maintainer(user)
@@ -133,10 +135,48 @@ RSpec.describe Ai::Catalog::ItemConsumers::CreateService, feature_category: :wor
     it_behaves_like 'a failure', 'Item does not exist, or you have insufficient permissions'
   end
 
-  context 'when the item is not a flow' do
-    let(:item) { create(:ai_catalog_item, item_type: :agent, project: item_project) }
+  context 'when the item is an agent' do
+    let(:item) { create(:ai_catalog_agent, public: true, project: item_project) }
 
-    it_behaves_like 'a failure', 'Catalog item is not a flow'
+    it 'creates a catalog item consumer with expected data' do
+      execute
+
+      expect(Ai::Catalog::ItemConsumer.last).to have_attributes(
+        project: consumer_project,
+        group: nil,
+        item: item,
+        enabled: true,
+        locked: true
+      )
+    end
+  end
+
+  context 'when the item can be seen by user but is is private to another project' do
+    let(:item) { create(:ai_catalog_flow, public: false, project: item_project) }
+
+    it_behaves_like 'a failure', 'Item is private to another project'
+  end
+
+  context 'when the item is private to the project' do
+    let(:item) { create(:ai_catalog_flow, public: false, project: consumer_project) }
+
+    it 'creates a catalog item consumer with expected data' do
+      execute
+
+      expect(Ai::Catalog::ItemConsumer.last).to have_attributes(
+        project: consumer_project,
+        group: nil,
+        item: item,
+        enabled: true,
+        locked: true
+      )
+    end
+  end
+
+  context 'when the item is private to another project, and the user does not have permission to see the item' do
+    let(:item) { create(:ai_catalog_flow, public: false) }
+
+    it_behaves_like 'a failure', 'Item does not exist, or you have insufficient permissions'
   end
 
   context 'when save fails' do

@@ -48,7 +48,10 @@ const errorResponse = {
 describe('ValidityCheck', () => {
   let wrapper;
 
-  const createWrapper = (props = {}, { apolloProvider, validityRefresh = true } = {}) => {
+  const createWrapper = (
+    props = {},
+    { apolloProvider, secretDetectionValidityChecksRefreshToken = true } = {},
+  ) => {
     wrapper = shallowMountExtended(ValidityCheck, {
       apolloProvider,
       propsData: {
@@ -57,7 +60,7 @@ describe('ValidityCheck', () => {
       },
       provide: {
         glFeatures: {
-          validityRefresh,
+          secretDetectionValidityChecksRefreshToken,
         },
       },
     });
@@ -210,6 +213,24 @@ describe('ValidityCheck', () => {
     });
   });
 
+  describe('mutation selection', () => {
+    it('calls the correct mutation when vulnerabilityId is provided (vulnerability details page)', async () => {
+      const mutationHandler = jest.fn().mockResolvedValue(successResponse);
+      const apolloProvider = createMockApollo([
+        [refreshFindingTokenStatusMutation, mutationHandler],
+      ]);
+      const vulnerabilityId = 123;
+
+      createWrapper({ vulnerabilityId }, { apolloProvider });
+
+      await findRetryButton().vm.$emit('click');
+
+      expect(mutationHandler).toHaveBeenCalledWith({
+        vulnerabilityId: `gid://gitlab/Vulnerability/${vulnerabilityId}`,
+      });
+    });
+  });
+
   describe('TokenValidityBadge', () => {
     it('renders with the correct prop', () => {
       createWrapper();
@@ -250,9 +271,9 @@ describe('ValidityCheck', () => {
     });
   });
 
-  describe('when validityRefresh feature flag is disabled', () => {
+  describe('when secretDetectionValidityChecksRefreshToken feature flag is disabled', () => {
     beforeEach(() => {
-      createWrapper({}, { validityRefresh: false });
+      createWrapper({}, { secretDetectionValidityChecksRefreshToken: false });
     });
 
     it('does not render validity refresh UI', () => {

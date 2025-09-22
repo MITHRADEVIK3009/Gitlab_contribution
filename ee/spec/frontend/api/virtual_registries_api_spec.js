@@ -69,6 +69,24 @@ describe('VirtualRegistriesApi', () => {
     });
   });
 
+  describe('removeMavenUpstreamRegistryAssociation', () => {
+    it('Removes the association between an upstream registry and a Maven virtual registry', () => {
+      const requestPath = 'virtual_registries/packages/maven/registry_upstreams';
+      const registryUpstreamId = 1;
+      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/${requestPath}/${registryUpstreamId}`;
+      const expectedParams = {
+        id: registryUpstreamId,
+      };
+      mock.onDelete(expectedUrl).reply(HTTP_STATUS_OK, 200);
+
+      return VirtualRegistryApi.removeMavenUpstreamRegistryAssociation(expectedParams).then(
+        ({ data }) => {
+          expect(data).toEqual(200);
+        },
+      );
+    });
+  });
+
   describe('deleteMavenUpstream', () => {
     it('deletes the maven upstream', () => {
       const requestPath = 'virtual_registries/packages/maven/upstreams';
@@ -82,6 +100,34 @@ describe('VirtualRegistriesApi', () => {
 
       return VirtualRegistryApi.deleteMavenUpstream(expectedParams).then(({ data }) => {
         expect(data).toEqual(expectedResponse);
+      });
+    });
+  });
+
+  describe('getMavenUpstream', () => {
+    it('fetches the maven upstream', () => {
+      const requestPath = 'virtual_registries/packages/maven/upstreams';
+      const upstreamId = '5';
+      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/${requestPath}/${upstreamId}`;
+      const expectedParams = {
+        id: upstreamId,
+      };
+      const expectResponse = {
+        id: 3,
+        name: 'test',
+        description: '',
+        group_id: 122,
+        url: 'https://gitlab.com',
+        username: '',
+        cache_validity_hours: 24,
+        metadata_cache_validity_hours: 24,
+        created_at: '2025-07-15T04:10:03.060Z',
+        updated_at: '2025-07-15T04:11:00.426Z',
+      };
+      mock.onGet(expectedUrl).reply(HTTP_STATUS_OK, expectResponse);
+
+      return VirtualRegistryApi.getMavenUpstream(expectedParams).then(({ data }) => {
+        expect(data).toEqual(expectResponse);
       });
     });
   });
@@ -113,6 +159,36 @@ describe('VirtualRegistriesApi', () => {
       mock.onGet(expectedUrl).reply(HTTP_STATUS_OK, expectResponse);
 
       return VirtualRegistryApi.getMavenUpstreamCacheEntries(expectedParams).then(({ data }) => {
+        expect(data).toEqual(expectResponse);
+      });
+    });
+  });
+
+  describe('getMavenUpstreamRegistriesList', () => {
+    it('fetches the maven upstreams for top-level group', () => {
+      const requestPath = 'virtual_registries/packages/maven/upstreams';
+      const groupPath = 'full-path';
+      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/groups/${groupPath}/-/${requestPath}`;
+      const expectedParams = {
+        id: groupPath,
+      };
+      const expectResponse = [
+        {
+          id: 3,
+          name: 'test',
+          description: '',
+          group_id: 122,
+          url: 'https://gitlab.com',
+          username: '',
+          cache_validity_hours: 24,
+          metadata_cache_validity_hours: 24,
+          created_at: '2025-07-15T04:10:03.060Z',
+          updated_at: '2025-07-15T04:11:00.426Z',
+        },
+      ];
+      mock.onGet(expectedUrl).reply(HTTP_STATUS_OK, expectResponse);
+
+      return VirtualRegistryApi.getMavenUpstreamRegistriesList(expectedParams).then(({ data }) => {
         expect(data).toEqual(expectResponse);
       });
     });
@@ -169,6 +245,48 @@ describe('VirtualRegistriesApi', () => {
 
       expect(data).toEqual([]);
       expect(axios.delete).toHaveBeenCalledWith(expectedUrl);
+    });
+  });
+
+  describe('testMavenUpstream', () => {
+    it('calls test endpoint with parameters', () => {
+      const requestPath = 'virtual_registries/packages/maven/upstreams/test';
+      const groupPath = 'full-path';
+      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/groups/${groupPath}/-/${requestPath}`;
+
+      const expectedParams = {
+        id: groupPath,
+        url: 'https://gitlab.com',
+        username: 'test-user',
+        password: 'test-password',
+      };
+      const expectedResponse = {
+        success: true,
+      };
+      mock.onPost(expectedUrl).reply(HTTP_STATUS_OK, expectedResponse);
+
+      return VirtualRegistryApi.testMavenUpstream(expectedParams).then(({ data }) => {
+        expect(data).toEqual(expectedResponse);
+      });
+    });
+  });
+
+  describe('testExistingMavenUpstream', () => {
+    it('calls test endpoint of existing upstream', () => {
+      const requestPath = 'virtual_registries/packages/maven/upstreams';
+      const upstreamId = '5';
+      const expectedUrl = `${dummyUrlRoot}/api/${dummyApiVersion}/${requestPath}/${upstreamId}/test`;
+      const expectedParams = {
+        id: upstreamId,
+      };
+      const expectedResponse = {
+        success: true,
+      };
+      mock.onGet(expectedUrl).reply(HTTP_STATUS_OK, expectedResponse);
+
+      return VirtualRegistryApi.testExistingMavenUpstream(expectedParams).then(({ data }) => {
+        expect(data).toEqual(expectedResponse);
+      });
     });
   });
 });

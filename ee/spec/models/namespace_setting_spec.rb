@@ -373,6 +373,33 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
     it { is_expected.to contain_exactly(setting_1) }
   end
 
+  describe '#duo_default_on?' do
+    it 'returns true when duo_availability is "default_on"' do
+      setting.duo_availability = "default_on"
+
+      expect(setting.duo_default_on?).to be true
+    end
+
+    it 'returns false when not set to "default_on"' do
+      setting.duo_availability = "default_off"
+
+      expect(setting.duo_default_on?).to be false
+    end
+  end
+
+  describe '#duo_default_off?' do
+    it 'returns true when duo_availability is "default_off"' do
+      setting.duo_availability = "default_off"
+
+      expect(setting.duo_default_off?).to be true
+    end
+
+    it 'returns false when not set to "default_off"' do
+      setting.duo_availability = "default_on"
+      expect(setting.duo_default_off?).to be false
+    end
+  end
+
   describe '#prevent_forking_outside_group?' do
     context 'with feature available' do
       before do
@@ -578,6 +605,26 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
       it 'returns the expected response' do
         expect(setting.duo_features_enabled).to be duo_features_enabled_expectation
         expect(setting.lock_duo_features_enabled).to be lock_duo_features_enabled_expectation
+      end
+    end
+  end
+
+  describe '#duo_remote_flows_availability=' do
+    using RSpec::Parameterized::TableSyntax
+
+    where(:duo_remote_flows_availability, :duo_remote_flows_enabled_expectation, :lock_duo_remote_flows_enabled_expectation) do
+      true  | true  | false
+      false | false | true
+    end
+
+    with_them do
+      before do
+        setting.duo_remote_flows_availability = duo_remote_flows_availability
+      end
+
+      it 'returns the expected response' do
+        expect(setting.duo_remote_flows_enabled).to be duo_remote_flows_enabled_expectation
+        expect(setting.lock_duo_remote_flows_enabled).to be lock_duo_remote_flows_enabled_expectation
       end
     end
   end
@@ -852,5 +899,10 @@ RSpec.describe NamespaceSetting, feature_category: :groups_and_projects, type: :
 
       it { is_expected.to eq(expected_opt_in_status) }
     end
+  end
+
+  describe '#duo_remote_flows_enabled' do
+    it_behaves_like 'a cascading namespace setting boolean attribute',
+      settings_attribute_name: :duo_remote_flows_enabled
   end
 end

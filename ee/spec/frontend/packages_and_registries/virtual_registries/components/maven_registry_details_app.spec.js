@@ -2,20 +2,25 @@ import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import { GlAlert } from '@gitlab/ui';
 import createMockApollo from 'helpers/mock_apollo_helper';
-import { shallowMountExtended, mountExtended } from 'helpers/vue_test_utils_helper';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import MavenRegistryDetailsApp from 'ee/packages_and_registries/virtual_registries/components/maven_registry_details_app.vue';
 import CrudComponent from '~/vue_shared/components/crud_component.vue';
+import AddUpstream from 'ee/packages_and_registries/virtual_registries/components/add_upstream.vue';
+import LinkUpstreamForm from 'ee/packages_and_registries/virtual_registries/components/link_upstream_form.vue';
 import RegistryUpstreamItem from 'ee/packages_and_registries/virtual_registries/components/registry_upstream_item.vue';
 import RegistryUpstreamForm from 'ee/packages_and_registries/virtual_registries/components/registry_upstream_form.vue';
 import { captureException } from 'ee/packages_and_registries/virtual_registries/sentry_utils';
 import createUpstreamRegistryMutation from 'ee/packages_and_registries/virtual_registries/graphql/mutations/create_maven_upstream.mutation.graphql';
 import {
+  associateMavenUpstreamWithVirtualRegistry,
   deleteMavenUpstreamCache,
   deleteMavenRegistryCache,
+  getMavenUpstreamRegistriesList,
+  removeMavenUpstreamRegistryAssociation,
   updateMavenRegistryUpstreamPosition,
 } from 'ee/api/virtual_registries_api';
-import { mavenVirtualRegistry } from '../mock_data';
+import { mavenVirtualRegistry, upstreamsResponse, multipleUpstreamsResponse } from '../mock_data';
 
 jest.mock('ee/api/virtual_registries_api');
 jest.mock('ee/packages_and_registries/virtual_registries/sentry_utils');
@@ -46,6 +51,7 @@ describe('MavenRegistryDetailsApp', () => {
     username: '',
     password: '',
     cacheValidityHours: 24,
+    metadataCacheValidityHours: 24,
   };
 
   const createUpstreamSuccessHandler = jest.fn().mockResolvedValue({
@@ -74,32 +80,30 @@ describe('MavenRegistryDetailsApp', () => {
   const errorHandler = jest.fn().mockRejectedValue(mockGraphQLError);
   const showToastSpy = jest.fn();
 
-  const findAddUpstreamButton = () => wrapper.findByTestId('add-upstream-button');
+  const findAddUpstream = () => wrapper.findComponent(AddUpstream);
   const findClearRegistryCacheButton = () => wrapper.findByTestId('clear-registry-cache-button');
   const findCrudComponent = () => wrapper.findComponent(CrudComponent);
   const findClearRegistryCacheModal = () => wrapper.findByTestId('clear-registry-cache-modal');
   const findClearUpstreamCacheModal = () => wrapper.findByTestId('clear-upstream-cache-modal');
   const findCreateUpstreamForm = () => wrapper.findComponent(RegistryUpstreamForm);
+  const findLinkUpstreamForm = () => wrapper.findComponent(LinkUpstreamForm);
   const findCreateUpstreamErrorAlert = () => wrapper.findComponent(GlAlert);
   const findUpstreamItems = () => wrapper.findAllComponents(RegistryUpstreamItem);
   const findUpdateActionErrorAlert = () => wrapper.findByTestId('update-action-error-alert');
 
-  const createComponent = ({
-    mountFn = shallowMountExtended,
-    props = {},
-    provide = {},
-    handlers = [],
-    stubs = {},
-  } = {}) => {
-    wrapper = mountFn(MavenRegistryDetailsApp, {
+  const createComponent = ({ props = {}, glAbilities = {}, handlers = [], stubs = {} } = {}) => {
+    wrapper = shallowMountExtended(MavenRegistryDetailsApp, {
       apolloProvider: createMockApollo(handlers),
       propsData: {
         ...defaultProps,
         ...props,
       },
       provide: {
-        ...defaultProvide,
-        ...provide,
+        groupPath: 'full-path',
+        glAbilities: {
+          ...defaultProvide.glAbilities,
+          ...glAbilities,
+        },
       },
       stubs: {
         CrudComponent,
@@ -113,9 +117,24 @@ describe('MavenRegistryDetailsApp', () => {
     });
   };
 
+  beforeEach(() => {
+    getMavenUpstreamRegistriesList.mockResolvedValue(upstreamsResponse);
+  });
+
+  it('sets components to loading', () => {
+    createComponent({ props: { loading: true } });
+
+    expect(findCrudComponent().props('isLoading')).toBe(true);
+    expect(findAddUpstream().props('loading')).toBe(true);
+  });
+
   describe('component rendering', () => {
     beforeEach(() => {
       createComponent();
+    });
+
+    it('calls getMavenUpstreamRegistriesList API', () => {
+      expect(getMavenUpstreamRegistriesList).toHaveBeenCalledWith({ id: 'full-path' });
     });
 
     it('renders the Crud component with correct props', () => {
@@ -123,19 +142,16 @@ describe('MavenRegistryDetailsApp', () => {
         title: 'Upstreams',
         icon: 'infrastructure-registry',
         count: defaultProps.upstreams.length,
+        isLoading: false,
       });
     });
 
-    it('renders `Add upstream` button', () => {
-      expect(findAddUpstreamButton().exists()).toBe(true);
+    it('renders `Clear all caches` button', () => {
+      expect(findClearRegistryCacheButton().exists()).toBe(true);
     });
 
-    it('does not show `Add upstream` button when user does not have ability', () => {
-      createComponent({
-        provide: { glAbilities: { createVirtualRegistry: false } },
-      });
-
-      expect(findAddUpstreamButton().exists()).toBe(false);
+    it('renders AddUpstreamAction component with `canLink` set to false', () => {
+      expect(findAddUpstream().props('canLink')).toBe(false);
     });
 
     it('renders the upstreams and passes correct props to each', () => {
@@ -147,18 +163,23 @@ describe('MavenRegistryDetailsApp', () => {
       });
     });
 
-    it('shows create form when `Add upstream` button is clicked', async () => {
-      createComponent({
-        mountFn: mountExtended,
-        stubs: {
-          RegistryUpstreamItem: true,
-          RegistryUpstreamForm,
-        },
+    describe('when AddUpstreamAction component emits create event', () => {
+      beforeEach(() => {
+        findAddUpstream().vm.$emit('create');
       });
-      await findAddUpstreamButton().trigger('click');
 
-      expect(findCreateUpstreamForm().exists()).toBe(true);
-      expect(findAddUpstreamButton().props('disabled')).toBe(true);
+      it('shows create upstream form', () => {
+        expect(findCreateUpstreamForm().exists()).toBe(true);
+        expect(findLinkUpstreamForm().exists()).toBe(false);
+        expect(findAddUpstream().props('disabled')).toBe(true);
+      });
+
+      it('hides create form when form emits cancel event', async () => {
+        await findCreateUpstreamForm().vm.$emit('cancel');
+
+        expect(findCreateUpstreamForm().exists()).toBe(false);
+        expect(findAddUpstream().props('disabled')).toBe(false);
+      });
     });
 
     it('hides the registry clear cache modal', () => {
@@ -170,18 +191,108 @@ describe('MavenRegistryDetailsApp', () => {
     });
   });
 
+  describe('when user does not have ability to create', () => {
+    beforeEach(() => {
+      createComponent({
+        glAbilities: { createVirtualRegistry: false },
+      });
+    });
+
+    it('does not render AddUpstreamAction component', () => {
+      expect(findAddUpstream().exists()).toBe(false);
+    });
+  });
+
+  describe('when user does not have ability to update', () => {
+    beforeEach(() => {
+      createComponent({
+        glAbilities: { updateVirtualRegistry: false },
+      });
+    });
+
+    it('does not call getMavenUpstreamRegistriesList API', () => {
+      expect(getMavenUpstreamRegistriesList).not.toHaveBeenCalled();
+    });
+
+    it('does not show `Clear all caches` button', () => {
+      expect(findClearRegistryCacheButton().exists()).toBe(false);
+    });
+
+    it('renders AddUpstreamAction component with `canLink` set to false', () => {
+      expect(findAddUpstream().props('canLink')).toBe(false);
+    });
+  });
+
+  describe('when there are group level upstreams & registry has no upstreams', () => {
+    beforeEach(() => {
+      createComponent({
+        props: {
+          upstreams: [],
+        },
+      });
+    });
+
+    it('does not show `Clear all caches` button', () => {
+      expect(findClearRegistryCacheButton().exists()).toBe(false);
+    });
+
+    it('renders AddUpstreamAction component with `canLink` set to true', () => {
+      expect(findAddUpstream().props('canLink')).toBe(true);
+    });
+
+    describe('when AddUpstreamAction component emits link event', () => {
+      beforeEach(() => {
+        findAddUpstream().vm.$emit('link');
+      });
+
+      it('shows link form', () => {
+        expect(findLinkUpstreamForm().props('linkedUpstreams')).toStrictEqual([]);
+        expect(findLinkUpstreamForm().props('initialUpstreams')).toStrictEqual(
+          upstreamsResponse.data,
+        );
+        expect(findLinkUpstreamForm().props('upstreamsCount')).toBe(1);
+        expect(findCreateUpstreamForm().exists()).toBe(false);
+        expect(findAddUpstream().props('disabled')).toBe(true);
+      });
+
+      it('hides create form when form emits cancel event', async () => {
+        await findLinkUpstreamForm().vm.$emit('cancel');
+
+        expect(findLinkUpstreamForm().exists()).toBe(false);
+        expect(findAddUpstream().props('disabled')).toBe(false);
+      });
+    });
+  });
+
+  describe('when there are group level upstreams & registry has upstreams', () => {
+    const registryUpstreams = [upstreams[0]];
+
+    const response = multipleUpstreamsResponse;
+    beforeEach(() => {
+      getMavenUpstreamRegistriesList.mockResolvedValue(response);
+      createComponent({
+        props: {
+          upstreams: registryUpstreams,
+        },
+      });
+    });
+
+    it('when link form is shown, sets the upstream options correctly', async () => {
+      await findAddUpstream().vm.$emit('link');
+
+      expect(findLinkUpstreamForm().props('initialUpstreams')).toStrictEqual(response.data);
+      expect(findLinkUpstreamForm().props('linkedUpstreams')).toStrictEqual(registryUpstreams);
+      expect(findLinkUpstreamForm().props('upstreamsCount')).toBe(2);
+    });
+  });
+
   describe('create upstream action', () => {
     it('emits createUpstream on successful form submission', async () => {
       createComponent({
         handlers: [[createUpstreamRegistryMutation, createUpstreamSuccessHandler]],
-        mountFn: mountExtended,
-        stubs: {
-          RegistryUpstreamItem: true,
-          RegistryUpstreamForm,
-        },
       });
 
-      await findAddUpstreamButton().trigger('click');
+      await findAddUpstream().vm.$emit('create');
 
       await findCreateUpstreamForm().vm.$emit('submit', upstream);
 
@@ -204,14 +315,9 @@ describe('MavenRegistryDetailsApp', () => {
       it('renders alert with message', async () => {
         createComponent({
           handlers: [[createUpstreamRegistryMutation, createUpstreamErrorHandler]],
-          mountFn: mountExtended,
-          stubs: {
-            RegistryUpstreamItem: true,
-            RegistryUpstreamForm,
-          },
         });
 
-        await findAddUpstreamButton().trigger('click');
+        await findAddUpstream().vm.$emit('create');
 
         await findCreateUpstreamForm().vm.$emit('submit', upstream);
 
@@ -228,14 +334,9 @@ describe('MavenRegistryDetailsApp', () => {
       it('sends an error to Sentry', async () => {
         createComponent({
           handlers: [[createUpstreamRegistryMutation, errorHandler]],
-          mountFn: mountExtended,
-          stubs: {
-            RegistryUpstreamItem: true,
-            RegistryUpstreamForm,
-          },
         });
 
-        await findAddUpstreamButton().trigger('click');
+        await findAddUpstream().vm.$emit('create');
 
         await findCreateUpstreamForm().vm.$emit('submit', upstream);
 
@@ -254,6 +355,61 @@ describe('MavenRegistryDetailsApp', () => {
     });
   });
 
+  describe('link upstream action', () => {
+    const upstreamId = upstreamsResponse.data[0].id;
+    beforeEach(() => {
+      associateMavenUpstreamWithVirtualRegistry.mockReset();
+    });
+
+    describe('when API succeeds', () => {
+      beforeEach(async () => {
+        associateMavenUpstreamWithVirtualRegistry.mockResolvedValue();
+        createComponent();
+        await findAddUpstream().vm.$emit('link');
+        findLinkUpstreamForm().vm.$emit('submit', upstreamId);
+      });
+
+      it('calls the right arguments', () => {
+        expect(associateMavenUpstreamWithVirtualRegistry).toHaveBeenCalledWith({
+          registryId: 1,
+          upstreamId: 3,
+        });
+      });
+
+      it('shows success toast and emits `upstreamLinked` event', async () => {
+        await waitForPromises();
+
+        expect(showToastSpy).toHaveBeenCalledWith(
+          'Upstream added to virtual registry successfully.',
+        );
+        expect(wrapper.emitted('upstreamLinked')).toHaveLength(1);
+        expect(captureException).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when API fails', () => {
+      it('shows toast with default message & reports error to Sentry', async () => {
+        const mockError = new Error();
+        associateMavenUpstreamWithVirtualRegistry.mockRejectedValue(mockError);
+        createComponent();
+        await findAddUpstream().vm.$emit('link');
+
+        findLinkUpstreamForm().vm.$emit('submit', upstreamId);
+
+        await waitForPromises();
+
+        expect(findCreateUpstreamErrorAlert().text()).toBe(
+          'Something went wrong while adding the upstream to virtual registry. Try again.',
+        );
+        expect(showToastSpy).not.toHaveBeenCalled();
+        expect(captureException).toHaveBeenCalledWith({
+          component: 'MavenRegistryDetailsApp',
+          error: mockError,
+        });
+      });
+    });
+  });
+
   describe('update upstream position action', () => {
     beforeEach(() => {
       updateMavenRegistryUpstreamPosition.mockReset();
@@ -265,10 +421,10 @@ describe('MavenRegistryDetailsApp', () => {
         createComponent();
       });
 
-      it('when direction is `down` calculates the right position', async () => {
+      it('when direction is `down` calculates the right position', () => {
         const upstreamItems = findUpstreamItems();
 
-        await upstreamItems.at(0).vm.$emit('reorderUpstream', 'down', upstreams[0]);
+        upstreamItems.at(0).vm.$emit('reorderUpstream', 'down', upstreams[0]);
 
         expect(updateMavenRegistryUpstreamPosition).toHaveBeenCalledWith({
           id: 2,
@@ -276,10 +432,10 @@ describe('MavenRegistryDetailsApp', () => {
         });
       });
 
-      it('when direction is `up`, calculates the right position', async () => {
+      it('when direction is `up`, calculates the right position', () => {
         const upstreamItems = findUpstreamItems();
 
-        await upstreamItems.at(1).vm.$emit('reorderUpstream', 'up', upstreams[1]);
+        upstreamItems.at(1).vm.$emit('reorderUpstream', 'up', upstreams[1]);
 
         expect(updateMavenRegistryUpstreamPosition).toHaveBeenCalledWith({
           id: 3,
@@ -290,7 +446,7 @@ describe('MavenRegistryDetailsApp', () => {
       it('emits upstreamReordered when successful', async () => {
         const upstreamItems = findUpstreamItems();
 
-        await upstreamItems.at(1).vm.$emit('reorderUpstream', 'up', upstreams[1]);
+        upstreamItems.at(1).vm.$emit('reorderUpstream', 'up', upstreams[1]);
 
         await waitForPromises();
 
@@ -311,7 +467,7 @@ describe('MavenRegistryDetailsApp', () => {
 
         const upstreamItems = findUpstreamItems();
 
-        await upstreamItems.at(0).vm.$emit('reorderUpstream', 'up', upstreams[0]);
+        upstreamItems.at(0).vm.$emit('reorderUpstream', 'up', upstreams[0]);
 
         await waitForPromises();
 
@@ -330,13 +486,65 @@ describe('MavenRegistryDetailsApp', () => {
 
         const upstreamItems = findUpstreamItems();
 
-        await upstreamItems.at(0).vm.$emit('reorderUpstream', 'down', upstreams[0]);
+        upstreamItems.at(0).vm.$emit('reorderUpstream', 'down', upstreams[0]);
 
         await waitForPromises();
 
         expect(findUpdateActionErrorAlert().text()).toBe(
           'Failed to update position of the upstream. Try again.',
         );
+        expect(showToastSpy).not.toHaveBeenCalled();
+        expect(captureException).toHaveBeenCalledWith({
+          component: 'MavenRegistryDetailsApp',
+          error: mockError,
+        });
+      });
+    });
+  });
+
+  describe('remove upstream action', () => {
+    const registryUpstreamAssociationId = upstreams[0].registryUpstreams[0].id;
+    beforeEach(() => {
+      removeMavenUpstreamRegistryAssociation.mockReset();
+    });
+
+    describe('when API succeeds', () => {
+      beforeEach(() => {
+        removeMavenUpstreamRegistryAssociation.mockResolvedValue();
+        createComponent();
+        const upstreamItems = findUpstreamItems();
+
+        upstreamItems.at(0).vm.$emit('removeUpstream', registryUpstreamAssociationId);
+      });
+
+      it('calls the right arguments', () => {
+        expect(removeMavenUpstreamRegistryAssociation).toHaveBeenCalledWith({
+          id: 2,
+        });
+      });
+
+      it('shows success toast and emits `upstreamRemoved` event', async () => {
+        await waitForPromises();
+
+        expect(showToastSpy).toHaveBeenCalledWith('Removed upstream from virtual registry.');
+        expect(wrapper.emitted('upstreamRemoved')).toHaveLength(1);
+        expect(captureException).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when API fails', () => {
+      it('shows toast with default message & reports error to Sentry', async () => {
+        const mockError = new Error();
+        removeMavenUpstreamRegistryAssociation.mockRejectedValue(mockError);
+        createComponent();
+
+        const upstreamItems = findUpstreamItems();
+
+        upstreamItems.at(0).vm.$emit('removeUpstream', registryUpstreamAssociationId);
+
+        await waitForPromises();
+
+        expect(findUpdateActionErrorAlert().text()).toBe('Failed to remove upstream. Try again.');
         expect(showToastSpy).not.toHaveBeenCalled();
         expect(captureException).toHaveBeenCalledWith({
           component: 'MavenRegistryDetailsApp',

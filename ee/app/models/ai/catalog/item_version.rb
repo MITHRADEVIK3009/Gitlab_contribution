@@ -4,6 +4,7 @@ module Ai
   module Catalog
     class ItemVersion < ApplicationRecord
       include SafelyChangeColumnDefault
+      include ::Ai::Catalog::Concerns::FlowVersion
 
       AGENT_SCHEMA_VERSION = 1
       FLOW_SCHEMA_VERSION = 1
@@ -12,6 +13,7 @@ module Ai
       VERSION_BUMP_MAJOR = :major
       VERSION_BUMP_MINOR = :minor
       VERSION_BUMP_PATCH = :patch
+      VERSION_BUMP_OPTIONS = [VERSION_BUMP_MAJOR, VERSION_BUMP_MINOR, VERSION_BUMP_PATCH].freeze
 
       self.table_name = "ai_catalog_item_versions"
 
@@ -21,14 +23,16 @@ module Ai
 
       validates :version, length: { maximum: 50 }
       validates :version, uniqueness: { scope: :item }
+      validates :version, format: { with: /\A\d+\.\d+\.\d+\z/ }
 
       validate :validate_json_schema
-
       validate :validate_readonly
 
       belongs_to :item, class_name: 'Ai::Catalog::Item',
         foreign_key: :ai_catalog_item_id, inverse_of: :versions, optional: false
       belongs_to :organization, class_name: 'Organizations::Organization'
+
+      has_many :dependencies, class_name: 'Ai::Catalog::ItemVersionDependency', inverse_of: :ai_catalog_item_version
 
       before_create :populate_organization
 
@@ -55,6 +59,7 @@ module Ai
 
       def version_bump(bump_level)
         return if version.nil?
+        raise ArgumentError, "unknown bump_level: #{bump_level}" unless bump_level.in?(VERSION_BUMP_OPTIONS)
 
         old_version = Gitlab::VersionInfo.parse(version)
 
@@ -65,8 +70,6 @@ module Ai
                         [old_version.major, old_version.minor + 1, 0]
                       when VERSION_BUMP_PATCH
                         [old_version.major, old_version.minor, old_version.patch + 1]
-                      else
-                        raise ArgumentError, "unknown bump_level: #{bump_level}"
                       end
 
         Gitlab::VersionInfo.new(*new_version).to_s

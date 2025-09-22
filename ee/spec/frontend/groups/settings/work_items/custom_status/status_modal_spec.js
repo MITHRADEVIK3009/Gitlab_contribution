@@ -1,7 +1,7 @@
 import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import Draggable from 'vuedraggable';
-import { GlModal, GlSprintf, GlDisclosureDropdown, GlLink } from '@gitlab/ui';
+import { GlLink, GlModal, GlSprintf, GlDisclosureDropdown, GlTooltip } from '@gitlab/ui';
 import { stubComponent } from 'helpers/stub_component';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
@@ -11,7 +11,13 @@ import StatusForm from 'ee/groups/settings/work_items/custom_status/status_form.
 import WorkItemStateBadge from '~/work_items/components/work_item_state_badge.vue';
 import lifecycleUpdateMutation from 'ee/groups/settings/work_items/custom_status/lifecycle_update.mutation.graphql';
 import namespaceMetadataQuery from 'ee/groups/settings/work_items/custom_status/namespace_metadata.query.graphql';
-import { mockNamespaceMetadata, deleteStatusErrorResponse } from '../mock_data';
+import namespaceStatusesQuery from 'ee/groups/settings/work_items/custom_status/namespace_statuses.query.graphql';
+import {
+  mockNamespaceMetadata,
+  deleteStatusErrorResponse,
+  mockStatusesResponse,
+  statusCounts,
+} from '../mock_data';
 
 Vue.use(VueApollo);
 
@@ -64,6 +70,23 @@ describe('StatusLifecycleModal', () => {
         __typename: 'WorkItemStatus',
       },
     ],
+    statusCounts: [
+      {
+        status: { id: 'status-1', __typename: 'WorkItemStatus' },
+        count: null,
+        __typename: 'WorkItemStatusCount',
+      },
+      {
+        status: { id: 'status-2', __typename: 'WorkItemStatus' },
+        count: '1',
+        __typename: 'WorkItemStatusCount',
+      },
+      {
+        status: { id: 'status-3', __typename: 'WorkItemStatus' },
+        count: '999+',
+        __typename: 'WorkItemStatusCount',
+      },
+    ],
     defaultOpenStatus: {
       id: 'status-1',
       name: 'Open',
@@ -110,10 +133,13 @@ describe('StatusLifecycleModal', () => {
 
   const findModal = () => wrapper.findComponent(GlModal);
   const findStatusInfo = () => wrapper.findByTestId('status-info-alert');
+  const findLifecycleInfo = () => wrapper.findAllByTestId('lifecycle-info');
   const findConfirmationModal = () => wrapper.findByTestId('remove-status-confirmation-modal');
   const findIssuesPathLink = () => wrapper.findComponent(GlLink);
   const findCategorySection = (category) => wrapper.findByTestId(`category-${category}`);
   const findStatusBadges = () => wrapper.findAllByTestId('status-badge');
+  const findStatusCountLinks = () => wrapper.findAllByTestId('status-count-link');
+  const findGlTooltip = () => wrapper.findComponent(GlTooltip);
   const findHelpPageLink = () => wrapper.findByTestId('help-page-link');
   const findDefaultStatusBadges = () => wrapper.findAllByTestId('default-status-badge');
   const findStatusForm = () => wrapper.findComponent(StatusForm);
@@ -131,6 +157,7 @@ describe('StatusLifecycleModal', () => {
 
   const updateLifecycleHandler = jest.fn().mockResolvedValue(mockUpdateResponse);
   const metadataQueryHandler = jest.fn().mockResolvedValue(mockNamespaceMetadata);
+  const statusesQueryHandler = jest.fn().mockResolvedValue(mockStatusesResponse);
 
   const addStatus = async (save = true) => {
     const addButton = findCategorySection('triage').find('[data-testid="add-status-button"]');
@@ -170,10 +197,12 @@ describe('StatusLifecycleModal', () => {
     props = {},
     lifecycle = mockLifecycle,
     updateHandler = updateLifecycleHandler,
+    workItemStatusMvc2Enabled = true,
   } = {}) => {
     mockApollo = createMockApollo([
       [lifecycleUpdateMutation, updateHandler],
       [namespaceMetadataQuery, metadataQueryHandler],
+      [namespaceStatusesQuery, statusesQueryHandler],
     ]);
 
     wrapper = shallowMountExtended(StatusLifecycleModal, {
@@ -183,6 +212,11 @@ describe('StatusLifecycleModal', () => {
         lifecycle,
         fullPath: 'group/project',
         ...props,
+      },
+      provide: {
+        glFeatures: {
+          workItemStatusMvc2: workItemStatusMvc2Enabled,
+        },
       },
       stubs: {
         GlModal,
@@ -216,10 +250,20 @@ describe('StatusLifecycleModal', () => {
       expect(findModal().props('visible')).toBe(true);
     });
 
-    it('shows status info alert with work item types', () => {
+    it('shows status info alert with work item types when FF `work_item_status_mvc2` is disabled', () => {
+      createComponent({ workItemStatusMvc2Enabled: false });
+
       expect(findStatusInfo().exists()).toBe(true);
+      expect(findLifecycleInfo().exists()).toBe(false);
       expect(findStatusInfo().text()).toContain('Issue');
       expect(findStatusInfo().text()).toContain('Task');
+    });
+
+    it('shows lifecycle name and status info when the FF `work_item_status_mvc2` is enabled', () => {
+      createComponent({ workItemStatusMvc2Enabled: true });
+
+      expect(findStatusInfo().exists()).toBe(false);
+      expect(findLifecycleInfo().exists()).toBe(true);
     });
 
     it('displays statuses grouped by category', () => {
@@ -264,6 +308,23 @@ describe('StatusLifecycleModal', () => {
     });
   });
 
+  describe('statuses of the namespace', () => {
+    it('fetches statuses of the namespace on load', async () => {
+      createComponent();
+      await waitForPromises();
+
+      expect(statusesQueryHandler).toHaveBeenCalled();
+    });
+
+    it('does not fetch the statuses of the namespace when the MVC2 FF is off', async () => {
+      createComponent({ workItemStatusMvc2Enabled: false });
+
+      await waitForPromises();
+
+      expect(statusesQueryHandler).not.toHaveBeenCalled();
+    });
+  });
+
   describe('modal visibility', () => {
     it('emits close event when modal is hidden', () => {
       createComponent();
@@ -293,6 +354,24 @@ describe('StatusLifecycleModal', () => {
 
       expect(findStatusForm().exists()).toBe(true);
       expect(findStatusForm().props('isEditing')).toBe(false);
+    });
+
+    it('passes the `statuses` to the statusform excluding the current lifecycle', async () => {
+      const addButton = findCategorySection('triage').find('[data-testid="add-status-button"]');
+
+      addButton.vm.$emit('click');
+      await nextTick();
+
+      const statusPropNames = findStatusForm()
+        .props('statuses')
+        .map((item) => item.name);
+      const currentLifecycleStatusNames = mockLifecycle.statuses.map((item) => item.name);
+
+      const overlappingStatusNames = statusPropNames.filter((name) =>
+        currentLifecycleStatusNames.includes(name),
+      );
+
+      expect(overlappingStatusNames).toEqual([]);
     });
 
     it('pre-fills color based on category when adding status', async () => {
@@ -516,6 +595,7 @@ describe('StatusLifecycleModal', () => {
             __typename: 'WorkItemStatus',
           },
         ],
+        statusCounts,
         __typename: 'WorkItemLifecycle',
       };
 
@@ -707,6 +787,7 @@ describe('StatusLifecycleModal', () => {
             __typename: 'WorkItemStatus',
           },
         ],
+        statusCounts,
         __typename: 'WorkItemLifecycle',
       };
 
@@ -815,6 +896,51 @@ describe('StatusLifecycleModal', () => {
             defaultOpenStatusIndex: 1,
           }),
         });
+      });
+    });
+  });
+
+  describe('status counts', () => {
+    describe('when `workItemStatusMvc2` FF is true', () => {
+      beforeEach(async () => {
+        createComponent({ workItemStatusMvc2Enabled: true });
+        await waitForPromises();
+      });
+
+      it('renders status count links', () => {
+        expect(findStatusCountLinks()).toHaveLength(3);
+        expect(findStatusCountLinks().at(0).text()).toBe('0 items');
+        expect(findStatusCountLinks().at(0).attributes('href')).toBe(
+          '/groups/gitlab-org/-/issues?status=Open',
+        );
+        expect(findStatusCountLinks().at(1).text()).toBe('1 item');
+        expect(findStatusCountLinks().at(1).attributes('href')).toBe(
+          '/groups/gitlab-org/-/issues?status=In Progress',
+        );
+        expect(findStatusCountLinks().at(2).text()).toBe('999+ items');
+        expect(findStatusCountLinks().at(2).attributes('href')).toBe(
+          '/groups/gitlab-org/-/issues?status=Done',
+        );
+      });
+
+      it('renders tooltip', () => {
+        expect(findGlTooltip().text()).toContain('View items');
+        expect(findGlTooltip().text()).toContain('Items from archived projects will not be shown.');
+      });
+    });
+
+    describe('when `workItemStatusMvc2` FF is false', () => {
+      beforeEach(async () => {
+        createComponent({ workItemStatusMvc2Enabled: false });
+        await waitForPromises();
+      });
+
+      it('does not render status count links', () => {
+        expect(findStatusCountLinks()).toHaveLength(0);
+      });
+
+      it('does not render tooltip', () => {
+        expect(findGlTooltip().exists()).toBe(false);
       });
     });
   });

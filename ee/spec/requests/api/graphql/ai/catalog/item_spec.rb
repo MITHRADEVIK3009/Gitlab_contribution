@@ -3,6 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe 'getting an AI catalog item', :with_current_organization, feature_category: :workflow_catalog do
+  include Ai::Catalog::TestHelpers
   include GraphqlHelpers
 
   let_it_be(:project) { create(:project) }
@@ -21,6 +22,7 @@ RSpec.describe 'getting an AI catalog item', :with_current_organization, feature
         createdAt
         releasedAt
         released
+        humanVersionName
         versionName
         ... on AiCatalogFlowVersion {
           steps {
@@ -64,6 +66,10 @@ RSpec.describe 'getting an AI catalog item', :with_current_organization, feature
     GRAPHQL
   end
 
+  before do
+    enable_ai_catalog
+  end
+
   shared_examples 'a successful query' do
     it 'returns the AI catalog item with its versions' do
       post_graphql(query, current_user: current_user)
@@ -94,7 +100,8 @@ RSpec.describe 'getting an AI catalog item', :with_current_organization, feature
                 'updatedAt' => latest_version.updated_at.iso8601,
                 'releasedAt' => latest_version.release_date&.iso8601,
                 'released' => latest_version.released?,
-                'versionName' => latest_version.human_version,
+                'versionName' => latest_version.version,
+                'humanVersionName' => latest_version.human_version,
                 'createdAt' => latest_version.created_at.iso8601
               )
             )

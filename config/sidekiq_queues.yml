@@ -37,6 +37,8 @@
   - 1
 - - ai_active_context_code_saas_initial_indexing_event
   - 1
+- - ai_duo_workflows_update_workflow_status_event
+  - 1
 - - ai_knowledge_graph_indexing_task
   - 1
 - - ai_repository_xray_scan_dependencies
@@ -125,10 +127,6 @@
   - 2
 - - auto_merge
   - 3
-- - background_migration
-  - 1
-- - background_migration_ci_database
-  - 1
 - - batched_background_migrations
   - 1
 - - batched_git_ref_updates_project_cleanup
@@ -250,6 +248,8 @@
 - - ci_upstream_projects_subscriptions_cleanup
   - 1
 - - ci_user_cancel_pipeline
+  - 1
+- - ci_workloads_update_workload_status_event
   - 1
 - - click_house_buffer_sync
   - 1
@@ -631,8 +631,6 @@
   - 1
 - - merge_requests_audit_update_status_check_response
   - 1
-- - merge_requests_capture_suggested_reviewers_accepted
-  - 1
 - - merge_requests_cleanup_ref
   - 1
 - - merge_requests_close_issue
@@ -649,8 +647,6 @@
   - 1
 - - merge_requests_execute_approval_hooks
   - 1
-- - merge_requests_fetch_suggested_reviewers
-  - 1
 - - merge_requests_handle_assignees_change
   - 1
 - - merge_requests_mergeability_check_batch
@@ -666,6 +662,8 @@
 - - merge_requests_process_draft_note_published
   - 1
 - - merge_requests_process_merge_audit_event
+  - 1
+- - merge_requests_refresh_web_hooks
   - 1
 - - merge_requests_remove_user_approval_rules
   - 1
@@ -773,8 +771,6 @@
   - 1
 - - projects_delete_branch
   - 1
-- - projects_deregister_suggested_reviewers_project
-  - 1
 - - projects_finalize_project_statistics_refresh
   - 1
 - - projects_forks_sync
@@ -804,8 +800,6 @@
 - - projects_record_target_platforms
   - 1
 - - projects_refresh_build_artifacts_size_statistics
-  - 1
-- - projects_register_suggested_reviewers_project
   - 1
 - - projects_repository_destroy
   - 1
@@ -933,6 +927,8 @@
   - 1
 - - search_zoekt_update_index_used_storage_bytes_event
   - 1
+- - secrets_management_deprovision_project_secrets_manager
+  - 1
 - - secrets_management_provision_project_secrets_manager
   - 1
 - - security_analyzer_namespace_statuses_adjustment
@@ -950,6 +946,10 @@
 - - security_analyzers_status_schedule_setting_changed_update
   - 1
 - - security_analyzers_status_setting_changed_update
+  - 1
+- - security_attributes_cleanup_batch
+  - 1
+- - security_attributes_cleanup_schedule
   - 1
 - - security_collect_policies_limit_audit_events
   - 1
@@ -989,6 +989,8 @@
   - 1
 - - security_policies_project_transfer
   - 1
+- - security_policies_scheduled_scans_not_enforced_audit
+  - 1
 - - security_policies_skip_pipelines_audit
   - 1
 - - security_process_scan_result_policy
@@ -1008,6 +1010,8 @@
 - - security_scan_result_policies_delete_scan_result_policy_reads
   - 1
 - - security_scan_result_policies_fallback_behavior_tracking
+  - 1
+- - security_scan_result_policies_process_pipeline_completion
   - 1
 - - security_scan_result_policies_sync_any_merge_request_approval_rules
   - 1
@@ -1050,6 +1054,10 @@
 - - security_unenforceable_policy_rules_notification
   - 1
 - - security_unenforceable_policy_rules_pipeline_notification
+  - 1
+- - security_vulnerability_scanning_process_sbom_scan
+  - 1
+- - security_vulnerability_scanning_process_sbom_scan_throttled
   - 1
 - - service_desk_email_receiver
   - 2
@@ -1151,6 +1159,10 @@
   - 1
 - - work_items_import_work_items_csv
   - 1
+- - work_items_process_group_transfer_events
+  - 1
+- - work_items_process_project_transfer_events
+  - 1
 - - work_items_rolledup_dates_bulk_update_handler
   - 1
 - - work_items_rolledup_dates_update_milestone_related_work_item_dates_event_handler
@@ -1160,6 +1172,8 @@
 - - work_items_rolledup_dates_update_rolledup_dates
   - 1
 - - work_items_rolledup_dates_update_rolledup_dates_event_handler
+  - 1
+- - work_items_update_namespace_traversal_ids
   - 1
 - - work_items_update_parent_objectives_progress
   - 1

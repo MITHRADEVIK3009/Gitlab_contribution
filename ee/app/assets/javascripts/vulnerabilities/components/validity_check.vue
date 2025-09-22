@@ -26,7 +26,13 @@ export default {
     },
     vulnerabilityId: {
       type: Number,
-      required: true,
+      required: false,
+      default: null,
+    },
+    securityFindingUuid: {
+      type: String,
+      required: false,
+      default: null,
     },
   },
   data() {
@@ -43,6 +49,26 @@ export default {
     tokenValidityStatus() {
       return this.latestStatus || this.findingTokenStatus?.status || 'unknown';
     },
+    isVulnerabilityDetailsPage() {
+      return Boolean(this.vulnerabilityId);
+    },
+    mutation() {
+      if (this.isVulnerabilityDetailsPage) {
+        return refreshFindingTokenStatusMutation;
+      }
+
+      // Replace with actual GraphQL mutation in %18.5
+      // https://gitlab.com/gitlab-org/gitlab/-/issues/556929
+      return null;
+    },
+    mutationVariables() {
+      if (this.isVulnerabilityDetailsPage) {
+        return {
+          vulnerabilityId: convertToGraphQLId(TYPENAME_VULNERABILITY, this.vulnerabilityId),
+        };
+      }
+      return { securityFindingUuid: this.securityFindingUuid };
+    },
   },
   methods: {
     async refreshValidityCheck() {
@@ -50,10 +76,8 @@ export default {
 
       try {
         const { data } = await this.$apollo.mutate({
-          mutation: refreshFindingTokenStatusMutation,
-          variables: {
-            vulnerabilityId: convertToGraphQLId(TYPENAME_VULNERABILITY, this.vulnerabilityId),
-          },
+          mutation: this.mutation,
+          variables: this.mutationVariables,
         });
 
         const { errors, findingTokenStatus } = data?.refreshFindingTokenStatus || {};
@@ -90,8 +114,8 @@ export default {
 <template>
   <span>
     <token-validity-badge :status="tokenValidityStatus" />
-    <div v-if="glFeatures.validityRefresh" class="gl-mt-4">
-      <span class="gl-font-sm gl-ml-2 gl-mr-2" data-testid="validity-last-checked">
+    <div v-if="glFeatures.secretDetectionValidityChecksRefreshToken" class="gl-mt-4 gl-text-sm">
+      <span class="gl-mr-2" data-testid="validity-last-checked">
         {{ s__('VulnerabilityManagement|Last checked:') }}
         <span class="gl-inline-block gl-min-w-[5.2rem]">
           <template v-if="lastCheckedAt"><time-ago-tooltip :time="lastCheckedAt" /></template>
@@ -100,6 +124,7 @@ export default {
       </span>
       <gl-button
         id="vulnerability-validity-check-button"
+        :disabled="!mutation"
         :loading="isLoading"
         category="tertiary"
         size="small"

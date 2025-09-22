@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
+  incident_url = 'https://gitlab.com/gitlab-org/quality/engineering-productivity/master-broken-incidents/-/issues/15782'
+
   include_context 'with work item request context EE'
 
   let(:current_user) { guest }
@@ -389,14 +391,16 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
               end
 
               context 'with custom status' do
-                let_it_be(:lifecycle) do
+                let!(:lifecycle) do
                   create(:work_item_custom_lifecycle, namespace: namespace, default_open_status: custom_status)
                 end
 
-                it 'returns custom status data' do
+                before do
                   create(:work_item_type_custom_lifecycle,
                     lifecycle: lifecycle, work_item_type: work_item.work_item_type, namespace: namespace)
+                end
 
+                it 'returns custom status data' do
                   current_status = create(:work_item_current_status, :custom, custom_status: custom_status,
                     work_item: work_item)
 
@@ -417,6 +421,47 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
                       )
                     )
                   )
+                end
+
+                context 'when mapping exists' do
+                  let_it_be(:custom_status) { create(:work_item_custom_status, namespace: namespace) }
+                  let_it_be(:new_custom_status) do
+                    create(:work_item_custom_status,
+                      namespace: namespace,
+                      converted_from_system_defined_status_identifier: nil
+                    )
+                  end
+
+                  before do
+                    create(:work_item_custom_lifecycle_status, lifecycle: lifecycle, status: new_custom_status)
+                    create(:work_item_custom_status_mapping,
+                      namespace: namespace,
+                      work_item_type: work_item.work_item_type,
+                      old_status: custom_status,
+                      new_status: new_custom_status
+                    )
+                    create(:work_item_current_status, :custom, custom_status: custom_status, work_item: work_item)
+                  end
+
+                  it 'returns mapped custom status data' do
+                    post_graphql(query, current_user: current_user)
+
+                    expect(work_item_data).to include(
+                      'id' => work_item.to_gid.to_s,
+                      'widgets' => include(
+                        hash_including(
+                          'type' => 'STATUS',
+                          'status' => {
+                            'id' => new_custom_status.to_gid.to_s,
+                            'name' => new_custom_status.name,
+                            'iconName' => new_custom_status.icon_name,
+                            'color' => new_custom_status.color,
+                            'position' => 0
+                          }
+                        )
+                      )
+                    )
+                  end
                 end
               end
             end
@@ -1123,7 +1168,7 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
           )
         end
 
-        it 'returns authorized widget information' do
+        it 'returns authorized widget information', quarantine: incident_url do
           # Allow higher threshold due to complex query with lookahead preloading
           allow(Gitlab::QueryLimiting).to receive(:threshold).and_return(105)
           post_graphql(query, current_user: current_user)
@@ -1179,7 +1224,7 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
             stub_feature_flags(use_cached_rolled_up_weights: false)
           end
 
-          it 'executes limited N+1 queries', :use_sql_query_cache do
+          it 'executes limited N+1 queries', :use_sql_query_cache, quarantine: incident_url do
             # Increase threshold to accommodate additional queries from test setup
             allow(Gitlab::QueryLimiting).to receive(:threshold).and_return(132)
             post_graphql(query, current_user: current_user) # warm-up
@@ -1786,6 +1831,9 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
                   ... on WorkItemNumberFieldValue {
                     value
                   }
+                  ... on WorkItemDateFieldValue {
+                    value
+                  }
                   ... on WorkItemSelectFieldValue {
                     selectedOptions {
                       id
@@ -1834,6 +1882,10 @@ RSpec.describe 'Query.work_item(id)', feature_category: :team_planning do
                   {
                     'customField' => { 'id' => number_field.to_gid.to_s },
                     'value' => 10
+                  },
+                  {
+                    'customField' => { 'id' => date_field.to_gid.to_s },
+                    'value' => nil
                   },
                   {
                     'customField' => { 'id' => text_field.to_gid.to_s },

@@ -5,10 +5,9 @@ require 'spec_helper'
 RSpec.describe ::Ai::ModelSelection::FetchModelDefinitionsService, feature_category: :"self-hosted_models" do
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group) }
+  let(:endpoint_url) { "https://cloud.gitlab.com/ai/v1/models%2Fdefinitions" }
   let(:cache_key) { described_class::RESPONSE_CACHE_NAME }
-  let(:base_url) { 'http://0.0.0.0:5052' }
-  let(:endpoint_url) { "#{base_url}/v1/models%2Fdefinitions" }
-  let(:code_suggestions_service) { instance_double(::CloudConnector::BaseAvailableServiceData, name: :any_name) }
+  let(:unit_primitive) { :code_suggestions }
   let(:model_definitions) do
     {
       'models' => [
@@ -32,34 +31,22 @@ RSpec.describe ::Ai::ModelSelection::FetchModelDefinitionsService, feature_categ
   subject(:service) { initialized_class.execute }
 
   before do
-    allow(::CloudConnector::AvailableServices).to receive(:find_by_name)
-                                                    .with(:code_suggestions).and_return(code_suggestions_service)
-    allow(::Gitlab::AiGateway).to receive(:url).and_return(base_url)
-    allow(::Gitlab::AiGateway).to receive(:headers).with(user: user, service: code_suggestions_service)
+    allow(::Gitlab::AiGateway).to receive(:headers)
+      .with(user: user, unit_primitive_name: unit_primitive, ai_feature_name: unit_primitive)
   end
 
-  describe '#model_selection_enabled?' do
-    let(:feature_flag_state) { true }
+  describe '#duo_features_enabled?' do
     let(:duo_available) { true }
 
-    subject(:method_call) { initialized_class.send(:model_selection_enabled?) }
+    subject(:method_call) { initialized_class.send(:duo_features_enabled?) }
 
     before do
-      stub_feature_flags(ai_model_switching: feature_flag_state)
       stub_application_setting(duo_features_enabled: duo_available)
     end
 
-    context 'when all criteria are met' do
+    context 'when duo_features_enabled is true' do
       it 'returns true' do
         expect(method_call).to be(true)
-      end
-    end
-
-    context 'when ai_model_selection feature flag is disabled' do
-      let(:feature_flag_state) { false }
-
-      it 'returns false' do
-        expect(method_call).to be(false)
       end
     end
 
@@ -73,19 +60,33 @@ RSpec.describe ::Ai::ModelSelection::FetchModelDefinitionsService, feature_categ
   end
 
   describe '#execute' do
-    context 'when model switching is disabled' do
+    context 'when duo features is disabled (duo_features_enabled = false)' do
       before do
-        allow(initialized_class).to receive(:model_selection_enabled?).and_return(false)
+        stub_application_setting(duo_features_enabled: false)
       end
 
-      it 'returns nil' do
-        expect(service).to be_nil
+      it 'returns success ServiceResponse with nil payload' do
+        expect(service).to be_success
+        expect(service.payload).to be_nil
       end
     end
 
-    context 'when model switching is enabled' do
+    context 'when duo features is enabled' do
       before do
-        allow(initialized_class).to receive(:model_selection_enabled?).and_return(true)
+        stub_application_setting(duo_features_enabled: true)
+      end
+
+      context 'and license is offline' do
+        before do
+          license = create(:license)
+          allow(::License).to receive(:current).and_return(license)
+          allow(license).to receive(:offline_cloud_license?).and_return(true)
+        end
+
+        it 'returns success ServiceResponse with nil payload' do
+          expect(service).to be_success
+          expect(service.payload).to be_nil
+        end
       end
 
       context 'when response is cached' do
@@ -97,12 +98,13 @@ RSpec.describe ::Ai::ModelSelection::FetchModelDefinitionsService, feature_categ
         end
 
         it 'returns cached response' do
+          expect(service).to be_success
           expect(service.payload).to eq(cached_data)
         end
 
         it 'does not make an HTTP request' do
           expect(Gitlab::HTTP).not_to receive(:get)
-          service.payload
+          service
         end
       end
 
@@ -124,11 +126,12 @@ RSpec.describe ::Ai::ModelSelection::FetchModelDefinitionsService, feature_categ
           it 'caches and returns the response' do
             expect(Rails.cache).to receive(:fetch).with(cache_key, expires_in: 1.hour)
 
+            expect(service).to be_success
             expect(service.payload).to include(model_definitions)
           end
         end
 
-        context 'when API call returns forbidden error' do
+        context 'when API call returns error' do
           let(:error_message) { "Received error 401 from AI gateway when fetching model definitions" }
 
           before do
@@ -140,11 +143,44 @@ RSpec.describe ::Ai::ModelSelection::FetchModelDefinitionsService, feature_categ
               )
           end
 
-          it 'logs the error and raises ForbiddenError' do
+          it 'logs the error and returns error ServiceResponse' do
             expect(initialized_class).to receive(:log_error)
 
+            expect(service).to be_error
             expect(service.message).to eq(error_message)
-            expect(service.payload).to eq({})
+          end
+        end
+
+        context 'when API call raises network error (SocketError)' do
+          before do
+            allow(Gitlab::HTTP).to receive(:get).and_raise(SocketError.new('Connection failed'))
+          end
+
+          it 'handles error gracefully and returns error ServiceResponse' do
+            expect(service).to be_error
+            expect(service.message).to eq('Failed to fetch model definitions')
+          end
+        end
+
+        context 'when API call raises timeout error (Net::OpenTimeout)' do
+          before do
+            allow(Gitlab::HTTP).to receive(:get).and_raise(Net::OpenTimeout.new('Request timeout'))
+          end
+
+          it 'handles timeout gracefully and returns error ServiceResponse' do
+            expect(service).to be_error
+            expect(service.message).to eq('Failed to fetch model definitions')
+          end
+        end
+
+        context 'when API call raises unexpected StandardError' do
+          before do
+            allow(Gitlab::HTTP).to receive(:get).and_raise(StandardError.new('Unexpected error'))
+          end
+
+          it 'handles unexpected error gracefully and returns error ServiceResponse' do
+            expect(service).to be_error
+            expect(service.message).to eq('Failed to fetch model definitions')
           end
         end
       end
@@ -152,14 +188,19 @@ RSpec.describe ::Ai::ModelSelection::FetchModelDefinitionsService, feature_categ
   end
 
   describe '#endpoint' do
-    it 'returns the correct endpoint URL' do
-      expect(initialized_class.send(:endpoint)).to eq(endpoint_url)
+    it 'returns the cloud-connected endpoint URL' do
+      expect(initialized_class.send(:endpoint)).to eq("https://cloud.gitlab.com/ai/v1/models%2Fdefinitions")
     end
-  end
 
-  describe '#service' do
-    it 'returns the code suggestions service' do
-      expect(initialized_class.send(:service)).to eq(code_suggestions_service)
+    context 'if FETCH_MODEL_SELECTION_DATA_FROM_LOCAL is true' do
+      before do
+        stub_env('FETCH_MODEL_SELECTION_DATA_FROM_LOCAL', '1')
+        allow(::Gitlab::AiGateway).to receive(:url).and_return('http://some-url.com')
+      end
+
+      it 'returns the local endpoint URL' do
+        expect(initialized_class.send(:endpoint)).to eq('http://some-url.com/v1/models%2Fdefinitions')
+      end
     end
   end
 end

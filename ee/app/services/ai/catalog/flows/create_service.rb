@@ -7,8 +7,9 @@ module Ai
         include FlowHelper
 
         def execute
-          return error_max_steps if max_steps_exceeded?
           return error_no_permissions unless allowed?
+          return error(MAX_STEPS_ERROR) if max_steps_exceeded?
+          return error_no_permissions unless agents_allowed?
           return error(steps_validation_errors) unless steps_valid?
 
           item_params = params.slice(:name, :description, :public)
@@ -25,12 +26,17 @@ module Ai
               steps: steps
             }
           }
+          version_params[:release_date] = Time.zone.now if params[:release] == true
 
           item = Ai::Catalog::Item.new(item_params)
           item.build_new_version(version_params)
 
-          if item.save
-            track_ai_item_events('create_ai_catalog_item', item.item_type)
+          Ai::Catalog::Item.transaction do
+            populate_dependencies(item.latest_version, delete_no_longer_used_dependencies: false) if item.save
+          end
+
+          if item.saved_changes?
+            track_ai_item_events('create_ai_catalog_item', { label: item.item_type })
             return ServiceResponse.success(payload: { item: item })
           end
 

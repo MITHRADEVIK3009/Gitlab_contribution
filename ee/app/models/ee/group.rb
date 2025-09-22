@@ -101,6 +101,7 @@ module EE
 
       has_many :analyzer_group_statuses, class_name: 'Security::AnalyzerNamespaceStatus', foreign_key: :namespace_id, inverse_of: :namespace
       has_many :ai_feature_settings, class_name: 'Ai::ModelSelection::NamespaceFeatureSetting', foreign_key: :namespace_id, inverse_of: :namespace
+      has_many :configured_ai_catalog_items, class_name: '::Ai::Catalog::ItemConsumer', inverse_of: :group
 
       delegate :repository_read_only,
         :default_compliance_framework,
@@ -108,6 +109,7 @@ module EE
         to: :namespace_settings, allow_nil: true
 
       delegate :duo_availability, :duo_availability=, to: :namespace_settings
+      delegate :duo_remote_flows_availability, :duo_remote_flows_availability=, to: :namespace_settings
       delegate :experiment_settings_allowed?, :prompt_cache_settings_allowed?, to: :namespace_settings
       delegate :user_cap_enabled?, to: :namespace_settings
 
@@ -709,7 +711,7 @@ module EE
         if has_parent?
           parent.predefined_push_rule
         else
-          PushRuleFinder.new.execute
+          PushRuleFinder.new(organization).execute
         end
       end
     end
@@ -1093,7 +1095,7 @@ module EE
     end
 
     def virtual_registry_policy_subject
-      ::VirtualRegistries::Packages::Policies::Group.new(self)
+      ::VirtualRegistries::Policies::Group.new(self)
     end
 
     private

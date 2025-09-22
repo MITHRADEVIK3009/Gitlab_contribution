@@ -9,7 +9,7 @@ module API
 
         helpers ::API::Helpers::DuoWorkflowHelpers
 
-        feature_category :duo_workflow
+        feature_category :agent_foundations
 
         before do
           authenticate!
@@ -17,6 +17,24 @@ module API
         end
 
         helpers do
+          def find_root_namespace
+            # The IDE sends namespace data via the header, while the web agentic chat UI
+            # sends it as a query param.
+            # The IDE only sends the namespace_id of the project's
+            # immediate group, so we have to find the root_ancestor separately.
+            namespace_id = params[:root_namespace_id].presence || headers['X-Gitlab-Namespace-Id'].presence
+            return unless namespace_id
+
+            namespace = find_namespace(namespace_id)
+            namespace&.root_ancestor
+          end
+
+          def find_user_selected_model_identifier
+            # Currently, only the web agentic chat UI sends this attribute, as a query param.
+            # The IDE does not yet send this attribute.
+            params[:user_selected_model_identifier].presence
+          end
+
           def find_workflow!(id)
             workflow = ::Ai::DuoWorkflows::Workflow.for_user_with_id!(current_user.id, id)
             return workflow if current_user.can?(:read_duo_workflow, workflow)
@@ -55,6 +73,7 @@ module API
               workflow_service_token: duo_workflow_token[:token],
               use_service_account: use_service_account,
               source_branch: params[:source_branch],
+              additional_context: params[:additional_context],
               workflow_metadata: Gitlab::DuoWorkflow::Client.metadata(current_user).to_json
             }
           end
@@ -93,8 +112,25 @@ module API
             duo_workflow_token_result
           end
 
+          def duo_workflow_list_tools
+            duo_workflow_list_tools_result = ::Ai::DuoWorkflow::DuoWorkflowService::Client.new(
+              duo_workflow_service_url: Gitlab::DuoWorkflow::Client.url(user: current_user),
+              current_user: current_user,
+              secure: Gitlab::DuoWorkflow::Client.secure?
+            ).list_tools
+            bad_request!(duo_workflow_list_tools_result[:message]) if duo_workflow_list_tools_result[:status] == :error
+
+            duo_workflow_list_tools_result
+          end
+
           def create_workflow_params
-            declared_params(include_missing: false).except(:start_workflow, :source_branch)
+            wrkf_params = declared_params(include_missing: false).except(:start_workflow, :source_branch,
+              :additional_context)
+            return wrkf_params unless wrkf_params[:ai_catalog_item_version_id]
+
+            wrkf_params[:ai_catalog_item_version] = ::Ai::Catalog::ItemVersion
+                                                      .find(wrkf_params.delete(:ai_catalog_item_version_id))
+            wrkf_params
           end
 
           params :workflow_params do
@@ -129,6 +165,23 @@ module API
               values: ::Ai::DuoWorkflows::Workflow.environments.keys.map(&:to_s),
               desc: 'Environment for the workflow.',
               documentation: { example: 'web' }
+            optional :ai_catalog_item_version_id, type: Integer,
+              desc: 'The ID of AI Catalog ItemVersion that sourced flow config used by the workflow.',
+              documentation: { example: 1 }
+            optional :additional_context, type: Array[Hash],
+              values: ->(array_entry) {
+                array_entry.is_a?(Hash) &&
+                  array_entry.key?('Category') &&
+                  array_entry.key?('Content') &&
+                  array_entry['Category'].is_a?(String) &&
+                  array_entry['Content'].is_a?(String)
+              },
+              desc: 'Additional Context required by the Flow, in JSON format. Contains an array of context details, ' \
+                'where each detail is a Hash with a minimum of "Category" and "Content" keys.',
+              documentation: {
+                example: '[{"Category": "agent_user_environment", "Content": "{\"merge_request_url\": ' \
+                  'https://gitlab.com/project/-/merge_requests/1\"}", "Metadata": "{}"}]'
+              }
             exactly_one_of :project_id, :namespace_id
           end
         end
@@ -186,6 +239,35 @@ module API
               end
             end
 
+            resources :list_tools do
+              desc 'List Duo Agent Platform tools' do
+                detail 'This feature is experimental.'
+                success code: 200
+                failure [
+                  { code: 401, message: 'Unauthorized' },
+                  { code: 404, message: 'Not found' },
+                  { code: 429, message: 'Too many requests' }
+                ]
+              end
+
+              params do
+                optional :workflow_definition, type: String, desc: 'workflow type based on its capability',
+                  documentation: { example: 'software_developer' }
+              end
+
+              get do
+                authorize_feature_flag!
+
+                check_rate_limit!(:duo_workflow_direct_access, scope: current_user) do
+                  render_api_error!(_('This endpoint has been requested too many times. Try again later.'), 429)
+                end
+
+                result = duo_workflow_list_tools
+
+                present(result.payload, with: Grape::Presenters::Presenter)
+              end
+            end
+
             get :ws do
               authorize_feature_flag!
 
@@ -196,23 +278,16 @@ module API
 
               push_feature_flags
 
-              if Feature.enabled?(:agent_platform_model_selection) # rubocop:disable Gitlab/FeatureFlagWithoutActor -- This is an instance level feature flag
-                duo_agent_platform_setting = ::Ai::FeatureSetting.find_by_feature(:duo_agent_platform)
+              model_metadata_headers = ::Ai::DuoWorkflows::DuoAgentPlatformModelMetadataService.new(
+                root_namespace: find_root_namespace,
+                current_user: current_user,
+                user_selected_model_identifier: find_user_selected_model_identifier
+              ).execute
 
-                model_metadata_headers = Gitlab::Llm::AiGateway::AgentPlatform::ModelMetadata.new(
-                  feature_setting: duo_agent_platform_setting
-                ).execute || {}
-
-                headers = Gitlab::DuoWorkflow::Client.cloud_connector_headers(user: current_user).merge(
-                  'x-gitlab-oauth-token' => gitlab_oauth_token.plaintext_token,
-                  'x-gitlab-unidirectional-streaming' => 'enabled'
-                ).merge(model_metadata_headers)
-              else
-                headers = Gitlab::DuoWorkflow::Client.cloud_connector_headers(user: current_user).merge(
-                  'x-gitlab-oauth-token' => gitlab_oauth_token.plaintext_token,
-                  'x-gitlab-unidirectional-streaming' => 'enabled'
-                )
-              end
+              headers = Gitlab::DuoWorkflow::Client.cloud_connector_headers(user: current_user).merge(
+                'x-gitlab-oauth-token' => gitlab_oauth_token.plaintext_token,
+                'x-gitlab-unidirectional-streaming' => 'enabled'
+              ).merge(model_metadata_headers)
 
               {
                 DuoWorkflow: {
@@ -238,6 +313,10 @@ module API
                 use :workflow_params
               end
               post do
+                ::Gitlab::QueryLimiting.disable!(
+                  'https://gitlab.com/gitlab-org/gitlab/-/issues/566195', new_threshold: 105
+                )
+
                 container = if params[:project_id]
                               find_project!(params[:project_id])
                             elsif params[:namespace_id]
@@ -250,6 +329,7 @@ module API
                 result = service.execute
 
                 forbidden!(result.message) if result.error? && result.http_status == :forbidden
+                not_found!(result.message) if result.error? && result.http_status == :not_found
                 bad_request!(result[:message]) if result[:status] == :error
 
                 push_ai_gateway_headers

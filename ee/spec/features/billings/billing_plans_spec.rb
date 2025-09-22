@@ -2,8 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Billing plan pages', :feature, :saas, :js, :with_organization_url_helpers, feature_category: :subscription_management do
-  include SubscriptionPortalHelpers
+RSpec.describe 'Billing plan pages', :with_trial_types, :feature, :saas, :js, :with_organization_url_helpers, feature_category: :subscription_management do
   include Features::HandRaiseLeadHelpers
   include Features::BillingPlansHelpers
 

@@ -1,5 +1,4 @@
 import getMergeRequests from 'ee/analytics/merge_request_analytics/graphql/queries/throughput_table.query.graphql';
-import { INITIAL_PAGINATION_STATE } from 'ee/analytics/merge_request_analytics/constants';
 import { extractQueryResponseFromNamespace } from '~/analytics/shared/utils';
 import { startOfTomorrow } from 'ee/analytics/dora/components/static_data/shared';
 import { getStartDate } from 'ee/analytics/analytics_dashboards/components/filters/utils';
@@ -9,6 +8,53 @@ import { defaultClient } from '../graphql/client';
 
 const QUERY_RESULT_KEY = 'mergeRequests';
 
+const formatNodes = (list) => {
+  return list.map(
+    ({
+      iid,
+      title,
+      webUrl,
+      createdAt,
+      mergedAt,
+      diffStatsSummary,
+      pipelines,
+      milestone,
+      labels,
+      approvedBy,
+      assignees = [],
+      commitCount = 0,
+      userNotesCount = 0,
+    }) => {
+      const pipelinesCount = pipelines?.nodes?.length || 0;
+      const firstPipeline = pipelinesCount ? pipelines.nodes[0] : undefined;
+
+      const link = {
+        iid,
+        title,
+        webUrl,
+        labelsCount: labels?.count,
+        userNotesCount,
+        approvalCount: approvedBy?.nodes?.length,
+        pipelineStatus: firstPipeline?.detailedStatus,
+      };
+
+      return {
+        link,
+        assignees,
+        commitCount,
+        dateMerged: { timestamp: mergedAt },
+        timeToMerge: {
+          startTimestamp: createdAt,
+          endTimestamp: mergedAt,
+        },
+        diffStatsSummary,
+        pipelinesCount,
+        milestone: milestone?.title,
+      };
+    },
+  );
+};
+
 const fetchMergeRequests = async ({
   namespace,
   startDate,
@@ -17,7 +63,7 @@ const fetchMergeRequests = async ({
   notLabels = null,
   sourceBranches = null,
   targetBranches = null,
-  pagination = INITIAL_PAGINATION_STATE,
+  pagination,
   // The rest should not be set to null
   milestoneTitle,
   notMilestoneTitle,
@@ -39,7 +85,10 @@ const fetchMergeRequests = async ({
         notMilestoneTitle,
         assigneeUsername,
         authorUsername,
-        ...pagination,
+        firstPageSize: pagination.first,
+        lastPageSize: pagination.last,
+        nextPageCursor: pagination.endCursor,
+        prevPageCursor: pagination.startCursor,
       },
     })
     .then((result) => {
@@ -53,7 +102,7 @@ const fetchMergeRequests = async ({
       }
 
       return {
-        list: nodes || [],
+        nodes: formatNodes(nodes),
         pageInfo: {
           ...pagination,
           ...pageInfo,
@@ -63,7 +112,7 @@ const fetchMergeRequests = async ({
 
 export default function fetch({
   namespace,
-  query: { dateRange = DATE_RANGE_OPTION_LAST_365_DAYS },
+  query: { dateRange = DATE_RANGE_OPTION_LAST_365_DAYS, pagination },
   queryOverrides = {},
   filters: { startDate: filtersStartDate, endDate = startOfTomorrow, searchFilters } = {},
 }) {
@@ -73,6 +122,7 @@ export default function fetch({
     namespace,
     startDate,
     endDate,
+    pagination: pagination || { first: 20 },
     ...filterToMRThroughputQueryObject(searchFilters),
     ...queryOverrides,
   });

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'view usage quotas', feature_category: :consumables_cost_management do
+RSpec.describe 'view usage quotas', :saas, feature_category: :consumables_cost_management do
   let_it_be(:namespace) { create(:group) }
   let_it_be(:user) { create(:user) }
   let_it_be(:subscription_history) do
@@ -18,7 +18,7 @@ RSpec.describe 'view usage quotas', feature_category: :consumables_cost_manageme
     )
   end
 
-  describe 'GET /groups/:group/-/usage_quotas' do
+  describe 'GET /groups/:group/-/usage_quotas', :with_trial_types do
     subject(:request) { get group_usage_quotas_path(namespace) }
 
     before_all do

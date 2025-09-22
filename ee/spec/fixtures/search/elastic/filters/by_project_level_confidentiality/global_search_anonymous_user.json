@@ -5,7 +5,7 @@
         {
           "term": {
             "confidential": {
-              "_name": "filters:non_confidential",
+              "_name": "filters:confidentiality:projects:non_confidential",
               "value": false
             }
           }

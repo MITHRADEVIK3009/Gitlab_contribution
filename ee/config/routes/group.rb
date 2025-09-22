@@ -27,6 +27,11 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
         resources :seat_utilization, only: [:index]
         resources :configuration, only: [:index]
         resources :model_selection, only: [:index]
+
+        scope :usage do
+          get '/', action: :index, controller: 'usage', as: :usage
+          resources :users, only: [:show], controller: 'usage/users', param: :user_id, as: :usage_users
+        end
       end
 
       get '/gitlab_duo_usage', to: redirect('groups/%{group_id}/-/settings/gitlab_duo/seat_utilization')

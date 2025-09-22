@@ -90,7 +90,9 @@ module EE
 
       has_one :dependency_proxy_packages_setting, class_name: '::DependencyProxy::Packages::Setting', inverse_of: :project
       has_many :zoekt_repositories, class_name: '::Search::Zoekt::Repository', inverse_of: :project
-      has_one :secrets_manager, class_name: '::SecretsManagement::ProjectSecretsManager'
+
+      has_one :secrets_manager, class_name: '::SecretsManagement::ProjectSecretsManager', inverse_of: :project
+      has_many :secret_rotation_infos, class_name: '::SecretsManagement::SecretRotationInfo', inverse_of: :project
 
       has_many :approvers, as: :target, dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_many :approver_users, through: :approvers, source: :user
@@ -127,6 +129,9 @@ module EE
       has_many :vulnerability_archives, class_name: 'Vulnerabilities::Archive'
 
       has_many :analyzer_statuses, class_name: 'Security::AnalyzerProjectStatus', inverse_of: :project
+
+      has_many :project_to_security_attributes, class_name: 'Security::ProjectToSecurityAttribute', inverse_of: :project
+      has_many :security_attributes, through: :project_to_security_attributes, class_name: 'Security::Attribute'
 
       has_many :workspaces, class_name: 'RemoteDevelopment::Workspace', inverse_of: :project
       has_many :workspace_agentk_states, class_name: 'RemoteDevelopment::WorkspaceAgentkState', inverse_of: :project
@@ -190,6 +195,7 @@ module EE
 
       has_many :security_scans, class_name: 'Security::Scan', inverse_of: :project
       has_many :security_trainings, class_name: 'Security::Training', inverse_of: :project
+      has_many :security_project_tracked_contexts, class_name: 'Security::ProjectTrackedContext', inverse_of: :project
 
       has_many :dependency_list_exports, class_name: 'Dependencies::DependencyListExport', inverse_of: :project
 
@@ -245,6 +251,8 @@ module EE
       has_one :ready_active_context_code_repository,
         -> { ready_with_active_connection },
         class_name: 'Ai::ActiveContext::Code::Repository'
+
+      has_many :policy_dismissals, class_name: '::Security::PolicyDismissal', inverse_of: :project
 
       elastic_index_dependant_association :issues, on_change: :visibility_level
       elastic_index_dependant_association :issues, on_change: :archived
@@ -607,6 +615,11 @@ module EE
         end
       end
 
+      def ai_catalog_available?
+        ::Gitlab::Llm::StageCheck.available?(self, :ai_catalog)
+      end
+      strong_memoize_attr :ai_catalog_available?
+
       def member_usernames_among(users)
         members_among(users).pluck(:username)
       end
@@ -628,6 +641,12 @@ module EE
 
         assoc.loaded? ? assoc.target.any? : assoc.scope.exists?
       end
+
+      def bypass_security_policy_project_parent?(attribute)
+        [:only_allow_merge_if_pipeline_succeeds, :allow_merge_on_skipped_pipeline].include?(attribute) &&
+          licensed_feature_available?(:security_orchestration_policies) &&
+          has_linked_configurations?
+      end
     end
 
     def self.cascading_with_parent_namespace(attribute)
@@ -636,10 +655,8 @@ module EE
       end
 
       define_method("#{attribute}?") do |inherit_group_setting: false|
-        if attribute == :only_allow_merge_if_pipeline_succeeds &&
-            licensed_feature_available?(:security_orchestration_policies) &&
-            has_linked_configurations?
-          return false
+        if bypass_security_policy_project_parent?(attribute)
+          return self.public_send(attribute)
         end
 
         return super() unless licensed_feature_available?(:group_level_merge_checks_setting)
@@ -655,6 +672,7 @@ module EE
 
       define_method("#{attribute}_locked?") do
         return super() unless licensed_feature_available?(:group_level_merge_checks_setting)
+        return false if bypass_security_policy_project_parent?(attribute)
 
         public_send("#{attribute}_of_parent_group")
       end
@@ -826,7 +844,7 @@ module EE
       # Only send the password if it's needed
       url =
         if import_data&.password_auth?
-          import_url
+          unsafe_import_url
         else
           username_only_import_url
         end
@@ -977,6 +995,7 @@ module EE
 
       super
     end
+    alias_method :fallback_approvals_required, :approvals_before_merge
 
     def applicable_approval_rules_for_user(user, target_branch = nil)
       visible_approval_rules(target_branch: target_branch).select do |rule|
@@ -1410,16 +1429,12 @@ module EE
       if group
         group.predefined_push_rule
       else
-        PushRuleFinder.new.execute
+        PushRuleFinder.new(organization).execute
       end
     end
 
     def should_check_index_integrity?
       use_elasticsearch? && repository_exists? && !empty_repo?
-    end
-
-    def resource_parent
-      self
     end
 
     def merge_train_for(target_branch)
@@ -1675,7 +1690,7 @@ module EE
     # also belong to a member of that fork network
     def import_url_inside_fork_network
       if forked?
-        mirror_project = ::Project.find_by_url(import_url)
+        mirror_project = ::Project.find_by_url(unsafe_import_url)
 
         unless mirror_project.present? && fork_network_projects.include?(mirror_project)
           errors.add(:url, _("must be inside the fork network"))

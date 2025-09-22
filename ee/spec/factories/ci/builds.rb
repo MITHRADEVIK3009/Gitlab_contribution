@@ -1,6 +1,22 @@
 # frozen_string_literal: true
 FactoryBot.define do
   factory :ee_ci_build, class: 'Ci::Build', parent: :ci_build do
+    transient do
+      secrets { nil }
+    end
+
+    after(:build) do |build, evaluator|
+      if evaluator.secrets
+        # TODO: Remove this when FF `stop_writing_builds_metadata` is removed.
+        # https://gitlab.com/gitlab-org/gitlab/-/issues/552065
+        build.metadata.write_attribute(:secrets, evaluator.secrets)
+        next unless build.job_definition
+
+        updated_config = build.job_definition.config.merge(secrets: evaluator.secrets)
+        build.job_definition.write_attribute(:config, updated_config)
+      end
+    end
+
     trait :protected_environment_failure do
       failed
       failure_reason { Ci::Build.failure_reasons[:protected_environment_failure] }
@@ -88,6 +104,12 @@ FactoryBot.define do
     trait :sast_feature_branch do
       after(:build) do |build|
         build.job_artifacts << build(:ee_ci_job_artifact, :sast_feature_branch, job: build)
+      end
+    end
+
+    trait :sast_differential_scan do
+      after(:build) do |build|
+        build.job_artifacts << build(:ee_ci_job_artifact, :sast_differential_scan, job: build)
       end
     end
 
@@ -248,9 +270,17 @@ FactoryBot.define do
       end
 
       after(:build) do |build, evaluator|
-        build.options.merge!(
+        updated_options = build.options.merge(
           execution_policy_variables_override: { allowed: false, exceptions: evaluator.variables_override_exceptions }
         )
+
+        # TODO: Remove this when FF `stop_writing_builds_metadata` is removed.
+        # https://gitlab.com/gitlab-org/gitlab/-/issues/552065
+        build.metadata.write_attribute(:config_options, updated_options)
+        next unless build.job_definition
+
+        updated_config = build.job_definition.config.merge(options: updated_options)
+        build.job_definition.write_attribute(:config, updated_config)
       end
     end
   end

@@ -6,9 +6,15 @@ query aiCatalogAgent($id: AiCatalogItemID!) {
     ...BaseAiCatalogItem
     project {
       id
+      name
     }
     latestVersion {
       ...BaseAiCatalogAgentVersion
+    }
+    versions {
+      nodes {
+        ...BaseAiCatalogAgentVersion
+      }
     }
   }
 }

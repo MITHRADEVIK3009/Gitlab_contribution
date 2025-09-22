@@ -45,7 +45,8 @@ RSpec.describe 'Getting a collection of blobs', :zoekt_settings_enabled, :zoekt_
           post_graphql(query, current_user: current_user)
         end
 
-        it 'raises exception with message Search is only allowed in project default branch when error is true' do
+        it 'raises exception with message Search is only allowed in project default branch when error is true',
+          quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/565119' do
           if error
             expect_graphql_errors_to_include(/Search is only allowed in project default branch/)
           else
@@ -167,26 +168,6 @@ RSpec.describe 'Getting a collection of blobs', :zoekt_settings_enabled, :zoekt_
       context 'when traversal id feature flag is disabled' do
         before do
           stub_feature_flags(zoekt_traversal_id_queries: false)
-        end
-
-        it_behaves_like 'does not return archived projects'
-
-        context 'when include_archived is true' do
-          let(:arguments) { { search: 'test', group_id: "gid://gitlab/Group/#{group.id}", include_archived: true } }
-
-          it_behaves_like 'returns archived projects'
-        end
-
-        context 'when include_archived is false' do
-          let(:arguments) { { search: 'test', group_id: "gid://gitlab/Group/#{group.id}", include_archived: false } }
-
-          it_behaves_like 'does not return archived projects'
-        end
-      end
-
-      context 'when search with AST syntax is disabled' do
-        before do
-          stub_feature_flags(zoekt_ast_search_payload: false)
         end
 
         it_behaves_like 'does not return archived projects'

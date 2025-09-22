@@ -275,7 +275,7 @@ RSpec.describe Members::CreateService, feature_category: :groups_and_projects do
   end
 
   context 'when part of a group that a free group invited', :saas, :sidekiq_inline do
-    context 'when free group is over the limit' do
+    context 'when free group is over the limit', :with_trial_types do
       let(:dashboard_limit_enabled) { true }
       let_it_be(:owner) { create(:user) }
       let_it_be(:root_ancestor) do

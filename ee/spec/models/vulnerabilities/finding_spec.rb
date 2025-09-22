@@ -501,6 +501,30 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
       end
     end
 
+    describe '.active' do
+      def create_finding(state)
+        create(:vulnerabilities_finding, vulnerability: create(:vulnerability, state))
+      end
+
+      let_it_be(:active_findings) do
+        [
+          create_finding(:detected),
+          create_finding(:confirmed)
+        ]
+      end
+
+      let_it_be(:passive_findings) do
+        [
+          create_finding(:dismissed),
+          create_finding(:resolved)
+        ]
+      end
+
+      subject(:active) { described_class.active }
+
+      it { is_expected.to match_array(active_findings) }
+    end
+
     describe '.by_report_types' do
       let!(:vulnerability_sast) { create(:vulnerabilities_finding, report_type: :sast) }
       let!(:vulnerability_secret_detection) { create(:vulnerabilities_finding, report_type: :secret_detection) }
@@ -781,6 +805,29 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
       context 'when fix_available is false' do
         it 'returns findings without fix' do
           expect(described_class.with_fix_available(false)).to include(finding)
+        end
+      end
+    end
+
+    describe '.with_token_status' do
+      let_it_be(:finding_with_status) { create(:vulnerabilities_finding) }
+      let_it_be(:token_status) do
+        create(:finding_token_status, finding: finding_with_status, status: ::Security::TokenStatus::ACTIVE)
+      end
+
+      let_it_be(:finding_without_status) { create(:vulnerabilities_finding) }
+
+      subject(:scope) { described_class.with_token_status }
+
+      context 'when a token status exists' do
+        it 'returns the finding with its status' do
+          expect(scope.first.token_status).to eq(::Security::TokenStatus::ACTIVE)
+        end
+      end
+
+      context 'when a token status does not exist' do
+        it 'returns UNKNOWN by default' do
+          expect(scope.last.token_status).to eq(::Security::TokenStatus::UNKNOWN)
         end
       end
     end
@@ -1556,6 +1603,27 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
             create_signatures
             expect(finding1.eql?(finding2)).to be(should_match)
           end
+        end
+      end
+    end
+
+    describe '#token_status' do
+      context 'when a token status exists' do
+        let(:finding) { create(:vulnerabilities_finding) }
+        let!(:status) do
+          create(:finding_token_status, finding: finding, status: ::Security::TokenStatus::INACTIVE)
+        end
+
+        it 'returns the stored status' do
+          expect(finding.token_status).to eq(::Security::TokenStatus::INACTIVE)
+        end
+      end
+
+      context 'when no token status exists' do
+        let(:finding) { create(:vulnerabilities_finding) }
+
+        it 'returns UNKNOWN by default' do
+          expect(finding.token_status).to eq(::Security::TokenStatus::UNKNOWN)
         end
       end
     end

@@ -1,12 +1,20 @@
 import Vue from 'vue';
 import VueRouter from 'vue-router';
 import { s__ } from '~/locale';
+import {
+  AI_CATALOG_AGENTS_ROUTE,
+  AI_CATALOG_FLOWS_ROUTE,
+  AI_CATALOG_FLOWS_EDIT_ROUTE,
+} from 'ee/ai/catalog/router/constants';
 import NestedRouteApp from '../nested_route_app.vue';
 import AgentsPlatformShow from '../pages/show/duo_agents_platform_show.vue';
 import AgentsPlatformNew from '../pages/new/duo_agents_platform_new.vue';
 import FlowTriggersIndex from '../pages/flow_triggers/index/flow_triggers_index.vue';
 import FlowTriggersNew from '../pages/flow_triggers/flow_triggers_new.vue';
 import FlowTriggersEdit from '../pages/flow_triggers/flow_triggers_edit.vue';
+import AiAgents from '../pages/agents/ai_agents.vue';
+import AiFlows from '../pages/flows/ai_flows.vue';
+import AiFlowsEdit from '../pages/flows/ai_flows_edit.vue';
 import {
   AGENTS_PLATFORM_INDEX_ROUTE,
   AGENTS_PLATFORM_NEW_ROUTE,
@@ -98,6 +106,46 @@ export const createRouter = (base, namespace) => {
           },
         ],
       },
+      {
+        component: NestedRouteApp,
+        path: '/agents',
+        meta: {
+          text: s__('AICatalog|Agents'),
+        },
+        children: [
+          {
+            name: AI_CATALOG_AGENTS_ROUTE,
+            path: '',
+            component: AiAgents,
+          },
+        ],
+      },
+      ...(gon.features?.aiCatalogFlows
+        ? [
+            {
+              component: NestedRouteApp,
+              path: '/flows',
+              meta: {
+                text: s__('AICatalog|Flows'),
+              },
+              children: [
+                {
+                  name: AI_CATALOG_FLOWS_ROUTE,
+                  path: '',
+                  component: AiFlows,
+                },
+                {
+                  path: ':id(\\d+)/edit',
+                  component: AiFlowsEdit,
+                  name: AI_CATALOG_FLOWS_EDIT_ROUTE,
+                  meta: {
+                    text: s__('AICatalog|Edit flow'),
+                  },
+                },
+              ],
+            },
+          ]
+        : []),
       // /automate route is currently empty, so we can't redirect there
       { path: '*', redirect: '/agent-sessions' },
     ],

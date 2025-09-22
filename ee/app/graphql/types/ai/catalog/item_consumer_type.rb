@@ -10,9 +10,6 @@ module Types
 
         connection_type_class ::Types::CountableConnectionType
 
-        field :enabled, GraphQL::Types::Boolean,
-          null: false,
-          description: 'Indicates whether the catalog item is enabled or not.'
         field :group, ::Types::GroupType,
           null: true,
           description: 'Group in which the catalog item is configured.'
@@ -22,12 +19,12 @@ module Types
         field :item, ::Types::Ai::Catalog::ItemInterface,
           null: true,
           description: 'Configuration catalog item.'
-        field :locked, GraphQL::Types::Boolean,
-          null: false,
-          description: 'Indicates whether the catalog item configuration is locked or can be overridden.'
         field :organization, ::Types::Organizations::OrganizationType,
           null: true,
           description: 'Organization in which the catalog item is configured.'
+        field :pinned_version_prefix, GraphQL::Types::String,
+          null: true,
+          description: 'Major version, minor version, or patch item is pinned to.'
         field :project, ::Types::ProjectType,
           null: true,
           description: 'Project in which the catalog item is configured.'

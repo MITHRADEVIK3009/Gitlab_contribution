@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe Ai::Catalog::Flows::CreateService, feature_category: :workflow_catalog do
+  include Ai::Catalog::TestHelpers
+
   let_it_be(:maintainer) { create(:user) }
   let_it_be(:project) { create(:project, maintainers: maintainer) }
   let_it_be(:agent) { create(:ai_catalog_agent, project: project) }
@@ -22,6 +24,10 @@ RSpec.describe Ai::Catalog::Flows::CreateService, feature_category: :workflow_ca
   end
 
   subject(:response) { described_class.new(project: project, current_user: user, params: params).execute }
+
+  before do
+    enable_ai_catalog
+  end
 
   describe '#execute' do
     shared_examples 'an error response' do |errors|
@@ -124,11 +130,16 @@ RSpec.describe Ai::Catalog::Flows::CreateService, feature_category: :workflow_ca
     end
 
     context 'when user does not have access to read one of the agents' do
-      let!(:params) do
-        super().merge(steps: [{ agent: create(:ai_catalog_agent, public: false) }])
-      end
+      let_it_be(:agent) { create(:ai_catalog_agent, public: false) }
 
       it_behaves_like 'an error response', 'You have insufficient permissions'
+    end
+
+    context 'when user has access to read one of the agents, but it is private to another project' do
+      let_it_be(:other_project) { create(:project, maintainers: maintainer) }
+      let_it_be(:agent) { create(:ai_catalog_agent, public: false, project: other_project) }
+
+      it_behaves_like 'an error response', 'Step 1: Agent is private to another project'
     end
 
     context 'when flow exceeds maximum steps' do
@@ -140,7 +151,50 @@ RSpec.describe Ai::Catalog::Flows::CreateService, feature_category: :workflow_ca
         super().merge(steps: [{ agent: agent }, { agent: agent }])
       end
 
-      it_behaves_like 'an error response', 'Maximum steps for a flow (1) exceeded'
+      it_behaves_like 'an error response', Ai::Catalog::Flows::FlowHelper::MAX_STEPS_ERROR
+    end
+  end
+
+  describe 'dependency tracking' do
+    let_it_be(:agent2) { create(:ai_catalog_item, :agent, project:) }
+    let_it_be(:agent3) { create(:ai_catalog_item, :agent, project:) }
+
+    let(:params) do
+      {
+        name: 'Agent',
+        description: 'Description',
+        public: true,
+        steps: [
+          { agent: agent },
+          { agent: agent2 },
+          { agent: agent2 }
+        ]
+      }
+    end
+
+    it 'creates dependencies for each agent in the steps' do
+      expect { response }.to change { Ai::Catalog::ItemVersionDependency.count }.by(2)
+      flow_version = Ai::Catalog::ItemVersion.last
+      expect(flow_version.dependencies.pluck(:dependency_id)).to contain_exactly(agent.id, agent2.id)
+    end
+
+    it 'does not call delete_no_longer_used_dependencies' do
+      expect_next_instance_of(Ai::Catalog::ItemVersion) do |instance|
+        expect(instance).not_to receive(:delete_no_longer_used_dependencies)
+      end
+
+      response
+    end
+
+    context 'when saving dependencies fails' do
+      before do
+        allow(Ai::Catalog::ItemVersionDependency).to receive(:bulk_insert!)
+          .and_raise("Dummy error")
+      end
+
+      it 'does not create the item version' do
+        expect { response }.to raise_error("Dummy error").and not_change { Ai::Catalog::Item.count }
+      end
     end
   end
 end

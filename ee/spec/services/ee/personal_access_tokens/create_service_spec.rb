@@ -66,6 +66,7 @@ RSpec.describe PersonalAccessTokens::CreateService, feature_category: :system_ac
     subject(:create_token) { service.execute }
 
     let(:target_user) { create(:user) }
+    let(:current_user) { target_user }
     let(:organization) { create(:organization) }
     let(:service) do
       described_class.new(current_user: current_user, target_user: target_user,
@@ -128,6 +129,8 @@ RSpec.describe PersonalAccessTokens::CreateService, feature_category: :system_ac
 
               it 'creates a token successfully' do
                 expect(create_token.success?).to be true
+                expect(token.user_type).to eq('service_account')
+                expect(token.group).to be_nil
               end
 
               context 'when expires_at is nil' do
@@ -191,6 +194,8 @@ RSpec.describe PersonalAccessTokens::CreateService, feature_category: :system_ac
 
               it 'creates a token successfully' do
                 expect(create_token.success?).to be true
+                expect(token.user_type).to eq('service_account')
+                expect(token.group).to eq(group)
               end
 
               context 'when expires_at is nil' do
@@ -231,6 +236,16 @@ RSpec.describe PersonalAccessTokens::CreateService, feature_category: :system_ac
                     expect(create_token.payload[:personal_access_token].expires_at)
                     .to eq max_personal_access_token_lifetime
                   end
+                end
+              end
+
+              context 'when provisioned by sub-group (legacy data)' do
+                let(:parent_group) { create(:group, owners: [current_user]) }
+                let(:group) { create(:group, parent: parent_group) }
+
+                it 'creates token with root group id' do
+                  expect(create_token.success?).to be true
+                  expect(token.group).to eq(parent_group)
                 end
               end
             end
@@ -289,6 +304,30 @@ RSpec.describe PersonalAccessTokens::CreateService, feature_category: :system_ac
         let(:target_user) { enterprise_user_of_the_group }
 
         it_behaves_like 'an unsuccessfully created token'
+      end
+    end
+
+    context 'for group_id' do
+      let(:params) { valid_params }
+
+      context 'when the user is an enterprise user' do
+        let_it_be(:target_user) { create(:enterprise_user) }
+
+        it "creates personal access token record with group_id set to the user's enterprise_group_id" do
+          expect(target_user.enterprise_group_id).not_to be_nil
+
+          expect(create_token.success?).to be true
+          expect(token.group_id).to eq(target_user.enterprise_group_id)
+        end
+      end
+
+      context 'when the user is a regular user' do
+        let_it_be(:target_user) { create(:user) }
+
+        it "creates personal access token record with group_id set to nil" do
+          expect(create_token.success?).to be true
+          expect(token.group_id).to be_nil
+        end
       end
     end
   end

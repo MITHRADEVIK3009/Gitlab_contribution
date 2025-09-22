@@ -11,7 +11,13 @@ import {
   VISIBILITY_LEVEL_PUBLIC_STRING,
   VISIBILITY_LEVEL_PRIVATE_STRING,
 } from '~/visibility_level/constants';
+import {
+  TIMESTAMP_TYPE_UPDATED_AT,
+  TIMESTAMP_TYPE_CREATED_AT,
+} from '~/vue_shared/components/resource_lists/constants';
+
 import ListItem from '~/vue_shared/components/resource_lists/list_item.vue';
+import { mockBaseLatestVersion } from '../mock_data';
 
 describe('AiCatalogListItem', () => {
   let wrapper;
@@ -20,10 +26,13 @@ describe('AiCatalogListItem', () => {
 
   const mockItem = {
     id: `gid://gitlab/Ai::Catalog::Item/${mockId}`,
+    createdAt: '2025-08-19T16:45:00Z',
     name: 'Test AI Agent',
     itemType: 'AGENT',
     description: 'A helpful AI assistant for testing purposes',
     public: false,
+    updatedAt: '2025-08-19T16:45:00Z',
+    latestVersion: { ...mockBaseLatestVersion, updatedAt: '2025-08-19T16:45:00Z' },
     userPermissions: {
       readAiCatalogItem: true,
       adminAiCatalogItem: true,
@@ -117,7 +126,36 @@ describe('AiCatalogListItem', () => {
       expect(items.at(2).attributes('variant')).toBe('danger');
     });
 
-    describe('when the user does not have permission to admin the item', () => {
+    it('renders delete action text when passed', () => {
+      createComponent({
+        itemTypeConfig: {
+          ...defaultItemTypeConfig,
+          deleteActionItem: {
+            text: 'Remove',
+          },
+        },
+      });
+      const items = findDisclosureDropdownItems();
+
+      expect(items.at(2).text()).toBe('Remove');
+    });
+
+    describe('when the action items are empty but the user has permission to admin the item', () => {
+      beforeEach(() => {
+        createComponent({
+          itemTypeConfig: { ...defaultItemTypeConfig, actionItems: () => [] },
+        });
+      });
+
+      it('does render the the disclosure dropdown with the delete action', () => {
+        const items = findDisclosureDropdownItems();
+
+        expect(items).toHaveLength(1);
+        expect(items.at(0).text()).toBe('Delete');
+      });
+    });
+
+    describe('when the action items are empty and the user does not have permission to admin the item', () => {
       beforeEach(() => {
         createComponent({
           item: {
@@ -125,6 +163,7 @@ describe('AiCatalogListItem', () => {
             userPermissions: { adminAiCatalogItem: false },
             public: true,
           },
+          itemTypeConfig: { ...defaultItemTypeConfig, actionItems: [] },
         });
       });
 
@@ -153,6 +192,37 @@ describe('AiCatalogListItem', () => {
         expect(icon.props('name')).toBe(VISIBILITY_TYPE_ICON[VISIBILITY_LEVEL_PUBLIC_STRING]);
         expect(icon.attributes('title')).toBe(publicTooltip);
       });
+    });
+
+    describe('timestamp handling', () => {
+      it.each`
+        createdAt                 | updatedAt                 | latestVersionUpdatedAt    | expectedTimestampType        | expectedUpdatedAt
+        ${'2022-01-01T00:00:00Z'} | ${'2022-01-01T00:00:00Z'} | ${'2022-01-01T00:00:00Z'} | ${TIMESTAMP_TYPE_CREATED_AT} | ${'2022-01-01T00:00:00Z'}
+        ${'2022-01-01T00:00:00Z'} | ${'2024-01-01T00:00:00Z'} | ${'2023-01-01T00:00:00Z'} | ${TIMESTAMP_TYPE_UPDATED_AT} | ${'2024-01-01T00:00:00Z'}
+        ${'2022-01-01T00:00:00Z'} | ${'2023-01-01T00:00:00Z'} | ${'2025-01-01T00:00:00Z'} | ${TIMESTAMP_TYPE_UPDATED_AT} | ${'2025-01-01T00:00:00Z'}
+      `(
+        'passes correct timestamp type and date when createdAt=$createdAt, updatedAt=$updatedAt, latestVersionUpdatedAt=$latestVersionUpdatedAt',
+        ({
+          createdAt,
+          updatedAt,
+          latestVersionUpdatedAt,
+          expectedTimestampType,
+          expectedUpdatedAt,
+        }) => {
+          createComponent({
+            item: {
+              ...mockItem,
+              createdAt,
+              updatedAt,
+              latestVersion: { ...mockBaseLatestVersion, updatedAt: latestVersionUpdatedAt },
+            },
+          });
+
+          const listItem = findListItem();
+          expect(listItem.props('timestampType')).toBe(expectedTimestampType);
+          expect(listItem.props('resource').updatedAt).toBe(expectedUpdatedAt);
+        },
+      );
     });
   });
 

@@ -20,7 +20,7 @@ RSpec.describe UsageEvents::DumpWriteBufferCronWorker, :clean_gitlab_redis_share
 
   def add_to_buffer(attributes, model = Ai::CodeSuggestionEvent, timestamp = Time.current)
     data = { 'timestamp' => timestamp }.merge(attributes.stringify_keys)
-    Ai::UsageEventWriteBuffer.add(model.name, data)
+    model.write_buffer.add(data)
   end
 
   context 'when data is present' do
@@ -176,6 +176,108 @@ RSpec.describe UsageEvents::DumpWriteBufferCronWorker, :clean_gitlab_redis_share
     it 'ignores extra attributes and inserts all rows' do
       expect(Ai::DuoChatEvent).to receive(:upsert_all).once.and_call_original
       expect(perform).to eq({ status: :processed, inserted_rows: 2 })
+    end
+  end
+
+  context 'when data contains multiple duplicates' do
+    before do
+      timestamp = Time.current
+      add_to_buffer({ user_id: 1,
+                      event: 'request_duo_chat_response',
+                      organization_id: organization.id,
+                      timestamp: timestamp, extras: { foo: '1' } },
+        Ai::UsageEvent)
+      add_to_buffer({ user_id: 1,
+                      event: 'request_duo_chat_response',
+                      organization_id: organization.id,
+                      timestamp: timestamp, extras: { foo: '2' } },
+        Ai::UsageEvent)
+      add_to_buffer({ user_id: 1,
+                      event: 'request_duo_chat_response',
+                      organization_id: organization.id,
+                      timestamp: timestamp, extras: { foo: '3' } },
+        Ai::UsageEvent)
+    end
+
+    it 'inserts only 1 row' do
+      expect(perform).to eq({ status: :processed, inserted_rows: 1 })
+      expect(inserted_records).to match([hash_including('extras' => { 'foo' => '1' })])
+    end
+  end
+
+  context 'when processing fails with exception' do
+    before do
+      timestamp = Time.current
+      add_to_buffer({ user_id: 1,
+                      event: 'request_duo_chat_response',
+                      organization_id: organization.id,
+                      timestamp: timestamp, extras: { foo: '1' } },
+        Ai::UsageEvent)
+    end
+
+    it 'pushes back values for reprocessing and reraises' do
+      error = StandardError.new
+      allow(Ai::UsageEvent).to receive(:upsert_all).and_raise(error)
+      expect(Ai::UsageEvent.write_buffer).to receive(:add).once.and_call_original
+
+      expect { perform }.to raise_error(error)
+    end
+  end
+
+  context 'when data contains old event names' do
+    it 'updates event name for `start_agent_platform_session`' do
+      add_to_buffer({ user_id: 1,
+                      event: 'start_agent_platform_session',
+                      organization_id: organization.id },
+        Ai::UsageEvent)
+
+      expect(perform).to eq({ status: :processed, inserted_rows: 1 })
+      expect(inserted_records).to match([hash_including('event' => 'agent_platform_session_started')])
+    end
+
+    it 'updates event name for `create_agent_platform_session`' do
+      add_to_buffer({ user_id: 1,
+                      event: 'create_agent_platform_session',
+                      organization_id: organization.id },
+        Ai::UsageEvent)
+
+      expect(perform).to eq({ status: :processed, inserted_rows: 1 })
+      expect(inserted_records).to match([hash_including('event' => 'agent_platform_session_created')])
+    end
+  end
+
+  context 'when data contains data before typecast and after typecast' do
+    it 'saves both events properly' do
+      add_to_buffer({ user_id: 1,
+                      event: 'request_duo_chat_response',
+                      organization_id: organization.id },
+        Ai::UsageEvent)
+      add_to_buffer({ user_id: 2,
+                      event: Ai::UsageEvent.events['request_duo_chat_response'],
+                      organization_id: organization.id },
+        Ai::UsageEvent)
+
+      expect(perform).to eq({ status: :processed, inserted_rows: 2 })
+      expect(inserted_records)
+        .to match([hash_including('event' => 'request_duo_chat_response'),
+          hash_including('event' => 'request_duo_chat_response')])
+    end
+  end
+
+  context 'when data contains invalid namespace id' do
+    it 'filters out events with incorrect namespace_id' do
+      add_to_buffer({ user_id: 1,
+                      event: Ai::UsageEvent.events['request_duo_chat_response'],
+                      organization_id: organization.id,
+                      namespace_id: non_existing_record_id },
+        Ai::UsageEvent)
+      add_to_buffer({ user_id: 2,
+                      event: Ai::UsageEvent.events['request_duo_chat_response'],
+                      organization_id: organization.id },
+        Ai::UsageEvent)
+
+      expect(perform).to eq({ status: :processed, inserted_rows: 1 })
+      expect(inserted_records).to match([hash_including('user_id' => 2)])
     end
   end
 end

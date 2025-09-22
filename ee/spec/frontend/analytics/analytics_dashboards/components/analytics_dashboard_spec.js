@@ -14,7 +14,6 @@ import waitForPromises from 'helpers/wait_for_promises';
 import getCustomizableDashboardQuery from 'ee/analytics/analytics_dashboards/graphql/queries/get_customizable_dashboard.query.graphql';
 import AnalyticsDashboard from 'ee/analytics/analytics_dashboards/components/analytics_dashboard.vue';
 import AnalyticsDashboardPanel from 'ee/analytics/analytics_dashboards/components/analytics_dashboard_panel.vue';
-import ProductAnalyticsFeedbackBanner from 'ee/analytics/dashboards/components/product_analytics_feedback_banner.vue';
 import ValueStreamFeedbackBanner from 'ee/analytics/dashboards/components/value_stream_feedback_banner.vue';
 import UsageOverviewBackgroundAggregationWarning from 'ee/analytics/dashboards/components/usage_overview_background_aggregation_warning.vue';
 import {
@@ -88,8 +87,6 @@ describe('AnalyticsDashboard', () => {
     findAllPanels().wrappers.find((w) => w.props('title') === title);
   const findLoader = () => wrapper.findComponent(GlSkeletonLoader);
   const findEmptyState = () => wrapper.findComponent(GlEmptyState);
-  const findProductAnalyticsFeedbackBanner = () =>
-    wrapper.findComponent(ProductAnalyticsFeedbackBanner);
   const findValueStreamFeedbackBanner = () => wrapper.findComponent(ValueStreamFeedbackBanner);
   const findInvalidDashboardAlert = () =>
     wrapper.findByTestId('analytics-dashboard-invalid-config-alert');
@@ -378,7 +375,6 @@ describe('AnalyticsDashboard', () => {
     it('does not render the dashboard, loader or feedback banners', () => {
       expect(findDashboard().exists()).toBe(false);
       expect(findLoader().exists()).toBe(false);
-      expect(findProductAnalyticsFeedbackBanner().exists()).toBe(false);
       expect(findValueStreamFeedbackBanner().exists()).toBe(false);
       expect(breadcrumbState.updateName).toHaveBeenCalledWith('');
     });
@@ -518,42 +514,36 @@ describe('AnalyticsDashboard', () => {
     });
   });
 
-  describe('with a built-in product analytics dashboards dashboard', () => {
-    it.each`
-      slug          | userDefined | showsBanner
-      ${'audience'} | ${false}    | ${true}
-      ${'behavior'} | ${false}    | ${true}
-      ${'vsd'}      | ${false}    | ${false}
-      ${'audience'} | ${true}     | ${false}
-    `(
-      'when the dashboard slug is "$slug" and userDefined is $userDefined then the banner is $showsBanner',
-      async ({ slug, userDefined, showsBanner }) => {
-        setupDashboard(
+  describe('status badge', () => {
+    describe('with a built-in dashboard', () => {
+      it('renders the custom title with badge', async () => {
+        await setupDashboard(
           createDashboardGraphqlSuccessResponse(
-            getGraphQLDashboardWithPanels({ slug, userDefined }),
+            getGraphQLDashboardWithPanels({ status: 'beta', title: 'Beta dashboard' }),
           ),
+          'test-beta-dashboard',
         );
 
-        await waitForPromises();
-
-        expect(findProductAnalyticsFeedbackBanner().exists()).toBe(showsBanner);
-      },
-    );
-  });
-
-  describe('status badge', () => {
-    beforeEach(async () => {
-      await setupDashboard(
-        createDashboardGraphqlSuccessResponse(
-          getGraphQLDashboardWithPanels({ status: 'beta', title: 'Beta dashboard' }),
-        ),
-        'test-beta-dashboard',
-      );
+        expect(findCustomTitle().text()).toContain('Beta dashboard');
+        expect(findExperimentBadge().props('type')).toBe('beta');
+      });
     });
 
-    it('renders the custom title with badge', () => {
-      expect(findCustomTitle().text()).toContain('Beta dashboard');
-      expect(findExperimentBadge().props('type')).toBe('beta');
+    describe('with a user defined dashboard', () => {
+      it('does not render a status badge', async () => {
+        await setupDashboard(
+          createDashboardGraphqlSuccessResponse(
+            getGraphQLDashboardWithPanels({
+              status: 'beta',
+              title: 'Beta dashboard',
+              userDefined: true,
+            }),
+          ),
+          'test-beta-dashboard',
+        );
+
+        expect(findExperimentBadge().exists()).toBe(false);
+      });
     });
   });
 
@@ -867,8 +857,8 @@ describe('AnalyticsDashboard', () => {
       expect(findDashboard().props()).toMatchObject({
         config: {
           ...getFirstParsedDashboard(TEST_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE),
-          title: 'AI impact analytics',
-          slug: 'ai_impact',
+          title: 'GitLab Duo and SDLC trends',
+          slug: 'duo_and_sdlc_trends',
         },
       });
     });
@@ -877,25 +867,21 @@ describe('AnalyticsDashboard', () => {
       expect(findValueStreamFeedbackBanner().exists()).toBe(false);
     });
 
-    it('does not render the product analytics feedback banner', () => {
-      expect(findProductAnalyticsFeedbackBanner().exists()).toBe(false);
-    });
-
     it('renders a custom description with links', () => {
       const description = findCustomDescription();
       expect(description.text()).toContain('Understand your audience');
       const linkWrapper = findCustomDescriptionLink();
       const links = linkWrapper.findAllComponents(GlLink);
 
-      expect(linkWrapper.text()).toBe('Learn more about AI impact analytics and GitLab Duo seats.');
+      expect(linkWrapper.text()).toBe('Learn more about Duo and SDLC trends and Duo seats.');
 
       const expectedLinks = [
         {
-          text: 'AI impact analytics',
-          href: '/help/user/analytics/ai_impact_analytics',
+          text: 'Duo and SDLC trends',
+          href: '/help/user/analytics/duo_and_sdlc_trends',
         },
         {
-          text: 'GitLab Duo seats',
+          text: 'Duo seats',
           href: '/help/subscriptions/subscription-add-ons',
         },
       ];
@@ -936,10 +922,6 @@ describe('AnalyticsDashboard', () => {
 
     it('renders the value stream feedback banner', () => {
       expect(findValueStreamFeedbackBanner().exists()).toBe(true);
-    });
-
-    it('does not render the product analytics feedback banner', () => {
-      expect(findProductAnalyticsFeedbackBanner().exists()).toBe(false);
     });
 
     it('renders a custom description with links', () => {

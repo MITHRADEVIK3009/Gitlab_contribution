@@ -4,7 +4,10 @@ module VirtualRegistries
   module Packages
     module Maven
       class Upstream < ApplicationRecord
+        include Gitlab::SQL::Pattern
+
         TEST_PATH = 'com/company/app/maven-metadata.xml'
+        MAVEN_CENTRAL_URL = 'https://repo1.maven.org/maven2'
 
         belongs_to :group
         has_many :registry_upstreams,
@@ -51,13 +54,14 @@ module VirtualRegistries
 
         scope :for_group, ->(group) { where(group:) }
         scope :for_id_and_group, ->(id:, group:) { where(id:, group:) }
+        scope :search_by_name, ->(query) { fuzzy_search(query, [:name], use_minimum_char_limit: false) }
 
         def url_for(path)
           full_url = File.join(url, path)
           Addressable::URI.parse(full_url).to_s
         end
 
-        def headers
+        def headers(_ = nil)
           return {} unless username.present? && password.present?
 
           authorization = ActionController::HttpAuthentication::Basic.encode_credentials(username, password)
@@ -119,7 +123,7 @@ module VirtualRegistries
         end
 
         def set_cache_validity_hours_for_maven_central
-          return unless url.start_with?('https://repo1.maven.org/maven2')
+          return unless url.start_with?(MAVEN_CENTRAL_URL)
 
           self.cache_validity_hours = 0
         end

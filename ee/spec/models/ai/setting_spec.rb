@@ -131,10 +131,6 @@ RSpec.describe Ai::Setting, feature_category: :ai_abstraction_layer do
       it_behaves_like 'a URL field', :ai_gateway_url
     end
 
-    context 'when validating duo_agent_platform_service_url' do
-      it_behaves_like 'a URL field', :duo_agent_platform_service_url
-    end
-
     it_behaves_like 'singleton record validation' do
       it 'allows updating the existing record' do
         setting = described_class.create!
@@ -188,6 +184,7 @@ RSpec.describe Ai::Setting, feature_category: :ai_abstraction_layer do
     end
 
     it { is_expected.to validate_length_of(:amazon_q_role_arn).is_at_most(2048).allow_nil }
+    it { is_expected.to validate_numericality_of(:duo_agent_platform_request_count).is_greater_than_or_equal_to(0) }
   end
 
   describe 'after_commit' do

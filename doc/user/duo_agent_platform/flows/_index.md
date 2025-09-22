@@ -41,8 +41,9 @@ Flows are available in IDEs and the GitLab UI.
 
 The following flows are available:
 
-- A flow to [convert a Jenkinsfile to `.gitlab-ci.yml` file](convert_to_gitlab_ci.md).
-- A flow to [convert an issue to a merge request](issue_to_mr.md).
+- [Fix your CI/CD pipeline](fix_pipeline.md).
+- [Convert a Jenkinsfile to `.gitlab-ci.yml` file](convert_to_gitlab_ci.md).
+- [Convert an issue to a merge request](issue_to_mr.md).
 - A flow for any aspect of [software development](software_development.md). In this flow,
   you describe your needs and GitLab Duo understands your repository, the codebase,
   and its structure.
@@ -50,22 +51,16 @@ The following flows are available:
 For more focused pieces of work, like understanding selected code,
 use [GitLab Duo Agentic Chat](../../gitlab_duo_chat/agentic_chat.md).
 
-## Turn on flows for your project
+## Turn on flows
 
-In the GitLab UI, you must give flows the ability to run in your project.
-
-1. On the left sidebar, select **Search or go to** and find your project.
-1. Select **Settings** > **General**.
-1. Expand the **GitLab Duo** section.
-1. Turn on the **Allow flow execution** toggle.
-1. Select **Save changes**.
+To turn flows on or off, use [the GitLab Duo settings](../../gitlab_duo/turn_on_off.md).
 
 ## Monitor running flows in the GitLab UI
 
 To view flows that are running for your project:
 
 1. On the left sidebar, select **Search or go to** and find your project.
-1. Select **Automate > Sessions**.
+1. Select **Automate** > **Sessions**.
 
 ## View flow history in the IDEs
 

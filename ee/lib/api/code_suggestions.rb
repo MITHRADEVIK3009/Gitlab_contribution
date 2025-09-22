@@ -38,10 +38,10 @@ module API
         end
       end
 
-      def ai_gateway_headers(headers, service)
+      def ai_gateway_headers(headers, task)
         Gitlab::AiGateway.headers(
           user: current_user,
-          service: service,
+          unit_primitive_name: task.unit_primitive_name,
           ai_feature_name: :code_suggestions,
           agent: headers["User-Agent"],
           lsp_version: headers["X-Gitlab-Language-Server-Version"]
@@ -50,7 +50,7 @@ module API
 
       def ai_gateway_public_headers(ai_feature_name, service_name)
         Gitlab::AiGateway.public_headers(
-          user: current_user, ai_feature_name: ai_feature_name, service_name: service_name)
+          user: current_user, ai_feature_name: ai_feature_name, unit_primitive_name: service_name)
           .merge(saas_headers)
           .merge(model_config_headers)
           .merge('X-Gitlab-Authentication-Type' => 'oidc')
@@ -171,7 +171,8 @@ module API
           ).task
 
           if task.duo_context_not_found?
-            msg = _('No default Duo group found. Select a default Duo group in your user preferences and try again.')
+            msg = _("I'm sorry, you have not selected a default GitLab Duo namespace. " \
+              "Please select a default GitLab namespace for Duo in User Preferences - Behaviour in GitLab.")
 
             render_structured_api_error!({
               'error' => 'missing_default_duo_group',
@@ -182,10 +183,8 @@ module API
 
           unauthorized_with_origin_header! if task.feature_disabled?
 
-          service = CloudConnector::AvailableServices.find_by_name(task.unit_primitive_name)
-
           unless current_user.allowed_to_use?(:code_suggestions,
-            service_name: task.unit_primitive_name,
+            unit_primitive_name: task.unit_primitive_name,
             licensed_feature: task.licensed_feature
           )
             unauthorized_with_origin_header!
@@ -201,7 +200,7 @@ module API
             Gitlab::Workhorse.send_url(
               task.endpoint,
               body: body,
-              headers: ai_gateway_headers(headers, service),
+              headers: ai_gateway_headers(headers, task),
               method: "POST",
               timeouts: { read: 55 }
             )
@@ -319,7 +318,7 @@ module API
           aigw_headers = Gitlab::AiGateway.public_headers(
             user: current_user,
             ai_feature_name: completion_model_details.feature_name,
-            service_name: completion_model_details.unit_primitive_name
+            unit_primitive_name: completion_model_details.unit_primitive_name
           )
 
           details = {

@@ -83,8 +83,12 @@ module EE
         ::Ai::Setting.self_hosted?
       end
 
+      condition(:agentic_chat_on_self_hosted_duo_not_configured_via_feature_setting) do
+        Ai::FeatureSetting.duo_agent_platform.self_hosted.empty?
+      end
+
       condition(:agentic_chat_on_self_hosted_duo_feature_flag_disabled) do
-        ::Feature.disabled?(:agent_platform_model_selection, :instance)
+        ::Feature.disabled?(:self_hosted_agent_platform, :instance)
       end
 
       condition(:user_belongs_to_paid_namespace) do
@@ -102,13 +106,19 @@ module EE
       end
 
       condition(:user_allowed_to_manage_self_hosted_models_settings) do
-        next false if ::Feature.disabled?(:allow_self_hosted_features_for_com) &&
+        next false if ::Feature.disabled?(:allow_self_hosted_features_for_com, :instance) &&
           ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
 
         next false if ::Gitlab::CurrentSettings.gitlab_dedicated_instance?
 
         (::License.current&.ultimate? || ::License.current&.premium?) &&
           ::GitlabSubscriptions::AddOnPurchase.for_self_managed.for_duo_enterprise.active.exists?
+      end
+
+      condition(:instance_model_selection_available) do
+        next false unless ::Feature.enabled?(:instance_level_model_selection, :instance)
+
+        !::License.current&.offline_cloud_license?
       end
 
       condition(:x_ray_available) do
@@ -166,6 +176,10 @@ module EE
 
       rule { admin & user_allowed_to_manage_self_hosted_models_settings }.policy do
         enable :manage_self_hosted_models_settings
+      end
+
+      rule { admin & instance_model_selection_available & user_allowed_to_manage_self_hosted_models_settings }.policy do
+        enable :manage_instance_model_selection
       end
 
       rule { admin & custom_roles_allowed }.policy do
@@ -226,6 +240,11 @@ module EE
           agentic_chat_on_self_hosted_duo_feature_flag_disabled
       end.prevent :access_duo_agentic_chat
 
+      rule do
+        instance_with_self_hosted_duo &
+          agentic_chat_on_self_hosted_duo_not_configured_via_feature_setting
+      end.prevent :access_duo_agentic_chat
+
       rule { runner_upgrade_management_available | user_belongs_to_paid_namespace }.enable :read_runner_upgrade_status
 
       rule { security_policy_bot }.policy do
@@ -269,10 +288,22 @@ module EE
       rule { admin & duo_core_features_available }.policy do
         enable :manage_duo_core_settings
       end
-    end
 
-    def duo_chat
-      CloudConnector::AvailableServices.find_by_name(:duo_chat)
+      condition(:third_party_agents_enabled) do
+        ::Feature.enabled?(:agent_platform_claude_code, @user)
+      end
+
+      condition(:direct_access_enabled) do
+        !::Gitlab::CurrentSettings.disabled_direct_code_suggestions
+      end
+
+      condition(:allowed_to_use_model_proxy, scope: :user) do
+        @user.allowed_to_use?(:duo_agent_platform, unit_primitive_name: :ai_gateway_model_provider_proxy)
+      end
+
+      rule { third_party_agents_enabled & direct_access_enabled & allowed_to_use_model_proxy }.policy do
+        enable :duo_generate_direct_access_token
+      end
     end
 
     # Check whether a user is allowed to use Duo Chat powered by self-hosted models

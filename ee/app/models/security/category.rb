@@ -10,12 +10,7 @@ module Security
 
     enum :editable_state, Enums::Security.editable_states
 
-    enum :template_type, {
-      business_impact: 0,
-      business_unit: 1,
-      application: 2,
-      exposure: 3
-    }
+    enum :template_type, Enums::Security.categories_template_types
 
     before_validation :strip_whitespaces
     validates :name, presence: true
@@ -27,19 +22,27 @@ module Security
     validate :attributes_limit
 
     scope :by_namespace, ->(namespace) { where(namespace: namespace) }
+    scope :by_namespace_and_template_type, ->(namespace, template_type) {
+      where(namespace_id: namespace.id, template_type: template_type)
+    }
+    scope :preload_attributes, -> { preload(:security_attributes) }
+
+    def editable?
+      editable_state != "locked"
+    end
 
     private
 
     def valid_namespace
       return if namespace&.root? && namespace.group_namespace?
 
-      errors.add(:namespace, _('must be a root group.'))
+      errors.add(:namespace, 'must be a root group.')
     end
 
     def attributes_limit
       return unless security_attributes.size > MAX_ATTRIBUTES
 
-      errors.add(:security_attributes, _('cannot have more than 50 attributes per category'))
+      errors.add(:security_attributes, "cannot have more than #{MAX_ATTRIBUTES} attributes per category")
     end
 
     def strip_whitespaces

@@ -65,7 +65,7 @@
   :queue_namespace: :cronjob
 - :name: cronjob:ai_duo_workflows_fail_stuck_workflows
   :worker_name: Ai::DuoWorkflows::FailStuckWorkflowsWorker
-  :feature_category: :duo_workflow
+  :feature_category: :agent_foundations
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :cpu
@@ -635,7 +635,7 @@
   :queue_namespace: :cronjob
 - :name: cronjob:ldap_all_groups_sync
   :worker_name: LdapAllGroupsSyncWorker
-  :feature_category: :system_access
+  :feature_category: :user_management
   :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
@@ -773,16 +773,6 @@
   :idempotent: true
   :tags: []
   :queue_namespace: :cronjob
-- :name: cronjob:search_index_curation
-  :worker_name: Search::IndexCurationWorker
-  :feature_category: :global_search
-  :has_external_dependencies: false
-  :urgency: :throttled
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
-  :queue_namespace: :cronjob
 - :name: cronjob:search_zoekt_metrics_update_cron
   :worker_name: Search::Zoekt::MetricsUpdateCronWorker
   :feature_category: :global_search
@@ -869,6 +859,16 @@
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace: :cronjob
+- :name: cronjob:security_vulnerability_scanning_destroy_expired_sbom_scans
+  :worker_name: Security::VulnerabilityScanning::DestroyExpiredSbomScansWorker
+  :feature_category: :software_composition_analysis
+  :has_external_dependencies: false
+  :urgency: :throttled
+  :resource_boundary: :cpu
   :weight: 1
   :idempotent: true
   :tags: []
@@ -1443,6 +1443,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
+- :name: ai_duo_workflows_update_workflow_status_event
+  :worker_name: Ai::DuoWorkflows::UpdateWorkflowStatusEventWorker
+  :feature_category: :agent_foundations
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
 - :name: ai_knowledge_graph_indexing_task
   :worker_name: Ai::KnowledgeGraph::IndexingTaskWorker
   :feature_category: :knowledge_graph
@@ -1605,7 +1615,7 @@
   :queue_namespace:
 - :name: auth_saml_group_sync
   :worker_name: Auth::SamlGroupSyncWorker
-  :feature_category: :system_access
+  :feature_category: :user_management
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -1615,7 +1625,7 @@
   :queue_namespace:
 - :name: authn_cleanup_scim_group_memberships
   :worker_name: Authn::CleanupScimGroupMembershipsWorker
-  :feature_category: :system_access
+  :feature_category: :user_management
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -1625,7 +1635,7 @@
   :queue_namespace:
 - :name: authn_sync_group_scim_identity_record
   :worker_name: Authn::SyncGroupScimIdentityRecordWorker
-  :feature_category: :system_access
+  :feature_category: :user_management
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -1635,7 +1645,7 @@
   :queue_namespace:
 - :name: authn_sync_group_scim_token_record
   :worker_name: Authn::SyncGroupScimTokenRecordWorker
-  :feature_category: :system_access
+  :feature_category: :user_management
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -1645,7 +1655,7 @@
   :queue_namespace:
 - :name: authn_sync_scim_group_members
   :worker_name: Authn::SyncScimGroupMembersWorker
-  :feature_category: :system_access
+  :feature_category: :user_management
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -1655,7 +1665,7 @@
   :queue_namespace:
 - :name: authn_sync_scim_identity_record
   :worker_name: Authn::SyncScimIdentityRecordWorker
-  :feature_category: :system_access
+  :feature_category: :user_management
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -1665,7 +1675,7 @@
   :queue_namespace:
 - :name: authn_sync_scim_token_record
   :worker_name: Authn::SyncScimTokenRecordWorker
-  :feature_category: :system_access
+  :feature_category: :user_management
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -2495,7 +2505,7 @@
   :queue_namespace:
 - :name: group_saml_group_sync
   :worker_name: GroupSamlGroupSyncWorker
-  :feature_category: :system_access
+  :feature_category: :user_management
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -2655,7 +2665,7 @@
   :queue_namespace:
 - :name: ldap_group_sync
   :worker_name: LdapGroupSyncWorker
-  :feature_category: :system_access
+  :feature_category: :user_management
   :has_external_dependencies: true
   :urgency: :low
   :resource_boundary: :unknown
@@ -2753,16 +2763,6 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
-- :name: merge_requests_capture_suggested_reviewers_accepted
-  :worker_name: MergeRequests::CaptureSuggestedReviewersAcceptedWorker
-  :feature_category: :code_review_workflow
-  :has_external_dependencies: false
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
-  :queue_namespace:
 - :name: merge_requests_create_approvals_reset_note
   :worker_name: MergeRequests::CreateApprovalsResetNoteWorker
   :feature_category: :code_review_workflow
@@ -2781,16 +2781,6 @@
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: false
-  :tags: []
-  :queue_namespace:
-- :name: merge_requests_fetch_suggested_reviewers
-  :worker_name: MergeRequests::FetchSuggestedReviewersWorker
-  :feature_category: :code_review_workflow
-  :has_external_dependencies: true
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
   :tags: []
   :queue_namespace:
 - :name: merge_requests_notify_approvers
@@ -3023,26 +3013,6 @@
   :idempotent: false
   :tags:
   - :import_shared_storage
-  :queue_namespace:
-- :name: projects_deregister_suggested_reviewers_project
-  :worker_name: Projects::DeregisterSuggestedReviewersProjectWorker
-  :feature_category: :code_review_workflow
-  :has_external_dependencies: true
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
-  :queue_namespace:
-- :name: projects_register_suggested_reviewers_project
-  :worker_name: Projects::RegisterSuggestedReviewersProjectWorker
-  :feature_category: :code_review_workflow
-  :has_external_dependencies: true
-  :urgency: :low
-  :resource_boundary: :unknown
-  :weight: 1
-  :idempotent: true
-  :tags: []
   :queue_namespace:
 - :name: projects_repository_destroy
   :worker_name: Projects::RepositoryDestroyWorker
@@ -3464,6 +3434,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
+- :name: secrets_management_deprovision_project_secrets_manager
+  :worker_name: SecretsManagement::DeprovisionProjectSecretsManagerWorker
+  :feature_category: :secrets_management
+  :has_external_dependencies: false
+  :urgency: :high
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
 - :name: secrets_management_provision_project_secrets_manager
   :worker_name: SecretsManagement::ProvisionProjectSecretsManagerWorker
   :feature_category: :secrets_management
@@ -3546,6 +3526,26 @@
   :queue_namespace:
 - :name: security_analyzers_status_setting_changed_update
   :worker_name: Security::AnalyzersStatus::SettingChangedUpdateWorker
+  :feature_category: :security_asset_inventories
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: security_attributes_cleanup_batch
+  :worker_name: Security::Attributes::CleanupBatchWorker
+  :feature_category: :security_asset_inventories
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: security_attributes_cleanup_schedule
+  :worker_name: Security::Attributes::CleanupScheduleWorker
   :feature_category: :security_asset_inventories
   :has_external_dependencies: false
   :urgency: :low
@@ -3744,6 +3744,16 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
+- :name: security_policies_scheduled_scans_not_enforced_audit
+  :worker_name: Security::Policies::ScheduledScansNotEnforcedAuditWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: true
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
 - :name: security_policies_skip_pipelines_audit
   :worker_name: Security::Policies::SkipPipelinesAuditWorker
   :feature_category: :security_policy_management
@@ -3836,6 +3846,16 @@
   :queue_namespace:
 - :name: security_scan_result_policies_fallback_behavior_tracking
   :worker_name: Security::ScanResultPolicies::FallbackBehaviorTrackingWorker
+  :feature_category: :security_policy_management
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: security_scan_result_policies_process_pipeline_completion
+  :worker_name: Security::ScanResultPolicies::ProcessPipelineCompletionWorker
   :feature_category: :security_policy_management
   :has_external_dependencies: false
   :urgency: :low
@@ -4044,6 +4064,26 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
+- :name: security_vulnerability_scanning_process_sbom_scan
+  :worker_name: Security::VulnerabilityScanning::ProcessSbomScanWorker
+  :feature_category: :software_composition_analysis
+  :has_external_dependencies: false
+  :urgency: :high
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: security_vulnerability_scanning_process_sbom_scan_throttled
+  :worker_name: Security::VulnerabilityScanning::ProcessSbomScanThrottledWorker
+  :feature_category: :software_composition_analysis
+  :has_external_dependencies: false
+  :urgency: :low
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
 - :name: set_user_status_based_on_user_cap_setting
   :worker_name: SetUserStatusBasedOnUserCapSettingWorker
   :feature_category: :user_profile
@@ -4076,7 +4116,7 @@
   :queue_namespace:
 - :name: system_access_group_saml_microsoft_group_sync
   :worker_name: SystemAccess::GroupSamlMicrosoftGroupSyncWorker
-  :feature_category: :system_access
+  :feature_category: :user_management
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown
@@ -4086,7 +4126,7 @@
   :queue_namespace:
 - :name: system_access_saml_microsoft_group_sync
   :worker_name: SystemAccess::SamlMicrosoftGroupSyncWorker
-  :feature_category: :system_access
+  :feature_category: :user_management
   :has_external_dependencies: false
   :urgency: :low
   :resource_boundary: :unknown

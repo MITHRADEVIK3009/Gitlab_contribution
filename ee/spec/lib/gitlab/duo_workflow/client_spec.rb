@@ -2,14 +2,50 @@
 
 require 'spec_helper'
 
-RSpec.describe Gitlab::DuoWorkflow::Client, feature_category: :duo_workflow do
+RSpec.describe Gitlab::DuoWorkflow::Client, feature_category: :agent_foundations do
   let_it_be(:user) { create(:user) }
+
+  before do
+    stub_feature_flags(duo_agent_platform_enable_direct_http: false)
+  end
 
   describe '.url' do
     subject(:url) { described_class.url(user: user) }
 
     it 'returns cloud connector URL' do
       expect(url).to eq("cloud.gitlab.com:443")
+    end
+
+    context 'with self-hosted URL' do
+      let(:self_hosted_url) { 'self-hosted-dap-service-url:50052' }
+
+      context 'when self-hosted URL is set' do
+        before do
+          ::Ai::Setting.instance.update!(duo_agent_platform_service_url: self_hosted_url)
+        end
+
+        it 'returns self-hosted URL' do
+          expect(url).to eq(self_hosted_url)
+        end
+
+        context 'when config url is also set' do
+          let(:duo_workflow_service_url) { 'duo-workflow-service.example.com:50052' }
+
+          before do
+            allow(Gitlab.config.duo_workflow).to receive(:service_url).and_return duo_workflow_service_url
+          end
+
+          it 'still returns self-hosted URL' do
+            expect(url).to eq(self_hosted_url)
+          end
+        end
+      end
+
+      context 'when self-hosted URL is not set' do
+        it 'returns cloud connector URL' do
+          expect(url).to eq("cloud.gitlab.com:443")
+        end
+      end
     end
 
     context 'when url is set in config' do
@@ -90,12 +126,10 @@ RSpec.describe Gitlab::DuoWorkflow::Client, feature_category: :duo_workflow do
       expect(described_class.cloud_connector_headers(user: user)).to eq(expected_headers)
     end
 
-    context 'when duo_agent_platform_disable_direct_http is disabled' do
-      before do
-        stub_feature_flags(duo_agent_platform_disable_direct_http: false)
-      end
-
+    context 'when duo_agent_platform_enable_direct_http is enabled' do
       it 'returns headers with x-gitlab-base-url' do
+        stub_feature_flags(duo_agent_platform_enable_direct_http: true)
+
         expected_headers = {
           'authorization' => "Bearer #{token}",
           'x-gitlab-authentication-type' => 'oidc',
@@ -137,9 +171,79 @@ RSpec.describe Gitlab::DuoWorkflow::Client, feature_category: :duo_workflow do
     end
   end
 
+  describe '.self_hosted_url' do
+    subject(:self_hosted_url) { described_class.self_hosted_url }
+
+    context 'when AI setting has duo_agent_platform_service_url configured' do
+      let(:service_url) { 'self-hosted-dap-service-url:50052' }
+
+      before do
+        ::Ai::Setting.instance.update!(duo_agent_platform_service_url: service_url)
+      end
+
+      it 'returns the configured service URL' do
+        expect(self_hosted_url).to eq(service_url)
+      end
+    end
+
+    context 'when AI setting has empty duo_agent_platform_service_url' do
+      before do
+        ::Ai::Setting.instance.update!(duo_agent_platform_service_url: '')
+      end
+
+      it 'returns nil' do
+        expect(self_hosted_url).to be_nil
+      end
+    end
+  end
+
   describe '.metadata' do
     it 'returns workflow related user metadata' do
       expect(described_class.metadata(user)).to eq({ extended_logging: true, is_team_member: nil })
+    end
+
+    context 'for extended logging' do
+      context 'when `duo_workflow_extended_logging` feature flag is enabled' do
+        it 'returns true' do
+          expect(described_class.metadata(user)[:extended_logging]).to eq(true)
+        end
+      end
+
+      context 'when `duo_workflow_extended_logging` feature flag is disabled' do
+        before do
+          stub_feature_flags(duo_workflow_extended_logging: false)
+        end
+
+        it 'returns false' do
+          expect(described_class.metadata(user)[:extended_logging]).to eq(false)
+        end
+      end
+    end
+
+    context 'on a self-hosted Duo instance' do
+      before do
+        ::Ai::Setting.instance.update!(duo_agent_platform_service_url: 'localhost:50052')
+      end
+
+      context 'when enabled_instance_verbose_ai_logs setting is enabled' do
+        before do
+          ::Ai::Setting.instance.update!(enabled_instance_verbose_ai_logs: true)
+        end
+
+        it 'returns true' do
+          expect(described_class.metadata(user)[:extended_logging]).to eq(true)
+        end
+      end
+
+      context 'when enabled_instance_verbose_ai_logs setting is disabled' do
+        before do
+          ::Ai::Setting.instance.update!(enabled_instance_verbose_ai_logs: false)
+        end
+
+        it 'returns false' do
+          expect(described_class.metadata(user)[:extended_logging]).to eq(false)
+        end
+      end
     end
   end
 end

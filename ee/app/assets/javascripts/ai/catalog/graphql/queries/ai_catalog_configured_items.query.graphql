@@ -1,0 +1,27 @@
+#import "~/graphql_shared/fragments/page_info.fragment.graphql"
+#import "../fragments/ai_catalog_item_consumer.fragment.graphql"
+
+query aiCatalogConfiguredItems(
+  $itemType: AiCatalogItemType
+  $projectId: ProjectID!
+  $before: String
+  $after: String
+  $first: Int
+  $last: Int
+) {
+  aiCatalogConfiguredItems(
+    itemType: $itemType
+    projectId: $projectId
+    before: $before
+    after: $after
+    first: $first
+    last: $last
+  ) {
+    nodes {
+      ...BaseAiCatalogItemConsumer
+    }
+    pageInfo {
+      ...PageInfo
+    }
+  }
+}

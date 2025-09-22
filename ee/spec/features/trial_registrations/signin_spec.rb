@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Trial Sign In', feature_category: :subscription_management do
+RSpec.describe 'Trial Sign In', :with_trial_types, feature_category: :subscription_management do
   let(:user) { create(:user) }
 
   describe 'on GitLab.com', :saas do

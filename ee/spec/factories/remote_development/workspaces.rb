@@ -102,33 +102,35 @@ FactoryBot.define do
           responded_to_agent_at: 1.second.ago
         )
       else
-        unless evaluator.without_workspace_agentk_state
-          # NOTE: We could attempt to manually build a desired_config_array which has all the correct IDs and values
-          #       agent, namespace, workspace, etc, but this would be a lot of work. For now, we will just use the
-          #       business logic to create a valid one based on the workspace's current state and associations.
-          result = RemoteDevelopment::WorkspaceOperations::Create::DesiredConfig::Main.main({
-            params: {
-              agent: workspace.agent
-            },
-            workspace: workspace,
-            logger: nil
-          })
-          desired_config_array = result.fetch(:desired_config).symbolized_desired_config_array
-
-          workspace.create_workspace_agentk_state!(
-            project: workspace.project,
-            desired_config: desired_config_array
-          )
-        end
-
         unless evaluator.without_workspace_variables
+          workspace_name = workspace.name
+          dns_zone = workspace.workspaces_agent_config.dns_zone
+          gitlab_workspaces_proxy_http_enabled = workspace.workspaces_agent_config.gitlab_workspaces_proxy_http_enabled
+          domain_template = RemoteDevelopment::WorkspaceOperations::WorkspaceUrlHelper.url_template(
+            workspace_name,
+            dns_zone,
+            gitlab_workspaces_proxy_http_enabled
+          )
+          common_host_prefix =
+            RemoteDevelopment::WorkspaceOperations::WorkspaceUrlHelper.common_workspace_host_suffix?(
+              gitlab_workspaces_proxy_http_enabled
+            )
+
+          workspace_token = ""
+          # The model's before_save and after_save ensures that the token is only associated for workspaces who are
+          # in the running state.
+          if common_host_prefix && workspace.desired_state == RemoteDevelopment::WorkspaceOperations::States::RUNNING
+            workspace_token = workspace.workspace_token.token
+          end
+
           workspace_variables = RemoteDevelopment::WorkspaceOperations::Create::WorkspaceVariablesBuilder.build(
-            name: workspace.name,
-            dns_zone: workspace.workspaces_agent_config.dns_zone,
+            domain_template: domain_template,
+            gitlab_kas_external_url: RemoteDevelopment::Settings.get_single_setting(:gitlab_kas_external_url),
             personal_access_token_value: workspace.personal_access_token.token,
             user_name: workspace.user.name,
             user_email: workspace.user.email,
             workspace_id: workspace.id,
+            workspace_token: workspace_token,
             vscode_extension_marketplace: ::WebIde::ExtensionMarketplacePreset.open_vsx.values,
             variables: []
           )
@@ -161,6 +163,25 @@ FactoryBot.define do
           desired_state_updated_at: desired_state_updated_at,
           actual_state_updated_at: actual_state_updated_at,
           responded_to_agent_at: responded_to_agent_at
+        )
+      end
+
+      unless evaluator.without_workspace_agentk_state
+        # NOTE: We could attempt to manually build a desired_config_array which has all the correct IDs and values
+        #       agent, namespace, workspace, etc, but this would be a lot of work. For now, we will just use the
+        #       business logic to create a valid one based on the workspace's current state and associations.
+        result = RemoteDevelopment::WorkspaceOperations::Create::DesiredConfig::Main.main({
+          params: {
+            agent: workspace.agent
+          },
+          workspace: workspace,
+          logger: nil
+        })
+        desired_config_array = result.fetch(:desired_config).symbolized_desired_config_array
+
+        workspace.create_workspace_agentk_state!(
+          project: workspace.project,
+          desired_config: desired_config_array
         )
       end
 

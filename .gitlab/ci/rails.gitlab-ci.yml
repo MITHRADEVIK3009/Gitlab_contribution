@@ -222,12 +222,11 @@ rspec system pg16:
 rspec system pg16 vue3:
   extends:
     - rspec system pg16
-    - .rails:rules:ee-and-foss-system vue3
+    - .rails:rules:ee-and-foss-system-vue3
   needs:
     # Same as needs of "rspec system pg16" with
     # "compile-test-assets vue3" instead of "compile-test-assets"
-    - job: clone-gitlab-repo
-      optional: true
+    - !reference [.repo-from-artifacts, needs]
     - job: "setup-test-env"
     - job: "retrieve-tests-metadata"
     - job: "compile-test-assets vue3"

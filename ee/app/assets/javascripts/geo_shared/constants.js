@@ -22,7 +22,7 @@ const GEO_SHARED_STATUS_STATES = {
   UNKNOWN: {
     title: s__('Geo|Unknown'),
     value: null,
-    variant: 'muted',
+    variant: 'neutral',
     icon: 'status-neutral',
   },
 };
@@ -73,4 +73,9 @@ export const VERIFICATION_STATUS_LABELS = {
   FAILED: s__('Geo|Verification failed'),
   DISABLED: s__('Geo|Verification disabled'),
   UNKNOWN: s__('Geo|Verification unknown'),
+};
+
+export const SORT_DIRECTION = {
+  ASC: 'asc',
+  DESC: 'desc',
 };

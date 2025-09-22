@@ -116,6 +116,16 @@ RSpec.describe Security::StoreScansService, feature_category: :vulnerability_man
                 .with([cyclonedx_artifact], pipeline, 'dependency_scanning')
             end
 
+            it 'marks dependency_scanning sbom reports as ready' do
+              expect(::Ci::CompareSecurityReportsService).to receive(:set_security_report_type_to_ready)
+                .with(
+                  pipeline_id: pipeline.id,
+                  report_type: 'dependency_scanning'
+                )
+
+              store_group_of_artifacts
+            end
+
             context 'when there is a created dependency scan' do
               let_it_be(:dependency_scan) do
                 create(:security_scan, build: cyclonedx_cs_build, scan_type: :dependency_scanning, status: :created)
@@ -231,60 +241,6 @@ RSpec.describe Security::StoreScansService, feature_category: :vulnerability_man
           end
         end
 
-        context 'for SyncFindingsToApprovalRulesWorker with scan result policies' do
-          let(:security_orchestration_policy_configuration) do
-            create(:security_orchestration_policy_configuration, project: pipeline.project)
-          end
-
-          before do
-            allow(pipeline.project).to receive(:all_security_orchestration_policy_configurations)
-              .and_return([security_orchestration_policy_configuration])
-          end
-
-          context 'when security_orchestration_policies is not licensed' do
-            before do
-              stub_licensed_features(security_orchestration_policies: false)
-            end
-
-            it 'does not call SyncFindingsToApprovalRulesWorker' do
-              expect(Security::ScanResultPolicies::SyncFindingsToApprovalRulesWorker).not_to receive(:perform_async)
-
-              store_group_of_artifacts
-            end
-          end
-
-          context 'when security_orchestration_policies is licensed' do
-            before do
-              stub_licensed_features(security_orchestration_policies: true, sast: true)
-            end
-
-            context 'when the pipeline is not for the default branch' do
-              before do
-                allow(pipeline).to receive(:default_branch?).and_return(false)
-              end
-
-              it 'calls SyncFindingsToApprovalRulesWorker' do
-                expect(Security::ScanResultPolicies::SyncFindingsToApprovalRulesWorker)
-                  .to receive(:perform_async).with(pipeline.id)
-
-                store_group_of_artifacts
-              end
-            end
-
-            context 'when the pipeline is for the default branch' do
-              before do
-                allow(pipeline).to receive(:default_branch?).and_return(true)
-              end
-
-              it 'does not call SyncFindingsToApprovalRulesWorker' do
-                expect(Security::ScanResultPolicies::SyncFindingsToApprovalRulesWorker).not_to receive(:perform_async)
-
-                store_group_of_artifacts
-              end
-            end
-          end
-        end
-
         context 'for Security::SecretDetection::GitlabTokenVerificationWorker' do
           shared_examples 'does not schedule token status updates' do
             it 'does not schedule the `GitlabTokenVerificationWorker`' do
@@ -367,6 +323,37 @@ RSpec.describe Security::StoreScansService, feature_category: :vulnerability_man
                       .to have_received(:perform_async).with(pipeline.id)
                   end
                 end
+
+                context 'when there are no security findings' do
+                  using RSpec::Parameterized::TableSyntax
+
+                  before do
+                    allow(pipeline).to receive_message_chain(:job_artifacts, :security_reports,
+                      :group_by).and_return({})
+                    allow(Sbom::ScheduleIngestReportsService).to receive_message_chain(:new, :execute)
+                    allow(pipeline).to receive_messages(default_branch?: is_default_branch,
+                      has_sbom_reports?: has_sbom_reports)
+                  end
+
+                  where(:is_default_branch, :has_sbom_reports, :receives_call) do
+                    false | false | false
+                    true | false | false
+                    false | true | false
+                    true | true | true
+                  end
+
+                  with_them do
+                    it "handles Sbom::ScheduleIngestReportsService as appropriated" do
+                      store_group_of_artifacts
+
+                      if receives_call
+                        expect(Sbom::ScheduleIngestReportsService).to have_received(:new).with(pipeline)
+                      else
+                        expect(Sbom::ScheduleIngestReportsService).not_to have_received(:new)
+                      end
+                    end
+                  end
+                end
               end
             end
           end
@@ -389,32 +376,6 @@ RSpec.describe Security::StoreScansService, feature_category: :vulnerability_man
           store_group_of_artifacts
 
           expect(Security::StoreSecurityReportsByProjectWorker).not_to have_received(:perform_async)
-        end
-
-        describe 'scheduling `SyncFindingsToApprovalRulesWorker`' do
-          before do
-            stub_licensed_features(security_orchestration_policies: true, sast: true)
-          end
-
-          context 'when the pipeline is for the default branch' do
-            it 'does not schedule the `SyncFindingsToApprovalRulesWorker`' do
-              expect(Security::ScanResultPolicies::SyncFindingsToApprovalRulesWorker).not_to receive(:perform_async)
-
-              store_group_of_artifacts
-            end
-          end
-
-          context 'when the pipeline is not for the default branch' do
-            before do
-              allow(pipeline).to receive(:default_branch?).and_return(false)
-            end
-
-            it 'schedules the `SyncFindingsToApprovalRulesWorker`' do
-              expect(Security::ScanResultPolicies::SyncFindingsToApprovalRulesWorker).to receive(:perform_async)
-
-              store_group_of_artifacts
-            end
-          end
         end
       end
 

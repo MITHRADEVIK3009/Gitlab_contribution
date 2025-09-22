@@ -73,7 +73,7 @@ Prerequisites:
 {{< tab title="From a project" >}}
 
 1. On the left sidebar, select **Search or go to** and find your project.
-1. Select **Edit > New workspace**.
+1. Select **Edit** > **New workspace**.
 1. From the **Cluster agent** dropdown list, select a cluster agent owned by the group the project belongs to.
 1. From the **Git reference** dropdown list, select the branch, tag, or commit hash
    GitLab uses to create the workspace. By default, this is the branch you're viewing.
@@ -89,9 +89,9 @@ Prerequisites:
 {{< tab title="From a merge request" >}}
 
 1. On the left sidebar, select **Search or go to** and find your project.
-1. On the left sidebar, select **Code > Merge requests**.
+1. On the left sidebar, select **Code** > **Merge requests**.
 1. Select the merge request you want to create a workspace for.
-1. Select **Code > Open in Workspace**.
+1. Select **Code** > **Open in Workspace**.
 1. From the **Cluster agent** dropdown list, select a cluster agent owned by the group the project belongs to.
 1. From the **Git reference** dropdown list, select the branch, tag, or commit hash
    GitLab uses to create the workspace. By default, this is the source branch of the merge request.
@@ -266,13 +266,15 @@ When you connect to `gitlab-workspaces-proxy` through the TCP load balancer,
 
 ### Update your workspace container image
 
-If your workspace image is based on the [workspace base image](_index.md#workspace-base-image),
-SSH support is already configured and ready to use.
+You can update your custom workspace images in two ways.
 
-You should use the workspace base image as your custom image base.
+If your workspace image is based on the [workspace base image](_index.md#workspace-base-image),
+SSH support is already configured and ready to use. This approach ensures your image has all
+necessary workspace configurations.
 For detailed instructions, see [Create a custom workspace image](create_image.md).
 
-If you're not using the workspace base image, configure SSH support manually in your runtime images:
+If you prefer not to use the workspace base image, you can build from your own base image. If you do
+this, configure SSH support manually in your runtime images:
 
 1. Install [`sshd`](https://man.openbsd.org/sshd.8) in your runtime images.
 1. Create a user named `gitlab-workspaces` to allow access to your container without a password.

@@ -29,16 +29,16 @@ export default {
         };
       },
       update(data) {
-        return data.group?.securityMetrics?.vulnerabilitiesPerSeverity?.[this.severity] || 0;
+        return data.group?.securityMetrics?.vulnerabilitiesPerSeverity?.[this.severity]?.count || 0;
       },
       error() {
-        this.fetchError = true;
+        this.hasFetchError = true;
       },
     },
   },
   data() {
     return {
-      fetchError: false,
+      hasFetchError: false,
       vulnerabilitySeverityCount: 0,
     };
   },
@@ -54,7 +54,8 @@ export default {
   <vulnerabilities-for-severity-panel
     :severity="severity"
     :count="vulnerabilitySeverityCount"
+    :filters="filters"
     :loading="loading"
-    :error="fetchError"
+    :error="hasFetchError"
   />
 </template>

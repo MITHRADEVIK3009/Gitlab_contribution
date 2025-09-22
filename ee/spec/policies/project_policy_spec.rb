@@ -5,6 +5,7 @@ require 'spec_helper'
 RSpec.describe ProjectPolicy, feature_category: :system_access do
   include ExternalAuthorizationServiceHelpers
   include AdminModeHelper
+  include LoginHelpers
   include_context 'ProjectPolicy context'
 
   using RSpec::Parameterized::TableSyntax
@@ -58,6 +59,7 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
         read_project_audit_events
         read_cluster
         read_terraform_state
+        read_feature_flag
         read_project_merge_request_analytics
         read_on_demand_dast_scan
         read_alert_management_alert
@@ -3292,6 +3294,13 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
         it_behaves_like 'admin custom roles abilities'
       end
+
+      context 'for an admin member role with read_admin_projects true' do
+        let(:member_role_abilities) { [:read_admin_projects] }
+        let(:allowed_abilities) { %i[read_project_metadata] }
+
+        it_behaves_like 'admin custom roles abilities'
+      end
     end
 
     describe 'permissions for suggested reviewers bot', :saas do
@@ -4961,6 +4970,123 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
     end
   end
 
+  describe 'admin_group_member policy' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, group: group) }
+
+    let(:policy) { :admin_project_member }
+
+    let(:enable_membership_lock) { true }
+    let(:enable_group_link) { true }
+    let(:enable_group_sync) { true }
+
+    before do
+      stub_application_setting(lock_memberships_to_saml: true) if enable_membership_lock
+      create(:saml_group_link, group: group) if enable_group_link
+
+      if enable_group_sync
+        stub_licensed_features(saml_group_sync: true)
+        create(:saml_provider, group: group.root_ancestor, enabled: true)
+        allow(::Gitlab::Auth::GroupSaml::Config).to receive_messages(enabled?: true)
+      end
+    end
+
+    shared_examples 'allows policy for all maintainers, owners and admins' do
+      context 'with maintainer' do
+        let(:current_user) { maintainer }
+
+        before do
+          project.add_maintainer(current_user)
+        end
+
+        it { is_expected.to be_allowed(policy) }
+      end
+
+      context 'with owner' do
+        let(:current_user) { owner }
+
+        before do
+          project.add_owner(current_user)
+        end
+
+        it { is_expected.to be_allowed(policy) }
+      end
+
+      context 'with admin' do
+        let(:current_user) { admin }
+
+        context 'when admin mode is enabled', :enable_admin_mode do
+          it { is_expected.to be_allowed(policy) }
+        end
+
+        context 'when admin mode is disabled' do
+          it { is_expected.not_to be_allowed(policy) }
+        end
+      end
+    end
+
+    shared_examples 'restricts policy based on SAML configuration for all maintainers, owners and admins' do
+      context 'with maintainer' do
+        let(:current_user) { maintainer }
+
+        before do
+          project.add_maintainer(current_user)
+        end
+
+        it { is_expected.not_to be_allowed(policy) }
+      end
+
+      context 'with owner' do
+        let(:current_user) { owner }
+
+        before do
+          project.add_owner(current_user)
+        end
+
+        it { is_expected.not_to be_allowed(policy) }
+      end
+
+      context 'with admin' do
+        let(:current_user) { admin }
+
+        context 'when admin mode is enabled', :enable_admin_mode do
+          it { is_expected.to be_allowed(policy) }
+        end
+
+        context 'when admin mode is disabled' do
+          it { is_expected.not_to be_allowed(policy) }
+        end
+      end
+
+      context 'without membership lock' do
+        let(:enable_membership_lock) { false }
+
+        it_behaves_like 'allows policy for all maintainers, owners and admins'
+      end
+
+      context 'without group sync' do
+        let(:enable_group_sync) { false }
+
+        it_behaves_like 'allows policy for all maintainers, owners and admins'
+      end
+
+      context 'without group link' do
+        let(:enable_group_link) { false }
+
+        it_behaves_like 'allows policy for all maintainers, owners and admins'
+      end
+    end
+
+    it_behaves_like 'restricts policy based on SAML configuration for all maintainers, owners and admins'
+
+    context 'with project from subgroup' do
+      let_it_be(:subgroup) { create(:group, parent: group) }
+      let_it_be(:project) { create(:project, group: subgroup) }
+
+      it_behaves_like 'restricts policy based on SAML configuration for all maintainers, owners and admins'
+    end
+  end
+
   describe 'pages_multiple_versions_available' do
     let(:current_user) { maintainer }
 
@@ -5063,42 +5189,58 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
 
   describe 'access_duo_agentic_chat' do
     let_it_be(:current_user) { create(:user) }
-    let_it_be(:group) { create(:group) }
-    let_it_be(:project) { create(:project, group: group) }
+    let_it_be_with_reload(:group) { create(:group) }
+    let_it_be_with_reload(:project) { create(:project, group: group) }
+
+    let(:policy) { :access_duo_agentic_chat }
 
     subject { described_class.new(current_user, project) }
 
-    context 'when on SaaS instance', :saas do
-      include_context 'with duo pro addon'
-
+    shared_examples 'duo agentic chat access control' do
       where(
-        :duo_agentic_chat_enabled,
-        :agentic_chat_allowed,
-        :has_pinned_duo_chat_model,
+        :stage_check_passed,
+        :enabled_for_user,
+        :project_duo_features_enabled,
+        :can_read_project,
         :amazon_q_enabled,
-        :duo_agentic_chat_matcher
+        :cs_matcher
       ) do
-        true  | true  | false | false | be_allowed(:access_duo_agentic_chat)
-        true  | true  | false | true  | be_disallowed(:access_duo_agentic_chat)
-        true  | false | false | false | be_disallowed(:access_duo_agentic_chat)
-        false | false | false | false | be_disallowed(:access_duo_agentic_chat)
-        false | true  | false | false | be_disallowed(:access_duo_agentic_chat)
-        true  | true  | true  | false | be_disallowed(:access_duo_agentic_chat)
-        true  | false | true  | false | be_disallowed(:access_duo_agentic_chat)
-        false | false | true  | false | be_disallowed(:access_duo_agentic_chat)
-        false | true  | true  | false | be_disallowed(:access_duo_agentic_chat)
+        true  | true  | true  | true  | false | be_allowed(policy)
+        true  | true  | false | true  | false | be_disallowed(policy)
+        true  | true  | true  | false | false | be_disallowed(policy)
+        true  | false | false | true  | false | be_disallowed(policy)
+        true  | false | true  | true  | false | be_disallowed(policy)
+        true  | true  | true  | true  | true  | be_disallowed(policy)
+        false | true  | false | true  | false | be_disallowed(policy)
+        false | true  | true  | true  | false | be_disallowed(policy)
+        false | false | false | true  | false | be_disallowed(policy)
+        false | false | true  | true  | false | be_disallowed(policy)
+        false | true  | true  | true  | true  | be_disallowed(policy)
       end
 
       with_them do
         before do
-          stub_feature_flags(duo_agentic_chat: duo_agentic_chat_enabled)
-          allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :agentic_chat).and_return(agentic_chat_allowed)
-          allow(Ai::ModelSelection::NamespaceFeatureSetting).to receive(:any_non_default_for_duo_chat?).and_return(has_pinned_duo_chat_model)
+          project.update!(duo_features_enabled: project_duo_features_enabled)
+          group.namespace_settings.update!(duo_features_enabled: false)
+          project.add_guest(current_user) if can_read_project
+          allow(Ability).to receive(:allowed?).and_call_original
+          allow(Ability).to receive(:allowed?).with(current_user, :access_duo_agentic_chat).and_return(enabled_for_user)
+          allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :agentic_chat).and_return(stage_check_passed)
           allow(::Ai::AmazonQ).to receive(:enabled?).and_return(amazon_q_enabled)
         end
 
-        it { is_expected.to duo_agentic_chat_matcher }
+        it { is_expected.to cs_matcher }
       end
+    end
+
+    context 'for SaaS', :saas do
+      include_context 'with duo pro addon'
+
+      include_examples 'duo agentic chat access control'
+    end
+
+    context 'for self-managed' do
+      include_examples 'duo agentic chat access control'
     end
   end
 
@@ -5217,33 +5359,54 @@ RSpec.describe ProjectPolicy, feature_category: :system_access do
   end
 
   describe 'AI catalog abilities' do
-    let(:current_user) { maintainer }
+    let(:stage_check_available) { true }
 
-    context 'with global_ai_catalog feature flag enabled' do
-      context 'when maintainer' do
-        it { is_expected.to be_allowed(:admin_ai_catalog_item) }
-        it { is_expected.to be_allowed(:admin_ai_catalog_item_consumer) }
-      end
+    shared_examples 'no permissions when StageCheck is not available' do
+      let(:stage_check_available) { false }
 
-      context 'when developer' do
-        let(:current_user) { developer }
-
-        it { is_expected.to be_disallowed(:admin_ai_catalog_item) }
-        it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
-        it { is_expected.to be_allowed(:read_ai_catalog_item_consumer) }
-      end
-
-      context 'when reporter' do
-        let(:current_user) { reporter }
-
-        it { is_expected.to be_disallowed(:read_ai_catalog_item_consumer) }
-      end
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item) }
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
+      it { is_expected.to be_disallowed(:read_ai_catalog_item_consumer) }
     end
 
-    context 'when global_ai_catalog feature flag is disabled' do
+    shared_examples 'no permissions when global_ai_catalog feature flag is disabled' do
       before do
         stub_feature_flags(global_ai_catalog: false)
       end
+
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item) }
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
+      it { is_expected.to be_disallowed(:read_ai_catalog_item_consumer) }
+    end
+
+    before do
+      allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :ai_catalog).and_return(stage_check_available)
+    end
+
+    context 'when maintainer' do
+      let(:current_user) { maintainer }
+
+      it { is_expected.to be_allowed(:admin_ai_catalog_item) }
+      it { is_expected.to be_allowed(:admin_ai_catalog_item_consumer) }
+      it { is_expected.to be_allowed(:read_ai_catalog_item_consumer) }
+
+      it_behaves_like 'no permissions when StageCheck is not available'
+      it_behaves_like 'no permissions when global_ai_catalog feature flag is disabled'
+    end
+
+    context 'when developer' do
+      let(:current_user) { developer }
+
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item) }
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
+      it { is_expected.to be_allowed(:read_ai_catalog_item_consumer) }
+
+      it_behaves_like 'no permissions when StageCheck is not available'
+      it_behaves_like 'no permissions when global_ai_catalog feature flag is disabled'
+    end
+
+    context 'when reporter' do
+      let(:current_user) { reporter }
 
       it { is_expected.to be_disallowed(:admin_ai_catalog_item) }
       it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }

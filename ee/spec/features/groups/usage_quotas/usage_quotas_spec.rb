@@ -34,7 +34,7 @@ RSpec.describe 'Groups > Usage quotas', :saas, feature_category: :consumables_co
     end
   end
 
-  describe 'Google Tag Manager' do
+  describe 'Google Tag Manager', :with_trial_types do
     let(:gtm_id) { 'GTM-ID' }
     let(:gtm_script_url) { 'www.googletagmanager.com' }
     let(:gtm_csp_url) { '*.googletagmanager.com' }

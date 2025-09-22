@@ -5,7 +5,6 @@ import CommandLineModal from 'ee/pages/projects/get_started/components/command_l
 import UploadBlobModal from '~/repository/components/upload_blob_modal.vue';
 import { useMockInternalEventsTracking } from 'helpers/tracking_internal_events_helper';
 import { createMockDirective } from 'helpers/vue_mock_directive';
-import { ICON_TYPE_EMPTY, ICON_TYPE_COMPLETED } from 'ee/pages/projects/get_started/constants';
 import { mockTracking } from 'helpers/tracking_helper';
 
 describe('AddCodeActionItem', () => {
@@ -26,7 +25,6 @@ describe('AddCodeActionItem', () => {
           title: 'Add Code',
           url: '/web_ide',
           trackLabel: 'add_code',
-          completed: false,
           ...actionProps,
         },
       },
@@ -38,7 +36,6 @@ describe('AddCodeActionItem', () => {
     });
   };
 
-  const findActionIcon = () => wrapper.findByTestId('action-icon');
   const findActionTitle = () => wrapper.find('span');
   const findCommandLineButton = () => wrapper.findByTestId('command-line-button');
   const findUploadFilesButton = () => wrapper.findByTestId('upload-files-button');
@@ -54,44 +51,16 @@ describe('AddCodeActionItem', () => {
       expect(findActionTitle().text()).toBe('Add Code');
     });
 
-    it('renders action title with line-through when completed', () => {
-      createComponent({ completed: true });
-
-      expect(findActionTitle().classes()).toContain('gl-line-through');
-    });
-
-    it('renders the action list when not completed', () => {
-      createComponent({ completed: false });
+    it('renders the action list', () => {
+      createComponent();
 
       expect(findActionsList().exists()).toBe(true);
-    });
-
-    it('does not render the action list when completed', () => {
-      createComponent({ completed: true });
-
-      expect(findActionsList().exists()).toBe(false);
-    });
-  });
-
-  describe('icon display', () => {
-    it('displays completed icon when action is completed', () => {
-      createComponent({ completed: true });
-
-      expect(findActionIcon().exists()).toBe(true);
-      expect(findActionIcon().props('name')).toBe(ICON_TYPE_COMPLETED);
-    });
-
-    it('displays empty icon when action is not completed', () => {
-      createComponent({ completed: false });
-
-      expect(findActionIcon().exists()).toBe(true);
-      expect(findActionIcon().props('name')).toBe(ICON_TYPE_EMPTY);
     });
   });
 
   describe('action buttons and links', () => {
     beforeEach(() => {
-      createComponent({ completed: false });
+      createComponent();
     });
 
     it('renders command line instructions button', () => {
@@ -107,14 +76,14 @@ describe('AddCodeActionItem', () => {
     });
 
     it('does not render upload files button when user cannot push code', () => {
-      createComponent({ completed: false }, { canPushCode: false });
+      createComponent({}, { canPushCode: false });
 
       expect(findUploadFilesButton().exists()).toBe(false);
       expect(findCommandLineButton().text()).toBe('Use the command line');
     });
 
     it('does not render upload files button when user cannot push to branch', () => {
-      createComponent({ completed: false }, { canPushToBranch: false });
+      createComponent({}, { canPushToBranch: false });
 
       expect(findUploadFilesButton().exists()).toBe(false);
       expect(findCommandLineButton().text()).toBe('Use the command line');
@@ -135,13 +104,13 @@ describe('AddCodeActionItem', () => {
     });
 
     it('does not render WebIDE link when user cannot push code', () => {
-      createComponent({ completed: false }, { canPushCode: false });
+      createComponent({}, { canPushCode: false });
 
       expect(findWebIdeLink().exists()).toBe(false);
     });
 
     it('does not render WebIDE link when user cannot push to branch', () => {
-      createComponent({ completed: false }, { canPushToBranch: false });
+      createComponent({}, { canPushToBranch: false });
 
       expect(findWebIdeLink().exists()).toBe(false);
     });
@@ -149,7 +118,7 @@ describe('AddCodeActionItem', () => {
 
   describe('modals', () => {
     beforeEach(() => {
-      createComponent({ completed: false });
+      createComponent({});
     });
 
     it('renders command line modal with correct props', () => {
@@ -171,13 +140,13 @@ describe('AddCodeActionItem', () => {
     });
 
     it('does not render upload blob modal when user cannot push code', () => {
-      createComponent({ completed: false }, { canPushCode: false });
+      createComponent({}, { canPushCode: false });
 
       expect(findUploadBlobModal().exists()).toBe(false);
     });
 
     it('does not render upload blob modal when user cannot push to branch', () => {
-      createComponent({ completed: false }, { canPushToBranch: false });
+      createComponent({}, { canPushToBranch: false });
 
       expect(findUploadBlobModal().exists()).toBe(false);
     });
@@ -187,7 +156,7 @@ describe('AddCodeActionItem', () => {
     const { bindInternalEventDocument } = useMockInternalEventsTracking();
 
     beforeEach(() => {
-      createComponent({ completed: false });
+      createComponent({});
     });
 
     it('should call trackEvent method when command line button is clicked', async () => {
@@ -235,14 +204,14 @@ describe('AddCodeActionItem', () => {
     });
 
     it('correctly determines canShowUploadButton when user has permissions', () => {
-      createComponent({ completed: false }, { canPushCode: true, canPushToBranch: true });
+      createComponent({}, { canPushCode: true, canPushToBranch: true });
 
       expect(findUploadFilesButton().exists()).toBe(true);
       expect(findUploadBlobModal().exists()).toBe(true);
     });
 
     it('correctly determines canShowUploadButton when user lacks permissions', () => {
-      createComponent({ completed: false }, { canPushCode: false, canPushToBranch: false });
+      createComponent({}, { canPushCode: false, canPushToBranch: false });
 
       expect(findUploadFilesButton().exists()).toBe(false);
       expect(findUploadBlobModal().exists()).toBe(false);

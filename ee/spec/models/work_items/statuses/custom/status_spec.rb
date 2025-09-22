@@ -107,6 +107,56 @@ RSpec.describe WorkItems::Statuses::Custom::Status, feature_category: :team_plan
       end
     end
 
+    context 'with name character restrictions' do
+      context 'with valid names' do
+        where(:valid_name, :description) do
+          [
+            ['In Progress 123', 'has alphanumeric characters'],
+            ['In development', 'has spaces'],
+            ['Ready for Review!', 'has punctuation'],
+            ['Done ✅', 'has emojis'],
+            ["Won't do", 'has quotes in middle'],
+            ['Phase-1', 'has dashes']
+          ]
+        end
+
+        with_them do
+          it "is valid when name #{description}" do
+            custom_status.name = valid_name
+
+            expect(custom_status).to be_valid
+          end
+        end
+      end
+
+      context 'with invalid names' do
+        let_it_be(:error_message) do
+          'cannot start or end with quotes, backticks, or contain control characters'
+        end
+
+        where(:invalid_name, :description) do
+          [
+            ['"In Progress', 'starts with double quote'],
+            ['In Progress"', 'ends with double quote'],
+            ["'In Progress", 'starts with single quote'],
+            ["In Progress'", 'ends with single quote'],
+            ['`In Progress', 'starts with backtick'],
+            ['In Progress`', 'ends with backtick'],
+            ["In\nProgress", 'contains control character']
+          ]
+        end
+
+        with_them do
+          it "is invalid when name #{description}" do
+            custom_status.name = invalid_name
+
+            expect(custom_status).to be_invalid
+            expect(custom_status.errors[:name]).to include(error_message)
+          end
+        end
+      end
+    end
+
     describe 'status per namespace limit validations' do
       let_it_be(:existing_status) { create(:work_item_custom_status, namespace: group) }
 
@@ -161,6 +211,73 @@ RSpec.describe WorkItems::Statuses::Custom::Status, feature_category: :team_plan
 
     it 'returns nil when name does not match' do
       expect(described_class.find_by_namespace_and_name(group, 'other status')).to be_nil
+    end
+  end
+
+  describe '.find_by_namespaces_with_partial_name' do
+    let_it_be(:group_2) { create(:group) }
+
+    let_it_be(:to_do_status_1) { create(:work_item_custom_status, :to_do, name: 'To Do', namespace: group) }
+    let_it_be(:to_do_status_2) { create(:work_item_custom_status, :to_do, name: 'To Do', namespace: group_2) }
+    let_it_be(:done_status_1) { create(:work_item_custom_status, :done, name: 'Done', namespace: group) }
+    let_it_be(:done_status_2) { create(:work_item_custom_status, :done, name: 'Done', namespace: group_2) }
+
+    it 'returns unique statuses from multiple namespaces' do
+      result = described_class.find_by_namespaces_with_partial_name([group.id, group_2.id])
+
+      expect(result).to contain_exactly(to_do_status_2, done_status_2)
+    end
+
+    context 'when filtering by name' do
+      context 'when statuses exist' do
+        it 'returns statuses that exactly match the provided name' do
+          result = described_class.find_by_namespaces_with_partial_name([group.id, group_2.id], 'To do')
+
+          expect(result).to contain_exactly(to_do_status_2)
+        end
+
+        it 'returns statuses that partially match the provided name' do
+          result = described_class.find_by_namespaces_with_partial_name([group.id, group_2.id], 'do')
+
+          expect(result).to contain_exactly(to_do_status_2, done_status_2)
+        end
+
+        it 'handles case insensitivity' do
+          result = described_class.find_by_namespaces_with_partial_name([group.id, group_2.id], 'to do')
+
+          expect(result).to contain_exactly(to_do_status_2)
+        end
+
+        it 'handles whitespace' do
+          result = described_class.find_by_namespaces_with_partial_name([group.id, group_2.id], ' To Do ')
+
+          expect(result).to contain_exactly(to_do_status_2)
+        end
+      end
+
+      context 'when statuses do not exist' do
+        it 'returns an empty collection' do
+          result = described_class.find_by_namespaces_with_partial_name([group.id, group_2.id], 'non-existent')
+
+          expect(result).to be_empty
+        end
+      end
+    end
+  end
+
+  describe '.find_by_converted_status' do
+    let_it_be(:converted_status) do
+      create(:work_item_custom_status, namespace: group, converted_from_system_defined_status_identifier: 1)
+    end
+
+    let_it_be(:other_custom_status) { create(:work_item_custom_status, :without_conversion_mapping, namespace: group) }
+
+    let(:system_defined_status) { build(:work_item_system_defined_status, :to_do) }
+
+    it 'finds status by the provided system-defined status' do
+      result = described_class.find_by_converted_status(system_defined_status)
+
+      expect(result).to eq(converted_status)
     end
   end
 

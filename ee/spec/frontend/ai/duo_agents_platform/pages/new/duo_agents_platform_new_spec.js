@@ -1,5 +1,6 @@
 import { shallowMount } from '@vue/test-utils';
 
+import PageHeading from '~/vue_shared/components/page_heading.vue';
 import DuoAgentsPlatformNew from 'ee/ai/duo_agents_platform/pages/new/duo_agents_platform_new.vue';
 import RunAgentFlowForm from 'ee/ai/duo_agents_platform/components/common/run_agent_flow_form.vue';
 import { AGENTFLOW_TYPE_JENKINS_TO_CI } from 'ee/ai/duo_agents_platform/constants';
@@ -11,8 +12,7 @@ describe('DuoAgentsPlatformNew', () => {
     push: jest.fn(),
   };
   const defaultProvide = {
-    projectId: '123',
-    duoAgentsInvokePath: '/api/v4/projects/123/duo_workflow/invoke',
+    projectPath: 'group/project',
   };
 
   const createWrapper = (props = {}, provide = {}) => {
@@ -31,16 +31,21 @@ describe('DuoAgentsPlatformNew', () => {
   };
 
   const findRunAgentFlowForm = () => wrapper.findComponent(RunAgentFlowForm);
+  const findPageHeading = () => wrapper.findComponent(PageHeading);
 
   beforeEach(() => {
     createWrapper();
   });
 
+  it('renders the page heading', () => {
+    expect(findPageHeading().exists()).toBe(true);
+    expect(findPageHeading().props('heading')).toBe('Start an agent session');
+  });
+
   it('passes the right props to the RunAgentFlowForm component', () => {
     expect(findRunAgentFlowForm().props()).toEqual({
       defaultAgentFlowType: AGENTFLOW_TYPE_JENKINS_TO_CI,
-      duoAgentsInvokePath: defaultProvide.duoAgentsInvokePath,
-      projectId: Number(defaultProvide.projectId),
+      projectPath: defaultProvide.projectPath,
       flows: expect.any(Array),
     });
   });

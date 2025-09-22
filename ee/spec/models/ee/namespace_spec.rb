@@ -33,6 +33,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to have_many(:custom_lifecycles).class_name('WorkItems::Statuses::Custom::Lifecycle') }
   it { is_expected.to have_one(:ai_settings).class_name('Ai::NamespaceSetting') }
   it { is_expected.to have_many(:custom_statuses).class_name('WorkItems::Statuses::Custom::Status') }
+  it { is_expected.to have_many(:converted_statuses).class_name('WorkItems::Statuses::Custom::Status') }
 
   it { is_expected.to delegate_method(:trial?).to(:gitlab_subscription) }
   it { is_expected.to delegate_method(:trial_ends_on).to(:gitlab_subscription) }
@@ -49,6 +50,10 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
   it { is_expected.to delegate_method(:duo_features_enabled).to(:namespace_settings) }
   it { is_expected.to delegate_method(:lock_duo_features_enabled).to(:namespace_settings) }
   it { is_expected.to delegate_method(:duo_availability).to(:namespace_settings) }
+  it { is_expected.to delegate_method(:duo_default_on?).to(:namespace_settings) }
+  it { is_expected.to delegate_method(:duo_default_off?).to(:namespace_settings) }
+  it { is_expected.to delegate_method(:experiment_features_enabled?).to(:namespace_settings) }
+  it { is_expected.to delegate_method(:duo_agent_platform_request_count).to(:namespace_settings) }
   it { is_expected.to delegate_method(:security_policy_management_project).to(:security_orchestration_policy_configuration) }
   it { is_expected.to delegate_method(:allow_enterprise_bypass_placeholder_confirmation).to(:namespace_settings).allow_nil }
   it { is_expected.to delegate_method(:allow_enterprise_bypass_placeholder_confirmation=).to(:namespace_settings).with_arguments(:args) }
@@ -78,7 +83,9 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
-  ::Plan.all_plans.each do |namespace_plan|
+  # Test only plans that have corresponding methods (excluding removed bronze, silver, gold methods)
+  active_plan_methods = ::Plan.all_plans - %w[bronze silver gold]
+  active_plan_methods.each do |namespace_plan|
     describe "#{namespace_plan}_plan?", :saas do
       it_behaves_like 'plan helper', namespace_plan
     end
@@ -1245,10 +1252,6 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     let!(:duo_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
 
     context 'when current gitlab instance is saas', :saas do
-      before do
-        stub_ee_application_setting(should_check_namespace_plan: true)
-      end
-
       let_it_be(:parent) { create(:group) }
       let_it_be(:namespace) { create(:group, parent: parent) }
 
@@ -2875,7 +2878,7 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#custom_roles_enabled?', feature_category: :system_access do
+  describe '#custom_roles_enabled?', feature_category: :permissions do
     let_it_be(:namespace) { create(:group) }
 
     let(:licensed_feature_available) { true }
@@ -2898,6 +2901,54 @@ RSpec.describe Namespace, feature_category: :groups_and_projects do
       let(:subgroup) { create(:group, parent: namespace) }
 
       subject { subgroup.custom_roles_enabled? }
+
+      it { is_expected.to eq true }
+    end
+  end
+
+  describe '#can_assign_custom_roles_to_group_links?', feature_category: :permissions do
+    let_it_be(:namespace) { create(:group) }
+    let(:group) { namespace }
+
+    let(:licensed_feature_available) { true }
+
+    before do
+      stub_licensed_features(custom_roles: licensed_feature_available)
+    end
+
+    subject(:custom_roles_to_group_links) { group.can_assign_custom_roles_to_group_links? }
+
+    it { is_expected.to eq true }
+
+    context 'when on SaaS', :saas do
+      context 'when feature-flag `assign_custom_roles_to_group_links_saas` is disabled' do
+        before do
+          stub_feature_flags(assign_custom_roles_to_group_links_saas: false)
+        end
+
+        it { is_expected.to eq false }
+      end
+    end
+
+    context 'when on self-managed' do
+      context 'when feature-flag `assign_custom_roles_to_group_links_sm` is disabled' do
+        before do
+          stub_feature_flags(assign_custom_roles_to_group_links_sm: false)
+        end
+
+        it { is_expected.to eq false }
+      end
+    end
+
+    context 'when licensed feature is not available' do
+      let(:licensed_feature_available) { false }
+
+      it { is_expected.to eq false }
+    end
+
+    context 'when sub-group' do
+      let_it_be(:subgroup) { create(:group, parent: namespace) }
+      let(:group) { subgroup }
 
       it { is_expected.to eq true }
     end

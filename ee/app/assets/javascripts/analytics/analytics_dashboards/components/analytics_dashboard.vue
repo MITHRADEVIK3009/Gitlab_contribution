@@ -12,15 +12,12 @@ import { createAlert, VARIANT_WARNING, VARIANT_DANGER } from '~/alert';
 import { __, s__, sprintf } from '~/locale';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { InternalEvents } from '~/tracking';
-import ProductAnalyticsFeedbackBanner from 'ee/analytics/dashboards/components/product_analytics_feedback_banner.vue';
 import ValueStreamFeedbackBanner from 'ee/analytics/dashboards/components/value_stream_feedback_banner.vue';
-import { BUILT_IN_PRODUCT_ANALYTICS_DASHBOARDS } from 'ee/analytics/dashboards/constants';
 import UsageOverviewBackgroundAggregationWarning from 'ee/analytics/dashboards/components/usage_overview_background_aggregation_warning.vue';
 import UrlSync, {
   HISTORY_REPLACE_UPDATE_METHOD,
   URL_SET_PARAMS_STRATEGY,
 } from '~/vue_shared/components/url_sync.vue';
-import { getUniquePanelId } from '../utils';
 import {
   AI_IMPACT_DASHBOARD,
   BUILT_IN_VALUE_STREAM_DASHBOARD,
@@ -33,6 +30,7 @@ import {
   DASHBOARD_REFRESH_MESSAGE,
 } from '../constants';
 import getCustomizableDashboardQuery from '../graphql/queries/get_customizable_dashboard.query.graphql';
+import { getUniquePanelId } from './utils';
 import {
   buildDefaultDashboardFilters,
   filtersToQueryParams,
@@ -48,7 +46,6 @@ export default {
     ProjectsFilter: () => import('./filters/projects_filter.vue'),
     FilteredSearchFilter: () => import('./filters/filtered_search_filter.vue'),
     AnalyticsDashboardPanel,
-    ProductAnalyticsFeedbackBanner,
     ValueStreamFeedbackBanner,
     GlEmptyState,
     GlSkeletonLoader,
@@ -98,12 +95,6 @@ export default {
     showValueStreamFeedbackBanner() {
       return [BUILT_IN_VALUE_STREAM_DASHBOARD, CUSTOM_VALUE_STREAM_DASHBOARD].includes(
         this.dashboard?.slug,
-      );
-    },
-    showProductAnalyticsFeedbackBanner() {
-      return (
-        !this.dashboard?.userDefined &&
-        BUILT_IN_PRODUCT_ANALYTICS_DASHBOARDS.includes(this.dashboard?.slug)
       );
     },
     showFilters() {
@@ -169,6 +160,9 @@ export default {
     },
     statusBadgeType() {
       return this.dashboard?.status || null;
+    },
+    hasStatusBadge() {
+      return Boolean(!this.dashboard.userDefined && this.statusBadgeType);
     },
   },
   watch: {
@@ -341,7 +335,7 @@ export default {
   }),
   i18n: {
     aiImpactDescriptionLink: s__(
-      'Analytics|Learn more about %{docsLinkStart}AI impact analytics%{docsLinkEnd} and %{subscriptionLinkStart}GitLab Duo seats%{subscriptionLinkEnd}.',
+      'Analytics|Learn more about %{docsLinkStart}Duo and SDLC trends%{docsLinkEnd} and %{subscriptionLinkStart}Duo seats%{subscriptionLinkEnd}.',
     ),
     dateRangeFilterValidationTitle: __('Date range filter validation'),
     dateRangeFilterValidationMessage: s__(
@@ -349,7 +343,7 @@ export default {
     ),
   },
   VSD_DOCUMENTATION_LINK: helpPagePath('user/analytics/value_streams_dashboard'),
-  AI_IMPACT_DOCUMENTATION_LINK: helpPagePath('user/analytics/ai_impact_analytics'),
+  AI_IMPACT_DOCUMENTATION_LINK: helpPagePath('user/analytics/duo_and_sdlc_trends'),
   DUO_PRO_SUBSCRIPTION_ADD_ON_LINK: helpPagePath('subscriptions/subscription-add-ons'),
   HISTORY_REPLACE_UPDATE_METHOD,
   URL_SET_PARAMS_STRATEGY,
@@ -376,12 +370,11 @@ export default {
         </ul>
       </gl-alert>
       <value-stream-feedback-banner v-if="showValueStreamFeedbackBanner" />
-      <product-analytics-feedback-banner v-if="showProductAnalyticsFeedbackBanner" />
 
       <gl-dashboard-layout :config="dashboard">
-        <template v-if="statusBadgeType" #title>
+        <template v-if="hasStatusBadge" #title>
           <h2 data-testid="custom-title" class="gl-my-0">{{ dashboard.title }}</h2>
-          <gl-experiment-badge v-if="statusBadgeType" class="gl-ml-3" :type="statusBadgeType" />
+          <gl-experiment-badge class="gl-ml-3" :type="statusBadgeType" />
         </template>
 
         <!-- TODO: Remove this link in https://gitlab.com/gitlab-org/gitlab/-/issues/465569 -->

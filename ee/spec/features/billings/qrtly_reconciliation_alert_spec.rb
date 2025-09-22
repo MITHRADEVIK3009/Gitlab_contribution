@@ -2,9 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Billings > Qrtly Reconciliation Alert', :js, :saas, feature_category: :subscription_management do
-  include SubscriptionPortalHelpers
-
+RSpec.describe 'Billings > Qrtly Reconciliation Alert', :with_trial_types, :js, :saas, feature_category: :subscription_management do
   let_it_be(:user) { create(:user) }
   let_it_be(:namespace) { create(:group) }
   let_it_be(:group_member) { create(:group_member, :owner, group: namespace, user: user) }

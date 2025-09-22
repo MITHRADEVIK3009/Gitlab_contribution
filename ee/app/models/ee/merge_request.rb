@@ -99,6 +99,8 @@ module EE
       has_many :v2_approval_rules, through: :v2_approval_rules_merge_requests,
         class_name: 'MergeRequests::ApprovalRule', source: :approval_rule
 
+      has_many :policy_dismissals, class_name: 'Security::PolicyDismissal', inverse_of: :merge_request
+
       delegate :sha, to: :head_pipeline, prefix: :head_pipeline, allow_nil: true
       delegate :sha, to: :base_pipeline, prefix: :base_pipeline, allow_nil: true
       delegate :wrapped_approval_rules, :invalid_approvers_rules, to: :approval_state
@@ -699,18 +701,17 @@ module EE
     def approval_rules_editable_by?(user)
       return unless user
 
-      user.can_admin_all_resources? ||
-        (project.can_override_approvers? &&
-         (assigned_or_authored_by_with_access?(user) ||
-          project.team.member?(user, ::Gitlab::Access::MAINTAINER)))
+      project.can_override_approvers? &&
+        (user.can_admin_all_resources? ||
+        (assigned_or_authored_by_with_access?(user) ||
+         project.team.member?(user, ::Gitlab::Access::MAINTAINER)))
     end
 
     private
 
     def assigned_or_authored_by_with_access?(user)
       assignee_or_author?(user) &&
-        (project.member?(user) ||
-         project.project_feature.merge_requests_access_level == ::Featurable::PUBLIC)
+        project.team.member?(user, ::Gitlab::Access::DEVELOPER)
     end
 
     def security_comparison?(service_class)

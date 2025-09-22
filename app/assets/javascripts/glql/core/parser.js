@@ -25,17 +25,24 @@ export const parseQueryTextWithFrontmatter = (text) => {
 };
 
 export const parseQuery = async (query, config) => {
-  const { output, success, variables, fields } = await glql.compile(query, {
+  const { output, success, variables, fields, groupBy, aggregate } = await glql.compile(query, {
     ...config,
     ...extractGroupOrProject(),
-    aggregate: glqlAggregationEnabled() ? config.aggregate : undefined,
+    ...(glqlAggregationEnabled() ? { groupBy: config.groupBy, aggregate: config.aggregate } : {}),
     username: gon.current_username,
     featureFlags: glqlFeatureFlags(),
   });
 
   if (!success) throw new Error(output);
 
-  return { query: output, variables, config, fields };
+  return {
+    query: output,
+    variables,
+    config,
+    fields,
+    groupBy,
+    aggregate,
+  };
 };
 
 export const parseYAML = (yaml) => {

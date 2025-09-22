@@ -80,7 +80,6 @@ module EE
                   ::Security::StoreScansWorker.perform_async(pipeline.id)
                   ::Security::ProcessScanEventsWorker.perform_async(pipeline.id)
                 else
-                  ::Sbom::ScheduleIngestReportsService.new(pipeline).execute
                   ::Ci::CompareSecurityReportsService.set_security_mr_widget_to_ready(pipeline_id: pipeline.id)
                 end
               end
@@ -135,9 +134,7 @@ module EE
 
           after_transition any => :skipped do |pipeline|
             pipeline.run_after_commit do
-              if ::Feature.enabled?(:collect_security_policy_skipped_pipelines_audit_events, pipeline.project)
-                Security::Policies::SkipPipelinesAuditWorker.perform_async(pipeline.id)
-              end
+              Security::Policies::SkipPipelinesAuditWorker.perform_async(pipeline.id)
             end
           end
 
@@ -381,8 +378,6 @@ module EE
       end
 
       def should_audit_security_policy_pipeline_failure?(pipeline)
-        return false if ::Feature.disabled?(:collect_security_policy_failed_pipelines_audit_events, pipeline.project)
-
         pipeline_created_by_security_policies?(pipeline.source) || pipeline_with_security_policy_jobs? || pipeline_with_security_policy_errors?(pipeline)
       end
 

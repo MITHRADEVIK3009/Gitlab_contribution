@@ -1,3 +1,46 @@
+export const statusCounts = [
+  {
+    status: {
+      id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/1',
+      __typename: 'WorkItemStatus',
+    },
+    count: null,
+    __typename: 'WorkItemStatusCount',
+  },
+  {
+    status: {
+      id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/2',
+      __typename: 'WorkItemStatus',
+    },
+    count: null,
+    __typename: 'WorkItemStatusCount',
+  },
+  {
+    status: {
+      id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/3',
+      __typename: 'WorkItemStatus',
+    },
+    count: null,
+    __typename: 'WorkItemStatusCount',
+  },
+  {
+    status: {
+      id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/4',
+      __typename: 'WorkItemStatus',
+    },
+    count: null,
+    __typename: 'WorkItemStatusCount',
+  },
+  {
+    status: {
+      id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/5',
+      __typename: 'WorkItemStatus',
+    },
+    count: null,
+    __typename: 'WorkItemStatusCount',
+  },
+];
+
 export const mockNamespaceMetadata = {
   data: {
     namespace: {
@@ -48,6 +91,7 @@ export const mockLifecycles = [
         iconName: 'status-waiting',
         color: '#737278',
         description: null,
+        category: 'to_do',
         __typename: 'WorkItemStatus',
       },
       {
@@ -56,6 +100,7 @@ export const mockLifecycles = [
         iconName: 'status-success',
         color: '#108548',
         description: null,
+        category: 'done',
         __typename: 'WorkItemStatus',
       },
       {
@@ -64,9 +109,11 @@ export const mockLifecycles = [
         iconName: 'status-cancelled',
         color: '#DD2B0E',
         description: null,
+        category: 'canceled',
         __typename: 'WorkItemStatus',
       },
     ],
+    statusCounts,
     __typename: 'WorkItemLifecycle',
   },
   {
@@ -95,6 +142,7 @@ export const mockLifecycles = [
         iconName: 'status-waiting',
         color: '#737278',
         description: null,
+        category: 'to_do',
         __typename: 'WorkItemStatus',
       },
       {
@@ -103,6 +151,7 @@ export const mockLifecycles = [
         iconName: 'status-success',
         color: '#108548',
         description: null,
+        category: 'done',
         __typename: 'WorkItemStatus',
       },
       {
@@ -111,9 +160,11 @@ export const mockLifecycles = [
         iconName: 'status-cancelled',
         color: '#DD2B0E',
         description: null,
+        category: 'canceled',
         __typename: 'WorkItemStatus',
       },
     ],
+    statusCounts,
     __typename: 'WorkItemLifecycle',
   },
   {
@@ -142,6 +193,7 @@ export const mockLifecycles = [
         iconName: 'status-waiting',
         color: '#737278',
         description: null,
+        category: 'to_do',
         __typename: 'WorkItemStatus',
       },
       {
@@ -150,6 +202,7 @@ export const mockLifecycles = [
         iconName: 'status-success',
         color: '#108548',
         description: null,
+        category: 'done',
         __typename: 'WorkItemStatus',
       },
       {
@@ -158,9 +211,11 @@ export const mockLifecycles = [
         iconName: 'status-cancelled',
         color: '#DD2B0E',
         description: null,
+        category: 'canceled',
         __typename: 'WorkItemStatus',
       },
     ],
+    statusCounts,
     __typename: 'WorkItemLifecycle',
   },
   {
@@ -189,6 +244,7 @@ export const mockLifecycles = [
         iconName: 'status-waiting',
         color: '#737278',
         description: null,
+        category: 'to_do',
         __typename: 'WorkItemStatus',
       },
       {
@@ -197,6 +253,7 @@ export const mockLifecycles = [
         iconName: 'status-success',
         color: '#108548',
         description: null,
+        category: 'done',
         __typename: 'WorkItemStatus',
       },
       {
@@ -205,9 +262,11 @@ export const mockLifecycles = [
         iconName: 'status-cancelled',
         color: '#DD2B0E',
         description: null,
+        category: 'cancelled',
         __typename: 'WorkItemStatus',
       },
     ],
+    statusCounts,
     __typename: 'WorkItemLifecycle',
   },
   {
@@ -236,6 +295,7 @@ export const mockLifecycles = [
         iconName: 'status-waiting',
         color: '#737278',
         description: null,
+        category: 'to_do',
         __typename: 'WorkItemStatus',
       },
       {
@@ -244,6 +304,7 @@ export const mockLifecycles = [
         iconName: 'status-success',
         color: '#108548',
         description: null,
+        category: 'done',
         __typename: 'WorkItemStatus',
       },
       {
@@ -252,9 +313,11 @@ export const mockLifecycles = [
         iconName: 'status-cancelled',
         color: '#DD2B0E',
         description: null,
+        category: 'canceled',
         __typename: 'WorkItemStatus',
       },
     ],
+    statusCounts,
     __typename: 'WorkItemLifecycle',
   },
   {
@@ -283,6 +346,7 @@ export const mockLifecycles = [
         iconName: 'status-waiting',
         color: '#737278',
         description: null,
+        category: 'to_do',
         __typename: 'WorkItemStatus',
       },
       {
@@ -291,6 +355,7 @@ export const mockLifecycles = [
         iconName: 'status-success',
         color: '#108548',
         description: null,
+        category: 'done',
         __typename: 'WorkItemStatus',
       },
       {
@@ -299,73 +364,330 @@ export const mockLifecycles = [
         iconName: 'status-cancelled',
         color: '#DD2B0E',
         description: null,
+        category: 'canceled',
         __typename: 'WorkItemStatus',
       },
     ],
+    statusCounts,
     __typename: 'WorkItemLifecycle',
   },
 ];
 
-export const mockDefaultLifecycle = {
-  id: 'gid://gitlab/Lifecycle/default',
-  name: 'Default',
-  defaultOpenStatus: {
-    id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/87',
-    name: 'To do',
-    __typename: 'LocalWorkItemStatus',
+export const mockCreateLifecycleResponse = {
+  data: {
+    lifecycleCreate: {
+      lifecycle: {
+        id: 'gid://gitlab/WorkItems::Statuses::Custom::Lifecycle/50',
+        name: 'Name 24',
+        statuses: [
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/169',
+            name: 'Triage',
+            iconName: 'status-neutral',
+            color: '#995715',
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/87',
+            name: 'To do',
+            iconName: 'status-waiting',
+            color: '#737278',
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/88',
+            name: 'In progress',
+            iconName: 'status-running',
+            color: '#1f75cb',
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/89',
+            name: 'Done',
+            iconName: 'status-success',
+            color: '#108548',
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/90',
+            name: "Won't do",
+            iconName: 'status-cancelled',
+            color: '#DD2B0E',
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/91',
+            name: 'Duplicate',
+            iconName: 'status-cancelled',
+            color: '#DD2B0E',
+            __typename: 'WorkItemStatus',
+          },
+        ],
+        defaultOpenStatus: {
+          id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/87',
+          name: 'To do',
+          __typename: 'WorkItemStatus',
+        },
+        defaultClosedStatus: {
+          id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/89',
+          name: 'Done',
+          __typename: 'WorkItemStatus',
+        },
+        defaultDuplicateStatus: {
+          id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/91',
+          name: 'Duplicate',
+          __typename: 'WorkItemStatus',
+        },
+        workItemTypes: [],
+        __typename: 'WorkItemLifecycle',
+      },
+      errors: [],
+      __typename: 'LifecycleCreatePayload',
+    },
   },
-  defaultClosedStatus: {
-    id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/89',
-    name: 'Done',
-    __typename: 'LocalWorkItemStatus',
+};
+
+export const mockDefaultLifecycleTemplateReponse = {
+  data: {
+    namespace: {
+      id: 'gid://gitlab/Group/24',
+      lifecycleTemplates: [
+        {
+          id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Templates::Lifecycle/Default',
+          name: 'Default',
+          workItemTypes: [],
+          defaultOpenStatus: {
+            id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Templates::Status/To+do',
+            name: 'To do',
+            __typename: 'WorkItemStatus',
+          },
+          defaultClosedStatus: {
+            id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Templates::Status/Done',
+            name: 'Done',
+            __typename: 'WorkItemStatus',
+          },
+          defaultDuplicateStatus: {
+            id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Templates::Status/Duplicate',
+            name: 'Duplicate',
+            __typename: 'WorkItemStatus',
+          },
+          statuses: [
+            {
+              id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Templates::Status/To+do',
+              name: 'To do',
+              iconName: 'status-waiting',
+              color: '#737278',
+              category: 'to_do',
+              description: null,
+              __typename: 'WorkItemStatus',
+            },
+            {
+              id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Templates::Status/In+progress',
+              name: 'In progress',
+              iconName: 'status-running',
+              color: '#1f75cb',
+              category: 'in_progress',
+              description: null,
+              __typename: 'WorkItemStatus',
+            },
+            {
+              id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Templates::Status/Done',
+              name: 'Done',
+              iconName: 'status-success',
+              color: '#108548',
+              category: 'done',
+              description: null,
+              __typename: 'WorkItemStatus',
+            },
+            {
+              id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Templates::Status/Won%27t+do',
+              name: "Won't do",
+              iconName: 'status-cancelled',
+              color: '#DD2B0E',
+              category: 'canceled',
+              description: null,
+              __typename: 'WorkItemStatus',
+            },
+            {
+              id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Templates::Status/Duplicate',
+              name: 'Duplicate',
+              iconName: 'status-cancelled',
+              color: '#DD2B0E',
+              category: 'canceled',
+              description: null,
+              __typename: 'WorkItemStatus',
+            },
+          ],
+          statusCounts,
+          __typename: 'WorkItemLifecycle',
+        },
+      ],
+      __typename: 'Namespace',
+    },
   },
-  defaultDuplicateStatus: {
-    id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/91',
-    name: 'Duplicate',
-    __typename: 'LocalWorkItemStatus',
+};
+
+const mockDefaultLifecycle = {
+  ...mockDefaultLifecycleTemplateReponse.data.namespace.lifecycleTemplates[0],
+};
+delete mockDefaultLifecycle.statusCounts;
+export { mockDefaultLifecycle };
+
+export const mockStatusesResponse = {
+  data: {
+    namespace: {
+      id: 'gid://gitlab/Group/24',
+      statuses: {
+        nodes: [
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/247',
+            name: 'In progress 3',
+            iconName: 'status-running',
+            color: '#1f75cb',
+            category: 'in_progress',
+            description: '',
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/246',
+            name: 'In progress 2',
+            iconName: 'status-running',
+            color: '#1f75cb',
+            category: 'in_progress',
+            description: '',
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/245',
+            name: 'To do 2',
+            iconName: 'status-waiting',
+            color: '#737278',
+            category: 'to_do',
+            description: '',
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/244',
+            name: 'Triage 6',
+            iconName: 'status-neutral',
+            color: '#995715',
+            category: 'triage',
+            description: '',
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/243',
+            name: 'Triage 5',
+            iconName: 'status-neutral',
+            color: '#995715',
+            category: 'triage',
+            description: '',
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/242',
+            name: 'Triage 4',
+            iconName: 'status-neutral',
+            color: '#995715',
+            category: 'triage',
+            description: '',
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/241',
+            name: 'Triage 3',
+            iconName: 'status-neutral',
+            color: '#995715',
+            category: 'triage',
+            description: '',
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/240',
+            name: 'Triage 2',
+            iconName: 'status-neutral',
+            color: '#995715',
+            category: 'triage',
+            description: '',
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/239',
+            name: "Won't do",
+            iconName: 'status-cancelled',
+            color: '#DD2B0E',
+            category: 'canceled',
+            description: null,
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/86',
+            name: 'Another one',
+            iconName: 'status-cancelled',
+            color: '#dd2b0e',
+            category: 'canceled',
+            description: '',
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/85',
+            name: 'Triage',
+            iconName: 'status-neutral',
+            color: '#995715',
+            category: 'triage',
+            description: 'Description 2',
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/72',
+            name: 'Duplicate',
+            iconName: 'status-cancelled',
+            color: '#DD2B0E',
+            category: 'canceled',
+            description: null,
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/70',
+            name: 'Done',
+            iconName: 'status-success',
+            color: '#108548',
+            category: 'done',
+            description: null,
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/69',
+            name: 'In progress',
+            iconName: 'status-running',
+            color: '#1f75cb',
+            category: 'in_progress',
+            description: null,
+            __typename: 'WorkItemStatus',
+          },
+          {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/68',
+            name: 'To do',
+            iconName: 'status-waiting',
+            color: '#737278',
+            category: 'to_do',
+            description: null,
+            __typename: 'WorkItemStatus',
+          },
+        ],
+        __typename: 'WorkItemStatusConnection',
+      },
+      __typename: 'Namespace',
+    },
   },
-  workItemTypes: [],
-  statuses: [
-    {
-      id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/87',
-      name: 'To do',
-      iconName: 'status-waiting',
-      color: '#737278',
-      description: null,
-      __typename: 'LocalWorkItemStatus',
+};
+
+export const removeLifecycleSuccessResponse = {
+  data: {
+    lifecycleDelete: {
+      errors: [],
+      lifecycle: null,
+      __typename: 'LifecycleDeletePayload',
     },
-    {
-      id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/88',
-      name: 'In progress',
-      iconName: 'status-running',
-      color: '#1f75cb',
-      description: null,
-      __typename: 'LocalWorkItemStatus',
-    },
-    {
-      id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/89',
-      name: 'Done',
-      iconName: 'status-success',
-      color: '#108548',
-      description: null,
-      __typename: 'LocalWorkItemStatus',
-    },
-    {
-      id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/90',
-      name: "Won't do",
-      iconName: 'status-cancelled',
-      color: '#DD2B0E',
-      description: null,
-      __typename: 'LocalWorkItemStatus',
-    },
-    {
-      id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/91',
-      name: 'Duplicate',
-      iconName: 'status-cancelled',
-      color: '#DD2B0E',
-      description: null,
-      __typename: 'LocalWorkItemStatus',
-    },
-  ],
-  __typename: 'LocalLifecycle',
+  },
 };

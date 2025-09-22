@@ -1,4 +1,6 @@
 <script>
+import { GlExperimentBadge } from '@gitlab/ui';
+import emptyStateIllustrationPath from '@gitlab/svgs/dist/illustrations/empty-state/empty-pipeline-md.svg?url';
 import { s__ } from '~/locale';
 import { createAlert } from '~/alert';
 import { fetchPolicies } from '~/lib/graphql';
@@ -17,11 +19,12 @@ export default {
     ConfirmActionModal,
     FlowTriggersCta,
     FlowTriggersTable,
+    GlExperimentBadge,
     PageHeading,
     ResourceListsEmptyState,
     ResourceListsLoadingStateList,
   },
-  inject: ['emptyStateIllustrationPath', 'projectPath', 'flowTriggersEventTypeOptions'],
+  inject: ['projectPath', 'flowTriggersEventTypeOptions'],
   data() {
     return {
       aiFlowTriggers: [],
@@ -78,12 +81,19 @@ export default {
       this.idToBeDeleted = null;
     },
   },
+  emptyStateIllustrationPath,
 };
 </script>
 
 <template>
   <div>
-    <page-heading :heading="s__('DuoAgentsPlatform|Flow triggers')">
+    <page-heading>
+      <template #heading>
+        <div class="gl-flex">
+          <span>{{ s__('DuoAgentsPlatform|Flow triggers') }}</span>
+          <gl-experiment-badge type="beta" class="gl-self-center" />
+        </div>
+      </template>
       <template #description>
         {{ s__('DuoAgentsPlatform|Manage automated flows within your project.') }}
       </template>
@@ -104,7 +114,7 @@ export default {
           'DuoAgentsPlatform|Create flow triggers to automatically run pipelines when specified events occur in your project.',
         )
       "
-      :svg-path="emptyStateIllustrationPath"
+      :svg-path="$options.emptyStateIllustrationPath"
     >
       <template #actions>
         <slot name="actions">

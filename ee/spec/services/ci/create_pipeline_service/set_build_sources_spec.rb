@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_management do # rubocop:disable RSpec/SpecFilePathFormat -- path is correct
+RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_management do
   include RepoHelpers
 
   let(:opts) { {} }
@@ -98,10 +98,6 @@ RSpec.describe Ci::CreatePipelineService, feature_category: :security_policy_man
   describe '#execute' do
     subject(:execute) do
       service.execute(:push, **opts)
-    end
-
-    before do
-      stub_feature_flags(ci_validate_config_options: false)
     end
 
     context 'with security policy' do

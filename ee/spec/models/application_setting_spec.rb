@@ -160,13 +160,14 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         zoekt_rollout_retry_interval: Search::Zoekt::Settings::DEFAULT_ROLLOUT_RETRY_INTERVAL,
         zoekt_lost_node_threshold: Search::Zoekt::Settings::DEFAULT_LOST_NODE_THRESHOLD,
         zoekt_search_enabled: false,
-        enforce_pipl_compliance: true
+        enforce_pipl_compliance: false
       )
     end
   end
 
   describe 'associations' do
     it { is_expected.to belong_to(:file_template_project).class_name('Project') }
+    it { is_expected.to belong_to(:workspaces_oauth_application).class_name('Doorkeeper::Application') }
   end
 
   describe 'validations' do
@@ -634,6 +635,54 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it 'returns false when duo_availability is "default_off"' do
         setting.duo_availability = "default_off"
         expect(setting.duo_never_on?).to be false
+      end
+    end
+
+    describe '#duo_default_on?' do
+      it 'returns true when duo_availability is "default_on"' do
+        setting.duo_availability = "default_on"
+
+        expect(setting.duo_default_on?).to be true
+      end
+
+      it 'returns false when not set to "default_on"' do
+        setting.duo_availability = "default_off"
+
+        expect(setting.duo_default_on?).to be false
+      end
+    end
+
+    describe '#duo_remote_flows_availability=' do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:duo_remote_flows_availability, :duo_remote_flows_enabled_expectation,
+        :lock_duo_remote_flows_enabled_expectation) do
+        true  | true  | false
+        false | false | true
+      end
+
+      with_them do
+        before do
+          setting.duo_remote_flows_availability = duo_remote_flows_availability
+        end
+
+        it 'returns the expected response' do
+          expect(setting.duo_remote_flows_enabled).to be duo_remote_flows_enabled_expectation
+          expect(setting.lock_duo_remote_flows_enabled).to be lock_duo_remote_flows_enabled_expectation
+        end
+      end
+    end
+
+    describe '#duo_default_off?' do
+      it 'returns true when duo_availability is "default_off"' do
+        setting.duo_availability = "default_off"
+
+        expect(setting.duo_default_off?).to be true
+      end
+
+      it 'returns false when not set to "default_off"' do
+        setting.duo_availability = "default_on"
+        expect(setting.duo_default_off?).to be false
       end
     end
 
@@ -1228,6 +1277,12 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it { is_expected.to allow_value(true).for(:auto_duo_code_review_enabled) }
       it { is_expected.to allow_value(false).for(:auto_duo_code_review_enabled) }
       it { is_expected.not_to allow_value(nil).for(:auto_duo_code_review_enabled) }
+    end
+
+    describe 'duo_remote_flows_enabled validations' do
+      it { is_expected.to allow_value(true).for(:duo_remote_flows_enabled) }
+      it { is_expected.to allow_value(false).for(:duo_remote_flows_enabled) }
+      it { is_expected.not_to allow_value(nil).for(:duo_remote_flows_enabled) }
     end
   end
 
@@ -2022,6 +2077,62 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       expect do
         setting.update!(use_clickhouse_for_analytics: true)
       end.not_to publish_event(::Analytics::ClickHouseForAnalyticsEnabledEvent)
+    end
+  end
+
+  describe '#auto_duo_code_review_settings_available?' do
+    let(:application_setting) { build(:application_setting) }
+
+    subject { application_setting.auto_duo_code_review_settings_available? }
+
+    context 'when feature flag is disabled' do
+      before do
+        stub_feature_flags(cascading_auto_duo_code_review_settings: false)
+      end
+
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when feature flag is enabled' do
+      before do
+        stub_feature_flags(cascading_auto_duo_code_review_settings: true)
+      end
+
+      context 'when duo_features_enabled is false' do
+        before do
+          application_setting.duo_features_enabled = false
+        end
+
+        it { is_expected.to be_falsey }
+      end
+
+      context 'when duo_features_enabled is true' do
+        let!(:duo_enterprise_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+
+        before do
+          application_setting.duo_features_enabled = true
+        end
+
+        context 'without duo_enterprise add-on' do
+          it { is_expected.to be_falsey }
+        end
+
+        context 'with active duo_enterprise add-on' do
+          before do
+            create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: duo_enterprise_add_on)
+          end
+
+          it { is_expected.to be_truthy }
+        end
+
+        context 'with expired duo_enterprise add-on' do
+          before do
+            create(:gitlab_subscription_add_on_purchase, :expired, :self_managed, add_on: duo_enterprise_add_on)
+          end
+
+          it { is_expected.to be_falsey }
+        end
+      end
     end
   end
 end

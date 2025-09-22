@@ -20,7 +20,7 @@ module GitlabSubscriptions
 
     validates :add_on, :expires_on, presence: true
     validates :add_on, :started_at, presence: true
-    validate :valid_namespace, if: :gitlab_com?
+    validate :valid_namespace, if: -> { ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions) }
     validates :subscription_add_on_id, uniqueness: { scope: :namespace_id }
     validates :quantity,
       presence: true,
@@ -34,6 +34,7 @@ module GitlabSubscriptions
 
       where('started_at IS NULL OR started_at <= ?', today).where('? < expires_on', today)
     }
+
     scope :ready_for_cleanup, -> {
       where('expires_on < ?', CLEANUP_DELAY_PERIOD.ago.to_date)
     }
@@ -67,7 +68,10 @@ module GitlabSubscriptions
     #     One of :instance, `User`, `Project` or `Group` to scope the search.
     #     Allowed to be nil, in which case results will not be filtered by resource.
     scope :for_active_add_ons, ->(add_on_names, resource) do
-      scope = by_add_on_name(add_on_names).active
+      add_on_names = Array.wrap(add_on_names)
+
+      normalized_names = add_on_names.filter_map { |name| NORMALIZED_ADD_ON_NAME_INVERTED[name] || name }
+      scope = by_add_on_name(normalized_names).active
 
       # On SM/Dedicated, or when requesting instance-wide purchases, we do not need to check namespace rules.
       if resource == :instance || !::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
@@ -121,9 +125,8 @@ module GitlabSubscriptions
       return none unless unit_primitive
 
       add_on_names = unit_primitive.add_ons.map(&:name)
-      normalized_names = add_on_names.map { |name| NORMALIZED_ADD_ON_NAME_INVERTED[name] || name }
 
-      for_active_add_ons(normalized_names, resource)
+      for_active_add_ons(add_on_names, resource)
     end
 
     def self.exists_for_unit_primitive?(unit_primitive_name, resource)
@@ -233,10 +236,6 @@ module GitlabSubscriptions
       @self_managed_eligible_users_relation ||= GitlabSubscriptions::SelfManaged::AddOnEligibleUsersFinder.new(
         add_on_type: add_on_name.to_sym
       ).execute
-    end
-
-    def gitlab_com?
-      ::Gitlab::CurrentSettings.should_check_namespace_plan?
     end
 
     def valid_namespace

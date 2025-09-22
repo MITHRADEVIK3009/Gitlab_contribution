@@ -4,9 +4,16 @@ module Ai
   module Catalog
     class ItemVersion < ApplicationRecord
       include SafelyChangeColumnDefault
+      include ::Ai::Catalog::Concerns::FlowVersion
 
       AGENT_SCHEMA_VERSION = 1
+      FLOW_SCHEMA_VERSION = 1
       DEFINITION_ACCESSOR_PREFIX = 'def_'
+
+      VERSION_BUMP_MAJOR = :major
+      VERSION_BUMP_MINOR = :minor
+      VERSION_BUMP_PATCH = :patch
+      VERSION_BUMP_OPTIONS = [VERSION_BUMP_MAJOR, VERSION_BUMP_MINOR, VERSION_BUMP_PATCH].freeze
 
       self.table_name = "ai_catalog_item_versions"
 
@@ -16,14 +23,16 @@ module Ai
 
       validates :version, length: { maximum: 50 }
       validates :version, uniqueness: { scope: :item }
+      validates :version, format: { with: /\A\d+\.\d+\.\d+\z/ }
 
       validate :validate_json_schema
-
       validate :validate_readonly
 
       belongs_to :item, class_name: 'Ai::Catalog::Item',
-        foreign_key: :ai_catalog_item_id, inverse_of: :versions, optional: false, autosave: true
+        foreign_key: :ai_catalog_item_id, inverse_of: :versions, optional: false
       belongs_to :organization, class_name: 'Organizations::Organization'
+
+      has_many :dependencies, class_name: 'Ai::Catalog::ItemVersionDependency', inverse_of: :ai_catalog_item_version
 
       before_create :populate_organization
 
@@ -40,12 +49,30 @@ module Ai
         release_date.present?
       end
 
+      def enforce_readonly_versions?
+        Feature.enabled?(:ai_catalog_enforce_readonly_versions, item.project)
+      end
+
       def draft?
         !released?
       end
 
-      def readonly?
-        super || release_date_was.present?
+      def version_bump(bump_level)
+        return if version.nil?
+        raise ArgumentError, "unknown bump_level: #{bump_level}" unless bump_level.in?(VERSION_BUMP_OPTIONS)
+
+        old_version = Gitlab::VersionInfo.parse(version)
+
+        new_version = case bump_level.to_sym
+                      when VERSION_BUMP_MAJOR
+                        [old_version.major + 1, 0, 0]
+                      when VERSION_BUMP_MINOR
+                        [old_version.major, old_version.minor + 1, 0]
+                      when VERSION_BUMP_PATCH
+                        [old_version.major, old_version.minor, old_version.patch + 1]
+                      end
+
+        Gitlab::VersionInfo.new(*new_version).to_s
       end
 
       private
@@ -77,9 +104,9 @@ module Ai
       end
 
       def validate_readonly
-        return unless readonly? && changed?
+        return unless release_date_was.present? && changed? && enforce_readonly_versions?
 
-        errors.add(:base, s_('AICatalog|cannot change a released item version'))
+        errors.add(:base, s_('AICatalog|cannot be changed as it has been released'))
       end
 
       def populate_organization

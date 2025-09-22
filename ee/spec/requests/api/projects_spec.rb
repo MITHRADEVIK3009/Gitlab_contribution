@@ -1501,6 +1501,104 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
       end
     end
 
+    context 'license validation for merge pipeline settings' do
+      context 'when merge_pipelines feature is not available' do
+        before do
+          stub_licensed_features(merge_pipelines: false)
+        end
+
+        let(:project_params) { { merge_pipelines_enabled: true } }
+
+        it 'does not update merge_pipelines_enabled even with admin permissions' do
+          expect { subject }.not_to change { project.reload.merge_pipelines_enabled }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response).not_to have_key 'merge_pipelines_enabled'
+        end
+      end
+
+      context 'when merge_trains feature is not available' do
+        before do
+          stub_licensed_features(merge_trains: false)
+        end
+
+        let(:project_params) { { merge_trains_enabled: true } }
+
+        it 'does not update merge_trains_enabled even with admin permissions' do
+          expect { subject }.not_to change { project.reload.merge_trains_enabled }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response).not_to have_key 'merge_trains_enabled'
+        end
+      end
+
+      context 'when merge_trains feature is not available for merge_trains_skip_train_allowed' do
+        before do
+          stub_licensed_features(merge_trains: false)
+        end
+
+        let(:project_params) { { merge_trains_skip_train_allowed: true } }
+
+        it 'does not update merge_trains_skip_train_allowed even with admin permissions' do
+          expect { subject }.not_to change { project.reload.merge_trains_skip_train_allowed }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response).not_to have_key 'merge_trains_skip_train_allowed'
+        end
+      end
+
+      context 'when both merge_pipelines and merge_trains features are not available' do
+        before do
+          stub_licensed_features(merge_pipelines: false, merge_trains: false)
+        end
+
+        let(:project_params) do
+          {
+            merge_pipelines_enabled: true,
+            merge_trains_enabled: true,
+            merge_trains_skip_train_allowed: true
+          }
+        end
+
+        it 'does not update any merge pipeline/train settings even with admin permissions' do
+          expect { subject }
+          .to not_change { project.reload.merge_pipelines_enabled }
+          .and not_change { project.reload.merge_trains_enabled }
+          .and not_change { project.reload.merge_trains_skip_train_allowed }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response).not_to have_key 'merge_pipelines_enabled'
+          expect(json_response).not_to have_key 'merge_trains_enabled'
+          expect(json_response).not_to have_key 'merge_trains_skip_train_allowed'
+        end
+      end
+
+      context 'when features are available' do
+        before do
+          stub_licensed_features(merge_pipelines: true, merge_trains: true)
+        end
+
+        let(:project_params) do
+          {
+            merge_pipelines_enabled: true,
+            merge_trains_enabled: true,
+            merge_trains_skip_train_allowed: true
+          }
+        end
+
+        it 'updates all merge pipeline/train settings with admin permissions' do
+          expect { subject }.to change { project.reload.merge_pipelines_enabled }.to(true)
+          .and change { project.reload.merge_trains_enabled }.to(true)
+          .and change { project.reload.merge_trains_skip_train_allowed }.to(true)
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['merge_pipelines_enabled']).to eq(true)
+          expect(json_response['merge_trains_enabled']).to eq(true)
+          expect(json_response['merge_trains_skip_train_allowed']).to eq(true)
+        end
+      end
+    end
+
     context 'when setting ci_restrict_pipeline_cancellation_role' do
       let(:new_role) { 'maintainer' }
       let(:project_params) { { ci_restrict_pipeline_cancellation_role: new_role } }
@@ -1939,18 +2037,13 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
     context 'when setting auto_duo_code_review_enabled' do
       let(:project_params) { { auto_duo_code_review_enabled: true } }
-      let_it_be(:duo_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
-      let_it_be(:purchase) do
-        create(:gitlab_subscription_add_on_purchase,
-          namespace: user.namespace,
-          add_on: duo_add_on,
-          expires_on: 1.day.ago)
-      end
 
       context 'when licence is available' do
         before do
           stub_licensed_features(review_merge_request: true)
-          purchase.update!(expires_on: 1.day.from_now)
+          allow_next_found_instance_of(Namespace) do |ns|
+            allow(ns).to receive(:has_active_add_on_purchase?).and_return(true)
+          end
         end
 
         it 'updates the value' do
@@ -1958,15 +2051,6 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response['auto_duo_code_review_enabled']).to eq true
-        end
-
-        context 'duo enterprise add on expired' do
-          it 'updates the value' do
-            expect { subject }.to change { project.reload.auto_duo_code_review_enabled }
-
-            expect(response).to have_gitlab_http_status(:ok)
-            expect(json_response['auto_duo_code_review_enabled']).to be_nil
-          end
         end
       end
 
@@ -1976,6 +2060,32 @@ RSpec.describe API::Projects, :aggregate_failures, feature_category: :groups_and
 
           expect(response).to have_gitlab_http_status(:ok)
           expect(json_response['auto_duo_code_review_enabled']).to be_nil
+        end
+      end
+    end
+
+    context 'when setting duo_remote_flows_enabled' do
+      let(:project_params) { { duo_remote_flows_enabled: false } }
+
+      context 'when licence is available' do
+        before do
+          stub_licensed_features(ai_workflows: true)
+        end
+
+        it 'updates the value' do
+          expect { subject }.to change { project.reload.duo_remote_flows_enabled }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['duo_remote_flows_enabled']).to eq false
+        end
+      end
+
+      context 'when licence is not available' do
+        it 'does not update the value' do
+          expect { subject }.not_to change { project.reload.duo_remote_flows_enabled }
+
+          expect(response).to have_gitlab_http_status(:ok)
+          expect(json_response['duo_remote_flows_enabled']).to be_nil
         end
       end
     end

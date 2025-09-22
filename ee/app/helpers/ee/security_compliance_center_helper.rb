@@ -44,7 +44,6 @@ module EE
     private
 
     def _compliance_violations_csv_export_path(group)
-      return unless ::Feature.enabled?(:compliance_violations_report, group)
       return unless can?(current_user, :read_compliance_violations_report, group)
 
       group_security_compliance_dashboard_exports_violations_report_path(group, format: :csv)
@@ -60,6 +59,7 @@ module EE
     def general_app_data(container)
       project = container.is_a?(Project) ? container : nil
       group = container.is_a?(Group) ? container : container.group
+      namespace_id = group.id
 
       can_admin_compliance_frameworks = can?(current_user, :admin_compliance_framework, container)
       adherence_report = can?(current_user, :read_compliance_adherence_report, container)
@@ -71,6 +71,7 @@ module EE
         project_id: project&.id,
         project_path: project&.full_path,
         project_name: project&.name,
+        namespace_id: namespace_id,
         group_path: group.full_path,
         group_compliance_center_path: group_security_compliance_dashboard_path(group, vueroute: 'projects'),
         group_name: group.name,
@@ -83,7 +84,7 @@ module EE
         feature_adherence_report_enabled: adherence_report.to_s,
 
         feature_violations_report_enabled: violations_report.to_s,
-        violations_v2_enabled: ::Feature.enabled?(:compliance_violations_report, group).to_s,
+        violations_v2_enabled: true.to_s, # Issue for removal: https://gitlab.com/gitlab-org/gitlab/-/issues/551236
         active_compliance_frameworks: group.active_compliance_frameworks?.to_s,
         feature_projects_report_enabled: true.to_s,
         can_admin_compliance_frameworks: can_admin_compliance_frameworks.to_s,

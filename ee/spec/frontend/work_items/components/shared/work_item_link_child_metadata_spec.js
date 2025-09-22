@@ -19,10 +19,12 @@ describe('WorkItemLinkChildMetadataEE', () => {
     workItemType = 'Task',
     isChildItemOpen = true,
     hasIterationsFeature = false,
+    useCachedRolledUpWeights = false,
   } = {}) => {
     wrapper = shallowMountExtended(WorkItemLinkChildMetadata, {
       provide: {
         hasIterationsFeature,
+        glFeatures: { useCachedRolledUpWeights },
       },
       propsData: {
         iid: '1',
@@ -88,14 +90,14 @@ describe('WorkItemLinkChildMetadataEE', () => {
       expect(findWorkItemAttribute().at(0).props('title')).toBe(`${WEIGHT.weight}`);
     });
 
-    it('renders rollup weight with icon and value when widget has rollUp weight', () => {
+    it('renders rollup weight with icon and value when rolledUpWeight is not null', () => {
       const rolledUpWeightWidget = {
         type: 'WEIGHT',
         weight: null,
         rolledUpWeight: 5,
         widgetDefinition: {
           editable: false,
-          rollUp: true,
+          rollUp: false,
           __typename: 'WorkItemWidgetDefinitionWeight',
         },
         __typename: 'WorkItemWidgetWeight',
@@ -133,6 +135,15 @@ describe('WorkItemLinkChildMetadataEE', () => {
       });
 
       expect(findWeightTooltip().text()).toBe('Issue weight');
+    });
+
+    it('shows `Weight` in the tooltip when useCachedRolledUpWeights is true', () => {
+      createComponent({
+        workItemType: 'Epic',
+        useCachedRolledUpWeights: true,
+      });
+
+      expect(findWeightTooltip().text()).toBe('Weight');
     });
   });
 

@@ -74,6 +74,10 @@ module EE
           params.delete(:web_based_commit_signing_enabled)
         end
 
+        unless group.auto_duo_code_review_settings_available?
+          params.delete(:auto_duo_code_review_enabled)
+        end
+
         super
       end
 

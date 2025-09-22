@@ -100,8 +100,8 @@ module EE
 
       validates :work_item, presence: true
 
-      validates :work_item_parent_link, presence: true, on: :create, if: -> { parent.present? }
-      validate :validate_same_work_item_parent_link, on: :create, if: -> { parent.present? }
+      validates :work_item_parent_link, presence: true, if: -> { parent.present? }
+      validate :validate_same_work_item_parent_link, if: -> { parent.present? }
 
       with_options(comparison: {
         allow_nil: true,
@@ -283,9 +283,9 @@ module EE
             (?<group>#{::Gitlab::PathRegex::FULL_NAMESPACE_FORMAT_REGEX})
           }xo
           %r{
-            (#{group_regexp})?
-            (?:#{combined_prefix})#{::Gitlab::Regex.epic}
-          }x
+            ((#{group_regexp})?(?:#{combined_prefix})#{::Gitlab::Regex.epic}) |
+          (#{Regexp.escape(alternative_reference_prefix)}(#{group_regexp}/)?#{::Gitlab::Regex.epic(reference_postfix)})
+        }x
         end
       end
 

@@ -11,7 +11,13 @@ module EE
           description: 'Retrieve all active add-on purchases. ' \
                        'This query can be used in GitLab.com and self-managed environments.',
           resolver: ::Resolvers::GitlabSubscriptions::AddOnPurchasesResolver
+        field :ai_catalog_agent_flow_config,
+          resolver: ::Resolvers::Ai::Catalog::AgentFlowConfigResolver,
+          null: true,
+          description: 'Get flow configuration for an AI Catalog agent.',
+          experiment: { milestone: '18.4' }
         field :ai_catalog_built_in_tools, ::Types::Ai::Catalog::BuiltInToolType.connection_type,
+          max_page_size: 1_000,
           null: false,
           description: 'List of AI Catalog built-in tools.',
           experiment: { milestone: '18.3' }
@@ -63,11 +69,16 @@ module EE
             required: false,
             description: 'Runner ID to retrieve data for.'
         end
-        field :configured_ai_catalog_items,
+        field :ai_catalog_configured_items,
           resolver: ::Resolvers::Ai::Catalog::ConfiguredItemsResolver,
           null: false,
           description: 'AI Catalog items configured for use.',
           experiment: { milestone: '18.2' }
+        field :ai_catalog_item_consumer,
+          resolver: ::Resolvers::Ai::Catalog::ItemConsumerResolver,
+          null: true,
+          description: 'Find a single AI Catalog item consumer by ID.',
+          experiment: { milestone: '18.5' }
         field :current_license, ::Types::Admin::CloudLicenses::CurrentLicenseType,
           null: true,
           resolver: ::Resolvers::Admin::CloudLicenses::CurrentLicenseResolver,
@@ -275,6 +286,13 @@ module EE
               description: "Global ID of a self-hosted model."
           end
 
+        field :semantic_code_search,
+          [::Types::Ai::SemanticSearch::CodeSnippet],
+          null: true,
+          description: 'Semantically search for code in provided repositories.',
+          resolver: ::Resolvers::Ai::SemanticSearch::CodeResolver,
+          experiment: { milestone: '18.4' }
+
         field :cloud_connector_status,
           ::Types::CloudConnector::StatusType,
           null: true,
@@ -316,6 +334,11 @@ module EE
         field :ai_slash_commands, [::Types::Ai::SlashCommandType], null: true,
           resolver: ::Resolvers::Ai::SlashCommandsResolver,
           description: 'Get available GitLab Duo Chat slash commands for the current user for a specific URL'
+
+        field :ai_chat_available_models, ::Types::Ai::Chat::AvailableModelsType, null: true,
+          resolver: ::Resolvers::Ai::Chat::AvailableModelsResolver,
+          description: "Get available models for Duo Agentic Chat",
+          experiment: { milestone: '18.4' }
 
         field :ai_chat_context_presets, ::Types::Ai::Chat::ContextPresetsType, null: true,
           resolver: ::Resolvers::Ai::Chat::ContextPresetsResolver,
@@ -372,6 +395,29 @@ module EE
             required: true,
             description: 'Global ID of the Maven virtual registry.'
         end
+
+        field :namespace_security_projects,
+          connection_extension: ::Gitlab::Graphql::Extensions::ExternallyPaginatedArrayExtension,
+          null: true,
+          description: 'Security-filtered projects for a namespace',
+          resolver: ::Resolvers::Security::NamespaceSecurityProjectsResolver
+
+        field :maven_upstream_registry, EE::Types::VirtualRegistries::Packages::Maven::MavenUpstreamType,
+          null: true,
+          description: 'Find a Maven upstream registry. ' \
+            'Returns null if the `maven_virtual_registry` feature flag is disabled.',
+          experiment: { milestone: '18.4' } do
+          argument :id,
+            type: ::Types::GlobalIDType[::VirtualRegistries::Packages::Maven::Upstream],
+            required: true,
+            description: 'Global ID of the Maven upstream registry.'
+        end
+
+        field :work_item_allowed_statuses, ::Types::WorkItems::StatusType.connection_type,
+          null: true,
+          description: 'Allowed work item statuses from the root groups the current user belongs to.',
+          experiment: { milestone: '18.4' },
+          resolver: ::Resolvers::WorkItems::AllowedStatusesResolver
       end
 
       def vulnerability(id:)
@@ -424,21 +470,21 @@ module EE
       def ai_catalog_built_in_tools
         return [] unless ::Feature.enabled?(:global_ai_catalog, current_user)
 
-        ::Ai::Catalog::BuiltInTool.all
+        ::Ai::Catalog::BuiltInTool.all.sort_by(&:name)
       end
 
       def maven_virtual_registry(id:)
-        return unless ::Gitlab.config.dependency_proxy.enabled
+        find_maven_registry_by_id(id)
+      end
 
-        ::Gitlab::Graphql::Lazy.with_value(::GitlabSchema.find_by_gid(id)) do |registry|
-          registry if maven_virtual_registry_available?(registry)
-        end
+      def maven_upstream_registry(id:)
+        find_maven_registry_by_id(id)
       end
 
       private
 
       def get_enabled_permissions(permission_keys)
-        permission_keys.select { |key| ::MemberRole.permission_enabled?(key, current_user) }
+        permission_keys.select { |key| ::MemberRole.permission_enabled?(key) }
       end
 
       def find_root_namespace(namespace_id)
@@ -450,11 +496,19 @@ module EE
         namespace
       end
 
-      def maven_virtual_registry_available?(registry)
-        return false unless registry&.group
+      def find_maven_registry_by_id(id)
+        return unless ::Gitlab.config.dependency_proxy.enabled
 
-        ::Feature.enabled?(:maven_virtual_registry, registry.group) &&
-          registry.group.licensed_feature_available?(:packages_virtual_registry)
+        ::Gitlab::Graphql::Lazy.with_value(::GitlabSchema.find_by_gid(id)) do |registry_object|
+          registry_object if maven_registry_available?(registry_object)
+        end
+      end
+
+      def maven_registry_available?(registry_object)
+        return false unless registry_object&.group
+
+        ::Feature.enabled?(:maven_virtual_registry, registry_object.group) &&
+          registry_object.group.licensed_feature_available?(:packages_virtual_registry)
       end
     end
   end

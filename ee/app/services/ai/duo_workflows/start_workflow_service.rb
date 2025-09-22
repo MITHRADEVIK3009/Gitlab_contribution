@@ -60,21 +60,41 @@ module Ai
           d.image = @workflow.image.presence || configured_image || IMAGE
           d.variables = variables
           d.commands = commands
+          d.cache = cache_configuration if cache_configuration.present?
         end
       end
 
       def configured_image
         return unless project
 
-        config = ::Gitlab::DuoAgentPlatform::Config.new(project)
-        config.default_image
+        duo_config.default_image
+      end
+
+      def duo_config
+        @duo_config ||= ::Gitlab::DuoAgentPlatform::Config.new(project)
+      end
+
+      def cache_configuration
+        return unless project
+
+        duo_config.cache_config
+      end
+
+      def setup_script_commands
+        return [] unless project
+
+        duo_config.setup_script || []
       end
 
       def variables
         {
+          DUO_WORKFLOW_ADDITIONAL_CONTEXT_CONTENT: serialized_flow_additional_context,
           DUO_WORKFLOW_BASE_PATH: './',
           DUO_WORKFLOW_DEFINITION: @params[:workflow_definition],
+          DUO_WORKFLOW_FLOW_CONFIG: serialized_duo_flow_config,
+          DUO_WORKFLOW_FLOW_CONFIG_SCHEMA_VERSION: @params[:flow_config_schema_version],
           DUO_WORKFLOW_GOAL: @params[:goal],
+          DUO_WORKFLOW_SOURCE_BRANCH: @params.fetch(:source_branch, nil),
           DUO_WORKFLOW_WORKFLOW_ID: String(@params[:workflow_id]),
           GITLAB_OAUTH_TOKEN: @params[:workflow_oauth_token],
           DUO_WORKFLOW_SERVICE_SERVER: Gitlab::DuoWorkflow::Client.url(user: @current_user),
@@ -88,15 +108,25 @@ module Ai
           DUO_WORKFLOW_GIT_HTTP_PASSWORD: @params[:workflow_oauth_token],
           DUO_WORKFLOW_GIT_HTTP_USER: "oauth",
           DUO_WORKFLOW_METADATA: @params[:workflow_metadata],
-          GITLAB_BASE_URL: Gitlab.config.gitlab.url
+          GITLAB_BASE_URL: Gitlab.config.gitlab.url,
+          AGENT_PLATFORM_GITLAB_VERSION: Gitlab.version_info.to_s
         }
       end
 
       def commands
+        # Prepend setup_script commands to the main commands
+        setup_script_commands + main_workflow_commands
+      end
+
+      def main_workflow_commands
         [
           %(echo $DUO_WORKFLOW_DEFINITION),
           %(echo $DUO_WORKFLOW_GOAL),
+          %(echo $DUO_WORKFLOW_SOURCE_BRANCH),
           %(git checkout $CI_WORKLOAD_REF),
+          %(echo $DUO_WORKFLOW_FLOW_CONFIG),
+          %(echo $DUO_WORKFLOW_FLOW_CONFIG_SCHEMA_VERSION),
+          %(echo $DUO_WORKFLOW_ADDITIONAL_CONTEXT_CONTENT),
           %(echo Starting Workflow #{String(@params[:workflow_id])}),
           %(wget #{Gitlab::DuoWorkflow::Executor.executor_binary_url} -O /tmp/duo-workflow-executor.tar.gz),
           %(tar xf /tmp/duo-workflow-executor.tar.gz --directory /tmp),
@@ -120,6 +150,18 @@ module Ai
       def link_composite_identity
         identity = ::Gitlab::Auth::Identity.fabricate(duo_workflow_service_account)
         identity.link!(@current_user) if identity&.composite?
+      end
+
+      def serialized_duo_flow_config
+        return unless @params[:flow_config].present? && @params[:flow_config].is_a?(Hash)
+
+        ::Gitlab::Json.dump(@params[:flow_config])
+      end
+
+      def serialized_flow_additional_context
+        return "[]" unless @params[:additional_context].present?
+
+        ::Gitlab::Json.dump(@params[:additional_context])
       end
     end
   end

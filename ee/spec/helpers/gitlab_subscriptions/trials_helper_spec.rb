@@ -44,8 +44,8 @@ RSpec.describe GitlabSubscriptions::TrialsHelper, feature_category: :acquisition
     end
   end
 
-  describe '#trial_duration' do
-    let(:trial_duration) { 60 }
+  describe '#trial_duration', :with_trial_types do
+    let(:trial_duration) { 30 }
 
     subject { helper.trial_duration }
 

@@ -44,6 +44,8 @@ If any of the following cases are true, use [pipeline execution policies](pipeli
 - You can assign a maximum of five rules to each policy.
 - You can assign a maximum of five scan execution policies to each security policy project.
 - Local project YAML files cannot override scan execution policies. These policies take precedence over any configurations defined for a pipeline, even if you use the same job name in your project's CI/CD configuration.
+- Scheduled policies (`type: schedule`) execute according to their scheduled  `cadence` only. Updating a policy does not trigger an immediate scan.
+- Policy updates that you make directly to the YAML configuration files (with a commit or push instead of in the policy editor) may take up to 10 minutes to propagate through the system. (See [issue 512615](https://gitlab.com/gitlab-org/gitlab/-/issues/512615) for proposed changes to this limitation.)
 
 ## Jobs
 
@@ -62,6 +64,7 @@ value for each policy action. For example, `secret-detection` becomes `secret-de
 {{< history >}}
 
 - `Merge Request Security Template` [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/541689) in GitLab 18.2 [with a flag](../../../administration/feature_flags/_index.md) named `flexible_scan_execution`. Disabled by default.
+- `Merge Request Security Template` [enabled on GitLab.com, GitLab Self-Managed, and GitLab Dedicated](https://gitlab.com/gitlab-org/gitlab/-/issues/541689) in GitLab 18.3.
 
 {{< /history >}}
 
@@ -198,7 +201,8 @@ Scan execution policies that have the rule type `schedule` always ignore the `sk
 
 - The `branch_type` field was [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/404774) in GitLab 16.1 [with a flag](../../../administration/feature_flags/_index.md) named `security_policies_branch_type`. Generally available in GitLab 16.2. Feature flag removed.
 - The `branch_exceptions` field was [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/418741) in GitLab 16.3 [with a flag](../../../administration/feature_flags/_index.md) named `security_policies_branch_exceptions`. Generally available in GitLab 16.5. Feature flag removed.
-- The `pipeline_sources` field and the `branch_type` options `target_default` and `target_protected` were [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/541689) in GitLab 18.2 [with a flag](../../../administration/feature_flags/_index.md) named `flexible_scan_execution`. Disabled by default.
+- The `pipeline_sources` field and the `branch_type` options `target_default` and `target_protected` were [introduced](https://gitlab.com/gitlab-org/gitlab/-/issues/541689) in GitLab 18.2 [with a flag](../../../administration/feature_flags/_index.md) named `flexible_scan_execution`.
+- The `pipeline_sources` field and the `branch_type` options `target_default` and `target_protected` were [enabled on GitLab.com, GitLab Self-Managed, and GitLab Dedicated](https://gitlab.com/gitlab-org/gitlab/-/issues/541689) in GitLab 18.3.
 
 {{< /history >}}
 
@@ -305,7 +309,7 @@ When using the `schedule` rule type with the `branches` field:
 - If a policy is enforced on a large number of projects or branches, the policy is processed in
   batches, and may take some time to create all pipelines.
 
-![A diagram showing how scheduled security scans are processed and executed with potential delays.](img/scheduled_scan_execution_policies_diagram_v15_10.png)
+![A diagram showing how scheduled security scans are processed and executed with potential delays.](img/scheduled_scan_execution_policies_diagram_v18_04.png)
 
 ### `agent` schema
 
@@ -365,12 +369,7 @@ Define how scheduled scans are distributed over time with the `time_window` obje
 
 ### Optimize scheduled pipelines for projects at scale
 
-Consider performance when enabling scheduled scans across many projects.
-
-If the `scan_execution_pipeline_concurrency_control` feature flag is not enabled:
-
-- Scheduled pipelines run simultaneously across all projects and branches enforced by the policy.
-- The first scheduled pipeline execution in each project creates a security bot user responsible for executing the schedules for each project.
+When a policy enforces scheduled pipelines across multiple projects and branches, the pipelines run simultaneously. The first execution of a scheduled pipeline in each project creates a security bot user responsible for executing the schedules for that project.
 
 To optimize performance for projects at scale:
 
@@ -380,10 +379,7 @@ To optimize performance for projects at scale:
 
 ### Concurrency control
 
-GitLab applies concurrency control when:
-
-- The `scan_execution_pipeline_concurrency_control` feature flag is enabled
-- You set the `time_window` property
+GitLab applies concurrency control when you set the `time_window` property.
 
 The concurrency control distributes the scheduled pipelines according to the [`time_window` settings](#time_window-schema) defined in the policy.
 
@@ -504,6 +500,19 @@ To customize policy enforcement, you can define a policy's scope to either inclu
 specified projects, groups, or compliance framework labels. For more details, see
 [Scope](_index.md#configure-the-policy-scope).
 
+## Policy update propagation
+
+When you update a policy, the changes propagate differently depending on how you update the policy:
+
+- With a merge request on the [security policy project](../_index.md): Changes take effect immediately after the merge request is merged.
+- Direct commits to `.gitlab/security-policies/policy.yml`: Changes may take up to 10 minutes to take effect.
+
+### Triggering behavior
+
+Updates to pipeline-based policies (`type: pipeline`) do not trigger immediate pipelines or affect pipelines already in progress. The policy changes apply to future pipeline runs.
+
+You cannot manually trigger the rules in a scheduled policy outside their scheduled cadence.
+
 ## Example security policy project
 
 You can use this example in a `.gitlab/security-policies/policy.yml` file stored in a
@@ -604,3 +613,38 @@ To skip scan jobs with variables, you can use:
 - `DEPENDENCY_SCANNING_DISABLED: "true"` to skip dependency scanning jobs.
 
 For an overview of all variables that can skip jobs, see [CI/CD variables documentation](../../../topics/autodevops/cicd_variables.md#job-skipping-variables)
+
+## Troubleshooting
+
+### Scan execution policy pipelines are not created
+
+If scan execution policies do not create the pipelines defined in `type: pipeline` as expected, you may have [`workflow:rules`](../../../ci/yaml/workflow.md) in the project's `.gitlab-ci.yml` file that prevent the policy from creating the pipeline.
+
+Scan execution policies with `type: pipeline` rules rely on the merged CI/CD configuration to create pipelines. If the project's `workflow:rules` filter out the pipeline entirely, the scan execution policy cannot create a pipeline.
+
+For example, the following `workflow:rules` configuration prevents all pipelines from being created:
+
+```yaml
+# .gitlab-ci.yml
+workflow:
+  rules:
+  - if: $CI_PIPELINE_SOURCE == "push"
+    when: never
+```
+
+Resolution:
+
+To resolve this issue, you can use any of these options:
+
+- Modify the `workflow:rules` in your project's `.gitlab-ci.yml` file to allow scan execution policies to create pipelines. You can use the `$CI_PIPELINE_SOURCE` variable to identify pipelines that are triggered by policies:
+
+  ```yaml
+  workflow:
+    rules:
+    - if: $CI_PIPELINE_SOURCE == "security_orchestration_policy"
+    - if: $CI_PIPELINE_SOURCE == "push"
+      when: never
+  ```
+
+- Use `type: schedule` rules instead of `type: pipeline` rules. Scheduled scan execution policies are not affected by `workflow:rules` and create pipelines according to their defined schedule.
+- Use [pipeline execution policies](pipeline_execution_policies.md) for more control over when and how security scans are executed in your CI/CD pipelines.

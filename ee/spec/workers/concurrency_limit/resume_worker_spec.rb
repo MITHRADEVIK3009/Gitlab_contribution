@@ -27,16 +27,99 @@ RSpec.describe ConcurrencyLimit::ResumeWorker, feature_category: :scalability do
         end
 
         it 'schedules workers' do
-          expect(described_class).to receive(:perform_async).with(worker_with_concurrency_limit.name)
+          expect(Sidekiq::Client).to receive(:push).with(
+            'class' => described_class,
+            'args' => [worker_with_concurrency_limit.name],
+            'queue' => ::Gitlab::SidekiqConfig::WorkerRouter.global.route(worker_with_concurrency_limit)
+          )
 
           perform
+        end
+
+        context 'when worker is routed to another queue' do
+          before do
+            allow(::Gitlab::SidekiqConfig::WorkerRouter.global).to receive(:route)
+                                                                     .with(worker_with_concurrency_limit)
+                                                                     .and_return("other_queue")
+          end
+
+          it 'schedules the worker to the other queue' do
+            expect(Sidekiq::Client).to receive(:push).with(
+              'class' => described_class,
+              'args' => [worker_with_concurrency_limit.name],
+              'queue' => "other_queue"
+            )
+
+            perform
+          end
+        end
+
+        context 'when worker is routed to another shard' do
+          let(:test_shard_name) { 'queues_shard_test' }
+          let(:shard_config) { { test_shard_name => { 'url' => 'redis://dummyhost' } } }
+
+          before do
+            redis_class = Gitlab::Redis::Queues.send(:create_shard_class, test_shard_name,
+              shard_config)
+
+            test_redis_params = Gitlab::Redis::Queues.params.deep_dup
+            # change only the db so the test can run in both CI and local.
+            test_redis_params[:db] = (test_redis_params[:db].to_i + 1) % 15
+            redis_class.instance_variable_set(:@params, test_redis_params.freeze)
+
+            allow(Gitlab::Redis::Queues).to receive(:instances).and_return({
+              test_shard_name => redis_class,
+              'main' => Gitlab::Redis::Queues
+            })
+
+            # set worker to use the test shard
+            allow(worker_with_concurrency_limit).to receive(:get_sidekiq_options)
+                                                      .and_return({ "store" => test_shard_name })
+
+            allow(Feature).to receive(:enabled?).and_call_original
+            allow(Feature).to receive(:enabled?)
+                                .with(:sidekiq_route_to_queues_shard_test, default_enabled_if_undefined: false,
+                                  type: :worker)
+                                .and_return(true)
+            allow(::Gitlab::SidekiqConfig::WorkerRouter.global).to receive(:route)
+                                                                     .and_call_original
+            allow(::Gitlab::SidekiqConfig::WorkerRouter.global).to receive(:route)
+                                                                     .with(worker_with_concurrency_limit)
+                                                                     .and_return("other_queue")
+            with_shard_client do
+              Sidekiq::Queue.new("other_queue").clear
+            end
+          end
+
+          after do
+            with_shard_client do
+              Sidekiq::Queue.new("other_queue").clear
+            end
+          end
+
+          def with_shard_client(&block)
+            _, pool = Gitlab::SidekiqSharding::Router.get_shard_instance(test_shard_name)
+            Sidekiq::Client.via(pool, &block)
+          end
+
+          it "schedules a job to the worker's sharded redis store" do
+            Sidekiq::Testing.disable! do
+              perform
+
+              with_shard_client do
+                queue = Sidekiq::Queue.new("other_queue")
+                expect(queue.size).to eq(1)
+                expect(queue.first['class']).to eq(described_class.name)
+                expect(queue.first['args']).to eq([worker_with_concurrency_limit.name])
+              end
+            end
+          end
         end
       end
 
       context 'when there are no jobs in the queue' do
         before do
-          allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkersMap).to receive(:limit_for)
-            .and_return(10)
+          allow(worker_with_concurrency_limit).to receive(:get_concurrency_limit).and_return(10)
           allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive(:queue_size)
             .and_return(0)
         end
@@ -50,8 +133,7 @@ RSpec.describe ConcurrencyLimit::ResumeWorker, feature_category: :scalability do
 
       context 'when worker is not enabled to use concurrency limit middleware' do
         before do
-          allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkersMap).to receive(:limit_for)
-            .and_return(0)
+          allow(worker_with_concurrency_limit).to receive(:get_concurrency_limit).and_return(0)
           allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive(:queue_size)
             .and_return(0)
         end
@@ -69,10 +151,8 @@ RSpec.describe ConcurrencyLimit::ResumeWorker, feature_category: :scalability do
 
       context 'when there are no jobs in the queue' do
         before do
-          allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkersMap).to receive(:limit_for)
-            .and_return(10)
-          allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive(:queue_size)
-            .and_return(0)
+          allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive_messages(
+            current_limit: 10, queue_size: 0)
         end
 
         it 'does nothing' do
@@ -108,27 +188,55 @@ RSpec.describe ConcurrencyLimit::ResumeWorker, feature_category: :scalability do
         it 'resumes processing' do
           stub_application_setting(elasticsearch_max_code_indexing_concurrency: 35)
           expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
-          .to receive(:resume_processing!)
-          .with(worker_with_concurrency_limit.name, limit: 35 - concurrent_workers)
+            .to receive(:resume_processing!)
+                  .with(worker_with_concurrency_limit.name, limit: 35 - concurrent_workers)
 
           perform
         end
 
-        it 'resumes processing if there are other jobs' do
-          stub_application_setting(elasticsearch_max_code_indexing_concurrency: 60)
-          expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
-          .to receive(:resume_processing!)
-          .with(worker_with_concurrency_limit.name, limit: 60 - concurrent_workers)
+        context 'when concurrency_limit_current_limit_from_redis FF is disabled' do
+          before do
+            stub_feature_flags(concurrency_limit_current_limit_from_redis: false)
+          end
 
-          perform
+          it 'resumes processing' do
+            stub_application_setting(elasticsearch_max_code_indexing_concurrency: 35)
+            expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
+              .to receive(:resume_processing!)
+                    .with(worker_with_concurrency_limit.name, limit: 35 - concurrent_workers)
+
+            perform
+          end
+
+          it 'resumes processing if there are other jobs' do
+            stub_application_setting(elasticsearch_max_code_indexing_concurrency: 60)
+            expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
+              .to receive(:resume_processing!)
+                    .with(worker_with_concurrency_limit.name, limit: 60 - concurrent_workers)
+
+            perform
+          end
+        end
+
+        context 'when current_limit is present in Redis' do
+          before do
+            Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService
+              .set_current_limit!(worker_with_concurrency_limit.name, limit: 10)
+          end
+
+          it 'resumes processing based on limit in Redis' do
+            expect(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService)
+              .to receive(:resume_processing!)
+                    .with(worker_with_concurrency_limit.name, limit: 10 - concurrent_workers)
+
+            perform
+          end
         end
 
         context 'when limit is negative' do
           before do
-            allow(::Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkersMap).to receive(:limit_for).and_return(0)
-            allow(::Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkersMap).to receive(:limit_for)
-              .with(worker: worker_with_concurrency_limit)
-              .and_return(-1)
+            allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive(:current_limit)
+                                                                                             .and_return(-1)
           end
 
           it 'does not schedule any workers' do
@@ -142,10 +250,8 @@ RSpec.describe ConcurrencyLimit::ResumeWorker, feature_category: :scalability do
 
         context 'when limit is not set' do
           before do
-            allow(::Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkersMap).to receive(:limit_for).and_return(0)
-            allow(::Gitlab::SidekiqMiddleware::ConcurrencyLimit::WorkersMap).to receive(:limit_for)
-              .with(worker: worker_with_concurrency_limit)
-              .and_return(0)
+            allow(Gitlab::SidekiqMiddleware::ConcurrencyLimit::ConcurrencyLimitService).to receive(:current_limit)
+                                                                                             .and_return(0)
           end
 
           it 'resumes processing using the BATCH_SIZE' do

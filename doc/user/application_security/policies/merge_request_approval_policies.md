@@ -116,7 +116,7 @@ To create and verify your security scanners and merge request approval policies 
 1. Create the project.
 1. Configure security scanners using the `.gitlab-ci.yml` configuration, a scan execution policy, or a pipeline execution policy.
 1. Wait for the initial pipeline to complete on the default branch. Resolve any issues and rerun the pipeline to ensure it completes successfully before you continue.
-1. Create merge requests using feature branches with the same security scanners configured. Again, ensure that the security scanners complete sucessfully.
+1. Create merge requests using feature branches with the same security scanners configured. Again, ensure that the security scanners complete successfully.
 1. Apply your merge request approval policies.
 
 ## Merge request with multiple pipelines
@@ -542,12 +542,12 @@ For a video walkthrough, see [Security policies: Recreate a pipeline execution p
 To recreate a pipeline execution policy:
 
 1. On the left sidebar, select **Search or go to** and find your group.
-1. Select **Secure > Policies**.
+1. Select **Secure** > **Policies**.
 1. Select the pipeline execution policy you want to recreate.
 1. On the right sidebar, select the **YAML** tab and copy the contents of the entire policy file.
 1. Next to the policies table, select the vertical ellipsis ({{< icon name="ellipsis_v" >}}), and select **Delete**.
 1. Merge the generated merge request.
-1. Go back to **Secure > Policies** and select **New policy**.
+1. Go back to **Secure** > **Policies** and select **New policy**.
 1. In the **Pipeline execution policy** section, select **Select policy**.
 1. In the **.YAML mode**, paste the contents of the old policy.
 1. Select **Update via merge request** and merge the generated merge request.
@@ -589,6 +589,7 @@ With branch-based exceptions, you can configure merge request approval policies 
 {{< history >}}
 
 - [Introduced](https://gitlab.com/groups/gitlab-org/-/epics/18112) in GitLab 18.2 [with a flag](../../../administration/feature_flags/_index.md) named `security_policies_bypass_options_tokens_accounts`. Enabled by default
+- [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/551129) in GitLab 18.3. Feature flag `security_policies_bypass_options_tokens_accounts` removed.
 
 {{< /history >}}
 
@@ -776,6 +777,20 @@ The **Resolve with Merge Request** button only appears when one of the following
 By using the **False Positive** attribute, similarly, you can ignore findings detected by a policy by setting `false_positive` to `false` (or set attribute to **Is not** and **False Positive** in the policy editor).
 
 The **False Positive** attribute only applies to findings detected by our Vulnerability Extraction Tool for SAST results.
+
+### Policy evaluation and vulnerability state changes
+
+When a user changes the status of a vulnerability (for example, dismisses the vulnerability
+in the vulnerability details page), GitLab does not automatically reevaluate merge request
+approval policies due to performance reasons. To retrieve updated data from vulnerability
+reports, update your merge request or rerun the related pipelines.
+
+This behavior ensures optimal system performance and maintains security policy
+enforcement. The policy evaluation occurs during the next pipeline run or when the
+merge request is updated, but not immediately when the vulnerability state changes.
+
+To reflect vulnerability state changes in the policies immediately
+manually run the pipeline or push a new commit to the merge request.
 
 ## Troubleshooting
 

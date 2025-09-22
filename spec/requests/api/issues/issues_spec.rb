@@ -1109,9 +1109,46 @@ RSpec.describe API::Issues, feature_category: :team_planning do
         expect(response).to have_gitlab_http_status(:ok)
       end
     end
+
+    context "when issues are filtered by authorization" do
+      let_it_be(:current_user) { create(:user) }
+
+      let_it_be(:group) { create(:group) }
+      let_it_be(:project) { create(:project, namespace: group, developers: [current_user]) }
+
+      let_it_be(:restricted_issue) { create(:issue, project: project, assignees: [current_user]) }
+      let_it_be(:unrestricted_issue) { create(:issue, project: project, assignees: [current_user]) }
+
+      context "when unauthorized issues are not filtered out" do
+        it "includes all issues" do
+          get api('/issues', current_user), params: { scope: 'assigned_to_me' }
+
+          expect_paginated_array_response(restricted_issue.id, unrestricted_issue.id)
+        end
+      end
+
+      context "when Ability filters out unauthorized issues" do
+        before do
+          allow(Ability).to receive(:issues_readable_by_user).and_return([unrestricted_issue])
+        end
+
+        it "includes only authorized issues" do
+          get api('/issues', current_user), params: { scope: 'assigned_to_me' }
+
+          expect_paginated_array_response(unrestricted_issue.id)
+        end
+      end
+    end
   end
 
   describe 'GET /projects/:id/issues' do
+    it_behaves_like 'enforcing job token policies', :read_work_items,
+      allow_public_access_for_enabled_project_features: :issues do
+      let(:request) do
+        get api("/projects/#{project.id}/issues"), params: { job_token: target_job.token }
+      end
+    end
+
     context 'when authenticated with a token that has the ai_workflows scope' do
       let(:oauth_token) { create(:oauth_access_token, user: user, scopes: [:ai_workflows]) }
 
@@ -1230,6 +1267,13 @@ RSpec.describe API::Issues, feature_category: :team_planning do
   end
 
   describe 'GET /projects/:id/issues/:issue_iid' do
+    it_behaves_like 'enforcing job token policies', :read_work_items,
+      allow_public_access_for_enabled_project_features: :issues do
+      let(:request) do
+        get api("/projects/#{project.id}/issues/#{issue.iid}"), params: { job_token: target_job.token }
+      end
+    end
+
     it 'exposes full reference path', :aggregate_failures do
       get api("/projects/#{project.id}/issues/#{issue.iid}", user)
 

@@ -1,6 +1,6 @@
 ---
 stage: AI-powered
-group: Duo Workflow
+group: Agent Foundations
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Issue to MR flow
 ---
@@ -9,14 +9,15 @@ title: Issue to MR flow
 
 - Tier: Premium, Ultimate
 - Add-on: GitLab Duo Core, Pro, or Enterprise
-- Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
+- Offering: GitLab.com, GitLab Self-Managed
 - Status: Beta
 
 {{< /details >}}
 
 {{< history >}}
 
-- Introduced as [a beta](../../../policy/development_stages_support.md) in GitLab 18.3 [with a flag](../../../administration/feature_flags/_index.md) named `duo_workflow_in_ci`. Disabled by default. The `duo_workflow` flag must also be enabled.
+- Introduced as [a beta](../../../policy/development_stages_support.md) in GitLab 18.3 [with a flag](../../../administration/feature_flags/_index.md) named `duo_workflow_in_ci`. Disabled by default, but can be enabled for the instance or a user.
+- The `duo_workflow` flag must also be enabled, but it is enabled by default.
 
 {{< /history >}}
 
@@ -39,12 +40,11 @@ This flow is available in the GitLab UI only.
 
 ## Prerequisites
 
-Before you can create a merge request from an issue, you must have:
+To create a merge request from an issue, you must:
 
-- An existing GitLab issue with clear requirements.
-- At least Developer role in the project.
-- GitLab Duo [turned on for your group or project](../../gitlab_duo/turn_on_off.md).
-- Feature flags [`duo_workflow` and `duo_workflow_in_ci` enabled](../../../administration/feature_flags/_index.md).
+- Have an existing GitLab issue with clear requirements.
+- Have at least the Developer role in the project.
+- Meet [the other prerequisites](../../duo_agent_platform/_index.md#prerequisites).
 
 ## Use the Issue to MR flow
 

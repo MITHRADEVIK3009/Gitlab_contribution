@@ -37,7 +37,7 @@ describe('EmptyStateWithoutAnyIssues component', () => {
   const findNewIssueLink = () => wrapper.findByRole('link', { name: 'New issue' });
   const findNewProjectLink = () => wrapper.findByRole('link', { name: 'New project' });
 
-  const mountComponent = ({ props = {}, provide = {} } = {}) => {
+  const mountComponent = ({ props = {}, provide = {}, slots = {} } = {}) => {
     wrapper = mountExtended(EmptyStateWithoutAnyIssues, {
       propsData: {
         ...defaultProps,
@@ -49,6 +49,9 @@ describe('EmptyStateWithoutAnyIssues component', () => {
       },
       stubs: {
         NewResourceDropdown: true,
+      },
+      slots: {
+        ...slots,
       },
     });
   };
@@ -110,11 +113,19 @@ describe('EmptyStateWithoutAnyIssues component', () => {
 
       describe('actions', () => {
         describe('"New project" link', () => {
-          describe('when can create projects', () => {
+          describe('when can create projects and not in project context', () => {
             it('renders', () => {
-              mountComponent({ provide: { canCreateProjects: true } });
+              mountComponent({ provide: { canCreateProjects: true, isProject: false } });
 
               expect(findNewProjectLink().attributes('href')).toBe(defaultProvide.newProjectPath);
+            });
+          });
+
+          describe('when can create projects but in project context', () => {
+            it('does not render', () => {
+              mountComponent({ provide: { canCreateProjects: true, isProject: true } });
+
+              expect(findNewProjectLink().exists()).toBe(false);
             });
           });
 
@@ -165,6 +176,16 @@ describe('EmptyStateWithoutAnyIssues component', () => {
               expect(findCsvImportExportDropdown().exists()).toBe(false);
               expect(findCsvImportExportButtons().exists()).toBe(false);
             });
+          });
+
+          it('does not render the default buttons when overriden using slot', () => {
+            mountComponent({
+              props: { showCsvButtons: true },
+              slots: { 'import-export-buttons': '<button></button>' },
+            });
+
+            expect(findCsvImportExportDropdown().exists()).toBe(false);
+            expect(findCsvImportExportButtons().exists()).toBe(false);
           });
         });
 

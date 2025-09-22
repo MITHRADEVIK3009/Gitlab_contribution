@@ -1,5 +1,5 @@
 <script>
-import { GlSingleStat } from '@gitlab/ui/dist/charts';
+import { GlSingleStat } from '@gitlab/ui/src/charts';
 import { humanizeDisplayUnit, calculateDecimalPlaces } from './utils';
 
 export default {
@@ -55,7 +55,7 @@ export default {
       :animation-decimal-places="decimalPlaces"
       :should-animate="true"
       :use-delimiters="true"
-      variant="muted"
+      variant="neutral"
     />
   </div>
 </template>

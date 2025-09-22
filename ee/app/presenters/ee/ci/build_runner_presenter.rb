@@ -10,34 +10,8 @@ module EE
           secret['vault']['server'] = vault_server(secret) if secret['vault']
           secret['azure_key_vault']['server'] = azure_key_vault_server(secret) if secret['azure_key_vault']
           secret['gcp_secret_manager']['server'] = gcp_secret_manager_server(secret) if secret['gcp_secret_manager']
-
-          if ::Feature.enabled?(:ci_akeyless_secret, project) && (secret['akeyless'])
-            secret['akeyless']['server'] = akeyless_server(secret)
-          end
-
-          if ::Feature.enabled?(:ci_aws_secrets_manager, project) && (secret['aws_secrets_manager'])
-            secret['aws_secrets_manager']['server'] = aws_secrets_manager_server(secret)
-          end
-
-          # For compatibility with the existing Vault integration in Runner,
-          # template gitlab_secrets_manager data into the vault field.
-          if secret.has_key?('gitlab_secrets_manager')
-            # GitLab Secrets Manager and Vault integrations have different
-            # structure; remove the old secret but save its data for later.
-            gtsm_secret = secret.delete('gitlab_secrets_manager')
-
-            psm = SecretsManagement::ProjectSecretsManager.find_by_project_id(project.id)
-
-            # Compute full path to secret in OpenBao for Vault runner
-            # compatibility.
-            secret['vault'] = {}
-            secret['vault']['path'] = psm.ci_data_path(gtsm_secret['name'])
-            secret['vault']['engine'] = { name: "kv-v2", path: psm.ci_secrets_mount_path }
-            secret['vault']['field'] = "value"
-
-            # Tell Runner about our server information.
-            secret['vault']['server'] = gitlab_secrets_manager_server(psm)
-          end
+          secret['aws_secrets_manager']['server'] = aws_secrets_manager_server(secret) if secret['aws_secrets_manager']
+          secret['gitlab_secrets_manager'] = gitlab_secrets_manager_payload(secret) if secret['gitlab_secrets_manager']
 
           secret
         end
@@ -80,17 +54,25 @@ module EE
         }
       end
 
-      def gitlab_secrets_manager_server(psm)
+      def gitlab_secrets_manager_server(project_secrets_manager)
         @gitlab_secrets_manager_server ||= {
           'url' => SecretsManagement::ProjectSecretsManager.server_url,
-          'auth' => {
-            'name' => psm.ci_auth_type,
-            'path' => psm.ci_auth_mount,
-            'data' => {
-              'jwt' => psm.ci_jwt(self),
-              'role' => psm.ci_auth_role
-            }.compact
-          }
+          'inline_auth' => {
+            'jwt' => project_secrets_manager.ci_jwt(self),
+            'role' => project_secrets_manager.ci_auth_role,
+            'auth_mount' => project_secrets_manager.ci_auth_mount
+          }.compact
+        }
+      end
+
+      def gitlab_secrets_manager_payload(secret)
+        secret_name = secret['gitlab_secrets_manager']['name']
+        project_secrets_manager = SecretsManagement::ProjectSecretsManager.find_by_project_id(project.id)
+        {
+          'engine' => { 'name' => "kv-v2", 'path' => project_secrets_manager.ci_secrets_mount_path },
+          'path' => project_secrets_manager.ci_data_path(secret_name),
+          'field' => "value",
+          'server' => gitlab_secrets_manager_server(project_secrets_manager)
         }
       end
 
@@ -116,23 +98,6 @@ module EE
           'workload_identity_federation_pool_id' => variables['GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID']&.value,
           'workload_identity_federation_provider_id' =>
             variables['GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID']&.value,
-          'jwt' => secret['token']
-        }
-      end
-
-      def akeyless_server(secret)
-        @akeyless_server ||= {
-          'access_id' => variables['AKEYLESS_ACCESS_ID']&.value,
-          'access_key' => secret.dig('akeyless', 'akeyless_access_key'),
-          'akeyless_api_url' => secret.dig('akeyless', 'akeyless_api_url') || "https://api.akeyless.io",
-          'akeyless_access_type' => secret.dig('akeyless', 'akeyless_access_type') || "jwt",
-          'akeyless_token' => secret.dig('akeyless', 'akeyless_token') || "",
-          'uid_token' => secret.dig('akeyless', 'uid_token') || "",
-          'gcp_audience' => secret.dig('akeyless', 'gcp_audience') || "",
-          'azure_object_id' => secret.dig('akeyless', 'azure_object_id') || "",
-          'k8s_service_account_token' => secret.dig('akeyless', 'k8s_service_account_token') || "",
-          'k8s_auth_config_name' => secret.dig('akeyless', 'k8s_auth_config_name') || "",
-          'gateway_ca_certificate' => secret.dig('akeyless', 'gateway_ca_certificate') || "",
           'jwt' => secret['token']
         }
       end

@@ -392,137 +392,6 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
     end
   end
 
-  describe 'Sbom Ingestion' do
-    let(:sbom_ingestion_scheduler) { instance_double(::Sbom::ScheduleIngestReportsService, execute: nil) }
-
-    subject(:transition_pipeline) { pipeline.update!(status_event: transition) }
-
-    before do
-      allow(::Sbom::ScheduleIngestReportsService).to receive(:new).with(pipeline).and_return(sbom_ingestion_scheduler)
-    end
-
-    context 'when ingest_sec_reports_when_sec_jobs_completed flag is disabled' do
-      before do
-        stub_feature_flags(ingest_sec_reports_when_sec_jobs_completed: false)
-      end
-
-      shared_examples_for 'ingesting sbom reports' do
-        context 'when security reports are available' do
-          before do
-            allow(pipeline).to receive(:can_store_security_reports?).and_return(true)
-          end
-
-          it 'does not try to ingest the SBOM reports' do
-            transition_pipeline
-
-            expect(::Sbom::ScheduleIngestReportsService).not_to have_received(:new)
-          end
-        end
-
-        context 'when security reports are not available' do
-          before do
-            allow(pipeline).to receive(:can_store_security_reports?).and_return(false)
-          end
-
-          it 'tries to ingest sbom reports' do
-            transition_pipeline
-
-            expect(::Sbom::ScheduleIngestReportsService).to have_received(:new).with(pipeline)
-            expect(sbom_ingestion_scheduler).to have_received(:execute)
-          end
-        end
-      end
-
-      context 'when transitioning to completed or blocked status' do
-        where(:transition) { %i[succeed drop skip cancel block] }
-
-        with_them do
-          it_behaves_like 'ingesting sbom reports'
-        end
-      end
-
-      context 'when transitioning to a non-completed status except block' do
-        where(:transition) do
-          %i[
-            enqueue
-            request_resource
-            prepare
-            run
-            delay
-          ]
-        end
-
-        with_them do
-          it 'does not try to ingest sbom reports' do
-            transition_pipeline
-
-            expect(::Sbom::ScheduleIngestReportsService).not_to have_received(:new)
-          end
-        end
-      end
-    end
-
-    context 'when ingest_sec_reports_when_sec_jobs_completed flag is enabled' do
-      before do
-        stub_feature_flags(ingest_sec_reports_when_sec_jobs_completed: true)
-      end
-
-      shared_examples_for 'ingesting sbom reports' do
-        context 'when security reports are available' do
-          before do
-            allow(pipeline).to receive(:can_store_security_reports?).and_return(true)
-          end
-
-          it 'does not try to ingest the SBOM reports' do
-            transition_pipeline
-
-            expect(::Sbom::ScheduleIngestReportsService).not_to have_received(:new)
-          end
-        end
-
-        context 'when security reports are not available' do
-          before do
-            allow(pipeline).to receive(:can_store_security_reports?).and_return(false)
-          end
-
-          it 'tries to ingest sbom reports' do
-            transition_pipeline
-
-            expect(::Sbom::ScheduleIngestReportsService).not_to have_received(:new)
-          end
-        end
-      end
-
-      context 'when transitioning to completed or blocked status' do
-        where(:transition) { %i[succeed drop skip cancel block] }
-
-        with_them do
-          it_behaves_like 'ingesting sbom reports'
-        end
-      end
-
-      context 'when transitioning to a non-completed status except block' do
-        where(:transition) do
-          %i[
-            enqueue
-            request_resource
-            prepare
-            run
-            delay
-          ]
-        end
-
-        with_them do
-          it 'does not try to ingest sbom reports' do
-            transition_pipeline
-
-            expect(::Sbom::ScheduleIngestReportsService).not_to have_received(:new)
-          end
-        end
-      end
-    end
-  end
-
   describe '#metrics_report' do
     subject { pipeline.metrics_report }
 
@@ -826,18 +695,6 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
       context 'on pipeline skipped' do
         subject(:transition_pipeline) { pipeline.skip }
 
-        context 'when the feature flag `collect_security_policy_skipped_pipelines_audit_events` is disabled' do
-          before do
-            stub_feature_flags(collect_security_policy_skipped_pipelines_audit_events: false)
-          end
-
-          it 'does not enqueue SkipPipelinesAuditWorker' do
-            expect(Security::Policies::SkipPipelinesAuditWorker).not_to receive(:perform_async).with(pipeline.id)
-
-            transition_pipeline
-          end
-        end
-
         it 'enqueue SkipPipelinesAuditWorker' do
           expect(Security::Policies::SkipPipelinesAuditWorker).to receive(:perform_async).with(pipeline.id)
 
@@ -868,14 +725,6 @@ RSpec.describe Ci::Pipeline, feature_category: :continuous_integration do
 
             transition_pipeline
           end
-        end
-
-        context 'when the feature flag `collect_security_policy_skipped_pipelines_audit_events` is disabled' do
-          before do
-            stub_feature_flags(collect_security_policy_failed_pipelines_audit_events: false)
-          end
-
-          it_behaves_like 'does not enqueue FailedPipelinesAuditWorker'
         end
 
         context 'when the pipeline was not created by a security policy' do

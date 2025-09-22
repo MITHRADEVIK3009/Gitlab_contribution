@@ -11,15 +11,7 @@ RSpec.shared_examples 'dashboard ultimate trial callout' do
     expect(page).not_to have_selector '[data-testid="start-trial-banner"]'
   end
 
-  describe '.com', :saas do
-    let_it_be(:trial_duration) { 60 }
-
-    before do
-      allow_next_instance_of(GitlabSubscriptions::TrialDurationService) do |instance|
-        allow(instance).to receive(:execute).and_return(trial_duration)
-      end
-    end
-
+  describe '.com', :saas, :with_trial_types do
     it 'shows dismissable promotion callout if default dashboard for an owner', :js do
       group = create(:group)
       group.add_owner(user)

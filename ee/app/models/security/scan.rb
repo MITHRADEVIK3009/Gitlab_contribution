@@ -42,12 +42,17 @@ module Security
     scope :with_warnings, -> { where("jsonb_array_length(COALESCE(info->'warnings', '[]'::jsonb)) > 0") }
     scope :with_errors, -> { where("jsonb_array_length(COALESCE(info->'errors', '[]'::jsonb)) > 0") }
     scope :not_in_terminal_state, -> { where.not(status: Security::ScanStatusEnum::TERMINAL_STATUSES) }
+    scope :processing, -> { where(status: %i[created preparing]) }
 
     delegate :name, to: :build
     delegate :mode, to: :partial_scan, prefix: true, allow_nil: true
     alias_attribute :type, :scan_type
 
     before_save :ensure_project_id_pipeline_id
+
+    # This needs to come below callbacks to avoid MethodNotAllowedError.
+    # We set project_id and pipeline_id when inserting records.
+    include BulkInsertSafe
 
     def self.distinct_scan_types
       select(:scan_type).distinct.pluck(:scan_type)
@@ -63,6 +68,16 @@ module Security
 
     def self.projects_with_scans(project_ids)
       Security::Scan.where(project_id: project_ids).distinct.pluck(:project_id)
+    end
+
+    def self.results_ready?(pipeline)
+      pipeline.complete? && !processing?(pipeline)
+    end
+
+    def self.processing?(pipeline)
+      by_pipeline_ids(pipeline.self_and_project_descendants.pluck_primary_key)
+        .processing
+        .exists?
     end
 
     # rubocop:disable Gitlab/AvoidGitlabInstanceChecks -- This is not a feature check

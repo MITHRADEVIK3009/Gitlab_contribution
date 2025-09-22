@@ -1,5 +1,28 @@
 import { s__ } from '~/locale';
 
+export const SEVERITY_LEVELS = {
+  CRITICAL: s__('severity|Critical'),
+  HIGH: s__('severity|High'),
+  MEDIUM: s__('severity|Medium'),
+  LOW: s__('severity|Low'),
+  INFO: s__('severity|Info'),
+  UNKNOWN: s__('severity|Unknown'),
+};
+
+// Constants for vulnerability report URL parameters
+export const ACTIVITY_FILTERS = {
+  ALL: 'ALL',
+};
+
+export const STATE_FILTERS = {
+  CONFIRMED: 'CONFIRMED',
+  DETECTED: 'DETECTED',
+};
+
+export const TAB_FILTERS = {
+  OPERATIONAL: 'OPERATIONAL',
+};
+
 /**
  * Formats vulnerability data by severity for chart visualization
  *
@@ -14,12 +37,12 @@ import { s__ } from '~/locale';
  */
 const formatVulnerabilitiesBySeverity = (vulnerabilitiesOverTime) => {
   const chartSeriesDataBySeverity = {
-    CRITICAL: { name: s__('severity|Critical'), id: 'CRITICAL', data: [] },
-    HIGH: { name: s__('severity|High'), id: 'HIGH', data: [] },
-    MEDIUM: { name: s__('severity|Medium'), id: 'MEDIUM', data: [] },
-    LOW: { name: s__('severity|Low'), id: 'LOW', data: [] },
-    INFO: { name: s__('severity|Info'), id: 'INFO', data: [] },
-    UNKNOWN: { name: s__('severity|Unknown'), id: 'UNKNOWN', data: [] },
+    CRITICAL: { name: SEVERITY_LEVELS.CRITICAL, id: 'CRITICAL', data: [] },
+    HIGH: { name: SEVERITY_LEVELS.HIGH, id: 'HIGH', data: [] },
+    MEDIUM: { name: SEVERITY_LEVELS.MEDIUM, id: 'MEDIUM', data: [] },
+    LOW: { name: SEVERITY_LEVELS.LOW, id: 'LOW', data: [] },
+    INFO: { name: SEVERITY_LEVELS.INFO, id: 'INFO', data: [] },
+    UNKNOWN: { name: SEVERITY_LEVELS.UNKNOWN, id: 'UNKNOWN', data: [] },
   };
 
   vulnerabilitiesOverTime.forEach((node) => {
@@ -138,7 +161,8 @@ export const formatVulnerabilitiesOverTimeData = (
  *
  * @param {string} securityVulnerabilitiesPath - The path to the security vulnerabilities page
  * @param {string} seriesId - The ID of the series
- * @param {string} groupBy - The grouping to use for the chart. Can be 'severity' or 'reportType'.
+ * @param {string} filterKey - The primary filter key (usually the groupedBy value)
+ * @param {Object} additionalFilters - Additional filters to include in the URL
  *
  * @note
  * This is a temporary solution until the link is provided by the GraphQL API
@@ -148,15 +172,98 @@ export const constructVulnerabilitiesReportWithFiltersPath = ({
   securityVulnerabilitiesPath,
   seriesId,
   filterKey,
+  additionalFilters = {},
 }) => {
   const SPECIAL_LINK_CASES = {
     CLUSTER_IMAGE_SCANNING: {
       // Cluster image scanning is a special case because it has a different tab in the vulnerability report page
-      // eslint-disable-next-line @gitlab/require-i18n-strings
-      linkSuffix: 'tab=OPERATIONAL',
+      tab: TAB_FILTERS.OPERATIONAL,
     },
   };
-  const linkSuffix = SPECIAL_LINK_CASES[seriesId]?.linkSuffix || `${filterKey}=${seriesId}`;
 
-  return `${securityVulnerabilitiesPath}?activity=ALL&state=CONFIRMED,DETECTED&${linkSuffix}`;
+  const params = new URLSearchParams();
+
+  // Add default parameters
+  params.set('activity', ACTIVITY_FILTERS.ALL);
+  params.set('state', `${STATE_FILTERS.CONFIRMED},${STATE_FILTERS.DETECTED}`);
+
+  const specialCase = SPECIAL_LINK_CASES[seriesId];
+  if (specialCase) {
+    Object.entries(specialCase).forEach(([key, value]) => {
+      params.set(key, value);
+    });
+  } else {
+    params.set(filterKey, seriesId);
+  }
+
+  Object.entries(additionalFilters).forEach(([key, value]) => {
+    if (key !== filterKey && value && value.length > 0) {
+      // A filter can have multiple values (e.g. severity=HIGH,MEDIUM) so we need to join them with commas
+      const filterValue = Array.isArray(value) ? value.join(',') : value;
+      params.set(key, filterValue);
+    }
+  });
+
+  return `${securityVulnerabilitiesPath}?${params.toString()}`;
+};
+
+const OPTIMAL_ASPECT_RATIO = 4 / 3;
+
+/**
+ * Generates an optimal grid layout for a given number of items within a container.
+ *
+ * The algorithm finds the best row/column configuration by minimizing a score that
+ * balances two factors:
+ * 1. Aspect ratio - How close each tile's aspect ratio is to the optimal (4:3)
+ * 2. Space utilization - How efficiently the grid uses available space (weighted 2x)
+ *
+ * @param {Object} params - The configuration parameters
+ * @param {number} params.totalItems - The number of items to place in the grid (must be > 0)
+ * @param {number} params.width - The container width in pixels
+ * @param {number} params.height - The container height in pixels
+ *
+ * @returns {Object|null} The optimal grid configuration or null if n <= 0
+ * @returns {number} returns.rows - The optimal number of rows
+ * @returns {number} returns.cols - The optimal number of columns
+ *
+ * @example
+ * // Returns { rows: 4, cols: 6 } for 24 items in a 800x600 container
+ * const grid = generateGrid({ totalItems: 24, width: 800, height: 600 });
+ *
+ * @example
+ * // Returns { rows: 3, cols: 3 } for 9 items in a square container
+ * const grid = generateGrid({ totalItems: 9, width: 400, height: 400 });
+ *
+ * @example
+ * // Returns { rows: 10, cols: 10 } for 96 items in a 600x450 container
+ * const grid = generateGrid({ totalItems: 0, width: 600, height: 450 }); // null
+ */
+export const generateGrid = ({ totalItems, width, height }) => {
+  if (totalItems <= 0) return null;
+
+  let bestGrid = null;
+  let bestScore = Infinity;
+
+  // Limit search space for columns and rows with logical options – close to square with buffer (+ 2)
+  const maxDim = Math.ceil(Math.sqrt(totalItems)) + 2;
+
+  for (let rows = 1; rows <= maxDim; rows += 1) {
+    for (let cols = 1; cols <= maxDim; cols += 1) {
+      if (rows * cols >= totalItems) {
+        const rectWidth = width / cols;
+        const rectHeight = height / rows;
+        const aspectRatio = rectWidth / rectHeight;
+        const utilization = totalItems / (rows * cols);
+
+        const score = Math.abs(aspectRatio - OPTIMAL_ASPECT_RATIO) + 2 * (1 - utilization);
+
+        if (score < bestScore) {
+          bestScore = score;
+          bestGrid = { rows, cols };
+        }
+      }
+    }
+  }
+
+  return bestGrid;
 };

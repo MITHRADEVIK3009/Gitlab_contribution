@@ -97,13 +97,13 @@ export default {
     'hasIssueDateFilterFeature',
     'hasIssueWeightsFeature',
     'hasOkrsFeature',
+    'hasStatusFeature',
     'hasQualityManagementFeature',
     'hasScopedLabelsFeature',
     'initialSort',
     'isPublicVisibilityRestricted',
     'isSignedIn',
     'rssPath',
-    'isStatusFeatureEnabledOnInstance',
   ],
   data() {
     const state = getParameterByName(PARAM_STATE);
@@ -379,6 +379,7 @@ export default {
         hasBlockedIssuesFeature: this.hasBlockedIssuesFeature,
         hasIssuableHealthStatusFeature: this.hasIssuableHealthStatusFeature,
         hasIssueWeightsFeature: this.hasIssueWeightsFeature,
+        hasStatusFeature: this.hasStatusFeature,
         hasManualSort: false,
       });
     },
@@ -505,7 +506,7 @@ export default {
         });
     },
     showStatusBadge(issuable) {
-      return issuable?.status && this.isStatusFeatureEnabledOnInstance;
+      return issuable?.status;
     },
   },
 };

@@ -6,9 +6,10 @@ import { mountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import MavenRegistriesDetailsApp from 'ee/packages_and_registries/virtual_registries/maven/registry_details_app.vue';
 import MavenRegistryDetails from 'ee/packages_and_registries/virtual_registries/components/maven_registry_details_app.vue';
+import MavenRegistryDetailsHeader from 'ee/packages_and_registries/virtual_registries/components/maven_registry_details_header.vue';
 import RegistryUpstreamItem from 'ee/packages_and_registries/virtual_registries/components/registry_upstream_item.vue';
 import { captureException } from 'ee/packages_and_registries/virtual_registries/sentry_utils';
-import { groupVirtualRegistry } from '../mock_data';
+import { mavenVirtualRegistry } from '../mock_data';
 
 jest.mock('ee/packages_and_registries/virtual_registries/sentry_utils');
 
@@ -17,7 +18,7 @@ Vue.use(VueApollo);
 const mockMavenRegistryUpstreams = {
   data: {
     mavenVirtualRegistry: {
-      ...groupVirtualRegistry.group.mavenVirtualRegistries.nodes[0],
+      ...mavenVirtualRegistry,
     },
   },
 };
@@ -25,7 +26,7 @@ const mockMavenRegistryUpstreams = {
 const defaultProvide = {
   groupPath: 'flightjs',
   registry: {
-    id: '1',
+    id: 1,
     name: 'Registry 1',
     description: 'Maven Registry',
   },
@@ -40,6 +41,7 @@ describe('MavenRegistryDetailsApp', () => {
   const mockError = new Error('GraphQL error');
 
   const findMavenRegistryDetails = () => wrapper.findComponent(MavenRegistryDetails);
+  const findMavenRegistryDetailsHeader = () => wrapper.findComponent(MavenRegistryDetailsHeader);
   const findUpstreamRegistryItems = () => wrapper.findAllComponents(RegistryUpstreamItem);
 
   const mavenRegistryUpstreamsHandler = jest.fn().mockResolvedValue(mockMavenRegistryUpstreams);
@@ -55,10 +57,30 @@ describe('MavenRegistryDetailsApp', () => {
   };
 
   describe('loading state', () => {
-    it('displays a loading state', () => {
+    it('sets loading prop on initial load', () => {
       createComponent();
 
-      expect(findMavenRegistryDetails().text()).toContain('No upstreams yet');
+      expect(findMavenRegistryDetails().props('loading')).toBe(true);
+    });
+
+    it('does not set loading prop on subsequent loads', async () => {
+      createComponent({
+        handlers: [[getMavenVirtualRegistryUpstreamsQuery, mavenRegistryUpstreamsHandler]],
+      });
+
+      await waitForPromises();
+
+      await findMavenRegistryDetails().vm.$emit('upstreamCreated');
+
+      expect(findMavenRegistryDetails().props('loading')).toBe(false);
+    });
+  });
+
+  describe('header', () => {
+    it('renders MavenRegistryDetailsHeader component', () => {
+      createComponent();
+
+      expect(findMavenRegistryDetailsHeader().exists()).toBe(true);
     });
   });
 
@@ -72,7 +94,7 @@ describe('MavenRegistryDetailsApp', () => {
 
       await waitForPromises();
 
-      expect(findMavenRegistryDetails().exists()).toBe(true);
+      expect(findMavenRegistryDetails().props('loading')).toBe(false);
       expect(findUpstreamRegistryItems()).toHaveLength(upstreamsLength);
     });
   });
@@ -113,6 +135,32 @@ describe('MavenRegistryDetailsApp', () => {
 
       await waitForPromises();
       await findMavenRegistryDetails().vm.$emit('upstreamReordered');
+
+      expect(mavenRegistryUpstreamsHandler).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('When an upstream has been removed', () => {
+    it('refetches upstreams query', async () => {
+      createComponent({
+        handlers: [[getMavenVirtualRegistryUpstreamsQuery, mavenRegistryUpstreamsHandler]],
+      });
+
+      await waitForPromises();
+      await findMavenRegistryDetails().vm.$emit('upstreamRemoved');
+
+      expect(mavenRegistryUpstreamsHandler).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('When an upstream has been associated', () => {
+    it('refetches upstreams query', async () => {
+      createComponent({
+        handlers: [[getMavenVirtualRegistryUpstreamsQuery, mavenRegistryUpstreamsHandler]],
+      });
+
+      await waitForPromises();
+      await findMavenRegistryDetails().vm.$emit('upstreamLinked');
 
       expect(mavenRegistryUpstreamsHandler).toHaveBeenCalledTimes(2);
     });

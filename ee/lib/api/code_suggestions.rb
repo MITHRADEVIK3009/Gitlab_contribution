@@ -38,17 +38,19 @@ module API
         end
       end
 
-      def ai_gateway_headers(headers, service)
+      def ai_gateway_headers(headers, task)
         Gitlab::AiGateway.headers(
           user: current_user,
-          service: service,
+          unit_primitive_name: task.unit_primitive_name,
+          ai_feature_name: :code_suggestions,
           agent: headers["User-Agent"],
           lsp_version: headers["X-Gitlab-Language-Server-Version"]
         ).merge(saas_headers).merge(model_config_headers).transform_values { |v| Array(v) }
       end
 
-      def ai_gateway_public_headers(service_name)
-        Gitlab::AiGateway.public_headers(user: current_user, service_name: service_name)
+      def ai_gateway_public_headers(ai_feature_name, service_name)
+        Gitlab::AiGateway.public_headers(
+          user: current_user, ai_feature_name: ai_feature_name, unit_primitive_name: service_name)
           .merge(saas_headers)
           .merge(model_config_headers)
           .merge('X-Gitlab-Authentication-Type' => 'oidc')
@@ -57,13 +59,18 @@ module API
       def saas_headers
         return {} unless Gitlab.com?
 
+        all_duo_namespace_ids = current_user.duo_available_namespace_ids +
+          current_user.duo_core_ids_via_namespace_settings
+
+        all_duo_namespace_ids = all_duo_namespace_ids.compact.uniq
+
         {
           'X-Gitlab-Saas-Namespace-Ids' => '', # TODO: remove this header entirely once confirmed safe to do so
           # We're reusing the existing 'X-Gitlab-Saas-Duo-Pro-Namespace-Ids' header name
-          # even though we're now combining duo_pro with duo_core_and_ent_namespace_ids.
+          # even though we're now combining duo_pro, duo_enterprise and duo_core namespace IDs.
           # This avoids the need for the data team to combine columns in reporting,
           # allowing the existing reporting pipeline to continue working seamlessly.
-          'X-Gitlab-Saas-Duo-Pro-Namespace-Ids' => current_user.duo_available_namespace_ids.join(',')
+          'X-Gitlab-Saas-Duo-Pro-Namespace-Ids' => all_duo_namespace_ids.join(',')
         }
       end
 
@@ -164,7 +171,8 @@ module API
           ).task
 
           if task.duo_context_not_found?
-            msg = _('No default Duo group found. Select a default Duo group in your user preferences and try again.')
+            msg = _("I'm sorry, you have not selected a default GitLab Duo namespace. " \
+              "Please select a default GitLab namespace for Duo in User Preferences - Behaviour in GitLab.")
 
             render_structured_api_error!({
               'error' => 'missing_default_duo_group',
@@ -175,17 +183,12 @@ module API
 
           unauthorized_with_origin_header! if task.feature_disabled?
 
-          service = CloudConnector::AvailableServices.find_by_name(task.feature_name)
-
           unless current_user.allowed_to_use?(:code_suggestions,
-            service_name: task.feature_name,
+            unit_primitive_name: task.unit_primitive_name,
             licensed_feature: task.licensed_feature
           )
             unauthorized_with_origin_header!
           end
-
-          token = service.access_token(current_user)
-          unauthorized_with_origin_header! if token.nil?
 
           body = task.body
           file_too_large_with_origin_header! if body.size > MAX_BODY_SIZE
@@ -197,7 +200,7 @@ module API
             Gitlab::Workhorse.send_url(
               task.endpoint,
               body: body,
-              headers: ai_gateway_headers(headers, service),
+              headers: ai_gateway_headers(headers, task),
               method: "POST",
               timeouts: { read: 55 }
             )
@@ -249,7 +252,10 @@ module API
             # https://gitlab.com/gitlab-org/modelops/applied-ml/code-suggestions/ai-assist/-/issues/429
             token: token[:token],
             expires_at: token[:expires_at],
-            headers: ai_gateway_public_headers(completion_model_details.feature_name)
+            headers: ai_gateway_public_headers(
+              completion_model_details.feature_name,
+              completion_model_details.unit_primitive_name
+            )
           }.tap do |a|
             a[:model_details] = details_hash unless details_hash.blank?
           end
@@ -311,7 +317,8 @@ module API
 
           aigw_headers = Gitlab::AiGateway.public_headers(
             user: current_user,
-            service_name: completion_model_details.feature_name
+            ai_feature_name: completion_model_details.feature_name,
+            unit_primitive_name: completion_model_details.unit_primitive_name
           )
 
           details = {

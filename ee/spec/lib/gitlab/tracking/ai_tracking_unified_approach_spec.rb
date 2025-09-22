@@ -26,7 +26,6 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
     end
 
     describe 'guessing namespace ID' do
-      let(:event_context) { { user: current_user } }
       let(:event_name) { 'request_duo_chat_response' }
       let(:expected_event_hash) do
         { user: current_user, event: event_name, extras: {} }
@@ -111,13 +110,21 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
     %w[code_suggestion_shown_in_ide code_suggestion_accepted_in_ide code_suggestion_rejected_in_ide].each do |e|
       context "for `#{e}` event" do
         let(:event_name) { e }
-        let(:event_context) { extras.merge(user: current_user) }
+        let(:event_context) { super().merge(extras) }
         let(:extras) do
           {
             unique_tracking_id: "AB1",
             suggestion_size: 10,
             language: 'cobol',
-            branch_name: 'main'
+            branch_name: 'main',
+            ide_name: 'VSCode',
+            ide_vendor: 'Microsoft',
+            ide_version: '2',
+            extension_name: 'cobol-vscode',
+            extension_version: '1',
+            language_server_version: '3.11',
+            model_name: 'ModelName',
+            model_engine: 'ModelEngine'
           }
         end
 
@@ -169,19 +176,23 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
       let_it_be(:pipeline) { create(:ci_pipeline, project: project, merge_request: merge_request) }
       let(:job) { create(:ci_build, pipeline: pipeline, project: project, user_id: current_user.id) }
 
-      let(:event_context) { { job: job, user: current_user } }
+      let(:event_context) { super().merge({ job: job }) }
+
+      let(:extras) do
+        {
+          job_id: job.id,
+          project_id: project.id,
+          pipeline_id: pipeline.id,
+          merge_request_id: merge_request.id
+        }
+      end
 
       let(:expected_pg_attributes) do
         {
           user_id: current_user.id,
           event: event_name,
           namespace_id: project.project_namespace_id,
-          extras: {
-            job_id: job.id,
-            project_id: project.id,
-            pipeline_id: pipeline.id,
-            merge_request_id: merge_request.id
-          }
+          extras: extras
         }
       end
 
@@ -190,16 +201,87 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
           user_id: current_user.id,
           event: Ai::UsageEvent.events[event_name],
           namespace_path: project.project_namespace.reload.traversal_path,
-          extras: {
-            job_id: job.id,
-            project_id: project.id,
-            pipeline_id: pipeline.id,
-            merge_request_id: merge_request.id
-          }.to_json
+          extras: extras.to_json
         }
       end
 
       it_behaves_like 'standard ai usage event tracking'
+    end
+
+    %w[agent_platform_session_created agent_platform_session_started].each do |e|
+      context "for `#{e}` event" do
+        let(:event_name) { e }
+        let(:event_context) do
+          super().merge({ project: project, value: 1, label: "software_development", property: "ide" })
+        end
+
+        let(:expected_pg_attributes) do
+          {
+            user_id: current_user.id,
+            event: event_name,
+            namespace_id: project.project_namespace_id,
+            extras: {
+              project_id: project.id,
+              environment: "ide",
+              flow_type: "software_development",
+              session_id: 1
+            }
+          }
+        end
+
+        let(:expected_ch_attributes) do
+          {
+            user_id: current_user.id,
+            event: Ai::UsageEvent.events[event_name],
+            namespace_path: project.project_namespace.reload.traversal_path,
+            extras: {
+              project_id: project.id,
+              session_id: 1,
+              flow_type: "software_development",
+              environment: "ide"
+            }.to_json
+          }
+        end
+
+        it_behaves_like 'standard ai usage event tracking'
+      end
+    end
+
+    %w[
+      encounter_duo_code_review_error_during_review
+      find_no_issues_duo_code_review_after_review
+      find_nothing_to_review_duo_code_review_on_mr
+      post_comment_duo_code_review_on_diff
+      react_thumbs_up_on_duo_code_review_comment
+      react_thumbs_down_on_duo_code_review_comment
+      request_review_duo_code_review_on_mr_by_author
+      request_review_duo_code_review_on_mr_by_non_author
+      excluded_files_from_duo_code_review
+    ].each do |e|
+      context "for `#{e}` event" do
+        let(:event_name) { e }
+        let(:event_context) { super().merge({ project: project }) }
+
+        let(:expected_pg_attributes) do
+          {
+            user_id: current_user.id,
+            event: event_name,
+            namespace_id: project.project_namespace_id,
+            extras: {}
+          }
+        end
+
+        let(:expected_ch_attributes) do
+          {
+            user_id: current_user.id,
+            event: Ai::UsageEvent.events[event_name],
+            namespace_path: project.project_namespace.reload.traversal_path,
+            extras: {}.to_json
+          }
+        end
+
+        it_behaves_like 'standard ai usage event tracking'
+      end
     end
   end
 end

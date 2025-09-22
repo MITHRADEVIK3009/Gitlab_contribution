@@ -211,9 +211,6 @@ export default {
     customFields() {
       return this.isWidgetPresent(WIDGET_TYPE_CUSTOM_FIELDS)?.customFieldValues;
     },
-    showWorkItemStatus() {
-      return this.glFeatures.workItemStatusFeatureFlag && this.workItemStatus;
-    },
   },
   methods: {
     isWidgetPresent(type, workItem = this.workItem) {
@@ -237,7 +234,7 @@ export default {
 <template>
   <div class="work-item-attributes-wrapper work-item-sidebar-container">
     <work-item-status
-      v-if="showWorkItemStatus"
+      v-if="workItemStatus"
       class="work-item-attributes-item"
       :can-update="canUpdateMetadata"
       :work-item-id="workItem.id"
@@ -293,7 +290,6 @@ export default {
       v-if="workItemWeight"
       class="work-item-attributes-item"
       :can-update="canUpdateMetadata"
-      :full-path="fullPath"
       :widget="workItemWeight"
       :work-item-id="workItem.id"
       :work-item-iid="workItem.iid"
@@ -333,7 +329,6 @@ export default {
       v-if="workItemStartAndDueDate"
       class="work-item-attributes-item"
       :can-update="canUpdateMetadata"
-      :full-path="fullPath"
       :start-date="workItemStartAndDueDate.startDate"
       :due-date="workItemStartAndDueDate.dueDate"
       :is-fixed="workItemStartAndDueDate.isFixed"
@@ -365,7 +360,6 @@ export default {
       v-if="workItemColor"
       class="work-item-attributes-item"
       :work-item="workItem"
-      :full-path="fullPath"
       :can-update="canUpdateMetadata"
       @error="$emit('error', $event)"
     />
@@ -374,7 +368,6 @@ export default {
       :work-item-id="workItem.id"
       :work-item-type="workItemType"
       :custom-fields="customFields"
-      :full-path="fullPath"
       :can-update="canUpdateMetadata"
       @error="$emit('error', $event)"
     />

@@ -1,6 +1,7 @@
 <script>
-import { GlSprintf } from '@gitlab/ui';
+import { GlKeysetPagination, GlSprintf } from '@gitlab/ui';
 import EMPTY_SVG_URL from '@gitlab/svgs/dist/illustrations/empty-state/empty-ai-catalog-md.svg?url';
+import { __ } from '~/locale';
 import ConfirmActionModal from '~/vue_shared/components/confirm_action_modal.vue';
 import ResourceListsLoadingStateList from '~/vue_shared/components/resource_lists/loading_state_list.vue';
 import ResourceListsEmptyState from '~/vue_shared/components/resource_lists/empty_state.vue';
@@ -11,6 +12,7 @@ export default {
   components: {
     AiCatalogListItem,
     ConfirmActionModal,
+    GlKeysetPagination,
     GlSprintf,
     ResourceListsLoadingStateList,
     ResourceListsEmptyState,
@@ -30,18 +32,19 @@ export default {
     },
     deleteConfirmTitle: {
       type: String,
-      required: false,
-      default: '',
+      required: true,
     },
     deleteConfirmMessage: {
       type: String,
-      required: false,
-      default: '',
+      required: true,
     },
     deleteFn: {
       type: Function,
-      required: false,
-      default: () => {},
+      required: true,
+    },
+    pageInfo: {
+      type: Object,
+      required: true,
     },
   },
   data() {
@@ -49,9 +52,14 @@ export default {
       itemToDelete: null,
     };
   },
+  computed: {
+    deleteActionText() {
+      return this.itemTypeConfig.deleteActionItem?.text || __('Delete');
+    },
+  },
   methods: {
     async deleteItem() {
-      await this.deleteFn(this.itemToDelete.id);
+      await this.deleteFn(this.itemToDelete);
 
       this.itemToDelete = null;
     },
@@ -75,13 +83,20 @@ export default {
         />
       </ul>
 
+      <gl-keyset-pagination
+        v-bind="pageInfo"
+        class="gl-mt-5 gl-flex gl-justify-center"
+        @prev="$emit('prev-page')"
+        @next="$emit('next-page')"
+      />
+
       <confirm-action-modal
         v-if="itemToDelete"
         modal-id="delete-item-modal"
         variant="danger"
         :title="deleteConfirmTitle"
         :action-fn="deleteItem"
-        :action-text="__('Delete')"
+        :action-text="deleteActionText"
         @close="itemToDelete = null"
       >
         <gl-sprintf :message="deleteConfirmMessage">
@@ -92,13 +107,16 @@ export default {
       </confirm-action-modal>
     </template>
 
-    <resource-lists-empty-state
-      v-else
-      :title="s__('AICatalog|Get started with the AI Catalog')"
-      :description="
-        s__('AICatalog|Build AI agents and flows to automate repetitive tasks and processes.')
-      "
-      :svg-path="$options.EMPTY_SVG_URL"
-    />
+    <template v-else>
+      <slot name="empty-state">
+        <resource-lists-empty-state
+          :title="s__('AICatalog|Get started with the AI Catalog')"
+          :description="
+            s__('AICatalog|Build AI agents and flows to automate repetitive tasks and processes.')
+          "
+          :svg-path="$options.EMPTY_SVG_URL"
+        />
+      </slot>
+    </template>
   </div>
 </template>

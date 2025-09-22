@@ -2,7 +2,7 @@
 
 require 'rake_helper'
 
-RSpec.describe 'gitlab:duo_workflow rake tasks', :silence_stdout, feature_category: :duo_workflow do
+RSpec.describe 'gitlab:duo_workflow rake tasks', :silence_stdout, feature_category: :agent_foundations do
   before do
     Rake.application.rake_require 'tasks/gitlab/duo_workflow/duo_workflow'
   end
@@ -11,7 +11,7 @@ RSpec.describe 'gitlab:duo_workflow rake tasks', :silence_stdout, feature_catego
     let!(:user) { create(:user) }
     let!(:project) { create(:project) }
     let!(:gitlab_test_project) do
-      create(:project, path: 'gitlab-test', namespace: create(:group, path: 'gitlab-org'))
+      create(:project, path: 'test', namespace: create(:group, path: 'gitlab-duo'))
     end
 
     it 'creates the specified number of workflows' do
@@ -56,7 +56,7 @@ RSpec.describe 'gitlab:duo_workflow rake tasks', :silence_stdout, feature_catego
 
       workflows = Ai::DuoWorkflows::Workflow.all
       expect(workflows.count).to eq(3)
-      expect(workflows.all? { |w| w.project_id == gitlab_test_project.id }).to be true
+      expect(workflows.pluck(:project_id)).to eq([gitlab_test_project.id] * 3)
     end
 
     it 'assigns workflows to specified project by path' do
@@ -64,7 +64,7 @@ RSpec.describe 'gitlab:duo_workflow rake tasks', :silence_stdout, feature_catego
 
       workflows = Ai::DuoWorkflows::Workflow.all
       expect(workflows.count).to eq(3)
-      expect(workflows.all? { |w| w.project_id == project.id }).to be true
+      expect(workflows.pluck(:project_id)).to eq([project.id] * 3)
     end
 
     it 'creates workflows with valid attributes' do
@@ -82,13 +82,12 @@ RSpec.describe 'gitlab:duo_workflow rake tasks', :silence_stdout, feature_catego
       )
     end
 
-    it 'creates checkpoints for each workflow', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/560512' do
+    it 'creates checkpoints for each workflow' do
       expect { run_rake_task('gitlab:duo_workflow:populate', '5', '2') }
         .to change { Ai::DuoWorkflows::Checkpoint.count }.by_at_least(5)
     end
 
-    it 'creates checkpoints with valid attributes',
-      quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/560512' do
+    it 'creates checkpoints with valid attributes' do
       run_rake_task('gitlab:duo_workflow:populate', '3', '1')
 
       checkpoint = Ai::DuoWorkflows::Checkpoint.last
@@ -119,8 +118,7 @@ RSpec.describe 'gitlab:duo_workflow rake tasks', :silence_stdout, feature_catego
       )
     end
 
-    context 'when checkpoint creation based on workflow status',
-      quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/560512' do
+    context 'when checkpoint creation based on workflow status' do
       it 'creates checkpoints with correct status progression for different workflow states' do
         run_rake_task('gitlab:duo_workflow:populate', '10', '5')
 
@@ -157,8 +155,7 @@ RSpec.describe 'gitlab:duo_workflow rake tasks', :silence_stdout, feature_catego
         end
       end
 
-      it 'creates checkpoints with valid UI chat log entries',
-        quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/560512' do
+      it 'creates checkpoints with valid UI chat log entries' do
         run_rake_task('gitlab:duo_workflow:populate', '2', '1')
 
         checkpoint = Ai::DuoWorkflows::Checkpoint.last
@@ -177,8 +174,7 @@ RSpec.describe 'gitlab:duo_workflow rake tasks', :silence_stdout, feature_catego
         expect(ui_chat_log[6]['message_type']).to eq('workflow_end')
       end
 
-      it 'creates checkpoints with workflow goal referenced in chat log',
-        quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/560512' do
+      it 'creates checkpoints with workflow goal referenced in chat log' do
         run_rake_task('gitlab:duo_workflow:populate', '1', '1')
 
         workflow = Ai::DuoWorkflows::Workflow.last
@@ -191,8 +187,7 @@ RSpec.describe 'gitlab:duo_workflow rake tasks', :silence_stdout, feature_catego
       end
     end
 
-    it 'uses default values when no arguments provided',
-      quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/560512' do
+    it 'uses default values when no arguments provided' do
       expect { run_rake_task('gitlab:duo_workflow:populate') }
         .to change { Ai::DuoWorkflows::Workflow.count }.by(50)
         .and change { Ai::DuoWorkflows::Checkpoint.count }.by_at_least(50)
@@ -242,7 +237,7 @@ RSpec.describe 'gitlab:duo_workflow rake tasks', :silence_stdout, feature_catego
 
         workflows = Ai::DuoWorkflows::Workflow.all
         expect(workflows.count).to eq(3)
-        expect(workflows.all? { |w| w.project_id == Project.first.id }).to be true
+        expect(workflows.pluck(:project_id)).to eq([Project.first.id] * 3)
       end
     end
 

@@ -16,14 +16,17 @@ import {
 import {
   BASE_ALLOWED_CREATE_TYPES,
   CREATE_NEW_WORK_ITEM_MODAL,
+  CREATION_CONTEXT_SUPER_SIDEBAR,
   WORK_ITEM_TYPE_NAME_EPIC,
 } from '~/work_items/constants';
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { DROPDOWN_Y_OFFSET } from '../constants';
 
 // Left offset required for the dropdown to be aligned with the super sidebar
 const DROPDOWN_X_OFFSET_BASE = -158;
 
 export default {
+  CREATION_CONTEXT_SUPER_SIDEBAR,
   components: {
     GlDisclosureDropdown,
     GlDisclosureDropdownGroup,
@@ -38,7 +41,8 @@ export default {
   i18n: {
     createNew: __('Create new…'),
   },
-  inject: ['isGroup', 'fullPath', 'workItemPlanningViewEnabled'],
+  mixins: [glFeatureFlagsMixin()],
+  inject: ['isGroup', 'fullPath', 'workItemPlanningViewEnabled', 'projectStudioEnabled'],
   props: {
     groups: {
       type: Array,
@@ -62,7 +66,7 @@ export default {
     dropdownOffset() {
       return {
         mainAxis: DROPDOWN_Y_OFFSET,
-        crossAxis: DROPDOWN_X_OFFSET_BASE,
+        crossAxis: this.projectStudioEnabled ? -8 : DROPDOWN_X_OFFSET_BASE,
       };
     },
     preselectedWorkItemType() {
@@ -107,15 +111,16 @@ export default {
 
 <template>
   <gl-disclosure-dropdown
-    v-gl-tooltip:super-sidebar.bottom="dropdownOpen ? '' : $options.i18n.createNew"
+    v-gl-tooltip.bottom="dropdownOpen ? '' : $options.i18n.createNew"
     category="tertiary"
-    icon="plus"
+    :icon="projectStudioEnabled ? 'plus-square-o' : 'plus'"
     no-caret
     text-sr-only
     :toggle-text="$options.i18n.createNew"
     :toggle-id="$options.toggleId"
     :dropdown-offset="dropdownOffset"
     class="super-sidebar-new-menu-dropdown"
+    :toggle-class="{ '!gl-rounded-lg': projectStudioEnabled }"
     data-testid="new-menu-toggle"
     @shown="dropdownOpen = true"
     @hidden="dropdownOpen = false"
@@ -158,6 +163,7 @@ export default {
       v-if="loadCreateWorkItemModal"
       :allowed-work-item-types="allowedWorkItemTypes"
       :always-show-work-item-type-select="!isGroup"
+      :creation-context="$options.CREATION_CONTEXT_SUPER_SIDEBAR"
       :full-path="fullPath"
       hide-button
       :is-group="isGroup"

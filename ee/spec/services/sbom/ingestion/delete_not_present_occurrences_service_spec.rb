@@ -12,7 +12,7 @@ RSpec.describe Sbom::Ingestion::DeleteNotPresentOccurrencesService, feature_cate
   describe '#execute' do
     shared_examples 'it no-ops with failed sbom jobs' do
       context 'when there are failed sbom jobs' do
-        let(:options) { { artifacts: { reports: { cyclonedx: { foo: :bar } } } } }
+        let(:options) { { artifacts: { reports: { cyclonedx: 'foo' } } } }
 
         before do
           create(:ee_ci_build, :failed, pipeline: pipeline, options: options)

@@ -6,8 +6,8 @@ module Mutations
       class Create < BaseMutation
         graphql_name 'AiDuoWorkflowCreate'
 
-        # The actual auth check is performed by CreateWorkflowService based on the workflow definition
-        authorize :developer_access
+        # Auth is checked in allowed? depending on the container type
+        # Further checks are performed by CreateWorkflowService based on the workflow definition
 
         def self.authorization_scopes
           super + [:ai_features]
@@ -45,6 +45,10 @@ module Mutations
           required: false,
           description: 'Environment for the workflow.'
 
+        argument :ai_catalog_item_version_id, ::Types::GlobalIDType[::Ai::Catalog::ItemVersion],
+          required: false,
+          description: 'ID of the catalog item the workflow is triggered from.'
+
         field :workflow, Types::Ai::DuoWorkflows::WorkflowType,
           null: true,
           description: 'Created workflow.'
@@ -57,10 +61,17 @@ module Mutations
 
         def resolve(**args)
           container = if args[:project_id]
-                        authorized_find!(id: args[:project_id])
+                        GitlabSchema.find_by_gid(args[:project_id]).sync
                       elsif args[:namespace_id]
-                        authorized_find!(id: args[:namespace_id])
+                        GitlabSchema.find_by_gid(args[:namespace_id]).sync
                       end
+
+          item_version = GitlabSchema.find_by_gid(args[:ai_catalog_item_version_id])&.sync
+
+          raise_resource_not_available_error! unless allowed?(container)
+
+          raise_resource_not_available_error! 'User is not authorized to use agent catalog item.' unless
+            item_version.nil? || Ability.allowed?(current_user, :read_ai_catalog_item, item_version)
 
           workflow_params = {
             goal: args[:goal],
@@ -68,7 +79,8 @@ module Mutations
             pre_approved_agent_privileges: args[:pre_approved_agent_privileges],
             workflow_definition: args[:workflow_definition],
             allow_agent_to_request_user: args[:allow_agent_to_request_user],
-            environment: args[:environment]
+            environment: args[:environment],
+            ai_catalog_item_version_id: item_version&.id
           }.compact
 
           service = ::Ai::DuoWorkflows::CreateWorkflowService.new(
@@ -86,6 +98,14 @@ module Mutations
             workflow: result[:workflow],
             errors: errors_on_object(result[:workflow])
           }
+        end
+
+        private
+
+        def allowed?(container)
+          return Ability.allowed?(current_user, :read_project, container) if container.is_a?(Project)
+
+          Ability.allowed?(current_user, :read_group, container)
         end
       end
     end

@@ -3,11 +3,12 @@
 require 'spec_helper'
 
 RSpec.describe Mutations::Ai::Catalog::Flow::Delete, feature_category: :workflow_catalog do
+  include Ai::Catalog::TestHelpers
   include GraphqlHelpers
 
   let_it_be(:maintainer) { create(:user) }
   let_it_be(:project) { create(:project, maintainers: maintainer) }
-  let_it_be_with_reload(:flow) { create(:ai_catalog_flow, :with_version, project: project) }
+  let_it_be_with_reload(:flow) { create(:ai_catalog_flow, project: project) }
 
   let(:current_user) { maintainer }
   let(:mutation) { graphql_mutation(:ai_catalog_flow_delete, params) }
@@ -18,6 +19,10 @@ RSpec.describe Mutations::Ai::Catalog::Flow::Delete, feature_category: :workflow
   end
 
   subject(:execute) { post_graphql_mutation(mutation, current_user: current_user) }
+
+  before do
+    enable_ai_catalog
+  end
 
   shared_examples 'an authorization failure' do
     it_behaves_like 'a mutation that returns a top-level access error'

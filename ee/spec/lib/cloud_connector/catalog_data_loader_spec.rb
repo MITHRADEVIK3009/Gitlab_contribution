@@ -7,17 +7,17 @@ RSpec.describe CloudConnector::CatalogDataLoader, feature_category: :plan_provis
 
   subject(:catalog_loader) { described_class.new(model_class) }
 
-  describe '#load!' do
+  describe '#load_with_index!' do
     let(:loader_instance) { instance_double(::Gitlab::CloudConnector::DataModel::YamlDataLoader) }
-    let(:expected_result) { [instance_double(model_class)] }
+    let(:expected_result) { { test_unit_primitive: instance_double(model_class) } }
 
     before do
       allow(catalog_loader).to receive(:loader).and_return(loader_instance)
-      allow(loader_instance).to receive(:load!).and_return(expected_result)
+      allow(loader_instance).to receive(:load_with_index!).and_return(expected_result)
     end
 
     it 'delegates to the selected loader instance' do
-      result = catalog_loader.load!
+      result = catalog_loader.load_with_index!
       expect(result).to eq(expected_result)
     end
   end
@@ -36,14 +36,6 @@ RSpec.describe CloudConnector::CatalogDataLoader, feature_category: :plan_provis
     context 'when offline license is used' do
       before do
         create_current_license(cloud_licensing_enabled: true, offline_cloud_licensing_enabled: true)
-      end
-
-      include_examples 'returns expected loader class', Gitlab::CloudConnector::DataModel::YamlDataLoader
-    end
-
-    context 'when Duo self-hosted is used' do
-      before do
-        allow(Ai::Setting).to receive(:self_hosted?).and_return(true)
       end
 
       include_examples 'returns expected loader class', Gitlab::CloudConnector::DataModel::YamlDataLoader

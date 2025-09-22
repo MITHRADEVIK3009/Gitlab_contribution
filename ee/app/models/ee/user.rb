@@ -94,7 +94,9 @@ module EE
       has_many :users_security_dashboard_projects
       has_many :security_dashboard_projects, through: :users_security_dashboard_projects, source: :project
 
-      has_many :group_saml_identities, -> { where.not(saml_provider_id: nil) }, class_name: "::Identity"
+      has_many :group_saml_identities, -> { where.not(saml_provider_id: nil) },
+        class_name: "::Identity"
+
       has_many :group_saml_providers, through: :group_saml_identities, source: :saml_provider
 
       # Protected Branch Access
@@ -112,8 +114,11 @@ module EE
 
       has_many :smartcard_identities
 
-      has_many :group_scim_identities, class_name: 'GroupScimIdentity'
-      has_many :instance_scim_identities, -> { where(group_id: nil) }, class_name: 'ScimIdentity'
+      has_many :group_scim_identities, class_name: 'GroupScimIdentity',
+        dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
+
+      has_many :instance_scim_identities, -> { where(group_id: nil) }, class_name: 'ScimIdentity',
+        dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_many :scim_group_memberships, -> { where(group_id: nil) }, class_name: 'Authn::ScimGroupMembership'
 
       has_many :board_preferences, class_name: 'BoardUserPreference', inverse_of: :user
@@ -486,13 +491,6 @@ module EE
 
     def has_exact_code_search?
       ::Gitlab::CurrentSettings.zoekt_search_enabled?
-    end
-
-    def zoekt_indexed_namespaces
-      ::Search::Zoekt::EnabledNamespace.where(
-        namespace: ::Namespace
-          .from("(#{namespace_union_for_reporter_developer_maintainer_owned}) #{::Namespace.table_name}")
-      )
     end
 
     # Returns true if the user is a Reporter or higher on any namespace
@@ -902,7 +900,7 @@ module EE
 
       ::Gitlab::Audit::Auditor.audit(
         name: 'user_access_locked',
-        author: ::Users::Internal.admin_bot,
+        author: ::Users::Internal.for_organization(organization_id).admin_bot,
         scope: self,
         target: self,
         message: ['User access locked', reason].compact.join(' - ')

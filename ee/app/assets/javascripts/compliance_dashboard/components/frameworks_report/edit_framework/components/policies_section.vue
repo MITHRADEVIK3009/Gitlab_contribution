@@ -342,7 +342,7 @@ export default {
     >
       <template #cell(name)="{ item }">
         <span>{{ item.name }}</span>
-        <gl-badge v-if="!item.enabled" variant="muted" class="gl-ml-2">
+        <gl-badge v-if="!item.enabled" variant="neutral" class="gl-ml-2">
           {{ __('Disabled') }}
         </gl-badge>
       </template>
@@ -353,7 +353,7 @@ export default {
       </template>
 
       <template #table-busy>
-        <gl-skeleton-loader :lines="count" equal-width-lines class="gl-mb-6" />
+        <gl-skeleton-loader :lines="count" equal-width-lines />
       </template>
     </gl-table>
     <drawer-wrapper

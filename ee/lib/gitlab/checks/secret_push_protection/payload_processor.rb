@@ -180,7 +180,10 @@ module Gitlab
         private
 
         def diff_blobs(paths_slice)
-          blob_pair_ids = paths_slice.map do |path|
+          blob_pair_ids = paths_slice
+          .filter_map do |path|
+            next if path.old_blob_id == path.new_blob_id
+
             Gitaly::DiffBlobsRequest::BlobPair.new(
               left_blob: path.old_blob_id,
               right_blob: path.new_blob_id
@@ -191,20 +194,33 @@ module Gitlab
 
         def diff_blobs_with_raw_info(paths_slice)
           raw_info_data = paths_slice.map do |path|
-            Gitaly::ChangedPaths.new(
+            params = {
               path: path.path,
               status: path.status,
               old_mode: path.old_mode.to_i(8),
               new_mode: path.new_mode.to_i(8),
               old_blob_id: path.old_blob_id.to_s,
               new_blob_id: path.new_blob_id.to_s
-            )
+            }
+
+            # old_path should only be set for file renames.
+            # Remove this code when addressing https://gitlab.com/gitlab-org/gitlab/-/issues/568266
+            params[:old_path] = path.old_path if path.old_path != path.path
+
+            Gitaly::ChangedPaths.new(params)
           end
 
-          project.repository.diff_blobs_with_raw_info(
-            raw_info_data,
-            patch_bytes_limit: PAYLOAD_BYTES_LIMIT
-          ).to_a
+          begin
+            project.repository.diff_blobs_with_raw_info(
+              raw_info_data,
+              patch_bytes_limit: PAYLOAD_BYTES_LIMIT
+            ).to_a
+          rescue StandardError
+            secret_detection_logger.error(
+              "diff_blobs_with_raw_info Gitaly call failed with args: #{raw_info_data.map(&:inspect)}"
+            )
+            raise
+          end
         end
 
         def get_diffs
@@ -212,8 +228,17 @@ module Gitlab
           # Get new commits
           commits = project.repository.new_commits(revisions)
 
+          diff_filters = [
+            :DIFF_STATUS_ADDED,
+            :DIFF_STATUS_MODIFIED,
+            :DIFF_STATUS_TYPE_CHANGE,
+            :DIFF_STATUS_COPIED,
+            :DIFF_STATUS_RENAMED
+          ]
+
           # Get changed paths
-          paths = project.repository.find_changed_paths(commits, merge_commit_diff_mode: :all_parents)
+          paths = project.repository.find_changed_paths(commits, merge_commit_diff_mode: :all_parents,
+            find_renames: true, diff_filters: diff_filters)
 
           # Reject diff blob objects from paths that are excluded
           # -- TODO: pass changed paths with diff blob objects and move this exclusion process into the gem.

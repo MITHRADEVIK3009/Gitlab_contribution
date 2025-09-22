@@ -4,10 +4,9 @@ module Search
   module ZoektSearchable
     include ::Gitlab::Utils::StrongMemoize
 
+    # TODO: rename to search_code_with_zoekt?
+    # https://gitlab.com/gitlab-org/gitlab/-/issues/421619
     def use_zoekt?
-      # TODO: rename to search_code_with_zoekt?
-      # https://gitlab.com/gitlab-org/gitlab/-/issues/421619
-      return false if skip_api?
       return false unless ::Search::Zoekt.enabled_for_user?(current_user) && zoekt_searchable_scope?
       return false if Feature.enabled?(:disable_zoekt_search_for_saas, root_ancestor)
 
@@ -54,15 +53,10 @@ module Search
       zoekt_nodes.exists?
     end
 
-    def skip_api?
-      return false unless params[:source] == 'api'
-      return false if params[:search_type] == 'zoekt'
-
-      Feature.disabled?(:zoekt_search_api, root_ancestor, type: :ops)
-    end
-
     def use_traversal_id_queries?
-      ::Search::Zoekt.use_traversal_id_queries?(current_user)
+      ::Search::Zoekt.feature_available?(
+        :traversal_id_search, current_user, group_id: zoekt_group_id, project_id: zoekt_project_id
+      )
     end
 
     def zoekt_search_results

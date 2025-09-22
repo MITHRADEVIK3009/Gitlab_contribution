@@ -19,6 +19,9 @@ RSpec.describe Search::ProjectService, '#visibility', feature_category: :global_
     let(:projects) { [project] }
     let(:search_level) { project }
 
+    let(:scope) { 'blobs' }
+    let(:search) { '.gitmodules' }
+
     context 'for blobs' do
       where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
         permission_table_for_guest_feature_access_and_non_private_project_only
@@ -31,10 +34,7 @@ RSpec.describe Search::ProjectService, '#visibility', feature_category: :global_
             project.repository.index_commits_and_blobs
           end
 
-          it_behaves_like 'search respects visibility' do
-            let(:scope) { 'blobs' }
-            let(:search) { '.gitmodules' }
-          end
+          it_behaves_like 'search respects visibility'
         end
 
         context 'when using zoekt', :zoekt_settings_enabled, :zoekt_cache_disabled do
@@ -42,10 +42,26 @@ RSpec.describe Search::ProjectService, '#visibility', feature_category: :global_
             zoekt_ensure_namespace_indexed!(group)
           end
 
-          it_behaves_like 'search respects visibility', group_access: false, group_access_shared_group: false do
-            let(:scope) { 'blobs' }
-            let(:search) { '.gitmodules' }
+          it_behaves_like 'search respects visibility'
+        end
+      end
+
+      describe 'custom roles' do
+        context 'when using advanced search', :elastic_delete_by_query do
+          before do
+            stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
+            project.repository.index_commits_and_blobs
           end
+
+          it_behaves_like 'supports custom role access :read_code access'
+        end
+
+        context 'when using zoekt', :zoekt_settings_enabled, :zoekt_cache_disabled do
+          before do
+            zoekt_ensure_namespace_indexed!(group)
+          end
+
+          it_behaves_like 'supports custom role access :read_code access'
         end
       end
     end

@@ -5,10 +5,14 @@ import {
   VISIBILITY_LEVEL_PRIVATE_STRING,
 } from '~/visibility_level/constants';
 
-export const TYPENAME_AI_CATALOG_ITEM = 'Ai::Catalog::Item';
-
 export const AI_CATALOG_TYPE_AGENT = 'AGENT';
 export const AI_CATALOG_TYPE_FLOW = 'FLOW';
+export const AI_CATALOG_ITEM_LABELS = {
+  [AI_CATALOG_TYPE_AGENT]: s__('AICatalog|agent'),
+  [AI_CATALOG_TYPE_FLOW]: s__('AICatalog|flow'),
+};
+
+export const PAGE_SIZE = 20;
 
 // Matches backend validations in https://gitlab.com/gitlab-org/gitlab/blob/aa02c3080b316cf0f3b71a992bc5cc5dc8e8bb34/ee/app/models/ai/catalog/item.rb#L10
 export const MAX_LENGTH_NAME = 255;
@@ -22,7 +26,7 @@ export const AGENT_VISIBILITY_LEVEL_DESCRIPTIONS = {
     'AICatalog|Anyone can view and use the agent without authorization. Only maintainers and owners of this project can edit or delete the agent.',
   ),
   [VISIBILITY_LEVEL_PRIVATE_STRING]: s__(
-    'AICatalog|Only developers, maintainers and owners of this project can view and use the agent. Only maintainers and owners of this project can edit or delete the agent.',
+    'AICatalog|Only this project can use the agent. Only developers, maintainers and owners of this project can view the agent. Only maintainers and owners of this project can edit or delete the agent.',
   ),
 };
 export const FLOW_VISIBILITY_LEVEL_DESCRIPTIONS = {
@@ -30,6 +34,11 @@ export const FLOW_VISIBILITY_LEVEL_DESCRIPTIONS = {
     'AICatalog|Anyone can view and use the flow without authorization. Only maintainers and owners of this project can edit or delete the flow.',
   ),
   [VISIBILITY_LEVEL_PRIVATE_STRING]: s__(
-    'AICatalog|Only developers, maintainers and owners of this project can view and use the flow. Only maintainers and owners of this project can edit or delete the flow.',
+    'AICatalog|Only this project can use the flow. Only developers, maintainers and owners of this project can view the flow. Only maintainers and owners of this project can edit or delete the flow.',
   ),
 };
+
+export const TRACK_EVENT_VIEW_AI_CATALOG_ITEM_INDEX = 'view_ai_catalog_item_index';
+export const TRACK_EVENT_VIEW_AI_CATALOG_ITEM = 'view_ai_catalog_item';
+export const TRACK_EVENT_TYPE_AGENT = AI_CATALOG_TYPE_AGENT.toLowerCase();
+export const TRACK_EVENT_TYPE_FLOW = AI_CATALOG_TYPE_FLOW.toLowerCase();

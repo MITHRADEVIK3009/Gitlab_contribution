@@ -1,8 +1,19 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
+require_relative './shared_examples/internal_events_tracking'
 
 RSpec.describe Ai::Catalog::ItemConsumers::DestroyService, feature_category: :workflow_catalog do
+  include Ai::Catalog::TestHelpers
+
+  it_behaves_like 'ItemConsumers::InternalEventsTracking' do
+    subject { described_class.new(build(:ai_catalog_item_consumer), build(:user)) }
+  end
+
+  before do
+    enable_ai_catalog
+  end
+
   describe '#execute' do
     let_it_be(:developer) { create(:user) }
     let_it_be(:maintainer) { create(:user) }
@@ -12,7 +23,7 @@ RSpec.describe Ai::Catalog::ItemConsumers::DestroyService, feature_category: :wo
     subject(:response) { described_class.new(item_consumer, current_user).execute }
 
     context 'with a project level item consumer' do
-      let_it_be_with_reload(:item_consumer) { create(:ai_catalog_item_consumer, project: project) }
+      let_it_be_with_refind(:item_consumer) { create(:ai_catalog_item_consumer, project: project) }
 
       context 'when user does not have permission' do
         let(:current_user) { developer }
@@ -20,6 +31,10 @@ RSpec.describe Ai::Catalog::ItemConsumers::DestroyService, feature_category: :wo
         it 'returns an error' do
           expect(response).to be_error
           expect(response.message).to contain_exactly('You have insufficient permissions to delete this item consumer')
+        end
+
+        it 'does not track internal event on failure' do
+          expect { response }.not_to trigger_internal_events('delete_ai_catalog_item_consumer')
         end
       end
 
@@ -29,6 +44,14 @@ RSpec.describe Ai::Catalog::ItemConsumers::DestroyService, feature_category: :wo
         it 'deletes the item consumer' do
           expect { response }.to change { Ai::Catalog::ItemConsumer.count }.by(-1)
           expect(response).to be_success
+        end
+
+        it 'tracks internal event on successful deletion' do
+          expect { response }.to trigger_internal_events('delete_ai_catalog_item_consumer').with(
+            user: maintainer,
+            project: project,
+            namespace: nil
+          ).and increment_usage_metrics('counts.count_total_delete_ai_catalog_item_consumer')
         end
 
         context 'when destroy fails' do
@@ -44,6 +67,10 @@ RSpec.describe Ai::Catalog::ItemConsumers::DestroyService, feature_category: :wo
             expect(response).to be_error
             expect(response.message).to contain_exactly('Deletion failed')
           end
+
+          it 'does not track internal event on failure' do
+            expect { response }.not_to trigger_internal_events('delete_ai_catalog_item_consumer')
+          end
         end
       end
     end
@@ -58,6 +85,10 @@ RSpec.describe Ai::Catalog::ItemConsumers::DestroyService, feature_category: :wo
           expect(response).to be_error
           expect(response.message).to contain_exactly('You have insufficient permissions to delete this item consumer')
         end
+
+        it 'does not track internal event' do
+          expect { response }.not_to trigger_internal_events('delete_ai_catalog_item_consumer')
+        end
       end
 
       context 'when user has permission' do
@@ -66,6 +97,14 @@ RSpec.describe Ai::Catalog::ItemConsumers::DestroyService, feature_category: :wo
         it 'deletes the item consumer' do
           expect { response }.to change { Ai::Catalog::ItemConsumer.count }.by(-1)
           expect(response).to be_success
+        end
+
+        it 'tracks internal event with group namespace' do
+          expect { response }.to trigger_internal_events('delete_ai_catalog_item_consumer').with(
+            user: maintainer,
+            project: nil,
+            namespace: group
+          )
         end
       end
     end

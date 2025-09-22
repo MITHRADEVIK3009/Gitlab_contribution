@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Security Risk Management', product_group: :security_insights do
+  RSpec.describe 'Security Risk Management', feature_category: :vulnerability_management do
     describe 'Security Reports in a Merge Request Widget' do
       let(:sast_vuln_count) { 8 }
       let(:dependency_scan_vuln_count) { 4 }
@@ -55,7 +55,7 @@ module QA
         merge_request.visit!
       end
 
-      it 'displays vulnerabilities in merge request widget', :smoke,
+      it 'displays vulnerabilities in merge request widget',
         testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348031' do
         Page::MergeRequest::Show.perform do |merge_request|
           # skip test when mr_reports_tab FF is enabled as it is WIP

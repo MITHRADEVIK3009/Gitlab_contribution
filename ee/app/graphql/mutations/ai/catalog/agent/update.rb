@@ -26,7 +26,11 @@ module Mutations
 
           argument :public, GraphQL::Types::Boolean,
             required: false,
-            description: 'Whether the item is publicly visible in the catalog.'
+            description: 'Whether the agent is publicly visible in the catalog.'
+
+          argument :release, GraphQL::Types::Boolean,
+            required: false,
+            description: 'Whether to release the latest version of the agent.'
 
           argument :system_prompt, GraphQL::Types::String,
             required: false,
@@ -41,11 +45,15 @@ module Mutations
             required: false,
             description: 'User prompt for the agent.'
 
+          argument :version_bump, Types::Ai::Catalog::VersionBumpEnum,
+            required: false,
+            description: 'Bump version, calculated from the last released version name.'
+
           authorize :admin_ai_catalog_item
 
           def resolve(args)
             agent = authorized_find!(id: args.delete(:id))
-            params = args.merge(agent: agent)
+            params = args.merge(item: agent)
 
             result = ::Ai::Catalog::Agents::UpdateService.new(
               project: agent.project,
@@ -54,7 +62,7 @@ module Mutations
             ).execute
 
             item = result.payload[:item]
-            item.reset unless result.success?
+            item.reset
 
             {
               item: item,

@@ -2,7 +2,7 @@
 
 FactoryBot.define do
   factory :ai_catalog_item_version, class: 'Ai::Catalog::ItemVersion' do
-    version { '1.0.0' }
+    sequence(:version) { |n| "#{n}.0.99" }
     schema_version { 1 }
     for_agent
     release_date { nil }
@@ -28,13 +28,21 @@ FactoryBot.define do
     trait :for_flow do
       item { association :ai_catalog_flow }
       definition do
+        agent = Ai::Catalog::Item.find_by(item_type: :agent) || create(:ai_catalog_agent) # rubocop:disable RSpec/FactoryBot/InlineAssociation -- Not used for an association
+
         {
           'triggers' => [1],
           'steps' => [
-            { 'agent_id' => 1, 'current_version_id' => 10, 'pinned_version_prefix' => nil }
+            { 'agent_id' => agent.id, 'current_version_id' => agent.latest_version.id, 'pinned_version_prefix' => nil }
           ]
         }
       end
+    end
+
+    after(:create) do |version, _|
+      item = version.item
+      item.latest_version = version
+      item.save!
     end
   end
 end

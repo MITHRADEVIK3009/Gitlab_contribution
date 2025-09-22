@@ -44,6 +44,7 @@ module GitlabSubscriptions
       zoekt_code_search
       disable_private_profiles
       observability_alerts
+      usage_billing
     ].freeze
 
     STARTER_FEATURES = %i[
@@ -77,10 +78,12 @@ module GitlabSubscriptions
       wip_limits
       zoekt_code_search
       seat_control
+      usage_billing
     ].freeze
 
     PREMIUM_FEATURES = %i[
       ai_chat
+      ai_catalog
       ai_workflows
       admin_audit_log
       agent_managed_resources
@@ -96,10 +99,10 @@ module GitlabSubscriptions
       cluster_deployments
       code_owner_approval_required
       code_suggestions
-      combined_project_analytics_dashboards
       commit_committer_check
       commit_committer_name_check
       compliance_framework
+      container_virtual_registry
       custom_compliance_frameworks
       custom_fields
       custom_file_templates
@@ -202,6 +205,7 @@ module GitlabSubscriptions
       board_status_lists
       disable_invite_members
       self_hosted_models
+      native_secrets_management
     ].freeze
 
     ULTIMATE_FEATURES = %i[
@@ -248,7 +252,6 @@ module GitlabSubscriptions
       jira_issue_association_enforcement
       kubernetes_cluster_vulnerabilities
       license_scanning
-      native_secrets_management
       okrs
       personal_access_token_expiration_policy
       secret_push_protection

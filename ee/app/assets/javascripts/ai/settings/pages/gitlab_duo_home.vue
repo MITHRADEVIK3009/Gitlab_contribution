@@ -8,6 +8,7 @@ import DuoSeatUtilizationInfoCard from '../components/duo_seat_utilization_info_
 import DuoConfigurationSettingsInfoCard from '../components/duo_configuration_settings_info_card.vue';
 import DuoModelsConfigurationInfoCard from '../components/duo_models_configuration_info_card.vue';
 import DuoWorkflowSettings from '../components/duo_workflow_settings.vue';
+import DuoUsageAnalyticsCard from '../components/duo_usage_analytics_card.vue';
 
 export default {
   name: 'GitlabDuoHome',
@@ -19,14 +20,17 @@ export default {
     DuoSeatUtilizationInfoCard,
     DuoModelsConfigurationInfoCard,
     DuoWorkflowSettings,
+    DuoUsageAnalyticsCard,
   },
   inject: {
     canManageSelfHostedModels: { default: false },
+    canManageInstanceModelSelection: { default: false },
     duoSelfHostedPath: { default: '' },
     isSaaS: {},
     isAdminInstanceDuoHome: { default: false },
     modelSwitchingEnabled: { default: false },
     modelSwitchingPath: { default: '' },
+    usageDashboardPath: { default: '' },
   },
   i18n: {
     gitlabDuoHomeTitle: __('GitLab Duo'),
@@ -48,6 +52,17 @@ export default {
           description: s__('AiPowered|Assign models to AI-native features.'),
           buttonText: s__('AiPowered|Configure features'),
           path: this.modelSwitchingPath,
+        };
+      }
+
+      if (this.canManageInstanceModelSelection) {
+        return {
+          header: s__('AiPowered|GitLab Duo Model Selection'),
+          description: s__(
+            'AiPowered|Assign self-hosted or cloud-connected models to use with specific AI-native features.',
+          ),
+          buttonText: s__('AiPowered|Configure models for GitLab Duo'),
+          path: this.duoSelfHostedPath,
         };
       }
 
@@ -75,6 +90,13 @@ export default {
        */
       return this.isSaaS && !this.isAdminInstanceDuoHome;
     },
+    shouldShowDuoAgentPlatformSettings() {
+      if (!this.isSaaS) {
+        // Disabled in self-managed instances, will be released in a future milestone
+        return false;
+      }
+      return this.isAdminInstanceDuoHome;
+    },
   },
   methods: {
     shouldShowDuoCoreUpgradeCard(activeDuoTier) {
@@ -93,7 +115,6 @@ export default {
       v-if="shouldShowCodeSuggestionsUsage"
       :title="$options.i18n.gitlabDuoHomeTitle"
       :subtitle="$options.i18n.gitlabDuoHomeSubtitle"
-      :force-hide-title="false"
       v-bind="$attrs"
     >
       <template #health-check>
@@ -104,19 +125,34 @@ export default {
           <duo-core-upgrade-card v-if="shouldShowDuoCoreUpgradeCard(activeDuoTier)" />
           <duo-seat-utilization-info-card
             v-if="shouldShowSeatUtilizationInfoCard(activeDuoTier)"
+            data-testid="duo-seat-utilization-info-card"
             :total-value="totalValue"
             :usage-value="usageValue"
             :active-duo-tier="activeDuoTier"
             :add-on-purchases="addOnPurchases"
           />
-          <duo-configuration-settings-info-card :active-duo-tier="activeDuoTier" />
+          <duo-configuration-settings-info-card
+            data-testid="duo-configuration-settings-info-card"
+            :active-duo-tier="activeDuoTier"
+          />
         </section>
-        <duo-models-configuration-info-card
-          v-if="isModelSwitchingEnabled || isSelfHostedModelsEnabled"
-          :duo-models-configuration-props="duoModelsConfigurationProps"
-        />
+        <section class="gl-flex gl-flex-col gl-gap-5">
+          <duo-models-configuration-info-card
+            v-if="isModelSwitchingEnabled || isSelfHostedModelsEnabled"
+            :duo-models-configuration-props="duoModelsConfigurationProps"
+          />
+          <duo-usage-analytics-card
+            v-if="usageDashboardPath"
+            :dashboard-path="usageDashboardPath"
+          />
+        </section>
       </template>
     </code-suggestions-usage>
-    <duo-workflow-settings v-if="isAdminInstanceDuoHome" />
+    <duo-workflow-settings
+      v-if="shouldShowDuoAgentPlatformSettings"
+      :title="$options.i18n.gitlabDuoHomeTitle"
+      :subtitle="$options.i18n.gitlabDuoHomeSubtitle"
+      :display-page-heading="!shouldShowCodeSuggestionsUsage"
+    />
   </div>
 </template>

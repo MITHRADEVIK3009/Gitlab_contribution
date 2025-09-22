@@ -7,6 +7,7 @@ import DuoModelsConfigurationInfoCard from 'ee/ai/settings/components/duo_models
 import DuoCoreUpgradeCard from 'ee/ai/settings/components/duo_core_upgrade_card.vue';
 import DuoWorkflowSettings from 'ee/ai/settings/components/duo_workflow_settings.vue';
 import GitlabDuoHome from 'ee/ai/settings/pages/gitlab_duo_home.vue';
+import DuoUsageAnalyticsCard from 'ee/ai/settings/components/duo_usage_analytics_card.vue';
 import { DUO_CORE, DUO_PRO, DUO_ENTERPRISE } from 'ee/constants/duo';
 
 describe('GitLab Duo Home', () => {
@@ -23,10 +24,12 @@ describe('GitLab Duo Home', () => {
     isSaaS = true,
     isAdminInstanceDuoHome = false,
     canManageSelfHostedModels = false,
+    canManageInstanceModelSelection = false,
     customSlotProps = {},
-    duoSelfHostedPath = '/admin/ai/duo_self_hosted',
+    duoSelfHostedPath = '/admin/gitlab_duo/self_hosted',
     modelSwitchingEnabled = false,
     modelSwitchingPath = 'groups/test/-/settings/gitlab_duo/model_selection',
+    usageDashboardPath = '',
   } = {}) => {
     wrapper = shallowMount(GitlabDuoHome, {
       provide: {
@@ -36,6 +39,8 @@ describe('GitLab Duo Home', () => {
         duoSelfHostedPath,
         modelSwitchingEnabled,
         modelSwitchingPath,
+        canManageInstanceModelSelection,
+        usageDashboardPath,
       },
       stubs: {
         CodeSuggestionsUsage: stubComponent(CodeSuggestionsUsage, {
@@ -92,7 +97,6 @@ describe('GitLab Duo Home', () => {
           title: 'GitLab Duo',
           subtitle:
             'Monitor, manage, and customize AI-powered features to ensure efficient utilization and alignment.',
-          forceHideTitle: false,
         });
       });
 
@@ -137,7 +141,7 @@ describe('GitLab Duo Home', () => {
       it('renders the correct base components', () => {
         expect(findCodeSuggestionsUsage().exists()).toBe(true);
         expect(findHealthCheckList().exists()).toBe(true);
-        expect(findDuoWorkflowSettings().exists()).toBe(true);
+        expect(findDuoWorkflowSettings().exists()).toBe(false);
       });
 
       it('passes the correct props to `CodeSuggestionsUsage`', () => {
@@ -145,7 +149,6 @@ describe('GitLab Duo Home', () => {
           title: 'GitLab Duo',
           subtitle:
             'Monitor, manage, and customize AI-powered features to ensure efficient utilization and alignment.',
-          forceHideTitle: false,
         });
       });
     });
@@ -163,7 +166,27 @@ describe('GitLab Duo Home', () => {
           header: 'GitLab Duo Self-Hosted',
           description: 'Assign self-hosted models to specific AI-native features.',
           buttonText: 'Configure GitLab Duo Self-Hosted',
-          path: '/admin/ai/duo_self_hosted',
+          path: '/admin/gitlab_duo/self_hosted',
+        });
+      });
+    });
+
+    describe('when withAdminModelSelection is true', () => {
+      it('renders model switching card for Duo self-hosted with model selection support', () => {
+        createComponent({
+          isSaaS: false,
+          isAdminInstanceDuoHome: true,
+          canManageSelfHostedModels: true,
+          canManageInstanceModelSelection: true,
+        });
+
+        const duoSelfHostedCard = findDuoModelsConfigurationCard();
+        expect(duoSelfHostedCard.props('duoModelsConfigurationProps')).toMatchObject({
+          header: 'GitLab Duo Model Selection',
+          description:
+            'Assign self-hosted or cloud-connected models to use with specific AI-native features.',
+          buttonText: 'Configure models for GitLab Duo',
+          path: '/admin/gitlab_duo/self_hosted',
         });
       });
     });
@@ -188,6 +211,20 @@ describe('GitLab Duo Home', () => {
 
     expect(findDuoSeatUtilizationInfoCard().exists()).toBe(true);
     expect(findDuoSeatUtilizationInfoCard().props()).toMatchObject(defaultSlotProps);
+  });
+
+  describe('duo usage analytics card', () => {
+    const findDuoUsageAnalyticsCard = () => wrapper.findComponent(DuoUsageAnalyticsCard);
+
+    it('is rendered when usageDashboardPath is provided', () => {
+      createComponent({ usageDashboardPath: '/due-usage-url' });
+      expect(findDuoUsageAnalyticsCard().exists()).toBe(true);
+    });
+
+    it('is not rendered when usageDashboardPath is absent', () => {
+      createComponent({ usageDashboardPath: null });
+      expect(wrapper.findComponent(DuoUsageAnalyticsCard).exists()).toBe(false);
+    });
   });
 
   describe('template rendering', () => {

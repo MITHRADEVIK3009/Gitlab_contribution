@@ -1,10 +1,22 @@
 # frozen_string_literal: true
 
 class Projects::RunnersController < Projects::ApplicationController
-  before_action :authorize_read_runners!
+  before_action :authorize_read_runners!, only: [:index]
   before_action :authorize_admin_runners!, except: [:index, :show]
   before_action :authorize_create_runners!, only: [:new, :register]
   before_action :runner, only: [:edit, :destroy, :pause, :resume, :show, :register]
+
+  before_action only: [:show] do
+    authorize_runner!(:read_runner)
+  end
+
+  before_action only: [:edit, :pause, :resume] do
+    authorize_runner!(:update_runner)
+  end
+
+  before_action only: [:destroy] do
+    authorize_runner!(:delete_runner)
+  end
 
   feature_category :runner
   urgency :low
@@ -68,12 +80,12 @@ class Projects::RunnersController < Projects::ApplicationController
     @runner ||= Ci::Runner.find(safe_params[:id])
   end
 
-  def runner_params
-    params.require(:runner).permit(Ci::Runner::FORM_EDITABLE)
-  end
-
   def runner_update_service
     Ci::Runners::UpdateRunnerService.new(current_user, runner)
+  end
+
+  def authorize_runner!(ability)
+    access_denied! unless can?(current_user, ability, runner)
   end
 end
 

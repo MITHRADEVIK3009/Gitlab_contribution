@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Analytics' do
-    describe 'Service ping default checked', product_group: :analytics_instrumentation do
+  RSpec.describe 'Analytics', feature_category: :service_ping do
+    describe 'Service ping default checked' do
       context 'when using default gitlab.yml config', :requires_admin, :skip_live_env do
         before do
           Flow::Login.sign_in_as_admin
@@ -21,7 +21,8 @@ module QA
         ) do
           Page::Admin::Settings::MetricsAndProfiling.perform do |setting|
             setting.expand_usage_statistics do |page|
-              expect(page).to have_usage_data_checkbox_checked_and_disabled
+              expect(page).to have_usage_data_checkbox_checked
+              expect(page).to have_usage_data_checkbox_disabled
             end
           end
         end

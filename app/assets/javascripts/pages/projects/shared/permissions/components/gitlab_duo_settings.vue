@@ -1,19 +1,19 @@
 <script>
-import { GlToggle, GlButton } from '@gitlab/ui';
+import { GlToggle, GlLink, GlButton, GlSprintf } from '@gitlab/ui';
 import CascadingLockIcon from '~/namespaces/cascading_settings/components/cascading_lock_icon.vue';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import { __, s__ } from '~/locale';
-import { duoHelpPath, amazonQHelpPath } from '../constants';
+
+import { amazonQHelpPath, duoFlowHelpPath, duoHelpPath } from '../constants';
 import ProjectSettingRow from './project_setting_row.vue';
 import ExclusionSettings from './exclusion_settings.vue';
 
 export default {
-  i18n: {
-    saveChanges: __('Save changes'),
-  },
   name: 'GitlabDuoSettings',
   components: {
     GlToggle,
+    GlSprintf,
+    GlLink,
     GlButton,
     ProjectSettingRow,
     CascadingLockIcon,
@@ -21,7 +21,12 @@ export default {
   },
   mixins: [glFeatureFlagMixin()],
   props: {
-    cascadingSettingsData: {
+    duoAvailabilityCascadingSettings: {
+      type: Object,
+      required: false,
+      default: () => ({}),
+    },
+    duoRemoteFlowsCascadingSettings: {
       type: Object,
       required: false,
       default: () => ({}),
@@ -56,15 +61,34 @@ export default {
       required: false,
       default: () => ({}),
     },
+    initialDuoRemoteFlowsAvailability: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    experimentFeaturesEnabled: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    paidDuoTier: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   data() {
     return {
       autoReviewEnabled: this.amazonQAutoReviewEnabled,
       duoEnabled: this.duoFeaturesEnabled,
       exclusionRules: this.duoContextExclusionSettings?.exclusionRules || [],
+      duoRemoteFlowsAvailability: this.initialDuoRemoteFlowsAvailability,
     };
   },
   computed: {
+    areDuoFlowsAvailable() {
+      return this.duoEnabled && this.glFeatures.duoWorkflowInCi;
+    },
     duoEnabledSetting() {
       if (this.amazonQAvailable) {
         return {
@@ -84,13 +108,24 @@ export default {
       return null;
     },
     shouldShowExclusionSettings() {
-      return this.licensedAiFeaturesAvailable && this.showDuoContextExclusion;
+      return (
+        this.licensedAiFeaturesAvailable &&
+        this.showDuoContextExclusion &&
+        this.experimentFeaturesEnabled &&
+        this.paidDuoTier
+      );
     },
-    showCascadingButton() {
+    showAvailabilityCascadingButton() {
       return (
         this.duoFeaturesLocked &&
-        this.cascadingSettingsData &&
-        Object.keys(this.cascadingSettingsData).length
+        this.duoAvailabilityCascadingSettings &&
+        Object.keys(this.duoAvailabilityCascadingSettings).length
+      );
+    },
+    showRemoteFlowsCascadingLock() {
+      return (
+        this.duoRemoteFlowsCascadingSettings?.lockedByAncestor ||
+        this.duoRemoteFlowsCascadingSettings?.lockedByApplicationSetting
       );
     },
     showDuoContextExclusion() {
@@ -114,6 +149,10 @@ export default {
       });
     },
   },
+  duoFlowHelpPath,
+  i18n: {
+    saveChanges: __('Save changes'),
+  },
 };
 </script>
 
@@ -129,11 +168,13 @@ export default {
     >
       <template #label-icon>
         <cascading-lock-icon
-          v-if="showCascadingButton"
+          v-if="showAvailabilityCascadingButton"
           data-testid="duo-cascading-lock-icon"
-          :is-locked-by-group-ancestor="cascadingSettingsData.lockedByAncestor"
-          :is-locked-by-application-settings="cascadingSettingsData.lockedByApplicationSetting"
-          :ancestor-namespace="cascadingSettingsData.ancestorNamespace"
+          :is-locked-by-group-ancestor="duoAvailabilityCascadingSettings.lockedByAncestor"
+          :is-locked-by-application-settings="
+            duoAvailabilityCascadingSettings.lockedByApplicationSetting
+          "
+          :ancestor-namespace="duoAvailabilityCascadingSettings.ancestorNamespace"
           class="gl-ml-1"
         />
       </template>
@@ -164,8 +205,49 @@ export default {
             :label="s__('AI|Auto Review')"
             label-position="hidden"
             name="project[amazon_q_auto_review_enabled]"
-            data-testid="amazon_q_auto_review_enabled"
+            data-testid="amazon-q-auto-review-enabled"
           />
+        </project-setting-row>
+      </div>
+      <div
+        v-else-if="areDuoFlowsAvailable"
+        class="project-feature-setting-group gl-flex gl-flex-col gl-gap-5"
+      >
+        <project-setting-row
+          :label="s__('DuoAgentPlatform|Allow flow execution')"
+          class="gl-mt-5"
+          :help-text="
+            s__('DuoAgentPlatform|Allow GitLab Duo agents to execute flows in this project.')
+          "
+        >
+          <template #label-icon>
+            <cascading-lock-icon
+              v-if="showRemoteFlowsCascadingLock"
+              data-testid="duo-flows-cascading-lock-icon"
+              :is-locked-by-group-ancestor="duoRemoteFlowsCascadingSettings.lockedByAncestor"
+              :is-locked-by-application-settings="
+                duoRemoteFlowsCascadingSettings.lockedByApplicationSetting
+              "
+              :ancestor-namespace="duoRemoteFlowsCascadingSettings.ancestorNamespace"
+              class="gl-ml-1"
+            />
+          </template>
+          <gl-toggle
+            v-model="duoRemoteFlowsAvailability"
+            class="gl-mt-2"
+            :disabled="duoFeaturesLocked || !duoEnabled || showRemoteFlowsCascadingLock"
+            :label="s__('DuoAgentPlatform|Remote GitLab Duo Flows')"
+            label-position="hidden"
+            name="project[project_setting_attributes][duo_remote_flows_enabled]"
+            data-testid="duo-remote-flows-enabled"
+          />
+          <template #help-link>
+            <gl-sprintf :message="s__('DuoAgentPlatform|%{linkStart}What are flows%{linkEnd}?')">
+              <template #link="{ content }">
+                <gl-link :href="$options.duoFlowHelpPath" target="_blank">{{ content }}</gl-link>
+              </template>
+            </gl-sprintf>
+          </template>
         </project-setting-row>
       </div>
     </project-setting-row>

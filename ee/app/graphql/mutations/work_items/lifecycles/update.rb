@@ -22,6 +22,10 @@ module Mutations
           required: true,
           description: 'Global ID of the lifecycle to be updated.'
 
+        argument :name, GraphQL::Types::String,
+          required: false,
+          description: 'Name of the lifecycle.'
+
         argument :statuses, [Types::WorkItems::StatusInputType],
           required: false,
           description: 'Statuses of the lifecycle. Can be existing (with id) or new (without id).'
@@ -37,6 +41,10 @@ module Mutations
         argument :default_duplicate_status_index, GraphQL::Types::Int,
           required: false,
           description: 'Index of the default duplicated status in the statuses array.'
+
+        argument :status_mappings, [Types::WorkItems::StatusMappingInputType],
+          required: false,
+          description: 'Mappings for statuses being removed from the lifecycle. Maps old status to replacement status.'
 
         def resolve(namespace_path:, **args)
           group = authorized_find!(namespace_path: namespace_path)

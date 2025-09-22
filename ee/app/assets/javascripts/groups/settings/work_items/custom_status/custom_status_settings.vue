@@ -1,5 +1,6 @@
 <script>
-import { GlAlert, GlButton, GlIcon } from '@gitlab/ui';
+import { GlAlert, GlButton, GlIcon, GlLoadingIcon } from '@gitlab/ui';
+import { uniqBy } from 'lodash';
 import { s__ } from '~/locale';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
@@ -7,7 +8,8 @@ import HelpPageLink from '~/vue_shared/components/help_page_link/help_page_link.
 import WorkItemStatusBadge from 'ee/work_items/components/shared/work_item_status_badge.vue';
 import StatusModal from './status_modal.vue';
 import CreateLifecycleModal from './create_lifecycle_modal.vue';
-import namespaceStatusesQuery from './namespace_lifecycles.query.graphql';
+import LifecycleDetail from './lifecycle_detail.vue';
+import namespaceLifecyclesQuery from './namespace_lifecycles.query.graphql';
 
 export default {
   components: {
@@ -18,6 +20,8 @@ export default {
     WorkItemStatusBadge,
     HelpPageLink,
     CreateLifecycleModal,
+    LifecycleDetail,
+    GlLoadingIcon,
   },
   mixins: [glFeatureFlagMixin()],
   props: {
@@ -33,11 +37,12 @@ export default {
       errorDetail: '',
       selectedLifecycleId: null,
       showCreateLifecycleModal: false,
+      initialLifecyclesLoaded: false,
     };
   },
   apollo: {
     lifecycles: {
-      query: namespaceStatusesQuery,
+      query: namespaceLifecyclesQuery,
       variables() {
         return {
           fullPath: this.fullPath,
@@ -46,8 +51,11 @@ export default {
       update(data) {
         return data.namespace?.lifecycles?.nodes || [];
       },
+      result() {
+        this.initialLifecyclesLoaded = true;
+      },
       error(error) {
-        this.errorText = s__('WorkItem|Failed to load statuses.');
+        this.errorText = s__('WorkItem|Failed to load lifecycles.');
         this.errorDetail = error.message;
         Sentry.captureException(error);
       },
@@ -59,6 +67,13 @@ export default {
     },
     workItemStatusMvc2Enabled() {
       return this.glFeatures.workItemStatusMvc2;
+    },
+    loadingInitialLifecycles() {
+      return !this.initialLifecyclesLoaded && this.$apollo.queries.lifecycles.loading;
+    },
+    allNamespaceStatuses() {
+      const allStatuses = this.lifecycles.flatMap((lifecycle) => lifecycle.statuses);
+      return uniqBy(allStatuses, 'id');
     },
   },
   methods: {
@@ -75,8 +90,12 @@ export default {
     handleLifecycleUpdate() {
       this.$apollo.queries.lifecycles.refetch();
     },
-    toggleCreateLifecycleModal() {
-      this.showCreateLifecycleModal = !this.showCreateLifecycleModal;
+    closeCreateLifecycleModal() {
+      this.showCreateLifecycleModal = false;
+    },
+    handleLifecycleCreate(newLifecycleId) {
+      this.handleLifecycleUpdate();
+      this.openStatusModal(newLifecycleId);
     },
   },
 };
@@ -102,6 +121,8 @@ export default {
       </help-page-link>
     </p>
 
+    <gl-loading-icon v-if="loadingInitialLifecycles" size="lg" class="gl-mt-5" />
+
     <gl-alert
       v-if="errorText"
       variant="danger"
@@ -118,11 +139,12 @@ export default {
 
     <section
       v-if="workItemStatusMvc2Enabled"
+      data-testid="more-lifecycle-information"
       class="gl-mb-4 gl-flex gl-items-center gl-justify-between"
     >
       <div>
-        <h5 class="gl-mb-2">{{ s__('WorkItem|Lifecycles') }}</h5>
-        <p class="gl-mb-0">
+        <h3 class="gl-mb-2 gl-text-base">{{ s__('WorkItem|Lifecycles') }}</h3>
+        <p class="gl-mb-0 gl-text-subtle">
           {{
             s__(
               'WorkItem|Lifecycles contain statuses that are used together as an item is worked on. Each item type uses a single lifecycle.',
@@ -130,51 +152,75 @@ export default {
           }}
         </p>
       </div>
-      <gl-button @click="toggleCreateLifecycleModal">{{
+      <gl-button data-testid="create-lifecycle" @click="showCreateLifecycleModal = true">{{
         s__('WorkItem|Create lifecycle')
       }}</gl-button>
     </section>
 
-    <div
-      v-for="lifecycle in lifecycles"
-      :key="lifecycle.id"
-      class="gl-border gl-rounded-base gl-px-5 gl-py-4"
-      data-testid="lifecycle-container"
-    >
-      <div class="gl-mb-3 gl-flex gl-gap-3">
-        <span
-          v-for="workItemType in lifecycle.workItemTypes"
-          :key="workItemType.id"
-          class="gl-text-subtle"
-        >
-          <gl-icon :name="workItemType.iconName" />
-          <span>{{ workItemType.name }}</span>
-        </span>
-      </div>
-
-      <div class="gl-mx-auto gl-my-3 gl-flex gl-flex-wrap gl-gap-3">
-        <div v-for="status in lifecycle.statuses" :key="status.id" class="gl-max-w-20">
-          <work-item-status-badge :key="status.id" :item="status" />
-        </div>
-      </div>
-
-      <gl-button size="small" @click="openStatusModal(lifecycle.id)">{{
-        s__('WorkItem|Edit statuses')
-      }}</gl-button>
+    <div v-if="workItemStatusMvc2Enabled" class="gl-flex gl-flex-col gl-gap-4">
+      <lifecycle-detail
+        v-for="lifecycle in lifecycles"
+        :key="lifecycle.id"
+        :lifecycle="lifecycle"
+        :full-path="fullPath"
+        show-usage-section
+        show-not-in-use-section
+        @deleted="handleLifecycleUpdate"
+      >
+        <template #detail-footer>
+          <gl-button @click="openStatusModal(lifecycle.id)">{{
+            s__('WorkItem|Edit statuses')
+          }}</gl-button>
+        </template>
+      </lifecycle-detail>
     </div>
+
+    <template v-else>
+      <div
+        v-for="lifecycle in lifecycles"
+        :key="lifecycle.id"
+        class="gl-border gl-rounded-base gl-px-5 gl-py-4"
+        data-testid="lifecycle-container"
+      >
+        <div class="gl-mb-3 gl-flex gl-gap-3">
+          <span
+            v-for="workItemType in lifecycle.workItemTypes"
+            :key="workItemType.id"
+            class="gl-text-subtle"
+          >
+            <gl-icon :name="workItemType.iconName" />
+            <span>{{ workItemType.name }}</span>
+          </span>
+        </div>
+
+        <div class="gl-mx-auto gl-my-3 gl-flex gl-flex-wrap gl-gap-3">
+          <div v-for="status in lifecycle.statuses" :key="status.id" class="gl-max-w-20">
+            <work-item-status-badge :key="status.id" :item="status" />
+          </div>
+        </div>
+
+        <gl-button size="small" @click="openStatusModal(lifecycle.id)">{{
+          s__('WorkItem|Edit statuses')
+        }}</gl-button>
+      </div>
+    </template>
 
     <status-modal
       v-if="selectedLifecycle"
       :visible="Boolean(selectedLifecycleId)"
       :lifecycle="selectedLifecycle"
       :full-path="fullPath"
+      :statuses="allNamespaceStatuses"
       @close="closeModal"
       @lifecycle-updated="handleLifecycleUpdate"
     />
 
     <create-lifecycle-modal
+      v-if="workItemStatusMvc2Enabled"
       :visible="showCreateLifecycleModal"
-      @close="toggleCreateLifecycleModal"
+      :full-path="fullPath"
+      @close="closeCreateLifecycleModal"
+      @lifecycle-created="handleLifecycleCreate"
     />
   </div>
 </template>

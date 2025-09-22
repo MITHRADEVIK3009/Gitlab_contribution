@@ -2,9 +2,8 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Groups > Usage quotas > Storage tab', :js, :saas, feature_category: :consumables_cost_management do
+RSpec.describe 'Groups > Usage quotas > Storage tab', :with_trial_types, :js, :saas, feature_category: :consumables_cost_management do
   include NamespaceStorageHelpers
-  include SubscriptionPortalHelpers
 
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group_with_plan, plan: :premium_plan, owners: user) }

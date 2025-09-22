@@ -113,13 +113,6 @@ module EE
         ::Gitlab::Auth::GroupSaml::SessionEnforcer.new(@user, @subject).access_restricted?
       end
 
-      condition(:sso_enforced, scope: :subject) do
-        saml_provider = @subject.root_ancestor.saml_provider
-        next false unless saml_provider
-
-        saml_provider.enabled? && saml_provider.enforced_sso?
-      end
-
       condition(:ip_enforcement_prevents_access, scope: :subject) do
         !::Gitlab::IpRestriction::Enforcer.new(subject).allows_current_ip?
       end
@@ -249,6 +242,14 @@ module EE
         ::Authz::CustomAbility.allowed?(@user, :read_admin_cicd)
       end
 
+      condition(:admin_custom_role_enables_read_admin_groups, scope: :user) do
+        ::Authz::CustomAbility.allowed?(@user, :read_admin_groups)
+      end
+
+      rule { admin_custom_role_enables_read_admin_groups }.policy do
+        enable :read_group_metadata
+      end
+
       rule { admin_custom_role_enables_read_admin_cicd }.policy do
         enable :read_group_metadata
       end
@@ -300,8 +301,6 @@ module EE
       end
 
       condition(:agentic_chat_allowed_for_group, scope: :subject) do
-        next true unless ::Gitlab::Saas.feature_available?(:duo_chat_on_saas)
-
         ::Gitlab::Llm::StageCheck.available?(@subject, :agentic_chat)
       end
 
@@ -339,6 +338,10 @@ module EE
         ::Feature.enabled?(:global_ai_catalog, @user)
       end
 
+      condition(:ai_catalog_available, scope: :subject) do
+        ::Gitlab::Llm::StageCheck.available?(@subject, :ai_catalog)
+      end
+
       rule { user_banned_from_namespace }.prevent_all
 
       rule { public_group | logged_in_viewable }.policy do
@@ -352,7 +355,7 @@ module EE
 
         # Only used on specific scenario to filter out subgroup epics not visible
         # to user when showing parent group epics list
-        enable :list_subgroup_epics
+        enable :read_subgroup_epic
       end
 
       rule { planner }.policy do
@@ -474,11 +477,8 @@ module EE
 
       rule { (reporter | admin) & cycle_analytics_available }.policy do
         enable :admin_value_stream
-        enable :create_group_stage
-        enable :delete_group_stage
         enable :read_cycle_analytics
         enable :read_group_stage
-        enable :update_group_stage
         enable :view_type_of_work_charts
       end
 
@@ -977,10 +977,6 @@ module EE
 
       rule { can?(:read_group) & duo_features_enabled }.enable :access_duo_features
 
-      rule { can?(:admin_group_member) & sso_enforced }.policy do
-        enable :read_saml_user
-      end
-
       rule { supports_saved_replies & guest }.enable :read_saved_replies
 
       rule { supports_saved_replies & developer }.policy do
@@ -1078,12 +1074,49 @@ module EE
         subject.namespace_settings&.duo_features_enabled?
       end
 
-      rule { ~ai_catalog_enabled }.policy do
+      rule { ~ai_catalog_enabled | ~ai_catalog_available }.policy do
         prevent :admin_ai_catalog_item_consumer
         prevent :read_ai_catalog_item_consumer
       end
 
       rule { can?(:admin_group) & group_model_selection_enabled }.enable :admin_group_model_selection
+
+      rule { archived & archive_group_enabled }.policy do
+        prevent :admin_custom_field
+        prevent :admin_epic
+        prevent :admin_epic_board
+        prevent :admin_epic_board_list
+        prevent :admin_iteration
+        prevent :admin_iteration_cadence
+        prevent :admin_member_role
+        prevent :admin_value_stream
+        prevent :admin_vulnerability
+        prevent :admin_web_hook
+        prevent :admin_wiki
+        prevent :bulk_admin_epic
+        prevent :create_epic
+        prevent :create_iteration
+        prevent :create_iteration_cadence
+        prevent :create_saved_replies
+        prevent :create_service_account
+        prevent :create_vulnerability_export
+        prevent :create_wiki
+        prevent :rollover_issues
+        prevent :set_epic_created_at
+        prevent :set_epic_updated_at
+        prevent :update_approval_rule
+        prevent :update_epic
+        prevent :update_runner
+        prevent :update_saved_replies
+        prevent :update_security_orchestration_policy_project
+        prevent :update_wiki
+      end
+
+      rule { archived & archive_group_enabled & ~group_scheduled_for_deletion }.policy do
+        prevent :destroy_epic
+        prevent :destroy_saved_replies
+        prevent :destroy_wiki
+      end
     end
 
     override :lookup_access_level!

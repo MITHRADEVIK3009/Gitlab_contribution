@@ -3,6 +3,8 @@
 module Ai
   module DuoWorkflows
     class UpdateWorkflowStatusService
+      include ::Gitlab::InternalEventsTracking
+
       def initialize(workflow:, status_event:, current_user:)
         @workflow = workflow
         @status_event = status_event
@@ -27,11 +29,29 @@ module Ai
           return error_response("Can not update workflow status, unsupported event: #{@status_event}")
         end
 
+        if ::Ai::DuoWorkflows::Workflow.target_status_for_event(@status_event.to_sym) == @workflow.status_name
+          return ServiceResponse.success(payload: { workflow: @workflow },
+            message: "Workflow already in status #{@workflow.human_status_name}")
+        end
+
         unless @workflow.status_events.include?(@status_event.to_sym)
           return error_response("Can not #{@status_event} workflow that has status #{@workflow.human_status_name}")
         end
 
         @workflow.fire_status_event(@status_event)
+
+        if @status_event == "start"
+          track_internal_event(
+            "agent_platform_session_started",
+            user: @workflow.user,
+            project: @workflow.project,
+            additional_properties: {
+              label: @workflow.workflow_definition,
+              value: @workflow.id,
+              property: @workflow.environment
+            }
+          )
+        end
 
         GraphqlTriggers.workflow_events_updated(@workflow.checkpoints.last) if @workflow.checkpoints.any?
 

@@ -7,6 +7,10 @@ module GitlabSubscriptions
     PLAN_SEAT = :plan
     SYSTEM_SEAT = :system
 
+    FREE_TIER = :free
+    PREMIUM_TIER = :premium
+    ULTIMATE_TIER = :ultimate
+
     SEAT_TYPE_MAPPINGS = {
       premium: {
         ::Gitlab::Access::MINIMAL_ACCESS => FREE_SEAT,
@@ -28,61 +32,60 @@ module GitlabSubscriptions
       }
     }.freeze
 
-    def initialize(user, namespace)
-      @user = user
-      @namespace = namespace
-    end
+    class << self
+      def execute(user, root_namespace)
+        return unless gitlab_com?
 
-    def execute
-      return unless ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+        user = resolve_user(user)
+        tier = subscription_tier(root_namespace)
+        access_level = find_highest_membership(user, root_namespace)&.access_level
 
-      validate!
+        calculate_seat_type(user, tier, access_level)
+      end
 
-      calculate_seat_type
-    end
+      def bulk_execute(users, root_namespace)
+        return {} unless gitlab_com?
 
-    private
+        users = resolve_users(users)
+        tier = subscription_tier(root_namespace)
+        access_levels = Member.seat_assignable_highest_access_levels(users: users, namespace: root_namespace)
 
-    attr_reader :user, :namespace
+        users.compact.each_with_object({}) do |user, hash|
+          hash[user.id] = calculate_seat_type(user, tier, access_levels[user.id])
+        end
+      end
 
-    def validate!
-      raise ArgumentError, 'User must be present' if user.nil?
-      raise ArgumentError, 'Namespace must be present' if namespace.nil?
-    end
+      private
 
-    def calculate_seat_type
-      return SYSTEM_SEAT if user.bot?
+      def resolve_user(user)
+        user.is_a?(User) ? user : User.find_by(id: user)
+      end
 
-      member = find_highest_membership
-      return unless member
+      def resolve_users(users)
+        users.is_a?(ActiveRecord::Relation) ? users : User.where(id: users)
+      end
 
-      seat_type_for_active_user(member)
-    end
+      def gitlab_com?
+        ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+      end
 
-    def seat_type_for_active_user(member)
-      return :base if subscription_tier == :free
+      def find_highest_membership(user, root_namespace)
+        Member.seat_assignable(users: user, namespace: root_namespace).order_access_level_desc.first
+      end
 
-      highest_access_level = member.access_level
-      seat_type_for_tier(highest_access_level)
-    end
+      def calculate_seat_type(user, tier, access_level)
+        return unless access_level
+        return SYSTEM_SEAT if user.bot?
+        return BASE_SEAT if tier == FREE_TIER
 
-    def find_highest_membership
-      user.members
-        .in_hierarchy(namespace)
-        .with_user(user)
-        .without_invites_and_requests(minimal_access: true)
-        .order_access_level_desc
-        .first
-    end
+        SEAT_TYPE_MAPPINGS.dig(tier, access_level)
+      end
 
-    def subscription_tier
-      return :free if namespace.free_plan?
+      def subscription_tier(root_namespace)
+        return FREE_TIER if root_namespace.free_plan?
 
-      namespace.exclude_guests? ? :ultimate : :premium
-    end
-
-    def seat_type_for_tier(access_level)
-      SEAT_TYPE_MAPPINGS.dig(subscription_tier, access_level)
+        root_namespace.exclude_guests? ? ULTIMATE_TIER : PREMIUM_TIER
+      end
     end
   end
 end

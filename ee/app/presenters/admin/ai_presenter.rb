@@ -14,6 +14,7 @@ module Admin
       to: :application_settings
 
     delegate :ai_gateway_url,
+      :duo_agent_platform_service_url,
       :amazon_q_ready?,
       :duo_core_features_enabled?,
       :duo_workflow_service_account_user,
@@ -24,14 +25,21 @@ module Admin
       :expires_at,
       to: :license
 
+    def initialize(current_user)
+      @current_user = current_user
+    end
+
     def settings
       {
         ai_gateway_url: ai_gateway_url,
+        duo_agent_platform_service_url: duo_agent_platform_service_url,
+        expose_duo_agent_platform_service_url: ::Feature.enabled?(:self_hosted_agent_platform, :instance),
         are_duo_core_features_enabled: duo_core_features_enabled?,
         are_experiment_settings_allowed: experiments_settings_allowed?,
         are_prompt_cache_settings_allowed: true,
         beta_self_hosted_models_enabled: beta_self_hosted_models_enabled,
         can_manage_self_hosted_models: can_manage_self_hosted_models?,
+        can_manage_instance_model_selection: can_manage_instance_model_selection?,
         direct_code_suggestions_enabled: !disabled_direct_code_suggestions?,
         duo_availability: duo_availability,
         duo_workflow_enabled: duo_workflow_enabled?,
@@ -40,7 +48,8 @@ module Admin
         is_bulk_add_on_assignment_enabled: true,
         is_saas: saas?,
         prompt_cache_enabled: model_prompt_cache_enabled?,
-        subscription_name: subscription_name
+        subscription_name: subscription_name,
+        usage_dashboard_path: (url_helpers.admin_gitlab_duo_usage_path if usage_billing_feature_available?)
       }.merge(duo_amazon_q_add_on_data, duo_paths)
         .transform_values(&:to_s)
         .merge(
@@ -88,6 +97,10 @@ module Admin
 
     def duo_workflow_enabled?
       ::Ai::DuoWorkflow.available?
+    end
+
+    def can_manage_instance_model_selection?
+      ::Ability.allowed?(@current_user, :manage_instance_model_selection)
     end
 
     def saas?
@@ -143,5 +156,13 @@ module Admin
       ::GitlabSubscriptions::Duo.active_self_managed_duo_pro_or_enterprise
     end
     strong_memoize_attr :duo_pro_or_duo_enterprise_add_on_purchase
+
+    def usage_billing_feature_available?
+      return false unless Feature.enabled?(:usage_billing_dev, :instance)
+      return false unless License.feature_available?(:usage_billing)
+      return false if Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+
+      true
+    end
   end
 end

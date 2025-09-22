@@ -43,14 +43,6 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
       body: "", headers: {})
   end
 
-  describe "default values" do
-    it "has correct default values" do
-      expect(workspace.desired_config_generator_version).to eq(
-        RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::LATEST_VERSION
-      )
-    end
-  end
-
   describe "associations" do
     context "for has_many" do
       it { is_expected.to have_many(:workspace_variables) }
@@ -68,9 +60,9 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
       it "has correct relation setup" do
         is_expected
           .to belong_to(:agent)
-                .class_name("Clusters::Agent")
-                .with_foreign_key(:cluster_agent_id)
-                .inverse_of(:workspaces)
+            .class_name("Clusters::Agent")
+            .with_foreign_key(:cluster_agent_id)
+            .inverse_of(:workspaces)
       end
     end
 
@@ -144,47 +136,6 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
           }
         end
       end
-
-      describe "WorkspaceToken deletion" do
-        before do
-          workspace.save!
-        end
-
-        context "when changing from Running" do
-          using RSpec::Parameterized::TableSyntax
-
-          let(:desired_state) { states_module::RUNNING }
-
-          shared_examples "deletes the associated WorkspaceToken record if it exists" do
-            it "deletes the associated WorkspaceToken record if it exists when Stopped" do
-              expect { workspace.update!(desired_state: new_desired_state) }.to change {
-                RemoteDevelopment::WorkspaceToken.count
-              }.by(-1)
-
-              expect(workspace.workspace_token).to be_nil
-            end
-
-            it "does not raise an error when WorkspaceToken record does not exist" do
-              workspace.workspace_token.destroy!
-              workspace.reload
-
-              expect { workspace.update!(desired_state: new_desired_state) }.not_to raise_error
-            end
-          end
-
-          where(:new_desired_state) do
-            [
-              states_module::RESTART_REQUESTED,
-              states_module::STOPPED,
-              states_module::TERMINATED
-            ]
-          end
-
-          with_them do
-            it_behaves_like "deletes the associated WorkspaceToken record if it exists"
-          end
-        end
-      end
     end
 
     describe "before_validation" do
@@ -220,20 +171,20 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
           it "triggers internal event with new label on new record" do
             expect { workspace.update!(desired_state: states_module::RUNNING) }
               .to trigger_internal_events("track_started_workspaces")
-                    .with(user: user, project: project, additional_properties: {
-                      label: "new"
-                    })
-                    .and increment_usage_metrics("counts.count_total_workspaces_started")
+                .with(user: user, project: project, additional_properties: {
+                  label: "new"
+                })
+                .and increment_usage_metrics("counts.count_total_workspaces_started")
           end
 
           it "triggers internal event with existing label on existing record" do
             workspace.save!(desired_state: "Stopped")
             expect { workspace.update!(desired_state: states_module::RUNNING) }
               .to trigger_internal_events("track_started_workspaces")
-                    .with(user: user, project: project, additional_properties: {
-                      label: "existing"
-                    })
-                    .and increment_usage_metrics("counts.count_total_workspaces_started")
+                .with(user: user, project: project, additional_properties: {
+                  label: "existing"
+                })
+                .and increment_usage_metrics("counts.count_total_workspaces_started")
           end
         end
 
@@ -243,7 +194,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
           it "does not trigger the event and metric" do
             expect { workspace.update!(desired_state: states_module::STOPPED) }
               .to not_trigger_internal_events("track_started_workspaces")
-                    .and not_increment_usage_metrics('counts.count_total_workspaces_started')
+                .and not_increment_usage_metrics('counts.count_total_workspaces_started')
           end
         end
 
@@ -255,7 +206,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
           it "does not trigger the event" do
             expect { workspace.update!(name: "workspace_new_name") }
               .to not_trigger_internal_events("track_started_workspaces")
-                    .and not_increment_usage_metrics('counts.count_total_workspaces_started')
+                .and not_increment_usage_metrics('counts.count_total_workspaces_started')
           end
         end
       end
@@ -314,6 +265,47 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
                 expect(workspace.workspace_token.id).not_to eq(previous_token_id)
               end
             end
+          end
+        end
+      end
+
+      describe "WorkspaceToken deletion" do
+        before do
+          workspace.save!
+        end
+
+        context "when changing from Running" do
+          using RSpec::Parameterized::TableSyntax
+
+          let(:desired_state) { states_module::RUNNING }
+
+          shared_examples "deletes the associated WorkspaceToken record if it exists" do
+            it "deletes the associated WorkspaceToken record if it exists when Stopped" do
+              expect { workspace.update!(desired_state: new_desired_state) }.to change {
+                RemoteDevelopment::WorkspaceToken.count
+              }.by(-1)
+
+              expect(workspace.workspace_token).to be_nil
+            end
+
+            it "does not raise an error when WorkspaceToken record does not exist" do
+              workspace.workspace_token.destroy!
+              workspace.reload
+
+              expect { workspace.update!(desired_state: new_desired_state) }.not_to raise_error
+            end
+          end
+
+          where(:new_desired_state) do
+            [
+              states_module::RESTART_REQUESTED,
+              states_module::STOPPED,
+              states_module::TERMINATED
+            ]
+          end
+
+          with_them do
+            it_behaves_like "deletes the associated WorkspaceToken record if it exists"
           end
         end
       end
@@ -412,7 +404,7 @@ RSpec.describe RemoteDevelopment::Workspace, :freeze_time, feature_category: :wo
       before do
         allow(workspace)
           .to receive(:workspaces_count_for_current_user_and_agent)
-                .and_return(workspaces_count_for_current_user_and_agent)
+            .and_return(workspaces_count_for_current_user_and_agent)
       end
 
       describe "when quotas are not exceeded" do

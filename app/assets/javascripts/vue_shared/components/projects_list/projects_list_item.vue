@@ -6,7 +6,7 @@ import {
   deleteParams,
 } from '~/vue_shared/components/projects_list/utils';
 import ProjectListItemActions from '~/vue_shared/components/projects_list/project_list_item_actions.vue';
-import ProjectListItemInactiveBadge from '~/vue_shared/components/projects_list/project_list_item_inactive_badge.vue';
+import ListItemInactiveBadge from '~/vue_shared/components/resource_lists/list_item_inactive_badge.vue';
 import { VISIBILITY_TYPE_ICON, PROJECT_VISIBILITY_TYPE } from '~/visibility_level/constants';
 import { ACCESS_LEVEL_LABELS, ACCESS_LEVEL_NO_ACCESS_INTEGER } from '~/access_level/constants';
 import { FEATURABLE_ENABLED } from '~/featurable/constants';
@@ -51,7 +51,7 @@ export default {
     DeleteModal,
     ListItemDescription,
     ProjectListItemActions,
-    ProjectListItemInactiveBadge,
+    ListItemInactiveBadge,
     CiIcon,
     TopicBadges,
     ProjectListItemDelayedDeletionModalFooter,
@@ -79,6 +79,11 @@ export default {
         return TIMESTAMP_TYPES.includes(value);
       },
     },
+    includeMicrodata: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   data() {
     return {
@@ -87,6 +92,16 @@ export default {
     };
   },
   computed: {
+    microdataAttributes() {
+      if (!this.includeMicrodata) return {};
+
+      return {
+        itemtype: 'https://schema.org/SoftwareSourceCode',
+        itemprop: 'owns',
+        itemscope: true,
+        avatarAttrs: { itemprop: 'image', labelLinkAttrs: { itemprop: 'name' } },
+      };
+    },
     visibility() {
       return this.project.visibility;
     },
@@ -148,10 +163,13 @@ export default {
       );
     },
     hasTopics() {
-      return this.project.topics.length;
+      return Boolean(this.project.topics?.length);
+    },
+    hasStarData() {
+      return Number.isInteger(this.project.starCount);
     },
     starCount() {
-      return numberToMetricPrefix(this.project.starCount);
+      return this.hasStarData ? numberToMetricPrefix(this.project.starCount) : undefined;
     },
     openMergeRequestsCount() {
       if (!this.isMergeRequestsEnabled) {
@@ -256,6 +274,7 @@ export default {
 
 <template>
   <list-item
+    v-bind="microdataAttributes"
     :resource="project"
     :show-icon="showProjectIcon"
     icon-name="project"
@@ -286,7 +305,7 @@ export default {
     </template>
 
     <template #avatar-default>
-      <list-item-description :resource="project" />
+      <list-item-description itemprop="description" :resource="project" />
       <topic-badges
         v-if="hasTopics"
         :topics="project.topics"
@@ -298,9 +317,10 @@ export default {
 
     <template #stats>
       <ci-icon v-if="pipelineStatus" :status="pipelineStatus" />
-      <project-list-item-inactive-badge :project="project" />
+      <list-item-inactive-badge :resource="project" />
       <gl-badge v-if="hasStatistics" data-testid="storage-size">{{ storageSize }}</gl-badge>
       <list-item-stat
+        v-if="hasStarData"
         :href="starsHref"
         :tooltip-text="$options.i18n.stars"
         :a11y-text="starA11yText"

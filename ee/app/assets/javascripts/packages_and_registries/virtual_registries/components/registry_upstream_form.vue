@@ -2,6 +2,11 @@
 import { GlForm, GlFormGroup, GlFormInput, GlFormTextarea, GlButton } from '@gitlab/ui';
 import { __, s__ } from '~/locale';
 import { isValidURL } from '~/lib/utils/url_utility';
+import TestMavenUpstreamButton from './test_maven_upstream_button.vue';
+
+const DEFAULT_CACHE_VALIDITY_HOURS = 24;
+const PASSWORD_PLACEHOLDER = '*****';
+const DEFAULT_MAVEN_CENTRAL_CACHE_VALIDITY_HOURS = 0;
 
 export default {
   name: 'RegistryUpstreamForm',
@@ -11,8 +16,12 @@ export default {
     GlFormInput,
     GlFormTextarea,
     GlButton,
+    TestMavenUpstreamButton,
   },
   inject: {
+    mavenCentralUrl: {
+      default: '',
+    },
     upstreamPath: {
       default: '',
     },
@@ -28,14 +37,6 @@ export default {
       required: false,
       default: () => ({}),
     },
-    /**
-     * Whether the upstream can be tested
-     */
-    canTestUpstream: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
   },
   i18n: {
     nameLabel: s__('VirtualRegistry|Name'),
@@ -44,10 +45,10 @@ export default {
     usernameLabel: s__('VirtualRegistry|Username (optional)'),
     passwordLabel: s__('VirtualRegistry|Password (optional)'),
     passwordPlaceholder: s__('VirtualRegistry|Enter password'),
-    cacheValidityHoursLabel: s__('VirtualRegistry|Caching period'),
+    cacheValidityHoursLabel: s__('VirtualRegistry|Artifact caching period'),
     cacheValidityHoursHelpText: s__('VirtualRegistry|Time in hours'),
     createUpstreamButtonLabel: s__('VirtualRegistry|Create upstream'),
-    testUpstreamButtonLabel: s__('VirtualRegistry|Test upstream'),
+    metadataCacheValidityHoursLabel: s__('VirtualRegistry|Metadata caching period'),
     invalidUrl: s__('VirtualRegistry|Please provide a valid URL.'),
     cancelButtonLabel: __('Cancel'),
   },
@@ -56,13 +57,9 @@ export default {
    * @property {Object} form - The form data
    */
   /**
-   * @event testUpstream - Emitted when the "Test upstream" button is clicked
-   * @property {Object} form - The form data
-   */
-  /**
    * @event cancel - Emitted when the "Cancel" button is clicked
    */
-  emits: ['submit', 'testUpstream', 'cancel'],
+  emits: ['submit', 'cancel'],
   data() {
     return {
       form: {
@@ -71,9 +68,15 @@ export default {
         description: this.upstream.description ? this.upstream.description : '',
         username: this.upstream.username ? this.upstream.username : '',
         password: '',
-        cacheValidityHours: this.upstream.cacheValidityHours
-          ? this.upstream.cacheValidityHours
-          : 24,
+        // `0` is a valid value for cache validity hour fields
+        cacheValidityHours:
+          typeof this.upstream.cacheValidityHours === 'number'
+            ? this.upstream.cacheValidityHours
+            : DEFAULT_CACHE_VALIDITY_HOURS,
+        metadataCacheValidityHours:
+          typeof this.upstream.metadataCacheValidityHours === 'number'
+            ? this.upstream.metadataCacheValidityHours
+            : DEFAULT_CACHE_VALIDITY_HOURS,
       },
       showValidation: false,
     };
@@ -85,16 +88,35 @@ export default {
     usernameInputId: 'username-input',
     passwordInputId: 'password-input',
     cacheValidityHoursInputId: 'cache-validity-hours-input',
+    metadataCacheValidityHoursInputId: 'metadata-cache-validity-hours-input',
   },
   computed: {
+    cacheValidityHoursDescription() {
+      if (this.isMavenCentralUrl) {
+        return s__(
+          'VirtualRegistry|Cache revalidation is disabled. Upstream URL is known to have immutable responses.',
+        );
+      }
+      return '';
+    },
+    isTestUpstreamButtonDisabled() {
+      if (!this.isValidURL) return true;
+      return !this.upstream.id && this.form.username.length > 0 && this.form.password.length === 0;
+    },
     isValidURL() {
       return isValidURL(this.form.url);
     },
     isValidUrlState() {
       return this.showValidation ? this.isValidURL : true;
     },
+    passwordPlaceholder() {
+      return this.upstream.username ? PASSWORD_PLACEHOLDER : '';
+    },
     saveButtonText() {
       return this.upstream.id ? __('Save changes') : this.$options.i18n.createUpstreamButtonLabel;
+    },
+    isMavenCentralUrl() {
+      return this.mavenCentralUrl && this.form.url.startsWith(this.mavenCentralUrl);
     },
   },
   methods: {
@@ -102,20 +124,19 @@ export default {
       this.showValidation = true;
 
       if (this.isValidURL) {
-        this.$emit('submit', this.form);
-      }
-    },
-    testUpstream() {
-      this.showValidation = true;
-
-      if (this.isValidURL) {
-        this.$emit('testUpstream', this.form);
+        this.$emit('submit', {
+          ...this.form,
+          ...(this.isMavenCentralUrl && {
+            cacheValidityHours: DEFAULT_MAVEN_CENTRAL_CACHE_VALIDITY_HOURS,
+          }),
+        });
       }
     },
     cancel() {
       this.$emit('cancel');
     },
   },
+  DEFAULT_MAVEN_CENTRAL_CACHE_VALIDITY_HOURS,
 };
 </script>
 <template>
@@ -165,6 +186,7 @@ export default {
         :id="$options.ids.passwordInputId"
         v-model="form.password"
         data-testid="password-input"
+        :placeholder="passwordPlaceholder"
         type="password"
       />
     </gl-form-group>
@@ -172,8 +194,20 @@ export default {
       :label="$options.i18n.cacheValidityHoursLabel"
       :label-for="$options.ids.cacheValidityHoursInputId"
       :label-description="$options.i18n.cacheValidityHoursHelpText"
+      :description="cacheValidityHoursDescription"
     >
       <gl-form-input
+        v-if="isMavenCentralUrl"
+        :id="$options.ids.cacheValidityHoursInputId"
+        :readonly="true"
+        data-testid="cache-validity-hours-input"
+        class="gl-max-w-15"
+        type="number"
+        :value="$options.DEFAULT_MAVEN_CENTRAL_CACHE_VALIDITY_HOURS"
+        :min="0"
+      />
+      <gl-form-input
+        v-else
         :id="$options.ids.cacheValidityHoursInputId"
         v-model="form.cacheValidityHours"
         data-testid="cache-validity-hours-input"
@@ -183,34 +217,52 @@ export default {
         :min="0"
       />
     </gl-form-group>
-    <div class="gl-flex gl-gap-3">
-      <gl-button
-        data-testid="submit-button"
-        class="js-no-auto-disable"
-        variant="confirm"
-        category="primary"
-        type="submit"
-        :loading="loading"
-      >
-        {{ saveButtonText }}
-      </gl-button>
-      <gl-button
-        :href="upstreamPath"
-        data-testid="cancel-button"
-        category="secondary"
-        @click="cancel"
-      >
-        {{ $options.i18n.cancelButtonLabel }}
-      </gl-button>
-      <gl-button
-        v-if="canTestUpstream"
-        data-testid="test-upstream-button"
-        variant="confirm"
-        category="tertiary"
-        @click="testUpstream"
-      >
-        {{ $options.i18n.testUpstreamButtonLabel }}
-      </gl-button>
+    <gl-form-group
+      :label="$options.i18n.metadataCacheValidityHoursLabel"
+      :label-for="$options.ids.metadataCacheValidityHoursInputId"
+      :label-description="$options.i18n.cacheValidityHoursHelpText"
+    >
+      <gl-form-input
+        :id="$options.ids.metadataCacheValidityHoursInputId"
+        v-model="form.metadataCacheValidityHours"
+        data-testid="metadata-cache-validity-hours-input"
+        class="gl-max-w-15"
+        type="number"
+        number
+        :min="0"
+      />
+    </gl-form-group>
+    <div class="gl-flex gl-flex-wrap gl-justify-between gl-gap-3">
+      <div class="gl-flex gl-gap-3">
+        <gl-button
+          data-testid="submit-button"
+          class="js-no-auto-disable"
+          variant="confirm"
+          category="primary"
+          type="submit"
+          :loading="loading"
+        >
+          {{ saveButtonText }}
+        </gl-button>
+        <gl-button
+          :href="upstreamPath"
+          data-testid="cancel-button"
+          category="secondary"
+          @click="cancel"
+        >
+          {{ $options.i18n.cancelButtonLabel }}
+        </gl-button>
+        <test-maven-upstream-button
+          :disabled="isTestUpstreamButtonDisabled"
+          :upstream-id="upstream.id"
+          :url="form.url"
+          :username="form.username"
+          :password="form.password"
+        />
+      </div>
+      <div>
+        <slot name="actions"></slot>
+      </div>
     </div>
   </gl-form>
 </template>

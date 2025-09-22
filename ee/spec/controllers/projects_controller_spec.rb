@@ -76,7 +76,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
 
     subject { get :show, params: { namespace_id: public_project.namespace.path, id: public_project.path } }
 
-    context 'additional repo storage by namespace', feature_category: :consumables_cost_management do
+    context 'additional repo storage by namespace', :saas, feature_category: :consumables_cost_management do
       before do
         stub_saas_features(namespaces_storage_limit: true)
         stub_feature_flags(namespace_storage_limit: false)
@@ -135,6 +135,14 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
 
           expect(response.body).not_to match(/purchase more storage/)
         end
+
+        context 'for namespace storage limit' do
+          let(:namespace) { public_project.namespace }
+
+          it_behaves_like 'namespace storage limit alert'
+
+          it_behaves_like 'seat count alert'
+        end
       end
     end
 
@@ -174,14 +182,6 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
 
         expect(response.body).not_to match(/The size of this repository.+exceeds the limit/)
       end
-    end
-
-    context 'namespace storage limit', feature_category: :consumables_cost_management do
-      let(:namespace) { public_project.namespace }
-
-      it_behaves_like 'namespace storage limit alert'
-
-      it_behaves_like 'seat count alert'
     end
   end
 
@@ -588,7 +588,7 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
           expect(project.mirror).to eq(true)
           expect(project.mirror_trigger_builds).to eq(true)
           expect(project.mirror_user).to eq(user)
-          expect(project.import_url).to eq('https://example.com')
+          expect(project.unsafe_import_url).to eq('https://example.com')
         end
 
         it 'ignores mirror_user_id' do
@@ -814,6 +814,47 @@ RSpec.describe ProjectsController, feature_category: :groups_and_projects do
               .to change { project.reload.project_setting.duo_context_exclusion_settings }
               .to({})
           end
+        end
+      end
+    end
+
+    context 'when duo_remote_flows_enabled param is specified' do
+      let(:params) { { project_setting_attributes: { duo_remote_flows_enabled: true } } }
+
+      let(:request) do
+        put :update, params: { namespace_id: project.namespace, id: project, project: params }
+      end
+
+      context 'without licensed AI workflows feature' do
+        before do
+          stub_licensed_features(ai_workflows: false)
+        end
+
+        it 'does not update the setting' do
+          expect { request }.not_to change { project.reload.project_setting.duo_remote_flows_enabled }
+        end
+      end
+
+      context 'with licensed AI workflows feature' do
+        before do
+          stub_licensed_features(ai_workflows: true)
+          project.project_setting.update!(duo_remote_flows_enabled: false)
+        end
+
+        context 'without permissions' do
+          before do
+            allow(controller).to receive(:can?).with(user, :read_project, project).and_return(false)
+          end
+
+          it 'does not update the setting' do
+            expect { request }.not_to change { project.reload.project_setting.duo_remote_flows_enabled }
+          end
+        end
+
+        it 'updates duo_remote_flows_enabled' do
+          expect { request }
+            .to change { project.reload.project_setting.duo_remote_flows_enabled }
+            .from(false).to(true)
         end
       end
     end

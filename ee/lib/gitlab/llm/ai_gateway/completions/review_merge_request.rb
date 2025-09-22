@@ -99,7 +99,7 @@ module Gitlab
 
           override :prompt_version
           def prompt_version
-            PromptResolvers::ReviewMergeRequest.execute(user: user, group: root_namespace)
+            PromptResolvers::ReviewMergeRequest.execute
           end
 
           def user
@@ -166,7 +166,6 @@ module Gitlab
 
             parsed_body = ResponseBodyParser.new(response.response_body)
             comments = parsed_body.comments
-            @review_description = parsed_body.review_description
 
             @comment_metrics[:total_comments] = comments.count
 
@@ -212,11 +211,6 @@ module Gitlab
             Feature.enabled?(:duo_code_review_response_logging, user)
           end
           strong_memoize_attr :duo_code_review_logging_enabled?
-
-          def duo_code_review_custom_instructions_enabled?
-            Feature.enabled?(:duo_code_review_custom_instructions, user)
-          end
-          strong_memoize_attr :duo_code_review_custom_instructions_enabled?
 
           def process_comments(comments, diff_file, diff_refs)
             comments.each do |comment|
@@ -335,8 +329,6 @@ module Gitlab
           end
 
           def load_custom_instructions(file_paths)
-            return [] unless duo_code_review_custom_instructions_enabled?
-
             all_instructions = load_project_custom_instructions
             return [] if all_instructions.blank?
 
@@ -523,7 +515,7 @@ module Gitlab
           # rubocop: enable CodeReuse/ActiveRecord
 
           def review_summary
-            [exclusion_message_for_excluded_files + self.class.no_comment_msg, @review_description].compact.join("\n\n")
+            exclusion_message_for_excluded_files + self.class.no_comment_msg
           end
 
           def publish_draft_notes

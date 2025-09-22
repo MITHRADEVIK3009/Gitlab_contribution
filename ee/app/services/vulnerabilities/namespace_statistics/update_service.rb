@@ -52,6 +52,7 @@ module Vulnerabilities
           SUM(info) AS info
         FROM expanded_paths
         GROUP BY namespace_id, traversal_ids
+        ORDER BY namespace_id, traversal_ids
       SQL
 
       UPSERT_SQL = <<~SQL
@@ -79,6 +80,7 @@ module Vulnerabilities
           now(),
           now()
         FROM aggregated_paths ap
+        ORDER BY ap.namespace_id
         ON CONFLICT (namespace_id)
         DO UPDATE SET
           traversal_ids = excluded.traversal_ids,
@@ -118,15 +120,7 @@ module Vulnerabilities
 
       def filter_diffs(diffs)
         diffs = diffs.reject { |item| item.nil? || (item.is_a?(Hash) && item.empty?) }
-        diffs = diffs.reject { |item| item['namespace_id'].nil? || item['traversal_ids'].nil? }
-
-        diffs.reject do |item|
-          # Parse the '{int, int, ..., int}' traversal_ids format to extract the first integer
-          root_ancestor_id = item['traversal_ids'].gsub(/[{}]/, '').split(',').first&.strip&.to_i
-
-          Feature.disabled?(:vulnerability_namespace_statistics_diff_aggregation,
-            Group.actor_from_id(root_ancestor_id))
-        end
+        diffs.reject { |item| item['namespace_id'].nil? || item['traversal_ids'].nil? }
       end
 
       def update_statistics_based_on_diff

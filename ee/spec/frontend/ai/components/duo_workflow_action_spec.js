@@ -1,34 +1,91 @@
-import { nextTick } from 'vue';
+import Vue, { nextTick } from 'vue';
 import { shallowMount } from '@vue/test-utils';
+import VueApollo from 'vue-apollo';
 import { GlButton } from '@gitlab/ui';
 import waitForPromises from 'helpers/wait_for_promises';
+import getDuoWorkflowStatusCheck from 'ee/ai/graphql/get_duo_workflow_status_check.query.graphql';
 import axios from '~/lib/utils/axios_utils';
 import { createAlert } from '~/alert';
+import createMockApollo from 'helpers/mock_apollo_helper';
 import DuoWorkflowAction from 'ee/ai/components/duo_workflow_action.vue';
 import { mockCreateFlowResponse } from '../mocks';
 
 jest.mock('~/alert');
 
+Vue.use(VueApollo);
+
 describe('DuoWorkflowAction component', () => {
   let wrapper;
 
-  const projectId = 123;
-  const duoWorkflowInvokePath = `/api/v4/projects/${projectId}/duo_workflows`;
+  const projectId = 1;
+  const duoWorkflowInvokePath = `/api/v4/ai/duo_workflows/workflows`;
   const currentRef = 'feature-branch';
+  const sourceBranch = 'source-branch';
 
   const defaultProps = {
-    projectId,
     projectPath: 'group/project',
     title: 'Convert to GitLab CI/CD',
     hoverMessage: 'Convert Jenkins to GitLab CI/CD using Duo',
     goal: 'Jenkinsfile',
     workflowDefinition: 'convert_to_gitlab_ci',
     agentPrivileges: [1, 2, 5],
-    duoWorkflowInvokePath,
+  };
+
+  let mockGetHealthCheckHandler;
+
+  const mockDuoWorkflowStatusCheckEnabled = {
+    data: {
+      project: {
+        id: 'gid://gitlab/Project/1',
+        duoWorkflowStatusCheck: {
+          enabled: true,
+          remoteFlowsEnabled: true,
+        },
+      },
+    },
+  };
+
+  const mockDuoWorkflowStatusCheckDisabled = {
+    data: {
+      project: {
+        id: 'gid://gitlab/Project/1',
+        duoWorkflowStatusCheck: {
+          enabled: false,
+          remoteFlowsEnabled: false,
+        },
+      },
+    },
+  };
+
+  const mockDuoWorkflowStatusCheckEnabledButRemoteFlowsDisabled = {
+    data: {
+      project: {
+        id: 'gid://gitlab/Project/1',
+        duoWorkflowStatusCheck: {
+          enabled: true,
+          remoteFlowsEnabled: false,
+        },
+      },
+    },
+  };
+
+  const mockDuoWorkflowStatusCheckDisabledButRemoteFlowsEnabled = {
+    data: {
+      project: {
+        id: 'gid://gitlab/Project/1',
+        duoWorkflowStatusCheck: {
+          enabled: false,
+          remoteFlowsEnabled: true,
+        },
+      },
+    },
   };
 
   const createComponent = (props = {}, provide = {}) => {
+    const handlers = [[getDuoWorkflowStatusCheck, mockGetHealthCheckHandler]];
+
     wrapper = shallowMount(DuoWorkflowAction, {
+      apolloProvider: createMockApollo(handlers),
       propsData: {
         ...defaultProps,
         ...props,
@@ -37,33 +94,126 @@ describe('DuoWorkflowAction component', () => {
         ...provide,
       },
     });
+
+    return waitForPromises();
   };
 
   const findButton = () => wrapper.findComponent(GlButton);
 
   beforeEach(() => {
     jest.spyOn(axios, 'post');
+    window.gon = {
+      api_version: 'v4',
+    };
     axios.post.mockResolvedValue({ data: mockCreateFlowResponse });
+    mockGetHealthCheckHandler = jest.fn().mockResolvedValue(mockDuoWorkflowStatusCheckEnabled);
   });
 
   describe('rendering', () => {
-    beforeEach(() => {
-      createComponent();
+    describe('when duoWorkflowStatusCheck is not enabled', () => {
+      beforeEach(async () => {
+        mockGetHealthCheckHandler = jest.fn().mockResolvedValue(mockDuoWorkflowStatusCheckDisabled);
+        await createComponent();
+      });
+
+      it('does not render button', () => {
+        expect(findButton().exists()).toBe(false);
+      });
+
+      it('calls health checks query', () => {
+        expect(mockGetHealthCheckHandler).toHaveBeenCalled();
+      });
     });
 
-    it('renders button with correct props', () => {
-      expect(findButton().props('category')).toBe('primary');
-      expect(findButton().props('icon')).toBe('tanuki-ai');
-      expect(findButton().props('size')).toBe('small');
-      expect(findButton().props('loading')).toBe(false);
-      expect(findButton().attributes('title')).toBe(defaultProps.hoverMessage);
-      expect(findButton().text()).toBe(defaultProps.title);
+    describe('when duoWorkflowStatusCheck is enabled but remoteFlowsEnabled is false', () => {
+      beforeEach(async () => {
+        mockGetHealthCheckHandler = jest
+          .fn()
+          .mockResolvedValue(mockDuoWorkflowStatusCheckEnabledButRemoteFlowsDisabled);
+        await createComponent();
+      });
+
+      it('does not render button', () => {
+        expect(findButton().exists()).toBe(false);
+      });
+
+      it('calls health checks query', () => {
+        expect(mockGetHealthCheckHandler).toHaveBeenCalled();
+      });
+    });
+
+    describe('when duoWorkflowStatusCheck is disabled but remoteFlowsEnabled is true', () => {
+      beforeEach(async () => {
+        mockGetHealthCheckHandler = jest
+          .fn()
+          .mockResolvedValue(mockDuoWorkflowStatusCheckDisabledButRemoteFlowsEnabled);
+        await createComponent();
+      });
+
+      it('does not render button', () => {
+        expect(findButton().exists()).toBe(false);
+      });
+
+      it('calls health checks query', () => {
+        expect(mockGetHealthCheckHandler).toHaveBeenCalled();
+      });
+    });
+
+    describe('when both duoWorkflowStatusCheck and remoteFlowsEnabled are enabled', () => {
+      beforeEach(async () => {
+        await createComponent();
+      });
+
+      it('renders button with correct props', () => {
+        expect(findButton().props('category')).toBe('primary');
+        expect(findButton().props('icon')).toBe('tanuki-ai');
+        expect(findButton().props('size')).toBe('small');
+        expect(findButton().props('variant')).toBe('default');
+        expect(findButton().props('loading')).toBe(false);
+        expect(findButton().attributes('title')).toBe(defaultProps.hoverMessage);
+        expect(findButton().text()).toBe(defaultProps.title);
+      });
+    });
+
+    describe('when projectPath is empty', () => {
+      beforeEach(async () => {
+        await createComponent({ projectPath: '' });
+      });
+
+      it('does not render button', () => {
+        expect(findButton().exists()).toBe(false);
+      });
+
+      it('does not call health checks query', () => {
+        expect(mockGetHealthCheckHandler).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when duoWorkflowStatusCheck is enabled with remoteFlowsEnabled but projectId is missing', () => {
+      beforeEach(async () => {
+        mockGetHealthCheckHandler = jest.fn().mockResolvedValue({
+          data: {
+            project: {
+              id: null,
+              duoWorkflowStatusCheck: {
+                enabled: true,
+                remoteFlowsEnabled: true,
+              },
+            },
+          },
+        });
+        await createComponent();
+      });
+
+      it('does not render button', () => {
+        expect(findButton().exists()).toBe(false);
+      });
     });
   });
 
   describe('loading state', () => {
-    beforeEach(() => {
-      createComponent();
+    beforeEach(async () => {
+      await createComponent();
     });
 
     describe('when button is clicked', () => {
@@ -113,13 +263,18 @@ describe('DuoWorkflowAction component', () => {
       goal: defaultProps.goal,
       workflow_definition: defaultProps.workflowDefinition,
       agent_privileges: defaultProps.agentPrivileges,
+      additional_context: [],
     };
+
+    beforeEach(async () => {
+      await createComponent();
+    });
 
     describe('when the goal fails to match the promptValidatorRegex', () => {
       const invalidGoal = 'InvalidPath';
 
-      beforeEach(() => {
-        createComponent({ goal: invalidGoal, promptValidatorRegex: /.*[Jj]enkinsfile.*/ });
+      beforeEach(async () => {
+        await createComponent({ goal: invalidGoal, promptValidatorRegex: /.*[Jj]enkinsfile.*/ });
         findButton().vm.$emit('click');
       });
 
@@ -136,8 +291,8 @@ describe('DuoWorkflowAction component', () => {
     describe('when the goal matches the promptVaidatorRegex', () => {
       const validGoal = 'Jenkinsfile';
 
-      beforeEach(() => {
-        createComponent({ goal: validGoal, promptValidatorRegex: /.*[Jj]enkinsfile.*/ });
+      beforeEach(async () => {
+        await createComponent({ goal: validGoal, promptValidatorRegex: /.*[Jj]enkinsfile.*/ });
         findButton().vm.$emit('click');
       });
 
@@ -149,7 +304,6 @@ describe('DuoWorkflowAction component', () => {
 
     describe('when button is clicked', () => {
       beforeEach(async () => {
-        createComponent();
         findButton().vm.$emit('click');
         await waitForPromises();
       });
@@ -159,18 +313,130 @@ describe('DuoWorkflowAction component', () => {
       });
     });
 
-    describe('when currentRef is provided', () => {
-      beforeEach(async () => {
-        createComponent({}, { currentRef });
+    describe('additionalContext handling', () => {
+      describe('when additionalContext is provided', () => {
+        const additionalContext = [
+          {
+            Category: 'agent_user_environment',
+            Content: "{'merge_request_url': 'test.com'}",
+            Metadata: '{}',
+          },
+          {
+            Category: 'file_content',
+            Content: 'pipeline content',
+            Metadata: '{"type": "jenkins"}',
+          },
+        ];
 
-        findButton().vm.$emit('click');
-        await waitForPromises();
+        beforeEach(async () => {
+          await createComponent({ additionalContext });
+
+          findButton().vm.$emit('click');
+          await waitForPromises();
+        });
+
+        it('includes additional_context array in the request params', () => {
+          expect(axios.post).toHaveBeenCalledWith(duoWorkflowInvokePath, {
+            ...expectedRequestData,
+            additional_context: additionalContext,
+          });
+        });
       });
 
-      it('includes source_branch in the request params', () => {
-        expect(axios.post).toHaveBeenCalledWith(duoWorkflowInvokePath, {
-          ...expectedRequestData,
-          source_branch: currentRef,
+      describe('when additionalContext is an empty array', () => {
+        const additionalContext = [];
+
+        beforeEach(async () => {
+          await createComponent({ additionalContext });
+
+          findButton().vm.$emit('click');
+          await waitForPromises();
+        });
+
+        it('includes empty additional_context array in the request params', () => {
+          expect(axios.post).toHaveBeenCalledWith(duoWorkflowInvokePath, {
+            ...expectedRequestData,
+            additional_context: [],
+          });
+        });
+      });
+
+      describe('when additionalContext is not provided', () => {
+        beforeEach(async () => {
+          await createComponent();
+
+          findButton().vm.$emit('click');
+          await waitForPromises();
+        });
+
+        it('includes empty array as additional_context in the request params', () => {
+          expect(axios.post).toHaveBeenCalledWith(duoWorkflowInvokePath, {
+            ...expectedRequestData,
+            additional_context: [],
+          });
+        });
+      });
+    });
+
+    describe('source branch handling', () => {
+      describe('when currentRef is provided', () => {
+        beforeEach(async () => {
+          await createComponent({}, { currentRef });
+
+          findButton().vm.$emit('click');
+          await waitForPromises();
+        });
+
+        it('includes currentRef as source_branch in the request params', () => {
+          expect(axios.post).toHaveBeenCalledWith(duoWorkflowInvokePath, {
+            ...expectedRequestData,
+            source_branch: currentRef,
+          });
+        });
+      });
+
+      describe('when sourceBranch prop is provided', () => {
+        beforeEach(async () => {
+          await createComponent({ sourceBranch });
+
+          findButton().vm.$emit('click');
+          await waitForPromises();
+        });
+
+        it('includes sourceBranch as source_branch in the request params', () => {
+          expect(axios.post).toHaveBeenCalledWith(duoWorkflowInvokePath, {
+            ...expectedRequestData,
+            source_branch: sourceBranch,
+          });
+        });
+      });
+
+      describe('when both currentRef and sourceBranch are provided', () => {
+        beforeEach(async () => {
+          await createComponent({ sourceBranch }, { currentRef });
+
+          findButton().vm.$emit('click');
+          await waitForPromises();
+        });
+
+        it('prioritizes sourceBranch over currentRef', () => {
+          expect(axios.post).toHaveBeenCalledWith(duoWorkflowInvokePath, {
+            ...expectedRequestData,
+            source_branch: sourceBranch,
+          });
+        });
+      });
+
+      describe('when neither currentRef nor sourceBranch are provided', () => {
+        beforeEach(async () => {
+          await createComponent();
+
+          findButton().vm.$emit('click');
+          await waitForPromises();
+        });
+
+        it('does not include source_branch in the request params', () => {
+          expect(axios.post).toHaveBeenCalledWith(duoWorkflowInvokePath, expectedRequestData);
         });
       });
     });
@@ -178,7 +444,6 @@ describe('DuoWorkflowAction component', () => {
     describe('when request succeeds', () => {
       describe('side effects', () => {
         beforeEach(async () => {
-          createComponent();
           findButton().vm.$emit('click');
           await waitForPromises();
         });
@@ -192,23 +457,8 @@ describe('DuoWorkflowAction component', () => {
         });
       });
 
-      describe('when there are no projectPath prop', () => {
-        beforeEach(async () => {
-          createComponent({ projectPath: null });
-          findButton().vm.$emit('click');
-          await waitForPromises();
-        });
-
-        it('calls createAlert without messageLinks', () => {
-          expect(createAlert).toHaveBeenCalledWith(
-            expect.objectContaining({ message: 'Flow started successfully.', messageLinks: {} }),
-          );
-        });
-      });
-
       describe('when there is a projectPath prop', () => {
         beforeEach(async () => {
-          createComponent();
           findButton().vm.$emit('click');
           await waitForPromises();
         });
@@ -233,7 +483,6 @@ describe('DuoWorkflowAction component', () => {
 
       beforeEach(async () => {
         axios.post.mockRejectedValue(error);
-        createComponent();
         findButton().vm.$emit('click');
         await waitForPromises();
       });

@@ -47,7 +47,7 @@ module EE
           attr_reader :pipeline_policy_context, :source_branch
 
           def has_pipeline_execution_policies_defined?
-            pipeline_policy_context&.has_execution_policy_pipelines?
+            pipeline_policy_context&.pipeline_execution_context&.has_execution_policy_pipelines?
           end
 
           def has_applicable_scan_execution_policies_defined?
@@ -95,7 +95,7 @@ module EE
           end
 
           def applicable_for_branch?(service, policy)
-            applicable_branches = service.scan_execution_branches(policy[:rules])
+            applicable_branches = service.scan_execution_branches(policy[:rules], source_branch)
 
             source_branch.in?(applicable_branches)
           end

@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe Ai::Catalog::Agents::CreateService, feature_category: :workflow_catalog do
+  include Ai::Catalog::TestHelpers
+
   let_it_be(:maintainer) { create(:user) }
   let_it_be(:project) { create(:project, maintainers: maintainer) }
 
@@ -12,6 +14,7 @@ RSpec.describe Ai::Catalog::Agents::CreateService, feature_category: :workflow_c
       name: 'Agent',
       description: 'Description',
       public: true,
+      release: true,
       tools: [Ai::Catalog::BuiltInTool.find(1)],
       system_prompt: 'A',
       user_prompt: 'B'
@@ -20,7 +23,11 @@ RSpec.describe Ai::Catalog::Agents::CreateService, feature_category: :workflow_c
 
   subject(:response) { described_class.new(project: project, current_user: user, params: params).execute }
 
-  describe '#execute' do
+  before do
+    enable_ai_catalog
+  end
+
+  describe '#execute', :freeze_time do
     shared_examples 'an error response' do |errors|
       it 'returns an error response' do
         expect(response).to be_error
@@ -54,9 +61,10 @@ RSpec.describe Ai::Catalog::Agents::CreateService, feature_category: :workflow_c
         public: true,
         item_type: Ai::Catalog::Item::AGENT_TYPE.to_s
       )
-      expect(item.versions.first).to have_attributes(
+      expect(item.latest_version).to have_attributes(
         schema_version: 1,
         version: '1.0.0',
+        release_date: Time.zone.now,
         definition: {
           system_prompt: params[:system_prompt],
           tools: [1],
@@ -71,8 +79,21 @@ RSpec.describe Ai::Catalog::Agents::CreateService, feature_category: :workflow_c
        .with(user: user, project: project, additional_properties: { label: 'agent' })
        .and increment_usage_metrics(
          'redis_hll_counters.count_distinct_user_id_from_create_ai_catalog_item_weekly',
-         'redis_hll_counters.count_distinct_user_id_from_create_ai_catalog_item_monthly'
+         'redis_hll_counters.count_distinct_user_id_from_create_ai_catalog_item_monthly',
+         'counts.count_total_create_ai_catalog_item'
        )
+    end
+
+    context 'when the version is not being released' do
+      let(:params) { super().merge(release: false) }
+
+      it 'creates a draft version' do
+        expect { response }.to change { Ai::Catalog::ItemVersion.count }
+
+        item = Ai::Catalog::Item.last
+
+        expect(item.latest_version).to be_draft
+      end
     end
 
     context 'when there is a validation issue' do
@@ -80,7 +101,7 @@ RSpec.describe Ai::Catalog::Agents::CreateService, feature_category: :workflow_c
         params[:name] = nil
       end
 
-      it_behaves_like 'an error response', ["Name can't be blank", 'Versions is invalid']
+      it_behaves_like 'an error response', ["Name can't be blank"]
     end
 
     context 'when user is a developer' do

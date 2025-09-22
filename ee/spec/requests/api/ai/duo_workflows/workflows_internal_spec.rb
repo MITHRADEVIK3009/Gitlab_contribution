@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_workflow do
+RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :agent_foundations do
   include HttpBasicAuthHelpers
 
   let_it_be(:ai_settings) { create(:namespace_ai_settings, duo_workflow_mcp_enabled: true) }
@@ -13,6 +13,8 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
   let_it_be(:duo_workflow_service_url) { 'duo-workflow-service.example.com:50052' }
   let_it_be(:ai_workflows_oauth_token) { create(:oauth_access_token, user: user, scopes: [:ai_workflows]) }
 
+  let_it_be(:ai_catalog_item_version) { create(:ai_catalog_item_version) }
+
   let(:workflow) do
     create(
       :duo_workflows_workflow,
@@ -20,6 +22,7 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
       workflow_definition: workflow_definition,
       pre_approved_agent_privileges: [Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES],
       agent_privileges: [Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES],
+      ai_catalog_item_version_id: ai_catalog_item_version.id,
       **container_params
     )
   end
@@ -36,9 +39,9 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
 
   describe 'POST /ai/duo_workflows/workflows/:id/checkpoints' do
     let(:current_time) { Time.current }
-    let(:thread_ts) { current_time.to_s }
-    let(:later_thread_ts) { (current_time + 1.second).to_s }
-    let(:parent_ts) { (current_time - 1.second).to_s }
+    let(:thread_ts) { Gitlab::Utils.uuid_v7 }
+    let(:later_thread_ts) { Gitlab::Utils.uuid_v7 }
+    let(:parent_ts) { Gitlab::Utils.uuid_v7 }
     let(:checkpoint) { { key: 'value' } }
     let(:metadata) { { key: 'value' } }
     let(:params) { { thread_ts: thread_ts, checkpoint: checkpoint, parent_ts: parent_ts, metadata: metadata } }
@@ -53,8 +56,14 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
         expect(response).to have_gitlab_http_status(:created)
       end.to change { workflow.reload.checkpoints.count }.by(2)
 
-      expect(json_response['id']).to eq(Ai::DuoWorkflows::Checkpoint.last.id.first)
       expect(Ai::DuoWorkflows::Checkpoint.distinct.pluck('project_id')).to eq([project.id])
+
+      checkpoint = Ai::DuoWorkflows::Checkpoint.last
+      expect(json_response).to eq({
+        'id' => checkpoint.id.first,
+        'parent_ts' => checkpoint.parent_ts,
+        'thread_ts' => checkpoint.thread_ts
+      })
     end
 
     context 'with namespace-level chat workflow' do
@@ -62,6 +71,8 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
       let(:container_params) { { namespace_id: group.id } }
 
       it 'has correct attributes in checkpoint records' do
+        expect(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :agentic_chat).and_return(true)
+
         post api(path, user), params: params
 
         expect(response).to have_gitlab_http_status(:created)
@@ -168,6 +179,8 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
       let(:container_params) { { namespace_id: group.id } }
 
       it 'allows updating a workflow' do
+        expect(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :agentic_chat).and_return(true)
+
         post api(path, user), params: params
 
         expect(response).to have_gitlab_http_status(:success)
@@ -264,6 +277,8 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
         let(:container_params) { { namespace_id: group.id } }
 
         it 'allows updating a workflow' do
+          expect(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :agentic_chat).and_return(true)
+
           post api(path, user), params: params
 
           created_event = Ai::DuoWorkflows::Event.last
@@ -413,7 +428,7 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
     before do
       allow(Gitlab::AiGateway)
         .to receive(:public_headers)
-        .with(user: user, service_name: :duo_workflow)
+        .with(user: user, ai_feature_name: :duo_workflow, unit_primitive_name: :duo_workflow_execute_workflow)
         .and_return({ 'x-gitlab-enabled-feature-flags' => 'test-feature' })
     end
 
@@ -431,6 +446,7 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
       expect(json_response['mcp_enabled']).to be(true)
       expect(json_response['gitlab_url']).to eq(Gitlab.config.gitlab.url)
       expect(json_response['status']).to eq("created")
+      expect(json_response['ai_catalog_item_version_id']).to eq(ai_catalog_item_version.id)
       expect(response.headers['X-Gitlab-Enabled-Feature-Flags']).to include('test-feature')
     end
 
@@ -454,7 +470,8 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
 
       before do
         allow(Gitlab::AiGateway).to receive(:public_headers)
-          .with(user: service_account, service_name: :duo_workflow)
+          .with(user: service_account, ai_feature_name: :duo_workflow,
+            unit_primitive_name: :duo_workflow_execute_workflow)
           .and_return({})
       end
 
@@ -534,6 +551,29 @@ RSpec.describe API::Ai::DuoWorkflows::WorkflowsInternal, feature_category: :duo_
 
         expect(response).to have_gitlab_http_status(:forbidden)
       end
+    end
+  end
+
+  describe 'POST /ai/duo_workflows/revoke_token' do
+    let(:path) { "/ai/duo_workflows/revoke_token" }
+
+    it 'returns error when service response is error' do
+      allow_next_instance_of(::Ai::DuoWorkflows::RevokeTokenService) do |service|
+        allow(service).to receive(:execute).and_return(ServiceResponse.error(reason: :bad_request,
+          message: 'Cannot revoke token'))
+      end
+
+      post api(path, oauth_access_token: ai_workflows_oauth_token), params: { token: ai_workflows_oauth_token.token }
+      expect(response).to have_gitlab_http_status(:bad_request)
+    end
+
+    it 'returns success when service response is success' do
+      allow_next_instance_of(::Ai::DuoWorkflows::RevokeTokenService) do |service|
+        allow(service).to receive(:execute).and_return(ServiceResponse.success(message: 'Token revoked'))
+      end
+
+      post api(path, oauth_access_token: ai_workflows_oauth_token), params: { token: ai_workflows_oauth_token.token }
+      expect(response).to have_gitlab_http_status(:success)
     end
   end
 end

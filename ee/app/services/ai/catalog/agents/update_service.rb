@@ -3,46 +3,38 @@
 module Ai
   module Catalog
     module Agents
-      class UpdateService < Ai::Catalog::BaseService
-        def initialize(project:, current_user:, params:)
-          @agent = params[:agent]
-          super
-        end
+      class UpdateService < Items::BaseUpdateService
+        extend Gitlab::Utils::Override
 
-        def execute
-          return error_no_permissions(payload: payload) unless allowed?
-          return error('Agent not found', payload: payload) unless valid_agent?
-
-          agent_params = params.slice(:name, :description, :public)
-
-          version_params = params.slice(:system_prompt, :tools, :user_prompt).stringify_keys
-          version_params['tools']&.map!(&:id)
-
-          agent.assign_attributes(agent_params)
-
-          latest_version = agent.latest_version
-          latest_version.definition = latest_version.definition.merge(version_params)
-          latest_version.schema_version = Ai::Catalog::ItemVersion::AGENT_SCHEMA_VERSION if latest_version.changed?
-
-          # Changes to the agent record are also saved through latest_version
-          if latest_version.save
-            track_ai_item_events('update_ai_catalog_item', agent.item_type)
-            return ServiceResponse.success(payload: payload)
-          end
-
-          error(latest_version.errors.full_messages, payload: payload)
-        end
+        DEFINITION_ATTRIBUTES = %i[system_prompt tools user_prompt].freeze
 
         private
 
-        attr_reader :agent
-
-        def valid_agent?
-          agent && agent.agent?
+        override :validate_item
+        def validate_item
+          error('Agent not found') unless item && item.agent?
         end
 
-        def payload
-          { item: agent }
+        override :build_version_params
+        def build_version_params(latest_version)
+          definition_params = params.slice(*DEFINITION_ATTRIBUTES).stringify_keys
+          return {} if definition_params.empty?
+
+          definition_params['tools']&.map!(&:id)
+
+          {
+            definition: latest_version.definition.merge(definition_params)
+          }
+        end
+
+        override :save_item
+        def save_item
+          item.save
+        end
+
+        override :latest_schema_version
+        def latest_schema_version
+          Ai::Catalog::ItemVersion::AGENT_SCHEMA_VERSION
         end
       end
     end

@@ -1,6 +1,6 @@
 ---
-stage: Create
-group: Import
+stage: Plan
+group: Project Management
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Slack notifications (deprecated)
 ---
@@ -45,7 +45,7 @@ to control GitLab from Slack. Slash commands are configured separately.
 {{< /history >}}
 
 1. On the left sidebar, select **Search or go to** and find your project.
-1. Select **Settings > Integrations**.
+1. Select **Settings** > **Integrations**.
 1. Select **Slack notifications**.
 1. Under **Enable integration**, select the **Active** checkbox.
 1. In the **Trigger** section, select the checkboxes for each type of GitLab

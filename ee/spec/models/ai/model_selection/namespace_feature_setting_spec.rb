@@ -253,6 +253,37 @@ RSpec.describe Ai::ModelSelection::NamespaceFeatureSetting, feature_category: :"
       end
     end
 
+    describe '.enabled_features_for with duo_agent_platform feature flag' do
+      let(:namespace) { create(:group) }
+
+      before do
+        stub_feature_flags(ai_model_switching: true)
+        namespace.namespace_settings.update!(experiment_features_enabled: true)
+      end
+
+      context 'when duo_agent_platform_model_selection feature flag is enabled' do
+        before do
+          stub_feature_flags(duo_agent_platform_model_selection: true)
+        end
+
+        it 'includes duo_agent_platform in enabled features' do
+          enabled_features = described_class.enabled_features_for(namespace)
+          expect(enabled_features.keys).to include(:duo_agent_platform)
+        end
+      end
+
+      context 'when duo_agent_platform_model_selection feature flag is disabled' do
+        before do
+          stub_feature_flags(duo_agent_platform_model_selection: false)
+        end
+
+        it 'excludes duo_agent_platform from enabled features' do
+          enabled_features = described_class.enabled_features_for(namespace)
+          expect(enabled_features.keys).not_to include(:duo_agent_platform)
+        end
+      end
+    end
+
     context 'when a namespace has the default model selected' do
       let(:namespace_ids) { [namespace2_id] }
 
@@ -298,6 +329,38 @@ RSpec.describe Ai::ModelSelection::NamespaceFeatureSetting, feature_category: :"
 
       it 'returns false' do
         expect(ai_feature_setting.set_to_gitlab_default?).to be(false)
+      end
+    end
+  end
+
+  describe '#pinned_model?' do
+    context 'when offered_model_ref is nil' do
+      subject(:pinned_model?) do
+        build(:ai_namespace_feature_setting, offered_model_ref: nil, namespace: group).pinned_model?
+      end
+
+      it 'returns false' do
+        expect(pinned_model?).to be(false)
+      end
+    end
+
+    context 'when offered_model_ref is an empty string' do
+      subject(:pinned_model?) do
+        build(:ai_namespace_feature_setting, offered_model_ref: '', namespace: group).pinned_model?
+      end
+
+      it 'returns false' do
+        expect(pinned_model?).to be(false)
+      end
+    end
+
+    context 'when offered_model_ref has a value' do
+      subject(:pinned_model?) do
+        build(:ai_namespace_feature_setting, offered_model_ref: 'claude_sonnet_3_7', namespace: group).pinned_model?
+      end
+
+      it 'returns true' do
+        expect(pinned_model?).to be(true)
       end
     end
   end

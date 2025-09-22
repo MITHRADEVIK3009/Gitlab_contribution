@@ -27,7 +27,7 @@ module Security
 
     partitioned_by :partition_number,
       strategy: :sliding_list,
-      next_partition_if: ->(partition) { partition_full?(partition) },
+      next_partition_if: ->(partition) { partition_full?(partition) || oldest_record_stale?(partition) },
       detach_partition_if: ->(partition) { detach_partition?(partition.value) }
 
     belongs_to :scan, inverse_of: :findings, optional: false
@@ -76,6 +76,14 @@ module Security
     scope :by_partition_number, ->(partition_number) { where(partition_number: partition_number) }
     scope :by_project_id_and_pipeline_ids, ->(project_id, pipeline_ids) do
       joins(:scan).merge(Security::Scan.succeeded.by_project(project_id).by_pipeline_ids(pipeline_ids))
+    end
+    scope :by_project_id_and_uuid, ->(project_id, partition_numbers, uuid) do
+      relation = joins(:scan)
+        .merge(Security::Scan.by_project(project_id))
+        .by_uuid(uuid)
+      # if there is no partition number, fall back on scanning all partitions
+      partitions = Array(partition_numbers).presence
+      partitions ? relation.where(partition_number: partitions) : relation
     end
     scope :by_state, ->(states) do
       states = Array(states).map(&:to_s)
@@ -181,6 +189,20 @@ module Security
         partition.data_size >= MAX_PARTITION_SIZE
       end
 
+      def oldest_record_stale?(partition)
+        oldest_record_in_partition = oldest_record_in_partition(partition)
+
+        oldest_record_in_partition.present? &&
+          oldest_record_in_partition.scan.created_at < Security::Scan.stale_after.ago
+      end
+
+      def oldest_record_in_partition(partition)
+        by_partition_number(partition.value)
+          .with_scan
+          .order(:id)
+          .take
+      end
+
       def detach_partition?(partition_number)
         last_finding_in_partition(partition_number)&.scan&.findings_can_be_purged?
       end
@@ -188,7 +210,9 @@ module Security
       # It is possible that this logic gets called before the `security_findings` table
       # becomes partitioned, therefore, we return the default column value if there is no partition yet.
       def active_partition_number
-        active_partition&.value || column_defaults['partition_number']
+        Gitlab::Database::SharedModel.using_connection(connection) do
+          active_partition&.value || column_defaults['partition_number']
+        end
       end
 
       def distinct_uuids
@@ -244,6 +268,7 @@ module Security
     ensure
       @symbolized_finding_data = nil
     end
+    alias_method :raw_metadata=, :finding_data=
 
     # Defines methods for the keys exist in `finding_data` to support the same
     # interface with `Vulnerabilities::Finding` model as these methods are used

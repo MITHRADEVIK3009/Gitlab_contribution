@@ -3,6 +3,7 @@ import { uniqueId } from 'lodash';
 import { GlButton, GlForm, GlFormFields, GlFormTextarea } from '@gitlab/ui';
 import { s__ } from '~/locale';
 import { MAX_LENGTH_PROMPT } from 'ee/ai/catalog/constants';
+import ClipboardButton from '~/vue_shared/components/clipboard_button.vue';
 import { AI_CATALOG_AGENTS_ROUTE } from '../router/constants';
 import { createFieldValidators } from '../utils';
 import AiCatalogFormButtons from './ai_catalog_form_buttons.vue';
@@ -11,6 +12,7 @@ export default {
   name: 'AiCatalogAgentRunForm',
   components: {
     AiCatalogFormButtons,
+    ClipboardButton,
     GlButton,
     GlForm,
     GlFormFields,
@@ -42,21 +44,18 @@ export default {
   },
   methods: {
     onSubmit() {
-      this.$emit('submit', this.formValues);
+      const transformedValues = {
+        userPrompt: this.formValues.userPrompt.trim(),
+      };
+      this.$emit('submit', transformedValues);
     },
   },
   fields: {
     userPrompt: {
-      label: s__('AICatalog|User Prompt'),
       validators: createFieldValidators({
-        requiredLabel: s__('AICatalog|User Prompt is required.'),
+        requiredLabel: s__('AICatalog|User prompt is required.'),
         maxLength: MAX_LENGTH_PROMPT,
       }),
-      groupAttrs: {
-        labelDescription: s__(
-          'AICatalog|Provide instructions or context that will be included for this run.',
-        ),
-      },
     },
   },
   indexRoute: AI_CATALOG_AGENTS_ROUTE,
@@ -64,8 +63,29 @@ export default {
 </script>
 
 <template>
-  <gl-form :id="formId" @submit.prevent="onSubmit">
-    <gl-form-fields v-model="formValues" :form-id="formId" :fields="$options.fields">
+  <gl-form :id="formId">
+    <gl-form-fields
+      v-model="formValues"
+      :form-id="formId"
+      :fields="$options.fields"
+      @submit="onSubmit"
+    >
+      <template #group(userPrompt)-label>
+        {{ s__('AICatalog|User prompt') }}
+        <div class="label-description">
+          <div class="gl-flex gl-justify-between gl-gap-1">
+            {{
+              s__('AICatalog|Provide instructions or context that will be included for this run.')
+            }}
+            <clipboard-button
+              :text="formValues.userPrompt"
+              :title="s__('AICatalog|Copy user prompt')"
+              category="secondary"
+              size="small"
+            />
+          </div>
+        </div>
+      </template>
       <template #input(userPrompt)="{ id, input, value, blur, validation }">
         <gl-form-textarea
           :id="id"
@@ -86,15 +106,15 @@ export default {
     </gl-form-fields>
     <ai-catalog-form-buttons :is-disabled="isSubmitting" :index-route="$options.indexRoute">
       <gl-button
-        class="js-no-auto-disable"
+        class="js-no-auto-disable gl-w-full sm:gl-w-auto"
         type="submit"
         variant="confirm"
         category="primary"
         data-testid="agent-run-form-submit-button"
+        icon="play"
         :loading="isSubmitting"
       >
-        <!-- eslint-disable-next-line @gitlab/vue-require-i18n-strings -->
-        {{ s__('AICatalog|Run') }} (Coming soon)
+        {{ s__('AICatalog|Run') }}
       </gl-button>
     </ai-catalog-form-buttons>
   </gl-form>

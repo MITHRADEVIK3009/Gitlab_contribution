@@ -44,6 +44,9 @@ export default {
     },
   },
   computed: {
+    canEdit() {
+      return Boolean(this.activeItem?.userPermissions?.adminAiCatalogItem && this.editRoute);
+    },
     getDrawerHeight() {
       return `calc(${getContentWrapperHeight()} + var(--top-bar-height))`;
     },
@@ -52,6 +55,9 @@ export default {
     },
     detailsComponent() {
       return DETAILS_COMPONENT_MAP[this.activeItem.itemType];
+    },
+    projectName() {
+      return this.activeItem?.project?.name;
     },
   },
   DRAWER_Z_INDEX,
@@ -67,12 +73,12 @@ export default {
     @close="$emit('close')"
   >
     <template #title>
-      <div class="gl-text gl-flex gl-w-full gl-items-center gl-gap-x-4 xl:gl-px-4">
+      <div class="gl-flex gl-w-full gl-items-center gl-gap-x-4 xl:gl-px-4">
         <h2 class="gl-m-0">
           {{ activeItem.name }}
         </h2>
         <gl-button
-          v-if="editRoute"
+          v-if="canEdit"
           v-gl-tooltip
           :to="{ name: editRoute, params: { id: activeItemId } }"
           :title="s__('AICatalog|Edit')"
@@ -86,6 +92,10 @@ export default {
     <template #default>
       <div class="xl:!gl-px-6" data-testid="ai-catalog-item-drawer-content">
         <dl>
+          <template v-if="projectName">
+            <dt>{{ s__('AICatalog|Project') }}</dt>
+            <dd>{{ projectName }}</dd>
+          </template>
           <dt>{{ s__('AICatalog|Description') }}</dt>
           <dd>{{ activeItem.description }}</dd>
           <gl-loading-icon v-if="isItemDetailsLoading" size="lg" class="gl-my-5" />

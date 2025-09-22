@@ -9,8 +9,10 @@ import CreateWorkItemModal from '~/work_items/components/create_work_item_modal.
 import WorkItemsListApp from '~/work_items/pages/work_items_list_app.vue';
 import EEWorkItemsListApp from 'ee/work_items/pages/work_items_list_app.vue';
 import {
+  CREATION_CONTEXT_LIST_ROUTE,
   WORK_ITEM_TYPE_NAME_EPIC,
   WORK_ITEM_TYPE_NAME_ISSUE,
+  WORK_ITEM_TYPE_NAME_TASK,
   CUSTOM_FIELDS_TYPE_MULTI_SELECT,
   CUSTOM_FIELDS_TYPE_SINGLE_SELECT,
 } from '~/work_items/constants';
@@ -25,9 +27,12 @@ import {
   TOKEN_TITLE_HEALTH,
   TOKEN_TYPE_STATUS,
   TOKEN_TITLE_STATUS,
+  TOKEN_TYPE_ITERATION,
+  TOKEN_TITLE_ITERATION,
 } from 'ee/vue_shared/components/filtered_search_bar/constants';
 import { describeSkipVue3, SkipReason } from 'helpers/vue3_conditional';
 import namespaceCustomFieldsQuery from 'ee/vue_shared/components/filtered_search_bar/queries/custom_field_names.query.graphql';
+import searchIterationsQuery from 'ee/issues/list/queries/search_iterations.query.graphql';
 import WorkItemStatusToken from 'ee/vue_shared/components/filtered_search_bar/tokens/work_item_status_token.vue';
 import { mockNamespaceCustomFieldsResponse } from 'ee_jest/vue_shared/components/filtered_search_bar/mock_data';
 
@@ -37,13 +42,29 @@ const skipReason = new SkipReason({
   issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/478775',
 });
 
+const mockIterationsResponse = {
+  data: {
+    project: {
+      iterations: {
+        nodes: [
+          { id: 'gid://gitlab/Iteration/1', title: 'Iteration 1' },
+          { id: 'gid://gitlab/Iteration/2', title: 'Iteration 2' },
+        ],
+      },
+    },
+  },
+};
+
 describeSkipVue3(skipReason, () => {
   /** @type {import('helpers/vue_test_utils_helper').ExtendedWrapper} */
   let wrapper;
 
   Vue.use(VueApollo);
 
-  const customFieldsQueryHandler = jest.fn().mockResolvedValue(mockNamespaceCustomFieldsResponse);
+  const baseCustomFieldsQueryHandler = jest
+    .fn()
+    .mockResolvedValue(mockNamespaceCustomFieldsResponse);
+  const iterationsQueryHandler = jest.fn().mockResolvedValue(mockIterationsResponse);
 
   const findCreateWorkItemModal = () => wrapper.findComponent(CreateWorkItemModal);
   const findListEmptyState = () => wrapper.findComponent(EmptyStateWithAnyIssues);
@@ -59,19 +80,25 @@ describeSkipVue3(skipReason, () => {
     hasIssueWeightsFeature = false,
     hasIssuableHealthStatusFeature = false,
     hasCustomFieldsFeature = true,
+    hasIterationsFeature = false,
+    hasStatusFeature = true,
     showNewWorkItem = true,
     isGroup = true,
     workItemType = WORK_ITEM_TYPE_NAME_EPIC,
     props = {},
-    hasStatusFeature = true,
+    customFieldsQueryHandler = baseCustomFieldsQueryHandler,
   } = {}) => {
     wrapper = shallowMountExtended(EEWorkItemsListApp, {
-      apolloProvider: createMockApollo([[namespaceCustomFieldsQuery, customFieldsQueryHandler]]),
+      apolloProvider: createMockApollo([
+        [namespaceCustomFieldsQuery, customFieldsQueryHandler],
+        [searchIterationsQuery, iterationsQueryHandler],
+      ]),
       provide: {
         hasEpicsFeature,
         hasCustomFieldsFeature,
         hasIssueWeightsFeature,
         hasIssuableHealthStatusFeature,
+        hasIterationsFeature,
         showNewWorkItem,
         isGroup,
         workItemType,
@@ -111,8 +138,8 @@ describeSkipVue3(skipReason, () => {
     it('passes the right props to modal when hasEpicsFeature is true', () => {
       mountComponent({ hasEpicsFeature: true, showNewWorkItem: true });
 
-      expect(findCreateWorkItemModal().exists()).toBe(true);
       expect(findCreateWorkItemModal().props()).toMatchObject({
+        creationContext: CREATION_CONTEXT_LIST_ROUTE,
         isGroup: true,
         preselectedWorkItemType: WORK_ITEM_TYPE_NAME_EPIC,
       });
@@ -186,16 +213,39 @@ describeSkipVue3(skipReason, () => {
 
     describe('custom fields', () => {
       const mockCustomFields = mockNamespaceCustomFieldsResponse.data.namespace.customFields.nodes;
-      const allowedFields = mockCustomFields.filter(
+      const epicListAllowedFields = mockCustomFields.filter(
         (field) =>
           [CUSTOM_FIELDS_TYPE_SINGLE_SELECT, CUSTOM_FIELDS_TYPE_MULTI_SELECT].includes(
             field.fieldType,
           ) && field.workItemTypes.some((type) => type.name === WORK_ITEM_TYPE_NAME_EPIC),
       );
+      const issueListAllowedFields = mockCustomFields.filter(
+        (field) =>
+          [CUSTOM_FIELDS_TYPE_SINGLE_SELECT, CUSTOM_FIELDS_TYPE_MULTI_SELECT].includes(
+            field.fieldType,
+          ) &&
+          field.workItemTypes.some(
+            (type) =>
+              type.name === WORK_ITEM_TYPE_NAME_ISSUE || type.name === WORK_ITEM_TYPE_NAME_TASK,
+          ),
+      );
       const findCustomFieldTokens = () =>
         findWorkItemsListApp()
           .props('eeSearchTokens')
           .filter((token) => token.type.startsWith(TOKEN_TYPE_CUSTOM_FIELD));
+
+      const getExpectedTokens = (fields) => {
+        return fields.map((field) => ({
+          type: `${TOKEN_TYPE_CUSTOM_FIELD}[${field.id.split('/').pop()}]`,
+          title: field.name,
+          icon: 'multiple-choice',
+          field,
+          fullPath: 'gitlab-org',
+          token: expect.any(Function),
+          operators: OPERATORS_IS,
+          unique: field.fieldType !== CUSTOM_FIELDS_TYPE_MULTI_SELECT,
+        }));
+      };
 
       it('excludes custom field tokens when feature is disabled', async () => {
         mountComponent({ hasCustomFieldsFeature: false });
@@ -204,7 +254,7 @@ describeSkipVue3(skipReason, () => {
         const customFieldTokens = findCustomFieldTokens();
 
         expect(customFieldTokens).toHaveLength(0);
-        expect(customFieldsQueryHandler).not.toHaveBeenCalled(); // Verify query was skipped
+        expect(baseCustomFieldsQueryHandler).not.toHaveBeenCalled(); // Verify query was skipped
       });
 
       it('includes custom field tokens when feature is enabled', async () => {
@@ -220,7 +270,7 @@ describeSkipVue3(skipReason, () => {
         mountComponent();
         await waitForPromises();
 
-        expect(customFieldsQueryHandler).toHaveBeenCalledWith({
+        expect(baseCustomFieldsQueryHandler).toHaveBeenCalledWith({
           fullPath: 'gitlab-org',
           active: true,
         });
@@ -230,20 +280,30 @@ describeSkipVue3(skipReason, () => {
         mountComponent();
         await waitForPromises();
 
-        const expectedTokens = allowedFields.map((field) => ({
-          type: `${TOKEN_TYPE_CUSTOM_FIELD}[${field.id.split('/').pop()}]`,
-          title: field.name,
-          icon: 'multiple-choice',
-          field,
-          fullPath: 'gitlab-org',
-          token: expect.any(Function),
-          operators: OPERATORS_IS,
-          unique: field.fieldType !== CUSTOM_FIELDS_TYPE_MULTI_SELECT,
-        }));
-
         expect(findWorkItemsListApp().props('eeSearchTokens')).toHaveLength(2);
-        expect(findWorkItemsListApp().props('eeSearchTokens')[0]).toMatchObject(expectedTokens[0]);
-        expect(findWorkItemsListApp().props('eeSearchTokens')[1]).toMatchObject(expectedTokens[1]);
+        expect(findWorkItemsListApp().props('eeSearchTokens')[0]).toMatchObject(
+          getExpectedTokens(epicListAllowedFields)[0],
+        );
+        expect(findWorkItemsListApp().props('eeSearchTokens')[1]).toMatchObject(
+          getExpectedTokens(epicListAllowedFields)[1],
+        );
+      });
+
+      it('does not have epics custom fields token on issues list', async () => {
+        mountComponent({ workItemType: null, hasStatusFeature: false });
+        await waitForPromises();
+
+        expect(findWorkItemsListApp().props('eeSearchTokens')).toHaveLength(3);
+
+        expect(findWorkItemsListApp().props('eeSearchTokens')[0]).toMatchObject(
+          getExpectedTokens(issueListAllowedFields)[0],
+        );
+        expect(findWorkItemsListApp().props('eeSearchTokens')[1]).toMatchObject(
+          getExpectedTokens(issueListAllowedFields)[1],
+        );
+        expect(findWorkItemsListApp().props('eeSearchTokens')[2]).toMatchObject(
+          getExpectedTokens(issueListAllowedFields)[2],
+        );
       });
     });
 
@@ -319,6 +379,53 @@ describeSkipVue3(skipReason, () => {
           icon: 'status-health',
           token: expect.any(Function),
           unique: true,
+        });
+      });
+    });
+
+    describe('iteration', () => {
+      it('excludes iteration token when feature is disabled', async () => {
+        mountComponent({
+          hasIterationsFeature: false,
+          workItemType: WORK_ITEM_TYPE_NAME_ISSUE,
+        });
+        await waitForPromises();
+
+        const iterationToken = findToken(TOKEN_TYPE_ITERATION);
+
+        expect(iterationToken).toBeUndefined();
+      });
+
+      it('excludes iteration token when feature is enabled but on epics list', async () => {
+        mountComponent({
+          hasIterationsFeature: true,
+          workItemType: WORK_ITEM_TYPE_NAME_EPIC,
+        });
+        await waitForPromises();
+
+        const iterationToken = findToken(TOKEN_TYPE_ITERATION);
+
+        expect(iterationToken).toBeUndefined();
+      });
+
+      it('includes iteration token when feature is enabled and not on epics list', async () => {
+        mountComponent({
+          hasIterationsFeature: true,
+          workItemType: WORK_ITEM_TYPE_NAME_ISSUE,
+        });
+        await waitForPromises();
+
+        const iterationToken = findToken(TOKEN_TYPE_ITERATION);
+
+        expect(iterationToken).toMatchObject({
+          type: TOKEN_TYPE_ITERATION,
+          title: TOKEN_TITLE_ITERATION,
+          icon: 'iteration',
+          token: expect.any(Function),
+          fetchIterations: expect.any(Function),
+          recentSuggestionsStorageKey: 'gitlab-org-work-items-recent-tokens-iteration',
+          fullPath: 'gitlab-org',
+          isProject: false,
         });
       });
     });

@@ -27,7 +27,6 @@ RSpec.describe Gitlab::ImportExport::Project::TreeRestorer, :clean_gitlab_redis_
           @shared = @project.import_export_shared
 
           stub_all_feature_flags
-
           setup_import_export_config('complex')
           setup_reader
 

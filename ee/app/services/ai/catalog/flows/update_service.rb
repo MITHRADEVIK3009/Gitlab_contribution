@@ -3,37 +3,40 @@
 module Ai
   module Catalog
     module Flows
-      class UpdateService < Ai::Catalog::BaseService
-        def initialize(project:, current_user:, params:)
-          @flow = params[:flow]
-          super
-        end
-
-        def execute
-          return error_no_permissions(payload: payload) unless allowed?
-          return error('Flow not found', payload: payload) unless valid_flow?
-
-          item_params = params.slice(:name, :description, :public)
-          flow.assign_attributes(item_params)
-
-          if flow.save
-            track_ai_item_events('update_ai_catalog_item', flow.item_type)
-            return ServiceResponse.success(payload: payload)
-          end
-
-          error(flow.errors.full_messages, payload: payload)
-        end
+      class UpdateService < Items::BaseUpdateService
+        extend Gitlab::Utils::Override
+        include FlowHelper
 
         private
 
-        attr_reader :flow
+        override :validate_item
+        def validate_item
+          return error('Flow not found') unless item && item.flow?
+          return error(MAX_STEPS_ERROR) if max_steps_exceeded?
+          return error_no_permissions(payload: payload) unless agents_allowed?
 
-        def valid_flow?
-          flow && flow.flow?
+          error(steps_validation_errors) unless steps_valid?
         end
 
-        def payload
-          { flow: flow }
+        override :build_version_params
+        def build_version_params(latest_version)
+          return {} unless params.key?(:steps)
+
+          {
+            definition: latest_version.definition.merge(steps: steps)
+          }
+        end
+
+        override :save_item
+        def save_item
+          Ai::Catalog::Item.transaction do
+            populate_dependencies(item.latest_version) if item.save && item.latest_version.saved_changes?
+          end
+        end
+
+        override :latest_schema_version
+        def latest_schema_version
+          Ai::Catalog::ItemVersion::FLOW_SCHEMA_VERSION
         end
       end
     end

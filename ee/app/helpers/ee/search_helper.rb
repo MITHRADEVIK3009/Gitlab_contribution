@@ -138,6 +138,31 @@ module EE
 
     private
 
+    override :combined_generic_results
+    def combined_generic_results
+      super + default_autocomplete_ai_catalog
+    end
+
+    # Autocomplete results for AI catalog pages
+    def default_autocomplete_ai_catalog
+      return [] unless ::Feature.enabled?(:global_ai_catalog, current_user)
+
+      [
+        {
+          category: "Jump to",
+          id: "ai_catalog_agents",
+          label: _("Explore / AI Catalog (Agents)"),
+          url: File.join(explore_ai_catalog_path, "/agents")
+        },
+        {
+          category: "Jump to",
+          id: "ai_catalog_flows",
+          label: _("Explore / AI Catalog (Flows)"),
+          url: File.join(explore_ai_catalog_path, "/flows")
+        }
+      ]
+    end
+
     def recent_epics_autocomplete(term)
       return [] unless current_user
 
@@ -184,6 +209,23 @@ module EE
         show_elasticsearch_tabs: search_service.show_elasticsearch_tabs?,
         zoekt_enabled: ::Search::Zoekt.enabled_for_user?(current_user)
       )
+    end
+
+    def work_item_status_for_issuable(issuable)
+      return unless License.feature_available?(:work_item_status)
+      return unless issuable.respond_to?(:status_with_fallback)
+
+      status = issuable.status_with_fallback
+      return unless status
+
+      {
+        id: status.id,
+        name: status.name,
+        color: status.color,
+        category: status.category,
+        description: status.description,
+        icon_name: status.icon_name
+      }
     end
   end
 end

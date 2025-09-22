@@ -173,12 +173,26 @@ module EE
         top_level.left_outer_joins(:zoekt_enabled_namespace).where(zoekt_enabled_namespace: { root_namespace_id: nil })
       end
 
+      scope :in_active_trial, -> do
+        top_level
+        .left_joins(gitlab_subscription: :hosted_plan)
+        .where(gitlab_subscriptions: { trial: true, trial_ends_on: Date.tomorrow.. })
+      end
+
+      scope :free_or_trial, -> do
+        in_specific_plans([::Plan.free.name]).or(in_active_trial)
+      end
+
       delegate :eligible_additional_purchased_storage_size, :additional_purchased_storage_size=,
         :additional_purchased_storage_ends_on, :additional_purchased_storage_ends_on=,
         to: :namespace_limit, allow_nil: true
       delegate :duo_core_features_enabled, :duo_core_features_enabled=, :duo_features_enabled,
         :lock_duo_features_enabled, :duo_availability,
+        :auto_duo_code_review_enabled, :auto_duo_code_review_enabled=,
+        :duo_remote_flows_enabled, :lock_duo_remote_flows_enabled,
         to: :namespace_settings, allow_nil: true
+      delegate :duo_agent_platform_request_count, :duo_default_on?, :duo_default_off?,
+        :experiment_features_enabled?, to: :namespace_settings
       delegate :pipeline_execution_policies_per_configuration_limit,
         :pipeline_execution_policies_per_configuration_limit=, :scan_execution_policies_per_configuration_limit,
         :scan_execution_policies_per_configuration_limit=, :approval_policies_per_configuration_limit,
@@ -256,13 +270,14 @@ module EE
 
     def has_active_add_on_purchase?(add_on)
       ::GitlabSubscriptions::AddOnPurchase
-        .joins(:add_on)
-        .where(
-          namespace_id: self_and_ancestor_ids,
-          subscription_add_ons: { name: GitlabSubscriptions::AddOn.names[add_on] }
-        )
-        .active
+        .for_active_add_ons(add_on, self)
         .any?
+    end
+
+    def auto_duo_code_review_settings_available?
+      return false unless ::Feature.enabled?(:cascading_auto_duo_code_review_settings, self)
+
+      namespace_settings&.duo_features_enabled? && has_active_add_on_purchase?(:duo_enterprise)
     end
 
     def namespace_limit
@@ -501,24 +516,12 @@ module EE
       actual_plan_name == ::Plan::FREE
     end
 
-    def bronze_plan?
-      actual_plan_name == ::Plan::BRONZE
-    end
-
-    def silver_plan?
-      actual_plan_name == ::Plan::SILVER
-    end
-
     def premium_plan?
       actual_plan_name == ::Plan::PREMIUM
     end
 
     def premium_trial_plan?
       actual_plan_name == ::Plan::PREMIUM_TRIAL
-    end
-
-    def gold_plan?
-      actual_plan_name == ::Plan::GOLD
     end
 
     def ultimate_plan?
@@ -706,6 +709,16 @@ module EE
 
     def custom_roles_enabled?
       root_ancestor.licensed_feature_available?(:custom_roles)
+    end
+
+    def can_assign_custom_roles_to_group_links?
+      return false unless custom_roles_enabled?
+
+      if ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+        return ::Feature.enabled?(:assign_custom_roles_to_group_links_saas, root_ancestor)
+      end
+
+      ::Feature.enabled?(:assign_custom_roles_to_group_links_sm, :instance)
     end
 
     # This method is used to optimize preloading of custom roles on SaaS

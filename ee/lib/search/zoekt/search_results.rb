@@ -16,8 +16,11 @@ module Search
       attr_reader :current_user, :query, :public_and_internal_projects, :order_by, :sort, :filters, :modes,
         :source, :projects, :node_id, :multi_match, :options
 
-      def initialize(
-        current_user, query, projects = nil, **options)
+      def initialize(current_user, query, projects = nil, **options)
+        if options[:search_level].present?
+          raise 'Specifying search level is not supported. Pass group_id or project_id instead.'
+        end
+
         @current_user = current_user
         @query = query
         @source = options[:source]&.to_sym
@@ -29,10 +32,6 @@ module Search
         @modes = options.fetch(:modes, {})
         @multi_match = MultiMatch.new(options[:chunk_count]) if options.fetch(:multi_match_enabled, false)
         @options = options
-
-        return unless options[:search_level].present?
-
-        raise 'Specifying search level is not supported. Pass group_id or project_id instead.'
       end
 
       def limit_project_ids
@@ -40,8 +39,8 @@ module Search
       end
 
       def objects(_scope = 'blobs', page: 1, per_page: DEFAULT_PER_PAGE, preload_method: nil)
-        blobs, @file_count = blobs_and_file_count(page: page, per_page: per_page, preload_method: preload_method)
-        blobs
+        @blobs, @file_count = blobs_and_file_count(page: page, per_page: per_page, preload_method: preload_method)
+        @blobs
       end
 
       def formatted_count(_scope = 'blobs')
@@ -49,7 +48,7 @@ module Search
       end
 
       def blobs_count
-        @blobs_count ||= blobs_and_file_count[0].total_count
+        @blobs_count ||= @blobs&.total_count || blobs_and_file_count(count_only: true)[0].total_count
       end
 
       # These aliases act as an adapter to the Gitlab::SearchResults
@@ -157,6 +156,7 @@ module Search
           search_mode: search_mode,
           current_user: current_user,
           targets: use_traversal_id_queries? ? nil : zoekt_targets,
+          multi_match: multi_match,
           **options
         )
 
@@ -333,7 +333,9 @@ module Search
       end
 
       def use_traversal_id_queries?
-        ::Search::Zoekt.use_traversal_id_queries?(current_user)
+        ::Search::Zoekt.feature_available?(
+          :traversal_id_search, current_user, group_id: options[:group_id], project_id: options[:project_id]
+        )
       end
 
       def logger

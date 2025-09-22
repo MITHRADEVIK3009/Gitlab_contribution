@@ -48,6 +48,10 @@ describe('CatalogItemDrawer', () => {
       expect(findDrawer().props('open')).toBe(true);
     });
 
+    it('renders project name', () => {
+      expect(findDrawerContent().html()).toContain(mockAgent.project.name);
+    });
+
     it('displays the item name', () => {
       expect(wrapper.text()).toContain(mockAgent.name);
     });
@@ -61,6 +65,22 @@ describe('CatalogItemDrawer', () => {
         params: { id: 1 },
       });
     });
+
+    describe('when the user does not have permission to admin the item', () => {
+      it('does not link to edit page', () => {
+        createComponent({
+          props: {
+            isOpen: true,
+            activeItem: {
+              ...mockAgent,
+              userPermissions: { adminAiCatalogItem: false },
+            },
+          },
+        });
+
+        expect(findEditButton().exists()).toBe(false);
+      });
+    });
   });
 
   describe('drawer content', () => {
@@ -71,6 +91,10 @@ describe('CatalogItemDrawer', () => {
           activeItem: mockFlow,
         },
       });
+    });
+
+    it('renders project name', () => {
+      expect(findDrawerContent().html()).toContain(mockFlow.project.name);
     });
 
     it('renders description', () => {

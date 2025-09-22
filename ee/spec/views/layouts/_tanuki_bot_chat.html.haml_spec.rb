@@ -26,6 +26,7 @@ RSpec.describe 'layouts/_tanuki_bot_chat', feature_category: :duo_chat do
     expect(rendered).to have_css("#js-duo-agentic-chat-app[data-project-id='#{project.to_global_id}']")
     expect(rendered).to have_css("#js-duo-agentic-chat-app[data-resource-id='test_resource_id']")
     expect(rendered).to have_css("#js-duo-agentic-chat-app[data-metadata='#{expected_metadata}']")
+    expect(rendered).to have_css("#js-duo-agentic-chat-app[data-root-namespace-id='test_root_namespace_id']")
   end
 
   context 'when the page is in group scope' do
@@ -37,18 +38,6 @@ RSpec.describe 'layouts/_tanuki_bot_chat', feature_category: :duo_chat do
       render
 
       expect(rendered).to have_css("#js-duo-agentic-chat-app[data-namespace-id='#{group.to_global_id}']")
-    end
-  end
-
-  context 'when duo_workflow_workhorse feature flag is disabled' do
-    before do
-      stub_feature_flags(duo_workflow_workhorse: false)
-    end
-
-    it 'does not render agentic' do
-      render
-
-      expect(rendered).not_to have_css("#js-duo-agentic-chat-app[data-project-id='#{project.to_global_id}']")
     end
   end
 

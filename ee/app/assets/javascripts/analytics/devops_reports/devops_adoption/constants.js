@@ -2,7 +2,7 @@ import {
   DATA_VIZ_ORANGE_600,
   DATA_VIZ_AQUA_500,
   DATA_VIZ_GREEN_600,
-} from '@gitlab/ui/dist/tokens/build/js/tokens';
+} from '@gitlab/ui/src/tokens/build/js/tokens';
 import { s__, __ } from '~/locale';
 
 export const DEFAULT_POLLING_INTERVAL = 30000;
@@ -82,6 +82,8 @@ export const I18N_OVERVIEW_CHART_Y_AXIS_TITLE = s__(
   'DevopsAdoption|Total number of features adopted',
 );
 export const I18N_NO_FEATURE_META = s__('DevopsAdoption|No tracked features');
+
+export const I18N_TABLE_ACTIONS_LABEL = s__('DevopsAdoption|Actions');
 
 export const OVERVIEW_CHART_X_AXIS_TYPE = 'category';
 export const OVERVIEW_CHART_Y_AXIS_TYPE = 'value';

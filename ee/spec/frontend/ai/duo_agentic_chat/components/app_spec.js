@@ -4,16 +4,21 @@ import Vue, { nextTick } from 'vue';
 import Vuex from 'vuex';
 import VueApollo from 'vue-apollo';
 import { GlToggle } from '@gitlab/ui';
+import { parseDocument } from 'yaml';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
+import { useLocalStorageSpy } from 'helpers/local_storage_helper';
 import { setAgenticMode } from 'ee/ai/utils';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { duoChatGlobalState } from '~/super_sidebar/constants';
 import getUserWorkflows from 'ee/ai/graphql/get_user_workflow.query.graphql';
 import getAiChatContextPresets from 'ee/ai/graphql/get_ai_chat_context_presets.query.graphql';
+import getAiChatAvailableModels from 'ee/ai/graphql/get_ai_chat_available_models.query.graphql';
+import getConfiguredAgents from 'ee/ai/graphql/get_configured_agents.query.graphql';
 import DuoAgenticChatApp from 'ee/ai/duo_agentic_chat/components/app.vue';
 import { ApolloUtils } from 'ee/ai/duo_agentic_chat/utils/apollo_utils';
 import { WorkflowUtils } from 'ee/ai/duo_agentic_chat/utils/workflow_utils';
+import ModelSelectDropdown from 'ee/ai/shared/feature_settings/model_select_dropdown.vue';
 import {
   GENIE_CHAT_RESET_MESSAGE,
   GENIE_CHAT_CLEAR_MESSAGE,
@@ -21,11 +26,20 @@ import {
   DUO_WORKFLOW_STATUS_TOOL_CALL_APPROVAL_REQUIRED,
   DUO_WORKFLOW_STATUS_INPUT_REQUIRED,
   DUO_WORKFLOW_ADDITIONAL_CONTEXT_REPOSITORY,
+  DUO_CURRENT_WORKFLOW_STORAGE_KEY,
   DUO_CHAT_VIEWS,
+  DUO_WORKFLOW_STATUS_RUNNING,
+  DUO_AGENTIC_CHAT_SELECTED_MODEL_KEY,
 } from 'ee/ai/constants';
 import { WIDTH_OFFSET } from 'ee/ai/tanuki_bot/constants';
 import { createWebSocket, closeSocket } from '~/lib/utils/websocket_utils';
+import { getStorageValue, saveStorageValue } from '~/lib/utils/local_storage';
 import { getCookie } from '~/lib/utils/common_utils';
+import {
+  MOCK_AI_CHAT_AVAILABLE_MODELS_RESPONSE,
+  MOCK_MODEL_LIST_ITEMS,
+  MOCK_GITLAB_DEFAULT_MODEL_ITEM,
+} from './mock_data';
 
 const mockSocketManager = {
   connect: jest.fn(),
@@ -34,6 +48,8 @@ const mockSocketManager = {
   isConnected: jest.fn().mockReturnValue(true),
   getState: jest.fn().mockReturnValue('OPEN'),
 };
+
+jest.mock('yaml');
 
 jest.mock('~/lib/utils/websocket_utils', () => ({
   createWebSocket: jest.fn(() => mockSocketManager),
@@ -49,6 +65,7 @@ jest.mock('ee/ai/duo_agentic_chat/utils/apollo_utils', () => ({
     createWorkflow: jest.fn(),
     deleteWorkflow: jest.fn(),
     fetchWorkflowEvents: jest.fn(),
+    getAgentFlowConfig: jest.fn(),
   },
 }));
 
@@ -62,7 +79,7 @@ jest.mock('ee/ai/duo_agentic_chat/utils/workflow_utils', () => ({
 const MOCK_PROJECT_ID = 'gid://gitlab/Project/123';
 const MOCK_NAMESPACE_ID = 'gid://gitlab/Group/456';
 const MOCK_RESOURCE_ID = 'gid://gitlab/Resource/789';
-const MOCK_WORKFLOW_ID = 'gid://gitlab/Ai::DuoWorkflow/456';
+const MOCK_WORKFLOW_ID = 'gid://gitlab/Ai::DuoWorkflows::Workflow/456';
 const MOCK_USER_MESSAGE = {
   content: 'How can I optimize my CI pipeline?',
   role: 'user',
@@ -96,6 +113,36 @@ const MOCK_USER_WORKFLOWS_RESPONSE = {
             id: MOCK_WORKFLOW_ID,
             title: 'Test workflow goal',
             lastUpdatedAt: '2024-01-01T00:00:00Z',
+            aiCatalogItemVersionId: null,
+          },
+        },
+      ],
+    },
+  },
+};
+
+const MOCK_CONFIGURED_AGENTS_RESPONSE = {
+  data: {
+    aiCatalogConfiguredItems: {
+      nodes: [
+        {
+          id: 'Configured Item 5',
+          item: {
+            id: 'Agent 5',
+            name: 'My Custom Agent',
+            description: 'This is my custom agent',
+            versions: {
+              nodes: [
+                {
+                  id: 'AgentVersion 6',
+                  released: false,
+                },
+                {
+                  id: 'AgentVersion 5',
+                  released: true,
+                },
+              ],
+            },
           },
         },
       ],
@@ -112,6 +159,9 @@ const MOCK_WORKFLOW_EVENTS_RESPONSE = {
       },
     ],
   },
+  duoWorkflowWorkflows: {
+    nodes: [{ id: 'workflow-1', aiCatalogVersionId: '' }],
+  },
 };
 
 const MOCK_TRANSFORMED_MESSAGES = [
@@ -123,6 +173,8 @@ const MOCK_TRANSFORMED_MESSAGES = [
   },
 ];
 
+const MOCK_FLOW_CONFIG = { yaml: 'string' };
+
 const MOCK_UTILS_SETUP = () => {
   ApolloUtils.createWorkflow.mockResolvedValue(MOCK_APOLLO_UTILS_CREATE_WORKFLOW_RESPONSE);
   ApolloUtils.deleteWorkflow.mockResolvedValue(true);
@@ -131,6 +183,7 @@ const MOCK_UTILS_SETUP = () => {
   WorkflowUtils.parseWorkflowData.mockReturnValue({
     checkpoint: { channel_values: { ui_chat_log: [] } },
   });
+  parseDocument.mockReturnValue(MOCK_FLOW_CONFIG);
 };
 
 const expectedAdditionalContext = [
@@ -146,6 +199,11 @@ Vue.use(VueApollo);
 
 jest.mock('~/lib/utils/common_utils', () => ({
   getCookie: jest.fn(),
+}));
+
+jest.mock('~/lib/utils/local_storage', () => ({
+  getStorageValue: jest.fn(),
+  saveStorageValue: jest.fn(),
 }));
 
 jest.mock('ee/ai/utils', () => {
@@ -171,6 +229,10 @@ describe('Duo Agentic Chat', () => {
 
   const userWorkflowsQueryHandlerMock = jest.fn().mockResolvedValue(MOCK_USER_WORKFLOWS_RESPONSE);
   const contextPresetsQueryHandlerMock = jest.fn().mockResolvedValue(MOCK_CONTEXT_PRESETS_RESPONSE);
+  const availableModelsQueryHandlerMock = jest
+    .fn()
+    .mockResolvedValue(MOCK_AI_CHAT_AVAILABLE_MODELS_RESPONSE);
+  const configuredAgentsQueryMock = jest.fn().mockResolvedValue(MOCK_CONFIGURED_AGENTS_RESPONSE);
 
   const findDuoChat = () => wrapper.findComponent(AgenticDuoChat);
   const getLastSocketCall = () => {
@@ -199,6 +261,8 @@ describe('Duo Agentic Chat', () => {
     const apolloProvider = createMockApollo([
       [getUserWorkflows, userWorkflowsQueryHandlerMock],
       [getAiChatContextPresets, contextPresetsQueryHandlerMock],
+      [getAiChatAvailableModels, availableModelsQueryHandlerMock],
+      [getConfiguredAgents, configuredAgentsQueryMock],
     ]);
 
     if (duoChatGlobalState.isAgenticChatShown !== false) {
@@ -223,6 +287,11 @@ describe('Duo Agentic Chat', () => {
     jest.clearAllMocks();
     mockRefetch.mockClear();
     MOCK_UTILS_SETUP();
+  });
+
+  beforeEach(() => {
+    // In the default state, there isn't activeThread registered in local storage
+    getStorageValue.mockReturnValue({ exists: false, value: null });
   });
 
   afterEach(() => {
@@ -252,11 +321,18 @@ describe('Duo Agentic Chat', () => {
         expect(findDuoChat().props('activeThreadId')).toBe('');
         expect(findDuoChat().props('threadList')).toEqual([
           {
-            id: 'gid://gitlab/Ai::DuoWorkflow/456',
+            id: 'gid://gitlab/Ai::DuoWorkflows::Workflow/456',
             lastUpdatedAt: '2024-01-01T00:00:00Z',
             title: 'Test workflow goal',
+            aiCatalogItemVersionId: null,
           },
         ]);
+      });
+
+      it('passes sessionId to AgenticDuoChat component', async () => {
+        await findDuoChat().vm.$emit('thread-selected', { id: MOCK_WORKFLOW_ID });
+
+        expect(findDuoChat().props('sessionId')).toBe('456');
       });
 
       it('calls the user workflows GraphQL query when component loads', () => {
@@ -342,6 +418,7 @@ describe('Duo Agentic Chat', () => {
           namespaceId: null,
           goal: MOCK_USER_MESSAGE.content,
           activeThread: undefined,
+          aiCatalogItemVersionId: '',
         });
 
         expect(createWebSocket).toHaveBeenCalledWith('/api/v4/ai/duo_workflows/ws', {
@@ -374,6 +451,7 @@ describe('Duo Agentic Chat', () => {
           namespaceId: MOCK_NAMESPACE_ID,
           goal: MOCK_USER_MESSAGE.content,
           activeThread: undefined,
+          aiCatalogItemVersionId: '',
         });
 
         expect(createWebSocket).toHaveBeenCalledWith('/api/v4/ai/duo_workflows/ws', {
@@ -410,6 +488,7 @@ describe('Duo Agentic Chat', () => {
           namespaceId: MOCK_NAMESPACE_ID,
           goal: MOCK_USER_MESSAGE.content,
           activeThread: undefined,
+          aiCatalogItemVersionId: '',
         });
       });
 
@@ -427,6 +506,7 @@ describe('Duo Agentic Chat', () => {
           namespaceId: null,
           goal: MOCK_USER_MESSAGE.content,
           activeThread: undefined,
+          aiCatalogItemVersionId: '',
         });
       });
 
@@ -878,6 +958,26 @@ describe('Duo Agentic Chat', () => {
     });
   });
 
+  describe('workflowId watcher', () => {
+    beforeEach(async () => {
+      createComponent();
+      duoChatGlobalState.isAgenticChatShown = true;
+
+      await waitForPromises();
+    });
+
+    it('stores workflowId and active thread when workflowId changes', async () => {
+      await findDuoChat().vm.$emit('thread-selected', { id: MOCK_WORKFLOW_ID });
+
+      await nextTick();
+
+      expect(saveStorageValue).toHaveBeenCalledWith(DUO_CURRENT_WORKFLOW_STORAGE_KEY, {
+        workflowId: '456',
+        activeThread: MOCK_WORKFLOW_ID,
+      });
+    });
+  });
+
   describe('Error conditions', () => {
     const errorText = 'Failed to fetch resources';
 
@@ -967,29 +1067,84 @@ describe('Duo Agentic Chat', () => {
 
   describe('Global state watchers', () => {
     describe('duoChatGlobalState.isAgenticChatShown', () => {
-      it('creates a new chat when Duo Chat is closed', async () => {
-        duoChatGlobalState.isAgenticChatShown = true;
-        createComponent();
-        wrapper.vm.workflowId = '456';
+      describe('when there is an workflowId registered in localStorage', () => {
+        beforeEach(() => {
+          getStorageValue.mockReset();
+          getStorageValue.mockReturnValueOnce({
+            exists: true,
+            value: { workflowId: '456', activeThread: MOCK_WORKFLOW_ID },
+          });
+          duoChatGlobalState.isAgenticChatShown = false;
 
-        const onNewChatSpy = jest.spyOn(wrapper.vm, 'onNewChat');
+          createComponent();
+        });
 
-        duoChatGlobalState.isAgenticChatShown = false;
-        await nextTick();
+        it('loads workflow message thread', async () => {
+          expect(findDuoChat().exists()).toBe(false);
 
-        expect(onNewChatSpy).toHaveBeenCalled();
+          duoChatGlobalState.isAgenticChatShown = true;
+          await waitForPromises();
+
+          expect(findDuoChat().props().messages).toHaveLength(1);
+        });
+
+        describe(`when workflow status is "${DUO_WORKFLOW_STATUS_RUNNING}"`, () => {
+          beforeEach(async () => {
+            const mockParsedData = {
+              workflowStatus: DUO_WORKFLOW_STATUS_RUNNING,
+              checkpoint: { channel_values: { ui_chat_log: [] } },
+            };
+
+            WorkflowUtils.parseWorkflowData.mockReturnValue(mockParsedData);
+
+            duoChatGlobalState.isAgenticChatShown = true;
+            await waitForPromises();
+          });
+
+          it('starts the workflow', () => {
+            expect(mockSocketManager.connect).toHaveBeenCalled();
+          });
+        });
+
+        describe(`when workflow status is not "${DUO_WORKFLOW_STATUS_RUNNING}"`, () => {
+          beforeEach(async () => {
+            const mockParsedData = {
+              workflowStatus: DUO_WORKFLOW_STATUS_INPUT_REQUIRED,
+              checkpoint: { channel_values: { ui_chat_log: [] } },
+            };
+
+            WorkflowUtils.parseWorkflowData.mockReturnValue(mockParsedData);
+
+            duoChatGlobalState.isAgenticChatShown = true;
+            await waitForPromises();
+          });
+
+          it('starts the workflow', () => {
+            expect(mockSocketManager.connect).not.toHaveBeenCalled();
+          });
+        });
       });
 
-      it('does not create a new chat when Duo Chat is opened', async () => {
-        duoChatGlobalState.isAgenticChatShown = false;
-        createComponent();
+      describe('when there is no activeThread registered in localStorage', () => {
+        beforeEach(() => {
+          getStorageValue.mockReset();
+          getStorageValue.mockReturnValueOnce({
+            exists: false,
+            value: null,
+          });
+          duoChatGlobalState.isAgenticChatShown = false;
 
-        const onNewChatSpy = jest.spyOn(wrapper.vm, 'onNewChat');
+          createComponent();
+        });
 
-        duoChatGlobalState.isAgenticChatShown = true;
-        await nextTick();
+        it('does not load messages for active thread', async () => {
+          expect(findDuoChat().exists()).toBe(false);
 
-        expect(onNewChatSpy).not.toHaveBeenCalled();
+          duoChatGlobalState.isAgenticChatShown = true;
+          await waitForPromises();
+
+          expect(findDuoChat().props().messages).toHaveLength(0);
+        });
       });
     });
   });
@@ -1101,7 +1256,7 @@ describe('Duo Agentic Chat', () => {
 
     describe('@thread-selected', () => {
       it('switches to selected thread and fetches workflow events', async () => {
-        const mockThread = { id: MOCK_WORKFLOW_ID };
+        const mockThread = { id: MOCK_WORKFLOW_ID, aiCatalogItemVersionId: null };
         const mockParsedData = { checkpoint: { channel_values: { ui_chat_log: [] } } };
 
         WorkflowUtils.parseWorkflowData.mockReturnValue(mockParsedData);
@@ -1231,6 +1386,320 @@ describe('Duo Agentic Chat', () => {
       it('does not render the GlToggle component', () => {
         expect(findGlToggle().exists()).toBe(false);
       });
+    });
+  });
+
+  describe('.websocketUrl', () => {
+    const mockRootNamespaceId = 'gid://gitlab/Group/123';
+
+    beforeEach(() => {
+      duoChatGlobalState.isAgenticChatShown = true;
+    });
+
+    describe('when rootNamespaceId does not exist', () => {
+      it('does not append any query params to the base URL', () => {
+        createComponent({
+          propsData: {
+            rootNamespaceId: null,
+            userModelSelectionEnabled: true,
+          },
+        });
+
+        expect(wrapper.vm.websocketUrl).toBe('/api/v4/ai/duo_workflows/ws');
+      });
+
+      describe('when rootNamespaceId exists', () => {
+        it('appends root_namespace_id query param to the base URL', () => {
+          createComponent({ propsData: { rootNamespaceId: mockRootNamespaceId } });
+
+          expect(wrapper.vm.websocketUrl).toBe('/api/v4/ai/duo_workflows/ws?root_namespace_id=123');
+        });
+
+        describe('when userModelSelectionEnabled is true', () => {
+          useLocalStorageSpy();
+
+          describe('when selected model is not the default', () => {
+            it('appends user_selected_model_identifier query param to the base URL', async () => {
+              const selectedModel = MOCK_MODEL_LIST_ITEMS[1];
+
+              localStorage.setItem(
+                DUO_AGENTIC_CHAT_SELECTED_MODEL_KEY,
+                JSON.stringify(selectedModel),
+              );
+
+              createComponent({
+                propsData: {
+                  rootNamespaceId: mockRootNamespaceId,
+                  userModelSelectionEnabled: true,
+                },
+              });
+
+              await waitForPromises();
+
+              expect(wrapper.vm.websocketUrl).toBe(
+                `/api/v4/ai/duo_workflows/ws?root_namespace_id=123&user_selected_model_identifier=${selectedModel.value}`,
+              );
+            });
+          });
+
+          describe('when selected model is the default', () => {
+            it('does not append user_selected_model_identifier query param to the base URL', async () => {
+              localStorage.setItem(
+                DUO_AGENTIC_CHAT_SELECTED_MODEL_KEY,
+                JSON.stringify(MOCK_GITLAB_DEFAULT_MODEL_ITEM),
+              );
+
+              createComponent({
+                propsData: {
+                  rootNamespaceId: mockRootNamespaceId,
+                  userModelSelectionEnabled: true,
+                },
+              });
+
+              await waitForPromises();
+
+              expect(wrapper.vm.websocketUrl).toBe(
+                `/api/v4/ai/duo_workflows/ws?root_namespace_id=123`,
+              );
+            });
+          });
+        });
+
+        describe('when userModelSelectionEnabled is false', () => {
+          it('does not append user_selected_model_identifier query param to the base URL', () => {
+            createComponent({
+              propsData: {
+                rootNamespaceId: mockRootNamespaceId,
+                userModelSelectionEnabled: false,
+              },
+            });
+
+            expect(wrapper.vm.websocketUrl).toBe(
+              `/api/v4/ai/duo_workflows/ws?root_namespace_id=123`,
+            );
+          });
+        });
+      });
+    });
+  });
+
+  describe('Agentic chat user model selection', () => {
+    useLocalStorageSpy();
+
+    const findModelSelectDropdown = () => wrapper.findComponent(ModelSelectDropdown);
+
+    describe('when user model selection is enabled', () => {
+      beforeEach(() => {
+        duoChatGlobalState.isAgenticChatShown = true;
+        createComponent({
+          propsData: { userModelSelectionEnabled: true, rootNamespaceId: MOCK_NAMESPACE_ID },
+        });
+      });
+
+      it('renders `ModelSelectDropdown`', () => {
+        expect(findModelSelectDropdown().exists()).toBe(true);
+      });
+
+      it('passes the correct props to `ModelSelectDropdown`', async () => {
+        await waitForPromises();
+
+        expect(findModelSelectDropdown().props('placeholderDropdownText')).toBe('Select a model');
+        expect(findModelSelectDropdown().props('items')).toMatchObject(MOCK_MODEL_LIST_ITEMS);
+        expect(findModelSelectDropdown().props('selectedOption')).toMatchObject(
+          MOCK_GITLAB_DEFAULT_MODEL_ITEM,
+        );
+      });
+
+      describe('when there is a selected model set in `localStorage`', () => {
+        it('returns the selected model', async () => {
+          const selectedModel = MOCK_MODEL_LIST_ITEMS[0];
+          localStorage.setItem(DUO_AGENTIC_CHAT_SELECTED_MODEL_KEY, JSON.stringify(selectedModel));
+
+          createComponent({
+            propsData: { userModelSelectionEnabled: true, rootNamespaceId: MOCK_NAMESPACE_ID },
+          });
+          await nextTick();
+
+          expect(localStorage.getItem).toHaveBeenCalledWith(DUO_AGENTIC_CHAT_SELECTED_MODEL_KEY);
+          expect(findModelSelectDropdown().props('selectedOption')).toEqual(selectedModel);
+        });
+      });
+
+      describe('when there is no selected model set in `localStorage`', () => {
+        it('returns the default model', async () => {
+          localStorage.getItem.mockReturnValue(null);
+
+          createComponent({
+            propsData: { userModelSelectionEnabled: true, rootNamespaceId: MOCK_NAMESPACE_ID },
+          });
+          await waitForPromises();
+
+          expect(localStorage.getItem).toHaveBeenCalledWith(DUO_AGENTIC_CHAT_SELECTED_MODEL_KEY);
+          expect(findModelSelectDropdown().props('selectedOption')).toMatchObject(
+            MOCK_GITLAB_DEFAULT_MODEL_ITEM,
+          );
+        });
+      });
+
+      describe('updating the model selection', () => {
+        it('persists the selected model in a `localStorage` item and updates dropdown', async () => {
+          createComponent({
+            propsData: { userModelSelectionEnabled: true, rootNamespaceId: MOCK_NAMESPACE_ID },
+          });
+          await waitForPromises();
+
+          const selectedModel = MOCK_MODEL_LIST_ITEMS[1];
+
+          await findModelSelectDropdown().vm.$emit('select', selectedModel.value);
+
+          expect(findModelSelectDropdown().props('selectedOption')).toStrictEqual(selectedModel);
+          expect(localStorage.setItem).toHaveBeenCalledWith(
+            DUO_AGENTIC_CHAT_SELECTED_MODEL_KEY,
+            JSON.stringify(selectedModel),
+          );
+        });
+
+        it('starts a new chat', async () => {
+          const onNewChatSpy = jest.spyOn(wrapper.vm, 'onNewChat');
+          const selectedModel = MOCK_MODEL_LIST_ITEMS[0];
+
+          await findModelSelectDropdown().vm.$emit('select', selectedModel.value);
+
+          expect(onNewChatSpy).toHaveBeenCalledWith(null, true);
+        });
+      });
+    });
+
+    it.each`
+      case                                       | isAgenticChatShown | userModelSelectionEnabled | hasRootNamespaceId
+      ${'when user model selection is disabled'} | ${true}            | ${false}                  | ${true}
+      ${'when isAgenticChatShown is false'}      | ${false}           | ${true}                   | ${true}
+      ${'when no root namespace ID is passed'}   | ${true}            | ${true}                   | ${false}
+    `(
+      'when $case: query is skipped',
+      ({ isAgenticChatShown, userModelSelectionEnabled, hasRootNamespaceId }) => {
+        beforeEach(() => {
+          duoChatGlobalState.isAgenticChatShown = isAgenticChatShown;
+          createComponent({
+            propsData: {
+              userModelSelectionEnabled,
+              rootNamespaceId: hasRootNamespaceId ? MOCK_NAMESPACE_ID : undefined,
+            },
+          });
+        });
+
+        expect(availableModelsQueryHandlerMock).not.toHaveBeenCalled();
+      },
+    );
+
+    describe('when user model selection is disabled', () => {
+      beforeEach(() => {
+        duoChatGlobalState.isAgenticChatShown = true;
+        createComponent({ propsData: { userModelSelectionEnabled: false } });
+      });
+
+      it('does not render `ModelSelectDropdown`', () => {
+        expect(findModelSelectDropdown().exists()).toBe(false);
+      });
+    });
+  });
+
+  describe('agent selection', () => {
+    let agent;
+    let flowConfig;
+
+    beforeEach(async () => {
+      duoChatGlobalState.isAgenticChatShown = true;
+      createComponent();
+      const agentResponse =
+        MOCK_CONFIGURED_AGENTS_RESPONSE.data.aiCatalogConfiguredItems.nodes[0].item;
+      agent = { ...agentResponse, text: agentResponse.name };
+      flowConfig = 'YAML string';
+      ApolloUtils.getAgentFlowConfig.mockResolvedValue(flowConfig);
+
+      await waitForPromises();
+    });
+
+    it('shows a default option', () => {
+      expect(findDuoChat().props('agents')).toContainEqual({
+        name: 'GitLab Duo Agent',
+        text: 'GitLab Duo Agent',
+        description: 'Duo is your general development assistant',
+      });
+    });
+
+    it('passes the configured agents to duo chat', () => {
+      expect(findDuoChat().props('agents')).toContainEqual(agent);
+    });
+
+    it('uses the selected flow config when start workflow is called', async () => {
+      await findDuoChat().vm.$emit('new-chat', agent);
+
+      findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
+      await waitForPromises();
+
+      expect(ApolloUtils.getAgentFlowConfig).toHaveBeenCalledWith(
+        expect.anything(),
+        agent.versions.nodes[1].id,
+      );
+
+      const expectedStartRequest = {
+        startRequest: {
+          workflowID: '456',
+          clientVersion: '1.0',
+          workflowDefinition: 'chat',
+          goal: MOCK_USER_MESSAGE.content,
+          flowConfig: MOCK_FLOW_CONFIG,
+          flowConfigSchemaVersion: 'experimental',
+          approval: {},
+          workflowMetadata: null,
+        },
+      };
+
+      expect(mockSocketManager.connect).toHaveBeenCalledWith(expectedStartRequest);
+    });
+
+    it('re-uses the selected flow config when /new is used to start a new thread', async () => {
+      await findDuoChat().vm.$emit('new-chat', agent);
+
+      findDuoChat().vm.$emit('send-chat-prompt', '/new');
+      findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
+      await waitForPromises();
+
+      const expectedStartRequest = {
+        startRequest: {
+          workflowID: '456',
+          clientVersion: '1.0',
+          workflowDefinition: 'chat',
+          goal: MOCK_USER_MESSAGE.content,
+          flowConfig: MOCK_FLOW_CONFIG,
+          flowConfigSchemaVersion: 'experimental',
+          approval: {},
+          workflowMetadata: null,
+        },
+      };
+
+      expect(mockSocketManager.connect).toHaveBeenCalledWith(expectedStartRequest);
+    });
+
+    it('sends no config when the default agent is selected (no id on selection)', async () => {
+      await findDuoChat().vm.$emit('new-chat', { name: 'default duo' });
+
+      findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
+      await waitForPromises();
+
+      const expectedStartRequest = {
+        startRequest: {
+          workflowID: '456',
+          clientVersion: '1.0',
+          workflowDefinition: 'chat',
+          goal: MOCK_USER_MESSAGE.content,
+          approval: {},
+          workflowMetadata: null,
+        },
+      };
+
+      expect(mockSocketManager.connect).toHaveBeenCalledWith(expectedStartRequest);
     });
   });
 });

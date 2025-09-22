@@ -7,15 +7,15 @@ RSpec.describe SystemCheck::RakeTask::GeoTask, feature_category: :geo_replicatio
 
   let(:common_checks) do
     [
-      SystemCheck::Geo::LicenseCheck,
-      SystemCheck::Geo::EnabledCheck,
-      SystemCheck::Geo::CurrentNodeCheck,
-      SystemCheck::Geo::GeoDatabasePromotedCheck,
-      SystemCheck::Geo::HTTPCloneEnabledCheck,
-      SystemCheck::Geo::ClocksSynchronizationCheck,
+      Geo::SystemCheck::LicenseCheck,
+      Geo::SystemCheck::EnabledCheck,
+      Geo::SystemCheck::CurrentNodeCheck,
+      Geo::SystemCheck::GeoDatabasePromotedCheck,
+      Geo::SystemCheck::HTTPCloneEnabledCheck,
+      Geo::SystemCheck::ClocksSynchronizationCheck,
       SystemCheck::App::GitUserDefaultSSHConfigCheck,
-      SystemCheck::Geo::AuthorizedKeysCheck,
-      SystemCheck::Geo::AuthorizedKeysFlagCheck,
+      Geo::SystemCheck::AuthorizedKeysCheck,
+      Geo::SystemCheck::AuthorizedKeysFlagCheck,
       SystemCheck::App::HashedStorageEnabledCheck,
       SystemCheck::App::HashedStorageAllProjectsCheck
     ]
@@ -23,45 +23,61 @@ RSpec.describe SystemCheck::RakeTask::GeoTask, feature_category: :geo_replicatio
 
   let(:secondary_checks) do
     [
-      SystemCheck::Geo::GeoDatabaseConfiguredCheck,
-      SystemCheck::Geo::DatabaseReplicationEnabledCheck,
-      SystemCheck::Geo::DatabaseReplicationWorkingCheck,
-      SystemCheck::Geo::HttpConnectionCheck,
-      SystemCheck::Geo::SshPortCheck
+      Geo::SystemCheck::GeoDatabaseConfiguredCheck,
+      Geo::SystemCheck::DatabaseReplicationEnabledCheck,
+      Geo::SystemCheck::DatabaseReplicationWorkingCheck,
+      Geo::SystemCheck::HttpConnectionCheck,
+      Geo::SystemCheck::SshPortCheck
     ] + common_checks
   end
 
   describe '.checks' do
-    context 'primary node' do
-      it 'secondary checks is skipped' do
-        primary = create(:geo_node, :primary)
-        stub_current_geo_node(primary)
+    context 'when geo_nodes table does not exist' do
+      before do
+        allow(GeoNode.connection).to receive(:table_exists?).with(:geo_nodes).and_return(false)
+      end
 
-        expect(described_class.checks).to eq(common_checks)
+      it 'returns only the GeoNodesCheck' do
+        expect(described_class.checks).to eq([Geo::SystemCheck::GeoNodesCheck])
       end
     end
 
-    context 'secondary node' do
-      it 'secondary checks is called' do
-        secondary = create(:geo_node)
-        stub_current_geo_node(secondary)
-
-        expect(described_class.checks).to eq(secondary_checks)
+    context 'when geo_nodes table exists' do
+      before do
+        allow(GeoNode.connection).to receive(:table_exists?).with(:geo_nodes).and_return(true)
       end
-    end
 
-    context 'Geo disabled' do
-      it 'secondary checks is skipped' do
-        expect(described_class.checks).to eq(common_checks)
+      context 'primary node' do
+        it 'secondary checks is skipped' do
+          primary = create(:geo_node, :primary)
+          stub_current_geo_node(primary)
+
+          expect(described_class.checks).to eq(common_checks)
+        end
       end
-    end
 
-    context 'Geo is enabled but node is not identified' do
-      it 'secondary checks is called' do
-        create(:geo_node)
-        stub_geo_nodes_exist_but_none_match_current_node
+      context 'secondary node' do
+        it 'secondary checks is called' do
+          secondary = create(:geo_node)
+          stub_current_geo_node(secondary)
 
-        expect(described_class.checks).to eq(secondary_checks)
+          expect(described_class.checks).to eq(secondary_checks)
+        end
+      end
+
+      context 'Geo disabled' do
+        it 'secondary checks is skipped' do
+          expect(described_class.checks).to eq(common_checks)
+        end
+      end
+
+      context 'Geo is enabled but node is not identified' do
+        it 'secondary checks is called' do
+          create(:geo_node)
+          stub_geo_nodes_exist_but_none_match_current_node
+
+          expect(described_class.checks).to eq(secondary_checks)
+        end
       end
     end
   end

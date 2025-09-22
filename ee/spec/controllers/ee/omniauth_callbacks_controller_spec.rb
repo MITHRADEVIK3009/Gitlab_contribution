@@ -423,17 +423,66 @@ RSpec.describe OmniauthCallbacksController, :with_current_organization, type: :c
 
       it_behaves_like 'restricted country message'
 
-      context 'with feature flag disabled' do
+      context 'when user is invited to a paid/trial group', :saas do
+        let(:user) { create(:user) }
+
         before do
-          stub_feature_flags(restrict_sso_login_for_pipl_compliance: false)
+          mock_auth_hash(provider.to_s, extern_uid, user.email)
         end
 
-        it 'allows new user signup and login' do
-          post provider
+        context 'with paid group invitation' do
+          let(:paid_group) do
+            group = create(:group)
+            create(:gitlab_subscription, :ultimate, namespace: group) # if using subscriptions
+            group
+          end
 
-          expect(request.env['warden']).to be_authenticated
-          created_user = User.find_by_email(user.email)
-          expect(created_user).to be_present
+          let(:member) { create(:group_member, :invited, group: paid_group, invite_email: user.email) }
+
+          before do
+            session[:originating_member_id] = member.id
+          end
+
+          it 'allows signup for invited users in paid groups' do
+            post provider
+
+            expect(request.env['warden']).to be_authenticated
+            expect(User.find_by_email(user.email)).to be_present
+          end
+        end
+
+        context 'with trial group invitation' do
+          let(:ultimate_group_trial) do
+            create(:group_with_plan, :public, plan: :ultimate_plan, trial_ends_on: Time.current + 30.days)
+          end
+
+          let(:member) { create(:group_member, :invited, group: ultimate_group_trial, invite_email: user.email) }
+
+          before do
+            session[:originating_member_id] = member.id
+          end
+
+          it 'allows signup for invited users in trial groups' do
+            post provider
+
+            expect(request.env['warden']).to be_authenticated
+            expect(User.find_by_email(user.email)).to be_present
+          end
+        end
+
+        context 'with free group invitation' do
+          let!(:free_group) { create(:group) }
+          let!(:member) { create(:group_member, :invited, group: free_group, invite_email: user.email) }
+
+          before do
+            session[:originating_member_id] = member.id
+          end
+
+          it_behaves_like 'restricted country message'
+        end
+
+        context 'with no invitation' do
+          it_behaves_like 'restricted country message'
         end
       end
     end
@@ -513,23 +562,6 @@ RSpec.describe OmniauthCallbacksController, :with_current_organization, type: :c
 
           expect(request.env['warden']).not_to be_authenticated
           expect(response).to redirect_to(new_user_session_path)
-        end
-      end
-
-      context 'with feature flag disabled' do
-        before do
-          stub_feature_flags(restrict_sso_login_for_pipl_compliance: false)
-        end
-
-        it 'allows login for all OAuth providers from restricted countries' do
-          providers_to_test.each do |test_provider|
-            mock_auth_hash(test_provider.to_s, "uid-#{test_provider}", "user-#{test_provider}@example.com")
-            stub_omniauth_provider(test_provider, context: request)
-
-            post test_provider
-
-            expect(request.env['warden']).to be_authenticated
-          end
         end
       end
     end

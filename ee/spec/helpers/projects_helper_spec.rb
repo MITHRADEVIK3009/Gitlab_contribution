@@ -344,6 +344,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
           has_jira_vulnerabilities_integration_enabled: 'true',
           empty_state_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
           operational_configuration_path: new_project_security_policy_path(project),
+          project_security_vulnerabilities_path: helper.project_security_vulnerability_report_index_path(project),
           security_dashboard_empty_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
           project: { id: project.id, name: project.name },
           project_full_path: project.full_path,
@@ -378,6 +379,7 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
           empty_state_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
           operational_configuration_path: new_project_security_policy_path(project),
           security_dashboard_empty_svg_path: start_with('/assets/illustrations/empty-state/empty-secure-md'),
+          project_security_vulnerabilities_path: helper.project_security_vulnerability_report_index_path(project),
           new_project_pipeline_path: "/#{project.full_path}/-/pipelines/new",
           scanners: [{
             id: scanner.id,
@@ -647,52 +649,44 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
     end
 
     describe 'Secrets Manager settings' do
-      it { is_expected.to include(canManageSecretManager: false) }
       it { is_expected.to include(projectId: project.id) }
 
-      context 'when feature is licensed' do
+      where(:feature_flag, :license, :is_secrets_manager_available) do
+        true  | true  | true
+        true  | false | false
+        false | true  | false
+        false | false | false
+      end
+
+      with_them do
         before do
+          stub_licensed_features(native_secrets_management: license)
+          stub_feature_flags(secrets_manager: feature_flag)
+        end
+
+        it { is_expected.to include(isSecretsManagerAvailable: is_secrets_manager_available) }
+      end
+
+      describe 'canManageSecretsManager' do
+        before do
+          stub_feature_flags(secrets_manager: true)
           stub_licensed_features(native_secrets_management: true)
         end
 
-        it { is_expected.to include(isSecretsManagerAvailable: true) }
-      end
-
-      context 'when feature is not licenced' do
-        before do
-          stub_licensed_features(native_secrets_management: false)
-        end
-
-        it { is_expected.to include(isSecretsManagerAvailable: false) }
-      end
-
-      context 'when ci_tanukey_ui feature flag is disabled' do
-        before do
-          stub_feature_flags(ci_tanukey_ui: false)
-        end
-
-        it { is_expected.to include(canManageSecretManager: false) }
-      end
-
-      context 'when ci_tanukey_ui feature flag is enabled' do
-        before do
-          stub_feature_flags(ci_tanukey_ui: true)
-        end
-
-        context 'when the user has admin_project_secrets_manager permission' do
+        context 'when current user is authorized to manage the secrets manager' do
           before do
             allow(helper).to receive(:can?).with(user, :admin_project_secrets_manager, project).and_return(true)
           end
 
-          it { is_expected.to include(canManageSecretManager: true) }
+          it { is_expected.to include(canManageSecretsManager: true) }
         end
 
-        context 'when the user does not have admin_project_secrets_manager permission' do
+        context 'when current user is not authorized to manage the secrets manager' do
           before do
             allow(helper).to receive(:can?).with(user, :admin_project_secrets_manager, project).and_return(false)
           end
 
-          it { is_expected.to include(canManageSecretManager: false) }
+          it { is_expected.to include(canManageSecretsManager: false) }
         end
       end
     end
@@ -701,7 +695,11 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
   describe '#gitlab_duo_settings_data' do
     let(:user) { instance_double(User, can_admin_all_resources?: false) }
     let(:expected_data) do
-      { duoFeaturesEnabled: true, licensedAiFeaturesAvailable: false, duoFeaturesLocked: false }
+      { duoFeaturesEnabled: true,
+        licensedAiFeaturesAvailable: false,
+        duoFeaturesLocked: false,
+        initialDuoRemoteFlowsAvailability: true,
+        experimentFeaturesEnabled: false }
     end
 
     subject(:data) { helper.gitlab_duo_settings_data(project) }
@@ -711,6 +709,16 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
     end
 
     it { is_expected.to include(expected_data) }
+
+    context 'when experiment features are enabled' do
+      before do
+        allow(project.root_ancestor).to receive(:experiment_features_enabled).and_return(true)
+      end
+
+      it 'includes experimentFeaturesEnabled as true' do
+        expect(data[:experimentFeaturesEnabled]).to be(true)
+      end
+    end
 
     context "if AmazonQ is connected" do
       let_it_be(:integration) { create(:amazon_q_integration, instance: false, project: project) }
@@ -992,6 +1000,87 @@ RSpec.describe ProjectsHelper, feature_category: :shared do
             uses_namespace_domain: 'true'
           }
         )
+      end
+    end
+  end
+
+  describe '#paid_duo_tier_for_project' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, namespace: group) }
+
+    subject(:paid_tier) { helper.send(:paid_duo_tier_for_project, project) }
+
+    context 'when no add-ons are active' do
+      it 'returns false' do
+        expect(paid_tier).to be(false)
+      end
+    end
+
+    context 'when only duo_core add-on is active' do
+      before do
+        create(:gitlab_subscription_add_on_purchase, :duo_core, :active, namespace: group)
+      end
+
+      it 'returns false' do
+        expect(paid_tier).to be(false)
+      end
+    end
+
+    context 'when paid add-ons are active' do
+      before do
+        create(:gitlab_subscription_add_on_purchase, :duo_pro, :active, namespace: group)
+      end
+
+      it 'returns true' do
+        expect(paid_tier).to be(true)
+      end
+    end
+
+    context 'when multiple paid add-ons are active' do
+      before do
+        create(:gitlab_subscription_add_on_purchase, :duo_pro, :active, namespace: group)
+        create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :active, namespace: group)
+        create(:gitlab_subscription_add_on_purchase, :duo_self_hosted, :active, namespace: group)
+      end
+
+      it 'returns true' do
+        expect(paid_tier).to be(true)
+      end
+    end
+
+    context 'when duo_amazon_q and duo_core are active' do
+      before do
+        create(:gitlab_subscription_add_on_purchase, :duo_amazon_q, :active, namespace: group)
+        create(:gitlab_subscription_add_on_purchase, :duo_core, :active, namespace: group)
+      end
+
+      it 'returns true (duo_amazon_q is not duo_core)' do
+        expect(paid_tier).to be(true)
+      end
+    end
+
+    context 'when project is in a subgroup' do
+      let_it_be(:parent_group) { create(:group) }
+      let_it_be(:subgroup) { create(:group, parent: parent_group) }
+      let_it_be(:subgroup_project) { create(:project, namespace: subgroup) }
+
+      before do
+        create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :active, namespace: parent_group)
+      end
+
+      it 'checks the root ancestor namespace for add-ons' do
+        result = helper.send(:paid_duo_tier_for_project, subgroup_project)
+        expect(result).to be(true)
+      end
+    end
+
+    context 'when add-on purchase is inactive' do
+      before do
+        create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :expired, namespace: group)
+      end
+
+      it 'returns false' do
+        expect(paid_tier).to be(false)
       end
     end
   end

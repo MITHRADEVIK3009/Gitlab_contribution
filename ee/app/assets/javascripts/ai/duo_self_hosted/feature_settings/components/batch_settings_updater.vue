@@ -26,12 +26,22 @@ export default {
   },
   computed: {
     selectedFeatureSettingUnassigned() {
-      const providers = [PROVIDERS.SELF_HOSTED, PROVIDERS.DISABLED];
+      if (this.selectedFeatureSettingHasGitlabManagedModels) return false;
 
-      return !providers.includes(this.selectedFeatureSetting.provider);
+      return this.selectedFeatureSetting.provider === PROVIDERS.UNASSIGNED;
     },
     selectedFeatureSettingDisabled() {
       return this.selectedFeatureSetting.provider === PROVIDERS.DISABLED;
+    },
+    selectedFeatureSettingSelfHosted() {
+      return this.selectedFeatureSetting.provider === PROVIDERS.SELF_HOSTED;
+    },
+    selectedFeatureSettingHasGitlabManagedModels() {
+      return this.selectedFeatureSetting.validGitlabModels?.nodes.length;
+    },
+
+    selectedFeatureSettingVendored() {
+      return this.selectedFeatureSetting.provider === PROVIDERS.VENDORED;
     },
     selectedModelCompatibleWithAllSettings() {
       const selectedModelId = this.selectedFeatureSetting.selfHostedModel?.id;
@@ -45,11 +55,15 @@ export default {
       });
     },
     canBatchUpdate() {
-      return (
-        !this.selectedFeatureSettingUnassigned &&
-        !this.selectedFeatureSettingDisabled &&
-        this.selectedModelCompatibleWithAllSettings
-      );
+      if (this.selectedFeatureSettingDisabled) {
+        return false;
+      }
+
+      if (this.selectedFeatureSettingVendored) {
+        return true;
+      }
+
+      return this.selectedModelCompatibleWithAllSettings;
     },
     tooltipTitle() {
       let tooltipText;
@@ -103,7 +117,9 @@ export default {
             input: {
               features,
               provider: provider.toUpperCase(),
-              aiSelfHostedModelId: this.selectedFeatureSettingDisabled ? null : selfHostedModel?.id,
+              aiSelfHostedModelId: this.selectedFeatureSettingSelfHosted
+                ? selfHostedModel?.id
+                : null,
             },
           },
           refetchQueries: [{ query: getAiFeatureSettingsQuery }],
@@ -152,6 +168,7 @@ export default {
       />
     </div>
     <batch-update-button
+      v-if="!selectedFeatureSettingHasGitlabManagedModels"
       :main-feature="selectedFeatureSetting.mainFeature"
       :disabled="!canBatchUpdate"
       :tooltip-title="tooltipTitle"

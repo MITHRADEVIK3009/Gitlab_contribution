@@ -41,6 +41,7 @@ RSpec.describe VirtualRegistries::Packages::Maven::Upstream, type: :model, featu
     it { is_expected.to validate_length_of(:username).is_at_most(510) }
     it { is_expected.to validate_length_of(:password).is_at_most(510) }
     it { is_expected.to validate_numericality_of(:cache_validity_hours).only_integer.is_greater_than_or_equal_to(0) }
+    it { is_expected.to validate_numericality_of(:metadata_cache_validity_hours).only_integer.is_greater_than(0) }
     it { is_expected.to validate_presence_of(:name) }
     it { is_expected.to validate_length_of(:name).is_at_most(255) }
     it { is_expected.to validate_length_of(:description).is_at_most(1024) }
@@ -88,8 +89,7 @@ RSpec.describe VirtualRegistries::Packages::Maven::Upstream, type: :model, featu
 
       with_them do
         before do
-          upstream.username = username
-          upstream.password = password
+          upstream.assign_attributes(username:, password:)
         end
 
         if params[:valid]
@@ -122,6 +122,78 @@ RSpec.describe VirtualRegistries::Packages::Maven::Upstream, type: :model, featu
               username: expected_user,
               password: expected_pwd
             )
+          end
+        end
+      end
+    end
+
+    describe '#credentials_uniqueness_for_group' do
+      let_it_be(:group) { create(:group) }
+      let_it_be(:group2) { create(:group) }
+      let_it_be(:existing_upstream) do
+        create(
+          :virtual_registries_packages_maven_upstream,
+          group: group,
+          url: 'https://example.com',
+          username: 'user',
+          password: 'pass'
+        )
+      end
+
+      where(:test_group, :url, :username, :password, :valid, :description) do
+        ref(:group)  | 'https://example.com'   | 'user'      | 'pass'      | false | 'same group, same credentials'
+        ref(:group)  | 'https://example.com'   | 'user'      | 'different' | true  | 'same group, different password'
+        ref(:group)  | 'https://example.com'   | 'different' | 'pass'      | true  | 'same group, different username'
+        ref(:group)  | 'https://different.com' | 'user'      | 'pass'      | true  | 'same group, different URL'
+        ref(:group2) | 'https://example.com'   | 'user'      | 'pass'      | true  | 'different group, same credentials'
+      end
+
+      with_them do
+        context 'when creating new upstream' do
+          subject do
+            build(
+              :virtual_registries_packages_maven_upstream,
+              group: test_group,
+              url: url,
+              username: username,
+              password: password
+            )
+          end
+
+          it "is #{params[:valid] ? 'valid' : 'invalid'} when #{params[:description]}" do
+            if valid
+              is_expected.to be_valid
+            else
+              is_expected.to be_invalid
+                .and have_attributes(errors: match_array(['Group already has an upstream with the same credentials']))
+            end
+          end
+        end
+
+        context 'when updating existing upstream' do
+          let_it_be(:updated_upstream) do
+            create(
+              :virtual_registries_packages_maven_upstream,
+              group: group,
+              url: 'https://example2.com',
+              username: 'user',
+              password: 'pass'
+            )
+          end
+
+          subject { updated_upstream }
+
+          before do
+            updated_upstream.assign_attributes(group: test_group, url: url, username: username, password: password)
+          end
+
+          it "is #{params[:valid] ? 'valid' : 'invalid'} when updating to #{params[:description]}" do
+            if valid
+              is_expected.to be_valid
+            else
+              is_expected.to be_invalid
+                .and have_attributes(errors: match_array(['Group already has an upstream with the same credentials']))
+            end
           end
         end
       end
@@ -212,6 +284,23 @@ RSpec.describe VirtualRegistries::Packages::Maven::Upstream, type: :model, featu
 
       it { is_expected.to eq([upstream]) }
     end
+
+    describe '.search_by_name' do
+      let(:query) { 'abc' }
+      let_it_be(:name) { 'pkg-name-abc' }
+      let_it_be(:upstream) { create(:virtual_registries_packages_maven_upstream, name: name) }
+      let_it_be(:other_upstream) { create(:virtual_registries_packages_maven_upstream) }
+
+      subject { described_class.search_by_name(query) }
+
+      it { is_expected.to eq([upstream]) }
+    end
+  end
+
+  describe 'encryption' do
+    subject(:saved_upstream) { upstream.tap(&:save!) }
+
+    it { is_expected.to be_encrypted_attribute(:username).and be_encrypted_attribute(:password) }
   end
 
   context 'for credentials persistence' do
@@ -314,6 +403,109 @@ RSpec.describe VirtualRegistries::Packages::Maven::Upstream, type: :model, featu
         .to receive(:perform_async).with(upstream.id)
 
       upstream.purge_cache!
+    end
+  end
+
+  describe '#test' do
+    let(:test_url) { upstream.url_for('com/company/app/maven-metadata.xml') }
+    let(:response) { ActiveSupport::OrderedOptions.new }
+    let(:code) { 200 }
+    let(:message) { 'OK' }
+
+    subject(:test) { upstream.test }
+
+    before do
+      allow(Gitlab::HTTP).to receive(:head) do
+        response.code = code
+        response.message = message
+        response
+      end
+    end
+
+    it 'makes a HEAD request to the test endpoint' do
+      test
+
+      expect(Gitlab::HTTP).to have_received(:head).with(
+        test_url,
+        headers: upstream.headers,
+        follow_redirects: true
+      )
+    end
+
+    context 'with different HTTP response codes' do
+      where(:code, :message, :expected_result) do
+        200 | 'OK'                    | { success: true }
+        201 | 'Created'               | { success: true }
+        299 | 'Misc Success'          | { success: true }
+        404 | 'Not Found'             | { success: true }
+        400 | 'Bad Request'           | { success: false, result: 'Error: 400 - Bad Request' }
+        401 | 'Unauthorized'          | { success: false, result: 'Error: 401 - Unauthorized' }
+        403 | 'Forbidden'             | { success: false, result: 'Error: 403 - Forbidden' }
+        500 | 'Internal Server Error' | { success: false, result: 'Error: 500 - Internal Server Error' }
+      end
+
+      with_them do
+        it { is_expected.to eq(expected_result) }
+      end
+    end
+
+    context 'when HTTP errors occur' do
+      where(:error_class, :error_message) do
+        Net::OpenTimeout | 'Connection timeout'
+        SocketError      | 'getaddrinfo: Name or service not known'
+      end
+
+      before do
+        allow(Gitlab::HTTP).to receive(:head).and_raise(error_class, error_message)
+      end
+
+      with_them do
+        it { is_expected.to eq({ success: false, result: "Error: #{error_message}" }) }
+      end
+    end
+
+    context 'with credentials' do
+      where(:username, :password, :expected_headers) do
+        'testuser' | 'testpass' | { Authorization: 'Basic dGVzdHVzZXI6dGVzdHBhc3M=' }
+        nil        | nil        | {}
+      end
+
+      before do
+        upstream.assign_attributes(username:, password:)
+      end
+
+      with_them do
+        it 'uses the appropriate headers' do
+          test
+
+          expect(Gitlab::HTTP).to have_received(:head).with(
+            test_url,
+            headers: expected_headers,
+            follow_redirects: true
+          )
+        end
+      end
+    end
+
+    context 'with existing upstream cache entries' do
+      before do
+        upstream.save!
+        create(
+          :virtual_registries_packages_maven_cache_entry,
+          upstream: upstream,
+          relative_path: 'dummy/path/maven-metadata.xml'
+        )
+      end
+
+      it 'uses the cache entry relative_path for the HEAD request' do
+        test
+
+        expect(Gitlab::HTTP).to have_received(:head).with(
+          upstream.url_for('dummy/path/maven-metadata.xml'),
+          headers: upstream.headers,
+          follow_redirects: true
+        )
+      end
     end
   end
 end

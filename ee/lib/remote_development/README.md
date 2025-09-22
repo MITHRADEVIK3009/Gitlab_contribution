@@ -1209,9 +1209,9 @@ order of the steps in the
 
 1. First, the default value is used, via the first `SettingsInitializer` step in the ROP chain.
 1. Next, the default values may be overridden by any of the next steps in the ROP chain. For example: 
-    1. `CurrentSettingsReader`
-    1. `GitlabSettingsReader` (not yet implemented)
-    1. `CascadingSettingsReader` (not yet implemented)
+    1. `CurrentSettingsReader` - reads relevant values from `Gitlab::CurrentSettings`, AKA the `application_settings` table in the DB.
+    1. `GitlabConfigReader` - reads relevant values from `Gitlab.config`, AKA [the`gitlab.yml` file](https://docs.gitlab.com/omnibus/settings/gitlab.yml/).
+    1. `CascadingSettingsReader` - not yet implemented.
 1. Next, the `Gitlab::Fp::Settings::EnvVarOverrideProcessor` allows ENV values to be used if
    they are defined (i.e. not `nil`). The `EnvVarOverrideProcessor` is intentionally placed as
    the last step and highest precedence (but before any validation steps), so it can always
@@ -1387,6 +1387,9 @@ foo.save! # => A new agent version is created
 
 bar.reload.workspaces_agent_config # => workspaces_per_user_quota: 10
 ```
+
+### Adding a new config to the agent_config
+If a new attribute is added to `agent_config` all the older versions of agent_config stored in `workspaces_agent_config_version` must be backfilled to ensure the current flow does not break due to lack of value. 
 
 ## Using the DeclarativePolicy authorization framework
 

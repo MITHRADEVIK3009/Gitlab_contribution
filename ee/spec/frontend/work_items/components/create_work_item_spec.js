@@ -14,6 +14,7 @@ import WorkItemStatus from 'ee/work_items/components/work_item_status.vue';
 import WorkItemParent from '~/work_items/components/work_item_parent.vue';
 import WorkItemCustomFields from 'ee/work_items/components/work_item_custom_fields.vue';
 import {
+  CREATION_CONTEXT_LIST_ROUTE,
   WORK_ITEM_TYPE_NAME_EPIC,
   WORK_ITEM_TYPE_NAME_ISSUE,
   WORK_ITEM_TYPE_NAME_TASK,
@@ -42,7 +43,8 @@ jest.mock('~/lib/utils/url_utility', () => ({
     .mockReturnValue('/project/Project/-/settings/repository/branch_rules?branch=main'),
   setUrlFragment: jest.fn(),
   visitUrl: jest.fn().mockName('visitUrlMock'),
-  getBaseURL: jest.fn(() => 'http://127.0.0.0:3000'),
+  getBaseURL: jest.fn().mockReturnValue('http://127.0.0.0:3000'),
+  relativePathToAbsolute: jest.fn().mockImplementation((path) => path),
 }));
 
 describe('EE Create work item component', () => {
@@ -84,7 +86,6 @@ describe('EE Create work item component', () => {
     mutationHandler = createWorkItemSuccessHandler,
     namespaceHandler = namespaceWorkItemTypesHandler,
     preselectedWorkItemType = WORK_ITEM_TYPE_NAME_EPIC,
-    workItemStatusFeatureFlag = false,
     workItemPlanningViewEnabled = false,
   } = {}) => {
     mockApollo = createMockApollo(
@@ -100,6 +101,7 @@ describe('EE Create work item component', () => {
       apolloProvider: mockApollo,
       propsData: {
         fullPath: 'full-path',
+        creationContext: CREATION_CONTEXT_LIST_ROUTE,
         preselectedWorkItemType,
         ...props,
       },
@@ -109,12 +111,8 @@ describe('EE Create work item component', () => {
         hasIterationsFeature: true,
         hasIssueWeightsFeature: true,
         hasStatusFeature: true,
-        hasWorkItemStatusFeature: true,
         workItemPlanningViewEnabled,
         issuesSettings: '/groups/twitter/-/settings/issues',
-        glFeatures: {
-          workItemStatusFeatureFlag,
-        },
       },
       stubs: {
         WorkItemStatus,
@@ -197,10 +195,9 @@ describe('EE Create work item component', () => {
       ]);
     });
 
-    it('renders the work item status widget when flag is true', async () => {
+    it('renders the work item status widget', async () => {
       createComponent({
         preselectedWorkItemType: WORK_ITEM_TYPE_NAME_ISSUE,
-        workItemStatusFeatureFlag: true,
       });
       await waitForPromises();
 
@@ -235,17 +232,9 @@ describe('EE Create work item component', () => {
       ]);
     });
 
-    it('does not render the work item status widget when flag is false', async () => {
-      createComponent({ preselectedWorkItemType: WORK_ITEM_TYPE_NAME_TASK });
-      await waitForPromises();
-
-      expect(findStatusWidget().exists()).toBe(false);
-    });
-
-    it('renders the work item status widget when flag is true', async () => {
+    it('renders the work item status widget', async () => {
       createComponent({
         preselectedWorkItemType: WORK_ITEM_TYPE_NAME_TASK,
-        workItemStatusFeatureFlag: true,
       });
       await waitForPromises();
 

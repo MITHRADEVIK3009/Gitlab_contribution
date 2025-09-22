@@ -128,10 +128,7 @@ export const discussion = {
   resolvable: true,
   resolved: false,
   resolvedAt: null,
-  resolvedBy: {
-    id: 'gid://gitlab/User/1',
-    name: 'user1',
-  },
+  resolvedBy: null,
   userPermissions: {
     resolveNote: true,
   },

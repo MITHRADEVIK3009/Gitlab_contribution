@@ -1,6 +1,7 @@
 <script>
 import { GlButton } from '@gitlab/ui';
 import { s__ } from '~/locale';
+import { isLoggedIn } from '~/lib/utils/common_utils';
 import {
   AI_CATALOG_INDEX_ROUTE,
   AI_CATALOG_AGENTS_ROUTE,
@@ -21,12 +22,12 @@ export default {
         case AI_CATALOG_AGENTS_ROUTE:
           return {
             route: AI_CATALOG_AGENTS_NEW_ROUTE,
-            label: s__('AICatalog|Create agent'),
+            label: s__('AICatalog|New agent'),
           };
         case AI_CATALOG_FLOWS_ROUTE:
           return {
             route: AI_CATALOG_FLOWS_NEW_ROUTE,
-            label: s__('AICatalog|Create flow'),
+            label: s__('AICatalog|New flow'),
           };
         default:
           return {
@@ -36,11 +37,18 @@ export default {
       }
     },
   },
+  isLoggedIn,
 };
 </script>
 
 <template>
-  <gl-button v-if="buttonProps.route" :to="{ name: buttonProps.route }" variant="confirm">
-    {{ buttonProps.label }}
-  </gl-button>
+  <div class="gl-flex gl-items-center">
+    <gl-button
+      v-if="$options.isLoggedIn() && buttonProps.route"
+      :to="{ name: buttonProps.route }"
+      variant="confirm"
+    >
+      {{ buttonProps.label }}
+    </gl-button>
+  </div>
 </template>

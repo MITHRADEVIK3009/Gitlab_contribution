@@ -1,14 +1,36 @@
 <script>
+import { GlIcon } from '@gitlab/ui';
 import { __ } from '~/locale';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
 import GeoListFilteredSearchBar from './geo_list_filtered_search_bar.vue';
 import GeoListBulkActions from './geo_list_bulk_actions.vue';
 
 export default {
   components: {
+    GlIcon,
+    PageHeading,
     GeoListFilteredSearchBar,
     GeoListBulkActions,
   },
   props: {
+    pageHeadingTitle: {
+      type: String,
+      required: true,
+    },
+    pageHeadingDescription: {
+      type: String,
+      required: true,
+    },
+    listCountIcon: {
+      type: String,
+      required: false,
+      default: '',
+    },
+    listCountText: {
+      type: String,
+      required: false,
+      default: '',
+    },
     listboxHeaderText: {
       type: String,
       required: false,
@@ -23,6 +45,11 @@ export default {
       required: false,
       default: () => [],
     },
+    filteredSearchOptionLabel: {
+      type: String,
+      required: false,
+      default: '',
+    },
     showActions: {
       type: Boolean,
       required: false,
@@ -33,6 +60,10 @@ export default {
       required: false,
       default: () => [],
     },
+    activeSort: {
+      type: Object,
+      required: true,
+    },
   },
   methods: {
     handleListboxChange(val) {
@@ -40,6 +71,9 @@ export default {
     },
     handleSearch(val) {
       this.$emit('search', val);
+    },
+    handleSort(sort) {
+      this.$emit('sort', sort);
     },
     handleBulkAction(action) {
       this.$emit('bulkAction', action);
@@ -50,18 +84,32 @@ export default {
 
 <template>
   <div>
+    <page-heading :heading="pageHeadingTitle">
+      <template #actions>
+        <geo-list-bulk-actions
+          v-if="showActions"
+          :bulk-actions="bulkActions"
+          @bulkAction="handleBulkAction"
+        />
+      </template>
+      <template #description>
+        <div>{{ pageHeadingDescription }}</div>
+        <span v-if="listCountText" data-testid="list-count"
+          ><gl-icon v-if="listCountIcon" :name="listCountIcon" class="gl-mr-2" />{{
+            listCountText
+          }}</span
+        >
+      </template>
+    </page-heading>
     <geo-list-filtered-search-bar
       :listbox-header-text="listboxHeaderText"
       :active-listbox-item="activeListboxItem"
       :active-filtered-search-filters="activeFilteredSearchFilters"
+      :filtered-search-option-label="filteredSearchOptionLabel"
+      :active-sort="activeSort"
       @listboxChange="handleListboxChange"
       @search="handleSearch"
-    />
-    <geo-list-bulk-actions
-      v-if="showActions"
-      :bulk-actions="bulkActions"
-      class="gl-my-5 gl-flex gl-justify-end"
-      @bulkAction="handleBulkAction"
+      @sort="handleSort"
     />
   </div>
 </template>

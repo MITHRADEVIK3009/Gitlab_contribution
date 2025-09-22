@@ -10,6 +10,16 @@ const prettify = (query) => print(parseGraphQL(query));
 
 const MOCK_FIELDS = 'title, author, state, description';
 
+beforeEach(() => {
+  gon.features = {
+    glqlTypescript: true,
+  };
+});
+
+afterEach(() => {
+  gon.features = {};
+});
+
 describe('parseQueryTextWithFrontmatter', () => {
   it('separates the presentation layer from the query and returns an object', () => {
     const text = `---
@@ -42,12 +52,21 @@ describe('parse', () => {
   it('parses a simple query correctly', async () => {
     expect(await parse('assignee = currentUser()')).toMatchInlineSnapshot(`
 {
+  "aggregate": [],
   "config": {
     "display": "list",
     "fields": "title",
   },
-  "query": "query GLQL {
-  issues(assigneeUsernames: "root") {
+  "fields": [
+    {
+      "key": "title",
+      "label": "Title",
+      "name": "title",
+    },
+  ],
+  "groupBy": [],
+  "query": "query GLQL($before: String, $after: String, $limit: Int) {
+  issues(assigneeUsernames: "root", before: $before, after: $after, first: $limit) {
     nodes {
       id
       iid
@@ -67,7 +86,20 @@ describe('parse', () => {
   }
 }
 ",
-  "variables": [],
+  "variables": {
+    "after": {
+      "type": "String",
+      "value": undefined,
+    },
+    "before": {
+      "type": "String",
+      "value": undefined,
+    },
+    "limit": {
+      "type": "Int",
+      "value": undefined,
+    },
+  },
 }
 `);
   });
@@ -82,12 +114,31 @@ display: table
 assignee = currentUser()`),
     ).toMatchInlineSnapshot(`
 {
+  "aggregate": [],
   "config": {
     "display": "table",
     "fields": "title, assignees, dueDate",
   },
-  "query": "query GLQL {
-  issues(assigneeUsernames: "root") {
+  "fields": [
+    {
+      "key": "title",
+      "label": "Title",
+      "name": "title",
+    },
+    {
+      "key": "assignees",
+      "label": "Assignees",
+      "name": "assignees",
+    },
+    {
+      "key": "dueDate",
+      "label": "Due date",
+      "name": "dueDate",
+    },
+  ],
+  "groupBy": [],
+  "query": "query GLQL($before: String, $after: String, $limit: Int) {
+  issues(assigneeUsernames: "root", before: $before, after: $after, first: $limit) {
     nodes {
       id
       iid
@@ -117,7 +168,20 @@ assignee = currentUser()`),
   }
 }
 ",
-  "variables": [],
+  "variables": {
+    "after": {
+      "type": "String",
+      "value": undefined,
+    },
+    "before": {
+      "type": "String",
+      "value": undefined,
+    },
+    "limit": {
+      "type": "Int",
+      "value": undefined,
+    },
+  },
 }
 `);
   });
@@ -132,13 +196,32 @@ query: assignee = currentUser()
 `),
     ).toMatchInlineSnapshot(`
 {
+  "aggregate": [],
   "config": {
     "display": "table",
     "fields": "title, assignees, dueDate",
     "limit": 20,
   },
-  "query": "query GLQL {
-  issues(assigneeUsernames: "root", first: 20) {
+  "fields": [
+    {
+      "key": "title",
+      "label": "Title",
+      "name": "title",
+    },
+    {
+      "key": "assignees",
+      "label": "Assignees",
+      "name": "assignees",
+    },
+    {
+      "key": "dueDate",
+      "label": "Due date",
+      "name": "dueDate",
+    },
+  ],
+  "groupBy": [],
+  "query": "query GLQL($before: String, $after: String, $limit: Int) {
+  issues(assigneeUsernames: "root", before: $before, after: $after, first: $limit) {
     nodes {
       id
       iid
@@ -168,7 +251,20 @@ query: assignee = currentUser()
   }
 }
 ",
-  "variables": [],
+  "variables": {
+    "after": {
+      "type": "String",
+      "value": undefined,
+    },
+    "before": {
+      "type": "String",
+      "value": undefined,
+    },
+    "limit": {
+      "type": "Int",
+      "value": undefined,
+    },
+  },
 }
 `);
   });
@@ -209,8 +305,13 @@ describe('parseQuery', () => {
     const { query: result } = await parseQuery(query, config);
 
     expect(prettify(result)).toMatchInlineSnapshot(`
-"query GLQL {
-  issues(assigneeUsernames: "foobar", first: 50) {
+"query GLQL($before: String, $after: String, $limit: Int) {
+  issues(
+    assigneeUsernames: "foobar"
+    before: $before
+    after: $after
+    first: $limit
+  ) {
     nodes {
       id
       iid
@@ -247,12 +348,14 @@ describe('parseQuery', () => {
     const { query: result } = await parseQuery(query, config);
 
     expect(prettify(result)).toMatchInlineSnapshot(`
-"query GLQL {
+"query GLQL($before: String, $after: String, $limit: Int) {
   project(fullPath: "gitlab-org/gitlab") {
     issues(
       assigneeUsernames: "foobar"
       or: {labelNames: ["bug", "feature"]}
-      first: 50
+      before: $before
+      after: $after
+      first: $limit
     ) {
       nodes {
         id
@@ -285,12 +388,56 @@ describe('parseQuery', () => {
 `);
   });
 
+  describe('when aggregation is enabled', () => {
+    beforeEach(() => {
+      gon.features = {
+        ...gon.features,
+        glqlAggregation: true,
+      };
+    });
+    const groupBy = "timeSegment(1w) on mergedAt as 'Date merged'";
+    const aggregate = "count as 'Total count'";
+
+    it('parses the aggregation config', async () => {
+      const query = await parseQuery(
+        'type = MergeRequest and merged >= 2025-05-01 and merged <= 2025-05-30',
+        { fields: MOCK_FIELDS, groupBy, aggregate },
+      );
+      expect(query.groupBy).toMatchInlineSnapshot(`
+[
+  Dimension {
+    "field": {
+      "key": "mergedAt",
+      "label": "Date merged",
+      "name": "mergedAt",
+    },
+    "fn": Time {
+      "quantity": 1,
+      "timeSegmentType": "fromStartOfUnit",
+      "type": "time",
+      "unit": "w",
+    },
+  },
+]
+`);
+      expect(query.aggregate).toMatchInlineSnapshot(`
+[
+  {
+    "key": "count",
+    "label": "Total count",
+    "name": "count",
+  },
+]
+`);
+    });
+  });
+
   it('throws an error for invalid queries', async () => {
     const query = 'invalid query syntax';
     const config = { fields: MOCK_FIELDS, limit: 100 };
 
     await expect(parseQuery(query, config)).rejects.toThrow(
-      'Unexpected `query syntax`, expected operator (one of IN, =, !=, >, or <)',
+      'Error: Expected valid operator near `query syntax`',
     );
   });
 });

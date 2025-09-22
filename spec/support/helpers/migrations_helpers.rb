@@ -77,7 +77,7 @@ ERROR
     end
   end
 
-  def partitioned_table(name, database: nil, by: :created_at, strategy: :monthly, retain_for: nil)
+  def partitioned_table(name, database: nil, by: :created_at, **partitioning_options)
     klass = Class.new(active_record_base(database: database)) do
       include PartitionedTable
 
@@ -85,7 +85,9 @@ ERROR
       self.inheritance_column = :_type_disabled
       self.primary_key = :id
 
-      partitioned_by by, strategy: strategy, retain_for: retain_for
+      attr_readonly by if partitioning_options[:strategy] == :sliding_list
+
+      partitioned_by by, **partitioning_options.reverse_merge(strategy: :monthly)
 
       def self.name
         table_name.singularize.camelcase
@@ -95,8 +97,23 @@ ERROR
     klass.tap { Gitlab::Database::Partitioning.sync_partitions([klass]) }
   end
 
+  def ci_partitioned_table(name)
+    partitioned_table(
+      name,
+      database: :ci,
+      by: :partition_id,
+      strategy: :ci_sliding_list,
+      next_partition_if: false,
+      detach_partition_if: false
+    )
+  end
+
   def migrations_paths
-    active_record_base.connection.migrations_paths
+    if ::Gitlab.next_rails?
+      active_record_base.connection_pool.migrations_paths
+    else
+      active_record_base.connection.migrations_paths
+    end
   end
 
   def migration_context
@@ -196,22 +213,26 @@ ERROR
   end
 
   def schema_migrate_down!
-    disable_migrations_output do
-      migration_context.down(migration_schema_version)
+    with_db_config do
+      disable_migrations_output do
+        migration_context.down(migration_schema_version)
+      end
     end
 
     reset_column_in_all_models
   end
 
-  def schema_migrate_up!
+  def schema_migrate_up!(skip_refresh_attribute_methods: false)
     reset_column_in_all_models
 
-    disable_migrations_output do
-      migration_context.up
+    with_db_config do
+      disable_migrations_output do
+        migration_context.up
+      end
     end
 
     reset_column_in_all_models
-    refresh_attribute_methods
+    refresh_attribute_methods unless skip_refresh_attribute_methods
   end
 
   def disable_migrations_output
@@ -223,16 +244,23 @@ ERROR
   end
 
   def migrate!
-    open_transactions = Gitlab::Database::Migration::V1_0::MigrationRecord.connection.open_transactions
-    allow_next_instance_of(described_class) do |migration|
-      allow(migration).to receive(:transaction_open?) do
-        Gitlab::Database::Migration::V1_0::MigrationRecord.connection.open_transactions > open_transactions
+    with_db_config do
+      open_transactions = Gitlab::Database::Migration::V1_0::MigrationRecord.connection.open_transactions
+      allow_next_instance_of(described_class) do |migration|
+        allow(migration).to receive(:transaction_open?) do
+          Gitlab::Database::Migration::V1_0::MigrationRecord.connection.open_transactions > open_transactions
+        end
+      end
+
+      migration_context.up do |migration|
+        migration.name == described_class.name
       end
     end
+  end
 
-    migration_context.up do |migration|
-      migration.name == described_class.name
-    end
+  # Overridden in EE to use custom connections
+  def with_db_config(&block)
+    yield
   end
 
   class ReversibleMigrationTest

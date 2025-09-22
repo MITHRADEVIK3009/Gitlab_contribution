@@ -6,6 +6,8 @@ module RemoteDevelopment
       include RemoteDevelopmentConstants
       include Messages
 
+      MAX_VOLUME_NAME_LIMIT = 28
+
       MAX_DEVFILE_SIZE_BYTES = 3.megabytes
 
       # Since this is called after flattening the devfile, we can safely assume that it has valid syntax
@@ -22,7 +24,7 @@ module RemoteDevelopment
       SUPPORTED_EVENTS = %i[preStart postStart].freeze
 
       # Currently, we only support the following options for exec commands
-      SUPPORTED_EXEC_COMMAND_OPTIONS = %i[commandLine component label hotReloadCapable].freeze
+      SUPPORTED_EXEC_COMMAND_OPTIONS = %i[commandLine component label hotReloadCapable workingDir].freeze
 
       # Currently, we only support the default value `false` for the `hotReloadCapable` option
       SUPPORTED_HOT_RELOAD_VALUE = false
@@ -37,6 +39,7 @@ module RemoteDevelopment
           # NOTE: `processed_devfile` is not available in the context until the devfile has been flattened.
           #       If the devfile is flattened, use `processed_devfile`. Else, use `devfile`.
           devfile: parent_context[:processed_devfile] || parent_context[:devfile],
+          is_processed_devfile: parent_context[:processed_devfile].present?,
           errors: []
         }
 
@@ -206,8 +209,12 @@ module RemoteDevelopment
 
       # @param [Hash] context
       # @return [Hash]
+      # rubocop:disable Metrics/CyclomaticComplexity -- TODO: Refactor this method to reduce its complexity, extract out some helper methods.
       def self.validate_containers(context)
-        context => { devfile: Hash => devfile }
+        context => {
+          devfile: Hash => devfile,
+          is_processed_devfile: is_processed_devfile
+        }
 
         components = devfile.fetch(:components, [])
 
@@ -229,6 +236,16 @@ module RemoteDevelopment
 
           if container[:dedicatedPod]
             append_err(format(_("Property 'dedicatedPod' of component '%{component}' is not yet supported"),
+              component: component_name), context)
+          end
+
+          if container[:sourceMapping]
+            append_err(format(_("Property 'sourceMapping' of component '%{component}' is not yet supported"),
+              component: component_name), context)
+          end
+
+          if container[:mountSources] && !is_processed_devfile
+            append_err(format(_("Property 'mountSources' of component '%{component}' is not yet supported"),
               component: component_name), context)
           end
 
@@ -264,6 +281,10 @@ module RemoteDevelopment
         context
       end
 
+      # rubocop:enable Metrics/CyclomaticComplexity
+
+      # If we support endpoints in `components` other than `container`, make changes accordingly in
+      # ee/lib/remote_development/workspaces_server_operations/authorize_user_access/authorizer.rb
       # @param [Hash] context
       # @return [Hash]
       def self.validate_endpoints(context)
@@ -462,6 +483,8 @@ module RemoteDevelopment
               context
             )
           end
+
+          validate_volume_component_name(context, component_name) if component.has_key?(:volume)
         else
           append_err(_("'Component name' must be a String"), context)
         end
@@ -582,10 +605,23 @@ module RemoteDevelopment
         context
       end
 
+      # @param [Hash] context
+      # @param [String] component_name
+      # @return [Hash]
+      def self.validate_volume_component_name(context, component_name)
+        return unless component_name.length >= MAX_VOLUME_NAME_LIMIT
+
+        details = format(_("Volume's name must be less than %{character_limit} characters"),
+          character_limit: MAX_VOLUME_NAME_LIMIT
+        )
+
+        append_err(_(details), context)
+      end
+
       private_class_method :validate_devfile_size, :validate_schema_version, :validate_parent,
         :validate_projects, :validate_root_attributes, :validate_components, :validate_containers,
         :validate_endpoints, :validate_commands, :validate_command_restricted_prefix, :validate_events,
-        :validate_variables, :validate_component, :validate_command, :append_err
+        :validate_variables, :validate_component, :validate_command, :append_err, :validate_volume_component_name
     end
   end
 end

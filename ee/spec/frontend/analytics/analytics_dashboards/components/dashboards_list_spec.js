@@ -30,7 +30,7 @@ jest.mock('~/alert', () => ({
   })),
 }));
 
-jest.mock('ee/analytics/analytics_dashboards/utils');
+jest.mock('ee/analytics/analytics_dashboards/components/utils');
 
 Vue.use(VueApollo);
 
@@ -145,7 +145,6 @@ describe('DashboardsList', () => {
 
           createWrapper({
             features: ['productAnalytics'],
-            customDashboardsProject: TEST_CUSTOM_DASHBOARDS_PROJECT,
           });
 
           await waitForPromises();

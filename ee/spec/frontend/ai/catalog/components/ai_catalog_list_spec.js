@@ -1,25 +1,34 @@
-import { GlSprintf } from '@gitlab/ui';
+import { GlKeysetPagination, GlSprintf } from '@gitlab/ui';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import AiCatalogList from 'ee/ai/catalog/components/ai_catalog_list.vue';
 import AiCatalogListItem from 'ee/ai/catalog/components/ai_catalog_list_item.vue';
 import ResourceListsEmptyState from '~/vue_shared/components/resource_lists/empty_state.vue';
 import ResourceListsLoadingStateList from '~/vue_shared/components/resource_lists/loading_state_list.vue';
 import ConfirmActionModal from '~/vue_shared/components/confirm_action_modal.vue';
-import { mockAgents } from '../mock_data';
+import { mockAgents, mockPageInfo } from '../mock_data';
 
 describe('AiCatalogList', () => {
   let wrapper;
 
   const mockItems = mockAgents;
 
-  const createComponent = (props = {}) => {
+  const mockDeleteTitle = 'Delete item';
+  const mockDeleteMessage = 'Are you sure you want to delete item %{name}?';
+  const mockDeleteFn = jest.fn();
+
+  const createComponent = ({ props = {}, slots = {} } = {}) => {
     wrapper = shallowMountExtended(AiCatalogList, {
       propsData: {
         items: mockItems,
         itemTypeConfig: {},
         isLoading: false,
+        pageInfo: mockPageInfo,
+        deleteConfirmTitle: mockDeleteTitle,
+        deleteConfirmMessage: mockDeleteMessage,
+        deleteFn: mockDeleteFn,
         ...props,
       },
+      slots,
       stubs: {
         GlSprintf,
       },
@@ -30,6 +39,7 @@ describe('AiCatalogList', () => {
   const findEmptyState = () => wrapper.findComponent(ResourceListsEmptyState);
   const findListItems = () => wrapper.findAllComponents(AiCatalogListItem);
   const findConfirmModal = () => wrapper.findComponent(ConfirmActionModal);
+  const findPaginator = () => wrapper.findComponent(GlKeysetPagination);
 
   describe('component rendering', () => {
     beforeEach(() => {
@@ -64,7 +74,9 @@ describe('AiCatalogList', () => {
 
     describe('when loading data', () => {
       beforeEach(() => {
-        createComponent({ isLoading: true });
+        createComponent({
+          props: { isLoading: true },
+        });
       });
 
       it('renders loading state component', () => {
@@ -84,7 +96,9 @@ describe('AiCatalogList', () => {
 
     describe('when data is loaded and there are no items', () => {
       beforeEach(() => {
-        createComponent({ items: [] });
+        createComponent({
+          props: { items: [] },
+        });
       });
 
       it('does not render the loading state component', () => {
@@ -97,31 +111,40 @@ describe('AiCatalogList', () => {
         expect(listItems).toHaveLength(0);
       });
 
-      it('renders empty state', () => {
-        expect(findEmptyState().exists()).toBe(true);
+      it('renders default empty state with correct props', () => {
+        expect(findEmptyState().props()).toMatchObject({
+          title: 'Get started with the AI Catalog',
+          description: 'Build AI agents and flows to automate repetitive tasks and processes.',
+        });
+      });
+
+      it('renders custom empty state', () => {
+        createComponent({
+          props: { items: [] },
+          slots: {
+            'empty-state': '<div data-testid="custom-empty-state">Custom empty state</div>',
+          },
+        });
+
+        expect(wrapper.findByTestId('custom-empty-state').exists()).toBe(true);
+        expect(findEmptyState().exists()).toBe(false);
       });
     });
   });
 
   describe('deleting an item', () => {
-    const mockDeleteTitle = 'Delete item';
-    const mockDeleteMessage = 'Are you sure you want to delete item %{name}?';
-    const mockDeleteFn = jest.fn();
-
     beforeEach(() => {
-      createComponent({
-        deleteConfirmTitle: mockDeleteTitle,
-        deleteConfirmMessage: mockDeleteMessage,
-        deleteFn: mockDeleteFn,
-      });
-
+      createComponent();
       const secondItem = findListItems().at(1);
 
       secondItem.vm.$emit('delete');
     });
 
     it('opens confirm modal on delete', () => {
-      expect(findConfirmModal().props('title')).toBe(mockDeleteTitle);
+      expect(findConfirmModal().props()).toMatchObject({
+        title: mockDeleteTitle,
+        actionText: 'Delete',
+      });
       expect(findConfirmModal().text()).toBe(
         `Are you sure you want to delete item ${mockItems[1].name}?`,
       );
@@ -130,7 +153,52 @@ describe('AiCatalogList', () => {
     it('calls delete function on confirm', () => {
       findConfirmModal().props('actionFn')();
 
-      expect(mockDeleteFn).toHaveBeenCalledWith(mockItems[1].id);
+      expect(mockDeleteFn).toHaveBeenCalledWith(mockItems[1]);
+    });
+
+    describe('with itemTypeConfig', () => {
+      beforeEach(() => {
+        createComponent({
+          props: {
+            itemTypeConfig: {
+              deleteActionItem: {
+                text: 'Remove',
+              },
+            },
+          },
+        });
+        const secondItem = findListItems().at(1);
+        secondItem.vm.$emit('delete');
+      });
+
+      it('passes correct actionText to modal', () => {
+        expect(findConfirmModal().props('actionText')).toBe('Remove');
+      });
+    });
+  });
+
+  describe('pagination', () => {
+    beforeEach(() => {
+      createComponent();
+    });
+
+    it('passes pageInfo to pagination component', () => {
+      expect(findPaginator().props()).toMatchObject({
+        startCursor: mockPageInfo.startCursor,
+        endCursor: mockPageInfo.endCursor,
+        hasNextPage: mockPageInfo.hasNextPage,
+        hasPreviousPage: mockPageInfo.hasPreviousPage,
+      });
+    });
+
+    it('emits prev-page when prev emitted by pagination component', () => {
+      findPaginator().vm.$emit('prev');
+      expect(wrapper.emitted('prev-page')).toHaveLength(1);
+    });
+
+    it('emits next-page when next emitted by pagination component', () => {
+      findPaginator().vm.$emit('next');
+      expect(wrapper.emitted('next-page')).toHaveLength(1);
     });
   });
 });

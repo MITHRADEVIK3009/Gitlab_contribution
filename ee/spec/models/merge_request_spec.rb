@@ -18,7 +18,6 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
   describe 'associations' do
     subject { build_stubbed(:merge_request) }
 
-    it { is_expected.to belong_to(:iteration) }
     it { is_expected.to have_many(:approvals).dependent(:delete_all) }
     it { is_expected.to have_many(:approvers).dependent(:delete_all) }
     it { is_expected.to have_many(:approver_users).through(:approvers) }
@@ -34,6 +33,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
     it { is_expected.to have_many(:scan_result_policy_reads_through_approval_rules).through(:approval_rules).class_name('Security::ScanResultPolicyRead') }
     it { is_expected.to have_many(:security_policies_through_violations).through(:scan_result_policy_violations).class_name('Security::Policy') }
     it { is_expected.to have_many(:change_requesters).through(:requested_changes) }
+    it { is_expected.to have_many(:policy_dismissals) }
 
     describe 'policy violations' do
       let(:policy_1) { create(:scan_result_policy_read, project: project) }
@@ -869,9 +869,9 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
             end
           end
 
-          context 'with FF show_child_reports_in_mr_page disabled' do
+          context 'with FF show_child_security_reports_in_mr_widget disabled' do
             before do
-              stub_feature_flags(show_child_reports_in_mr_page: false)
+              stub_feature_flags(show_child_security_reports_in_mr_widget: false)
             end
 
             it { is_expected.to be_falsy }
@@ -902,7 +902,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
     end
   end
 
-  shared_examples_for 'reports in child pipelines' do |report_type|
+  shared_examples_for 'security reports in child pipelines' do |report_type|
     context 'when the child pipeline has reports' do
       let_it_be(:merge_request) { create(:ee_merge_request, source_project: project) }
       let_it_be(:pipeline) { create(:ee_ci_pipeline, :success, sha: merge_request.diff_head_sha, merge_requests_as_head_pipeline: [merge_request]) }
@@ -921,9 +921,9 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
         expect(subject).to eq(true)
       end
 
-      context 'when FF show_child_reports_in_mr_page is disabled' do
+      context 'when FF show_child_security_reports_in_mr_widget is disabled' do
         before do
-          stub_feature_flags(show_child_reports_in_mr_page: false)
+          stub_feature_flags(show_child_security_reports_in_mr_widget: false)
         end
 
         it 'returns false regardless of child pipeline reports' do
@@ -1022,7 +1022,7 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
       it { is_expected.to be_falsey }
     end
 
-    it_behaves_like "reports in child pipelines", :container_scanning_feature_branch
+    it_behaves_like "security reports in child pipelines", :container_scanning_feature_branch
   end
 
   describe '#has_dast_reports?' do
@@ -3514,25 +3514,21 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
     subject(:editable) { merge_request.approval_rules_editable_by?(user) }
 
-    context 'when the user can admin resources but otherwise not allowed' do
-      let(:user) { create(:user) }
-
-      before do
-        allow(user).to receive(:can_admin_all_resources?).and_return(true)
-      end
-
-      it_behaves_like 'editable by user'
-    end
-
     context 'when user is set' do
       let(:user) { merge_request.author }
 
       context 'when project can override approvers' do
-        let(:project) { create(:project, :public, disable_overriding_approvers_per_merge_request: false) }
+        let(:project) { create(:project, :public, :merge_requests_private, disable_overriding_approvers_per_merge_request: false) }
 
         context 'when the merge request can be updated' do
           context 'when the user is the assignee or author' do
-            context 'when the user is a project member' do
+            let(:user) { create(:user) }
+
+            before do
+              merge_request.update!(author: user)
+            end
+
+            context 'when the user is a developer member' do
               before do
                 project.add_developer(user)
               end
@@ -3540,22 +3536,12 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
               it_behaves_like 'editable by user'
             end
 
-            context 'when the project has public merge request access level' do
-              let(:project) { create(:project, :merge_requests_public) }
-
-              it_behaves_like 'editable by user'
-            end
-
-            context 'when user is not a project member' do
+            context 'when the user is a reporter member' do
               before do
-                merge_request.update!(author: create(:user))
+                project.add_reporter(user)
               end
 
-              context 'when the project only allows project members access' do
-                let(:project) { create(:project, :merge_requests_private) }
-
-                it_behaves_like 'not editable by user'
-              end
+              it_behaves_like 'not editable by user'
             end
           end
 
@@ -3585,6 +3571,16 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
 
               it_behaves_like 'not editable by user'
             end
+
+            context 'when the user is an admin' do
+              let(:user) { create(:admin) }
+
+              before do
+                allow(user).to receive(:can_admin_all_resources?).and_return(true)
+              end
+
+              it_behaves_like 'editable by user'
+            end
           end
         end
 
@@ -3613,6 +3609,31 @@ RSpec.describe MergeRequest, feature_category: :code_review_workflow do
       let(:user) { nil }
 
       it_behaves_like 'not editable by user'
+    end
+  end
+
+  describe '#duo_code_review_progress_note' do
+    subject(:progress_note) { merge_request.duo_code_review_progress_note }
+
+    context 'when merge request does not have a progress note' do
+      it 'returns nil' do
+        expect(progress_note).to be_nil
+      end
+    end
+
+    context 'when merge request has a progress note' do
+      let(:review_bot) { create(:user, user_type: :duo_code_review_bot) }
+      let!(:note) do
+        ::SystemNotes::MergeRequestsService.new(
+          noteable: merge_request,
+          container: merge_request.project,
+          author: review_bot
+        ).duo_code_review_started
+      end
+
+      it 'returns the progress note' do
+        expect(progress_note.id).to eq(note.id)
+      end
     end
   end
 end

@@ -4,9 +4,11 @@ import TimelineEntryItem from '~/vue_shared/components/notes/timeline_entry_item
 import CommentFieldLayout from '~/notes/components/comment_field_layout.vue';
 import MarkdownEditor from '~/vue_shared/components/markdown/markdown_editor.vue';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
-import { TYPENAME_NOTE } from '~/graphql_shared/constants';
+import { TYPENAME_NOTE, TYPENAME_DISCUSSION } from '~/graphql_shared/constants';
+import { parseBoolean } from '~/lib/utils/common_utils';
 import createWikiPageNoteMutation from '~/wikis/wiki_notes/graphql/create_wiki_page_note.mutation.graphql';
 import updateWikiPageMutation from '~/wikis/wiki_notes/graphql/update_wiki_page_note.mutation.graphql';
+import { updateDraft, clearDraft, getDraft } from '~/lib/utils/autosave';
 import { detectAndConfirmSensitiveTokens } from '~/lib/utils/secret_detection';
 import { COMMENT_FORM } from '~/notes/i18n';
 import { __ } from '~/locale';
@@ -72,6 +74,16 @@ export default {
       required: false,
       default: false,
     },
+    discussionResolved: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
+    canResolve: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   data() {
     return {
@@ -94,6 +106,8 @@ export default {
         confidential: false,
         issue_email_participants: [],
       },
+      resolve: false,
+      unresolve: this.discussionResolved,
     };
   },
   computed: {
@@ -109,6 +123,13 @@ export default {
     autosaveKey() {
       if (this.userSignedId) {
         return getAutosaveKey(this.noteableType, this.noteId);
+      }
+
+      return '';
+    },
+    autosaveKeyInternalNote() {
+      if (this.userSignedId) {
+        return getAutosaveKey(this.noteableType, `${this.noteId}/InternalNote`);
       }
 
       return '';
@@ -131,11 +152,53 @@ export default {
         },
       };
     },
+    showResolveDiscussionToggle() {
+      return this.isReply && this.canResolve;
+    },
+    saveShouldChangeResolvedState() {
+      return this.resolve || this.unresolve;
+    },
+    newResolvedState() {
+      return this.discussionResolved ? !this.unresolve : this.resolve;
+    },
+    noteHasContent() {
+      return Boolean(this.note.trim());
+    },
+    createNoteInput() {
+      return this.isEdit
+        ? {
+            id: convertToGraphQLId(TYPENAME_NOTE, this.noteId),
+            body: this.note,
+          }
+        : {
+            noteableId: this.noteableId,
+            body: this.note,
+            discussionId: this.isReply ? this.discussionId : null,
+            internal: this.noteIsInternal,
+          };
+    },
+    discussionToggleResolveInput() {
+      return {
+        id: this.discussionId || convertToGraphQLId(TYPENAME_DISCUSSION, 0),
+        resolve: this.newResolvedState,
+      };
+    },
+    saveMutationVariables() {
+      return {
+        shouldCreateNote: this.noteHasContent,
+        shouldChangeResolvedState: this.saveShouldChangeResolvedState,
+        createNoteInput: this.createNoteInput,
+        discussionToggleResolveInput: this.discussionToggleResolveInput,
+      };
+    },
   },
   beforeDestroy() {
     this.timeoutIds.forEach((id) => {
       clearTimeout(id);
     });
+  },
+  mounted() {
+    this.noteIsInternal = parseBoolean(getDraft(this.autosaveKeyInternalNote));
   },
   methods: {
     async handleCancel() {
@@ -166,53 +229,52 @@ export default {
     async handleSave() {
       this.errors = [];
 
-      if (!this.note.trim()) return;
       this.isSubmitting = true;
 
-      const confirmSubmit = await detectAndConfirmSensitiveTokens({ content: this.note });
-      if (!confirmSubmit) {
-        return;
+      // save to a block scoped variable so the value is still available in the finally block
+      const { noteHasContent } = this;
+      const noteBackup = this.note;
+
+      if (noteHasContent) {
+        const confirmSubmit = await detectAndConfirmSensitiveTokens({ content: this.note });
+        if (!confirmSubmit) {
+          return;
+        }
+
+        this.$emit('creating-note:start', {
+          ...this.createNoteInput,
+          individualNote: this.noteType === constants.DISCUSSION,
+        });
+
+        trackSavedUsingEditor(
+          this.$refs.markdownEditor?.isContentEditorActive,
+          `${this.noteableType}_${this.noteType}`,
+        );
       }
-
-      const input = this.isEdit
-        ? {
-            id: convertToGraphQLId(TYPENAME_NOTE, this.noteId),
-            body: this.note,
-          }
-        : {
-            noteableId: this.noteableId,
-            body: this.note,
-            discussionId: this.isReply ? this.discussionId : null,
-            internal: this.noteIsInternal,
-          };
-
-      this.$emit('creating-note:start', {
-        ...input,
-        individualNote: this.noteType === constants.DISCUSSION,
-      });
-
-      trackSavedUsingEditor(
-        this.$refs.markdownEditor?.isContentEditorActive,
-        `${this.noteableType}_${this.noteType}`,
-      );
-
-      this.note = '';
 
       try {
         const discussion = await this.$apollo.mutate({
           mutation: this.isEdit ? updateWikiPageMutation : createWikiPageNoteMutation,
-          variables: { input },
+          variables: this.saveMutationVariables,
         });
 
         const response = this.isEdit
           ? discussion.data.updateNote?.note
           : discussion.data.createNote?.note?.discussion;
 
-        this.$emit('creating-note:success', response);
+        this.noteIsInternal = false;
+
+        if (noteHasContent) {
+          this.$emit('creating-note:success', response);
+          this.note = '';
+          clearDraft(this.autosaveKeyInternalNote);
+        }
       } catch (err) {
         this.setError(createNoteErrorMessages(err));
-        this.$emit('creating-note:failed', err);
-        this.note = input.body;
+        if (noteHasContent) {
+          this.$emit('creating-note:failed', err);
+        }
+        this.note = noteBackup;
 
         this.timeoutIds.push(
           setTimeout(() => {
@@ -221,14 +283,19 @@ export default {
         );
       } finally {
         this.isSubmitting = false;
-        this.$emit('creating-note:done');
+        if (noteHasContent) {
+          this.$emit('creating-note:done');
+        }
       }
     },
     onInput(value) {
       if (!this.isSubmitting) this.note = value;
     },
     disableSubmitButton() {
-      return !this.note.trim() || this.isSubmitting;
+      return (!this.noteHasContent && !this.saveShouldChangeResolvedState) || this.isSubmitting;
+    },
+    setInternalNoteCheckbox() {
+      updateDraft(this.autosaveKeyInternalNote, this.noteIsInternal);
     },
   },
 };
@@ -283,13 +350,32 @@ export default {
                 @input="onInput"
               />
             </comment-field-layout>
-            <div v-if="replyOrEdit" class="gl-font-size-0 gl-mt-4 gl-flex gl-flex-wrap gl-gap-4">
+            <div class="note-form-actions gl-font-size-0">
+              <template v-if="showResolveDiscussionToggle">
+                <label>
+                  <template v-if="discussionResolved">
+                    <gl-form-checkbox
+                      v-model="unresolve"
+                      data-testid="wiki-note-unresolve-checkbox"
+                    >
+                      {{ __('Reopen thread') }}
+                    </gl-form-checkbox>
+                  </template>
+                  <template v-else>
+                    <gl-form-checkbox v-model="resolve" data-testid="wiki-note-resolve-checkbox">
+                      {{ __('Resolve thread') }}
+                    </gl-form-checkbox>
+                  </template>
+                </label>
+              </template>
+            </div>
+            <div v-if="replyOrEdit" class="gl-font-size-0 gl-flex gl-flex-wrap gl-gap-3">
               <gl-button
                 :disabled="disableSubmitButton()"
                 category="primary"
                 variant="confirm"
                 data-testid="wiki-note-save-button"
-                class="js-vue-issue-save js-comment-button gl-w-full sm:gl-w-fit"
+                class="js-vue-issue-save js-comment-button gl-w-full @sm/panel:gl-w-fit"
                 @click="handleSave"
               >
                 {{ saveButtonTitle }}
@@ -297,7 +383,7 @@ export default {
               <gl-button
                 :disabled="isSubmitting"
                 data-testid="wiki-note-cancel-button"
-                class="note-edit-cancel js-close-discussion-note-form gl-w-full sm:gl-w-fit"
+                class="note-edit-cancel js-close-discussion-note-form gl-w-full @sm/panel:gl-w-fit"
                 category="secondary"
                 variant="default"
                 @click="handleCancel"
@@ -311,6 +397,7 @@ export default {
                 v-model="noteIsInternal"
                 class="gl-mb-2 gl-basis-full"
                 data-testid="wiki-internal-note-checkbox"
+                @input="setInternalNoteCheckbox"
               >
                 {{ $options.i18n.internal }}
                 <help-icon
@@ -324,7 +411,7 @@ export default {
                 variant="confirm"
                 data-testid="wiki-note-comment-button"
                 tracking-label="wiki-comment-button"
-                class="js-vue-issue-save js-comment-button gl-mr-3 gl-w-full sm:gl-w-fit"
+                class="js-vue-issue-save js-comment-button gl-mr-3 gl-w-full @sm/panel:gl-w-fit"
                 @click="handleSave"
               >
                 {{ saveButtonTitle }}

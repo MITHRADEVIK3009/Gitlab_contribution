@@ -9,6 +9,7 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
 
   let(:enabled) { true }
   let(:enabled_present) { true }
+  let(:dns_zone_present) { true }
   let_it_be(:dns_zone) { 'my-awesome-domain.me' }
   let(:unlimited_quota) { -1 }
   let(:saved_quota) { 5 }
@@ -38,8 +39,19 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
   let(:network_policy) { network_policy_without_egress }
   let(:gitlab_workspaces_proxy_present) { false }
   let(:gitlab_workspaces_proxy_namespace) { 'gitlab-workspaces' }
-  let(:gitlab_workspaces_proxy) { { namespace: gitlab_workspaces_proxy_namespace } }
   let(:gitlab_workspaces_proxy_namespace_present) { true }
+  let(:gitlab_workspaces_proxy_http_enabled) { true }
+  let(:gitlab_workspaces_proxy_http_enabled_present) { true }
+  let(:gitlab_workspaces_proxy_ssh_enabled) { true }
+  let(:gitlab_workspaces_proxy_ssh_enabled_present) { true }
+  let(:gitlab_workspaces_proxy) do
+    val = {}
+    val[:namespace] = gitlab_workspaces_proxy_namespace if gitlab_workspaces_proxy_namespace_present
+    val[:http_enabled] = gitlab_workspaces_proxy_http_enabled if gitlab_workspaces_proxy_http_enabled_present
+    val[:ssh_enabled] = gitlab_workspaces_proxy_ssh_enabled if gitlab_workspaces_proxy_ssh_enabled_present
+
+    val
+  end
 
   let(:default_resources_per_workspace_container) { {} }
   let(:max_resources_per_workspace) { {} }
@@ -64,21 +76,13 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
   let(:dns_zone_in_config) { dns_zone }
 
   let(:config) do
-    remote_development_config = {
-      'dns_zone' => dns_zone_in_config
-    }
+    remote_development_config = {}
+    remote_development_config['dns_zone'] = dns_zone_in_config if dns_zone_present
     # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
     remote_development_config['enabled'] = enabled if enabled_present
     # noinspection RubyMismatchedArgumentType - RubyMine is misinterpreting types for Hash values
     remote_development_config['network_policy'] = network_policy if network_policy_present
-
-    remote_development_config['gitlab_workspaces_proxy'] =
-      if gitlab_workspaces_proxy_present && gitlab_workspaces_proxy_namespace_present
-        gitlab_workspaces_proxy
-      elsif gitlab_workspaces_proxy_present
-        {}
-      end
-
+    remote_development_config['gitlab_workspaces_proxy'] = gitlab_workspaces_proxy if gitlab_workspaces_proxy_present
     remote_development_config['default_resources_per_workspace_container'] = default_resources_per_workspace_container
     remote_development_config['max_resources_per_workspace'] = max_resources_per_workspace
 
@@ -252,6 +256,31 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
 
             it_behaves_like 'successful update'
           end
+
+          context 'when gitlab_workspaces_proxy.http_enabled is explicitly specified in the config passed' do
+            let(:gitlab_workspaces_proxy_http_enabled) { false }
+
+            it_behaves_like 'successful update'
+
+            context 'when dns_zone is not set' do
+              let(:dns_zone_present) { false }
+              let(:expected_dns_zone) { "" }
+
+              it_behaves_like 'successful update'
+            end
+
+            context 'when dns_zone is empty' do
+              let(:dns_zone) { "" }
+
+              it_behaves_like 'successful update'
+            end
+          end
+
+          context 'when gitlab_workspaces_proxy.ssh_enabled is explicitly specified in the config passed' do
+            let(:gitlab_workspaces_proxy_ssh_enabled) { false }
+
+            it_behaves_like 'successful update'
+          end
         end
 
         context 'when default_resources_per_workspace_container is present in the config passed' do
@@ -402,6 +431,13 @@ RSpec.describe ::RemoteDevelopment::AgentConfigOperations::Updater, feature_cate
 
       context 'when dns_zone is invalid' do
         let(:dns_zone) { "invalid dns zone" }
+        let(:error_pattern) { /dns zone/i }
+
+        it_behaves_like 'failed agent config update'
+      end
+
+      context 'when dns_zone is empty' do
+        let(:dns_zone) { "" }
         let(:error_pattern) { /dns zone/i }
 
         it_behaves_like 'failed agent config update'

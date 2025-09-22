@@ -243,7 +243,7 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
         it 'responds with 201 and the scim user attributes' do
           create(:user, email: email)
 
-          expect(::EE::Gitlab::Scim::ProvisioningService).to receive(:new).with(
+          expect(::Gitlab::Scim::ProvisioningService).to receive(:new).with(
             hash_including(organization_id: organization.id)
           ).and_call_original
 
@@ -257,9 +257,9 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
 
       context 'when a provisioning error occurs' do
         before do
-          allow_next_instance_of(::EE::Gitlab::Scim::ProvisioningService) do |instance|
+          allow_next_instance_of(::Gitlab::Scim::ProvisioningService) do |instance|
             allow(instance).to receive(:execute).and_return(
-              ::EE::Gitlab::Scim::ProvisioningResponse.new(status: :error)
+              ::Gitlab::Scim::ProvisioningResponse.new(status: :error)
             )
           end
         end
@@ -276,9 +276,9 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
 
       context 'when a conflict occurs' do
         before do
-          allow_next_instance_of(::EE::Gitlab::Scim::ProvisioningService) do |instance|
+          allow_next_instance_of(::Gitlab::Scim::ProvisioningService) do |instance|
             allow(instance).to receive(:execute).and_return(
-              ::EE::Gitlab::Scim::ProvisioningResponse.new(status: :conflict)
+              ::Gitlab::Scim::ProvisioningResponse.new(status: :conflict)
             )
           end
         end
@@ -390,7 +390,7 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
         end
 
         before do
-          allow_next_instance_of(::EE::Gitlab::Scim::DeprovisioningService) do |instance|
+          allow_next_instance_of(::Gitlab::Scim::DeprovisioningService) do |instance|
             allow(instance).to receive(:execute).and_raise(ActiveRecord::RecordInvalid)
           end
         end
@@ -410,7 +410,7 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
         end
 
         before do
-          allow_next_instance_of(::EE::Gitlab::Scim::ReprovisioningService) do |instance|
+          allow_next_instance_of(::Gitlab::Scim::ReprovisioningService) do |instance|
             allow(instance).to receive(:execute).and_raise(ActiveRecord::RecordInvalid)
           end
         end
@@ -456,7 +456,7 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
         end
 
         it 'does not call reprovision service when identity is already active' do
-          expect(::EE::Gitlab::Scim::Group::ReprovisioningService).not_to receive(:new)
+          expect(::Gitlab::Scim::Group::ReprovisioningService).not_to receive(:new)
 
           api_request
         end
@@ -499,7 +499,7 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
 
       context 'when deprovision fails' do
         before do
-          allow_next_instance_of(::EE::Gitlab::Scim::DeprovisioningService) do |instance|
+          allow_next_instance_of(::Gitlab::Scim::DeprovisioningService) do |instance|
             allow(instance).to receive(:execute).and_raise(ActiveRecord::RecordInvalid)
           end
         end
@@ -540,6 +540,70 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
           api_request
 
           expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+    end
+
+    shared_context 'with BSO (block seat overages) enabled', :sidekiq_inline do
+      before do
+        stub_feature_flags(bso_minimal_access_fallback: true)
+
+        stub_licensed_features(
+          instance_level_scim: true,
+          minimal_access_role: true
+        )
+      end
+
+      context 'when operation would consume new seats' do
+        before do
+          allow(GitlabSubscriptions::MemberManagement::BlockSeatOverages)
+            .to receive_messages(
+              block_seat_overages?: true,
+              seats_available_for?: false # No seats available = would consume new seats
+            )
+        end
+
+        it 'adds the user with MINIMAL_ACCESS instead of the configured access level' do
+          api_request
+
+          expect(response).to be_successful
+
+          member = saml_group_link.group.all_group_members.find_by(user: identity.user)
+          expect(member.access_level).to eq(Gitlab::Access::MINIMAL_ACCESS)
+        end
+      end
+
+      context 'when operation would NOT consume new seats' do
+        before do
+          allow(GitlabSubscriptions::MemberManagement::BlockSeatOverages)
+            .to receive_messages(
+              block_seat_overages?: true,
+              seats_available_for?: true # Seats available = no new consumption
+            )
+        end
+
+        it 'adds the user with the configured access level' do
+          api_request
+
+          expect(response).to be_successful
+
+          member = saml_group_link.group.all_group_members.find_by(user: identity.user)
+          expect(member.access_level).to eq(Gitlab::Access::GUEST)
+        end
+      end
+
+      context 'when feature flag is disabled' do
+        before do
+          stub_feature_flags(bso_minimal_access_fallback: false)
+        end
+
+        it 'adds the user with the configured access level' do
+          api_request
+
+          expect(response).to be_successful
+
+          member = saml_group_link.group.all_group_members.find_by(user: identity.user)
+          expect(member.access_level).to eq(Gitlab::Access::GUEST)
         end
       end
     end
@@ -936,6 +1000,8 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
             expect(response).to have_gitlab_http_status(:no_content)
           end
         end
+
+        include_context 'with BSO (block seat overages) enabled'
       end
 
       context 'with remove operation' do
@@ -1340,6 +1406,8 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
             api_request
           end
         end
+
+        include_context 'with BSO (block seat overages) enabled'
       end
 
       context 'with empty members array' do
@@ -1446,7 +1514,7 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
         end
 
         it 'calls the deletion service' do
-          expect(::EE::Gitlab::Scim::GroupSyncDeletionService).to receive(:new)
+          expect(::Gitlab::Scim::GroupSyncDeletionService).to receive(:new)
             .with(scim_group_uid: scim_group_uid)
             .and_call_original
 
@@ -1469,7 +1537,7 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
         end
 
         it 'returns 404 without calling the service' do
-          expect(::EE::Gitlab::Scim::GroupSyncDeletionService).not_to receive(:new)
+          expect(::Gitlab::Scim::GroupSyncDeletionService).not_to receive(:new)
 
           api_request
 
@@ -1480,7 +1548,7 @@ RSpec.describe API::Scim::InstanceScim, feature_category: :system_access do
 
       context 'when service returns error' do
         before do
-          allow_next_instance_of(::EE::Gitlab::Scim::GroupSyncDeletionService) do |service|
+          allow_next_instance_of(::Gitlab::Scim::GroupSyncDeletionService) do |service|
             allow(service).to receive(:execute).and_return(ServiceResponse.error(message: 'Database error'))
           end
         end

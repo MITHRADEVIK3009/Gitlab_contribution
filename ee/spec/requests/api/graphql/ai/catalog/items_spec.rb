@@ -3,6 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe 'getting AI catalog items', :with_current_organization, feature_category: :workflow_catalog do
+  include Ai::Catalog::TestHelpers
   include GraphqlHelpers
 
   let_it_be(:project) { create(:project) }
@@ -13,6 +14,10 @@ RSpec.describe 'getting AI catalog items', :with_current_organization, feature_c
 
   let(:query) do
     "{ #{query_nodes('AiCatalogItems', max_depth: 3, args: args)} }"
+  end
+
+  before do
+    enable_ai_catalog
   end
 
   shared_examples 'a successful query' do
@@ -72,15 +77,14 @@ RSpec.describe 'getting AI catalog items', :with_current_organization, feature_c
 
     post_graphql(query, current_user: nil) # Warm up
 
-    create(:ai_catalog_item_version, item: catalog_item_1)
-    create(:ai_catalog_item_version, item: catalog_item_2)
+    expect(graphql_data_at(:ai_catalog_items, :nodes, :versions, :nodes).size).to eq(2)
 
     control_count = ActiveRecord::QueryRecorder.new do
       post_graphql(query, current_user: nil)
     end
 
-    create(:ai_catalog_item_version, item: catalog_item_1, version: 'v1.0.1')
-    create(:ai_catalog_item_version, item: catalog_item_2, version: 'v1.0.1')
+    create(:ai_catalog_item_version, item: catalog_item_1, version: '1.0.1')
+    create(:ai_catalog_item_version, item: catalog_item_2, version: '1.0.1')
 
     expect do
       post_graphql(query, current_user: nil)

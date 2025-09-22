@@ -1,6 +1,6 @@
-mutation vulnerabilityJiraIssueCreate($vulnerabilityId: VulnerabilityID!) {
-  vulnerabilityExternalIssueLinkCreate(
-    input: { id: $vulnerabilityId, linkType: CREATED, externalTracker: JIRA }
+mutation securityFindingJiraIssueCreate($findingUuid: String!, $projectId: ProjectID!) {
+  securityFindingExternalIssueLinkCreate(
+    input: { uuid: $findingUuid, project: $projectId, linkType: CREATED, externalTracker: JIRA }
   ) {
     errors
     externalIssueLink {

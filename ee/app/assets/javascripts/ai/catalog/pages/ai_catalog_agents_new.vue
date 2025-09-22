@@ -1,6 +1,7 @@
 <script>
-import { s__ } from '~/locale';
+import { s__, sprintf } from '~/locale';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { helpPagePath } from '~/helpers/help_page_helper';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import createAiCatalogAgent from '../graphql/mutations/create_ai_catalog_agent.mutation.graphql';
@@ -15,7 +16,7 @@ export default {
   },
   data() {
     return {
-      errorMessages: [],
+      errors: [],
       isSubmitting: false,
     };
   },
@@ -34,7 +35,7 @@ export default {
         if (data) {
           const { errors } = data.aiCatalogAgentCreate;
           if (errors.length > 0) {
-            this.errorMessages = errors;
+            this.errors = errors;
             return;
           }
 
@@ -46,14 +47,27 @@ export default {
           });
         }
       } catch (error) {
-        this.errorMessages = [s__('AICatalog|The agent could not be added. Please try again.')];
+        this.errors = [
+          sprintf(
+            s__(
+              'AICatalog|The agent could not be added to the project. Check that the project meets the %{link_start}prerequisites%{link_end} and try again.',
+            ),
+            {
+              link_start: `<a href="${helpPagePath('user/duo_agent_platform/ai_catalog', {
+                anchor: 'view-the-ai-catalog',
+              })}" target="_blank">`,
+              link_end: '</a>',
+            },
+            false,
+          ),
+        ];
         Sentry.captureException(error);
       } finally {
         this.isSubmitting = false;
       }
     },
     resetErrorMessages() {
-      this.errorMessages = [];
+      this.errors = [];
     },
   },
 };
@@ -61,13 +75,19 @@ export default {
 
 <template>
   <div>
-    <page-heading :heading="s__('AICatalog|New agent')" />
+    <page-heading :heading="s__('AICatalog|New agent')">
+      <template #description>
+        <div class="gl-border-b gl-pb-3">
+          {{ s__('AICatalog|AI agents complete specialized tasks.') }}
+        </div>
+      </template>
+    </page-heading>
 
     <ai-catalog-agent-form
       mode="create"
       :is-loading="isSubmitting"
-      :error-messages="errorMessages"
-      @dismiss-error="resetErrorMessages"
+      :errors="errors"
+      @dismiss-errors="resetErrorMessages"
       @submit="handleSubmit"
     />
   </div>

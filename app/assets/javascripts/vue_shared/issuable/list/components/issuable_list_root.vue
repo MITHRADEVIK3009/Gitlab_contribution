@@ -14,7 +14,6 @@ import { DEFAULT_SKELETON_COUNT, PAGE_SIZE_STORAGE_KEY } from '../constants';
 import IssuableBulkEditSidebar from './issuable_bulk_edit_sidebar.vue';
 import IssuableItem from './issuable_item.vue';
 import IssuableTabs from './issuable_tabs.vue';
-import IssuableGrid from './issuable_grid.vue';
 
 const VueDraggable = () => import('vuedraggable');
 
@@ -34,7 +33,6 @@ export default {
     IssuableTabs,
     FilteredSearchBar,
     IssuableItem,
-    IssuableGrid,
     IssuableBulkEditSidebar,
     GlPagination,
     VueDraggable,
@@ -207,11 +205,6 @@ export default {
       required: false,
       default: false,
     },
-    isGridView: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
     activeIssuable: {
       type: Object,
       required: false,
@@ -355,7 +348,7 @@ export default {
       :checkbox-checked="allIssuablesChecked"
       :show-friendly-text="showFilteredSearchFriendlyText"
       terms-as-tokens
-      class="row-content-block gl-grow gl-border-t-0 sm:gl-flex"
+      class="row-content-block gl-grow gl-border-t-0 @sm/panel:gl-flex"
       data-testid="issuable-search-container"
       @checked-input="handleAllIssuablesCheckedInput"
       @onFilter="$emit('filter', $event)"
@@ -391,7 +384,7 @@ export default {
     <template v-else>
       <component
         :is="issuablesWrapper"
-        v-if="issuables.length > 0 && !isGridView"
+        v-if="issuables.length > 0"
         class="content-list issuable-list issues-list"
         :class="{ 'manual-ordering': isManualOrdering }"
         v-bind="$options.vueDraggableAttributes"
@@ -459,16 +452,13 @@ export default {
           </template>
         </issuable-item>
       </component>
-      <div v-else-if="issuables.length > 0 && isGridView">
-        <issuable-grid />
-      </div>
       <empty-result v-else-if="initialFilterValue.length > 0" />
       <slot v-else-if="!error" name="empty-state"></slot>
     </template>
 
     <div
       data-testid="list-footer"
-      class="gl-relative gl-mt-6 gl-flex gl-justify-between md:!gl-justify-center"
+      class="gl-relative gl-mt-6 gl-flex gl-justify-between @md/panel:!gl-justify-center"
     >
       <gl-keyset-pagination
         v-if="showPaginationControls && useKeysetPagination"
@@ -497,7 +487,7 @@ export default {
       >
         <page-size-selector
           :value="defaultPageSize"
-          class="gl-relative gl-right-0 md:gl-absolute"
+          class="gl-relative gl-right-0 @md/panel:gl-absolute"
           @input="handlePageSizeChange"
         />
       </local-storage-sync>

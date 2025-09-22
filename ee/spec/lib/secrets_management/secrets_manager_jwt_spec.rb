@@ -33,14 +33,14 @@ RSpec.describe SecretsManagement::SecretsManagerJwt, feature_category: :secrets_
       allow(Labkit::Correlation::CorrelationId).to receive(:current_id).and_return('test-correlation-id')
     end
 
-    it 'includes the standard JWT claims', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/547360' do
+    it 'includes the standard JWT claims' do
       expect(payload).to include(
         iss: Gitlab.config.gitlab.url,
         iat: now,
         nbf: now,
         exp: now + described_class::DEFAULT_TTL.to_i,
         jti: 'test-uuid',
-        aud: 'openbao',
+        aud: 'http://127.0.0.1:9800',
         sub: 'gitlab_secrets_manager',
         correlation_id: 'test-correlation-id'
       )

@@ -21,7 +21,7 @@ RSpec.shared_examples_for 'over the free user limit alert' do
     end
   end
 
-  describe 'with enforcement concerns' do
+  describe 'with enforcement concerns', :with_trial_types do
     before do
       stub_ee_application_setting(dashboard_limit: dashboard_limit)
     end

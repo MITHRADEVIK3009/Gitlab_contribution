@@ -619,6 +619,22 @@ describe('Dependencies actions', () => {
       );
     });
 
+    it('converts reactive Vue arrays to plain arrays to prevent Apollo cache issues', () => {
+      const reactiveArray = ['item1', 'item2'];
+      const filters = [{ type: 'test_filter', value: { data: reactiveArray } }];
+
+      const mockCommit = jest.fn();
+      const mockState = getInitialState();
+
+      actions.setSearchFilterParameters({ state: mockState, commit: mockCommit }, filters);
+
+      const committedPayload = mockCommit.mock.calls[0][1];
+      const storedPlainArray = committedPayload.test_filter;
+
+      expect(storedPlainArray).not.toBe(reactiveArray);
+      expect(storedPlainArray).toEqual(['item1', 'item2']);
+    });
+
     describe('with a license filter', () => {
       it('maps the given license names to their corresponding SPDX identifiers', () => {
         const initialStateWithLicenses = {
@@ -945,40 +961,48 @@ describe('Dependencies actions', () => {
 
       describe('filters', () => {
         it.each`
-          scenario                                                                            | searchFilterParameters                               | expectedComponentNames
-          ${'includes componentNames as a query variable when present'}                       | ${{ component_names: ['component1', 'component2'] }} | ${['component1', 'component2']}
-          ${'does not include componentNames as a query variable when filter is empty'}       | ${{ component_names: [] }}                           | ${undefined}
-          ${'does not include componentNames as a query variable when filter is not present'} | ${{}}                                                | ${undefined}
-        `('$scenario', async ({ searchFilterParameters, expectedComponentNames }) => {
-          state.searchFilterParameters = searchFilterParameters;
+          scenario                                                                            | searchFilterParameters                               | expectedComponentNames          | expectedComponentVersions
+          ${'includes componentNames as a query variable when present'}                       | ${{ component_names: ['component1', 'component2'] }} | ${['component1', 'component2']} | ${undefined}
+          ${'does not include componentNames as a query variable when filter is empty'}       | ${{ component_names: [] }}                           | ${undefined}                    | ${undefined}
+          ${'does not include componentNames as a query variable when filter is not present'} | ${{}}                                                | ${undefined}                    | ${undefined}
+          ${'includes componentVersions as a query variable when present'}                    | ${{ component_versions: ['1.0.0', '2.0.0'] }}        | ${undefined}                    | ${['1.0.0', '2.0.0']}
+          ${'does not include componentVersions as a query variable when filter is empty'}    | ${{ component_versions: [] }}                        | ${undefined}                    | ${undefined}
+        `(
+          '$scenario',
+          async ({ searchFilterParameters, expectedComponentNames, expectedComponentVersions }) => {
+            state.searchFilterParameters = searchFilterParameters;
 
-          await testAction(
-            actions.fetchDependenciesViaGraphQL,
-            undefined,
-            state,
-            [
-              {
-                type: types.RECEIVE_DEPENDENCIES_SUCCESS,
-                payload: {
-                  dependencies: expectedDependencies,
-                  pageInfo: mockGraphQLDependenciesResponse.data.namespace.dependencies.pageInfo,
+            await testAction(
+              actions.fetchDependenciesViaGraphQL,
+              undefined,
+              state,
+              [
+                {
+                  type: types.RECEIVE_DEPENDENCIES_SUCCESS,
+                  payload: {
+                    dependencies: expectedDependencies,
+                    pageInfo: mockGraphQLDependenciesResponse.data.namespace.dependencies.pageInfo,
+                  },
                 },
+              ],
+              [{ type: 'requestDependencies' }],
+            );
+
+            const expectedVariables = {
+              query: projectDependencies,
+              variables: {
+                first: 20,
+                fullPath: state.fullPath,
+                ...(expectedComponentNames && { componentNames: expectedComponentNames }),
+                ...(expectedComponentVersions && { componentVersions: expectedComponentVersions }),
               },
-            ],
-            [{ type: 'requestDependencies' }],
-          );
+            };
 
-          const expectedVariables = {
-            query: projectDependencies,
-            variables: {
-              first: 20,
-              fullPath: state.fullPath,
-              ...(expectedComponentNames && { componentNames: expectedComponentNames }),
-            },
-          };
-
-          expect(graphQLClient.query).toHaveBeenCalledWith(expectedVariables);
-        });
+            expect(graphQLClient.query).toHaveBeenCalledWith({
+              ...expectedVariables,
+            });
+          },
+        );
       });
 
       describe('pagination', () => {

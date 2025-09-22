@@ -1,33 +1,29 @@
-import Vue, { nextTick } from 'vue';
-// eslint-disable-next-line no-restricted-imports
-import Vuex from 'vuex';
+import { nextTick } from 'vue';
 import { GlSprintf } from '@gitlab/ui';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { capitalizeFirstCharacter } from '~/lib/utils/text_utility';
-import { REPLICATION_STATUS_STATES, VERIFICATION_STATUS_STATES } from 'ee/geo_shared/constants';
+import {
+  REPLICATION_STATUS_STATES,
+  VERIFICATION_STATUS_STATES,
+  REPLICATION_STATUS_LABELS,
+  VERIFICATION_STATUS_LABELS,
+} from 'ee/geo_shared/constants';
 import GeoReplicableItem from 'ee/geo_replicable/components/geo_replicable_item.vue';
 import GeoListItem from 'ee/geo_shared/list/components/geo_list_item.vue';
 import { ACTION_TYPES } from 'ee/geo_replicable/constants';
-import { getStoreConfig } from 'ee/geo_replicable/store';
 import {
   MOCK_BASIC_GRAPHQL_DATA,
-  MOCK_REPLICABLE_TYPE,
-  MOCK_REPLICABLE_BASE_PATH,
+  MOCK_REPLICABLE_CLASS,
   MOCK_GRAPHQL_REGISTRY_CLASS,
+  MOCK_REPLICABLE_BASE_PATH,
 } from '../mock_data';
-
-Vue.use(Vuex);
 
 describe('GeoReplicableItem', () => {
   let wrapper;
   const mockReplicable = MOCK_BASIC_GRAPHQL_DATA[0];
   const MOCK_NAME = `${MOCK_GRAPHQL_REGISTRY_CLASS}/${getIdFromGraphQLId(mockReplicable.id)}`;
   const MOCK_DETAILS_PATH = `${MOCK_REPLICABLE_BASE_PATH}/${getIdFromGraphQLId(mockReplicable.id)}`;
-
-  const actionSpies = {
-    initiateReplicableAction: jest.fn(),
-  };
 
   const defaultProps = {
     registryId: mockReplicable.id,
@@ -40,25 +36,16 @@ describe('GeoReplicableItem', () => {
     verificationFailure: mockReplicable.verificationFailure,
   };
 
-  const createComponent = ({ props, state, featureFlags } = {}) => {
-    const store = new Vuex.Store({
-      ...getStoreConfig({
-        replicableType: MOCK_REPLICABLE_TYPE,
-        ...state,
-      }),
-      actions: actionSpies,
-    });
-
+  const createComponent = ({ props, provide } = {}) => {
     wrapper = shallowMountExtended(GeoReplicableItem, {
-      store,
       propsData: {
         ...defaultProps,
         ...props,
       },
       provide: {
         replicableBasePath: MOCK_REPLICABLE_BASE_PATH,
-        graphqlRegistryClass: MOCK_GRAPHQL_REGISTRY_CLASS,
-        glFeatures: { ...featureFlags },
+        replicableClass: MOCK_REPLICABLE_CLASS,
+        ...provide,
       },
     });
   };
@@ -82,18 +69,21 @@ describe('GeoReplicableItem', () => {
       tooltip: `Replication: ${REPLICATION_STATUS_STATES.PENDING.title}`,
       icon: REPLICATION_STATUS_STATES.PENDING.icon,
       variant: REPLICATION_STATUS_STATES.PENDING.variant,
+      label: REPLICATION_STATUS_LABELS[REPLICATION_STATUS_STATES.PENDING.value],
     };
 
     const EXPECTED_VERIFICATION_STATUS = {
       tooltip: `Verification: ${VERIFICATION_STATUS_STATES.SUCCEEDED.title}`,
       icon: VERIFICATION_STATUS_STATES.SUCCEEDED.icon,
       variant: VERIFICATION_STATUS_STATES.SUCCEEDED.variant,
+      label: VERIFICATION_STATUS_LABELS[VERIFICATION_STATUS_STATES.SUCCEEDED.value],
     };
 
     const EXPECTED_UNKNOWN_VERIFICATION_STATUS = {
       tooltip: `Verification: ${VERIFICATION_STATUS_STATES.UNKNOWN.title}`,
       icon: VERIFICATION_STATUS_STATES.UNKNOWN.icon,
       variant: VERIFICATION_STATUS_STATES.UNKNOWN.variant,
+      label: VERIFICATION_STATUS_LABELS.UNKNOWN,
     };
 
     describe.each`
@@ -108,7 +98,7 @@ describe('GeoReplicableItem', () => {
         beforeEach(() => {
           createComponent({
             props: { verificationState },
-            state: { verificationEnabled },
+            provide: { replicableClass: { ...MOCK_REPLICABLE_CLASS, verificationEnabled } },
           });
         });
 
@@ -127,7 +117,7 @@ describe('GeoReplicableItem', () => {
         defaultText: 'Unknown',
       },
       {
-        label: 'Last time verified',
+        label: 'Verified',
         dateString: mockReplicable.verifiedAt,
         defaultText: null,
       },
@@ -135,7 +125,9 @@ describe('GeoReplicableItem', () => {
 
     describe('when verificationEnabled is false', () => {
       beforeEach(() => {
-        createComponent({ state: { verificationEnabled: false } });
+        createComponent({
+          provide: { replicableClass: { ...MOCK_REPLICABLE_CLASS, verificationEnabled: false } },
+        });
       });
 
       it('render GeoListItem with the correct timeAgoArray prop', () => {
@@ -150,7 +142,9 @@ describe('GeoReplicableItem', () => {
 
     describe('when verificationEnabled is true', () => {
       beforeEach(() => {
-        createComponent({ state: { verificationEnabled: true } });
+        createComponent({
+          provide: { replicableClass: { ...MOCK_REPLICABLE_CLASS, verificationEnabled: true } },
+        });
       });
 
       it('render GeoListItem with the correct timeAgoArray prop', () => {
@@ -166,6 +160,7 @@ describe('GeoReplicableItem', () => {
       id: 'geo-resync-item',
       value: ACTION_TYPES.RESYNC,
       text: 'Resync',
+      icon: 'retry',
     };
 
     const REVERIFY_ACTION = {
@@ -176,28 +171,30 @@ describe('GeoReplicableItem', () => {
 
     describe('when verificationEnabled is false', () => {
       beforeEach(() => {
-        createComponent({ state: { verificationEnabled: false } });
+        createComponent({
+          provide: { replicableClass: { ...MOCK_REPLICABLE_CLASS, verificationEnabled: false } },
+        });
       });
 
       it('render GeoListItem with the correct actionsArray prop', () => {
         expect(findGeoListItem().props('actionsArray')).toStrictEqual([RESYNC_ACTION]);
       });
 
-      it('handles resync action when `actionClicked` is emitted', async () => {
+      it('emits `actionClicked` to the parent when action is clicked', async () => {
         findGeoListItem().vm.$emit('actionClicked', RESYNC_ACTION);
         await nextTick();
 
-        expect(actionSpies.initiateReplicableAction).toHaveBeenCalledWith(expect.any(Object), {
-          registryId: defaultProps.registryId,
-          name: MOCK_NAME,
-          action: ACTION_TYPES.RESYNC,
-        });
+        expect(wrapper.emitted('actionClicked')).toStrictEqual([
+          [{ action: ACTION_TYPES.RESYNC, name: MOCK_NAME, registryId: defaultProps.registryId }],
+        ]);
       });
     });
 
     describe('when verificationEnabled is true', () => {
       beforeEach(() => {
-        createComponent({ state: { verificationEnabled: true } });
+        createComponent({
+          provide: { replicableClass: { ...MOCK_REPLICABLE_CLASS, verificationEnabled: true } },
+        });
       });
 
       it('render GeoListItem with the correct actionsArray prop', () => {
@@ -211,11 +208,9 @@ describe('GeoReplicableItem', () => {
         findGeoListItem().vm.$emit('actionClicked', REVERIFY_ACTION);
         await nextTick();
 
-        expect(actionSpies.initiateReplicableAction).toHaveBeenCalledWith(expect.any(Object), {
-          registryId: defaultProps.registryId,
-          name: MOCK_NAME,
-          action: ACTION_TYPES.REVERIFY,
-        });
+        expect(wrapper.emitted('actionClicked')).toStrictEqual([
+          [{ action: ACTION_TYPES.REVERIFY, name: MOCK_NAME, registryId: defaultProps.registryId }],
+        ]);
       });
     });
   });

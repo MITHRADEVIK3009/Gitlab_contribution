@@ -144,130 +144,158 @@ exports[`AI impact Dashboard utils generateDateRanges returns the expected date 
 exports[`AI impact Dashboard utils generateSkeletonTableData returns the skeleton based on the table fields 1`] = `
 [
   {
-    "invertTrendColor": undefined,
     "metric": {
       "identifier": "deployment_frequency",
       "value": "Deployment frequency",
     },
+    "trendStyle": "ASC",
   },
   {
-    "invertTrendColor": true,
     "metric": {
       "identifier": "lead_time_for_changes",
       "value": "Lead time for changes",
     },
+    "trendStyle": "DESC",
   },
   {
-    "invertTrendColor": true,
     "metric": {
       "identifier": "time_to_restore_service",
       "value": "Time to restore service",
     },
+    "trendStyle": "DESC",
   },
   {
-    "invertTrendColor": true,
     "metric": {
       "identifier": "change_failure_rate",
       "value": "Change failure rate",
     },
+    "trendStyle": "DESC",
   },
   {
-    "invertTrendColor": true,
     "metric": {
       "identifier": "lead_time",
       "value": "Lead time",
     },
+    "trendStyle": "DESC",
   },
   {
-    "invertTrendColor": true,
     "metric": {
       "identifier": "cycle_time",
       "value": "Cycle time",
     },
+    "trendStyle": "DESC",
   },
   {
-    "invertTrendColor": undefined,
     "metric": {
       "identifier": "issues",
       "value": "Issues created",
     },
+    "trendStyle": "ASC",
   },
   {
-    "invertTrendColor": undefined,
     "metric": {
       "identifier": "issues_completed",
       "value": "Issues closed",
     },
+    "trendStyle": "ASC",
   },
   {
-    "invertTrendColor": undefined,
     "metric": {
       "identifier": "deploys",
       "value": "Deploys",
     },
+    "trendStyle": "ASC",
   },
   {
-    "invertTrendColor": undefined,
     "metric": {
       "identifier": "merge_request_throughput",
       "value": "Merge request throughput",
     },
+    "trendStyle": "ASC",
   },
   {
-    "invertTrendColor": true,
     "metric": {
       "identifier": "median_time_to_merge",
       "value": "Median time to merge",
     },
+    "trendStyle": "DESC",
   },
   {
-    "invertTrendColor": undefined,
     "metric": {
       "identifier": "contributor_count",
       "value": "Contributor count",
     },
+    "trendStyle": "ASC",
   },
   {
-    "invertTrendColor": true,
     "metric": {
       "identifier": "vulnerability_critical",
       "value": "Critical vulnerabilities over time",
     },
+    "trendStyle": "DESC",
   },
   {
-    "invertTrendColor": true,
     "metric": {
       "identifier": "vulnerability_high",
       "value": "High vulnerabilities over time",
     },
+    "trendStyle": "DESC",
   },
   {
-    "invertTrendColor": undefined,
+    "metric": {
+      "identifier": "pipeline_count",
+      "value": "Total pipeline runs",
+    },
+    "trendStyle": "NONE",
+  },
+  {
+    "metric": {
+      "identifier": "pipeline_duration_median",
+      "value": "Median duration",
+    },
+    "trendStyle": "DESC",
+  },
+  {
+    "metric": {
+      "identifier": "pipeline_success_rate",
+      "value": "Success rate",
+    },
+    "trendStyle": "ASC",
+  },
+  {
+    "metric": {
+      "identifier": "pipeline_failed_rate",
+      "value": "Failure rate",
+    },
+    "trendStyle": "DESC",
+  },
+  {
     "metric": {
       "identifier": "code_suggestions_usage_rate",
       "value": "Code Suggestions: Usage",
     },
+    "trendStyle": "ASC",
   },
   {
-    "invertTrendColor": undefined,
     "metric": {
       "identifier": "code_suggestions_acceptance_rate",
       "value": "Code Suggestions: Acceptance rate",
     },
+    "trendStyle": "ASC",
   },
   {
-    "invertTrendColor": undefined,
     "metric": {
       "identifier": "duo_chat_usage_rate",
       "value": "Duo Chat: Usage",
     },
+    "trendStyle": "ASC",
   },
   {
-    "invertTrendColor": undefined,
     "metric": {
       "identifier": "duo_rca_usage_rate",
       "value": "Duo RCA: Usage",
     },
+    "trendStyle": "ASC",
   },
 ]
 `;

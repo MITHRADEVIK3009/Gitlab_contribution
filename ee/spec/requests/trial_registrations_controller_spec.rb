@@ -2,8 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe TrialRegistrationsController, :with_current_organization, feature_category: :onboarding do
+RSpec.describe TrialRegistrationsController, :with_trial_types, :with_current_organization, feature_category: :onboarding do
   include FullNameHelper
+  include IdentityVerificationHelpers
 
   let(:onboarding_enabled?) { true }
 
@@ -26,14 +27,6 @@ RSpec.describe TrialRegistrationsController, :with_current_organization, feature
     end
 
     context 'when user is not authenticated' do
-      let(:trial_duration) { 60 }
-
-      before do
-        allow_next_instance_of(GitlabSubscriptions::TrialDurationService) do |instance|
-          allow(instance).to receive(:execute).and_return(trial_duration)
-        end
-      end
-
       it { is_expected.to have_gitlab_http_status(:ok) }
 
       context 'with tracking' do
@@ -137,6 +130,9 @@ RSpec.describe TrialRegistrationsController, :with_current_organization, feature
           post_create
 
           expect(response).to redirect_to(new_users_sign_up_trial_welcome_path)
+
+          created_user = User.find_by_email(new_user_email)
+          expect(created_user.onboarding_status_step_url).to eq(new_users_sign_up_trial_welcome_path)
         end
       end
     end
@@ -254,6 +250,35 @@ RSpec.describe TrialRegistrationsController, :with_current_organization, feature
     end
 
     context 'with experiment lightweight_trial_registration_redesign' do
+      let(:username) { 'test_username' }
+      let(:user_params) { super().merge(username: username) }
+
+      before do
+        stub_experiments(lightweight_trial_registration_redesign: :candidate)
+      end
+
+      it 'sets name to username when in candidate group' do
+        expect_successful_post_create
+
+        created_user = User.find_by_email(user_params[:email])
+        expect(created_user.name).to eq(username)
+      end
+
+      context 'when in control group' do
+        before do
+          stub_experiments(lightweight_trial_registration_redesign: :control)
+        end
+
+        it 'sets name from first and last name' do
+          expect_successful_post_create
+
+          created_user = User.find_by_email(user_params[:email])
+          expect(created_user.name).to eq(full_name(user_params[:first_name], user_params[:last_name]))
+        end
+      end
+    end
+
+    context 'with tracking' do
       let(:experiment) { instance_double(ApplicationExperiment) }
 
       before do
@@ -268,7 +293,7 @@ RSpec.describe TrialRegistrationsController, :with_current_organization, feature
         allow(experiment).to receive(:run)
       end
 
-      it 'tracks registration completion' do
+      it 'tracks experiment registration completion' do
         expect(experiment).to receive(:track).with(:completed_trial_registration_form)
 
         post_create

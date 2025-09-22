@@ -3,9 +3,10 @@ import ExtendedDashboardPanel from '~/vue_shared/components/customizable_dashboa
 import { fetchPolicies } from '~/lib/graphql';
 import { formatDate, getDateInPast } from '~/lib/utils/datetime_utility';
 import VulnerabilitiesOverTimeChart from 'ee/security_dashboard/components/shared/charts/open_vulnerabilities_over_time.vue';
-import getVulnerabilitiesOverTime from 'ee/security_dashboard/graphql/queries/get_group_vulnerabilities_over_time.query.graphql';
+import groupVulnerabilitiesOverTime from 'ee/security_dashboard/graphql/queries/group_vulnerabilities_over_time.query.graphql';
 import { formatVulnerabilitiesOverTimeData } from 'ee/security_dashboard/utils/chart_utils';
 import { DASHBOARD_LOOKBACK_DAYS } from 'ee/security_dashboard/constants';
+import OverTimeSeverityFilter from './over_time_severity_filter.vue';
 import OverTimeGroupBy from './over_time_group_by.vue';
 
 export default {
@@ -14,6 +15,7 @@ export default {
     ExtendedDashboardPanel,
     VulnerabilitiesOverTimeChart,
     OverTimeGroupBy,
+    OverTimeSeverityFilter,
   },
   inject: ['groupFullPath'],
   props: {
@@ -25,7 +27,7 @@ export default {
   apollo: {
     vulnerabilitiesOverTime: {
       fetchPolicy: fetchPolicies.NETWORK_ONLY,
-      query: getVulnerabilitiesOverTime,
+      query: groupVulnerabilitiesOverTime,
       variables() {
         const lookbackDate = getDateInPast(new Date(), DASHBOARD_LOOKBACK_DAYS);
         const startDate = formatDate(lookbackDate, 'isoDate');
@@ -39,6 +41,7 @@ export default {
           fullPath: this.groupFullPath,
           includeBySeverity: this.groupedBy === 'severity',
           includeByReportType: this.groupedBy === 'reportType',
+          severity: this.panelLevelFilters.severity,
         };
       },
       update(data) {
@@ -56,9 +59,18 @@ export default {
       vulnerabilitiesOverTime: [],
       fetchError: false,
       groupedBy: 'severity',
+      panelLevelFilters: {
+        severity: [],
+      },
     };
   },
   computed: {
+    combinedFilters() {
+      return {
+        ...this.filters,
+        ...this.panelLevelFilters,
+      };
+    },
     hasChartData() {
       return this.vulnerabilitiesOverTime.length > 0;
     },
@@ -73,14 +85,17 @@ export default {
     :show-alert-state="fetchError"
   >
     <template #filters>
+      <over-time-severity-filter v-model="panelLevelFilters.severity" />
       <over-time-group-by v-model="groupedBy" />
     </template>
     <template #body>
+      <!-- resetting the z-index to 0 to make sure the the chart's tooltip is below any filter dropdowns, etc. -->
       <vulnerabilities-over-time-chart
         v-if="!fetchError && hasChartData"
-        class="gl-h-full gl-overflow-hidden gl-p-2"
+        class="gl-z-0 gl-h-full gl-overflow-hidden gl-p-2"
         :chart-series="vulnerabilitiesOverTime"
         :grouped-by="groupedBy"
+        :filters="combinedFilters"
       />
       <p
         v-else

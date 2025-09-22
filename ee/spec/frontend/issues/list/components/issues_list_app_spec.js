@@ -79,6 +79,7 @@ describe('EE IssuesListApp component', () => {
     hasOkrsFeature: true,
     hasQualityManagementFeature: true,
     hasScopedLabelsFeature: true,
+    hasStatusFeature: true,
     initialEmail: 'email@example.com',
     initialSort: CREATED_DESC,
     isIssueRepositioningDisabled: false,
@@ -93,7 +94,6 @@ describe('EE IssuesListApp component', () => {
     signInPath: 'sign/in/path',
     groupId: '',
     isGroup: false,
-    hasStatusFeature: true,
   };
 
   const defaultQueryResponse = cloneDeep(getIssuesQueryResponse);
@@ -104,6 +104,7 @@ describe('EE IssuesListApp component', () => {
     id: 'gid://gitlab/Epic/1',
   };
   defaultQueryResponse.data.project.issues.nodes[0].status = {
+    category: 'canceled',
     color: '#DD2B0E',
     iconName: 'status-cancelled',
     id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/4',
@@ -124,7 +125,6 @@ describe('EE IssuesListApp component', () => {
     provide = {},
     issuesListCreateModal = false,
     okrsMvc = false,
-    workItemStatusFeatureFlag = true,
     issuesQueryResponse = jest.fn().mockResolvedValue(defaultQueryResponse),
     issuesCountsQueryResponse = jest.fn().mockResolvedValue(getIssuesCountsQueryResponse),
     customFieldsQueryHandler = jest.fn().mockResolvedValue(mockNamespaceCustomFieldsResponse),
@@ -143,7 +143,6 @@ describe('EE IssuesListApp component', () => {
         glFeatures: {
           issuesListCreateModal,
           okrsMvc,
-          workItemStatusFeatureFlag,
         },
         ...defaultProvide,
         ...provide,
@@ -241,18 +240,6 @@ describe('EE IssuesListApp component', () => {
           { type: TOKEN_TYPE_WEIGHT },
         ]);
       });
-    });
-  });
-
-  describe('custom status token', () => {
-    it('does not render `WorkItemStatusToken` token when the `work_item_status_feature_flag` is off', () => {
-      wrapper = mountComponent({
-        provide: {
-          workItemStatusFeatureFlag: false,
-        },
-      });
-
-      expect(findIssuableList().props('searchTokens')).not.toContain([{ type: TOKEN_TYPE_STATUS }]);
     });
   });
 
@@ -402,5 +389,38 @@ describe('EE IssuesListApp component', () => {
         expect(findIssuesListAppCE().props('searchedByEpic')).toEqual(searchedByEpic);
       },
     );
+  });
+
+  describe('sort options', () => {
+    describe('when hasStatusFeature and workItemStatusMvc2 FF is true', () => {
+      beforeEach(() => {
+        gon.features = {
+          workItemStatusMvc2: true,
+        };
+      });
+
+      afterEach(() => {
+        gon.features = {
+          workItemStatusMvc2: false,
+        };
+      });
+
+      it('includes status sort options', async () => {
+        wrapper = await mountComponent();
+
+        expect(findIssuableList().props('sortOptions')).toEqual(
+          expect.arrayContaining([
+            {
+              id: 13,
+              sortDirection: {
+                ascending: 'STATUS_ASC',
+                descending: 'STATUS_DESC',
+              },
+              title: 'Status',
+            },
+          ]),
+        );
+      });
+    });
   });
 });

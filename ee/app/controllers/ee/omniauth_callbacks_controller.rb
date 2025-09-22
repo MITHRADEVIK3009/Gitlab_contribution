@@ -105,8 +105,9 @@ module EE
       # It should only apply for new signups, so we check if the user is new in the database.
       new_user = super
 
-      if new_user && restricted_country?(request.env['HTTP_CF_IPCOUNTRY']) && ::Feature.enabled?(
-        :restrict_sso_login_for_pipl_compliance, :instance)
+      if new_user && restricted_country?(request.env['HTTP_CF_IPCOUNTRY'])
+
+        return new_user if allow_invited_user?
 
         # This logger statement can be deleted while we are deleting feature flag
         ::Gitlab::AppLogger.info("Gitlab Signup via SSO failed for Region: #{request.env['HTTP_CF_IPCOUNTRY']}")
@@ -125,8 +126,6 @@ module EE
 
     override :store_redirect_to
     def store_redirect_to
-      return unless ::Feature.enabled?(:ff_require_saml_auth_to_approve)
-
       redirect_to = request.env.dig('omniauth.params', 'redirect_to').presence
       redirect_to = sanitize_redirect redirect_to
 
@@ -148,6 +147,19 @@ module EE
 
     def valid_gitlab_initiated_saml_request?
       ::Gitlab::Auth::Saml::OriginValidator.new(session).gitlab_initiated?(saml_response)
+    end
+
+    def allow_invited_user?
+      member_id = session[:originating_member_id]
+      return unless member_id
+
+      member = ::Member.find_by_id(member_id)
+
+      invite_root_namespace = member&.source&.root_ancestor
+
+      return false unless invite_root_namespace
+
+      invite_root_namespace.paid? || invite_root_namespace.trial?
     end
   end
 end

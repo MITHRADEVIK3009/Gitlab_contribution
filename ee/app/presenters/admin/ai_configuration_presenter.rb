@@ -6,6 +6,7 @@ module Admin
 
     delegate :disabled_direct_code_suggestions?,
       :duo_availability,
+      :duo_remote_flows_availability,
       :duo_chat_expiration_column,
       :duo_chat_expiration_days,
       :enabled_expanded_logging,
@@ -15,18 +16,22 @@ module Admin
       to: :application_settings
 
     delegate :ai_gateway_url,
+      :duo_agent_platform_service_url,
       :duo_core_features_enabled?,
       to: :ai_settings
 
     def settings
       {
         ai_gateway_url: ai_gateway_url,
+        duo_agent_platform_service_url: duo_agent_platform_service_url,
+        expose_duo_agent_platform_service_url: ::Feature.enabled?(:self_hosted_agent_platform, :instance),
         are_experiment_settings_allowed: active_duo_add_ons_exist?,
         are_prompt_cache_settings_allowed: true,
         beta_self_hosted_models_enabled: beta_self_hosted_models_enabled,
         can_manage_self_hosted_models: can_manage_self_hosted_models?,
         disabled_direct_connection_method: disabled_direct_code_suggestions?,
         duo_availability: duo_availability,
+        duo_remote_flows_availability: duo_remote_flows_availability,
         duo_chat_expiration_column: duo_chat_expiration_column,
         duo_chat_expiration_days: duo_chat_expiration_days,
         duo_core_features_enabled: duo_core_features_enabled?,

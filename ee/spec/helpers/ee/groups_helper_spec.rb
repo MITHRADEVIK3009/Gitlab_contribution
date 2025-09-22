@@ -68,6 +68,30 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
   end
 
+  describe '#show_plan_indicator?' do
+    using RSpec::Parameterized::TableSyntax
+
+    where(
+      :gitlab_com_subscriptions, :root_group, :trial, :expected_result
+    ) do
+      true  | true  | true  | true
+      false | true  | false | false
+      true  | true  | false | false
+      true  | false | false | false
+    end
+
+    with_them do
+      before do
+        stub_saas_features(gitlab_com_subscriptions: gitlab_com_subscriptions)
+        allow(group).to receive_messages(root?: root_group, trial?: trial)
+      end
+
+      subject { helper.show_plan_indicator?(group) }
+
+      it { is_expected.to eq(expected_result) }
+    end
+  end
+
   describe '#show_discover_group_security?' do
     using RSpec::Parameterized::TableSyntax
 
@@ -213,7 +237,7 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
   end
 
-  describe '#group_seats_usage_quota_app_data' do
+  describe '#group_seats_usage_quota_app_data', :with_trial_types do
     subject(:group_seats_usage_quota_app_data) { helper.group_seats_usage_quota_app_data(group) }
 
     let(:enforcement_free_user_cap) { false }
@@ -229,7 +253,7 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
         max_free_namespace_seats: 10,
         explore_plans_path: group_billings_path(group),
         enforcement_free_user_cap_enabled: 'false',
-        trial_duration: 60
+        trial_duration: 30
       }
     end
 
@@ -284,6 +308,7 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
         duo_availability: 'default_on',
         experiment_features_enabled: 'true',
         prompt_cache_enabled: 'true',
+        duo_remote_flows_availability: 'true',
         duo_configuration_path: '/groups/test_group/-/settings/gitlab_duo/configuration',
         code_suggestions: 'data',
         are_experiment_settings_allowed: 'true',

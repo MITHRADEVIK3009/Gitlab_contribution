@@ -3,12 +3,16 @@
 import { mapActions, mapState } from 'vuex';
 import { AgenticDuoChat } from '@gitlab/duo-ui';
 import { GlToggle } from '@gitlab/ui';
+import { parseDocument } from 'yaml';
 import getUserWorkflows from 'ee/ai/graphql/get_user_workflow.query.graphql';
+import getConfiguredAgents from 'ee/ai/graphql/get_configured_agents.query.graphql';
 import { renderGFM } from '~/behaviors/markdown/render_gfm';
 import { getCookie } from '~/lib/utils/common_utils';
+import { getStorageValue, saveStorageValue } from '~/lib/utils/local_storage';
 import { duoChatGlobalState } from '~/super_sidebar/constants';
 import { clearDuoChatCommands, setAgenticMode } from 'ee/ai/utils';
-import { parseGid } from '~/graphql_shared/utils';
+import { parseGid, convertToGraphQLId, getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { TYPENAME_AI_DUO_WORKFLOW } from '~/graphql_shared/constants';
 import {
   GENIE_CHAT_RESET_MESSAGE,
   GENIE_CHAT_CLEAR_MESSAGE,
@@ -16,13 +20,20 @@ import {
   DUO_WORKFLOW_CHAT_DEFINITION,
   DUO_WORKFLOW_CLIENT_VERSION,
   DUO_WORKFLOW_STATUS_TOOL_CALL_APPROVAL_REQUIRED,
+  DUO_WORKFLOW_STATUS_RUNNING,
   DUO_WORKFLOW_STATUS_INPUT_REQUIRED,
   DUO_WORKFLOW_ADDITIONAL_CONTEXT_REPOSITORY,
+  DUO_CURRENT_WORKFLOW_STORAGE_KEY,
   DUO_CHAT_VIEWS,
+  DUO_AGENTIC_CHAT_SELECTED_MODEL_KEY,
 } from 'ee/ai/constants';
 import getAiChatContextPresets from 'ee/ai/graphql/get_ai_chat_context_presets.query.graphql';
+import getAiChatAvailableModels from 'ee/ai/graphql/get_ai_chat_available_models.query.graphql';
+import ModelSelectDropdown from 'ee/ai/shared/feature_settings/model_select_dropdown.vue';
 import { createWebSocket, parseMessage, closeSocket } from '~/lib/utils/websocket_utils';
 import { fetchPolicies } from '~/lib/graphql';
+import { GITLAB_DEFAULT_MODEL } from 'ee/ai/model_selection/constants';
+import { s__ } from '~/locale';
 import { WIDTH_OFFSET, DUO_AGENTIC_MODE_COOKIE } from '../../tanuki_bot/constants';
 import { WorkflowUtils } from '../utils/workflow_utils';
 import { ApolloUtils } from '../utils/apollo_utils';
@@ -32,10 +43,12 @@ export default {
   components: {
     AgenticDuoChat,
     GlToggle,
+    ModelSelectDropdown,
   },
   provide() {
     return {
       renderGFM,
+      avatarUrl: window.gon?.current_user_avatar_url,
     };
   },
   props: {
@@ -49,6 +62,11 @@ export default {
       required: false,
       default: null,
     },
+    rootNamespaceId: {
+      type: String,
+      required: false,
+      default: null,
+    },
     resourceId: {
       type: String,
       required: false,
@@ -58,6 +76,11 @@ export default {
       type: String,
       required: false,
       default: null,
+    },
+    userModelSelectionEnabled: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   apollo: {
@@ -100,8 +123,55 @@ export default {
         this.onError(err);
       },
     },
+    availableModels: {
+      query: getAiChatAvailableModels,
+      skip() {
+        if (!this.userModelSelectionEnabled) return true;
+
+        return !(this.duoChatGlobalState.isAgenticChatShown && this.rootNamespaceId);
+      },
+      variables() {
+        return {
+          rootNamespaceId: this.rootNamespaceId,
+        };
+      },
+      update(data) {
+        const { selectableModels = [], defaultModel } = data.aiChatAvailableModels;
+
+        const models = selectableModels.map(({ ref, name }) => ({
+          text: name,
+          value: ref === defaultModel?.ref ? GITLAB_DEFAULT_MODEL : ref,
+        }));
+
+        return models;
+      },
+    },
+    catalogAgents: {
+      query: getConfiguredAgents,
+      skip() {
+        return !this.duoChatGlobalState.isAgenticChatShown;
+      },
+      variables() {
+        return {
+          projectId: this.projectId,
+          groupId: this.namespaceId,
+        };
+      },
+      update(data) {
+        return (data?.aiCatalogConfiguredItems.nodes || []).map((agent) => agent.item);
+      },
+      error(err) {
+        this.onError(err);
+      },
+    },
   },
   data() {
+    const currentWorkflowRecord = getStorageValue(DUO_CURRENT_WORKFLOW_STORAGE_KEY);
+    const currentWorkflowDefaultRecord = { activeThread: undefined, workflowId: null };
+    const { activeThread, workflowId } = currentWorkflowRecord.exists
+      ? currentWorkflowRecord.value
+      : currentWorkflowDefaultRecord;
+
     return {
       duoChatGlobalState,
       width: 550,
@@ -114,14 +184,19 @@ export default {
       maxHeight: null,
       maxWidth: null,
       contextPresets: [],
+      availableModels: [],
       socketManager: null,
-      workflowId: null,
+      workflowId,
       workflowStatus: null,
       isProcessingToolApproval: false,
       agenticWorkflows: [],
-      activeThread: undefined,
+      activeThread,
       multithreadedView: DUO_CHAT_VIEWS.CHAT,
       chatMessageHistory: [],
+      selectedModel: null,
+      catalogAgents: [],
+      flowConfig: '',
+      aiCatalogItemVersionId: '',
     };
   },
   computed: {
@@ -137,6 +212,39 @@ export default {
         minHeight: this.minHeight,
         left: this.left,
       };
+    },
+    defaultModel() {
+      return this.availableModels.find((item) => item.value === GITLAB_DEFAULT_MODEL);
+    },
+    currentModel: {
+      get() {
+        return (
+          this.selectedModel ||
+          JSON.parse(localStorage.getItem(DUO_AGENTIC_CHAT_SELECTED_MODEL_KEY)) ||
+          this.defaultModel
+        );
+      },
+      set(val) {
+        this.selectedModel = val;
+      },
+    },
+    websocketUrl() {
+      const baseUrl = '/api/v4/ai/duo_workflows/ws';
+      const params = new URLSearchParams();
+
+      if (this.rootNamespaceId) {
+        params.append('root_namespace_id', getIdFromGraphQLId(this.rootNamespaceId));
+      }
+
+      if (
+        this.rootNamespaceId &&
+        this.userModelSelectionEnabled &&
+        this.currentModel.value !== this.defaultModel.value
+      ) {
+        params.append('user_selected_model_identifier', this.currentModel.value);
+      }
+
+      return params.toString() ? `${baseUrl}?${params}` : baseUrl;
     },
     predefinedPrompts() {
       return this.contextPresets.questions || [];
@@ -165,14 +273,21 @@ export default {
         setAgenticMode(value, true);
       },
     },
+    agents() {
+      return [
+        {
+          name: s__('DuoAgenticChat|GitLab Duo Agent'),
+          description: s__('DuoAgenticChat|Duo is your general development assistant'),
+        },
+        ...this.catalogAgents,
+      ].map((agent) => ({ ...agent, text: agent.name }));
+    },
   },
   watch: {
     'duoChatGlobalState.isAgenticChatShown': {
       handler(newVal) {
-        if (!newVal) {
-          // we reset chat when it gets closed, to avoid flickering the previously opened thread
-          // information when it's opened again
-          this.onNewChat();
+        if (newVal) {
+          this.hydrateActiveThread();
         }
       },
     },
@@ -182,6 +297,16 @@ export default {
         newStatus !== DUO_WORKFLOW_STATUS_TOOL_CALL_APPROVAL_REQUIRED
       ) {
         this.isProcessingToolApproval = false;
+      }
+    },
+    workflowId(newWorkflowId, oldWorkflowId) {
+      if (newWorkflowId !== oldWorkflowId) {
+        saveStorageValue(DUO_CURRENT_WORKFLOW_STORAGE_KEY, {
+          workflowId: newWorkflowId,
+          activeThread: newWorkflowId
+            ? convertToGraphQLId(TYPENAME_AI_DUO_WORKFLOW, parseInt(newWorkflowId, 10))
+            : '',
+        });
       }
     },
   },
@@ -257,7 +382,12 @@ export default {
         startRequest.startRequest.additionalContext = additionalContext;
       }
 
-      this.socketManager = createWebSocket('/api/v4/ai/duo_workflows/ws', {
+      if (this.flowConfig) {
+        startRequest.startRequest.flowConfig = parseDocument(this.flowConfig);
+        startRequest.startRequest.flowConfigSchemaVersion = 'experimental';
+      }
+
+      this.socketManager = createWebSocket(this.websocketUrl, {
         onMessage: this.onMessageReceived,
         onError: () => {
           // eslint-disable-next-line @gitlab/require-i18n-strings
@@ -308,7 +438,7 @@ export default {
 
     async onSendChatPrompt(question) {
       if (this.shouldStartNewChat(question)) {
-        this.onNewChat();
+        this.onNewChat(null, true);
         return;
       }
 
@@ -316,6 +446,13 @@ export default {
         this.setLoading(true);
       }
 
+      if (this.aiCatalogItemVersionId && !this.flowConfig) {
+        const config = await ApolloUtils.getAgentFlowConfig(
+          this.$apollo,
+          this.aiCatalogItemVersionId,
+        );
+        this.flowConfig = config;
+      }
       if (!this.workflowId) {
         try {
           const { workflowId, threadId } = await ApolloUtils.createWorkflow(this.$apollo, {
@@ -323,6 +460,7 @@ export default {
             namespaceId: this.namespaceId,
             goal: question,
             activeThread: this.activeThread,
+            aiCatalogItemVersionId: this.aiCatalogItemVersionId,
           });
 
           this.workflowId = workflowId;
@@ -367,19 +505,39 @@ export default {
       this.activeThread = thread.id;
       this.multithreadedView = DUO_CHAT_VIEWS.CHAT;
       this.chatMessageHistory = [];
+      this.setMessages([]);
       this.cleanupState(false);
       this.workflowId = parseGid(thread.id).id;
 
+      await this.hydrateActiveThread();
+    },
+    async hydrateActiveThread() {
+      if (this.workflowId && !this.messages?.length) {
+        await this.loadActiveThread();
+
+        if (this.workflowStatus === DUO_WORKFLOW_STATUS_RUNNING) {
+          this.startWorkflow('');
+        }
+      }
+    },
+    async loadActiveThread() {
       try {
         this.setLoading(true);
-        const data = await ApolloUtils.fetchWorkflowEvents(this.$apollo, thread.id);
+        const data = await ApolloUtils.fetchWorkflowEvents(this.$apollo, this.activeThread);
 
         const parsedWorkflowData = WorkflowUtils.parseWorkflowData(data);
         const uiChatLog = parsedWorkflowData?.checkpoint?.channel_values?.ui_chat_log || [];
         const messages = WorkflowUtils.transformChatMessages(uiChatLog, this.workflowId);
+        const [workflow] = data.duoWorkflowWorkflows.nodes ?? [];
+
+        this.workflowStatus = parsedWorkflowData?.workflowStatus;
+        this.aiCatalogItemVersionId = workflow?.aiCatalogItemVersionId;
+
+        if (!this.aiCatalogItemVersionId) {
+          this.flowConfig = '';
+        }
 
         this.chatMessageHistory = messages;
-        this.setMessages([]);
       } catch (err) {
         this.onError(err);
       } finally {
@@ -408,13 +566,33 @@ export default {
         this.onError(err);
       }
     },
-    onNewChat() {
+    async onNewChat(agent, reuseAgent) {
       clearDuoChatCommands();
       this.setMessages([]);
       this.activeThread = undefined;
       this.chatMessageHistory = [];
       this.multithreadedView = DUO_CHAT_VIEWS.CHAT;
       this.cleanupState();
+
+      if (reuseAgent) {
+        return;
+      }
+
+      if (agent?.id) {
+        this.aiCatalogItemVersionId = agent.versions.nodes.find(({ released }) => released)?.id;
+      } else {
+        this.flowConfig = '';
+        this.aiCatalogItemVersionId = '';
+      }
+    },
+    onModelSelect(selectedModel) {
+      const model = this.availableModels.find((item) => item.value === selectedModel);
+
+      this.currentModel = model;
+      localStorage.setItem(DUO_AGENTIC_CHAT_SELECTED_MODEL_KEY, JSON.stringify(model));
+
+      // start new chat when model is changed
+      this.onNewChat(null, true);
     },
   },
 };
@@ -437,9 +615,11 @@ export default {
         :should-render-resizable="true"
         :with-feedback="false"
         :show-header="true"
+        :session-id="workflowId"
         badge-type="beta"
         :dimensions="dimensions"
         :is-tool-approval-processing="isProcessingToolApproval"
+        :agents="agents"
         @new-chat="onNewChat"
         @send-chat-prompt="onSendChatPrompt"
         @chat-cancel="onChatCancel"
@@ -451,12 +631,26 @@ export default {
         @back-to-list="onBackToList"
         @delete-thread="onDeleteThread"
         ><template #footer-controls>
-          <div class="gl-flex gl-px-4 gl-pb-2 gl-pt-5">
-            <gl-toggle
-              v-model="duoAgenticModePreference"
-              :label="s__('DuoChat|Agentic mode (Beta)')"
-              label-position="left"
-            />
+          <div :class="{ 'gl-flex gl-justify-between': userModelSelectionEnabled }">
+            <div class="gl-flex gl-px-4 gl-pb-2 gl-pt-5">
+              <gl-toggle
+                v-model="duoAgenticModePreference"
+                :label="s__('DuoChat|Agentic mode (Beta)')"
+                label-position="left"
+              />
+            </div>
+            <div>
+              <div v-if="userModelSelectionEnabled" class="gl-flex gl-px-4 gl-pb-2 gl-pt-5">
+                <model-select-dropdown
+                  class="gl-max-w-31"
+                  :is-loading="$apollo.queries.availableModels.loading"
+                  :items="availableModels"
+                  :selected-option="currentModel"
+                  :placeholder-dropdown-text="s__('ModelSelection|Select a model')"
+                  @select="onModelSelect"
+                />
+              </div>
+            </div>
           </div>
         </template>
       </agentic-duo-chat>

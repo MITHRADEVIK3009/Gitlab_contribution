@@ -31,8 +31,9 @@ module RemoteDevelopment
             workspace_rails_infos = workspaces_to_be_returned.map do |workspace|
               config_to_apply, config_to_apply_resources_include_type = generate_config_to_apply(workspace: workspace,
                 update_type: update_type, logger: logger)
-              observability_for_rails_infos[workspace.name] = {
-                config_to_apply_resources_included: config_to_apply_resources_include_type
+              observability_for_rails_infos = {
+                name: workspace.name,
+                config_to_apply_resources_include_type: config_to_apply_resources_include_type
               }
 
               config_to_apply_yaml_stream =
@@ -95,15 +96,6 @@ module RemoteDevelopment
               # Leverage the DesiredConfig Value Object to ensure that config_to_apply is valid
               DesiredConfig.new(desired_config_array: config_to_apply_array).validate!
             end
-
-            # TODO: remove this and the above 'if' after a succesful shadow run. Issue - https://gitlab.com/gitlab-org/gitlab/-/issues/551935
-            old_config_to_apply = ConfigToApplyShadowRunHandler.handle(
-              workspace: workspace,
-              new_config_to_apply_array: config_to_apply_array,
-              include_all_resources: include_all_resources,
-              logger: logger
-            )
-            config_to_apply_array = old_config_to_apply
 
             stable_sorted_workspace_resources = config_to_apply_array.map do |resource|
               Gitlab::Utils.deep_sort_hash(resource)

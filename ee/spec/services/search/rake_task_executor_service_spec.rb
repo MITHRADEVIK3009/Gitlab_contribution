@@ -1018,6 +1018,18 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
       info
     end
 
+    it 'outputs prefix' do
+      expect(logger).to receive(:info).with(/Prefix:\s+gitlab/)
+
+      info
+    end
+
+    it 'outputs client adapter' do
+      expect(logger).to receive(:info).with(/Client adapter:\s+typhoeus/)
+
+      info
+    end
+
     it 'outputs file size limit' do
       expect(logger).to receive(:info).with(/File size limit:\s+\d+ KiB/)
 
@@ -1329,6 +1341,49 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
       create(:elastic_reindexing_task)
 
       expect { clear_reindex_status }.to change { ::Search::Elastic::ReindexingTask.count }.from(1).to(0)
+    end
+  end
+
+  describe '#index_and_search_validation' do
+    subject(:index_and_search_validation) { service.execute(:index_and_search_validation) }
+
+    before do
+      allow(::Search::ClusterHealthCheck::IndexValidationService).to receive(:execute).and_return(validation_result)
+    end
+
+    context 'when validation succeeds' do
+      let(:validation_result) { true }
+
+      it 'logs success message' do
+        expect(logger).to receive(:info).with(/Running index and search validation/)
+        expect(logger).to receive(:info).with(/Index and search validation completed successfully/)
+
+        index_and_search_validation
+      end
+
+      it 'calls the IndexValidationService with logger parameter' do
+        expect(::Search::ClusterHealthCheck::IndexValidationService).to receive(:execute).with(logger: logger)
+
+        index_and_search_validation
+      end
+    end
+
+    context 'when validation fails' do
+      let(:validation_result) { false }
+
+      it 'logs error message' do
+        expect(logger).to receive(:info).with(/Running index and search validation/)
+        expect(logger).to receive(:error).with(/Index and search validation failed/)
+
+        index_and_search_validation
+      end
+
+      it 'calls the IndexValidationService with logger parameter' do
+        allow(logger).to receive(:error)
+        expect(::Search::ClusterHealthCheck::IndexValidationService).to receive(:execute).with(logger: logger)
+
+        index_and_search_validation
+      end
     end
   end
 

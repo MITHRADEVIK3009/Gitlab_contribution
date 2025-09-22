@@ -4,10 +4,12 @@ require 'spec_helper'
 
 RSpec.describe Admin::AiPresenter, feature_category: :ai_abstraction_layer do
   include SubscriptionPortalHelper
+  using RSpec::Parameterized::TableSyntax
 
   describe '#settings' do
-    subject(:settings) { described_class.new.settings }
+    subject(:settings) { described_class.new(user).settings }
 
+    let(:user) { build(:user) }
     let(:application_setting_attributes) do
       {
         disabled_direct_code_suggestions?: false,
@@ -22,6 +24,7 @@ RSpec.describe Admin::AiPresenter, feature_category: :ai_abstraction_layer do
     let(:ai_settings_attributes) do
       {
         ai_gateway_url: 'http://localhost:3000',
+        duo_agent_platform_service_url: 'localhost:50052',
         amazon_q_ready?: true,
         duo_core_features_enabled?: true,
         duo_workflow_service_account_user: {
@@ -53,6 +56,7 @@ RSpec.describe Admin::AiPresenter, feature_category: :ai_abstraction_layer do
     let(:active_add_on_purchase_for_self_managed?) { true }
     let(:active_self_managed_duo_pro_or_enterprise) { any_add_on_purchase }
     let(:auto_review_enabled) { true }
+    let(:can_manage_instance_model_selection) { true }
     let(:beta_self_hosted_models_enabled) { true }
     let(:duo_workflow_enabled) { true }
     let(:is_saas) { true }
@@ -60,23 +64,32 @@ RSpec.describe Admin::AiPresenter, feature_category: :ai_abstraction_layer do
     let(:subscription_end_date) { 1.year.from_now.to_date }
     let(:subscription_start_date) { 1.year.ago.to_date }
     let(:subscription_name) { 'A-S0000001' }
+    let(:usage_billing_dev_enabled) { true }
+    let(:usage_billing_license_available) { true }
     let(:active_duo_add_ons_exist?) { true }
 
     before do
+      stub_feature_flags(usage_billing_dev: usage_billing_dev_enabled)
+
       allow(GitlabSubscriptions::AddOnPurchase)
-        .to receive(:active_duo_add_ons_exist?)
-        .with(:instance)
-        .and_return(active_duo_add_ons_exist?)
+      .to receive(:active_duo_add_ons_exist?)
+      .with(:instance)
+      .and_return(active_duo_add_ons_exist?)
 
       allow(Ai::Setting).to receive(:instance).and_return(ai_settings)
 
       allow(Ai::TestingTermsAcceptance)
-        .to receive(:has_accepted?)
-        .and_return(beta_self_hosted_models_enabled)
+      .to receive(:has_accepted?)
+      .and_return(beta_self_hosted_models_enabled)
 
+      allow(License).to receive(:feature_available?).and_call_original
       allow(License).to receive(:feature_available?).with(:self_hosted_models).and_return self_hosted_models
+      allow(License).to receive(:feature_available?).with(:usage_billing).and_return(usage_billing_license_available)
 
       allow(License).to receive(:current).and_return license
+
+      allow(Ability).to receive(:allowed?).with(user,
+        :manage_instance_model_selection).and_return(can_manage_instance_model_selection)
 
       allow(Gitlab::CurrentSettings)
         .to receive_messages(
@@ -107,6 +120,8 @@ RSpec.describe Admin::AiPresenter, feature_category: :ai_abstraction_layer do
       expect(settings).to include(
         add_duo_pro_seats_url: "#{staging_customers_url}/gitlab/subscriptions/A-S0000001/duo_pro_seats",
         ai_gateway_url: 'http://localhost:3000',
+        duo_agent_platform_service_url: 'localhost:50052',
+        expose_duo_agent_platform_service_url: 'true',
         amazon_q_auto_review_enabled: 'true',
         amazon_q_configuration_path: '/admin/application_settings/integrations/amazon_q/edit',
         amazon_q_ready: 'true',
@@ -115,6 +130,7 @@ RSpec.describe Admin::AiPresenter, feature_category: :ai_abstraction_layer do
         are_prompt_cache_settings_allowed: 'true',
         beta_self_hosted_models_enabled: 'true',
         can_manage_self_hosted_models: 'true',
+        can_manage_instance_model_selection: 'true',
         direct_code_suggestions_enabled: 'true',
         duo_workflow_service_account: {
           id: 1,
@@ -139,7 +155,8 @@ RSpec.describe Admin::AiPresenter, feature_category: :ai_abstraction_layer do
         redirect_path: '/admin/gitlab_duo',
         subscription_end_date: subscription_end_date,
         subscription_name: 'A-S0000001',
-        subscription_start_date: subscription_start_date
+        subscription_start_date: subscription_start_date,
+        usage_dashboard_path: ''
       )
     end
 
@@ -189,6 +206,12 @@ RSpec.describe Admin::AiPresenter, feature_category: :ai_abstraction_layer do
       let(:beta_self_hosted_models_enabled) { 'false' }
 
       it { expect(settings).to include(beta_self_hosted_models_enabled: 'false') }
+    end
+
+    context 'with instance-level model selection disabled' do
+      let(:can_manage_instance_model_selection) { false }
+
+      it { expect(settings).to include(can_manage_instance_model_selection: 'false') }
     end
 
     context 'with Dedicated instance' do
@@ -245,12 +268,6 @@ RSpec.describe Admin::AiPresenter, feature_category: :ai_abstraction_layer do
       it { expect(settings).to include(enabled_expanded_logging: 'false') }
     end
 
-    context 'with Self-Managed' do
-      let(:is_saas) { false }
-
-      it { expect(settings).to include(is_saas: 'false') }
-    end
-
     context 'without prompt cache' do
       let(:application_setting_attributes) { super().merge(model_prompt_cache_enabled?: false) }
 
@@ -267,6 +284,51 @@ RSpec.describe Admin::AiPresenter, feature_category: :ai_abstraction_layer do
       let(:subscription_start_date) { 1.day.from_now }
 
       it { expect(settings).to include(subscription_start_date: 1.day.from_now.to_date) }
+    end
+
+    context 'for usage billing' do
+      where(:feature_enabled, :setting_enabled, :usage_dashboard_path) do
+        true | true | ''
+        false | true  | ''
+        true  | false | ''
+        false | false | ''
+      end
+
+      with_them do
+        let(:usage_billing_dev_enabled) { feature_enabled }
+        let(:usage_billing_license_available) { setting_enabled }
+        before do
+          stub_saas_features(gitlab_com_subscriptions: true)
+        end
+
+        it { expect(settings).to include(usage_dashboard_path: usage_dashboard_path) }
+      end
+    end
+
+    context 'when on Self-Managed' do
+      let(:is_saas) { false }
+
+      it { expect(settings).to include(is_saas: 'false') }
+
+      context 'for usage billing' do
+        where(:feature_enabled, :setting_enabled, :usage_dashboard_path) do
+          true | true | '/admin/gitlab_duo/usage'
+          false | true  | ''
+          true  | false | ''
+          false | false | ''
+        end
+
+        with_them do
+          let(:usage_billing_dev_enabled) { feature_enabled }
+          let(:usage_billing_license_available) { setting_enabled }
+
+          before do
+            stub_saas_features(gitlab_com_subscriptions: false)
+          end
+
+          it { expect(settings).to include(usage_dashboard_path: usage_dashboard_path) }
+        end
+      end
     end
   end
 end

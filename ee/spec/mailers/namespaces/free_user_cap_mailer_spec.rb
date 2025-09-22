@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe Namespaces::FreeUserCapMailer, feature_category: :seat_cost_management do
   include EmailSpec::Matchers
 
-  describe '#over_limit_email' do
+  describe '#over_limit_email', :with_trial_types do
     let(:namespace) { build(:namespace) }
     let(:user) { build(:user) }
 

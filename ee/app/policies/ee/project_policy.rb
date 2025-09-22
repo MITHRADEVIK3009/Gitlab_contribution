@@ -10,6 +10,7 @@ module EE
       include ::Gitlab::Utils::StrongMemoize
       include Vulnerabilities::AdvancedVulnerabilityManagementPolicy
       include WorkItems::LifecycleAndStatusPolicy
+      include ::Ci::JobAbilities
 
       desc "User is a security policy bot on the project"
       condition(:security_policy_bot) { user&.security_policy_bot? && team_member? }
@@ -159,8 +160,8 @@ module EE
         @subject.feature_available?(:issues_analytics, @user)
       end
 
-      condition(:combined_project_analytics_dashboards_enabled) do
-        @subject.feature_available?(:combined_project_analytics_dashboards, @user)
+      condition(:project_level_analytics_dashboard_enabled) do
+        @subject.feature_available?(:project_level_analytics_dashboard, @user)
       end
 
       condition(:google_cloud_support_available, scope: :global) do
@@ -245,6 +246,22 @@ module EE
         prevent :invite_member
       end
 
+      condition(:memberships_locked_to_saml, scope: :global) do
+        ::Gitlab::CurrentSettings.lock_memberships_to_saml?
+      end
+
+      condition(:saml_group_sync_available, scope: :subject) do
+        @subject.group.saml_group_sync_available?
+      end
+
+      condition(:saml_group_links_exists, scope: :subject) do
+        @subject.root_ancestor.saml_group_links_exists?
+      end
+
+      rule { memberships_locked_to_saml & saml_group_sync_available & saml_group_links_exists & ~admin }.policy do
+        prevent :admin_project_member
+      end
+
       condition(:custom_roles_allowed) do
         @subject.custom_roles_enabled?
       end
@@ -321,10 +338,6 @@ module EE
           (merge_requests_is_a_private_feature? && custom_role_enables_admin_merge_request?))
       end
 
-      condition(:ai_catalog_enabled, scope: :user) do
-        ::Feature.enabled?(:global_ai_catalog, @user)
-      end
-
       rule { custom_role_enables_admin_cicd_variables }.policy do
         enable :admin_cicd_variables
       end
@@ -361,6 +374,10 @@ module EE
 
       rule { custom_role_enables_read_runners }.enable :read_runners
 
+      rule { admin_custom_role_enables_read_admin_projects }.policy do
+        enable :read_project_metadata
+      end
+
       rule { admin_custom_role_enables_read_admin_cicd }.policy do
         enable :read_project_metadata
       end
@@ -379,8 +396,16 @@ module EE
         ::Gitlab::Llm::StageCheck.available?(@subject.parent, :chat)
       end
 
+      condition(:agentic_chat_allowed_for_parent_group, scope: :subject) do
+        ::Gitlab::Llm::StageCheck.available?(@subject.parent, :agentic_chat)
+      end
+
       condition(:chat_available_for_user, scope: :user) do
         Ability.allowed?(@user, :access_duo_chat)
+      end
+
+      condition(:agentic_chat_available_for_user, scope: :user) do
+        Ability.allowed?(@user, :access_duo_agentic_chat)
       end
 
       condition(:duo_features_enabled, scope: :subject) { @subject.duo_features_enabled }
@@ -551,6 +576,10 @@ module EE
         enable :read_project_security_exclusions
       end
 
+      rule { can?(:maintainer_access) }.policy do
+        enable :admin_security_attributes
+      end
+
       rule { ~validity_checks_available }.policy do
         prevent :configure_secret_detection_validity_checks
       end
@@ -719,6 +748,7 @@ module EE
         enable :read_project_audit_events
         enable :read_cluster
         enable :read_terraform_state
+        enable :read_feature_flag
         enable :read_project_merge_request_analytics
         enable :read_approvers
         enable :read_on_demand_dast_scan
@@ -889,9 +919,9 @@ module EE
 
       rule { can?(:read_customizable_dashboards) & duo_usage_analytics_enabled }.enable :read_duo_usage_analytics
 
-      rule { combined_project_analytics_dashboards_enabled }.enable :read_combined_project_analytics_dashboards
+      rule { project_level_analytics_dashboard_enabled }.enable :read_project_level_analytics_dashboard
 
-      rule { combined_project_analytics_dashboards_enabled & can?(:read_cycle_analytics) }.enable :read_project_level_value_stream_dashboard_overview_counts
+      rule { project_level_analytics_dashboard_enabled & can?(:read_cycle_analytics) }.enable :read_project_level_value_stream_dashboard_overview_counts
 
       rule { can?(:read_project) & requirements_available }.enable :read_requirement
 
@@ -958,6 +988,8 @@ module EE
           prevent :"update_#{feature}"
           prevent :"admin_#{feature}"
         end
+
+        prevent(*all_job_write_abilities)
       end
 
       rule { auditor | can?(:developer_access) }.enable :add_project_to_instance_security_dashboard
@@ -1138,27 +1170,21 @@ module EE
         enable :access_duo_chat
       end
 
-      condition(:model_pinned_for_duo_chat) do
-        ::Feature.enabled?(:ai_model_switching, @subject.root_ancestor) && Ai::ModelSelection::NamespaceFeatureSetting.any_non_default_for_duo_chat?(@subject.root_ancestor.id)
-      end
-
-      condition(:can_use_agentic_chat) do
-        can?(:access_duo_agentic_chat, subject.root_ancestor)
-      end
-
-      rule { can_use_agentic_chat & duo_features_enabled & ~model_pinned_for_duo_chat & ~amazon_q_enabled }.policy do
+      rule { can?(:read_project) & duo_features_enabled & agentic_chat_available_for_user & agentic_chat_allowed_for_parent_group }.policy do
         enable :access_duo_agentic_chat
       end
+
+      rule { amazon_q_enabled }.policy { prevent :access_duo_agentic_chat }
 
       condition(:ai_flow_triggers_enabled) do
         ::Feature.enabled?(:ai_flow_triggers, @user)
       end
 
-      rule { ai_flow_triggers_enabled & assigned_to_duo_enterprise & can?(:admin_project) }.policy do
+      rule { ai_flow_triggers_enabled & (amazon_q_enabled | assigned_to_duo_enterprise) & can?(:admin_project) }.policy do
         enable :manage_ai_flow_triggers
       end
 
-      rule { ai_flow_triggers_enabled & assigned_to_duo_enterprise & can?(:create_pipeline) }.policy do
+      rule { ai_flow_triggers_enabled & (amazon_q_enabled | assigned_to_duo_enterprise) & can?(:developer_access) & can?(:create_pipeline) }.policy do
         enable :trigger_ai_flow
       end
 
@@ -1305,7 +1331,15 @@ module EE
         description_composer_enabled & can?(:read_merge_request)
       end.enable :access_description_composer
 
-      rule { ~ai_catalog_enabled }.policy do
+      condition(:ai_catalog_enabled, scope: :user) do
+        ::Feature.enabled?(:global_ai_catalog, @user)
+      end
+
+      condition(:ai_catalog_available, scope: :subject) do
+        @subject.ai_catalog_available?
+      end
+
+      rule { ~ai_catalog_enabled | ~ai_catalog_available }.policy do
         prevent :admin_ai_catalog_item
         prevent :admin_ai_catalog_item_consumer
         prevent :read_ai_catalog_item_consumer

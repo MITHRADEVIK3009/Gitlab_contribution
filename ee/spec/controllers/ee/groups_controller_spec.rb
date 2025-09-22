@@ -24,11 +24,13 @@ RSpec.describe GroupsController, :with_current_organization, feature_category: :
       sign_in(user)
     end
 
-    it_behaves_like 'namespace storage limit alert'
+    context 'with storage limit', :saas do
+      it_behaves_like 'namespace storage limit alert'
+    end
 
     it_behaves_like 'seat count alert'
 
-    context 'with free user cap performance concerns', :saas do
+    context 'with free user cap performance concerns', :with_trial_types, :saas do
       render_views
 
       let_it_be(:group) { create(:group_with_plan, :private, plan: :free_plan) }
@@ -596,7 +598,7 @@ RSpec.describe GroupsController, :with_current_organization, feature_category: :
     end
   end
 
-  context 'when ai settings are specified' do
+  context 'when ai settings are specified', :saas do
     let(:group) { create(:group_with_plan, plan: :ultimate_plan, trial_ends_on: Date.tomorrow) }
 
     before do

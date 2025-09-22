@@ -2,11 +2,10 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Groups > Members > Manage members', :js, feature_category: :groups_and_projects do
+RSpec.describe 'Groups > Members > Manage members', :with_trial_types, :js, feature_category: :groups_and_projects do
   include Features::MembersHelpers
   include Features::InviteMembersModalHelpers
   include Spec::Support::Helpers::ModalHelpers
-  include SubscriptionPortalHelpers
 
   let_it_be(:group) { create(:group) }
   let_it_be(:user1) { create(:user, name: 'John Doe') }

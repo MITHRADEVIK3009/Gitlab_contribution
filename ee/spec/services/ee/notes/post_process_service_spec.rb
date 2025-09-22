@@ -114,7 +114,7 @@ RSpec.describe Notes::PostProcessService, feature_category: :team_planning do
     context 'for processing AI flow triggers' do
       let_it_be(:user) { create(:user) }
       let_it_be(:project) { create(:project, developers: [user]) }
-      let_it_be(:mentioned_user) { create(:user) }
+      let_it_be(:mentioned_user) { create(:service_account) }
       let_it_be(:issue) { create(:issue, project: project) }
       let_it_be(:note) { create(:note, project: project, noteable: issue, author: user) }
       let_it_be(:subscription_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_enterprise, :self_managed) }
@@ -157,7 +157,8 @@ RSpec.describe Notes::PostProcessService, feature_category: :team_planning do
 
             expect(service_instance).to receive(:execute).with({
               input: "Test note content",
-              event: :mention
+              event: :mention,
+              discussion: note.discussion
             })
 
             execute
@@ -182,7 +183,7 @@ RSpec.describe Notes::PostProcessService, feature_category: :team_planning do
 
           context 'when multiple flow triggers exist but only one matches' do
             let_it_be(:other_flow_trigger) do
-              create(:ai_flow_trigger, project: project, user: create(:user))
+              create(:ai_flow_trigger, project: project)
             end
 
             it 'uses the first matching flow trigger' do
@@ -210,6 +211,17 @@ RSpec.describe Notes::PostProcessService, feature_category: :team_planning do
         context 'when no users are mentioned' do
           before do
             allow(note).to receive(:mentioned_users).and_return([])
+          end
+
+          it_behaves_like 'not running AI flow trigger service'
+        end
+
+        context 'when the service account mentioned itself' do
+          before do
+            allow(note).to receive_messages(
+              mentioned_users: [mentioned_user],
+              author: mentioned_user
+            )
           end
 
           it_behaves_like 'not running AI flow trigger service'

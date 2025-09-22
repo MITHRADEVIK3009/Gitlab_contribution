@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Ai::ServiceAccountMemberAddService, feature_category: :duo_workflow do
+RSpec.describe Ai::ServiceAccountMemberAddService, feature_category: :agent_foundations do
   let_it_be(:service_account) { create(:user, :service_account, composite_identity_enforced: true) }
   let_it_be(:project) { create(:project) }
   let(:service) { described_class.new(project, service_account) }
@@ -70,6 +70,40 @@ RSpec.describe Ai::ServiceAccountMemberAddService, feature_category: :duo_workfl
         expect(result).to be_error
         expect(result.message).to eq("Failed to add service account as developer")
       end
+    end
+  end
+
+  context 'when adding developer returns false' do
+    before do
+      allow(project).to receive(:add_developer).and_return(false)
+    end
+
+    it 'does not add a new membership' do
+      expect { service.execute }.not_to change { project.members.count }
+    end
+
+    it 'returns an error response' do
+      result = service.execute
+
+      expect(result).to be_error
+      expect(result.message).to eq("Failed to add service account as developer")
+    end
+  end
+
+  context 'when adding developer returns nil' do
+    before do
+      allow(project).to receive(:add_developer).and_return(nil)
+    end
+
+    it 'does not add a new membership' do
+      expect { service.execute }.not_to change { project.members.count }
+    end
+
+    it 'returns an error response' do
+      result = service.execute
+
+      expect(result).to be_error
+      expect(result.message).to eq("Failed to add service account as developer")
     end
   end
 end

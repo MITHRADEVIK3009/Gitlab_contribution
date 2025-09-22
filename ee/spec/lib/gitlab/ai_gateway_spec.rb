@@ -75,6 +75,32 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
     end
   end
 
+  describe '.has_self_hosted_ai_gateway?' do
+    subject(:has_self_hosted_ai_gateway) { described_class.has_self_hosted_ai_gateway? }
+
+    context 'when AI Gateway url is set' do
+      before do
+        ai_setting.update!(ai_gateway_url: url)
+      end
+
+      it { is_expected.to be(true) }
+    end
+
+    context  'when AI Gateway url is not set' do
+      before do
+        ai_setting.update!(ai_gateway_url: nil)
+      end
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when AI Gateway url is nil' do
+      let(:ai_setting) { nil }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
   describe '.access_token_url' do
     before do
       stub_env('AI_GATEWAY_URL', 'http://local-aigw:5052')
@@ -185,8 +211,8 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
   describe '.headers', :request_store do
     let(:user) { build(:user, id: 1) }
     let(:token) { 'instance token' }
-    let(:service_name) { :test }
-    let(:service) { instance_double(CloudConnector::BaseAvailableServiceData, name: service_name) }
+    let(:ai_feature) { :test_feature }
+    let(:unit_primitive_name) { :test_feature_up }
     let(:agent) { nil }
     let(:lsp_version) { nil }
     let(:standard_context) { instance_double(::Gitlab::Tracking::StandardContext) }
@@ -196,7 +222,8 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
       {
         'x-gitlab-host-name' => 'hostname',
         'x-gitlab-instance-id' => 'ABCDEF',
-        'x-gitlab-global-User-Id' => '123ABC',
+        'x-gitlab-global-user-id' => '123ABC',
+        'x-gitlab-user-id' => '123',
         'x-gitlab-realm' => 'self-managed',
         'x-gitlab-bersion' => '17.1.0',
         'x-gitlab-feature-enabled-by-namespace-ids' => namespace_ids.join(',')
@@ -222,7 +249,12 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
       }.merge(cloud_connector_headers)
     end
 
-    subject(:headers) { described_class.headers(user: user, service: service, agent: agent, lsp_version: lsp_version) }
+    subject(:headers) do
+      described_class.headers(
+        user: user, unit_primitive_name: unit_primitive_name, ai_feature_name: ai_feature,
+        agent: agent, lsp_version: lsp_version
+      )
+    end
 
     before do
       allow_next_instance_of(::Ai::Setting) do |setting|
@@ -230,9 +262,11 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
       end
 
       allow(::CloudConnector::Tokens).to receive(:get)
-        .with(unit_primitive: service_name, resource: user)
+        .with(unit_primitive: unit_primitive_name, resource: user)
         .and_return(token)
-      allow(user).to receive(:allowed_to_use).with(service_name).and_return(auth_response)
+      allow(user).to receive(:allowed_to_use)
+        .with(ai_feature, unit_primitive_name: unit_primitive_name)
+        .and_return(auth_response)
       allow(::CloudConnector).to(
         receive(:ai_headers).with(user, namespace_ids: namespace_ids).and_return(cloud_connector_headers)
       )
@@ -246,6 +280,17 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
     end
 
     it { is_expected.to match(expected_headers) }
+
+    context 'when unit_primitive_name supplied as a String, not Symbol' do
+      subject(:headers) do
+        described_class.headers(
+          user: user, unit_primitive_name: unit_primitive_name.to_s, ai_feature_name: ai_feature,
+          agent: agent, lsp_version: lsp_version
+        )
+      end
+
+      it { is_expected.to match(expected_headers) }
+    end
 
     context 'when agent is set' do
       let(:agent) { 'user agent' }
@@ -307,27 +352,18 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
 
       it { is_expected.to match(expected_headers) }
     end
-
-    context 'when cloud_connector_new_token_path FF is disabled' do
-      before do
-        stub_feature_flags(cloud_connector_new_token_path: false)
-      end
-
-      it 'obtains token through AvailableServices' do
-        expect(service).to receive(:access_token).with(user).and_return(token)
-
-        expect(headers).to match(expected_headers)
-      end
-    end
   end
 
   describe '.public_headers' do
     let(:user) { build(:user, id: 1) }
-    let(:service_name) { :test }
+    let(:ai_feature) { :test_feature }
+    let(:unit_primitive_name) { :test_feature_up }
     let(:enabled_feature_flags) { %w[feature_a feature_b] }
     let(:ai_headers) { { 'x-gitlab-feature-enabled-by-namespace-ids' => '' } }
 
-    subject(:public_headers) { described_class.public_headers(user: user, service_name: service_name) }
+    subject(:public_headers) do
+      described_class.public_headers(user: user, ai_feature_name: ai_feature, unit_primitive_name: unit_primitive_name)
+    end
 
     before do
       allow_next_instance_of(::Ai::Setting) do |setting|
@@ -335,7 +371,7 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
       end
 
       allow(user).to receive(:allowed_to_use)
-        .with(service_name)
+        .with(ai_feature, unit_primitive_name: unit_primitive_name)
         .and_return(auth_response)
 
       allow(described_class).to receive(:enabled_feature_flags)

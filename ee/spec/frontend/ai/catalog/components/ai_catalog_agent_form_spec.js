@@ -1,26 +1,43 @@
-import { GlFormFields, GlFormRadioGroup } from '@gitlab/ui';
+import VueApollo from 'vue-apollo';
+import Vue, { nextTick } from 'vue';
+import { GlFormFields } from '@gitlab/ui';
+import ErrorsAlert from '~/vue_shared/components/errors_alert.vue';
+import createMockApollo from 'helpers/mock_apollo_helper';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
-import { VISIBILITY_LEVEL_PRIVATE, VISIBILITY_LEVEL_PUBLIC } from 'ee/ai/catalog/constants';
+import waitForPromises from 'helpers/wait_for_promises';
 import AiCatalogAgentForm from 'ee/ai/catalog/components/ai_catalog_agent_form.vue';
+import aiCatalogBuiltInToolsQuery from 'ee/ai/catalog/graphql/queries/ai_catalog_built_in_tools.query.graphql';
+import FormProjectDropdown from 'ee/ai/catalog/components/form_project_dropdown.vue';
+import VisibilityLevelRadioGroup from 'ee/ai/catalog/components//visibility_level_radio_group.vue';
+import { VISIBILITY_LEVEL_PRIVATE, VISIBILITY_LEVEL_PUBLIC } from 'ee/ai/catalog/constants';
+import { mockToolQueryResponse, toolTitles } from '../mock_data';
+
+Vue.use(VueApollo);
 
 describe('AiCatalogAgentForm', () => {
   let wrapper;
+  let mockApollo;
 
-  const findErrorAlert = () => wrapper.findByTestId('agent-form-error-alert');
+  const findErrorAlert = () => wrapper.findComponent(ErrorsAlert);
   const findFormFields = () => wrapper.findComponent(GlFormFields);
-  const findProjectIdField = () => wrapper.findByTestId('agent-form-input-project-id');
+  const findProjectDropdown = () => wrapper.findComponent(FormProjectDropdown);
+  const findVisibilityLevelRadioGroup = () => wrapper.findComponent(VisibilityLevelRadioGroup);
   const findNameField = () => wrapper.findByTestId('agent-form-input-name');
   const findDescriptionField = () => wrapper.findByTestId('agent-form-textarea-description');
   const findSystemPromptField = () => wrapper.findByTestId('agent-form-textarea-system-prompt');
+  const findToolsField = () => wrapper.findByTestId('agent-form-token-selector-tools');
+  const findToolOptions = () =>
+    findToolsField()
+      .props('dropdownItems')
+      .map((t) => t.name)
+      .join(', ');
   const findUserPromptField = () => wrapper.findByTestId('agent-form-textarea-user-prompt');
-  const findVisibilityLevel = () => wrapper.findByTestId('agent-form-radio-group-visibility-level');
-  const findVisibilityLevelAlert = () => wrapper.findByTestId('agent-form-visibility-level-alert');
-  const findFormRadioGroup = () => findVisibilityLevel().findComponent(GlFormRadioGroup);
   const findSubmitButton = () => wrapper.findByTestId('agent-form-submit-button');
 
   const defaultProps = {
     mode: 'create',
     isLoading: false,
+    errors: [],
   };
 
   const initialValues = {
@@ -30,10 +47,16 @@ describe('AiCatalogAgentForm', () => {
     systemPrompt: 'You are a helpful assistant',
     userPrompt: 'Help me with coding',
     public: true,
+    tools: [],
   };
 
-  const createWrapper = (props = {}) => {
+  const mockToolQueryHandler = jest.fn().mockResolvedValue(mockToolQueryResponse);
+
+  const createWrapper = ({ props = {}, aiCatalogAgentTools = true } = {}) => {
+    mockApollo = createMockApollo([[aiCatalogBuiltInToolsQuery, mockToolQueryHandler]]);
+
     wrapper = shallowMountExtended(AiCatalogAgentForm, {
+      apolloProvider: mockApollo,
       propsData: {
         ...defaultProps,
         ...props,
@@ -41,98 +64,84 @@ describe('AiCatalogAgentForm', () => {
       stubs: {
         GlFormFields,
       },
+      provide: {
+        glFeatures: {
+          aiCatalogAgentTools,
+        },
+      },
     });
   };
 
   describe('Initial Rendering', () => {
-    it('does not render error alert', () => {
-      createWrapper();
-
-      expect(findErrorAlert().exists()).toBe(false);
-    });
-
     it('renders the form with the correct initial values when props are provided', () => {
-      createWrapper({ initialValues, mode: 'edit' });
+      createWrapper({ props: { initialValues } });
 
-      expect(findProjectIdField().props('value')).toBe(initialValues.projectId);
+      expect(findProjectDropdown().props('value')).toBe(initialValues.projectId);
       expect(findNameField().props('value')).toBe(initialValues.name);
       expect(findDescriptionField().props('value')).toBe(initialValues.description);
       expect(findSystemPromptField().props('value')).toBe(initialValues.systemPrompt);
       expect(findUserPromptField().props('value')).toBe(initialValues.userPrompt);
-      expect(findVisibilityLevel().attributes('checked')).toBe(String(VISIBILITY_LEVEL_PUBLIC));
+      expect(findVisibilityLevelRadioGroup().props('initialValue')).toBe(initialValues.public);
+      expect(findVisibilityLevelRadioGroup().props('value')).toBe(VISIBILITY_LEVEL_PUBLIC);
     });
 
     it('renders the form with default values when no props are provided', () => {
       createWrapper();
 
-      expect(findProjectIdField().props('value')).toBe('gid://gitlab/Project/1000000');
+      expect(findProjectDropdown().props('value')).toBe(null);
       expect(findNameField().props('value')).toBe('');
       expect(findDescriptionField().props('value')).toBe('');
       expect(findSystemPromptField().props('value')).toBe('');
       expect(findUserPromptField().props('value')).toBe('');
-      expect(findVisibilityLevel().attributes('checked')).toBe(String(VISIBILITY_LEVEL_PRIVATE));
+      expect(findVisibilityLevelRadioGroup().props('initialValue')).toBe(false);
+      expect(findVisibilityLevelRadioGroup().props('value')).toBe(VISIBILITY_LEVEL_PRIVATE);
+    });
+
+    it('does not render project dropdown when in edit mode', () => {
+      createWrapper({ props: { mode: 'edit' } });
+
+      expect(findProjectDropdown().exists()).toBe(false);
+    });
+
+    it('does not render tools selector when aiCatalogAgentTools FF is off', () => {
+      createWrapper({ aiCatalogAgentTools: false });
+
+      expect(findToolsField().exists()).toBe(false);
+    });
+
+    it('does not fetch available tools when aiCatalogAgentTools FF is off', async () => {
+      createWrapper({ aiCatalogAgentTools: false });
+      await waitForPromises();
+
+      expect(mockToolQueryHandler).not.toHaveBeenCalled();
     });
   });
 
-  describe('Visibility Level', () => {
-    describe.each`
-      selectedVisibility | expectedAlertText
-      ${'private'}       | ${false}
-      ${'public'}        | ${'A public agent can be made private only if it is not used.'}
-    `(
-      'when creating an agent and "$selectedVisibility" visibility is selected',
-      ({ selectedVisibility, expectedAlertText }) => {
-        beforeEach(() => {
-          createWrapper();
-          const visibilityLevel =
-            selectedVisibility === 'public' ? VISIBILITY_LEVEL_PUBLIC : VISIBILITY_LEVEL_PRIVATE;
-          findFormRadioGroup().vm.$emit('input', visibilityLevel);
-        });
+  describe('Tool selection', () => {
+    beforeEach(async () => {
+      createWrapper();
+      await waitForPromises();
+    });
 
-        it(`${expectedAlertText ? 'renders' : 'does not render'} visibility alert`, () => {
-          expect(findVisibilityLevelAlert().exists()).toBe(Boolean(expectedAlertText));
-          if (expectedAlertText) {
-            expect(findVisibilityLevelAlert().text()).toBe(expectedAlertText);
-          }
-        });
-      },
-    );
+    it('fetches list data', () => {
+      expect(mockToolQueryHandler).toHaveBeenCalled();
+    });
 
-    describe.each`
-      initialVisibility | selectedVisibility | expectedAlertText
-      ${'private'}      | ${'private'}       | ${false}
-      ${'private'}      | ${'public'}        | ${'A public agent can be made private only if it is not used.'}
-      ${'public'}       | ${'private'}       | ${'This agent can be made private if it is not used.'}
-      ${'public'}       | ${'public'}        | ${false}
-    `(
-      'when editing a $initialVisibility agent and "$selectedVisibility" visibility is selected',
-      ({ initialVisibility, selectedVisibility, expectedAlertText }) => {
-        beforeEach(() => {
-          createWrapper({
-            mode: 'edit',
-            initialValues: {
-              ...initialValues,
-              public: initialVisibility === 'public',
-            },
-          });
-          const visibilityLevel =
-            selectedVisibility === 'public' ? VISIBILITY_LEVEL_PUBLIC : VISIBILITY_LEVEL_PRIVATE;
-          findFormRadioGroup().vm.$emit('input', visibilityLevel);
-        });
+    it('lists all available tools', () => {
+      expect(findToolOptions()).toStrictEqual(toolTitles.join(', '));
+    });
 
-        it(`${expectedAlertText ? 'renders' : 'does not render'} visibility alert`, () => {
-          expect(findVisibilityLevelAlert().exists()).toBe(Boolean(expectedAlertText));
-          if (expectedAlertText) {
-            expect(findVisibilityLevelAlert().text()).toBe(expectedAlertText);
-          }
-        });
-      },
-    );
+    it('filters available tools based on the search query', async () => {
+      findToolsField().vm.$emit('text-input', 'blob');
+      await nextTick();
+
+      expect(findToolOptions()).toStrictEqual('Gitlab Blob Search');
+    });
   });
 
   describe('Loading Prop', () => {
     it('shows button with loading icon when the loading property is true', () => {
-      createWrapper({ isLoading: true });
+      createWrapper({ props: { isLoading: true } });
 
       expect(findSubmitButton().props('loading')).toBe(true);
     });
@@ -146,7 +155,7 @@ describe('AiCatalogAgentForm', () => {
 
   describe('Form Submission', () => {
     it('emits form values when user clicks submit', async () => {
-      createWrapper({ initialValues, mode: 'edit' });
+      createWrapper({ props: { initialValues } });
 
       await findFormFields().vm.$emit('submit');
 
@@ -158,14 +167,13 @@ describe('AiCatalogAgentForm', () => {
 
       const formValuesWithRandomSpaces = {
         ...initialValues,
-        projectId: addRandomSpacesToString(initialValues.projectId),
         name: addRandomSpacesToString(initialValues.name),
         description: addRandomSpacesToString(initialValues.description),
         systemPrompt: addRandomSpacesToString(initialValues.systemPrompt),
         userPrompt: addRandomSpacesToString(initialValues.userPrompt),
       };
 
-      createWrapper({ initialValues: formValuesWithRandomSpaces });
+      createWrapper({ props: { initialValues: formValuesWithRandomSpaces } });
 
       await findFormFields().vm.$emit('submit');
 
@@ -173,27 +181,29 @@ describe('AiCatalogAgentForm', () => {
     });
   });
 
-  describe('with error message', () => {
+  describe('with error messages', () => {
     const mockErrorMessage = 'The agent could not be created';
 
     beforeEach(() => {
-      createWrapper({ errorMessages: [mockErrorMessage] });
+      createWrapper({ props: { errors: [mockErrorMessage] } });
     });
 
-    it('renders error alert', () => {
-      expect(findErrorAlert().text()).toBe(mockErrorMessage);
+    it('passes error alert', () => {
+      expect(findErrorAlert().props('errors')).toEqual([mockErrorMessage]);
     });
 
-    it('renders error alert with list for multiple errors', () => {
-      createWrapper({ errorMessages: ['error1', 'error2'] });
+    it('renders errors with form errors', async () => {
+      const formError = 'Project is required';
 
-      expect(findErrorAlert().findAll('li')).toHaveLength(2);
+      await findProjectDropdown().vm.$emit('error', formError);
+
+      expect(findErrorAlert().props('errors')).toEqual([mockErrorMessage, formError]);
     });
 
-    it('emits dismiss-error event', () => {
+    it('emits dismiss-errors event', () => {
       findErrorAlert().vm.$emit('dismiss');
 
-      expect(wrapper.emitted('dismiss-error')).toHaveLength(1);
+      expect(wrapper.emitted('dismiss-errors')).toHaveLength(1);
     });
   });
 });

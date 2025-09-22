@@ -43,7 +43,7 @@ RSpec.describe 'Maven virtual registry upstreams', feature_category: :virtual_re
 
           cache_entries.each do |entry|
             expect(page).to have_content(entry.relative_path)
-            expect(page).to have_content(entry.size.to_s)
+            expect(page).to have_content('1.00 KiB')
             expect(page).to have_content(entry.content_type)
           end
         end
@@ -114,9 +114,10 @@ RSpec.describe 'Maven virtual registry upstreams', feature_category: :virtual_re
           visit url
 
           fill_in 'Name', with: 'test maven registry' * 20
+          fill_in 'Username (optional)', with: ''
           click_button 'Save changes'
 
-          expect(page).to have_content('Request failed with status code 400')
+          expect(page).to have_content('name is too long (maximum is 255 characters)')
         end
 
         it 'allows deletion' do
@@ -125,7 +126,7 @@ RSpec.describe 'Maven virtual registry upstreams', feature_category: :virtual_re
           click_button 'Delete upstream'
 
           within_modal do
-            click_button 'Delete'
+            click_button 'Delete upstream'
           end
 
           expect(page).to have_current_path(group_virtual_registries_path(group))

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ::Ai::DuoWorkflows::CreateCompositeOauthAccessTokenService, feature_category: :duo_workflow do
+RSpec.describe ::Ai::DuoWorkflows::CreateCompositeOauthAccessTokenService, feature_category: :agent_foundations do
   describe '#execute' do
     let_it_be(:organization) { create(:organization) }
     let_it_be_with_reload(:service_account) { create(:user, :service_account, composite_identity_enforced: true) }
@@ -45,7 +45,7 @@ RSpec.describe ::Ai::DuoWorkflows::CreateCompositeOauthAccessTokenService, featu
 
       context 'when the user does not have the duo_workflow feature flag enabled' do
         before do
-          stub_feature_flags(duo_workflow_in_ci: false)
+          stub_feature_flags(duo_workflow_use_composite_identity: false)
         end
 
         it 'returns an error' do

@@ -3,7 +3,9 @@
 
 query getWorkItemsFullEE(
   $excludeProjects: Boolean = false
+  $excludeGroupWorkItems: Boolean = false
   $includeDescendants: Boolean = true
+  $iid: String
   $fullPath: ID!
   $search: String
   $sort: WorkItemSort
@@ -28,13 +30,6 @@ query getWorkItemsFullEE(
   $updatedBefore: Time
   $crmOrganizationId: String
   $crmContactId: String
-  $in: [IssuableSearchableField!]
-  $not: NegatedWorkItemFilterInput
-  $or: UnionedWorkItemFilterInput
-  $afterCursor: String
-  $beforeCursor: String
-  $firstPageSize: Int
-  $lastPageSize: Int
   $customField: [WorkItemWidgetCustomFieldFilterInputType!]
   $weight: String
   $weightWildcardId: WeightWildcardId
@@ -42,12 +37,25 @@ query getWorkItemsFullEE(
   $status: WorkItemWidgetStatusFilterInput
   $releaseTag: [String!]
   $releaseTagWildcardId: ReleaseTagWildcardId
+  $iterationId: [ID]
+  $iterationWildcardId: IterationWildcardId
+  $iterationCadenceId: [IterationsCadenceID!]
+  $hierarchyFilters: HierarchyFilterInput
+  $in: [IssuableSearchableField!]
+  $not: NegatedWorkItemFilterInput
+  $or: UnionedWorkItemFilterInput
+  $afterCursor: String
+  $beforeCursor: String
+  $firstPageSize: Int
+  $lastPageSize: Int
 ) {
   namespace(fullPath: $fullPath) {
     id
     name
     workItems(
+      iid: $iid
       excludeProjects: $excludeProjects
+      excludeGroupWorkItems: $excludeGroupWorkItems
       includeDescendants: $includeDescendants
       search: $search
       sort: $sort
@@ -72,13 +80,6 @@ query getWorkItemsFullEE(
       updatedBefore: $updatedBefore
       crmOrganizationId: $crmOrganizationId
       crmContactId: $crmContactId
-      in: $in
-      not: $not
-      or: $or
-      after: $afterCursor
-      before: $beforeCursor
-      first: $firstPageSize
-      last: $lastPageSize
       customField: $customField
       weight: $weight
       weightWildcardId: $weightWildcardId
@@ -86,6 +87,17 @@ query getWorkItemsFullEE(
       status: $status
       releaseTag: $releaseTag
       releaseTagWildcardId: $releaseTagWildcardId
+      iterationId: $iterationId
+      iterationWildcardId: $iterationWildcardId
+      iterationCadenceId: $iterationCadenceId
+      hierarchyFilters: $hierarchyFilters
+      in: $in
+      not: $not
+      or: $or
+      after: $afterCursor
+      before: $beforeCursor
+      first: $firstPageSize
+      last: $lastPageSize
     ) {
       pageInfo {
         ...PageInfo
@@ -128,7 +140,7 @@ query getWorkItemsFullEE(
             LINKED_ITEMS
             ITERATION
             DEVELOPMENT
-            STATUS
+            HIERARCHY
           ]
         ) {
           type

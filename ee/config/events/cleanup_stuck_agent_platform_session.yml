@@ -9,16 +9,14 @@ identifiers:
 - namespace
 additional_properties:
   label:
-    description: hardcoded value "workflow_finish_event"
+    description: Flow type, eg. chat
   property:
     description: workflow's new status eg. failed or paused
   value:
     description: id of the session
-  category:
-    description: workflow definition
-product_group: duo_workflow
+product_group: agent_foundations
 product_categories:
-- duo_workflow
+- agent_foundations
 milestone: '18.3'
 introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/199917
 tiers:

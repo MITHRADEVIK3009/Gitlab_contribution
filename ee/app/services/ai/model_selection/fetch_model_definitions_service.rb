@@ -15,20 +15,26 @@ module Ai
       end
 
       def execute(force_api_call: false)
-        return unless model_selection_enabled?
+        return ServiceResponse.success(payload: nil) unless duo_features_enabled?
+        return ServiceResponse.success(payload: nil) if ::License.current&.offline_cloud_license?
 
         return cached_response if Rails.cache.exist?(RESPONSE_CACHE_NAME) && !force_api_call
 
         fetch_model_definitions
+      rescue StandardError => e
+        Gitlab::AppLogger.error(
+          message: "Error fetching model definitions: #{e.message}",
+          exception: e.class.name,
+          ai_component: 'model_selection'
+        )
+        ServiceResponse.error(message: "Failed to fetch model definitions")
       end
 
       private
 
       attr_reader :user, :model_selection_scope
 
-      def model_selection_enabled?
-        return false unless ::Feature.enabled?(:ai_model_switching, model_selection_scope)
-
+      def duo_features_enabled?
         return false unless ::Gitlab::CurrentSettings.current_application_settings.duo_features_enabled
 
         true
@@ -56,7 +62,9 @@ module Ai
       def call_endpoint
         Gitlab::HTTP.get(
           endpoint,
-          headers: Gitlab::AiGateway.headers(user: user, service: service),
+          headers: Gitlab::AiGateway.headers(
+            user: user, unit_primitive_name: :code_suggestions, ai_feature_name: :code_suggestions
+          ),
           timeout: DEFAULT_TIMEOUT,
           allow_local_requests: true
         )
@@ -74,14 +82,16 @@ module Ai
       end
 
       def endpoint
-        base_url = Gitlab::AiGateway.url
+        # GitLab Model selection data should always come from cloud connected, never from local AIGW
+        base_url = if ENV['FETCH_MODEL_SELECTION_DATA_FROM_LOCAL'] == '1'
+                     Gitlab::AiGateway.url
+                   else
+                     Gitlab::AiGateway.cloud_connector_url
+                   end
+
         endpoint_route = 'models%2Fdefinitions'
 
         "#{base_url}/v1/#{endpoint_route}"
-      end
-
-      def service
-        ::CloudConnector::AvailableServices.find_by_name(:code_suggestions)
       end
     end
   end

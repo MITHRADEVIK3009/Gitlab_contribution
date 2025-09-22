@@ -20,7 +20,6 @@ export const mockUpstream = {
   name: 'Upstream Registry',
   url: 'https://gitlab.com/groups/gitlab-org/maven',
   description: 'Upstream registry description',
-  cacheEntriesCount: 1,
 };
 
 export const mockUpstreamPagination = {
@@ -31,7 +30,101 @@ export const mockUpstreamPagination = {
   cacheEntriesCount: 22,
 };
 
-export const groupVirtualRegistry = {
+export const mavenVirtualRegistry = {
+  __typename: 'MavenVirtualRegistry',
+  id: 'gid://gitlab/VirtualRegistries::Packages::Maven::Registry/2',
+  name: 'Maven Registry 1',
+  description: '',
+  updatedAt: '2023-05-17T08:00:00Z',
+  upstreams: [
+    {
+      __typename: 'MavenUpstream',
+      id: 'gid://gitlab/VirtualRegistries::Packages::Maven::Upstream/2',
+      cacheValidityHours: 24,
+      metadataCacheValidityHours: 48,
+      name: 'Maven upstream',
+      description: 'Maven Central',
+      username: null,
+      url: 'https://repo.maven.apache.org/maven2',
+      registryUpstreams: [
+        {
+          __typename: 'MavenRegistryUpstream',
+
+          id: 'gid://gitlab/VirtualRegistries::Packages::Maven::RegistryUpstream/2',
+          position: 1,
+        },
+      ],
+    },
+    {
+      __typename: 'MavenUpstream',
+      id: 'gid://gitlab/VirtualRegistries::Packages::Maven::Upstream/5',
+      cacheValidityHours: 24,
+      metadataCacheValidityHours: 48,
+      name: 'Maven upstream 4',
+      description: null,
+      username: null,
+      url: 'https://repo.maven.apache.org/maven2',
+      registryUpstreams: [
+        {
+          __typename: 'MavenRegistryUpstream',
+          id: 'gid://gitlab/VirtualRegistries::Packages::Maven::RegistryUpstream/3',
+          position: 2,
+        },
+      ],
+    },
+    {
+      __typename: 'MavenUpstream',
+      id: 'gid://gitlab/VirtualRegistries::Packages::Maven::Upstream/6',
+      cacheValidityHours: 24,
+      metadataCacheValidityHours: 48,
+      name: 'Maven upstream 4',
+      description: null,
+      username: null,
+      url: 'https://repo.maven.apache.org/maven2',
+      registryUpstreams: [
+        {
+          __typename: 'MavenRegistryUpstream',
+          id: 'gid://gitlab/VirtualRegistries::Packages::Maven::RegistryUpstream/4',
+          position: 3,
+        },
+      ],
+    },
+    {
+      __typename: 'MavenUpstream',
+      id: 'gid://gitlab/VirtualRegistries::Packages::Maven::Upstream/7',
+      cacheValidityHours: 24,
+      metadataCacheValidityHours: 48,
+      name: 'Maven upstream 4',
+      description: null,
+      username: null,
+      url: 'https://repo.maven.apache.org/maven2',
+      registryUpstreams: [
+        {
+          __typename: 'MavenRegistryUpstream',
+          id: 'gid://gitlab/VirtualRegistries::Packages::Maven::RegistryUpstream/7',
+          position: 4,
+        },
+      ],
+    },
+  ],
+};
+
+export const mavenUpstreamRegistry = {
+  id: 'gid://gitlab/VirtualRegistries::Packages::Maven::Upstream/11',
+  registries: {
+    nodes: [
+      {
+        id: 'gid://gitlab/VirtualRegistries::Packages::Maven::Registry/6',
+        name: 'testing',
+        __typename: 'MavenVirtualRegistry',
+      },
+    ],
+    __typename: 'MavenVirtualRegistryConnection',
+  },
+  __typename: 'MavenUpstream',
+};
+
+export const groupVirtualRegistries = {
   group: {
     id: 'gid://gitlab/Group/33',
     __typename: 'Group',
@@ -42,80 +135,59 @@ export const groupVirtualRegistry = {
           __typename: 'MavenVirtualRegistry',
           id: 'gid://gitlab/VirtualRegistries::Packages::Maven::Registry/2',
           name: 'Maven Registry 1',
-          description: '',
-          upstreams: [
-            {
-              __typename: 'MavenUpstream',
-              id: 'gid://gitlab/VirtualRegistries::Packages::Maven::Upstream/2',
-              cacheValidityHours: 24,
-              name: 'Maven upstream',
-              description: 'Maven Central',
-              username: '',
-              password: '',
-              url: 'https://repo.maven.apache.org/maven2',
-              registryUpstreams: [
-                {
-                  __typename: 'MavenRegistryUpstream',
-
-                  id: 'gid://gitlab/VirtualRegistries::Packages::Maven::RegistryUpstream/2',
-                  position: 1,
-                },
-              ],
-            },
-            {
-              __typename: 'MavenUpstream',
-              id: 'gid://gitlab/VirtualRegistries::Packages::Maven::Upstream/5',
-              cacheValidityHours: 24,
-              name: 'Maven upstream 4',
-              description: null,
-              username: null,
-              password: null,
-              url: 'https://repo.maven.apache.org/maven2',
-              registryUpstreams: [
-                {
-                  __typename: 'MavenRegistryUpstream',
-                  id: 'gid://gitlab/VirtualRegistries::Packages::Maven::RegistryUpstream/3',
-                  position: 2,
-                },
-              ],
-            },
-            {
-              __typename: 'MavenUpstream',
-              id: 'gid://gitlab/VirtualRegistries::Packages::Maven::Upstream/6',
-              cacheValidityHours: 24,
-              name: 'Maven upstream 4',
-              description: null,
-              username: null,
-              password: null,
-              url: 'https://repo.maven.apache.org/maven2',
-              registryUpstreams: [
-                {
-                  __typename: 'MavenRegistryUpstream',
-                  id: 'gid://gitlab/VirtualRegistries::Packages::Maven::RegistryUpstream/4',
-                  position: 3,
-                },
-              ],
-            },
-            {
-              __typename: 'MavenUpstream',
-              id: 'gid://gitlab/VirtualRegistries::Packages::Maven::Upstream/7',
-              cacheValidityHours: 24,
-              name: 'Maven upstream 4',
-              description: null,
-              username: null,
-              password: null,
-              url: 'https://repo.maven.apache.org/maven2',
-              registryUpstreams: [
-                {
-                  __typename: 'MavenRegistryUpstream',
-                  id: 'gid://gitlab/VirtualRegistries::Packages::Maven::RegistryUpstream/7',
-                  position: 4,
-                },
-              ],
-            },
-          ],
+          updatedAt: '2023-05-17T08:00:00Z',
         },
       ],
+      pageInfo: {
+        hasPreviousPage: false,
+        hasNextPage: false,
+        startCursor: 'start',
+        endCursor: 'end',
+        __typename: 'PageInfo',
+      },
     },
+  },
+};
+
+export const upstreamsResponse = {
+  data: [
+    {
+      id: 3,
+      name: 'test',
+      description: 'test description',
+      group_id: 122,
+      url: 'https://gitlab.com',
+      username: '',
+      cache_validity_hours: 24,
+      metadata_cache_validity_hours: 24,
+      created_at: '2025-07-15T04:10:03.060Z',
+      updated_at: '2025-07-15T04:11:00.426Z',
+    },
+  ],
+  headers: {
+    'x-total': '1',
+  },
+};
+
+export const multipleUpstreamsResponse = {
+  data: [
+    {
+      ...upstreamsResponse.data[0],
+    },
+    {
+      id: 2,
+      name: 'Maven upstream',
+      description: 'Maven Central',
+      group_id: 122,
+      username: null,
+      url: 'https://repo.maven.apache.org/maven2',
+      cache_validity_hours: 24,
+      metadata_cache_validity_hours: 48,
+      created_at: '2025-07-15T04:10:03.060Z',
+      updated_at: '2025-07-15T04:11:00.426Z',
+    },
+  ],
+  headers: {
+    'x-total': '2',
   },
 };

@@ -1,5 +1,4 @@
 import { GlFormGroup, GlLoadingIcon } from '@gitlab/ui';
-import { GlBreakpointInstance } from '@gitlab/ui/dist/utils';
 import VueApollo from 'vue-apollo';
 import Vue, { nextTick } from 'vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
@@ -16,7 +15,7 @@ import Markdown from '~/vue_shared/components/markdown/non_gfm_markdown.vue';
 
 Vue.use(VueApollo);
 jest.mock('~/ci/utils');
-jest.mock('@gitlab/ui/dist/utils', () => ({
+jest.mock('@gitlab/ui/src/utils', () => ({
   GlBreakpointInstance: {
     getBreakpointSize: jest.fn(),
   },
@@ -63,6 +62,15 @@ describe('PipelineVariablesForm', () => {
     },
   ];
 
+  const configVariablesWithDuplicateOptions = [
+    {
+      key: 'VAR_WITH_DUPLICATE_OPTIONS',
+      value: 'option1',
+      description: 'Variable with duplicate options',
+      valueOptions: ['option1', 'option2', 'option3', 'option2', 'option1', 'option3'],
+    },
+  ];
+
   const createComponent = async ({ props = {}, configVariables = [] } = {}) => {
     mockCiConfigVariables = jest.fn().mockResolvedValue({
       data: {
@@ -91,8 +99,11 @@ describe('PipelineVariablesForm', () => {
   const findInputsAdoptionBanner = () => wrapper.findComponent(InputsAdoptionBanner);
   const findVariableRows = () => wrapper.findAllByTestId('ci-variable-row-container');
   const findKeyInputs = () => wrapper.findAllByTestId('pipeline-form-ci-variable-key-field');
-  const findRemoveButton = () => wrapper.findByTestId('remove-ci-variable-row');
+  const findRemoveButton = () => wrapper.findByTestId('remove-ci-variable-button');
+  const findRemoveButtonDesktop = () => wrapper.findByTestId('remove-ci-variable-button-desktop');
   const findMarkdown = () => wrapper.findComponent(Markdown);
+  const findDropdownForVariable = () =>
+    wrapper.findByTestId('pipeline-form-ci-variable-value-dropdown');
 
   beforeEach(() => {
     mockCiConfigVariables = jest.fn().mockResolvedValue({
@@ -195,6 +206,16 @@ describe('PipelineVariablesForm', () => {
 
       expect(findMarkdown().exists()).toBe(false);
     });
+
+    it('removes duplicate options from the dropdown', async () => {
+      await createComponent({ configVariables: configVariablesWithDuplicateOptions });
+
+      expect(findDropdownForVariable().props('items')).toEqual([
+        { text: 'option1', value: 'option1' },
+        { text: 'option2', value: 'option2' },
+        { text: 'option3', value: 'option3' },
+      ]);
+    });
   });
 
   describe('query configuration', () => {
@@ -277,36 +298,33 @@ describe('PipelineVariablesForm', () => {
     });
   });
 
-  describe('variable removal', () => {
-    it('shows remove button with correct aria-label', async () => {
-      await createComponent({
-        props: { variableParams: { VAR1: 'value1', VAR2: 'value2' } },
-      });
-
-      expect(findRemoveButton().exists()).toBe(true);
-      expect(findRemoveButton().attributes('aria-label')).toBe('Remove variable');
-    });
-  });
-
-  describe('responsive design', () => {
-    it('uses secondary button category on mobile', async () => {
-      GlBreakpointInstance.getBreakpointSize.mockReturnValue('sm');
+  describe('variable removal with responsive design', () => {
+    beforeEach(async () => {
       await createComponent({
         props: { variableParams: { VAR1: 'value1' } },
       });
+    });
 
+    it('uses secondary button category on mobile', () => {
       expect(findRemoveButton().exists()).toBe(true);
+
+      expect(findRemoveButton().props('size')).toBe('medium');
+      expect(findRemoveButton().props('icon')).toBe('remove');
+      expect(findRemoveButton().props('disabled')).toBe(false);
       expect(findRemoveButton().props('category')).toBe('secondary');
+
+      expect(findRemoveButton().text()).toBe('Remove variable');
     });
 
-    it('uses tertiary button category on desktop', async () => {
-      GlBreakpointInstance.getBreakpointSize.mockReturnValue('md');
-      await createComponent({
-        props: { variableParams: { VAR1: 'value1' } },
-      });
+    it('uses tertiary button category on desktop', () => {
+      expect(findRemoveButtonDesktop().exists()).toBe(true);
 
-      expect(findRemoveButton().exists()).toBe(true);
-      expect(findRemoveButton().props('category')).toBe('tertiary');
+      expect(findRemoveButtonDesktop().props('size')).toBe('medium');
+      expect(findRemoveButtonDesktop().props('icon')).toBe('remove');
+      expect(findRemoveButtonDesktop().props('disabled')).toBe(false);
+      expect(findRemoveButtonDesktop().props('category')).toBe('tertiary');
+
+      expect(findRemoveButtonDesktop().attributes('aria-label')).toBe('Remove variable');
     });
   });
 

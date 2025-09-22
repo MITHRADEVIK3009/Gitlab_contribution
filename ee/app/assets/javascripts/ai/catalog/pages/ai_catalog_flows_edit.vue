@@ -20,7 +20,7 @@ export default {
   },
   data() {
     return {
-      errorMessages: [],
+      errors: [],
       isSubmitting: false,
     };
   },
@@ -37,6 +37,12 @@ export default {
         name: this.flowName,
         description: this.aiCatalogFlow.description,
         public: this.aiCatalogFlow.public,
+        steps: this.aiCatalogFlow.latestVersion.steps.nodes.map((s) => ({
+          id: s.agent.id,
+          name: s.agent.name,
+          versions: s.agent.versions,
+          versionName: s.pinnedVersionPrefix,
+        })),
       };
     },
   },
@@ -45,7 +51,7 @@ export default {
       this.isSubmitting = true;
       this.resetErrorMessages();
       try {
-        const { name, description, public: publicValue } = input;
+        const { name, description, public: publicValue, steps } = input;
 
         const { data } = await this.$apollo.mutate({
           mutation: updateAiCatalogFlow,
@@ -55,6 +61,7 @@ export default {
               name,
               description,
               public: publicValue,
+              steps,
             },
           },
         });
@@ -62,7 +69,7 @@ export default {
         if (data) {
           const { errors } = data.aiCatalogFlowUpdate;
           if (errors.length > 0) {
-            this.errorMessages = errors;
+            this.errors = errors;
             return;
           }
 
@@ -73,14 +80,14 @@ export default {
           });
         }
       } catch (error) {
-        this.errorMessages = [s__('AICatalog|The flow could not be added. Please try again.')];
+        this.errors = [s__('AICatalog|The flow could not be updated. Try again.')];
         Sentry.captureException(error);
       } finally {
         this.isSubmitting = false;
       }
     },
     resetErrorMessages() {
-      this.errorMessages = [];
+      this.errors = [];
     },
   },
 };
@@ -88,16 +95,19 @@ export default {
 
 <template>
   <div>
-    <page-heading :heading="pageTitle" />
-    <p>
-      {{ s__('AICatalog|Modify the flow settings and configuration.') }}
-    </p>
+    <page-heading :heading="pageTitle">
+      <template #description>
+        <div class="gl-border-b gl-pb-3">
+          {{ s__('AICatalog|Modify the flow settings and configuration.') }}
+        </div>
+      </template>
+    </page-heading>
     <ai-catalog-flow-form
       mode="edit"
       :initial-values="initialValues"
       :is-loading="isSubmitting"
-      :error-messages="errorMessages"
-      @dismiss-error="resetErrorMessages"
+      :errors="errors"
+      @dismiss-errors="resetErrorMessages"
       @submit="handleSubmit"
     />
   </div>

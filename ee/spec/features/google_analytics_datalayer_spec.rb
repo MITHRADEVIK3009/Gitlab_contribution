@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'GitLab.com Google Analytics DataLayer', :saas, :js, feature_category: :application_instrumentation do
+RSpec.describe 'GitLab.com Google Analytics DataLayer', :with_trial_types, :saas, :js, feature_category: :application_instrumentation do
   include JavascriptFormHelper
 
   let(:google_tag_manager_id) { 'GTM-WWKMTWS' }
@@ -17,14 +17,6 @@ RSpec.describe 'GitLab.com Google Analytics DataLayer', :saas, :js, feature_cate
 
   context 'on account sign up pages' do
     context 'when creating a new trial registration' do
-      let_it_be(:trial_duration) { 60 }
-
-      before do
-        allow_next_instance_of(GitlabSubscriptions::TrialDurationService) do |instance|
-          allow(instance).to receive(:execute).and_return(trial_duration)
-        end
-      end
-
       it 'tracks form submissions in the dataLayer' do
         visit new_trial_registration_path
 

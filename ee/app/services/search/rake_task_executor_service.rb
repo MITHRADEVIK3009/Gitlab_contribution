@@ -13,6 +13,7 @@ module Search
       enable_search_with_elasticsearch
       estimate_cluster_size
       estimate_shard_sizes
+      index_and_search_validation
       index_epics
       index_work_items
       index_group_entities
@@ -470,6 +471,18 @@ module Search
       logger.info("Indexing vulnerabilities... #{Rainbow('done').green}")
     end
 
+    def index_and_search_validation
+      logger.info('Running index and search validation...')
+
+      result = ::Search::ClusterHealthCheck::IndexValidationService.execute(logger: logger)
+
+      if result
+        logger.info(Rainbow('Index and search validation completed successfully').green)
+      else
+        logger.error(Rainbow('Index and search validation failed').red)
+      end
+    end
+
     def info
       logger.info("\nGitLab version:\t\t\t#{Gitlab.version_info}")
 
@@ -519,6 +532,7 @@ module Search
       logger.info("Max code indexing concurrency:\t" \
         "#{setting.elasticsearch_max_code_indexing_concurrency}")
       logger.info("Prefix:\t\t\t\t#{setting.elasticsearch_prefix}")
+      logger.info("Client adapter:\t\t\t\t#{setting.elasticsearch_client_adapter}")
     end
 
     def display_search_server_info

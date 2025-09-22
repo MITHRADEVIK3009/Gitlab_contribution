@@ -124,7 +124,7 @@ RSpec.describe 'Groups > Members > List members', feature_category: :groups_and_
     end
   end
 
-  context 'when over free user limit', :saas do
+  context 'when over free user limit', :with_trial_types, :saas do
     let(:role) { :owner }
     let_it_be(:user) { create(:user) }
     let_it_be(:group) { create(:group_with_plan, :private, plan: :free_plan) }

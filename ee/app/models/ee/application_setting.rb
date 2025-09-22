@@ -20,6 +20,7 @@ module EE
       ERROR_NO_SEATS_AVAILABLE = 'NO_SEATS_AVAILABLE'
 
       belongs_to :file_template_project, class_name: "Project"
+      belongs_to :workspaces_oauth_application, class_name: 'Doorkeeper::Application', optional: true
 
       jsonb_accessor :search,
         global_search_code_enabled: [:boolean, { default: true }],
@@ -74,6 +75,7 @@ module EE
         elasticsearch_aws_region: [:string, { default: 'us-east-1' }],
         elasticsearch_aws_role_arn: [:string],
         elasticsearch_aws_access_key: [:string],
+        elasticsearch_client_adapter: [:text, { default: 'typhoeus' }],
         elasticsearch_limit_indexing: [:boolean, { default: false }],
         elasticsearch_pause_indexing: [:boolean, { default: false }],
         elasticsearch_requeue_workers: [:boolean, { default: false }],
@@ -136,7 +138,7 @@ module EE
       validates :observability_settings, json_schema: { filename: "application_setting_observability_settings" }
 
       jsonb_accessor :security_and_compliance_settings,
-        enforce_pipl_compliance: [::Gitlab::Database::Type::JsonbBoolean.new, { default: true }]
+        enforce_pipl_compliance: [::Gitlab::Database::Type::JsonbBoolean.new, { default: false }]
 
       validates :security_and_compliance_settings,
         json_schema: { filename: "security_and_compliance_settings", detail_errors: true }
@@ -181,6 +183,8 @@ module EE
           message: 'must contain only lowercase alphanumeric characters, hyphens, ' \
             'and underscores, and cannot start or end with a hyphen or underscore'
         }
+
+      validates :elasticsearch_client_adapter, inclusion: { in: %w[typhoeus net_http] }
 
       validate :elasticsearch_prefix_no_whitespace
 
@@ -365,6 +369,8 @@ module EE
         allow_nil: false,
         inclusion: { in: [true, false], message: N_('must be a boolean value') }
 
+      validates :auto_duo_code_review_enabled, :duo_remote_flows_enabled, inclusion: { in: [true, false] }
+
       after_commit :update_personal_access_tokens_lifetime, if: :saved_change_to_max_personal_access_token_lifetime?
       after_commit :trigger_clickhouse_for_analytics_enabled_event
     end
@@ -439,6 +445,13 @@ module EE
           virtual_registries_endpoints_api_limit: [:integer, { default: 1000 }]
         )
       end
+    end
+
+    def auto_duo_code_review_settings_available?
+      return false unless ::Feature.enabled?(:cascading_auto_duo_code_review_settings, :instance)
+
+      duo_features_enabled &&
+        ::GitlabSubscriptions::AddOnPurchase.for_active_add_ons(:duo_enterprise, resource: :instance).any?
     end
 
     def allowed_integrations_raw=(value)
@@ -590,6 +603,7 @@ module EE
         aws_secret_access_key: elasticsearch_aws_secret_access_key,
         aws_region: elasticsearch_aws_region,
         aws_role_arn: elasticsearch_aws_role_arn,
+        client_adapter: elasticsearch_client_adapter,
         max_bulk_size_bytes: elasticsearch_max_bulk_size_mb.megabytes,
         max_bulk_concurrency: elasticsearch_max_bulk_concurrency,
         client_request_timeout: (client_request_timeout if client_request_timeout > 0)
@@ -690,8 +704,30 @@ module EE
       end
     end
 
+    def duo_remote_flows_availability
+      duo_remote_flows_enabled
+    end
+
+    def duo_remote_flows_availability=(value)
+      self.duo_remote_flows_enabled = value
+
+      self.lock_duo_remote_flows_enabled = if value
+                                             false
+                                           else
+                                             true
+                                           end
+    end
+
     def duo_never_on?
       duo_availability == :never_on
+    end
+
+    def duo_default_on?
+      duo_availability == :default_on
+    end
+
+    def duo_default_off?
+      duo_availability == :default_off
     end
 
     def enabled_expanded_logging

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'registrations/company/new', feature_category: :onboarding do
+RSpec.describe 'registrations/company/new', :with_trial_types, feature_category: :onboarding do
   let(:user) { build_stubbed(:user) }
   let(:show_company_form_side_column?) { false }
   let(:onboarding_status_presenter) do

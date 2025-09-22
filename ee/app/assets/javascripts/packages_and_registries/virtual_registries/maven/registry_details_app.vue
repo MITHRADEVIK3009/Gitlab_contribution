@@ -1,5 +1,6 @@
 <script>
 import MavenRegistryDetails from 'ee/packages_and_registries/virtual_registries/components/maven_registry_details_app.vue';
+import MavenRegistryDetailsHeader from 'ee/packages_and_registries/virtual_registries/components/maven_registry_details_header.vue';
 import getMavenVirtualRegistryUpstreams from '../graphql/queries/get_maven_virtual_registry_upstreams.query.graphql';
 import { convertToMavenRegistryGraphQLId } from '../utils';
 import { captureException } from '../sentry_utils';
@@ -8,20 +9,16 @@ export default {
   name: 'RegistryDetailsRoot',
   components: {
     MavenRegistryDetails,
+    MavenRegistryDetailsHeader,
   },
   inject: {
     registry: {
       default: {},
     },
-    registryEditPath: {
-      default: '',
-    },
-    groupPath: {
-      default: '',
-    },
   },
   data() {
     return {
+      hasLoadedOnce: false,
       mavenVirtualRegistry: {},
       mavenVirtualRegistryID: convertToMavenRegistryGraphQLId(this.registry.id),
     };
@@ -37,12 +34,18 @@ export default {
       update(data) {
         return data.mavenVirtualRegistry || {};
       },
+      result() {
+        this.hasLoadedOnce = true;
+      },
       error(error) {
         captureException({ error, component: this.$options.name });
       },
     },
   },
   computed: {
+    isFirstTimeLoading() {
+      return this.$apollo.queries.mavenVirtualRegistry.loading && !this.hasLoadedOnce;
+    },
     upstreams() {
       return this.mavenVirtualRegistry?.upstreams ?? [];
     },
@@ -55,10 +58,16 @@ export default {
 };
 </script>
 <template>
-  <maven-registry-details
-    :registry="registry"
-    :upstreams="upstreams"
-    @upstreamCreated="refetchMavenVirtualRegistryQuery"
-    @upstreamReordered="refetchMavenVirtualRegistryQuery"
-  />
+  <div>
+    <maven-registry-details-header />
+    <maven-registry-details
+      :loading="isFirstTimeLoading"
+      :registry-id="registry.id"
+      :upstreams="upstreams"
+      @upstreamCreated="refetchMavenVirtualRegistryQuery"
+      @upstreamLinked="refetchMavenVirtualRegistryQuery"
+      @upstreamReordered="refetchMavenVirtualRegistryQuery"
+      @upstreamRemoved="refetchMavenVirtualRegistryQuery"
+    />
+  </div>
 </template>

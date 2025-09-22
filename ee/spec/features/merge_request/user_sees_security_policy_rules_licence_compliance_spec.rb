@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Merge request > User sees security policy rules license compliance',
+RSpec.describe 'Merge request > User sees security policy rules license compliance', :with_trial_types,
   :js, :sidekiq_inline, :use_clean_rails_memory_store_caching,
   feature_category: :security_policy_management do
   include Features::SecurityPolicyHelpers

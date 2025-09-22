@@ -3,7 +3,15 @@
 require 'spec_helper'
 
 RSpec.describe Gitlab::Ci::Pipeline::ExecutionPolicies::PipelineContext, feature_category: :security_policy_management do
-  subject(:context) { described_class.new(project: project, command: command) }
+  let(:sha_context) do
+    Gitlab::Ci::Pipeline::ShaContext.new(
+      before: command.before_sha,
+      after: command.after_sha,
+      source: command.source_sha,
+      checkout: command.checkout_sha,
+      target: command.target_sha
+    )
+  end
 
   let_it_be(:project) { create(:project, :repository) }
   let_it_be(:user) { create(:user, developer_of: project) }
@@ -14,28 +22,45 @@ RSpec.describe Gitlab::Ci::Pipeline::ExecutionPolicies::PipelineContext, feature
     )
   end
 
-  describe 'delegations' do
-    it { is_expected.to delegate_method(:policy_pipelines).to(:pipeline_execution_context) }
-    it { is_expected.to delegate_method(:override_policy_stages).to(:pipeline_execution_context) }
-    it { is_expected.to delegate_method(:build_policy_pipelines!).to(:pipeline_execution_context) }
-    it { is_expected.to delegate_method(:creating_policy_pipeline?).to(:pipeline_execution_context) }
-    it { is_expected.to delegate_method(:creating_project_pipeline?).to(:pipeline_execution_context) }
-    it { is_expected.to delegate_method(:has_execution_policy_pipelines?).to(:pipeline_execution_context) }
-    it { is_expected.to delegate_method(:has_overriding_execution_policy_pipelines?).to(:pipeline_execution_context) }
-    it { is_expected.to delegate_method(:collect_declared_stages!).to(:pipeline_execution_context) }
-    it { is_expected.to delegate_method(:inject_policy_stages?).to(:pipeline_execution_context) }
-    it { is_expected.to delegate_method(:valid_stage?).to(:pipeline_execution_context) }
-    it { is_expected.to delegate_method(:has_injected_stages?).to(:pipeline_execution_context) }
-    it { is_expected.to delegate_method(:has_override_stages?).to(:pipeline_execution_context) }
-    it { is_expected.to delegate_method(:injected_policy_stages).to(:pipeline_execution_context) }
-    it { is_expected.to delegate_method(:policy_management_project_access_allowed?).to(:pipeline_execution_context) }
-    it { is_expected.to delegate_method(:applying_config_override?).to(:pipeline_execution_context) }
+  subject(:context) do
+    described_class.new(
+      project: project,
+      source: command.source,
+      current_user: command.current_user,
+      ref: command.ref,
+      sha_context: sha_context,
+      variables_attributes: command.variables_attributes,
+      chat_data: command.chat_data,
+      merge_request: command.merge_request,
+      schedule: command.schedule
+    )
+  end
+
+  describe 'direct context access' do
+    # With delegation removed, callers should now access pipeline_execution_context directly
+    # These tests verify the context object is properly initialized
+    it 'provides access to pipeline execution context' do
+      expect(context.pipeline_execution_context).to be_a(
+        ::Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext
+      )
+    end
   end
 
   describe '#pipeline_execution_context' do
     it 'initializes it with correct attributes' do
       expect(::Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext)
-        .to receive(:new).with(context: context, project: project, command: command)
+        .to receive(:new).with(
+          context: context,
+          project: project,
+          source: command.source,
+          current_user: command.current_user,
+          ref: command.ref,
+          sha_context: sha_context,
+          variables_attributes: command.variables_attributes,
+          chat_data: command.chat_data,
+          merge_request: command.merge_request,
+          schedule: command.schedule
+        )
 
       context.pipeline_execution_context
     end

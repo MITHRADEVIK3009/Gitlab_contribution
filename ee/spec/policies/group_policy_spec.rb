@@ -95,7 +95,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     context 'when user is guest' do
       let(:current_user) { guest }
 
-      it { is_expected.to be_allowed(:read_epic, :read_epic_board, :list_subgroup_epics) }
+      it { is_expected.to be_allowed(:read_epic, :read_epic_board, :read_subgroup_epic) }
       it { is_expected.to be_disallowed(*(epic_rules - [:read_epic, :read_epic_board, :read_epic_board_list])) }
     end
 
@@ -3922,12 +3922,17 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
       let(:policy) { :access_duo_agentic_chat }
 
       context 'when not on .org or .com' do
-        where(:enabled_for_user, :duo_features_enabled, :amazon_q_enabled, :cs_matcher) do
-          true  | false | false | be_disallowed(policy)
-          true  | true  | false | be_allowed(policy)
-          false | false | false | be_disallowed(policy)
-          false | true  | false | be_disallowed(policy)
-          true  | true  | true  | be_disallowed(policy)
+        where(:stage_check_passed, :enabled_for_user, :duo_features_enabled, :amazon_q_enabled, :cs_matcher) do
+          true  | true  | false | false | be_disallowed(policy)
+          true  | true  | true  | false | be_allowed(policy)
+          true  | false | false | false | be_disallowed(policy)
+          true  | false | true  | false | be_disallowed(policy)
+          true  | true  | true  | true  | be_disallowed(policy)
+          false | true  | false | false | be_disallowed(policy)
+          false | true  | true  | false | be_disallowed(policy)
+          false | false | false | false | be_disallowed(policy)
+          false | false | true  | false | be_disallowed(policy)
+          false | true  | true  | true  | be_disallowed(policy)
         end
 
         with_them do
@@ -3937,6 +3942,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
             allow(Ability).to receive(:allowed?).and_call_original
             allow(Ability).to receive(:allowed?).with(current_user, :access_duo_agentic_chat).and_return(enabled_for_user)
             allow(::Ai::AmazonQ).to receive(:enabled?).and_return(amazon_q_enabled)
+            allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :agentic_chat).and_return(stage_check_passed)
           end
 
           it { is_expected.to cs_matcher }
@@ -3991,71 +3997,12 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
   end
 
-  describe ':read_saml_user' do
-    let_it_be(:user) { non_group_member }
-    let_it_be(:subgroup) { create(:group, :private, parent: group) }
-
-    subject(:policy) { described_class.new(user, the_group) }
-
-    context 'when a SAML provider does not exist' do
-      let_it_be(:the_group) { subgroup }
-
-      before do
-        stub_licensed_features(group_saml: true)
-        the_group.add_member(user, Gitlab::Access::OWNER)
-      end
-
-      it { is_expected.to be_disallowed(:read_saml_user) }
-    end
-
-    context 'when a SAML provider exists' do
-      before_all do
-        create(:saml_provider, group: group)
-      end
-      where(:the_group, :licensed, :saml_enabled, :sso_enforced, :role, :allowed) do
-        ref(:group)     | false | false | false | Gitlab::Access::OWNER      | false
-        ref(:group)     | false | false | false | Gitlab::Access::MAINTAINER | false
-
-        ref(:group)     | true  | false | false | Gitlab::Access::OWNER      | false
-        ref(:group)     | true  | false | false | Gitlab::Access::MAINTAINER | false
-
-        ref(:group)     | true  | true  | false | Gitlab::Access::OWNER      | false
-        ref(:group)     | true  | true  | false | Gitlab::Access::MAINTAINER | false
-
-        ref(:group)     | true  | true  | true  | Gitlab::Access::OWNER      | true
-        ref(:group)     | true  | true  | true  | Gitlab::Access::MAINTAINER | false
-
-        ref(:subgroup)  | false | false | false | Gitlab::Access::OWNER      | false
-        ref(:subgroup)  | false | false | false | Gitlab::Access::MAINTAINER | false
-
-        ref(:subgroup)  | true  | false | false | Gitlab::Access::OWNER      | false
-        ref(:subgroup)  | true  | false | false | Gitlab::Access::MAINTAINER | false
-
-        ref(:subgroup)  | true  | true  | false | Gitlab::Access::OWNER      | false
-        ref(:subgroup)  | true  | true  | false | Gitlab::Access::MAINTAINER | false
-
-        ref(:subgroup)  | true  | true  | true  | Gitlab::Access::OWNER      | true
-        ref(:subgroup)  | true  | true  | true  | Gitlab::Access::MAINTAINER | false
-      end
-
-      with_them do
-        before do
-          stub_licensed_features(group_saml: licensed)
-          the_group.add_member(user, role)
-          the_group.root_ancestor.saml_provider.update!(enabled: saml_enabled)
-          the_group.root_ancestor.saml_provider.update!(enforced_sso: sso_enforced)
-        end
-
-        it { expect(policy.allowed?(:read_saml_user)).to eq(allowed) }
-      end
-    end
-  end
-
   context 'custom role' do
     let_it_be(:guest) { create(:user) }
     let_it_be(:parent_group) { create(:group) }
     let_it_be(:group) { create(:group, parent: parent_group) }
     let_it_be(:resource) { parent_group }
+    let_it_be(:resource_parent) { resource.root_ancestor }
 
     let_it_be(:parent_group_member_guest) do
       create(
@@ -4480,7 +4427,7 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
     end
 
     context 'for a member role with the `admin_runners` ability' do
-      let(:member_role_abilities) { { admin_runners: true } }
+      let(:member_role_abilities) { { read_runners: true, admin_runners: true } }
       let(:allowed_abilities) do
         [
           :admin_runners,
@@ -4948,26 +4895,21 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
 
     subject { described_class.new(user, group) }
 
-    before do
-      create(:admin_member_role, :read_admin_cicd, user: user)
+    where(:custom_admin_permission, :feature_available, :permissions, :allowed) do
+      :read_admin_cicd   | false | [:read_group_metadata] | false
+      :read_admin_cicd   | true  | [:read_group_metadata] | true
+      :read_admin_groups | false | [:read_group_metadata] | false
+      :read_admin_groups | true  | [:read_group_metadata] | true
     end
 
-    context 'when user can read_admin_cicd' do
-      context 'when custom roles feature is unavailable' do
-        before do
-          stub_licensed_features(custom_roles: false)
-        end
+    with_them do
+      before do
+        create(:admin_member_role, custom_admin_permission, user: user)
 
-        it { is_expected.to be_disallowed(:read_group_metadata) }
+        stub_licensed_features(custom_roles: feature_available)
       end
 
-      context 'when custom roles feature is available' do
-        before do
-          stub_licensed_features(custom_roles: true)
-        end
-
-        it { is_expected.to be_allowed(:read_group_metadata) }
-      end
+      it { is_expected.to(allowed ? be_allowed(*permissions) : be_disallowed(*permissions)) }
     end
   end
 
@@ -5165,34 +5107,96 @@ RSpec.describe GroupPolicy, feature_category: :groups_and_projects do
   end
 
   describe 'AI catalog abilities' do
-    let(:current_user) { maintainer }
+    let(:stage_check_available) { true }
 
-    context 'with global_ai_catalog feature flag enabled' do
-      context 'when maintainer' do
-        it { is_expected.to be_allowed(:admin_ai_catalog_item_consumer) }
-      end
+    shared_examples 'no permissions when StageCheck is not available' do
+      let(:stage_check_available) { false }
 
-      context 'when developer' do
-        let(:current_user) { developer }
-
-        it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
-        it { is_expected.to be_allowed(:read_ai_catalog_item_consumer) }
-      end
-
-      context 'when reporter' do
-        let(:current_user) { reporter }
-
-        it { is_expected.to be_disallowed(:read_ai_catalog_item_consumer) }
-      end
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
+      it { is_expected.to be_disallowed(:read_ai_catalog_item_consumer) }
     end
 
-    context 'when global_ai_catalog feature flag is disabled' do
+    shared_examples 'no permissions when global_ai_catalog feature flag is disabled' do
       before do
         stub_feature_flags(global_ai_catalog: false)
       end
 
       it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
       it { is_expected.to be_disallowed(:read_ai_catalog_item_consumer) }
+    end
+
+    before do
+      allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(group, :ai_catalog).and_return(stage_check_available)
+    end
+
+    context 'when maintainer' do
+      let(:current_user) { maintainer }
+
+      it { is_expected.to be_allowed(:admin_ai_catalog_item_consumer) }
+      it { is_expected.to be_allowed(:read_ai_catalog_item_consumer) }
+
+      it_behaves_like 'no permissions when StageCheck is not available'
+      it_behaves_like 'no permissions when global_ai_catalog feature flag is disabled'
+    end
+
+    context 'when developer' do
+      let(:current_user) { developer }
+
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
+      it { is_expected.to be_allowed(:read_ai_catalog_item_consumer) }
+
+      it_behaves_like 'no permissions when StageCheck is not available'
+      it_behaves_like 'no permissions when global_ai_catalog feature flag is disabled'
+    end
+
+    context 'when reporter' do
+      let(:current_user) { reporter }
+
+      it { is_expected.to be_disallowed(:admin_ai_catalog_item_consumer) }
+      it { is_expected.to be_disallowed(:read_ai_catalog_item_consumer) }
+    end
+  end
+
+  it_behaves_like 'group archiving abilities' do
+    let(:archived_abilities) do
+      %i[
+        admin_custom_field
+        admin_epic
+        admin_epic_board
+        admin_epic_board_list
+        admin_iteration
+        admin_iteration_cadence
+        admin_member_role
+        admin_value_stream
+        admin_vulnerability
+        admin_web_hook
+        admin_wiki
+        bulk_admin_epic
+        create_epic
+        create_iteration
+        create_iteration_cadence
+        create_saved_replies
+        create_service_account
+        create_vulnerability_export
+        create_wiki
+        rollover_issues
+        set_epic_created_at
+        set_epic_updated_at
+        update_approval_rule
+        update_epic
+        update_runner
+        update_saved_replies
+        update_security_orchestration_policy_project
+        update_wiki
+      ]
+    end
+
+    let(:destroy_abilities) do
+      %i[
+        destroy_epic
+        destroy_saved_replies
+        destroy_wiki
+      ]
     end
   end
 end

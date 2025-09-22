@@ -16,6 +16,8 @@ RSpec.describe CodeSuggestions::Tasks::CodeGeneration, feature_category: :code_s
     }.with_indifferent_access
   end
 
+  let(:expected_unit_primitive_name) { :generate_code }
+
   let(:expected_current_file) do
     { current_file: { file_name: 'test.py', content_above_cursor: 'sor', content_below_cursor: 'som' } }
   end
@@ -29,6 +31,10 @@ RSpec.describe CodeSuggestions::Tasks::CodeGeneration, feature_category: :code_s
       client: client,
       current_user: current_user
     )
+  end
+
+  before do
+    stub_feature_flags(instance_level_model_selection: false)
   end
 
   context 'when using saas anthropic model' do
@@ -194,7 +200,7 @@ RSpec.describe CodeSuggestions::Tasks::CodeGeneration, feature_category: :code_s
     end
 
     context 'on setting the provider as `self_hosted`' do
-      let(:expected_feature_name) { :self_hosted_models }
+      let(:expected_feature_name) { :code_suggestions }
       let_it_be(:feature_setting) { create(:ai_feature_setting, provider: :self_hosted) }
 
       it_behaves_like 'code suggestion task' do
@@ -254,7 +260,7 @@ RSpec.describe CodeSuggestions::Tasks::CodeGeneration, feature_category: :code_s
                     'user_instruction' => 'Generate the best possible code based on instructions.'
                   },
                   'prompt_id' => 'code_suggestions/generations',
-                  'prompt_version' => '2.0.0',
+                  'prompt_version' => '^1.0.0',
                   'stream' => false
                 },
                 'type' => 'code_editor_generation'
@@ -285,6 +291,7 @@ RSpec.describe CodeSuggestions::Tasks::CodeGeneration, feature_category: :code_s
 
   context 'when amazon q is connected' do
     let_it_be(:add_on_purchase) { create(:gitlab_subscription_add_on_purchase, :duo_amazon_q) }
+    let(:expected_unit_primitive_name) { :amazon_q_integration }
 
     let(:unsafe_params) do
       {
@@ -337,7 +344,7 @@ RSpec.describe CodeSuggestions::Tasks::CodeGeneration, feature_category: :code_s
                 "language_identifier" => "Python",
                 "stream" => false,
                 "prompt_id" => 'code_suggestions/generations',
-                "prompt_version" => "2.0.0",
+                "prompt_version" => "^1.0.0",
                 'prompt_enhancer' => {
                   "examples_array" => [
                     {
@@ -411,7 +418,7 @@ RSpec.describe CodeSuggestions::Tasks::CodeGeneration, feature_category: :code_s
               "language_identifier" => "Python",
               "prompt_enhancer" => {},
               "prompt_id" => "code_suggestions/generations",
-              "prompt_version" => "2.0.0",
+              "prompt_version" => "^1.0.0",
               "stream" => false
             }
           }
@@ -429,6 +436,7 @@ RSpec.describe CodeSuggestions::Tasks::CodeGeneration, feature_category: :code_s
 
     before do
       stub_feature_flags(ai_model_switching: true)
+      stub_saas_features(gitlab_com_subscriptions: true)
     end
 
     it_behaves_like 'code suggestion task' do
@@ -491,7 +499,7 @@ RSpec.describe CodeSuggestions::Tasks::CodeGeneration, feature_category: :code_s
                   "user_instruction" => "Generate the best possible code based on instructions."
                 },
                 'prompt_id' => 'code_suggestions/generations',
-                'prompt_version' => '2.0.0',
+                'prompt_version' => '^1.0.0',
                 'stream' => false
               }
             }

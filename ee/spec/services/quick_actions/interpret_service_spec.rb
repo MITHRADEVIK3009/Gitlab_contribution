@@ -1039,16 +1039,6 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
         end
       end
 
-      context 'when issuable does not support epics' do
-        it 'does not recognize /remove_epic' do
-          incident = create(:incident, project: project, epic: epic)
-
-          _, updates = service.execute(content, incident)
-
-          expect(updates).to be_empty
-        end
-      end
-
       context 'when user has no access to the issue' do
         before do
           allow(current_user).to receive(:can?).and_call_original
@@ -1651,17 +1641,6 @@ RSpec.describe QuickActions::InterpretService, feature_category: :team_planning 
 
           before do
             stub_licensed_features(work_item_status: false)
-          end
-
-          it_behaves_like 'command is not available'
-          it_behaves_like 'a failed command execution'
-        end
-
-        context 'when work_item_status_feature_flag feature flag is disabled' do
-          let(:expected_message) { generic_error_message }
-
-          before do
-            stub_feature_flags(work_item_status_feature_flag: false)
           end
 
           it_behaves_like 'command is not available'

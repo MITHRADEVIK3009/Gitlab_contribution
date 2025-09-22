@@ -9,8 +9,11 @@ module Security
     self.table_name = 'security_policies'
     self.inheritance_column = :_type_disabled
 
+    DEFAULT_ENFORCEMENT_TYPE = 'enforce'
+    ENFORCEMENT_TYPE_WARN = 'warn'
+
     POLICY_CONTENT_FIELDS = {
-      approval_policy: %i[actions approval_settings fallback_behavior policy_tuning bypass_settings],
+      approval_policy: %i[actions approval_settings fallback_behavior policy_tuning bypass_settings enforcement_type],
       scan_execution_policy: %i[actions skip_ci],
       pipeline_execution_policy: %i[content pipeline_config_strategy suffix skip_ci variables_override],
       vulnerability_management_policy: %i[actions],
@@ -39,6 +42,9 @@ module Security
       foreign_key: :security_policy_id, inverse_of: :security_policy
     has_many :approval_policy_merge_request_bypass_events,
       class_name: 'Security::ApprovalPolicyMergeRequestBypassEvent',
+      foreign_key: :security_policy_id, inverse_of: :security_policy
+    has_many :policy_dismissals,
+      class_name: 'Security::PolicyDismissal',
       foreign_key: :security_policy_id, inverse_of: :security_policy
 
     enum :type, {
@@ -81,6 +87,8 @@ module Security
     scope :with_bypass_settings, -> do
       where("content->'bypass_settings' IS NOT NULL").where("content->'bypass_settings' <> ?", '{}')
     end
+
+    scope :with_warn_mode, -> { where("content->>'enforcement_type' = ?", ENFORCEMENT_TYPE_WARN) }
 
     delegate :namespace?, :namespace, :project?, :project, to: :security_orchestration_policy_configuration
 
@@ -253,7 +261,7 @@ module Security
         end
 
       project.scan_result_policy_violations.each_batch do |batch|
-        batch.where(approval_policy_rules: rules).delete_all
+        batch.where(approval_policy_rule_id: rules).delete_all
       end
 
       delete_software_license_policies_for_project(project, rules)
@@ -262,7 +270,7 @@ module Security
 
     def delete_software_license_policies_for_project(project, rules)
       project.software_license_policies.each_batch do |batch|
-        batch.where(approval_policy_rules: rules).delete_all
+        batch.where(approval_policy_rule_id: rules).delete_all
       end
     end
 
@@ -301,7 +309,17 @@ module Security
     end
     strong_memoize_attr :policy_content
 
+    def enforcement_type
+      defined_enforcement_type || DEFAULT_ENFORCEMENT_TYPE
+    end
+
+    def enforcement_type_warn?
+      enforcement_type == ENFORCEMENT_TYPE_WARN
+    end
+
     def warn_mode?
+      return enforcement_type_warn? if defined_enforcement_type.present?
+
       actions = content&.dig('actions')
       return false unless actions
 
@@ -333,6 +351,15 @@ module Security
       Security::PolicyRule::SUPPORTED_POLICY_TYPES.include?(type.to_sym)
     end
 
+    def policy_tuning
+      Security::ScanResultPolicies::PolicyTuning.new(policy_content[:policy_tuning])
+    end
+    strong_memoize_attr :policy_tuning
+
+    def security_report_time_window
+      policy_tuning.security_report_time_window
+    end
+
     private
 
     def content_by_type
@@ -342,6 +369,11 @@ module Security
 
       content_hash.merge(rules: rules.map(&:typed_content).map(&:deep_symbolize_keys))
     end
+
+    def defined_enforcement_type
+      content&.dig('enforcement_type')
+    end
+    strong_memoize_attr :defined_enforcement_type
 
     def link_policy_rules_project!(project, policy_rules = approval_policy_rules.undeleted)
       return if !type_approval_policy? || policy_rules.empty?
@@ -360,14 +392,15 @@ module Security
 
     def delete_approval_rules
       policy_configuration = security_orchestration_policy_configuration
+      rule_ids = approval_policy_rules.select(:id)
       policy_configuration.approval_project_rules.each_batch do |project_rules_batch|
-        project_rules_batch.where(approval_policy_rule_id: approval_policy_rules.select(:id)).delete_all
+        project_rules_batch.where(approval_policy_rule_id: rule_ids).delete_all
       end
 
       policy_configuration.approval_merge_request_rules.each_batch(order_hint: :updated_at) do |mr_rules_batch|
         mr_rules_batch
           .for_unmerged_merge_requests
-          .where(approval_policy_rules: approval_policy_rules.select(:id))
+          .where(approval_policy_rule_id: rule_ids)
           .delete_all
       end
     end

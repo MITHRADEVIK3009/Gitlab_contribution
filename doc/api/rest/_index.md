@@ -1,6 +1,6 @@
 ---
-stage: Create
-group: Import
+stage: Developer Experience
+group: API
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 description: "Use the GitLab REST API for programmatic interaction with GitLab. Includes requests, rate limits, pagination, encoding, versioning, and response handling."
 title: REST API
@@ -90,7 +90,7 @@ send the payload body:
     --data '{"name":"<example-name>", "description":"<example-description>"}' "https://gitlab.example.com/api/v4/projects"
   ```
 
-URL encoded query strings have a length limitation. Requests that are too large
+URL-encoded query strings have a length limitation. Requests that are too large
 result in a `414 Request-URI Too Large` error message. This can be resolved by
 using a payload body instead.
 

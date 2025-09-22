@@ -13,13 +13,12 @@ module Projects
 
       before_action do
         push_frontend_feature_flag(:scheduled_pipeline_execution_policies, project)
-        push_frontend_feature_flag(:security_policies_bypass_options, project)
-        push_frontend_feature_flag(:security_policies_bypass_options_tokens_accounts, project)
         push_frontend_feature_flag(:security_policies_bypass_options_group_roles, project)
         push_frontend_feature_flag(:security_policies_split_view, project.group)
         push_frontend_feature_flag(:security_policy_approval_warn_mode, project.group)
         push_frontend_feature_flag(:flexible_scan_execution_policy, project.group)
         push_frontend_feature_flag(:security_policies_combined_list, project)
+        push_frontend_feature_flag(:approval_policy_time_window, project)
       end
 
       feature_category :security_policy_management

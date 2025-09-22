@@ -10,78 +10,28 @@ import {
   GlModal,
   GlLoadingIcon,
   GlSprintf,
+  GlTooltip,
   GlTooltipDirective,
   GlLink,
 } from '@gitlab/ui';
 import VueDraggable from 'vuedraggable';
-import { s__, __, sprintf } from '~/locale';
+import { __, createListFormat, n__, s__, sprintf } from '~/locale';
 import { validateHexColor } from '~/lib/utils/color_utils';
-import { STATE_OPEN, STATE_CLOSED } from '~/work_items/constants';
+import {
+  STATUS_CATEGORIES,
+  STATUS_CATEGORIES_MAP,
+  NAME_TO_TEXT_MAP,
+} from 'ee/work_items/constants';
+import { STATE_CLOSED } from '~/work_items/constants';
 import WorkItemStateBadge from '~/work_items/components/work_item_state_badge.vue';
+import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import HelpPageLink from '~/vue_shared/components/help_page_link/help_page_link.vue';
 import lifecycleUpdateMutation from './lifecycle_update.mutation.graphql';
 import StatusForm from './status_form.vue';
 import namespaceMetadataQuery from './namespace_metadata.query.graphql';
 
-const STATUS_CATEGORIES = {
-  TRIAGE: 'TRIAGE',
-  TO_DO: 'TO_DO',
-  IN_PROGRESS: 'IN_PROGRESS',
-  DONE: 'DONE',
-  CANCELED: 'CANCELED',
-};
-
-const CATEGORY_MAP = {
-  [STATUS_CATEGORIES.TRIAGE]: {
-    icon: 'status-neutral',
-    color: '#995715',
-    label: s__('WorkItem|Triage'),
-    defaultState: 'open',
-    workItemState: STATE_OPEN,
-    description: s__(
-      'WorkItem|Use for items that are still in a proposal or ideation phase, not yet accepted or planned for work.',
-    ),
-  },
-  [STATUS_CATEGORIES.TO_DO]: {
-    icon: 'status-waiting',
-    color: '#737278',
-    label: s__('WorkItem|To do'),
-    defaultState: 'open',
-    workItemState: STATE_OPEN,
-    description: s__('WorkItem|Use for planned work that is not actively being worked on.'),
-  },
-  [STATUS_CATEGORIES.IN_PROGRESS]: {
-    icon: 'status-running',
-    color: '#1f75cb',
-    label: s__('WorkItem|In progress'),
-    defaultState: 'open',
-    workItemState: STATE_OPEN,
-    description: s__('WorkItem|Use for items that are actively being worked on.'),
-  },
-  [STATUS_CATEGORIES.DONE]: {
-    icon: 'status-success',
-    color: '#108548',
-    label: s__('WorkItem|Done'),
-    defaultState: 'closed',
-    workItemState: STATE_CLOSED,
-    description: s__(
-      'WorkItem|Use for items that have been completed. Applying a done status will close the item.',
-    ),
-  },
-  [STATUS_CATEGORIES.CANCELED]: {
-    icon: 'status-cancelled',
-    color: '#dd2b0e',
-    label: s__('WorkItem|Canceled'),
-    defaultState: 'duplicate',
-    workItemState: STATE_CLOSED,
-    description: s__(
-      'WorkItem|Use for items that are no longer relevant and will not be completed. Applying a canceled status will close the item.',
-    ),
-  },
-};
-
-const CATEGORY_ORDER = Object.keys(CATEGORY_MAP);
+const CATEGORY_ORDER = Object.keys(STATUS_CATEGORIES_MAP);
 
 const STATUS_MAX_LIMIT = 30;
 
@@ -97,6 +47,7 @@ export default {
     GlModal,
     GlLoadingIcon,
     GlSprintf,
+    GlTooltip,
     StatusForm,
     VueDraggable,
     GlLink,
@@ -106,6 +57,7 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
+  mixins: [glFeatureFlagMixin()],
   props: {
     visible: {
       type: Boolean,
@@ -117,6 +69,10 @@ export default {
     },
     fullPath: {
       type: String,
+      required: true,
+    },
+    statuses: {
+      type: Array,
       required: true,
     },
   },
@@ -190,6 +146,32 @@ export default {
     groupWorkItemsPathWithStatusFilter() {
       return `${this.groupWorkItemsPath}?status=${this.removingStatusName}`;
     },
+    filteredStatusesFromCurrentLifecycle() {
+      const currentLifecycleStatusNames = this.lifecycle.statuses.map((status) => status.name);
+      const availableStatuses = this.statuses.filter(
+        (status) => !currentLifecycleStatusNames.includes(status.name),
+      );
+
+      if (this.addingToCategory) {
+        const sameCategoryStatuses = availableStatuses.filter(
+          (status) => this.getCategoryFromIconName(status.iconName) === this.addingToCategory,
+        );
+        const otherStatuses = availableStatuses.filter(
+          (status) => this.getCategoryFromIconName(status.iconName) !== this.addingToCategory,
+        );
+        return [...sameCategoryStatuses, ...otherStatuses];
+      }
+      return availableStatuses;
+    },
+    workItemStatusMvc2Enabled() {
+      return this.glFeatures.workItemStatusMvc2;
+    },
+    usageText() {
+      const workItemTypes = this.lifecycle.workItemTypes.map((type) => NAME_TO_TEXT_MAP[type.name]);
+      return sprintf(s__('WorkItem|Usage: %{workItemTypes}.'), {
+        workItemTypes: createListFormat().format(workItemTypes),
+      });
+    },
   },
   methods: {
     canReorderStatuses(category) {
@@ -197,21 +179,22 @@ export default {
     },
     getCategoryFromIconName(iconName) {
       return (
-        Object.keys(CATEGORY_MAP).find((category) => CATEGORY_MAP[category].icon === iconName) ||
-        STATUS_CATEGORIES.TO_DO
+        Object.keys(STATUS_CATEGORIES_MAP).find(
+          (category) => STATUS_CATEGORIES_MAP[category].icon === iconName,
+        ) || STATUS_CATEGORIES.TO_DO
       );
     },
     getCategoryLabel(category) {
-      return CATEGORY_MAP[category].label || category;
+      return STATUS_CATEGORIES_MAP[category].label || category;
     },
     getCategoryDescription(category) {
-      return CATEGORY_MAP[category].description || '';
+      return STATUS_CATEGORIES_MAP[category].description || '';
     },
     getCategoryDefaultState(category) {
-      return CATEGORY_MAP[category].defaultState || '';
+      return STATUS_CATEGORIES_MAP[category].defaultState || '';
     },
     getCategoryWorkItemState(category) {
-      return CATEGORY_MAP[category].workItemState || '';
+      return STATUS_CATEGORIES_MAP[category].workItemState || '';
     },
     showWorkItemStateBadge(category) {
       return this.getCategoryWorkItemState(category) === STATE_CLOSED;
@@ -293,7 +276,7 @@ export default {
     },
     resetForm() {
       const color = this.addingToCategory
-        ? this.$options.CATEGORY_MAP[this.addingToCategory].color
+        ? this.$options.STATUS_CATEGORIES_MAP[this.addingToCategory].color
         : '';
 
       this.formData = {
@@ -375,7 +358,9 @@ export default {
                   __typename: 'WorkItemStatus',
                   id: status.id || null,
                   name: status.name,
-                  iconName: status.category ? CATEGORY_MAP[status.category].icon : 'status-waiting',
+                  iconName: status.category
+                    ? STATUS_CATEGORIES_MAP[status.category].icon
+                    : 'status-waiting',
                   color: status.color,
                   description: status.description,
                 })),
@@ -396,6 +381,7 @@ export default {
         }
 
         this.$emit('lifecycle-updated');
+        this.cancelForm();
       } catch (error) {
         Sentry.captureException(error);
         this.errorMessage = error.message || errorMessage;
@@ -442,6 +428,13 @@ export default {
         description: status.description,
       }));
 
+      // while adding we may also add an existing status , so we need to find
+      // if that exists in allStatuses of namespace
+
+      const addingExistingStatus = this.statuses.find(
+        (status) => status.name === this.formData.name.trim(),
+      );
+
       if (currentStatuses.length >= STATUS_MAX_LIMIT) {
         this.errorMessage = sprintf(
           s__('WorkItem|Maximum %{maxLimit} statuses reached. Remove a status to add more.'),
@@ -452,7 +445,17 @@ export default {
         return;
       }
 
-      if (this.isEditing) {
+      if (addingExistingStatus) {
+        // adding an existing status from other lifecycle/namespace
+        currentStatuses.push({
+          id: addingExistingStatus.id,
+          name: this.formData.name.trim(),
+          color: this.formData.color,
+          description: this.formData.description.trim(),
+          category: addingExistingStatus.category.toUpperCase(),
+        });
+      } else if (this.isEditing) {
+        // editing an already added status
         const statusIndex = currentStatuses.findIndex((s) => s.id === this.editingStatusId);
         if (statusIndex !== -1) {
           currentStatuses[statusIndex] = {
@@ -463,6 +466,7 @@ export default {
           };
         }
       } else {
+        // completely new status
         currentStatuses.push({
           name: this.formData.name.trim(),
           color: this.formData.color,
@@ -475,7 +479,6 @@ export default {
         currentStatuses,
         s__('WorkItem|An error occurred while saving the status.'),
       );
-      this.cancelForm();
     },
     async removeStatus(statusId) {
       const currentStatuses = this.lifecycle.statuses
@@ -484,6 +487,8 @@ export default {
           id: status.id,
           name: status.name,
           color: status.color,
+          category: this.getCategoryFromStatus(status.id),
+          description: status.description,
         }));
 
       await this.updateLifecycle(
@@ -523,6 +528,16 @@ export default {
         defaultState,
       });
     },
+    getStatusCount(status) {
+      const count =
+        this.lifecycle.statusCounts.find((statusCount) => statusCount.status.id === status.id)
+          ?.count ?? '0';
+
+      return sprintf(n__('%{count} item', '%{count} items', count), { count });
+    },
+    getStatusCountHref(status) {
+      return `${this.groupWorkItemsPath}?status=${status.name}`;
+    },
     closeModal() {
       this.cancelForm();
       this.$emit('close');
@@ -533,7 +548,7 @@ export default {
     },
   },
   CATEGORY_ORDER,
-  CATEGORY_MAP,
+  STATUS_CATEGORIES_MAP,
   sprintf,
   confirmRemoveStatus: {
     text: s__('WorkItem|Remove'),
@@ -563,7 +578,11 @@ export default {
       <gl-loading-icon v-if="loading" size="lg" class="gl-my-7" />
 
       <template v-else>
-        <div class="gl-mb-5 gl-rounded-base gl-bg-strong gl-p-3" data-testid="status-info-alert">
+        <div
+          v-if="!workItemStatusMvc2Enabled"
+          class="gl-mb-5 gl-rounded-base gl-bg-strong gl-p-3"
+          data-testid="status-info-alert"
+        >
           <gl-sprintf
             class="gl-flex gl-items-center gl-gap-2"
             :message="
@@ -587,6 +606,29 @@ export default {
           >
             {{ s__('WorkItems|How do I use statuses?') }}
           </help-page-link>
+        </div>
+        <div
+          v-else
+          class="gl-border gl-mb-5 gl-rounded-lg gl-border-strong gl-bg-strong gl-p-4"
+          data-testid="lifecycle-info"
+        >
+          <div class="gl-font-[700]">{{ s__('WorkItem|Lifecycle:') }} {{ lifecycle.name }}</div>
+          <div class="gl-text-sm">
+            <span v-if="lifecycle.workItemTypes.length">
+              {{ usageText }}
+            </span>
+            <span v-else class="gl-text-subtle">
+              {{ s__('WorkItem|Not used on any items.') }}
+            </span>
+            <help-page-link
+              class="gl-text-size-reset"
+              data-testid="help-page-link"
+              href="user/work_items/status"
+              target="_blank"
+            >
+              {{ s__('WorkItems|How do I use statuses?') }}
+            </help-page-link>
+          </div>
         </div>
 
         <gl-alert
@@ -643,7 +685,7 @@ export default {
               >
                 <div
                   v-if="editingStatusId !== status.id"
-                  class="gl-items-flex-start gl-flex gl-gap-2 gl-px-3 gl-py-4"
+                  class="gl-flex gl-items-start gl-gap-2 gl-px-3 gl-py-4"
                 >
                   <gl-icon
                     name="grip"
@@ -675,9 +717,25 @@ export default {
                       {{ status.description }}
                     </div>
                   </div>
+                  <template v-if="workItemStatusMvc2Enabled">
+                    <gl-link
+                      :id="`count-link-${status.id}`"
+                      class="gl-ml-auto gl-mt-1 gl-text-sm"
+                      :href="getStatusCountHref(status)"
+                      data-testid="status-count-link"
+                    >
+                      {{ getStatusCount(status) }}
+                    </gl-link>
+                    <gl-tooltip :target="`count-link-${status.id}`">
+                      <div class="gl-font-bold">{{ s__('WorkItem|View items') }}</div>
+                      <div>
+                        {{ s__('WorkItem|Items from archived projects will not be shown.') }}
+                      </div>
+                    </gl-tooltip>
+                  </template>
                   <gl-disclosure-dropdown
                     :ref="status.name"
-                    class="gl-ml-auto gl-items-start"
+                    :class="{ 'gl-ml-auto': !workItemStatusMvc2Enabled }"
                     text-sr-only
                     :toggle-text="__('More actions')"
                     no-caret
@@ -718,11 +776,15 @@ export default {
 
                 <status-form
                   v-else
-                  :category-icon="$options.CATEGORY_MAP[category].icon"
+                  :key="status.name"
+                  :category-icon="$options.STATUS_CATEGORIES_MAP[category].icon"
+                  :category-name="category"
                   :form-data="formData"
                   :form-errors="formErrors"
+                  :statuses="filteredStatusesFromCurrentLifecycle"
                   is-editing
                   @update="formData = $event"
+                  @update-error="formErrors.name = $event"
                   @validate="validateForm"
                   @save="saveStatus"
                   @cancel="cancelForm"
@@ -743,10 +805,13 @@ export default {
 
           <status-form
             v-if="addingToCategory === category"
-            :category-icon="$options.CATEGORY_MAP[category].icon"
+            :category-icon="$options.STATUS_CATEGORIES_MAP[category].icon"
+            :category-name="category"
             :form-data="formData"
             :form-errors="formErrors"
+            :statuses="filteredStatusesFromCurrentLifecycle"
             @update="formData = $event"
+            @update-error="formErrors.name = $event"
             @save="saveStatus"
             @cancel="cancelForm"
           />

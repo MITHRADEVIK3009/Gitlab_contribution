@@ -185,7 +185,8 @@ release-environments-get-qa:
     QA_SCENARIO: "Test::Instance::Smoke"
     RELEASE: "${CI_REGISTRY}/${CI_PROJECT_PATH}/gitlab-ee-qa:${CI_COMMIT_SHA}"
     GITLAB_QA_OPTS: --address "https://gitlab.${ENVIRONMENT}-get.env.release.gitlab.net"
-    GITLAB_ADMIN_PASSWORD: "${RELEASE_ENVIRONMENTS_GET_ROOT_PASSWORD}"
+    GITLAB_ADMIN_USERNAME: "${RELEASE_ENVIRONMENTS_GET_QA_ADMIN_USER}"
+    GITLAB_ADMIN_PASSWORD: "${RELEASE_ENVIRONMENTS_GET_QA_ADMIN_PASSWORD}"
     QA_PRAEFECT_REPOSITORY_STORAGE: "default"
     SIGNUP_DISABLED: "true"
   before_script:
@@ -235,3 +236,19 @@ release-environments-notification-qa-failure:
       artifacts: false
     - job: release-environments-deploy-env
   when: on_failure
+
+release-environments-labeling-merge-request:
+  stage: finish
+  before_script:
+    - source scripts/utils.sh
+    - install_gitlab_gem
+  script:
+    - ruby scripts/release_environment/update_merge_requests_label.rb
+  needs:
+    - job: release-environments-deploy # To ensure this job starts as soon as deployment succeeds
+      artifacts: false
+    - project: gitlab-com/gl-infra/release-environments # To ensure this job can access $DEPLOYMENT_ID
+      job: track-deployment-start
+      ref: main
+      artifacts: true
+  allow_failure: true

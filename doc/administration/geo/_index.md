@@ -224,6 +224,13 @@ The following table lists basic ports that must be open between the **primary** 
 
 See the full list of ports used by GitLab in [Package defaults](../package_information/defaults.md)
 
+{{< alert type="warning" >}}
+
+For PostgreSQL replication between Geo sites, you must use private network connections, such as internal VPC peering.
+Never expose PostgreSQL ports to the internet. Exposing PostgreSQL ports to the internet can result in unauthorized access with full write permissions to your GitLab database, potentially compromising your entire GitLab instance and all associated data.
+
+{{< /alert >}}
+
 {{< alert type="note" >}}
 
 [Web terminal](../../ci/environments/_index.md#web-terminals-deprecated) support requires your load balancer to correctly handle WebSocket connections.
@@ -251,7 +258,7 @@ public URL of the primary site is used.
 To update the internal URL of the primary Geo site:
 
 1. On the left sidebar, at the bottom, select **Admin**.
-1. Select **Geo > Sites**.
+1. Select **Geo** > **Sites**.
 1. Select **Edit** on the primary site.
 1. Change the **Internal URL**, then select **Save changes**.
 
@@ -364,7 +371,7 @@ of the backfill.
 ### Runners
 
 - In addition to our standard best practices for deploying a [fleet of runners](https://docs.gitlab.com/runner/fleet_scaling/), runners can also be configured to connect to Geo secondaries to spread out job load. See how to [register runners against secondaries](secondary_proxy/runners.md).
-- See also how to handle [Disaster Recovery with runners](disaster_recovery/planned_failover.md#runner-failover).
+- See also how to handle [Runner connectivity during failover](disaster_recovery/planned_failover.md#runner-connectivity-during-failover).
 
 ### Upgrading Geo
 

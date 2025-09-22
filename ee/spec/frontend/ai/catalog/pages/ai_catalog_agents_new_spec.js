@@ -63,6 +63,7 @@ describe('AiCatalogAgentsNew', () => {
       systemPrompt: 'A new system prompt',
       userPrompt: 'A new user prompt',
       public: false,
+      release: true,
     };
 
     const submitForm = () => findForm().vm.$emit('submit', formValues);
@@ -92,17 +93,17 @@ describe('AiCatalogAgentsNew', () => {
       });
 
       it('sets error messages and captures exception', () => {
-        expect(findForm().props('errorMessages')).toEqual([
-          'The agent could not be added. Please try again.',
+        expect(findForm().props('errors')).toEqual([
+          'The agent could not be added to the project. Check that the project meets the <a href="/help/user/duo_agent_platform/ai_catalog#view-the-ai-catalog" target="_blank">prerequisites</a> and try again.',
         ]);
         expect(Sentry.captureException).toHaveBeenCalledWith(expect.any(Error));
         expect(findForm().props('isLoading')).toBe(false);
       });
 
       it('allows user to dismiss errors', async () => {
-        await findForm().vm.$emit('dismiss-error');
+        await findForm().vm.$emit('dismiss-errors');
 
-        expect(findForm().props('errorMessages')).toEqual([]);
+        expect(findForm().props('errors')).toEqual([]);
       });
     });
 
@@ -114,7 +115,7 @@ describe('AiCatalogAgentsNew', () => {
       });
 
       it('shows an alert', () => {
-        expect(findForm().props('errorMessages')).toEqual([
+        expect(findForm().props('errors')).toEqual([
           mockCreateAiCatalogAgentErrorMutation.data.aiCatalogAgentCreate.errors[0],
         ]);
         expect(findForm().props('isLoading')).toBe(false);

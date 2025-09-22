@@ -3,10 +3,11 @@
 require 'spec_helper'
 
 RSpec.describe 'getting an AI catalog item', :with_current_organization, feature_category: :workflow_catalog do
+  include Ai::Catalog::TestHelpers
   include GraphqlHelpers
 
   let_it_be(:project) { create(:project) }
-  let_it_be_with_reload(:catalog_item) { create(:ai_catalog_item, :with_version, project: project, public: true) }
+  let_it_be_with_reload(:catalog_item) { create(:ai_catalog_item, project: project, public: true) }
 
   let(:latest_version) { catalog_item.latest_version }
   let(:data) { graphql_data_at(:ai_catalog_item) }
@@ -21,6 +22,7 @@ RSpec.describe 'getting an AI catalog item', :with_current_organization, feature
         createdAt
         releasedAt
         released
+        humanVersionName
         versionName
         ... on AiCatalogFlowVersion {
           steps {
@@ -64,6 +66,10 @@ RSpec.describe 'getting an AI catalog item', :with_current_organization, feature
     GRAPHQL
   end
 
+  before do
+    enable_ai_catalog
+  end
+
   shared_examples 'a successful query' do
     it 'returns the AI catalog item with its versions' do
       post_graphql(query, current_user: current_user)
@@ -94,7 +100,8 @@ RSpec.describe 'getting an AI catalog item', :with_current_organization, feature
                 'updatedAt' => latest_version.updated_at.iso8601,
                 'releasedAt' => latest_version.release_date&.iso8601,
                 'released' => latest_version.released?,
-                'versionName' => latest_version.human_version,
+                'versionName' => latest_version.version,
+                'humanVersionName' => latest_version.human_version,
                 'createdAt' => latest_version.created_at.iso8601
               )
             )
@@ -144,7 +151,7 @@ RSpec.describe 'getting an AI catalog item', :with_current_organization, feature
   end
 
   context 'with a private catalog item' do
-    let_it_be(:catalog_item) { create(:ai_catalog_item, :with_version, project: project) }
+    let_it_be(:catalog_item) { create(:ai_catalog_item, project: project) }
 
     context 'when developer' do
       let(:current_user) do
@@ -199,7 +206,7 @@ RSpec.describe 'getting an AI catalog item', :with_current_organization, feature
 
   context 'when item belongs to another organization' do
     before do
-      catalog_item.update!(organization: create(:organization))
+      catalog_item.update!(organization: create(:organization), project: nil)
     end
 
     it_behaves_like 'an unsuccessful query'

@@ -23,6 +23,8 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it { is_expected.to delegate_method(:security_policy_management_project).to(:security_orchestration_policy_configuration) }
     it { is_expected.to delegate_method(:auto_duo_code_review_enabled).to(:project_setting) }
     it { is_expected.to delegate_method(:auto_duo_code_review_enabled=).to(:project_setting).with_arguments(true) }
+    it { is_expected.to delegate_method(:duo_remote_flows_enabled).to(:project_setting) }
+    it { is_expected.to delegate_method(:duo_remote_flows_enabled=).to(:project_setting).with_arguments(true) }
 
     it { is_expected.to have_one(:import_state).class_name('ProjectImportState') }
     it { is_expected.to have_one(:wiki_repository).class_name('Projects::WikiRepository').inverse_of(:project) }
@@ -96,7 +98,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
     it { is_expected.to have_one(:analytics_dashboards_pointer) }
     it { is_expected.to have_one(:analytics_dashboards_configuration_project) }
-    it { is_expected.to have_many(:targeting_dashboards_pointers).class_name('Analytics::DashboardsPointer') }
+    it { is_expected.to have_many(:targeting_dashboards_pointers).class_name('Analytics::Dashboards::DashboardsPointer') }
     it { is_expected.to have_many(:targeting_dashboards_pointer_projects).through(:targeting_dashboards_pointers).source(:project) }
 
     it { is_expected.to have_many(:custom_software_licenses) }
@@ -116,6 +118,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
     it { is_expected.to have_many(:configured_ai_catalog_items).class_name('Ai::Catalog::ItemConsumer') }
     it { is_expected.to have_many(:ai_flow_triggers).class_name('Ai::FlowTrigger') }
+    it { is_expected.to have_many(:policy_dismissals).class_name('Security::PolicyDismissal') }
 
     include_examples 'ci_cd_settings delegation' do
       let(:attributes_with_prefix) do
@@ -135,6 +138,8 @@ RSpec.describe Project, feature_category: :groups_and_projects do
           'id_token_sub_claim_components' => 'ci_',
           'delete_pipelines_in_seconds' => 'ci_',
           'job_token_scope_enabled' => 'ci_outbound_',
+          'display_pipeline_variables' => 'ci_',
+          'resource_group_default_process_mode' => '',
           # EE only
           'auto_rollback_enabled' => '',
           'merge_pipelines_enabled' => '',
@@ -241,49 +246,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
             jira_integration_licensed && jira_integration_active && jira_enforcement_licensed
           )
         end
-      end
-    end
-
-    describe '#work_item_status_feature_available?' do
-      let_it_be(:group) { create(:group) }
-      let_it_be(:group_project) { create(:project, namespace: group) }
-
-      subject { project.work_item_status_feature_available? }
-
-      shared_examples 'work item status availability' do |expected_result|
-        context 'when project belongs to group' do
-          let(:project) { group_project }
-
-          it { is_expected.to be expected_result }
-        end
-
-        context 'when project belongs to user namespace' do
-          it { is_expected.to be false }
-        end
-      end
-
-      context 'when work_item_status licensed feature is enabled' do
-        before do
-          stub_licensed_features(work_item_status: true)
-        end
-
-        it_behaves_like 'work item status availability', true
-      end
-
-      context 'when work_item_status licensed feature is disabled' do
-        before do
-          stub_licensed_features(work_item_status: false)
-        end
-
-        it_behaves_like 'work item status availability', false
-      end
-
-      context 'when work_item_status_feature_flag is disabled' do
-        before do
-          stub_feature_flags(work_item_status_feature_flag: false)
-        end
-
-        it_behaves_like 'work item status availability', false
       end
     end
 
@@ -1381,9 +1343,19 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       end
 
       context 'when has global push rule' do
-        let!(:push_rule_sample) { create(:push_rule_sample) }
+        let!(:push_rule_sample) { create(:organization_push_rule, organization: project.organization) }
 
         it { is_expected.to eq(push_rule_sample) }
+
+        context "when read_organization_push_rules FF is disabled" do
+          before do
+            stub_feature_flags(read_organization_push_rules: false)
+          end
+
+          let!(:push_rule_sample) { create(:push_rule_sample) }
+
+          it { is_expected.to eq(push_rule_sample) }
+        end
       end
     end
   end
@@ -2322,6 +2294,26 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
   end
 
+  describe '#ai_catalog_available?' do
+    subject(:ai_catalog_available) { project.ai_catalog_available? }
+
+    before do
+      allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :ai_catalog).and_return(stage_check_available)
+    end
+
+    context 'when stage check availability passes' do
+      let(:stage_check_available) { true }
+
+      it { is_expected.to be true }
+    end
+
+    context 'when stage check availability fails' do
+      let(:stage_check_available) { false }
+
+      it { is_expected.to be false }
+    end
+  end
+
   describe '#root_namespace' do
     let(:project) { build(:project, namespace: parent) }
 
@@ -2774,7 +2766,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     it 'sets the import url and username' do
       project = build(:project, import_url: 'http://user@example.com')
 
-      expect(project.import_url).to eq('http://user@example.com')
+      expect(project.unsafe_import_url).to eq('http://user@example.com')
       expect(project.import_data.user).to eq('user')
     end
 
@@ -2783,7 +2775,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       project.username_only_import_url = 'http://user@example.com'
 
       expect(project.username_only_import_url).to eq('http://user@example.com')
-      expect(project.import_url).to eq('http://user:pass@example.com')
+      expect(project.unsafe_import_url).to eq('http://user:pass@example.com')
       expect(project.import_data.password).to eq('pass')
     end
 
@@ -2792,7 +2784,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       project.username_only_import_url = ''
 
       expect(project.username_only_import_url).to eq('')
-      expect(project.import_url).to eq('')
+      expect(project.unsafe_import_url).to eq('')
       expect(project.import_data.user).to be_nil
       expect(project.import_data.password).to eq('pass')
     end
@@ -3656,7 +3648,7 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
         project.import_state.finish
 
-        expect(project.reload.import_url).to eq('http://user:pass@test.com')
+        expect(project.reload.unsafe_import_url).to eq('http://user:pass@test.com')
       end
     end
 
@@ -4299,6 +4291,16 @@ RSpec.describe Project, feature_category: :groups_and_projects do
           )
         end
 
+        context 'when organization_policy_setting is not available' do
+          before do
+            allow(Security::PolicySetting).to receive(:for_organization).and_return(nil)
+          end
+
+          it 'does not raise NoMethodError' do
+            expect { configurations }.not_to raise_error
+          end
+        end
+
         context 'with a designated CSP group' do
           include_context 'with csp group configuration'
 
@@ -4745,27 +4747,124 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     end
   end
 
-  describe '#only_allow_merge_if_pipeline_succeeds?' do
+  shared_examples 'configuration method with security policy bypass' do |attribute, default_value|
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, group: group) }
+
     before do
-      stub_licensed_features(security_orchestration_policies: true)
-      project.update!(only_allow_merge_if_pipeline_succeeds: true)
+      stub_licensed_features(security_orchestration_policies: true, group_level_merge_checks_setting: true)
+      project.update!(attribute => default_value)
     end
 
     context 'when project is not a security policy project' do
-      it 'returns true' do
-        expect(project.only_allow_merge_if_pipeline_succeeds?).to be_truthy
+      it "returns #{default_value}" do
+        expect(project.public_send("#{attribute}?")).to eq(default_value)
+      end
+
+      context 'when group has different value' do
+        before do
+          group.namespace_settings.update!(attribute => !default_value)
+        end
+
+        it 'inherits from group when inherit_group_setting is true' do
+          expect(project.public_send("#{attribute}?", inherit_group_setting: true)).to eq(!default_value)
+        end
+
+        it 'uses project value when inherit_group_setting is false' do
+          expect(project.public_send("#{attribute}?", inherit_group_setting: false)).to eq(default_value)
+        end
       end
     end
 
     context 'when project is a security policy project' do
       before do
         create(:security_orchestration_policy_configuration, security_policy_management_project: project)
+        project.update!(attribute => !default_value)
+        group.namespace_settings.update!(attribute => default_value)
       end
 
-      it 'returns false' do
-        expect(project.only_allow_merge_if_pipeline_succeeds?).to be_falsey
+      it "returns #{!default_value} (bypasses group inheritance)" do
+        expect(project.public_send("#{attribute}?")).to eq(!default_value)
       end
     end
+
+    context 'when security_orchestration_policies license is not available' do
+      before do
+        stub_licensed_features(security_orchestration_policies: false, group_level_merge_checks_setting: true)
+        create(:security_orchestration_policy_configuration, security_policy_management_project: project)
+        project.update!(attribute => !default_value)
+        group.namespace_settings.update!(attribute => default_value)
+      end
+
+      it 'returns project or group value when inherit_group_setting is true' do
+        expected_result = project.public_send(attribute) || project.public_send("#{attribute}_of_parent_group")
+
+        result = project.public_send("#{attribute}?", inherit_group_setting: true)
+        expect(result).to eq(expected_result)
+      end
+
+      it 'uses project value when inherit_group_setting is false' do
+        expect(project.public_send("#{attribute}?", inherit_group_setting: false)).to eq(!default_value)
+      end
+    end
+  end
+
+  shared_examples 'configuration locked method with security policy bypass' do |attribute|
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, group: group) }
+
+    before do
+      stub_licensed_features(group_level_merge_checks_setting: true)
+    end
+
+    context 'when project is not a security policy project' do
+      before do
+        group.namespace_settings.update!(attribute => true)
+      end
+
+      it 'returns group value' do
+        expect(project.public_send("#{attribute}_locked?")).to be_truthy
+      end
+    end
+
+    context 'when project is a security policy project' do
+      before do
+        stub_licensed_features(security_orchestration_policies: true)
+        create(:security_orchestration_policy_configuration, security_policy_management_project: project)
+        group.namespace_settings.update!(attribute => true)
+      end
+
+      it 'returns false (bypasses group inheritance)' do
+        expect(project.public_send("#{attribute}_locked?")).to be_falsey
+      end
+    end
+
+    context 'when group_level_merge_checks_setting license is not available' do
+      before do
+        stub_licensed_features(group_level_merge_checks_setting: false)
+        group.namespace_settings.update!(attribute => true)
+      end
+
+      it 'calls super and returns result' do
+        expect { project.public_send("#{attribute}_locked?") }.not_to raise_error
+      end
+    end
+  end
+
+  describe '#only_allow_merge_if_pipeline_succeeds?' do
+    it_behaves_like 'configuration method with security policy bypass', :only_allow_merge_if_pipeline_succeeds, false
+  end
+
+  describe '#only_allow_merge_if_pipeline_succeeds_locked?' do
+    it_behaves_like 'configuration locked method with security policy bypass', :only_allow_merge_if_pipeline_succeeds
+  end
+
+  describe '#allow_merge_on_skipped_pipeline?' do
+    it_behaves_like 'configuration method with security policy bypass', :allow_merge_on_skipped_pipeline, false
+  end
+
+  describe '#allow_merge_on_skipped_pipeline_locked?' do
+    it_behaves_like 'configuration locked method with security policy bypass', :allow_merge_on_skipped_pipeline
   end
 
   describe '#okrs_mvc_feature_flag_enabled?' do
@@ -5037,12 +5136,6 @@ RSpec.describe Project, feature_category: :groups_and_projects do
 
     context 'when product analytics is not enabled' do
       it { is_expected.to be_nil }
-    end
-  end
-
-  describe '#resource_parent' do
-    it 'returns self' do
-      expect(project.resource_parent).to eq(project)
     end
   end
 
@@ -5390,10 +5483,18 @@ RSpec.describe Project, feature_category: :groups_and_projects do
       expect(described_class.selective_sync_scope(node)).to match_array([project_1, project_2])
     end
 
-    it 'returns nothing if an unrecognised selective sync type is used' do
-      node.update_attribute(:selective_sync_type, 'unknown')
+    it 'returns none with selective sync by organizations, for now' do
+      organization_1 = create(:organization)
+      organization_2 = create(:organization)
+      node.update!(selective_sync_type: 'organizations', organizations: [organization_1, organization_2])
 
       expect(described_class.selective_sync_scope(node)).to be_empty
+    end
+
+    it 'raises if an unrecognised selective sync type is used' do
+      node.update_attribute(:selective_sync_type, 'unknown')
+
+      expect { described_class.selective_sync_scope(node) }.to raise_error(Geo::Errors::UnknownSelectiveSyncType)
     end
   end
 
@@ -5449,37 +5550,61 @@ RSpec.describe Project, feature_category: :groups_and_projects do
     let(:namespace) { create(:group, parent: parent) }
     let!(:duo_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
 
-    context "duo_feature enabled" do
+    context "on saas instance" do
       before do
-        allow(project.project_setting).to receive(:duo_features_enabled?).and_return(true)
+        allow(Gitlab).to receive(:com?).and_return(true)
       end
 
-      context "duo_enterprise purchased" do
+      context "duo_feature enabled" do
         before do
-          create(:gitlab_subscription_add_on_purchase,
-            namespace: parent,
-            add_on: duo_add_on)
+          allow(project.project_setting).to receive(:duo_features_enabled?).and_return(true)
         end
 
-        it 'enables duo_enterprise_features_available?' do
-          expect(project).to be_duo_enterprise_features_available
+        context "duo_enterprise purchased" do
+          before do
+            create(:gitlab_subscription_add_on_purchase,
+              namespace: parent,
+              add_on: duo_add_on)
+          end
+
+          it 'enables duo_enterprise_features_available?' do
+            expect(project).to be_duo_enterprise_features_available
+          end
+        end
+
+        context "duo_enterprise not purchased" do
+          it 'disables duo_enterprise_features_available?' do
+            expect(project).not_to be_duo_enterprise_features_available
+          end
         end
       end
 
-      context "duo_enterprise not purchased" do
+      context "duo_feature not enabled" do
+        before do
+          allow(project.project_setting).to receive(:duo_features_enabled?).and_return(false)
+        end
+
         it 'disables duo_enterprise_features_available?' do
           expect(project).not_to be_duo_enterprise_features_available
         end
       end
     end
 
-    context "duo_feature not enabled" do
-      before do
-        allow(project.project_setting).to receive(:duo_features_enabled?).and_return(false)
-      end
+    context "on self-managed instance" do
+      context "duo_feature enabled" do
+        before do
+          allow(project.project_setting).to receive(:duo_features_enabled?).and_return(true)
+        end
 
-      it 'disables duo_enterprise_features_available?' do
-        expect(project).not_to be_duo_enterprise_features_available
+        context "duo_enterprise purchased" do
+          before do
+            create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: duo_add_on)
+          end
+
+          it 'enables duo_enterprise_features_available?' do
+            expect(project).to be_duo_enterprise_features_available
+          end
+        end
       end
     end
   end
@@ -5649,5 +5774,62 @@ RSpec.describe Project, feature_category: :groups_and_projects do
         [private_authorized_project, private_unauthorized_project, internal_project, public_project]
       )
     end
+  end
+
+  shared_examples 'cascading project setting' do |settings_attribute:|
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, group: group) }
+
+    context 'with application setting enabled' do
+      before do
+        stub_application_setting(settings_attribute => true)
+      end
+
+      it 'inherits from application setting' do
+        expect(project.send(settings_attribute)).to be_truthy
+      end
+
+      context 'when group overrides to false' do
+        before do
+          group.namespace_settings.update!(settings_attribute => false)
+        end
+
+        it 'uses group setting' do
+          expect(project.reload.send(settings_attribute)).to be_falsey
+        end
+      end
+    end
+
+    context 'with cascading hierarchy' do
+      let_it_be(:parent_group) { create(:group) }
+      let_it_be(:child_group) { create(:group, parent: parent_group) }
+      let_it_be(:project) { create(:project, group: child_group) }
+
+      before do
+        parent_group.namespace_settings.update!(settings_attribute => true)
+      end
+
+      it 'inherits from parent group' do
+        expect(project.send(settings_attribute)).to be_truthy
+      end
+
+      context 'when child group overrides' do
+        before do
+          child_group.namespace_settings.update!(settings_attribute => false)
+        end
+
+        it 'uses child group setting' do
+          expect(project.reload.send(settings_attribute)).to be_falsey
+        end
+      end
+    end
+  end
+
+  describe '#auto_duo_code_review_enabled' do
+    it_behaves_like 'cascading project setting', settings_attribute: :auto_duo_code_review_enabled
+  end
+
+  describe '#duo_remote_flows_enabled' do
+    it_behaves_like 'cascading project setting', settings_attribute: :duo_remote_flows_enabled
   end
 end

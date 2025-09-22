@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Company Information', :js, feature_category: :activation do
+RSpec.describe 'Company Information', :with_trial_types, :js, feature_category: :activation do
   include SaasRegistrationHelpers
 
   let_it_be(:user) do

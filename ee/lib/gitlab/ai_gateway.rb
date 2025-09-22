@@ -36,6 +36,10 @@ module Gitlab
       ::Ai::Setting.instance&.ai_gateway_url || ENV["AI_GATEWAY_URL"]
     end
 
+    def self.has_self_hosted_ai_gateway?
+      !::Ai::Setting.instance&.ai_gateway_url.blank?
+    end
+
     def self.enabled_instance_verbose_ai_logs
       ::Ai::Setting.instance&.enabled_instance_verbose_ai_logs.to_s || ''
     end
@@ -73,24 +77,29 @@ module Gitlab
     end
 
     def self.expanded_ai_logging_on_self_managed?(name)
-      # cloud_connector_static_catalog is only available on GitLab.com (SaaS)
+      # gitlab_com_subscriptions is only available on GitLab.com (SaaS)
       # so its absence indicates a self-managed instance
-      self_managed_instance = !::Gitlab::Saas.feature_available?(:cloud_connector_static_catalog)
+      self_managed_instance = !::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
 
       name.to_sym == :expanded_ai_logging && self_managed_instance
     end
 
-    def self.headers(user:, service:, agent: nil, lsp_version: nil)
+    def self.headers(user:, unit_primitive_name:, ai_feature_name: unit_primitive_name, agent: nil, lsp_version: nil)
+      # Make interface flexible for the caller allowing both Symbol and String for `unit_primitive_name`.
+      # At the same time, operate with the deterministic type (Symbol) within the implementation.
+      unit_primitive_name = unit_primitive_name.to_sym
+      ai_feature_name = ai_feature_name.to_sym
+
       {
         'X-Gitlab-Authentication-Type' => 'oidc',
-        'Authorization' => "Bearer #{cloud_connector_token(service, user)}",
+        'Authorization' => "Bearer #{cloud_connector_token(unit_primitive_name, user)}",
         'Content-Type' => 'application/json',
         'X-Gitlab-Is-Team-Member' =>
           (::Gitlab::Tracking::StandardContext.new.gitlab_team_member?(user&.id) || false).to_s,
         'X-Request-ID' => Labkit::Correlation::CorrelationId.current_or_new_id,
         # Forward the request time to the model gateway to calculate latency
         'X-Gitlab-Rails-Send-Start' => Time.now.to_f.to_s
-      }.merge(public_headers(user: user, service_name: service.name))
+      }.merge(public_headers(user: user, ai_feature_name: ai_feature_name, unit_primitive_name: unit_primitive_name))
         .tap do |result|
           result['User-Agent'] = agent if agent # Forward the User-Agent on to the model gateway
           if current_context[:x_gitlab_client_type]
@@ -117,8 +126,8 @@ module Gitlab
         end
     end
 
-    def self.public_headers(user:, service_name:)
-      auth_response = user&.allowed_to_use(service_name)
+    def self.public_headers(user:, ai_feature_name:, unit_primitive_name:)
+      auth_response = user&.allowed_to_use(ai_feature_name, unit_primitive_name: unit_primitive_name)
       enablement_type = auth_response&.enablement_type || ''
       namespace_ids = auth_response&.namespace_ids || []
 
@@ -129,13 +138,11 @@ module Gitlab
       }.merge(::CloudConnector.ai_headers(user, namespace_ids: namespace_ids))
     end
 
-    def self.cloud_connector_token(service, user)
-      return service.access_token(user) unless Feature.enabled?(:cloud_connector_new_token_path, user)
-
+    def self.cloud_connector_token(unit_primitive_name, user)
       # Until https://gitlab.com/groups/gitlab-org/-/epics/15639 is complete, we generate service
       # definitions for each UP, so passing the service name here should be safe, even if `service`
       # is not defined explicitly.
-      ::CloudConnector::Tokens.get(unit_primitive: service.name, resource: user)
+      ::CloudConnector::Tokens.get(unit_primitive: unit_primitive_name, resource: user)
     end
   end
 end

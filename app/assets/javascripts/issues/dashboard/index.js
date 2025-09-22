@@ -27,13 +27,13 @@ export async function mountIssuesDashboardApp() {
     hasIssueDateFilterFeature,
     hasIssueWeightsFeature,
     hasOkrsFeature,
+    hasStatusFeature,
     hasQualityManagementFeature,
     hasScopedLabelsFeature,
     initialSort,
     isPublicVisibilityRestricted,
     isSignedIn,
     rssPath,
-    isStatusFeatureEnabledOnInstance,
   } = el.dataset;
 
   return new Vue({
@@ -56,13 +56,13 @@ export async function mountIssuesDashboardApp() {
       hasIssueDateFilterFeature: parseBoolean(hasIssueDateFilterFeature),
       hasIssueWeightsFeature: parseBoolean(hasIssueWeightsFeature),
       hasOkrsFeature: parseBoolean(hasOkrsFeature),
+      hasStatusFeature: parseBoolean(hasStatusFeature),
       hasQualityManagementFeature: parseBoolean(hasQualityManagementFeature),
       hasScopedLabelsFeature: parseBoolean(hasScopedLabelsFeature),
       initialSort,
       isPublicVisibilityRestricted: parseBoolean(isPublicVisibilityRestricted),
       isSignedIn: parseBoolean(isSignedIn),
       rssPath,
-      isStatusFeatureEnabledOnInstance: parseBoolean(isStatusFeatureEnabledOnInstance),
     },
     render: (createComponent) => createComponent(IssuesDashboardApp),
   });

@@ -1,7 +1,7 @@
 <script>
 import { camelCase } from 'lodash';
 import { GlLink } from '@gitlab/ui';
-import { GlLineChart, GlChartSeriesLabel } from '@gitlab/ui/dist/charts';
+import { GlLineChart, GlChartSeriesLabel } from '@gitlab/ui/src/charts';
 import { constructVulnerabilitiesReportWithFiltersPath } from 'ee/security_dashboard/utils/chart_utils';
 import { COLORS } from 'ee/security_dashboard/components/shared/vulnerability_report/constants';
 
@@ -27,6 +27,11 @@ export default {
       type: String,
       required: false,
       default: '',
+    },
+    filters: {
+      type: Object,
+      required: false,
+      default: () => ({}),
     },
   },
   computed: {
@@ -59,6 +64,7 @@ export default {
     },
     chartOptions() {
       return {
+        animation: false,
         // Note: This is a workaround to remove the extra whitespace when the chart has no title
         // Once https://gitlab.com/gitlab-org/gitlab-services/design.gitlab.com/-/issues/2199 has been fixed, this can be removed
         grid: {
@@ -98,6 +104,7 @@ export default {
         securityVulnerabilitiesPath: this.securityVulnerabilitiesPath,
         seriesId,
         filterKey: this.groupedBy,
+        additionalFilters: this.filters,
       });
     },
   },

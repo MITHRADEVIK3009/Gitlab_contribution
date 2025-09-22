@@ -103,9 +103,8 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Respon
         settings: settings
       },
       observability_for_rails_infos: {
-        workspace.name => {
-          config_to_apply_resources_included: expected_workspace_resources_included_type
-        }
+        name: workspace.name,
+        config_to_apply_resources_include_type: expected_workspace_resources_included_type
       }
     )
   end
@@ -148,18 +147,6 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Reconcile::Output::Respon
         allow(instance).to receive(:validate!).and_raise("Validation failed")
       end
     end
-
-    # TODO: remove this after a successful shadow run. Issue - https://gitlab.com/gitlab-org/gitlab/-/issues/551935
-    allow(RemoteDevelopment::WorkspaceOperations::Reconcile::Output::ConfigToApplyShadowRunHandler)
-      .to receive(:handle)
-      .with(
-        hash_including(
-          workspace: workspace,
-          new_config_to_apply_array: generated_config_to_apply,
-          include_all_resources: expected_include_all_resources,
-          logger: logger
-        )
-      ) { generated_config_to_apply }
   end
 
   context "when update_type is FULL" do

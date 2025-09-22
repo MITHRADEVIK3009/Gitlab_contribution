@@ -270,17 +270,18 @@ RSpec.describe 'admin/dashboard/index.html.haml', :enable_admin_mode, feature_ca
     end
   end
 
-  describe 'with enabled duo banner' do
-    it 'renders the partial' do
-      render
+  context 'for duo_amazon_q_alert' do
+    before do
+      allow(view).to receive(:current_user).and_return(build_stubbed(:user))
+      stub_saas_features(subscriptions_trials: false)
+      allow(GitlabSubscriptions::DuoAmazonQ)
+        .to receive(:any_add_on_purchase).and_return(build_stubbed(:gitlab_subscription_add_on_purchase))
 
-      expect(rendered).to render_template(
-        partial: 'admin/enable_duo_banner_sm',
-        locals: {
-          title: s_('AiPowered|AI-native features now available in IDEs'),
-          callouts_feature_name: 'enable_duo_banner_admin_dashboard'
-        }
-      )
+      render
     end
+
+    subject { view.content_for(:page_level_alert) }
+
+    it { is_expected.to have_content(s_('AmazonQ|GitLab Duo with Amazon Q')) }
   end
 end

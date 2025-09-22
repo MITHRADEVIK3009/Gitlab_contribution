@@ -6,32 +6,52 @@ RSpec.describe Ai::Catalog::Item, feature_category: :workflow_catalog do
   describe 'associations' do
     it { is_expected.to belong_to(:organization).required }
     it { is_expected.to belong_to(:project).optional }
+    it { is_expected.to belong_to(:latest_version).required }
 
     it { is_expected.to have_many(:versions) }
     it { is_expected.to have_many(:consumers) }
-
-    it { is_expected.to have_one(:latest_version) }
-
-    describe '#latest_version' do
-      it 'returns the latest version' do
-        item = create(:ai_catalog_item, :with_version)
-        latest_version = create(:ai_catalog_item_version, item: item, version: '1.0.1')
-
-        expect(item.latest_version).to eq(latest_version)
-      end
-    end
+    it { is_expected.to have_many(:dependents) }
   end
 
   describe 'validations' do
     it { expect(build(:ai_catalog_item)).to be_valid }
 
     it { is_expected.to validate_presence_of(:organization) }
+    it { is_expected.to validate_presence_of(:latest_version) }
     it { is_expected.to validate_presence_of(:item_type) }
     it { is_expected.to validate_presence_of(:description) }
     it { is_expected.to validate_presence_of(:name) }
 
-    it { is_expected.to validate_length_of(:name).is_at_most(255) }
+    it { is_expected.to validate_length_of(:name).is_at_least(3).is_at_most(255) }
     it { is_expected.to validate_length_of(:description).is_at_most(1_024) }
+
+    describe 'project belongs to same organization' do
+      let_it_be(:default_organization) { create(:organization) }
+      let_it_be(:different_organization) { create(:organization) }
+
+      let_it_be(:project_with_default_organization) { create(:project, organization: default_organization) }
+      let_it_be(:project_with_different_organization) { create(:project, organization: different_organization) }
+
+      where(:project, :expected_validity) do
+        [
+          [ref(:project_with_default_organization), true],
+          [nil, true],
+          [ref(:project_with_different_organization), false]
+        ]
+      end
+
+      with_them do
+        subject(:item) { build(:ai_catalog_item, organization: default_organization, project: project) }
+
+        it 'validates the project belongs to the same organization if present' do
+          expect(item.valid?).to eq(expected_validity)
+
+          unless expected_validity
+            expect(item.errors[:project]).to include("organization must match the item's organization")
+          end
+        end
+      end
+    end
 
     describe 'changing from public to private' do
       let_it_be(:project) { create(:project) }
@@ -111,6 +131,46 @@ RSpec.describe Ai::Catalog::Item, feature_category: :workflow_catalog do
       end
     end
 
+    describe '.public_only' do
+      let_it_be(:public_item) { create(:ai_catalog_item, public: true) }
+      let_it_be(:private_item) { create(:ai_catalog_item, public: false) }
+
+      it 'returns the public items' do
+        expect(described_class.public_only).to contain_exactly(public_item)
+      end
+    end
+
+    describe '.public_or_visible_to_user' do
+      let_it_be(:user) { create(:user) }
+
+      let_it_be(:reporter_project) { create(:project, reporters: user) }
+      let_it_be(:developer_project) { create(:project, developers: user) }
+
+      let_it_be(:public_item) { create(:ai_catalog_item, public: true) }
+      let_it_be(:private_item) { create(:ai_catalog_item, public: false) }
+
+      let_it_be(:private_item_in_reporter_project) do
+        create(:ai_catalog_item, public: false, project: reporter_project)
+      end
+
+      let_it_be(:private_item_in_developer_project) do
+        create(:ai_catalog_item, public: false, project: developer_project)
+      end
+
+      it 'returns only public items when user is nil' do
+        expect(described_class.public_or_visible_to_user(nil)).to contain_exactly(
+          public_item
+        )
+      end
+
+      it 'returns public items, and items belonging to projects user is developer+ of' do
+        expect(described_class.public_or_visible_to_user(user)).to contain_exactly(
+          public_item,
+          private_item_in_developer_project
+        )
+      end
+    end
+
     describe '.search' do
       let_it_be(:issue_label_agent) { create(:ai_catalog_agent, name: 'Autotriager') }
       let_it_be(:mr_review_flow) { create(:ai_catalog_flow, description: 'Merge request reviewer') }
@@ -180,6 +240,26 @@ RSpec.describe Ai::Catalog::Item, feature_category: :workflow_catalog do
     end
   end
 
+  describe '#private?' do
+    let(:item) { build_stubbed(:ai_catalog_item, public: is_public) }
+
+    context 'when item is private' do
+      let(:is_public) { false }
+
+      it 'returns true' do
+        expect(item).to be_private
+      end
+    end
+
+    context 'when item is public' do
+      let(:is_public) { true }
+
+      it 'returns false' do
+        expect(item).not_to be_private
+      end
+    end
+  end
+
   describe '#soft_delete' do
     it 'updates deleted_at attribute' do
       item = create(:ai_catalog_item)
@@ -192,7 +272,7 @@ RSpec.describe Ai::Catalog::Item, feature_category: :workflow_catalog do
     let(:version) { item.latest_version }
 
     context 'when item_type is agent' do
-      let(:item) { create(:ai_catalog_agent, :with_version) }
+      let(:item) { create(:ai_catalog_agent) }
 
       it 'returns an AgentDefinition instance' do
         result = item.definition(version.version)
@@ -208,7 +288,7 @@ RSpec.describe Ai::Catalog::Item, feature_category: :workflow_catalog do
     end
 
     context 'when item_type is flow' do
-      let(:item) { create(:ai_catalog_flow, :with_version) }
+      let(:item) { create(:ai_catalog_flow) }
 
       it 'returns a FlowDefinition instance' do
         result = item.definition(version.version)
@@ -293,6 +373,19 @@ RSpec.describe Ai::Catalog::Item, feature_category: :workflow_catalog do
       it 'resolves the correct version' do
         expect(item.resolve_version('1.1.0')).to eq(v1_1)
       end
+    end
+  end
+
+  describe '#build_new_version' do
+    let(:item) { described_class.new }
+
+    it 'builds new version, and sets #latest_version' do
+      item.build_new_version({ id: 1 })
+      item.build_new_version({ id: 2 })
+
+      expect(item.versions.size).to eq(2)
+      expect(item.latest_version).to be_present
+      expect(item.latest_version).to eq(item.versions.last)
     end
   end
 end

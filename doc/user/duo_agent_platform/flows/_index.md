@@ -1,6 +1,6 @@
 ---
 stage: AI-powered
-group: Duo Workflow
+group: Agent Foundations
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Flows
 ---
@@ -17,24 +17,33 @@ title: Flows
 
 {{< history >}}
 
-- Introduced as [a beta](../../../policy/development_stages_support.md) in GitLab 18.3.
+- Introduced as [a beta](../../../policy/development_stages_support.md) in GitLab 18.3 [with a flag](../../../administration/feature_flags/_index.md) named `duo_workflow`. Enabled by default.
+- Additional flags are required for individual flows.
 
 {{< /history >}}
+
+{{< alert type="flag" >}}
+
+The availability of this feature is controlled by a feature flag.
+For more information, see the history.
+
+{{< /alert >}}
 
 A flow is a combination of one or more agents working together to solve a complex problem.
 
 Flows are available in IDEs and the GitLab UI.
 
 - In the UI, they run directly in GitLab CI/CD,
-  helping you automate common development tasks without the need to leave your browser. 
+  helping you automate common development tasks without the need to leave your browser.
 - In IDEs, flows are available in VS Code and JetBrains.
 
 ## Available flows
 
 The following flows are available:
 
-- A flow to [convert a Jenkinsfile to `.gitlab-ci.yml` file](convert_to_gitlab_ci.md).
-- A flow to [convert an issue to a merge request](issue_to_mr.md).
+- [Fix your CI/CD pipeline](fix_pipeline.md).
+- [Convert a Jenkinsfile to `.gitlab-ci.yml` file](convert_to_gitlab_ci.md).
+- [Convert an issue to a merge request](issue_to_mr.md).
 - A flow for any aspect of [software development](software_development.md). In this flow,
   you describe your needs and GitLab Duo understands your repository, the codebase,
   and its structure.
@@ -42,12 +51,22 @@ The following flows are available:
 For more focused pieces of work, like understanding selected code,
 use [GitLab Duo Agentic Chat](../../gitlab_duo_chat/agentic_chat.md).
 
-## Monitor running flows
+## Turn on flows
 
-To view flows that are running for your project on GitLab.com:
+To turn flows on or off, use [the GitLab Duo settings](../../gitlab_duo/turn_on_off.md).
+
+## Monitor running flows in the GitLab UI
+
+To view flows that are running for your project:
 
 1. On the left sidebar, select **Search or go to** and find your project.
-1. Select **Automate > Sessions**.
+1. Select **Automate** > **Sessions**.
+
+## View flow history in the IDEs
+
+To view a history of flows you've run in your project:
+
+- On the **Flows** tab, scroll down and view **Recent agent sessions**.
 
 ## Supported APIs and permissions
 
@@ -72,3 +91,7 @@ Flows use each user's permissions and respect all project access controls and se
 Agents flows are part of GitLab AI-powered development platform. Your feedback helps us improve these workflows.
 To report issues or suggest improvements for flows,
 [complete this survey](https://gitlab.fra1.qualtrics.com/jfe/form/SV_9GmCPTV7oH9KNuu).
+
+## Related topics
+
+- [Configure where flows run](execution.md)

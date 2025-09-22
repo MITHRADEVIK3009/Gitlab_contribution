@@ -5,6 +5,7 @@ module Types
     module Catalog
       module ItemInterface
         include Types::BaseInterface
+        prepend Gitlab::Graphql::ExposePermissions
 
         RESOLVE_TYPES = {
           ::Ai::Catalog::Item::AGENT_TYPE => ::Types::Ai::Catalog::AgentType,
@@ -16,7 +17,10 @@ module Types
 
         connection_type_class ::Types::CountableConnectionType
 
-        field :created_at, ::Types::TimeType, null: false, description: 'Date of creation.'
+        expose_permissions ::Types::PermissionTypes::Ai::Catalog::Item
+
+        field :created_at, ::Types::TimeType, null: false, description: 'Timestamp of when the item was created.'
+        field :updated_at, ::Types::TimeType, null: false, description: 'Timestamp of when the item was updated.'
         field :description, GraphQL::Types::String, null: false, description: 'Description of the item.'
         field :id, GraphQL::Types::ID, null: false, description: 'ID of the item.'
         field :item_type,
@@ -37,6 +41,19 @@ module Types
 
         orphan_types ::Types::Ai::Catalog::AgentType
         orphan_types ::Types::Ai::Catalog::FlowType
+
+        def latest_version
+          lazy_version = Gitlab::Graphql::Loaders::BatchModelLoader.new(
+            ::Ai::Catalog::ItemVersion,
+            object.latest_version_id
+          ).find
+
+          # `ItemVersion#item` is needed for `VersionInterface.resolve_type` and authorization checks.
+          # After batch loading, set the association in place to avoid further loading of `Item` records.
+          Gitlab::Graphql::Lazy.with_value(lazy_version) do |version|
+            version.tap { |v| v.item = object }
+          end
+        end
 
         def self.resolve_type(item, _context)
           RESOLVE_TYPES[item.item_type.to_sym] or raise "Unknown catalog item type: #{item.item_type}" # rubocop:disable Style/AndOr -- Syntax error when || is used

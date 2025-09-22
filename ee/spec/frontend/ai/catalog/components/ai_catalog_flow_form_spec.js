@@ -1,27 +1,39 @@
+import { nextTick } from 'vue';
 import { GlFormFields } from '@gitlab/ui';
+import ErrorsAlert from '~/vue_shared/components/errors_alert.vue';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import AiCatalogFlowForm from 'ee/ai/catalog/components/ai_catalog_flow_form.vue';
+import AiCatalogStepsEditor from 'ee/ai/catalog/components/ai_catalog_steps_editor.vue';
+import AiCatalogFormSidePanel from 'ee/ai/catalog/components/ai_catalog_form_side_panel.vue';
+import FormProjectDropdown from 'ee/ai/catalog/components/form_project_dropdown.vue';
+import VisibilityLevelRadioGroup from 'ee/ai/catalog/components//visibility_level_radio_group.vue';
+import { VISIBILITY_LEVEL_PRIVATE, VISIBILITY_LEVEL_PUBLIC } from 'ee/ai/catalog/constants';
 
 describe('AiCatalogFlowForm', () => {
   let wrapper;
 
-  const findErrorAlert = () => wrapper.findByTestId('flow-form-error-alert');
+  const findErrorAlert = () => wrapper.findComponent(ErrorsAlert);
   const findFormFields = () => wrapper.findComponent(GlFormFields);
-  const findProjectIdField = () => wrapper.findByTestId('flow-form-input-project-id');
+  const findProjectDropdown = () => wrapper.findComponent(FormProjectDropdown);
+  const findVisibilityLevelRadioGroup = () => wrapper.findComponent(VisibilityLevelRadioGroup);
   const findNameField = () => wrapper.findByTestId('flow-form-input-name');
   const findDescriptionField = () => wrapper.findByTestId('flow-form-textarea-description');
   const findSubmitButton = () => wrapper.findByTestId('flow-form-submit-button');
+  const findStepsEditor = () => wrapper.findComponent(AiCatalogStepsEditor);
+  const findSidePanel = () => wrapper.findComponent(AiCatalogFormSidePanel);
 
   const defaultProps = {
     mode: 'create',
     isLoading: false,
+    errors: [],
   };
 
   const initialValues = {
     projectId: 'gid://gitlab/Project/1000000',
     name: 'My AI Flow',
     description: 'A helpful AI assistant',
-    public: false,
+    public: true,
+    steps: [],
   };
 
   const createWrapper = (props = {}) => {
@@ -37,26 +49,38 @@ describe('AiCatalogFlowForm', () => {
   };
 
   describe('Initial Rendering', () => {
-    it('does not render error alert', () => {
-      createWrapper();
-
-      expect(findErrorAlert().exists()).toBe(false);
-    });
-
     it('renders the form with the correct initial values when props are provided', () => {
-      createWrapper({ initialValues, mode: 'edit' });
+      createWrapper({ initialValues });
 
-      expect(findProjectIdField().props('value')).toBe(initialValues.projectId);
+      expect(findProjectDropdown().props('value')).toBe(initialValues.projectId);
       expect(findNameField().props('value')).toBe(initialValues.name);
       expect(findDescriptionField().props('value')).toBe(initialValues.description);
+      expect(findVisibilityLevelRadioGroup().props('initialValue')).toBe(initialValues.public);
+      expect(findVisibilityLevelRadioGroup().props('value')).toBe(VISIBILITY_LEVEL_PUBLIC);
+      expect(findStepsEditor().props('steps')).toEqual(initialValues.steps);
     });
 
     it('renders the form with default values when no props are provided', () => {
       createWrapper();
 
-      expect(findProjectIdField().props('value')).toBe('gid://gitlab/Project/1000000');
+      expect(findProjectDropdown().props('value')).toBe(null);
       expect(findNameField().props('value')).toBe('');
       expect(findDescriptionField().props('value')).toBe('');
+      expect(findVisibilityLevelRadioGroup().props('initialValue')).toBe(false);
+      expect(findVisibilityLevelRadioGroup().props('value')).toBe(VISIBILITY_LEVEL_PRIVATE);
+      expect(findStepsEditor().props('steps')).toEqual([]);
+    });
+
+    it('does not render project dropdown when in edit mode', () => {
+      createWrapper({ mode: 'edit' });
+
+      expect(findProjectDropdown().exists()).toBe(false);
+    });
+
+    it('renders steps editor', () => {
+      createWrapper();
+
+      expect(findStepsEditor().exists()).toBe(true);
     });
   });
 
@@ -74,9 +98,38 @@ describe('AiCatalogFlowForm', () => {
     });
   });
 
+  describe('Side Panel', () => {
+    beforeEach(() => {
+      createWrapper({ isLoading: false });
+    });
+
+    it('does not render by default', () => {
+      expect(findSidePanel().isVisible()).toBe(false);
+    });
+
+    it('opens when steps editor emits openAgentPanel event', async () => {
+      findStepsEditor().vm.$emit('openAgentPanel');
+      await nextTick();
+
+      expect(findSidePanel().isVisible()).toBe(true);
+    });
+
+    it('close when emitting close event', async () => {
+      findStepsEditor().vm.$emit('openAgentPanel');
+      await nextTick();
+
+      expect(findSidePanel().isVisible()).toBe(true);
+
+      findSidePanel().vm.$emit('close');
+      await nextTick();
+
+      expect(findSidePanel().isVisible()).toBe(false);
+    });
+  });
+
   describe('Form Submission', () => {
     it('emits form values when user clicks submit', async () => {
-      createWrapper({ initialValues, mode: 'edit' });
+      createWrapper({ initialValues });
 
       await findFormFields().vm.$emit('submit');
 
@@ -88,7 +141,6 @@ describe('AiCatalogFlowForm', () => {
 
       const formValuesWithRandomSpaces = {
         ...initialValues,
-        projectId: addRandomSpacesToString(initialValues.projectId),
         name: addRandomSpacesToString(initialValues.name),
         description: addRandomSpacesToString(initialValues.description),
       };
@@ -101,27 +153,29 @@ describe('AiCatalogFlowForm', () => {
     });
   });
 
-  describe('with error message', () => {
-    const mockErrorMessage = 'The flow could not be created';
+  describe('with error messages', () => {
+    const mockError = 'The flow could not be created';
 
     beforeEach(() => {
-      createWrapper({ errorMessages: [mockErrorMessage] });
+      createWrapper({ errors: [mockError] });
     });
 
-    it('renders error alert', () => {
-      expect(findErrorAlert().text()).toBe(mockErrorMessage);
+    it('passes error alert', () => {
+      expect(findErrorAlert().props('errors')).toEqual([mockError]);
     });
 
-    it('renders error alert with list for multiple errors', () => {
-      createWrapper({ errorMessages: ['error1', 'error2'] });
+    it('renders errors with form errors', async () => {
+      const formError = 'Project is required';
 
-      expect(findErrorAlert().findAll('li')).toHaveLength(2);
+      await findProjectDropdown().vm.$emit('error', formError);
+
+      expect(findErrorAlert().props('errors')).toEqual([mockError, formError]);
     });
 
-    it('emits dismiss-error event', () => {
+    it('emits dismiss-errors event', () => {
       findErrorAlert().vm.$emit('dismiss');
 
-      expect(wrapper.emitted('dismiss-error')).toHaveLength(1);
+      expect(wrapper.emitted('dismiss-errors')).toHaveLength(1);
     });
   });
 });

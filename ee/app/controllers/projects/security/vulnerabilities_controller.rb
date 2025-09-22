@@ -7,6 +7,7 @@ module Projects
       include GovernUsageProjectTracking
 
       before_action :vulnerability, except: [:new]
+      before_action :disable_query_limiting, only: [:show]
       before_action :authorize_admin_vulnerability!, except: [:show, :discussions]
       before_action :authorize_read_vulnerability!, except: [:new]
 
@@ -14,7 +15,7 @@ module Projects
         push_frontend_feature_flag(:vulnerability_report_type_scanner_filter, project)
         push_frontend_feature_flag(:hide_vulnerability_severity_override, project)
         push_frontend_feature_flag(:validity_checks, project)
-        push_frontend_feature_flag(:validity_refresh, project)
+        push_frontend_feature_flag(:secret_detection_validity_checks_refresh_token, project)
       end
 
       alias_method :vulnerable, :project
@@ -31,6 +32,10 @@ module Projects
         pipeline = vulnerability.finding.first_finding_pipeline
         @pipeline = pipeline if can?(current_user, :read_pipeline, pipeline)
         @gfm_form = true
+      end
+
+      def disable_query_limiting
+        Gitlab::QueryLimiting.disable!('https://gitlab.com/gitlab-org/gitlab/-/issues/561234', new_threshold: 120)
       end
 
       private

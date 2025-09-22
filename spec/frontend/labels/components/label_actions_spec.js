@@ -5,7 +5,6 @@ import { mountExtended } from 'helpers/vue_test_utils_helper';
 import LabelActions from '~/labels/components/label_actions.vue';
 import waitForPromises from 'helpers/wait_for_promises';
 import createMockApollo from 'helpers/mock_apollo_helper';
-import { createAlert } from '~/alert';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import updateLabelMutation from '~/labels/graphql/update_label.mutation.graphql';
 import eventHub, {
@@ -37,6 +36,10 @@ describe('LabelActions', () => {
 
   const updateLabelMutationHandler = jest.fn();
 
+  const mockToast = {
+    show: jest.fn(),
+  };
+
   const createComponent = (propsData = {}) => {
     mockApollo = createMockApollo([[updateLabelMutation, updateLabelMutationHandler]]);
 
@@ -45,6 +48,9 @@ describe('LabelActions', () => {
       propsData: {
         ...defaultPropsData,
         ...propsData,
+      },
+      mocks: {
+        $toast: mockToast,
       },
     });
   };
@@ -202,12 +208,13 @@ describe('LabelActions', () => {
           });
 
           expect(eventHub.$emit).toHaveBeenCalledWith(EVENT_ARCHIVE_LABEL_SUCCESS, '1');
+          expect(mockToast.show).toHaveBeenCalledWith('Label archived.');
         });
       });
 
       describe('when label is archived', () => {
         it('shows "Unarchive" action text', () => {
-          createComponent({ archived: true });
+          createComponent({ isArchived: true });
 
           expect(findToggleArchiveAction().text()).toBe('Unarchive');
         });
@@ -215,7 +222,7 @@ describe('LabelActions', () => {
         it('calls updateLabel mutation with archived: false when unarchive action is clicked', async () => {
           updateLabelMutationHandler.mockResolvedValue(mockedResolveValue(false));
 
-          createComponent({ archived: true });
+          createComponent({ isArchived: true });
 
           findToggleArchiveAction().trigger('click');
           await waitForPromises();
@@ -228,11 +235,12 @@ describe('LabelActions', () => {
           });
 
           expect(eventHub.$emit).toHaveBeenCalledWith(EVENT_ARCHIVE_LABEL_SUCCESS, '1');
+          expect(mockToast.show).toHaveBeenCalledWith('Label unarchived.');
         });
       });
 
       describe('when mutation fails', () => {
-        it('shows error alert when mutation returns errors', async () => {
+        it('shows error toast when mutation returns errors', async () => {
           updateLabelMutationHandler.mockResolvedValue({
             data: {
               labelUpdate: {
@@ -247,13 +255,13 @@ describe('LabelActions', () => {
           findToggleArchiveAction().trigger('click');
           await waitForPromises();
 
-          expect(createAlert).toHaveBeenCalledWith({
-            message: 'An error occurred while archiving the label.',
-          });
+          expect(mockToast.show).toHaveBeenCalledWith(
+            'An error occurred while archiving the label.',
+          );
           expect(eventHub.$emit).not.toHaveBeenCalledWith(EVENT_ARCHIVE_LABEL_SUCCESS, '1');
         });
 
-        it('shows error alert when mutation throws exception', async () => {
+        it('shows error toast when mutation throws exception', async () => {
           updateLabelMutationHandler.mockRejectedValue(new Error('Network error'));
 
           createComponent({ archived: false });
@@ -261,9 +269,9 @@ describe('LabelActions', () => {
           findToggleArchiveAction().trigger('click');
           await waitForPromises();
 
-          expect(createAlert).toHaveBeenCalledWith({
-            message: 'An error occurred while archiving the label.',
-          });
+          expect(mockToast.show).toHaveBeenCalledWith(
+            'An error occurred while archiving the label.',
+          );
 
           expect(eventHub.$emit).not.toHaveBeenCalledWith(EVENT_ARCHIVE_LABEL_SUCCESS, '1');
         });

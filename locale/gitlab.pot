@@ -38070,6 +38070,12 @@ msgstr ""
 msgid "Labels|Label actions dropdown"
 msgstr ""
 
+msgid "Labels|Label archived."
+msgstr ""
+
+msgid "Labels|Label unarchived."
+msgstr ""
+
 msgid "Labels|Promote Label"
 msgstr ""
 

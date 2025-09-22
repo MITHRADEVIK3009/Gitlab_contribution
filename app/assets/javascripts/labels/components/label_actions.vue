@@ -1,7 +1,6 @@
 <script>
 import { GlDisclosureDropdown, GlTooltipDirective } from '@gitlab/ui';
 import { __, s__ } from '~/locale';
-import { createAlert } from '~/alert';
 import { captureException } from '~/sentry/sentry_browser_wrapper';
 import { convertToGraphQLId } from '~/graphql_shared/utils';
 import updateLabelMutation from '~/labels/graphql/update_label.mutation.graphql';
@@ -60,7 +59,7 @@ export default {
       type: String,
       required: true,
     },
-    archived: {
+    isArchived: {
       type: Boolean,
       required: false,
       default: false,
@@ -98,7 +97,7 @@ export default {
 
       if (this.labelsArchiveEnabled) {
         items.push({
-          text: this.archived ? this.$options.i18n.unarchive : this.$options.i18n.archive,
+          text: this.isArchived ? this.$options.i18n.unarchive : this.$options.i18n.archive,
           action: this.onToggleArchive,
           extraAttrs: {
             'data-testid': 'toggle-archive-label-action',
@@ -148,7 +147,7 @@ export default {
           variables: {
             input: {
               id: convertToGraphQLId(TYPENAME_LABEL, this.labelId),
-              archived: !this.archived,
+              archived: !this.isArchived,
             },
           },
         });
@@ -158,10 +157,15 @@ export default {
         }
 
         eventHub.$emit(EVENT_ARCHIVE_LABEL_SUCCESS, this.labelId);
+
+        const toastText = this.isArchived
+          ? this.$options.i18n.unarchiveSuccess
+          : this.$options.i18n.archiveSuccess;
+
+        this.$toast.show(toastText);
       } catch (error) {
-        createAlert({
-          message: this.$options.i18n.archiveError,
-        });
+        this.$toast.show(this.$options.i18n.archiveError);
+
         captureException({ error, component: this.$options.name });
       }
     },
@@ -175,6 +179,8 @@ export default {
     labelActionsDropdown: s__('Labels|Label actions dropdown'),
     promoteToGroup: s__('Labels|Promote to group label'),
     archiveError: s__('Labels|An error occurred while archiving the label.'),
+    archiveSuccess: s__('Labels|Label archived.'),
+    unarchiveSuccess: s__('Labels|Label unarchived.'),
   },
 };
 </script>

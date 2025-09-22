@@ -9,6 +9,7 @@ import { tagTokenConfig } from '~/ci/runner/components/search_tokens/tag_token_c
 import {
   PARAM_KEY_STATUS,
   PARAM_KEY_TAG,
+  PARAM_KEY_PROJECT,
   STATUS_ONLINE,
   INSTANCE_TYPE,
   DEFAULT_MEMBERSHIP,
@@ -43,6 +44,9 @@ describe('RunnerList', () => {
   const mockFilters = [
     { id: 1, type: PARAM_KEY_STATUS, value: { data: STATUS_ONLINE, operator: '=' } },
     { id: 2, type: FILTERED_SEARCH_TERM, value: { data: '' } },
+  ];
+  const mockProjectFilter = [
+    { id: 1, type: PARAM_KEY_PROJECT, value: { data: '', operator: '=' } },
   ];
 
   const expectToHaveLastEmittedInput = (value) => {
@@ -177,6 +181,24 @@ describe('RunnerList', () => {
       sort: DEFAULT_SORT,
       pagination: {},
     });
+  });
+
+  it('when the user finishes a token, "token-complete" is emitted', async () => {
+    findGlFilteredSearch().vm.$emit('token-complete', mockProjectFilter);
+
+    await nextTick();
+
+    const inputs = wrapper.emitted('token-complete');
+    expect(inputs[inputs.length - 1][0]).toEqual(mockProjectFilter);
+  });
+
+  it('when the user deletes a token, "token-destroy" is emitted', async () => {
+    findGlFilteredSearch().vm.$emit('token-destroy', mockProjectFilter);
+
+    await nextTick();
+
+    const inputs = wrapper.emitted('token-destroy');
+    expect(inputs[inputs.length - 1][0]).toEqual(mockProjectFilter);
   });
 
   it('when the user sets a sorting method, the "search" is emitted with the sort', () => {

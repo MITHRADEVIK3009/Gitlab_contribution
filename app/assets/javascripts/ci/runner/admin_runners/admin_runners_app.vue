@@ -141,14 +141,16 @@ export default {
     isProjectTokenVisible() {
       return (
         this.projectTokenPreselected ||
-        Boolean(this.search.filters.find((f) => f.type === PARAM_KEY_PROJECT))
+        Boolean(this.search.filters.find((f) => f.type === PARAM_KEY_PROJECT)) ||
+        !this.isTokenEnabled
       );
     },
 
     isGroupTokenVisible() {
       return (
         this.groupTokenPreselected ||
-        Boolean(this.search.filters.find((f) => f.type === PARAM_KEY_GROUP))
+        Boolean(this.search.filters.find((f) => f.type === PARAM_KEY_GROUP)) ||
+        !this.isTokenEnabled
       );
     },
 
@@ -188,7 +190,7 @@ export default {
           defaultGroups: [],
           preloadedGroups: [],
           skipIdPrefix: true,
-          disabled: this.isProjectTokenVisible || !this.isTokenEnabled,
+          disabled: this.isProjectTokenVisible,
         },
         pausedTokenConfig,
         {
@@ -199,7 +201,7 @@ export default {
               variables: { search },
             });
           },
-          disabled: this.isGroupTokenVisible || !this.isTokenEnabled,
+          disabled: this.isGroupTokenVisible,
         },
         statusTokenConfig,
         {

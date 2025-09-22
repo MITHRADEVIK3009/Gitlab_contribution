@@ -37,20 +37,6 @@ module Ai
       scope :with_workflow_definition, ->(definition) { where(workflow_definition: definition) }
       scope :with_environment, ->(environment) { where(environment: environment) }
       scope :from_pipeline, -> { where.not(workflow_definition: :chat).with_environment(:web) }
-
-      TARGET_STATUSES = {
-        start: :running,
-        pause: :paused,
-        require_input: :input_required,
-        require_plan_approval: :plan_approval_required,
-        require_tool_call_approval: :tool_call_approval_required,
-        resume: :running,
-        retry: :running,
-        finish: :finished,
-        drop: :failed,
-        stop: :stopped
-      }.freeze
-
       class AgentPrivileges
         READ_WRITE_FILES  = 1
         READ_ONLY_GITLAB  = 2
@@ -90,10 +76,6 @@ module Ai
           READ_WRITE_FILES,
           READ_ONLY_GITLAB
         ].freeze
-      end
-
-      def self.target_status_for_event(status_event)
-        TARGET_STATUSES[status_event]
       end
 
       def only_known_agent_priviliges
@@ -175,23 +157,23 @@ module Ai
 
       state_machine :status, initial: :created do
         event :start do
-          transition created: ::Ai::DuoWorkflows::Workflow.target_status_for_event(:start)
+          transition created: :running
         end
 
         event :pause do
-          transition running: ::Ai::DuoWorkflows::Workflow.target_status_for_event(:pause)
+          transition running: :paused
         end
 
         event :require_input do
-          transition running: ::Ai::DuoWorkflows::Workflow.target_status_for_event(:require_input)
+          transition running: :input_required
         end
 
         event :require_plan_approval do
-          transition running: ::Ai::DuoWorkflows::Workflow.target_status_for_event(:require_plan_approval)
+          transition running: :plan_approval_required
         end
 
         event :require_tool_call_approval do
-          transition running: ::Ai::DuoWorkflows::Workflow.target_status_for_event(:require_tool_call_approval)
+          transition running: :tool_call_approval_required
         end
 
         event :resume do
@@ -200,15 +182,15 @@ module Ai
             :input_required,
             :plan_approval_required,
             :tool_call_approval_required
-          ] => ::Ai::DuoWorkflows::Workflow.target_status_for_event(:resume)
+          ] => :running
         end
 
         event :retry do
-          transition [:running, :stopped, :failed] => ::Ai::DuoWorkflows::Workflow.target_status_for_event(:retry)
+          transition [:running, :stopped, :failed] => :running
         end
 
         event :finish do
-          transition running: ::Ai::DuoWorkflows::Workflow.target_status_for_event(:finish)
+          transition running: :finished
         end
 
         event :drop do
@@ -219,7 +201,7 @@ module Ai
             :input_required,
             :plan_approval_required,
             :tool_call_approval_required
-          ] => ::Ai::DuoWorkflows::Workflow.target_status_for_event(:drop)
+          ] => :failed
         end
 
         event :stop do
@@ -230,7 +212,7 @@ module Ai
             :input_required,
             :plan_approval_required,
             :tool_call_approval_required
-          ] => ::Ai::DuoWorkflows::Workflow.target_status_for_event(:stop)
+          ] => :stopped
         end
 
         state :created, value: 0

@@ -312,7 +312,7 @@ describe('WorkItemNotes component', () => {
     it('renders system notes to the length of the response', async () => {
       await waitForPromises();
       expect(workItemNotesQueryHandler).toHaveBeenCalledWith({
-        after: undefined,
+        after: null,
         fullPath: 'test-path',
         iid: '1',
         pageSize: 20,
@@ -351,6 +351,7 @@ describe('WorkItemNotes component', () => {
           fullPath: 'test-path',
           iid: '1',
           pageSize: DEFAULT_PAGE_SIZE_NOTES,
+          after: null,
         });
 
         await nextTick();

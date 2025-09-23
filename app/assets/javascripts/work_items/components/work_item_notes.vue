@@ -155,6 +155,7 @@ export default {
       previewNote: null,
       workItemNotes: [],
       notesCached: null,
+      after: null,
     };
   },
   computed: {

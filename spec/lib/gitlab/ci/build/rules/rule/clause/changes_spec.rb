@@ -38,9 +38,9 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
       with_them do
         it { is_expected.to eq(satisfied) }
 
-        context 'when changes_changed_paths is disabled' do
+        context 'when ci_changes_changed_paths is disabled' do
           before do
-            stub_feature_flags(changes_changed_paths: false)
+            stub_feature_flags(ci_changes_changed_paths: false)
             allow(pipeline).to receive(:modified_paths).and_return(files.keys)
           end
 
@@ -88,16 +88,16 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
           .and_return({ max_files: 1 })
       end
 
-      context 'when changes_changed_paths is enabled' do
+      context 'when ci_changes_changed_paths is enabled' do
         before do
           # FF to use changed_paths gitaly api
-          stub_feature_flags(changes_changed_paths: true)
+          stub_feature_flags(ci_changes_changed_paths: true)
         end
 
         it { is_expected.to be_truthy }
       end
 
-      context 'when changes_changed_paths is disabled' do
+      context 'when ci_changes_changed_paths is disabled' do
         before do
           # Ensure diff limits are beneath the number of
           # changes made
@@ -105,7 +105,7 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
           allow(Gitlab::Git::DiffCollection.limits)
             .to receive(:default_limits)
             .and_return({ max_files: 1 })
-          stub_feature_flags(changes_changed_paths: false)
+          stub_feature_flags(ci_changes_changed_paths: false)
         end
 
         it { is_expected.to be_falsey }
@@ -148,9 +148,9 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
         end
 
         # verify behavior doesn't change when feature flag is disabled
-        context 'when changes_changed_paths is disabled' do
+        context 'when ci_changes_changed_paths is disabled' do
           before do
-            stub_feature_flags(changes_changed_paths: false)
+            stub_feature_flags(ci_changes_changed_paths: false)
           end
 
           it 'calls the #fnmatch? each time' do
@@ -181,9 +181,9 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
           end
 
           # verify behavior doesn't change when feature flag is disabled
-          context 'when changes_changed_paths is disabled' do
+          context 'when ci_changes_changed_paths is disabled' do
             before do
-              stub_feature_flags(changes_changed_paths: false)
+              stub_feature_flags(ci_changes_changed_paths: false)
             end
 
             it 'calls the #fnmatch? each time' do
@@ -207,9 +207,9 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
             call_twice
           end
 
-          context 'when changes_changed_paths is disabled' do
+          context 'when ci_changes_changed_paths is disabled' do
             before do
-              stub_feature_flags(changes_changed_paths: false)
+              stub_feature_flags(ci_changes_changed_paths: false)
             end
 
             it 'calls the #fnmatch? each time' do
@@ -233,9 +233,9 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
             call_twice
           end
 
-          context 'when changes_changed_paths is disabled' do
+          context 'when ci_changes_changed_paths is disabled' do
             before do
-              stub_feature_flags(changes_changed_paths: false)
+              stub_feature_flags(ci_changes_changed_paths: false)
             end
 
             it 'calls the #fnmatch? each time' do
@@ -265,9 +265,9 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
 
         it { is_expected.to be_falsey }
 
-        context 'when changes_changed_paths is disabled' do
+        context 'when ci_changes_changed_paths is disabled' do
           before do
-            stub_feature_flags(changes_changed_paths: false)
+            stub_feature_flags(ci_changes_changed_paths: false)
           end
 
           it { is_expected.to be_falsey }
@@ -280,9 +280,9 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
 
         it { is_expected.to be_truthy }
 
-        context 'when changes_changed_paths is disabled' do
+        context 'when ci_changes_changed_paths is disabled' do
           before do
-            stub_feature_flags(changes_changed_paths: false)
+            stub_feature_flags(ci_changes_changed_paths: false)
           end
 
           it { is_expected.to be_truthy }
@@ -328,9 +328,9 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
 
         it { is_expected.to be_truthy }
 
-        context 'when changes_changed_paths is disabled' do
+        context 'when ci_changes_changed_paths is disabled' do
           before do
-            stub_feature_flags(changes_changed_paths: false)
+            stub_feature_flags(ci_changes_changed_paths: false)
           end
 
           it { is_expected.to be_truthy }

@@ -110,11 +110,11 @@ RSpec.describe Gitlab::Ci::Config::External::Rules, feature_category: :pipeline_
 
           it_behaves_like 'with when: specified'
 
-          context 'when changes_changed_paths is disabled' do
+          context 'when ci_changes_changed_paths is disabled' do
             let(:modified_paths) { ['file.txt'] }
 
             before do
-              stub_feature_flags(changes_changed_paths: false)
+              stub_feature_flags(ci_changes_changed_paths: false)
               allow(pipeline).to receive(:modified_paths).and_return(modified_paths)
             end
 
@@ -127,11 +127,11 @@ RSpec.describe Gitlab::Ci::Config::External::Rules, feature_category: :pipeline_
 
           it { is_expected.to eq(false) }
 
-          context 'when changes_changed_paths is disabled' do
+          context 'when ci_changes_changed_paths is disabled' do
             let(:modified_paths) { ['README.md'] }
 
             before do
-              stub_feature_flags(changes_changed_paths: false)
+              stub_feature_flags(ci_changes_changed_paths: false)
               allow(pipeline).to receive(:modified_paths).and_return(modified_paths)
             end
 

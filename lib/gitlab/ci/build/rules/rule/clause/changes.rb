@@ -6,6 +6,10 @@ module Gitlab
       class Rules::Rule::Clause::Changes < Rules::Rule::Clause
         include Gitlab::Utils::StrongMemoize
 
+        # The maximum number of patterned glob comparisons that will be
+        # performed before the rule assumes that it has a match
+        CHANGES_MAX_PATTERN_COMPARISONS = 50_000
+
         def initialize(globs)
           @globs = globs
         end
@@ -28,6 +32,20 @@ module Gitlab
             compare_to_sha,
             expanded_globs.sort
           ]
+
+          comparison_count = modified_paths.size * expanded_globs.size
+          if comparison_count > CHANGES_MAX_PATTERN_COMPARISONS
+            Gitlab::AppJsonLogger.info(
+              class: self.class.name,
+              message: 'rules:changes pattern comparisons limit exceeded',
+              project_id: context.project&.id,
+              paths_size: modified_paths.size,
+              globs_size: expanded_globs.size,
+              comparisons: comparison_count
+            )
+            return true
+          end
+
           Gitlab::SafeRequestStore.fetch(cache_key) do
             match?(expanded_globs, modified_paths)
           end

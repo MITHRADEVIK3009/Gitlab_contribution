@@ -1,10 +1,10 @@
 ---
-name: changes_changed_paths
+name: ci_changes_changed_paths
 description:
 feature_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/433257
 introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/199608
 rollout_issue_url: https://gitlab.com/gitlab-org/gitlab/-/issues/561782
-milestone: '18.4'
+milestone: '18.5'
 group: group::pipeline authoring
 type: ops
 default_enabled: false

@@ -56,7 +56,7 @@ module Gitlab
 
       def changed_paths
         unless branch_updated?
-          raise Error, 'No path changes to compute'
+          raise ArgumentError, 'No path changes to compute'
         end
 
         strong_memoize(:changed_paths) do

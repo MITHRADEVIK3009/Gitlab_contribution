@@ -1381,7 +1381,7 @@ module Ci
       end
     end
 
-    # Returns the changed paths from Gitlay ChangedPaths RPC
+    # Returns the changed paths from Gitaly ChangedPaths RPC
     #
     # The returned value is
     # * Array: List of Gitlab::Git::ChangedPath objects

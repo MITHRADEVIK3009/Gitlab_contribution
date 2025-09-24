@@ -62,9 +62,8 @@ module Gitlab
 
           if compare_to_sha
             pipeline.modified_paths_since(compare_to_sha)
-          elsif Feature.enabled?(:changes_changed_paths, Project.actor_from_id(pipeline.project_id))
-            changed_paths = pipeline.changed_paths
-            changed_paths.map(&:path) if changed_paths && !changed_paths.empty?
+          elsif Feature.enabled?(:changes_changed_paths, pipeline.project)
+            pipeline.changed_paths&.map(&:path) || []
           else
             pipeline.modified_paths
           end

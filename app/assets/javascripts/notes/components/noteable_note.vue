@@ -24,7 +24,6 @@ import {
   getStartLineNumber,
   getEndLineNumber,
   getLineClasses,
-  commentLineOptions,
 } from './multiline_comment_utils';
 import NoteActions from './note_actions.vue';
 import NoteBody from './note_body.vue';
@@ -80,20 +79,10 @@ export default {
       required: false,
       default: false,
     },
-    diffLines: {
-      type: Array,
-      required: false,
-      default: null,
-    },
     discussionRoot: {
       type: Boolean,
       required: false,
       default: false,
-    },
-    discussionResolvePath: {
-      type: String,
-      required: false,
-      default: '',
     },
     isOverviewTab: {
       type: Boolean,
@@ -123,12 +112,11 @@ export default {
       isRequesting: false,
       isResolving: false,
       commentLineStart: {},
-      resolveAsThread: true,
     };
   },
   computed: {
     ...mapState(useLegacyDiffs, ['getDiffFileByHash']),
-    ...mapState(useNotes, ['targetNoteHash', 'getNoteableData', 'getUserData', 'commentsDisabled']),
+    ...mapState(useNotes, ['targetNoteHash', 'getNoteableData', 'getUserData']),
     isEditing: {
       get() {
         return this.note.isEditing ?? this.isEditingLocal;
@@ -228,10 +216,6 @@ export default {
 
       return this.line && this.startLineNumber !== this.endLineNumber;
     },
-    commentLineOptions() {
-      const lines = this.diffFile[INLINE_DIFF_LINES_KEY].length;
-      return commentLineOptions(lines, this.commentLineStart, this.line.line_code);
-    },
     diffFile() {
       let fileResolvedFromAvailableSource;
 
@@ -280,7 +264,6 @@ export default {
       'deleteNote',
       'removeNote',
       'updateNote',
-      'toggleResolveNote',
       'updateAssignees',
       'setSelectedCommentPositionHover',
     ]),
@@ -495,7 +478,6 @@ export default {
           :note-id="note.id"
           :is-internal-note="note.internal"
           :is-imported="note.imported"
-          :noteable-type="noteableType"
           :email-participant="note.external_author"
         >
           <template #note-header-info>

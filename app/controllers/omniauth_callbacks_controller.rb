@@ -431,11 +431,11 @@ class OmniauthCallbacksController < Devise::OmniauthCallbacksController
   end
 
   def handle_step_up_auth_for_admin_mode
-    handle_step_up_auth_for(::Gitlab::Auth::Oidc::StepUpAuthentication::STEP_UP_AUTH_SCOPE_ADMIN_MODE)
+    handle_step_up_auth_for(::Gitlab::Auth::Oidc::StepUpAuthentication::SCOPE_ADMIN_MODE)
   end
 
   def handle_step_up_auth_for_namespace
-    handle_step_up_auth_for(::Gitlab::Auth::Oidc::StepUpAuthentication::STEP_UP_AUTH_SCOPE_NAMESPACE)
+    handle_step_up_auth_for(::Gitlab::Auth::Oidc::StepUpAuthentication::SCOPE_NAMESPACE)
   end
 
   def handle_step_up_auth_for(scope)

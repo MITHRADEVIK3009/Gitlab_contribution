@@ -86,38 +86,56 @@ RSpec.describe Gitlab::Auth::Oidc::StepUpAuthBeforeRequestPhase, feature_categor
 
         expect(session).to eq(expected_session)
       end
+    end
 
-      context 'when feature flag :omniauth_step_up_auth_for_admin_mode is disabled' do
-        before do
-          stub_feature_flags(omniauth_step_up_auth_for_admin_mode: false)
-        end
+    context 'when feature flag :omniauth_step_up_auth_for_admin_mode is disabled' do
+      before do
+        stub_feature_flags(omniauth_step_up_auth_for_admin_mode: false)
+      end
 
-        it 'handles scopes correctly with admin_mode disabled' do
-          if step_up_auth_scope == 'admin_mode'
-            # Admin mode should not be processed when disabled
-            expect { call_middleware }.not_to change { session }
-          else
-            # Namespace and other scopes should still work
-            call_middleware
-            expect(session).to eq(expected_session)
-          end
+      let(:provider) { provider_step_up_auth_name }
+      let(:session) { {} }
+
+      context 'with admin_mode scope' do
+        let(:step_up_auth_scope) { 'admin_mode' }
+
+        it 'does not modify the session' do
+          expect { call_middleware }.not_to change { session }
         end
       end
 
-      context 'when feature flag :omniauth_step_up_auth_for_namespace is disabled' do
-        before do
-          stub_feature_flags(omniauth_step_up_auth_for_namespace: false)
-        end
+      context 'with namespace scope' do
+        let(:step_up_auth_scope) { 'namespace' }
 
-        it 'handles scopes correctly with namespace disabled' do
-          if step_up_auth_scope == 'namespace'
-            # Namespace should not be processed when disabled
-            expect { call_middleware }.not_to change { session }
-          else
-            # Admin mode and other scopes should still work
-            call_middleware
-            expect(session).to eq(expected_session)
-          end
+        it 'sets the session state to requested for namespace scope' do
+          call_middleware
+          expect(session).to eq(session_with_namespace_step_up_state_requested)
+        end
+      end
+    end
+
+    context 'when feature flag :omniauth_step_up_auth_for_namespace is disabled' do
+      before do
+        stub_feature_flags(omniauth_step_up_auth_for_namespace: false)
+      end
+
+      let(:provider) { provider_step_up_auth_name }
+      let(:session) { {} }
+
+      context 'with namespace scope' do
+        let(:step_up_auth_scope) { 'namespace' }
+
+        it 'does not modify the session' do
+          expect { call_middleware }.not_to change { session }
+        end
+      end
+
+      context 'with admin_mode scope' do
+        let(:step_up_auth_scope) { 'admin_mode' }
+
+        it 'sets the session state to requested for admin_mode scope' do
+          call_middleware
+          expect(session).to eq(session_with_step_up_state_requested)
         end
       end
     end

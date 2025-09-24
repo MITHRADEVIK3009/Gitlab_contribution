@@ -10,32 +10,32 @@ module Gitlab
       module StepUpAuthBeforeRequestPhase
         class << self
           def call(env)
-            return if current_user_from(env).blank?
+            requested_scope = request_param_step_up_auth_scope_from(env).to_sym
+            current_user = current_user_from(env)
 
-            return {} if requested_step_up_auth_scope_from(env).blank?
+            return if current_user.blank?
+            return if requested_scope.blank?
+            return unless requested_scope_allowed?(requested_scope)
 
-            return {} if requested_step_up_auth_scope_from(env).to_sym == :admin_mode &&
-              Feature.disabled?(:omniauth_step_up_auth_for_admin_mode, current_user_from(env))
+            return if requested_scope_admin_mode?(requested_scope) &&
+              Feature.disabled?(:omniauth_step_up_auth_for_admin_mode, current_user)
 
-            return {} if requested_step_up_auth_scope_from(env).to_sym == :namespace &&
-              Feature.disabled?(:omniauth_step_up_auth_for_namespace, current_user_from(env))
-
-            return unless allowed_step_up_auth_scope_from(env)
+            return if requested_scope_namespace?(requested_scope) &&
+              Feature.disabled?(:omniauth_step_up_auth_for_namespace, current_user)
 
             session = session_from(env)
-
             provider = current_provider_from(env)
+
             step_up_auth_flow =
               ::Gitlab::Auth::Oidc::StepUpAuthentication.build_flow(
                 session: session,
                 provider: provider,
-                scope: requested_step_up_auth_scope_from(env)
+                scope: requested_scope
               )
 
             # TODO: Integrate the state uuid in the step-up auth session.
             # Why? At the moment, there is a small security vulnerability
             # where simultaneous authentication requests could lead to privilege escalation, https://gitlab.com/gitlab-org/gitlab/-/issues/555349.
-
             return unless step_up_auth_flow.enabled_by_config?
 
             # This method will set the state to 'requested' in the session
@@ -44,9 +44,16 @@ module Gitlab
 
           private
 
-          def allowed_step_up_auth_scope_from(env)
-            ::Gitlab::Auth::Oidc::StepUpAuthentication::ALLOWED_SCOPES
-              .include?(request_param_step_up_auth_scope_from(env).to_sym)
+          def requested_scope_admin_mode?(scope)
+            scope == ::Gitlab::Auth::Oidc::StepUpAuthentication::SCOPE_ADMIN_MODE
+          end
+
+          def requested_scope_namespace?(scope)
+            scope == ::Gitlab::Auth::Oidc::StepUpAuthentication::SCOPE_NAMESPACE
+          end
+
+          def requested_scope_allowed?(scope)
+            ::Gitlab::Auth::Oidc::StepUpAuthentication::ALLOWED_SCOPES.include?(scope)
           end
 
           def current_user_from(env)
@@ -55,10 +62,6 @@ module Gitlab
 
           def current_provider_from(env)
             env['omniauth.strategy']&.name
-          end
-
-          def requested_step_up_auth_scope_from(env)
-            request_param_step_up_auth_scope_from(env)
           end
 
           def request_param_step_up_auth_scope_from(env)

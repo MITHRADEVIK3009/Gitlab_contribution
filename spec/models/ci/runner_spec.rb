@@ -1576,6 +1576,26 @@ RSpec.describe Ci::Runner, type: :model, factory_default: :keep, feature_categor
       it { is_expected.not_to start_with(described_class::CREATED_RUNNER_TOKEN_PREFIX) }
     end
 
+    context 'with custom instance prefix' do
+      let_it_be(:runner) { create(:ci_runner, registration_type: :authenticated_user) }
+
+      let_it_be(:instance_prefix) { 'instanceprefix' }
+
+      before do
+        stub_application_setting(instance_token_prefix: instance_prefix)
+        runner.reset_token!
+      end
+
+      specify { expect(runner.token).to start_with(instance_prefix) }
+
+      it 'starts with the token itself instead of the instance prefix' do
+        token_without_prefixes = runner.token.delete_prefix("#{instance_prefix}-")
+                                             .delete_prefix(described_class::CREATED_RUNNER_TOKEN_PREFIX)
+
+        expect(subject).to start_with(token_without_prefixes[0...described_class::RUNNER_SHORT_SHA_LENGTH])
+      end
+    end
+
     context 'when legacy token' do
       context 'with legacy partition prefix' do
         let_it_be(:runner) { create(:ci_runner, token: 't1_deadbeaf') }

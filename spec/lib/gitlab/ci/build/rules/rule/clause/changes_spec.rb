@@ -19,10 +19,6 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
         allow(pipeline).to receive(:changed_paths).and_return(changed_files)
       end
 
-      shared_examples 'its satisfied' do
-        it { is_expected.to eq(satisfied) }
-      end
-
       # rubocop:disable Layout/LineLength
       where(:case_name, :globs, :files, :satisfied) do
         'exact top-level match'      | { paths: ['Dockerfile'] }               | { 'Dockerfile' => '', 'Gemfile' => '' }            | true
@@ -40,14 +36,15 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
       # rubocop:enable Layout/LineLength
 
       with_them do
-        it_behaves_like 'its satisfied'
+        it { is_expected.to eq(satisfied) }
+
         context 'when changes_changed_paths is disabled' do
           before do
             stub_feature_flags(changes_changed_paths: false)
             allow(pipeline).to receive(:modified_paths).and_return(files.keys)
           end
 
-          it_behaves_like 'its satisfied'
+          it { is_expected.to eq(satisfied) }
         end
       end
     end
@@ -143,16 +140,12 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
         )
       end
 
-      shared_examples 'calls #fnmatch' do
+      context 'without a request store' do
         it 'calls the #fnmatch? each time' do
           expect_fnmatch_call_count(2)
 
           call_twice
         end
-      end
-
-      context 'without a request store' do
-        it_behaves_like 'calls #fnmatch'
 
         # verify behavior doesn't change when feature flag is disabled
         context 'when changes_changed_paths is disabled' do
@@ -160,7 +153,11 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
             stub_feature_flags(changes_changed_paths: false)
           end
 
-          it_behaves_like 'calls #fnmatch'
+          it 'calls the #fnmatch? each time' do
+            expect_fnmatch_call_count(2)
+
+            call_twice
+          end
         end
       end
 
@@ -177,7 +174,11 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
             described_class.new(globs.merge(compare_to: 'other')).satisfied_by?(pipeline, {})
           end
 
-          it_behaves_like 'calls #fnmatch'
+          it 'calls the #fnmatch? each time' do
+            expect_fnmatch_call_count(2)
+
+            call_twice
+          end
 
           # verify behavior doesn't change when feature flag is disabled
           context 'when changes_changed_paths is disabled' do
@@ -185,7 +186,11 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
               stub_feature_flags(changes_changed_paths: false)
             end
 
-            it_behaves_like 'calls #fnmatch'
+            it 'calls the #fnmatch? each time' do
+              expect_fnmatch_call_count(2)
+
+              call_twice
+            end
           end
         end
 
@@ -196,14 +201,22 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
             described_class.new(globs).satisfied_by?(pipeline, {})
           end
 
-          it_behaves_like 'calls #fnmatch'
+          it 'calls the #fnmatch? each time' do
+            expect_fnmatch_call_count(2)
+
+            call_twice
+          end
 
           context 'when changes_changed_paths is disabled' do
             before do
               stub_feature_flags(changes_changed_paths: false)
             end
 
-            it_behaves_like 'calls #fnmatch'
+            it 'calls the #fnmatch? each time' do
+              expect_fnmatch_call_count(2)
+
+              call_twice
+            end
           end
         end
 
@@ -214,14 +227,22 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
             described_class.new(globs).satisfied_by?(pipeline, {})
           end
 
-          it_behaves_like 'calls #fnmatch'
+          it 'calls the #fnmatch? each time' do
+            expect_fnmatch_call_count(2)
+
+            call_twice
+          end
 
           context 'when changes_changed_paths is disabled' do
             before do
               stub_feature_flags(changes_changed_paths: false)
             end
 
-            it_behaves_like 'calls #fnmatch'
+            it 'calls the #fnmatch? each time' do
+              expect_fnmatch_call_count(2)
+
+              call_twice
+            end
           end
         end
       end
@@ -239,24 +260,17 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
         allow(pipeline).to receive(:modified_paths).and_return(modified_paths)
       end
 
-      shared_examples 'truthy' do
-        it { is_expected.to be_truthy }
-      end
-
-      shared_examples 'falsey' do
-        it { is_expected.to be_falsey }
-      end
-
       context 'when context is nil' do
         let(:context) {}
 
-        it_behaves_like 'falsey'
+        it { is_expected.to be_falsey }
+
         context 'when changes_changed_paths is disabled' do
           before do
             stub_feature_flags(changes_changed_paths: false)
           end
 
-          it_behaves_like 'falsey'
+          it { is_expected.to be_falsey }
         end
       end
 
@@ -264,13 +278,14 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
         let(:changed_paths) { [] }
         let(:modified_paths) {}
 
-        it_behaves_like 'truthy'
+        it { is_expected.to be_truthy }
+
         context 'when changes_changed_paths is disabled' do
           before do
             stub_feature_flags(changes_changed_paths: false)
           end
 
-          it_behaves_like 'truthy'
+          it { is_expected.to be_truthy }
         end
       end
 
@@ -311,14 +326,14 @@ RSpec.describe Gitlab::Ci::Build::Rules::Rule::Clause::Changes, feature_category
           allow(context).to receive(:variables_hash_expanded).and_return({})
         end
 
-        it_behaves_like 'truthy'
+        it { is_expected.to be_truthy }
 
         context 'when changes_changed_paths is disabled' do
           before do
             stub_feature_flags(changes_changed_paths: false)
           end
 
-          it_behaves_like 'truthy'
+          it { is_expected.to be_truthy }
         end
       end
     end

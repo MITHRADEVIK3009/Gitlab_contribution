@@ -51,7 +51,6 @@ export const groupVirtualRegistry = {
               name: 'Maven upstream',
               description: 'Maven Central',
               username: '',
-              password: '',
               url: 'https://repo.maven.apache.org/maven2',
               registryUpstreams: [
                 {
@@ -69,7 +68,6 @@ export const groupVirtualRegistry = {
               name: 'Maven upstream 4',
               description: null,
               username: null,
-              password: null,
               url: 'https://repo.maven.apache.org/maven2',
               registryUpstreams: [
                 {
@@ -86,7 +84,6 @@ export const groupVirtualRegistry = {
               name: 'Maven upstream 4',
               description: null,
               username: null,
-              password: null,
               url: 'https://repo.maven.apache.org/maven2',
               registryUpstreams: [
                 {
@@ -103,7 +100,6 @@ export const groupVirtualRegistry = {
               name: 'Maven upstream 4',
               description: null,
               username: null,
-              password: null,
               url: 'https://repo.maven.apache.org/maven2',
               registryUpstreams: [
                 {

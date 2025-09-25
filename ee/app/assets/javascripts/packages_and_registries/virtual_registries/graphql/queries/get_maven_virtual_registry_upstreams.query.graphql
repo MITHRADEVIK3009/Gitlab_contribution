@@ -12,7 +12,6 @@ query getVirtualRegistryUpstreams($groupPath: ID!) {
           name
           description
           username
-          password
           url
           registryUpstreams {
             id

@@ -18,6 +18,7 @@ Usage: rake "gitlab:secrets_management:openbao:clone[/installation/dir]")
         binary_target_path = "#{args.dir}/bin/bao"
 
         arch_map = {
+          'aarch64' => 'arm64',
           'x86_64' => 'amd64'
         }
 
@@ -25,7 +26,8 @@ Usage: rake "gitlab:secrets_management:openbao:clone[/installation/dir]")
         checksums_sha256 = {
           'bao-darwin-arm64' => 'a6d3a0096593c1beb8a295a58d860299a96bfe523ee1be704b92df24cba5bba2',
           'bao-darwin-amd64' => '25fe6afef2b47a30cae14b9e611ff41d8eeb354a193e6a6e8916a257688d7f9c',
-          'bao-linux-amd64' => '0f64a82e2548947a4a94523ee153e63f65459ff9011fac0695be28cfe3da32f3'
+          'bao-linux-amd64' => '0f64a82e2548947a4a94523ee153e63f65459ff9011fac0695be28cfe3da32f3',
+          'bao-linux-arm64' => '75ddf8f21f1f35d78038fc99b373996213b1b1d2858840a41d27135192b13b1b'
         }
 
         os = Gem::Platform.local.os

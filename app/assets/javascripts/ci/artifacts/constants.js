@@ -77,3 +77,9 @@ export const METADATA_FILE_TYPE = 'METADATA';
 
 export const ARTIFACT_ROW_HEIGHT = 56;
 export const ARTIFACTS_SHOWN_WITHOUT_SCROLLING = 4;
+
+export const TOKEN_TITLE_PIPELINEIID = __('Pipeline iid');
+export const TOKEN_TYPE_PIPELINEIID = 'pipelineiid';
+export const OPERATOR_IS = '=';
+export const OPERATOR_IS_TEXT = __('is');
+export const OPERATORS_IS = [{ value: OPERATOR_IS, description: OPERATOR_IS_TEXT }];

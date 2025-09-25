@@ -45685,6 +45685,9 @@ msgstr ""
 msgid "Pipeline editor"
 msgstr ""
 
+msgid "Pipeline iid"
+msgstr ""
+
 msgid "Pipeline job"
 msgstr ""
 
@@ -63828,6 +63831,9 @@ msgid "There was a problem fetching milestones."
 msgstr ""
 
 msgid "There was a problem fetching namespaces."
+msgstr ""
+
+msgid "There was a problem fetching pipelines."
 msgstr ""
 
 msgid "There was a problem fetching project branches."

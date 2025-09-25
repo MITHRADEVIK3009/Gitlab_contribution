@@ -1043,4 +1043,29 @@ describe('JobArtifactsTable component', () => {
       });
     });
   });
+
+  describe('handleSearchUpdate with  filters', () => {
+    it('updates filters, modifies URL, and refetches Apollo query with all filter values', async () => {
+      createComponent();
+
+      const refetchSpy = jest.spyOn(wrapper.vm.$apollo.queries.jobArtifacts, 'refetch');
+
+      const filters = {
+        pipelineIid: '123',
+      };
+
+      await wrapper.vm.handleSearchUpdate(filters);
+
+      expect(wrapper.vm.isSearchTriggered).toBe(true);
+      expect(wrapper.vm.filters).toEqual(filters);
+      expect(refetchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          projectPath: 'project/path',
+          pipelineIid: '123',
+        }),
+      );
+
+      refetchSpy.mockRestore();
+    });
+  });
 });

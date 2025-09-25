@@ -52,6 +52,7 @@ import JobCheckbox from './job_checkbox.vue';
 import ArtifactsBulkDelete from './artifacts_bulk_delete.vue';
 import BulkDeleteModal from './bulk_delete_modal.vue';
 import ArtifactsTableRowDetails from './artifacts_table_row_details.vue';
+import JobArtifactFilteredSearchBar from './job_artifact_filtered_search_bar.vue';
 
 const INITIAL_PAGINATION_STATE = {
   currentPage: INITIAL_CURRENT_PAGE,
@@ -81,6 +82,7 @@ export default {
     ArtifactsBulkDelete,
     BulkDeleteModal,
     ArtifactsTableRowDetails,
+    JobArtifactFilteredSearchBar,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
@@ -131,6 +133,8 @@ export default {
       jobArtifactsToDelete: [],
       isBulkDeleting: false,
       page: INITIAL_CURRENT_PAGE,
+      isSearchTriggered: false,
+      filters: {},
     };
   },
   computed: {
@@ -212,6 +216,27 @@ export default {
     window.removeEventListener('popstate', this.updateQueryParamsFromUrl);
   },
   methods: {
+    handleSearchUpdate(filters) {
+      this.isSearchTriggered = true;
+      this.filters = filters;
+
+      const params = {
+        pipelineIid: filters.pipelineIid || undefined,
+      };
+
+      updateHistory({
+        url: setUrlParams(params),
+      });
+
+      this.$apollo.queries.jobArtifacts.refetch({
+        ...this.queryVariables,
+        pipelineIid: this.filters.pipelineIid,
+      });
+    },
+    handleClear(value) {
+      this.isSearchTriggered = value;
+      this.filters = {};
+    },
     updateQueryParamsFromUrl() {
       this.page = Number(getParameterByName('page')) || INITIAL_CURRENT_PAGE;
     },
@@ -457,6 +482,7 @@ export default {
       @primary="onConfirmBulkDelete"
       @hidden="handleBulkDeleteModalHidden"
     />
+    <job-artifact-filtered-search-bar @update="handleSearchUpdate" @clear="handleClear" />
     <gl-table
       :items="jobArtifacts"
       :fields="fields"

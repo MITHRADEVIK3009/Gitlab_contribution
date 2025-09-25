@@ -1,0 +1,14 @@
+query getJobArtifactsPipelineIid($projectPath: ID!, $pipelineIid: String) {
+  project(fullPath: $projectPath) {
+    id
+    jobs(pipelineIid: $pipelineIid) {
+      nodes {
+        id
+        pipeline {
+          id
+          iid
+        }
+      }
+    }
+  }
+}

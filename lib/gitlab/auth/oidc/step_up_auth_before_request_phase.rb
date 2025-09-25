@@ -15,7 +15,6 @@ module Gitlab
 
             return if current_user.blank?
             return if requested_scope.blank?
-            return unless requested_scope_allowed?(requested_scope)
 
             return if requested_scope_admin_mode?(requested_scope) &&
               Feature.disabled?(:omniauth_step_up_auth_for_admin_mode, current_user)
@@ -50,10 +49,6 @@ module Gitlab
 
           def requested_scope_namespace?(scope)
             scope == ::Gitlab::Auth::Oidc::StepUpAuthentication::SCOPE_NAMESPACE
-          end
-
-          def requested_scope_allowed?(scope)
-            ::Gitlab::Auth::Oidc::StepUpAuthentication::ALLOWED_SCOPES.include?(scope)
           end
 
           def current_user_from(env)

@@ -186,8 +186,11 @@ module Gitlab
               &.flat_map do |provider, step_up_auth_object|
                 step_up_auth_object.map do |step_up_auth_scope, _|
                   build_flow(provider: provider, session: session, scope: step_up_auth_scope)
+                rescue ArgumentError => e
+                  Gitlab::AppLogger.error("Error building step-up authentication flow: #{e.message}")
                 end
               end
+              &.compact
           end
         end
       end

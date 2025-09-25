@@ -68,8 +68,6 @@ RSpec.describe Gitlab::Auth::Oidc::StepUpAuthBeforeRequestPhase, feature_categor
       ref(:provider_step_up_auth_name) | 'namespace'   | { 'other_session_key' => 'other_session_value' }                                                      | lazy { session.deep_merge(session_with_namespace_step_up_state_requested) }
 
       # invalid scope tests
-      ref(:provider_step_up_auth_name) | 'other_scope' | {}                                                                                                    | {}
-      ref(:provider_step_up_auth_name) | 'other_scope' | ref(:session_with_step_up_state_requested)                                                            | ref(:session_with_step_up_state_requested)
       ref(:provider_step_up_auth_name) | ''            | {}                                                                                                    | {}
       ref(:provider_step_up_auth_name) | nil           | {}                                                                                                    | {}
       'other_provider'                 | 'admin_mode'  | {}                                                                                                    | {}
@@ -85,6 +83,16 @@ RSpec.describe Gitlab::Auth::Oidc::StepUpAuthBeforeRequestPhase, feature_categor
         call_middleware
 
         expect(session).to eq(expected_session)
+      end
+    end
+
+    context 'when invalid scope is given' do
+      let(:provider) { provider_step_up_auth_name }
+      let(:session) { {} }
+      let(:step_up_auth_scope) { 'other_scope' }
+
+      it 'does not modify the session' do
+        expect { call_middleware }.to raise_error(ArgumentError)
       end
     end
 

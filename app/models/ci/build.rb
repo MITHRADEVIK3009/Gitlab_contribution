@@ -455,6 +455,22 @@ module Ci
       left_joins(:job_definition_instance).limit(1).pick(:job_id).present?
     end
 
+    def self.by_project_and_pipeline_iid(project_id, iid)
+      pipeline = Ci::Pipeline.find_by(project_id: project_id, iid: iid)
+      return none unless pipeline
+
+      where(
+        type: 'Ci::Build',
+        project_id: project_id,
+        partition_id: pipeline.partition_id
+      ).where(
+        Ci::Pipeline.where(
+          'p_ci_pipelines.project_id = ? AND p_ci_pipelines.iid = ? AND p_ci_pipelines.id = p_ci_builds.commit_id AND p_ci_pipelines.partition_id = p_ci_builds.partition_id',
+          project_id, iid
+        ).arel.exists
+      )
+    end
+
     def needs_maintainer_role_for_artifact_access?
       return false if job_artifacts_archive.nil?
 

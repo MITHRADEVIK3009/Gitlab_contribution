@@ -73677,6 +73677,9 @@ msgstr ""
 msgid "WorkItem| %{workItemType}s closed"
 msgstr ""
 
+msgid "WorkItem| Toggle disable"
+msgstr ""
+
 msgid "WorkItem|%{count} items currently use the status '%{status}'. Select a new status for these items."
 msgstr ""
 

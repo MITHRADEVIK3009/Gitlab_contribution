@@ -28,6 +28,7 @@ import animateMixin from '../mixins/animate';
 import {
   convertDescriptionWithNewSort,
   deleteTaskListItem,
+  toggleTaskListItem,
   extractTaskTitleAndDescription,
   insertNextToTaskListItemText,
 } from '../utils';
@@ -144,12 +145,14 @@ export default {
   mounted() {
     eventHub.$on('convert-task-list-item', this.convertTaskListItem);
     eventHub.$on('delete-task-list-item', this.deleteTaskListItem);
+    eventHub.$on('toggle-task-list-item', this.toggleTaskListItem);
 
     this.renderGFM();
   },
   beforeDestroy() {
     eventHub.$off('convert-task-list-item', this.convertTaskListItem);
     eventHub.$off('delete-task-list-item', this.deleteTaskListItem);
+    eventHub.$off('toggle-task-list-item', this.toggleTaskListItem);
 
     this.removeAllPointerEventListeners();
   },
@@ -286,10 +289,15 @@ export default {
       const { newDescription } = deleteTaskListItem(this.descriptionText, sourcepos);
       this.$emit('saveDescription', newDescription);
     },
+    toggleTaskListItem({ id, sourcepos }) {
+      if (this.issueId !== id) {
+        return;
+      }
+      const { newDescription } = toggleTaskListItem(this.descriptionText, sourcepos);
+      this.$emit('saveDescription', newDescription);
+    },
     renderTaskListItemActions() {
-      const taskListItems = this.$el.querySelectorAll?.(
-        '.task-list-item:not(.inapplicable, table .task-list-item)',
-      );
+      const taskListItems = this.$el.querySelectorAll?.('.task-list-item');
 
       taskListItems?.forEach((item) => {
         const dropdown = this.createTaskListItemActions();

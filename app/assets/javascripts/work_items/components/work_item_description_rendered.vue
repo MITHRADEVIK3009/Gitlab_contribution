@@ -10,6 +10,7 @@ import { InternalEvents } from '~/tracking';
 import {
   convertDescriptionWithNewSort,
   deleteTaskListItem,
+  toggleTaskListItem,
   extractTaskTitleAndDescription,
   insertNextToTaskListItemText,
 } from '~/issues/show/utils';
@@ -133,6 +134,7 @@ export default {
   async mounted() {
     eventHub.$on('convert-task-list-item', this.convertTaskListItem);
     eventHub.$on('delete-task-list-item', this.deleteTaskListItem);
+    eventHub.$on('toggle-task-list-item', this.toggleTaskListItem);
     window.addEventListener('hashchange', (e) => this.truncateOrScrollToAnchor(e));
 
     await this.$nextTick();
@@ -141,6 +143,7 @@ export default {
   beforeDestroy() {
     eventHub.$off('convert-task-list-item', this.convertTaskListItem);
     eventHub.$off('delete-task-list-item', this.deleteTaskListItem);
+    eventHub.$off('toggle-task-list-item', this.toggleTaskListItem);
     window.removeEventListener('hashchange', this.truncateOrScrollToAnchor);
     this.removeAllPointerEventListeners();
   },
@@ -235,9 +238,7 @@ export default {
       });
     },
     renderTaskListItemActions() {
-      const taskListItems = this.$el.querySelectorAll?.(
-        '.task-list-item:not(.inapplicable, table .task-list-item)',
-      );
+      const taskListItems = this.$el.querySelectorAll?.('.task-list-item');
 
       taskListItems?.forEach((listItem) => {
         const dropdown = this.createTaskListItemActions();
@@ -314,6 +315,13 @@ export default {
         return;
       }
       const { newDescription } = deleteTaskListItem(this.descriptionText, sourcepos);
+      this.$emit('descriptionUpdated', newDescription);
+    },
+    toggleTaskListItem({ id, sourcepos }) {
+      if (this.workItemId !== id) {
+        return;
+      }
+      const { newDescription } = toggleTaskListItem(this.descriptionText, sourcepos);
       this.$emit('descriptionUpdated', newDescription);
     },
     handleWorkItemCreated() {

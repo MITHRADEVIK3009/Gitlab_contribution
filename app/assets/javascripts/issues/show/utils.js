@@ -189,6 +189,21 @@ export const deleteTaskListItem = (description, sourcepos) => {
   };
 };
 
+export const toggleTaskListItem = (description, sourcepos) => {
+  const descriptionLines = description.split(NEWLINE);
+  const startIndex = getSourceposRows(sourcepos)[0];
+
+  if (descriptionLines[startIndex].includes('[ ]')) {
+    descriptionLines[startIndex] = descriptionLines[startIndex].replace('[ ]', '[~]');
+  } else if (descriptionLines[startIndex].includes('[~]')) {
+    descriptionLines[startIndex] = descriptionLines[startIndex].replace('[~]', '[ ]');
+  }
+
+  return {
+    newDescription: descriptionLines.join(NEWLINE),
+  };
+};
+
 /**
  * Given a title and description for a task:
  *

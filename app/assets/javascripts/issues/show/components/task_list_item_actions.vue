@@ -32,6 +32,9 @@ export default {
     deleteTaskListItem() {
       eventHub.$emit('delete-task-list-item', this.eventPayload());
     },
+    toggleTaskListItem() {
+      eventHub.$emit('toggle-task-list-item', this.eventPayload());
+    },
     eventPayload() {
       return {
         id: this.id,
@@ -62,6 +65,15 @@ export default {
     >
       <template #list-item>
         {{ s__('WorkItem|Convert to child item') }}
+      </template>
+    </gl-disclosure-dropdown-item>
+    <gl-disclosure-dropdown-item
+      class="!gl-ml-2"
+      data-testid="disable"
+      @action="toggleTaskListItem"
+    >
+      <template #list-item>
+        {{ s__('WorkItem| Toggle disable') }}
       </template>
     </gl-disclosure-dropdown-item>
     <gl-disclosure-dropdown-item

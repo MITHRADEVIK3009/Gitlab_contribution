@@ -344,7 +344,7 @@ module Gitlab
                                  when Issue.name
                                    Feature.enabled?(:search_work_item_queries_notes, current_user)
                                  else
-                                   False
+                                   false
                                  end
 
         if !::Gitlab::Saas.feature_available?(:advanced_search) && search_feature_enabled

@@ -95,6 +95,23 @@ export default {
       update({ project: { jobs: { nodes = [], pageInfo = {} } = {} } }) {
         this.pageInfo = pageInfo;
 
+        const fileTypeCounts = {};
+        nodes.forEach((jobNodefile) => {
+          jobNodefile.artifacts.nodes.forEach((artifact) => {
+            const fileType = artifact.fileType?.toLowerCase();
+            if (fileType) {
+              fileTypeCounts[fileType] = (fileTypeCounts[fileType] || 0) + 1;
+            }
+          });
+        });
+
+        this.fileTypeCounts = fileTypeCounts;
+        const totalArtifactCount = Object.values(fileTypeCounts).reduce(
+          (sum, count) => sum + count,
+          0,
+        );
+        this.$emit('artifact-count-update', totalArtifactCount);
+
         const jobNodes = nodes
           .map(mapArchivesToJobNodes)
           .map(mapBooleansToJobNodes)
@@ -131,6 +148,7 @@ export default {
       jobArtifactsToDelete: [],
       isBulkDeleting: false,
       page: INITIAL_CURRENT_PAGE,
+      fileTypeCounts: {},
     };
   },
   computed: {

@@ -1043,4 +1043,32 @@ describe('JobArtifactsTable component', () => {
       });
     });
   });
+
+  describe('artifacts total files count', () => {
+    it('emits total artifact count and calculates fileTypeCounts correctly', async () => {
+      createComponent();
+
+      await waitForPromises();
+
+      const expectedFileTypeCounts = {};
+
+      getJobArtifactsResponse.data.project.jobs.nodes.forEach((jobNode) => {
+        jobNode.artifacts.nodes.forEach((artifact) => {
+          const fileType = artifact.fileType?.toLowerCase();
+          if (fileType) {
+            expectedFileTypeCounts[fileType] = (expectedFileTypeCounts[fileType] || 0) + 1;
+          }
+        });
+      });
+
+      const emitted = wrapper.emitted('artifact-count-update');
+
+      expect(emitted).toBeDefined();
+      expect(emitted[0][0]).toBe(
+        Object.values(expectedFileTypeCounts).reduce((sum, count) => sum + count, 0),
+      );
+
+      expect(wrapper.vm.fileTypeCounts).toEqual(expectedFileTypeCounts);
+    });
+  });
 });

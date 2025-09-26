@@ -135,7 +135,7 @@ export default {
       @submit="submit"
     >
       <template #input(description)="{ id, input, value, validation }">
-        <gl-form-textarea :id="id" :value="value" @input="input" :state="validation.state" />
+        <gl-form-textarea :id="id" :value="value" :state="validation.state" @input="input" />
       </template>
 
       <template #group(expiresAt)-description>

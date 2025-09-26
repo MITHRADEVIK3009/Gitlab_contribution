@@ -98,6 +98,10 @@ export default {
     },
     description: {
       label: s__('AccessTokens|Description'),
+      validators: [formValidators.factory(
+        s__('AccessTokens|Description is too long (maximum is 255 characters).'),
+        (val) => val.length <= 255,
+      )],
       groupAttrs: {
         optional: true,
         'optional-text': __('(optional)'),
@@ -130,8 +134,8 @@ export default {
       :fields="$options.fields"
       @submit="submit"
     >
-      <template #input(description)="{ id, input, value }">
-        <gl-form-textarea :id="id" :value="value" @input="input" />
+      <template #input(description)="{ id, input, value, validation }">
+        <gl-form-textarea :id="id" :value="value" @input="input" :state="validation.state" />
       </template>
 
       <template #group(expiresAt)-description>

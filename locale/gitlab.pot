@@ -11114,6 +11114,18 @@ msgstr ""
 msgid "Boards|Failed to delete board. Please try again."
 msgstr ""
 
+msgid "Boards|Item is already at the end of the list"
+msgstr ""
+
+msgid "Boards|Item is already at the start of the list"
+msgstr ""
+
+msgid "Boards|Item moved to end of list"
+msgstr ""
+
+msgid "Boards|Item moved to start of list"
+msgstr ""
+
 msgid "Boards|Items"
 msgstr ""
 
@@ -11132,21 +11144,6 @@ msgstr ""
 msgid "Boards|Move to start of list"
 msgstr ""
 
-msgid "Boards|Item is already at the start of the list"
-msgstr ""
-
-msgid "Boards|Item is already at the end of the list"
-msgstr ""
-
-msgid "Boards|Item moved to start of list"
-msgstr ""
-
-msgid "Boards|Item moved to end of list"
-msgstr ""
-
-msgid "Boards|Undo"
-msgstr ""
-
 msgid "Boards|No cadence matches current iteration filter"
 msgstr ""
 
@@ -11160,6 +11157,9 @@ msgid "Boards|Some of your boards are hidden, add a license to see them again."
 msgstr ""
 
 msgid "Boards|Switch board"
+msgstr ""
+
+msgid "Boards|Undo"
 msgstr ""
 
 msgid "Boards|Weight"

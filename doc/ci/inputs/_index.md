@@ -62,6 +62,12 @@ can be passed to the configuration file.
 Use the `$[[ inputs.input-id ]]` interpolation format outside the header section to declare where to use
 the inputs.
 
+{{< alert type="warning" >}}
+**Required:** If the file that defines `spec:inputs` also contains job definitions, add a YAML document
+separator (`---`) after the header. Without the separator, GitLab treats `spec:` as a normal key (not as header
+metadata), and inputs are not recognized.
+{{< /alert >}}
+
 For example:
 
 ```yaml

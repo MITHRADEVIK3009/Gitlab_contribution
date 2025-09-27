@@ -105,7 +105,7 @@ export default {
       dragCancelled: false,
       hasMadeDrawerAttempt: false,
       lastBoardMovement: null,
-      toastList: []
+      toastList: [],
     };
   },
   apollo: {
@@ -578,7 +578,7 @@ export default {
       try {
         this.lastBoardMovement = {
           item,
-          index: oldIndex
+          index: oldIndex,
         };
         await this.$apollo.mutate({
           mutation: listIssuablesQueries[this.issuableType].moveMutation,
@@ -612,7 +612,8 @@ export default {
               cache,
             });
             if (positionInList !== -1 || this.listItemsCount <= this.boardListItems.length) {
-              const newIndex = positionInList === -1 ? this.boardListItems.length - 1 : positionInList;
+              const newIndex =
+                positionInList === -1 ? this.boardListItems.length - 1 : positionInList;
               addItemToList({
                 query: listIssuablesQueries[this.issuableType].query,
                 variables: { ...this.listQueryVariables, id: this.currentList.id },
@@ -625,9 +626,9 @@ export default {
             }
           },
         });
-        if(oldIndex !== undefined) {
-          if(this.toastList.length) {
-            this.toastList.forEach(toast => toast.hide());
+        if (oldIndex !== undefined) {
+          if (this.toastList.length) {
+            this.toastList.forEach((toast) => toast.hide());
             this.toastList = [];
           }
           const currentToast = this.$toast.show(

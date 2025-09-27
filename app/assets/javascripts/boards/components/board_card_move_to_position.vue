@@ -58,6 +58,7 @@ export default {
       });
       /** in case it is the first in the list don't call any action/mutation * */
       if (this.isFirstItemInList) {
+        this.$toast.show(this.$options.i18n.alreadyAtStart);
         return;
       }
       this.moveToPosition({
@@ -70,6 +71,7 @@ export default {
       });
       /** in case it is the last in the list don't call any action/mutation * */
       if (this.isLastItemInList) {
+        this.$toast.show(this.$options.i18n.alreadyAtEnd);
         return;
       }
       this.moveToPosition({
@@ -89,6 +91,8 @@ export default {
   },
   i18n: {
     moveCardText: s__('Boards|Card options'),
+    alreadyAtStart: s__('Boards|Item is already at the start of the list'),
+    alreadyAtEnd: s__('Boards|Item is already at the end of the list'),
   },
 };
 </script>

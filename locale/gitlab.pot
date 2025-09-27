@@ -11132,6 +11132,21 @@ msgstr ""
 msgid "Boards|Move to start of list"
 msgstr ""
 
+msgid "Boards|Item is already at the start of the list"
+msgstr ""
+
+msgid "Boards|Item is already at the end of the list"
+msgstr ""
+
+msgid "Boards|Item moved to start of list"
+msgstr ""
+
+msgid "Boards|Item moved to end of list"
+msgstr ""
+
+msgid "Boards|Undo"
+msgstr ""
+
 msgid "Boards|No cadence matches current iteration filter"
 msgstr ""
 

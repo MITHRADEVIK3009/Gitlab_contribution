@@ -41,6 +41,9 @@ export default {
     loadingMoreBoardItems: __('Loading more'),
     showingAllIssues: __('Showing all issues'),
     showingAllEpics: __('Showing all epics'),
+    cardMovedToStart: s__('Boards|Item moved to start of list'),
+    undo: s__('Boards|Undo'),
+    cardMovedToEnd: s__('Boards|Item moved to end of list'),
   },
   components: {
     BoardCard,
@@ -101,6 +104,8 @@ export default {
       updateIssueOrderInProgress: false,
       dragCancelled: false,
       hasMadeDrawerAttempt: false,
+      lastBoardMovement: null,
+      toastList: []
     };
   },
   apollo: {
@@ -571,6 +576,10 @@ export default {
     },
     async moveToPosition(positionInList, oldIndex, item) {
       try {
+        this.lastBoardMovement = {
+          item,
+          index: oldIndex
+        };
         await this.$apollo.mutate({
           mutation: listIssuablesQueries[this.issuableType].moveMutation,
           variables: {
@@ -602,8 +611,8 @@ export default {
               issuableType: this.issuableType,
               cache,
             });
-            if (positionInList === 0 || this.listItemsCount <= this.boardListItems.length) {
-              const newIndex = positionInList === 0 ? 0 : this.boardListItems.length - 1;
+            if (positionInList !== -1 || this.listItemsCount <= this.boardListItems.length) {
+              const newIndex = positionInList === -1 ? this.boardListItems.length - 1 : positionInList;
               addItemToList({
                 query: listIssuablesQueries[this.issuableType].query,
                 variables: { ...this.listQueryVariables, id: this.currentList.id },
@@ -616,6 +625,28 @@ export default {
             }
           },
         });
+        if(oldIndex !== undefined) {
+          if(this.toastList.length) {
+            this.toastList.forEach(toast => toast.hide());
+            this.toastList = [];
+          }
+          const currentToast = this.$toast.show(
+            positionInList === 0
+              ? this.$options.i18n.cardMovedToStart
+              : this.$options.i18n.cardMovedToEnd,
+            {
+              autoHideDelay: 3000,
+              action: {
+                text: this.$options.i18n.undo,
+                onClick: (e, toast) => {
+                  toast.hide();
+                  this.undoLastBoardMovement();
+                },
+              },
+            },
+          );
+          this.toastList.push(currentToast);
+        }
       } catch (error) {
         setError({
           error,
@@ -628,6 +659,14 @@ export default {
         });
       }
     },
+
+    async undoLastBoardMovement() {
+      if (!this.lastBoardMovement) return;
+      const { item, index } = this.lastBoardMovement;
+      this.lastBoardMovement = null;
+      await this.moveToPosition(index, undefined, item);
+    },
+
     async addListItem(input) {
       this.$emit('toggleNewForm');
       this.addItemToListInProgress = true;

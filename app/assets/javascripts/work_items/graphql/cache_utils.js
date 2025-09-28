@@ -240,26 +240,44 @@ export const addHierarchyChildren = ({ cache, id, workItem, childrenIds }) => {
 };
 
 export const removeHierarchyChild = ({ cache, id, workItem }) => {
-  const queryArgs = {
-    query: getWorkItemTreeQuery,
-    variables: { id },
-  };
-  const sourceData = cache.readQuery(queryArgs);
+  const workItemCacheId = cache.identify({ __typename: 'WorkItem', id });
 
-  if (!sourceData) {
-    return;
-  }
+  cache.modify({
+    id: workItemCacheId,
+    fields: {
+      widgets(existingWidgets = [], { readField, toReference }) {
+        return existingWidgets.map((widgetRef) => {
+          if (readField('__typename', widgetRef) !== 'WorkItemWidgetHierarchy') {
+            return widgetRef;
+          }
 
-  cache.writeQuery({
-    ...queryArgs,
-    data: produce(sourceData, (draftState) => {
-      const widget = findHierarchyWidget(draftState?.workItem);
-      const children = findHierarchyWidgetChildren(draftState?.workItem);
-      const index = children.findIndex((child) => child.id === workItem.id);
-      if (index >= 0) children.splice(index, 1);
-      widget.hasChildren = children?.length > 0;
-      widget.count = children?.length || 0;
-    }),
+          const existingChildrenConn = readField('children', widgetRef) || {};
+          const existingNodes = existingChildrenConn.nodes || [];
+
+          // Remove the child by its __ref
+          const childRefToRemove = toReference({
+            // eslint-disable-next-line no-underscore-dangle
+            __typename: workItem.__typename || 'WorkItem',
+            id: workItem.id,
+          });
+          const filteredNodes = existingNodes.filter(
+            (node) =>
+              // eslint-disable-next-line no-underscore-dangle
+              readField('id', node) !== workItem.id && node.__ref !== childRefToRemove?.__ref,
+          );
+
+          return {
+            ...widgetRef,
+            children: {
+              ...existingChildrenConn,
+              nodes: filteredNodes,
+            },
+            hasChildren: filteredNodes.length > 0,
+            count: filteredNodes.length,
+          };
+        });
+      },
+    },
   });
 };
 

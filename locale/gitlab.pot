@@ -11114,16 +11114,16 @@ msgstr ""
 msgid "Boards|Failed to delete board. Please try again."
 msgstr ""
 
-msgid "Boards|Item is already at the end of the list"
+msgid "Boards|Item is already at the end of the list."
 msgstr ""
 
-msgid "Boards|Item is already at the start of the list"
+msgid "Boards|Item is already at the start of the list."
 msgstr ""
 
-msgid "Boards|Item moved to end of list"
+msgid "Boards|Item moved to end of list."
 msgstr ""
 
-msgid "Boards|Item moved to start of list"
+msgid "Boards|Item moved to start of list."
 msgstr ""
 
 msgid "Boards|Items"

@@ -39,6 +39,7 @@ function createComponent(options = {}) {
     data = {},
     listeners = {},
   } = options;
+
   return mount(projectToken, {
     apolloProvider: mockApollo,
     propsData: {
@@ -66,7 +67,6 @@ describe('ProjectToken', () => {
   let wrapper;
 
   const findBaseToken = () => wrapper.findComponent(BaseToken);
-  // const findSuggestions = () => wrapper.findAllComponents(GlFilteredSearchSuggestion);
 
   beforeEach(() => {
     mock = new MockAdapter(axios);
@@ -106,7 +106,7 @@ describe('ProjectToken', () => {
               fetchProjects: jest.fn().mockResolvedValue(mockProjectResponse),
             },
           });
-          return triggerFetchProjects(searchTerm);
+          triggerFetchProjects(searchTerm);
         });
 
         it('calls `fetchProjects` with provided searchTerm param', () => {

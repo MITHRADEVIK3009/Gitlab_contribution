@@ -145,7 +145,6 @@ export default {
         !this.isTokenEnabled
       );
     },
-
     isGroupTokenVisible() {
       return (
         this.groupTokenPreselected ||
@@ -153,7 +152,6 @@ export default {
         !this.isTokenEnabled
       );
     },
-
     searchTokens() {
       const preloadedUsers = [];
       if (gon.current_user_id) {

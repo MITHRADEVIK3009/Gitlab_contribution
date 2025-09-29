@@ -39,6 +39,7 @@ function createComponent(options = {}) {
     data = {},
     listeners = {},
   } = options;
+
   return mount(groupToken, {
     apolloProvider: mockApollo,
     propsData: {
@@ -66,7 +67,6 @@ describe('GroupToken', () => {
   let wrapper;
 
   const findBaseToken = () => wrapper.findComponent(BaseToken);
-  // const findSuggestions = () => wrapper.findAllComponents(GlFilteredSearchSuggestion);
 
   beforeEach(() => {
     mock = new MockAdapter(axios);

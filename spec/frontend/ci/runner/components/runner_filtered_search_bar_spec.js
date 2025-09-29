@@ -189,7 +189,7 @@ describe('RunnerList', () => {
     await nextTick();
 
     const inputs = wrapper.emitted('token-complete');
-    expect(inputs[inputs.length - 1][0]).toEqual(mockProjectFilter);
+    expect(inputs.at(-1)[0]).toEqual(mockProjectFilter);
   });
 
   it('when the user deletes a token, "token-destroy" is emitted', async () => {

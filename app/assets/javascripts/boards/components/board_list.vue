@@ -41,9 +41,9 @@ export default {
     loadingMoreBoardItems: __('Loading more'),
     showingAllIssues: __('Showing all issues'),
     showingAllEpics: __('Showing all epics'),
-    cardMovedToStart: s__('Boards|Item moved to start of list'),
+    cardMovedToStart: s__('Boards|Item moved to start of list.'),
     undo: s__('Boards|Undo'),
-    cardMovedToEnd: s__('Boards|Item moved to end of list'),
+    cardMovedToEnd: s__('Boards|Item moved to end of list.'),
   },
   components: {
     BoardCard,

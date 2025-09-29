@@ -91,8 +91,8 @@ export default {
   },
   i18n: {
     moveCardText: s__('Boards|Card options'),
-    alreadyAtStart: s__('Boards|Item is already at the start of the list'),
-    alreadyAtEnd: s__('Boards|Item is already at the end of the list'),
+    alreadyAtStart: s__('Boards|Item is already at the start of the list.'),
+    alreadyAtEnd: s__('Boards|Item is already at the end of the list.'),
   },
 };
 </script>

@@ -212,7 +212,7 @@ export default {
     <errors-alert
       v-if="formErrors.length && showFormErrors"
       class="gl-mt-5"
-      :scrollOnError="false"
+      :scroll-on-error="false"
       :title="s__('AccessTokens|The form contains the following error:')"
       :errors="formErrors"
       @dismiss="showFormErrors = false"

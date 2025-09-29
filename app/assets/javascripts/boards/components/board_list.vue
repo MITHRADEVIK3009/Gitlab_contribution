@@ -456,6 +456,7 @@ export default {
         newIndex,
       ).finally(() => {
         this.updateIssueOrderInProgress = false;
+        this.clearAllToasts();
       });
     },
     /**
@@ -576,10 +577,12 @@ export default {
     },
     async moveToPosition(positionInList, oldIndex, item) {
       try {
-        this.lastBoardMovement = {
-          item,
-          index: oldIndex,
-        };
+        if (oldIndex !== undefined) {
+          this.lastBoardMovement = {
+            item,
+            index: oldIndex,
+          };
+        }
         await this.$apollo.mutate({
           mutation: listIssuablesQueries[this.issuableType].moveMutation,
           variables: {
@@ -627,10 +630,7 @@ export default {
           },
         });
         if (oldIndex !== undefined) {
-          if (this.toastList.length) {
-            this.toastList.forEach((toast) => toast.hide());
-            this.toastList = [];
-          }
+          this.clearAllToasts();
           const currentToast = this.$toast.show(
             positionInList === 0
               ? this.$options.i18n.cardMovedToStart
@@ -639,10 +639,12 @@ export default {
               autoHideDelay: 3000,
               action: {
                 text: this.$options.i18n.undo,
-                onClick: (e, toast) => {
-                  toast.hide();
+                onClick: () => {
                   this.undoLastBoardMovement();
                 },
+              },
+              onComplete: () => {
+                this.lastBoardMovement = null;
               },
             },
           );
@@ -665,7 +667,16 @@ export default {
       if (!this.lastBoardMovement) return;
       const { item, index } = this.lastBoardMovement;
       this.lastBoardMovement = null;
-      await this.moveToPosition(index, undefined, item);
+      // If index is the last position, use -1 for mutation
+      const targetIndex = (index === this.listItemsCount - 1) ? -1 : index;
+      await this.moveToPosition(targetIndex, undefined, item);
+    },
+
+    clearAllToasts() {
+      if (this.toastList.length) {
+        this.toastList.forEach((toast) => toast.hide());
+        this.toastList = [];
+      }
     },
 
     async addListItem(input) {

@@ -118,10 +118,12 @@ export default {
     },
     description: {
       label: s__('AccessTokens|Description'),
-      validators: [formValidators.factory(
-        s__('AccessTokens|Description is too long (maximum is 255 characters).'),
-        (val) => val.length <= 255,
-      )],
+      validators: [
+        formValidators.factory(
+          s__('AccessTokens|Description is too long (maximum is 255 characters).'),
+          (val) => val.length <= 255,
+        ),
+      ],
       groupAttrs: {
         optional: true,
         'optional-text': __('(optional)'),
@@ -210,6 +212,7 @@ export default {
     <errors-alert
       v-if="formErrors.length && showFormErrors"
       class="gl-mt-5"
+      :scrollOnError="false"
       :title="s__('AccessTokens|The form contains the following error:')"
       :errors="formErrors"
       @dismiss="showFormErrors = false"

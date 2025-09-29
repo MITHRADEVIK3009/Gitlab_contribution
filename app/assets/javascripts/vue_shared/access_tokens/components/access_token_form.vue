@@ -75,7 +75,7 @@ export default {
       const errors = [];
 
       Object.keys(this.$options.fields).forEach((field) => {
-        const fieldValidators = this.$options.fields[field].validators;
+        const fieldValidators = this.$options.fields[field]?.validators ?? [];
         const value = this.values[field];
 
         fieldValidators.forEach((validator) => {
@@ -209,8 +209,8 @@ export default {
 
     <errors-alert
       v-if="formErrors.length && showFormErrors"
-      title="The form contains the following error:"
       class="gl-mt-5"
+      :title="s__('AccessTokens|The form contains the following error:')"
       :errors="formErrors"
       @dismiss="showFormErrors = false"
     />

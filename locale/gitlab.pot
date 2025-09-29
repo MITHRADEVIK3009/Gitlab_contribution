@@ -1321,7 +1321,7 @@ msgstr[1] ""
 msgid "%{redirect_link_start} Click here to redirect to %{redirect_uri_val} %{redirect_link_end}"
 msgstr ""
 
-msgid "%{reference} %{author} %{stats} %{milestone} %{target}"
+msgid "%{reference} %{author} %{stats} %{milestone}"
 msgstr ""
 
 msgid "%{ref} cannot be added: %{error}"
@@ -2753,7 +2753,7 @@ msgstr ""
 msgid "AICatalog|Test run agents to see how they respond."
 msgstr ""
 
-msgid "AICatalog|Test run executed successfully, see %{linkStart}Session %{formattedId}%{linkEnd}."
+msgid "AICatalog|Test run executed successfully, see %{linkStart}Session %{workflowId}%{linkEnd}."
 msgstr ""
 
 msgid "AICatalog|The agent could not be added to the project. Check that the project meets the %{link_start}prerequisites%{link_end} and try again."
@@ -18027,7 +18027,7 @@ msgstr ""
 msgid "Configure repository storage."
 msgstr ""
 
-msgid "Configure runner version management and registration settings."
+msgid "Configure runner management and registration settings."
 msgstr ""
 
 msgid "Configure search access and visibility settings for search scopes."
@@ -40662,6 +40662,15 @@ msgstr ""
 msgid "MergeChecks|Bypass"
 msgstr ""
 
+msgid "MergeChecks|Bypass security policies"
+msgstr ""
+
+msgid "MergeChecks|Bypassed"
+msgstr ""
+
+msgid "MergeChecks|Dismissing a finding will create an audit event. If this finding is merged into the default branch, it will be marked as a policy violation in the vulnerability report."
+msgstr ""
+
 msgid "MergeChecks|Enable \"Pipelines must succeed\" first."
 msgstr ""
 
@@ -55533,6 +55542,15 @@ msgstr ""
 msgid "Runners|Learn more in the %{linkStart}Google Cloud documentation%{linkEnd}."
 msgstr ""
 
+msgid "Runners|Limits how many API requests a runner can make to jobs endpoints within a 1-minute window, per job token."
+msgstr ""
+
+msgid "Runners|Limits how many API requests a runner can make to patch the job trace within a 1-minute window, per job token."
+msgstr ""
+
+msgid "Runners|Limits how many API requests a runner can make to request jobs within a 1-minute window."
+msgstr ""
+
 msgid "Runners|Loading"
 msgstr ""
 
@@ -55564,6 +55582,15 @@ msgid "Runners|Maximum amount of time the runner can run before it terminates. I
 msgstr ""
 
 msgid "Runners|Maximum job timeout"
+msgstr ""
+
+msgid "Runners|Maximum requests per minute to other Runner Jobs API endpoints"
+msgstr ""
+
+msgid "Runners|Maximum requests per minute to the PATCH /jobs/:id/trace endpoint"
+msgstr ""
+
+msgid "Runners|Maximum requests per minute to the POST /jobs/request endpoint"
 msgstr ""
 
 msgid "Runners|Median"
@@ -58733,9 +58760,6 @@ msgstr ""
 msgid "SecurityOrchestration|Bypass Policy Violation"
 msgstr ""
 
-msgid "SecurityOrchestration|Bypass policy violations"
-msgstr ""
-
 msgid "SecurityOrchestration|Bypassed as"
 msgstr ""
 
@@ -59233,9 +59257,6 @@ msgstr ""
 msgid "SecurityOrchestration|Override the following project settings:"
 msgstr ""
 
-msgid "SecurityOrchestration|Override this specific policy violation with documented justification. Only available to eligible users. This bypass impacts all policy gates on this MR."
-msgstr ""
-
 msgid "SecurityOrchestration|Pipeline execution"
 msgstr ""
 
@@ -59315,9 +59336,6 @@ msgid "SecurityOrchestration|Policy status"
 msgstr ""
 
 msgid "SecurityOrchestration|Policy type"
-msgstr ""
-
-msgid "SecurityOrchestration|Policy violations have been bypassed"
 msgstr ""
 
 msgid "SecurityOrchestration|Prevent users from skipping pipelines"
@@ -60657,7 +60675,10 @@ msgstr ""
 msgid "SecurityReports|Undo dismiss"
 msgstr ""
 
-msgid "SecurityReports|Validity Check"
+msgid "SecurityReports|Validity check"
+msgstr ""
+
+msgid "SecurityReports|Validity check couldn't confirm whether the secret is active or inactive."
 msgstr ""
 
 msgid "SecurityReports|Vulnerabilities over time"
@@ -64591,9 +64612,6 @@ msgid "Target branch"
 msgstr ""
 
 msgid "Target branch (%{branch}): %{pipelines}"
-msgstr ""
-
-msgid "Target branch: %{targetBranch}"
 msgstr ""
 
 msgid "Target branch: %{target_branch}"
@@ -73751,6 +73769,9 @@ msgid "WorkItems|Open items in side panel"
 msgstr ""
 
 msgid "WorkItems|Options applied to all views"
+msgstr ""
+
+msgid "WorkItems|Sort order rebalancing in progress. Reordering is temporarily disabled."
 msgstr ""
 
 msgid "WorkItems|Your preferences"

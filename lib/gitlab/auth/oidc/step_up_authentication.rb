@@ -188,6 +188,7 @@ module Gitlab
                   build_flow(provider: provider, session: session, scope: step_up_auth_scope)
                 rescue ArgumentError => e
                   Gitlab::AppLogger.error("Error building step-up authentication flow: #{e.message}")
+                  nil
                 end
               end
               &.compact

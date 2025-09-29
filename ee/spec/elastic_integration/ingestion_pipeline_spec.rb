@@ -11,7 +11,7 @@ RSpec.describe 'Elastic Ingestion Pipeline', :sidekiq_inline, feature_category: 
   let(:logger) { ::Gitlab::Elasticsearch::Logger.build }
   let(:bulk_indexer) { ::Gitlab::Elastic::BulkIndexer.new(logger: logger) }
   let(:bookkeeping_service) { ::Elastic::ProcessBookkeepingService }
-  let(:client) { Gitlab::Elastic::Helper.default.client }
+  let(:client) { Gitlab::Search::Client.new }
   let(:embedding) { Array.new(768, 1.0) }
 
   before do

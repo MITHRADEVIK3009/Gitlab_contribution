@@ -46,9 +46,9 @@ class ElasticDeleteProjectWorker
     routing_id = find_root_ancestor_id(project_id, options[:namespace_routing_id])
 
     if routing_id
-      helper.client.delete(index: Project.index_name, id: es_id, routing: "n_#{routing_id}")
+      client.delete(index: Project.index_name, id: es_id, routing: "n_#{routing_id}")
     else
-      helper.client.delete_by_query(
+      client.delete_by_query(
         index: Project.index_name,
         body: {
           query: {
@@ -85,7 +85,7 @@ class ElasticDeleteProjectWorker
   end
 
   def remove_children_documents(project_id, es_id, options)
-    helper.client.delete_by_query({
+    client.delete_by_query({
       index: indices,
       routing: es_id,
       body: {
@@ -129,5 +129,9 @@ class ElasticDeleteProjectWorker
 
   def helper
     @helper ||= Gitlab::Elastic::Helper.default
+  end
+
+  def client
+    @client ||= Gitlab::Search::Client.new
   end
 end

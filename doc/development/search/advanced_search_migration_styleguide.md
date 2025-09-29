@@ -170,6 +170,12 @@ marked as completed by default and can set to pending by sending `including: fal
 
 Provides an instance of `Gitlab::Elastic::Helper.default`
 
+#### `es_client`
+
+Provides an instance of `Gitlab::Search::Client.new` and replaces the usage of `es_helper.client`.
+
+If you need index names or admin helpers, keep using `es_helper` (for things like `migrations_index_name`, `delete_index`, `refresh_index`) but do not call `es_helper.client`.
+
 #### `warm_elasticsearch_migrations_cache!`
 
 Primes the `::Elastic::DataMigrationService` migration cache by calling `migration_has_finished?` for each migration.

@@ -127,8 +127,9 @@ module Elastic
 
     def self.load_versions(completed:)
       helper = Gitlab::Elastic::Helper.default
+      client = Gitlab::Search::Client.new
       body = { query: { term: { completed: completed } }, size: ELASTICSEARCH_SIZE }
-      helper.client
+      client
             .search(index: helper.migrations_index_name, body: body)
             .dig('hits', 'hits')
             .map { |v| v['_id'].to_i }
@@ -186,7 +187,7 @@ module Elastic
     end
 
     def client
-      helper.client
+      Gitlab::Search::Client.new
     end
 
     def helper

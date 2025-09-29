@@ -10,13 +10,17 @@ module Elastic
       @helper ||= Gitlab::Elastic::Helper.default
     end
 
+    def client
+      @client ||= Gitlab::Search::Client.new
+    end
+
     def indices(include_migration_index: true)
-      aliases = helper.client.cat.aliases(name: INDEX_PREFIX, format: 'json')
+      aliases = client.cat.aliases(name: INDEX_PREFIX, format: 'json')
       indices = if aliases.empty?
                   []
                 else
                   names = aliases.pluck('index')
-                  helper.client.cat.indices(
+                  client.cat.indices(
                     index: names, expand_wildcards: 'open', format: 'json', pri: true, bytes: 'gb'
                   )
                 end.pluck('index')
@@ -77,7 +81,7 @@ module Elastic
     end
 
     def delete_all_data_from_index!
-      helper.client.delete_by_query(
+      client.delete_by_query(
         {
           index: indices(include_migration_index: false),
           body: { query: { match_all: {} } },

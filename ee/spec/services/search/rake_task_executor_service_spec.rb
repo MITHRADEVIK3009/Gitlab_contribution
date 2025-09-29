@@ -47,8 +47,8 @@ RSpec.describe ::Search::RakeTaskExecutorService, :elastic_helpers, :silence_std
       end
 
       after do
-        es_helper.client.cat.indices(index: "#{es_helper.target_name}-*", h: 'index').split("\n").each do |index_name|
-          es_helper.client.indices.delete(index: index_name)
+        es_client.cat.indices(index: "#{es_helper.target_name}-*", h: 'index').split("\n").each do |index_name|
+          es_client.indices.delete(index: index_name)
         end
       end
 

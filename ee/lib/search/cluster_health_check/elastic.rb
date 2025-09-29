@@ -102,7 +102,7 @@ module Search
       end
 
       def client
-        @client ||= Gitlab::Elastic::Helper.default.client
+        @client ||= Gitlab::Search::Client.new
       end
 
       def node_stats

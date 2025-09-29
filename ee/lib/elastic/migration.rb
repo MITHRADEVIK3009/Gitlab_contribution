@@ -35,7 +35,7 @@ module Elastic
     end
 
     def client
-      helper.client
+      @client ||= Gitlab::Search::Client.new
     end
 
     def migration_record

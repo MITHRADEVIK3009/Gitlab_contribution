@@ -99,6 +99,10 @@ module ElasticsearchHelpers
     Gitlab::Elastic::Helper.default
   end
 
+  def es_client
+    Gitlab::Search::Client.new
+  end
+
   def elasticsearch_hit_ids(result)
     result.response['hits']['hits'].map(&:_source).map(&:id)
   end
@@ -116,7 +120,7 @@ module ElasticsearchHelpers
   end
 
   def items_in_index(index_name, id = 'id', source: false)
-    hits = es_helper.client.search(index: index_name).dig('hits', 'hits')
+    hits = es_client.search(index: index_name).dig('hits', 'hits')
 
     if source
       hits.pluck('_source')

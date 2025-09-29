@@ -7,6 +7,8 @@ RSpec.describe Elastic::MigrationRecord, :elastic_delete_by_query, feature_categ
 
   let_it_be(:helper) { Gitlab::Elastic::Helper.default }
 
+  let(:client) { Gitlab::Search::Client.new }
+
   let(:migration) { Class.new }
   let(:record) { described_class.new(version: Time.now.to_i, name: 'ExampleMigration', filename: nil) }
 
@@ -59,13 +61,13 @@ RSpec.describe Elastic::MigrationRecord, :elastic_delete_by_query, feature_categ
 
   describe '#load_from_index' do
     it 'does not raise an exception when connection refused' do
-      allow(helper.client).to receive(:get).and_raise(Faraday::ConnectionFailed)
+      allow(client).to receive(:get).and_raise(Faraday::ConnectionFailed)
 
       expect(record.load_from_index).to be_nil
     end
 
     it 'does not raise an exception when record does not exist' do
-      allow(helper.client).to receive(:get).and_raise(Elasticsearch::Transport::Transport::Errors::NotFound)
+      allow(client).to receive(:get).and_raise(Elasticsearch::Transport::Transport::Errors::NotFound)
 
       expect(record.load_from_index).to be_nil
     end
@@ -120,7 +122,7 @@ RSpec.describe Elastic::MigrationRecord, :elastic_delete_by_query, feature_categ
     end
 
     it 'raises an exception if no index present' do
-      allow(Gitlab::Elastic::Helper.default.client)
+      allow(Gitlab::Search::Client)
         .to receive(:search).and_raise(Elasticsearch::Transport::Transport::Errors::NotFound)
 
       expect do
@@ -132,7 +134,7 @@ RSpec.describe Elastic::MigrationRecord, :elastic_delete_by_query, feature_categ
     end
 
     it 'raises an exception when exception is raised' do
-      allow(Gitlab::Elastic::Helper.default.client).to receive(:search).and_raise(Faraday::ConnectionFailed)
+      allow(Gitlab::Search::Client).to receive(:search).and_raise(Faraday::ConnectionFailed)
 
       expect { described_class.load_versions(completed: true) }.to raise_exception(StandardError)
       expect { described_class.load_versions(completed: false) }.to raise_exception(StandardError)

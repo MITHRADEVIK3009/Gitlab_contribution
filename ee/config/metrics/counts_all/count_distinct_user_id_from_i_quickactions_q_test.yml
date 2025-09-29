@@ -5,8 +5,8 @@ product_group: ai_framework
 performance_indicator_type: []
 value_type: number
 status: removed
-milestone: '18.1'
-milestone_removed: '18.4'
+milestone: '17.8'
+milestone_removed: '18.5'
 introduced_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/175919
 removed_by_url: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/202130
 time_frame:

@@ -15,6 +15,7 @@ import { mapActions, mapState } from 'pinia';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { toISODateFormat } from '~/lib/utils/datetime_utility';
 import { __, s__ } from '~/locale';
+import ErrorsAlert from '~/vue_shared/components/errors_alert.vue';
 
 import { useAccessTokens } from '../stores/access_tokens';
 import { defaultDate } from '../utils';
@@ -30,6 +31,7 @@ export default {
     GlFormTextarea,
     GlLink,
     GlSprintf,
+    ErrorsAlert,
     MaxExpirationDateMessage: () =>
       import('ee_component/vue_shared/components/access_tokens/max_expiration_date_message.vue'),
   },
@@ -61,6 +63,7 @@ export default {
     const minDate = new Date(this.accessTokenMinDate);
     const expiresAt = defaultDate(maxDate);
     return {
+      showFormErrors: false,
       maxDate,
       minDate,
       values: { expiresAt, name: this.name, description: this.description, scopes: this.scopes },
@@ -68,6 +71,23 @@ export default {
   },
   computed: {
     ...mapState(useAccessTokens, ['busy']),
+    formErrors() {
+      const errors = [];
+
+      Object.keys(this.$options.fields).forEach((field) => {
+        const fieldValidators = this.$options.fields[field].validators;
+        const value = this.values[field];
+
+        fieldValidators.forEach((validator) => {
+          const errorMessage = validator(value);
+          if (errorMessage) {
+            errors.push(errorMessage);
+          }
+        });
+      });
+
+      return errors;
+    },
   },
   methods: {
     ...mapActions(useAccessTokens, ['createToken', 'setShowCreateForm']),
@@ -187,6 +207,14 @@ export default {
       </template>
     </gl-form-fields>
 
+    <errors-alert
+      v-if="formErrors.length && showFormErrors"
+      title="The form contains the following error:"
+      class="gl-mt-5"
+      :errors="formErrors"
+      @dismiss="showFormErrors = false"
+    />
+
     <div class="gl-flex gl-gap-3">
       <gl-button
         variant="confirm"
@@ -194,6 +222,7 @@ export default {
         class="js-no-auto-disable"
         :loading="busy"
         data-testid="create-token-button"
+        @click="showFormErrors = true"
       >
         {{ s__('AccessTokens|Create token') }}
       </gl-button>

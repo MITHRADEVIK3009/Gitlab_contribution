@@ -639,7 +639,8 @@ export default {
               autoHideDelay: 3000,
               action: {
                 text: this.$options.i18n.undo,
-                onClick: () => {
+                onClick: (e, toast) => {
+                  toast.hide();
                   this.undoLastBoardMovement();
                 },
               },
@@ -668,7 +669,7 @@ export default {
       const { item, index } = this.lastBoardMovement;
       this.lastBoardMovement = null;
       // If index is the last position, use -1 for mutation
-      const targetIndex = (index === this.listItemsCount - 1) ? -1 : index;
+      const targetIndex = index === this.listItemsCount - 1 ? -1 : index;
       await this.moveToPosition(targetIndex, undefined, item);
     },
 

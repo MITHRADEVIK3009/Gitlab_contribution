@@ -30,6 +30,7 @@ module Ci
       items = prefiltered_pipelines
       items = by_ids(items)
       items = by_iids(items)
+      items = by_pipeline_schedules(items)
       items = by_scope(items)
       items = by_status(items)
       items = by_ref(items)
@@ -105,6 +106,14 @@ module Ci
     def by_iids(items)
       if params[:iids].present?
         items.for_iid(params[:iids])
+      else
+        items
+      end
+    end
+
+    def by_pipeline_schedules(items)
+      if params[:pipeline_schedules].present?
+        items.for_pipeline_schedule(params[:pipeline_schedules])
       else
         items
       end

@@ -231,6 +231,29 @@ describe('WorkItemParentToken', () => {
           });
         });
       });
+
+      describe('with search term id', () => {
+        const searchTerm = '132';
+
+        beforeEach(() => {
+          createComponent();
+          return triggerFetchWorkItems(searchTerm);
+        });
+
+        it('queries by ids when searching with a numeric term', () => {
+          expect(searchProjectWorkItemsParentQueryHandler).toHaveBeenCalledWith({
+            fullPath: 'gitlab-org/gitlab-test',
+            groupPath: 'gitlab-org',
+            search: '',
+            in: undefined,
+            includeDescendants: false,
+            includeAncestors: true,
+            types: ['EPIC', 'OBJECTIVE', 'ISSUE'],
+            isProject: true,
+            ids: [searchTerm],
+          });
+        });
+      });
     });
   });
 

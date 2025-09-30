@@ -60,6 +60,8 @@ export default {
   methods: {
     async fetchWorkItemsBySearchTerm(search = '') {
       this.loading = true;
+      const isSearchedById = /^\d+$/.test(search);
+      const refinedSearchText = isSearchedById ? '' : search;
 
       try {
         const { data } = await this.$apollo.query({
@@ -67,12 +69,13 @@ export default {
           variables: {
             fullPath: this.config.fullPath,
             groupPath: this.groupPath,
-            search,
-            in: search ? 'TITLE' : undefined,
+            search: refinedSearchText,
+            in: refinedSearchText ? 'TITLE' : undefined,
             includeDescendants: !this.config.isProject,
             includeAncestors: true,
             types: this.supportedTypes,
             isProject: this.config.isProject,
+            ids: isSearchedById ? [search] : undefined,
           },
         });
 

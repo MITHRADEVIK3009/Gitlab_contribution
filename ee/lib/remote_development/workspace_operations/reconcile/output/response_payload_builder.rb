@@ -31,8 +31,9 @@ module RemoteDevelopment
             workspace_rails_infos = workspaces_to_be_returned.map do |workspace|
               config_to_apply, config_to_apply_resources_include_type = generate_config_to_apply(workspace: workspace,
                 update_type: update_type, logger: logger)
-              observability_for_rails_infos[workspace.name] = {
-                config_to_apply_resources_included: config_to_apply_resources_include_type
+              observability_for_rails_infos = {
+                name: workspace.name,
+                config_to_apply_resources_include_type: config_to_apply_resources_include_type
               }
 
               config_to_apply_yaml_stream =
@@ -84,13 +85,19 @@ module RemoteDevelopment
             include_all_resources = should_include_all_resources?(update_type: update_type, workspace: workspace)
             resources_include_type = include_all_resources ? ALL_RESOURCES_INCLUDED : PARTIAL_RESOURCES_INCLUDED
 
-            workspace_resources = DesiredConfigGenerator.generate_desired_config(
+            desired_config = DesiredConfigFetcher.fetch(workspace: workspace, logger: logger)
+            config_to_apply_array = ConfigToApplyBuilder.build(
               workspace: workspace,
               include_all_resources: include_all_resources,
-              logger: logger
+              desired_config: desired_config
             )
 
-            stable_sorted_workspace_resources = workspace_resources.map do |resource|
+            if workspace.workspace_agentk_state
+              # Leverage the DesiredConfig Value Object to ensure that config_to_apply is valid
+              DesiredConfig.new(desired_config_array: config_to_apply_array).validate!
+            end
+
+            stable_sorted_workspace_resources = config_to_apply_array.map do |resource|
               Gitlab::Utils.deep_sort_hash(resource)
             end
 

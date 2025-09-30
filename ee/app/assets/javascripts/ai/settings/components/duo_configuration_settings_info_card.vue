@@ -1,7 +1,7 @@
 <script>
 import { GlCard, GlButton } from '@gitlab/ui';
 import { __, s__ } from '~/locale';
-import { DUO_CORE, DUO_IDENTIFIERS, DUO_TITLES } from 'ee/constants/duo';
+import { DUO_IDENTIFIERS, DUO_TITLES } from 'ee/constants/duo';
 import { AVAILABILITY_OPTIONS } from '../constants';
 import DuoConfigurationSettingsRow from './duo_configuration_settings_row.vue';
 
@@ -10,6 +10,9 @@ export default {
   i18n: {
     aiLogsText: s__('AiPowered|AI logs'),
     aiGatewayUrlText: s__('AiPowered|Local AI gateway URL'),
+    duoAgentPlatformServiceUrlText: s__(
+      'AiPowered|Local URL for the GitLab Duo Agent Platform service',
+    ),
     duoChangeConfigurationButtonText: s__('AiPowered|Change configuration'),
     experimentAndBetaFeaturesText: s__('AiPowered|Experiment and beta features'),
     betaSelfHostedModelsText: s__('AiPowered|Self-hosted beta models and features'),
@@ -29,6 +32,8 @@ export default {
   },
   inject: {
     aiGatewayUrl: { default: '' },
+    duoAgentPlatformServiceUrl: { default: '' },
+    exposeDuoAgentPlatformServiceUrl: { default: false },
     canManageSelfHostedModels: { default: false },
     duoConfigurationPath: {},
     isSaaS: {},
@@ -41,20 +46,17 @@ export default {
     areDuoCoreFeaturesEnabled: { default: false },
   },
   props: {
-    duoTier: {
+    activeDuoTier: {
       type: String,
       required: true,
       validator: (val) => DUO_IDENTIFIERS.includes(val),
     },
   },
   computed: {
-    isDuoCoreTier() {
-      return this.duoTier === DUO_CORE;
-    },
-    onSelfManaged() {
+    isSelfManaged() {
       return !this.isSaaS;
     },
-    getAvailabilityStatus() {
+    availabilityStatusText() {
       switch (this.duoAvailability) {
         case AVAILABILITY_OPTIONS.DEFAULT_ON:
           return this.$options.i18n.defaultOnText;
@@ -66,15 +68,25 @@ export default {
           return null;
       }
     },
-    activationStatus() {
-      if (this.areDuoCoreFeaturesEnabled) {
-        return this.$options.i18n.enabled;
-      }
-
-      return this.$options.i18n.disabled;
-    },
     title() {
-      return DUO_TITLES[this.duoTier];
+      return DUO_TITLES[this.activeDuoTier];
+    },
+    isDuoCoreEnabled() {
+      // FIXME: Database inconsistency between Duo Core feature flags and availability settings
+      //
+      // Issue: Some Duo Core features are enabled in the database even when duoAvailability
+      // is set to 'Always off', creating an misinformal state.
+      //
+      // Current fix: This method aggregates both conditions to determine actual availability.
+      // Future: Potentially clean up database state to remove this workaround.
+      //
+      // Reference: https://gitlab.com/gitlab-org/gitlab/-/merge_requests/196907#note_2616291902
+      return (
+        this.areDuoCoreFeaturesEnabled && this.duoAvailability !== AVAILABILITY_OPTIONS.NEVER_ON
+      );
+    },
+    isDuoAgentPlatformEnabled() {
+      return this.exposeDuoAgentPlatformServiceUrl && this.duoAgentPlatformServiceUrl;
     },
   },
 };
@@ -90,17 +102,14 @@ export default {
         <h2 class="gl-m-0 gl-text-lg" data-testid="duo-configuration-settings-info">
           {{ title }}
         </h2>
-        <p v-if="isDuoCoreTier" class="gl-mb-3 gl-text-size-h-display gl-font-bold">
-          <span data-testid="configuration-status">{{ activationStatus }}</span>
-        </p>
-        <p v-else class="gl-mb-3 gl-text-size-h-display gl-font-bold">
-          <span data-testid="configuration-status">{{ getAvailabilityStatus }}</span>
+        <p class="gl-mb-3 gl-text-size-h-display gl-font-bold">
+          <span data-testid="configuration-status">{{ availabilityStatusText }}</span>
         </p>
       </section>
-      <section v-if="!isDuoCoreTier">
+      <section>
         <duo-configuration-settings-row
           :duo-configuration-settings-row-type-title="$options.i18n.duoCoreAvailabilityText"
-          :config-value="areDuoCoreFeaturesEnabled"
+          :config-value="isDuoCoreEnabled"
         />
       </section>
       <section v-if="areExperimentSettingsAllowed">
@@ -109,7 +118,7 @@ export default {
           :config-value="experimentFeaturesEnabled"
         />
       </section>
-      <section v-if="onSelfManaged">
+      <section v-if="isSelfManaged">
         <duo-configuration-settings-row
           :duo-configuration-settings-row-type-title="$options.i18n.directConnectionsText"
           :config-value="directCodeSuggestionsEnabled"
@@ -127,6 +136,14 @@ export default {
             <duo-configuration-settings-row
               :duo-configuration-settings-row-type-title="$options.i18n.aiGatewayUrlText"
               :config-value="aiGatewayUrl"
+            />
+          </template>
+          <template v-if="isDuoAgentPlatformEnabled">
+            <duo-configuration-settings-row
+              :duo-configuration-settings-row-type-title="
+                $options.i18n.duoAgentPlatformServiceUrlText
+              "
+              :config-value="duoAgentPlatformServiceUrl"
             />
           </template>
         </template>

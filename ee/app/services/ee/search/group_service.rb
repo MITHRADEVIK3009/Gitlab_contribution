@@ -18,6 +18,10 @@ module EE
         group
       end
 
+      def zoekt_group_id
+        group.id
+      end
+
       override :search_level
       def search_level
         :group
@@ -52,14 +56,13 @@ module EE
       override :allowed_scopes
       def allowed_scopes
         scopes = super
+        return scopes if params[:search_type] == 'basic'
 
-        if use_elasticsearch?
-          scopes -= %w[epics] unless group.licensed_feature_available?(:epics)
+        if group.licensed_feature_available?(:epics)
+          scopes + %w[epics]
         else
-          scopes += %w[epics] # In basic search we have epics enabled for groups
-        end
-
-        scopes.uniq
+          scopes - %w[epics]
+        end.uniq
       end
       strong_memoize_attr :allowed_scopes
     end

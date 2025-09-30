@@ -20,7 +20,7 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
       stub_cdot_namespace_eligible_trials
       visit new_trial_path
 
-      fill_in_company_information
+      fill_in_company_information_single_step
       fill_in_trial_selection_form
 
       submit_trial_form
@@ -37,12 +37,32 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
         stub_cdot_namespace_eligible_trials
         visit new_trial_path(namespace_id: group.id, **glm_params)
 
-        fill_in_company_information
+        fill_in_company_information_single_step
         fill_in_trial_selection_form(from: group.name)
 
         submit_trial_form(glm: glm_params)
 
         expect_to_be_on_gitlab_duo_page
+      end
+
+      it 'fills out form, has the existing namespace preselected, and creates a new group instead' do
+        glm_params = { glm_source: '_glm_source_', glm_content: '_glm_content_' }
+
+        sign_in(user)
+
+        stub_cdot_namespace_eligible_trials
+        visit new_trial_path(namespace_id: group.id, **glm_params)
+
+        fill_in_company_information_single_step
+
+        group_path = 'gitlab1'
+
+        select_create_from_listbox 'Create group', from: group.name
+        fill_in_trial_form_for_new_group name: group.name
+
+        submit_new_group_trial_form(glm: glm_params, extra_params: new_group_attrs(path: group_path))
+
+        expect_to_be_on_gitlab_duo_page(path: group_path)
       end
     end
 
@@ -53,7 +73,7 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
         stub_cdot_namespace_eligible_trials
         visit new_trial_path(glm_content: 'discover-group-security')
 
-        fill_in_company_information
+        fill_in_company_information_single_step
         fill_in_trial_selection_form
 
         submit_trial_form(glm: { glm_content: 'discover-group-security' })
@@ -70,7 +90,7 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
       stub_cdot_namespace_eligible_trials
       visit new_trial_path
 
-      fill_in_company_information
+      fill_in_company_information_single_step
       select_create_from_listbox 'Create group', from: 'Select a group'
       wait_for_requests
 
@@ -91,7 +111,7 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
       stub_cdot_namespace_eligible_trials
       visit new_trial_path
 
-      fill_in_company_information
+      fill_in_company_information_single_step
       select_create_from_listbox 'Create group', from: 'Select a group'
       wait_for_requests
 
@@ -121,7 +141,7 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
       stub_cdot_namespace_eligible_trials
       visit new_trial_path
 
-      fill_in_company_information
+      fill_in_company_information_single_step
       fill_in_trial_selection_form
 
       # lead failure
@@ -144,7 +164,7 @@ RSpec.describe 'Trial lead submission and creation with multiple eligible namesp
       stub_cdot_namespace_eligible_trials
       visit new_trial_path
 
-      fill_in_company_information
+      fill_in_company_information_single_step
       fill_in_trial_selection_form
 
       # trial failure

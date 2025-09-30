@@ -6,10 +6,11 @@ import {
   GlAvatar,
   GlAvatarLink,
   GlLoadingIcon,
-  GlCard,
+  GlBadge,
 } from '@gitlab/ui';
-import { s__, sprintf } from '~/locale';
+import CrudComponent from '~/vue_shared/components/crud_component.vue';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
+import { s__, sprintf } from '~/locale';
 import axios from '~/lib/utils/axios_utils';
 import { createAlert } from '~/alert';
 import { visitUrlWithAlerts } from '~/lib/utils/url_utility';
@@ -17,14 +18,15 @@ import { visitUrlWithAlerts } from '~/lib/utils/url_utility';
 export default {
   name: 'DuoWorkflowSettings',
   components: {
-    PageHeading,
     GlButton,
     GlLink,
     GlModal,
     GlAvatar,
     GlAvatarLink,
     GlLoadingIcon,
-    GlCard,
+    PageHeading,
+    CrudComponent,
+    GlBadge,
   },
   inject: [
     'duoWorkflowEnabled',
@@ -43,12 +45,21 @@ export default {
       required: false,
       default: null,
     },
+    displayPageHeading: {
+      type: Boolean,
+      required: true,
+    },
   },
   data() {
     return {
       showConfirmModal: false,
       isLoading: false,
     };
+  },
+  computed: {
+    shouldDisplayPageHeader() {
+      return this.displayPageHeading && (this.title || this.subtitle);
+    },
   },
   methods: {
     enableWorkflow() {
@@ -65,14 +76,14 @@ export default {
               message: username
                 ? sprintf(
                     s__(
-                      'AiPowered|GitLab Duo Workflow is now on for the instance and the service account (%{accountId}) was created. To use Workflow in your groups, you must turn on AI features for specific groups.',
+                      'AiPowered|GitLab Duo Agent Platform is now on for the instance and the service account (%{accountId}) was created. To use Agent Platform in your groups, you must turn on AI features for specific groups.',
                     ),
                     {
                       accountId: `@${username}`,
                     },
                   )
                 : s__(
-                    'AiPowered|GitLab Duo Workflow is now on for the instance. To use Workflow in your groups, you must turn on AI features for specific groups.',
+                    'AiPowered|GitLab Duo Agent Platform is now on for the instance. To use Agent Platform in your groups, you must turn on AI features for specific groups.',
                   ),
               variant: 'success',
             },
@@ -82,7 +93,7 @@ export default {
           createAlert({
             message:
               error.response?.data?.message ||
-              s__('AiPowered|Failed to enable GitLab Duo Workflow.'),
+              s__('AiPowered|Failed to enable GitLab Duo Agent Platform.'),
             captureError: true,
             error,
           });
@@ -101,7 +112,9 @@ export default {
             visitUrlWithAlerts(this.redirectPath, [
               {
                 id: 'duo-workflow-successfully-disabled',
-                message: s__('AiPowered|GitLab Duo Workflow has successfully been turned off.'),
+                message: s__(
+                  'AiPowered|GitLab Duo Agent Platform has successfully been turned off.',
+                ),
                 variant: 'success',
               },
             ]);
@@ -111,7 +124,7 @@ export default {
           createAlert({
             message:
               error.response?.data?.message ||
-              s__('AiPowered|Failed to disable GitLab Duo Workflow.'),
+              s__('AiPowered|Failed to disable GitLab Duo Agent Platform.'),
             captureError: true,
             error,
           });
@@ -131,36 +144,41 @@ export default {
 
 <template>
   <div>
-    <page-heading>
-      <template #heading>
+    <page-heading v-if="shouldDisplayPageHeader">
+      <template v-if="title" #heading>
         <span class="gl-flex gl-items-center gl-gap-3">
-          <span data-testid="duo-workflow-settings-title">{{ title }}</span>
+          <span data-testid="duo-settings-page-title">{{ title }}</span>
         </span>
       </template>
 
-      <template #description>
-        <span data-testid="duo-workflow-settings-subtitle">
+      <template v-if="subtitle" #description>
+        <span data-testid="duo-settings-page-subtitle">
           {{ subtitle }}
         </span>
       </template>
     </page-heading>
 
-    <gl-card
-      header-class="gl-bg-transparent gl-border-none gl-pb-0"
-      footer-class="gl-bg-transparent gl-border-none gl-flex-end"
-      class="gl-mt-5 gl-justify-between"
+    <crud-component
+      :title="s__('AiPowered|GitLab Duo Agent Platform')"
+      :class="{ 'gl-mt-5': shouldDisplayPageHeader }"
+      :description="
+        s__(
+          'AiPowered|GitLab Duo Agent Platform is an AI-native coding agent in the Visual Studio Code (VS Code) IDE.',
+        )
+      "
     >
       <template #default>
-        <h2 class="gl-heading-3 gl-mb-3 gl-font-bold">
-          {{ s__('AiPowered|GitLab Duo Workflow') }}
-        </h2>
-
-        <h3 class="gl-font-lg gl-mb-3">
-          {{ duoWorkflowEnabled ? __('On') : __('Off') }}
+        <h3 class="gl-mb-3">
+          {{ __('Status:') }}
+          <gl-badge
+            :variant="duoWorkflowEnabled ? 'success' : 'neutral'"
+            class="gl-relative gl-bottom-1 gl-text-lg"
+            >{{ duoWorkflowEnabled ? __('On') : __('Off') }}</gl-badge
+          >
         </h3>
 
         <template v-if="duoWorkflowEnabled">
-          <div class="gl-border-t gl-py-3">
+          <div class="gl-py-3">
             <div class="gl-flex gl-items-center gl-gap-2" data-testid="service-account">
               <span>{{ __('Account:') }}</span>
               <gl-avatar-link
@@ -182,33 +200,18 @@ export default {
           </div>
         </template>
 
-        <template v-else>
-          <div class="gl-border-b gl-py-3">
-            <p class="gl-mb-0">
-              {{
-                s__(
-                  'AiPowered|Workflow is an AI-native coding agent in the Visual Studio Code (VS Code) IDE.',
-                )
-              }}
-            </p>
-          </div>
-        </template>
-      </template>
-
-      <template #footer>
-        <div v-if="duoWorkflowEnabled">
+        <div v-if="duoWorkflowEnabled" class="gl-mb-6">
           <gl-button
-            variant="danger"
             data-testid="disable-workflow-button"
             :disabled="isLoading"
             @click="showDisableConfirmation"
           >
             <gl-loading-icon v-if="isLoading" inline size="sm" class="gl-mr-2" />
-            {{ s__('AiPowered|Turn off GitLab Duo Workflow') }}
+            {{ s__('AiPowered|Turn off GitLab Duo Agent Platform') }}
           </gl-button>
         </div>
 
-        <div v-else>
+        <div v-else class="gl-mb-6">
           <gl-button
             variant="confirm"
             category="primary"
@@ -217,24 +220,26 @@ export default {
             @click="enableWorkflow"
           >
             <gl-loading-icon v-if="isLoading" inline size="sm" class="gl-mr-2" />
-            {{ s__('AiPowered|Turn on GitLab Duo Workflow') }}
+            {{ s__('AiPowered|Turn on GitLab Duo Agent Platform') }}
           </gl-button>
 
-          <p class="gl-mb-0 gl-mt-5">
+          <p class="gl-mb-0 gl-mt-3 gl-text-sm">
             {{
-              s__('AiPowered|When you turn on GitLab Duo Workflow, a service account is created.')
+              s__(
+                'AiPowered|When you turn on GitLab Duo Agent Platform, a service account is created.',
+              )
             }}
             <gl-link href="#" class="gl-ml-1" data-testid="service-account-link">
-              {{ s__('AiPowered|What is this service account?') }}
+              {{ s__('AiPowered|What is the Duo Agent Platform service account?') }}
             </gl-link>
           </p>
         </div>
       </template>
-    </gl-card>
+    </crud-component>
 
     <gl-modal
       :visible="showConfirmModal"
-      :title="s__('AiPowered|Are you sure you want to turn off GitLab Duo Workflow?')"
+      :title="s__('AiPowered|Are you sure you want to turn off GitLab Duo Agent Platform?')"
       modal-id="disable-workflow-modal"
       size="sm"
       @primary="disableWorkflow"
@@ -244,7 +249,7 @@ export default {
       <p>
         {{
           s__(
-            'AiPowered|When you turn off Workflow, users can no longer use it to solve coding tasks. Are you sure?',
+            'AiPowered|When you turn off GitLab Duo Agent Platform, users can no longer use it to solve coding tasks. Are you sure?',
           )
         }}
       </p>
@@ -258,7 +263,7 @@ export default {
           data-testid="confirm-disable-button"
           @click="disableWorkflow"
         >
-          {{ s__('AiPowered|Turn off Workflow') }}
+          {{ s__('AiPowered|Turn off GitLab Duo Agent Platform') }}
         </gl-button>
       </template>
     </gl-modal>

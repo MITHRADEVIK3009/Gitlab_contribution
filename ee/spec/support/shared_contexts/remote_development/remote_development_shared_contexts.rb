@@ -7,10 +7,14 @@ RSpec.shared_context 'with remote development shared fixtures' do
 
   # rubocop:todo Metrics/ParameterLists, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity -- Cleanup as part of https://gitlab.com/gitlab-org/gitlab/-/issues/421687
 
+  # @return [String]
+  def create_desired_config_json
+    RemoteDevelopment::FixtureFileHelpers.read_fixture_file('example.desired_config.json')
+  end
+
   # @return [Array<Hash>]
   def create_desired_config_array
-    json_content = RemoteDevelopment::FixtureFileHelpers.read_fixture_file('example.desired_config.json')
-    Gitlab::Json.parse(json_content).map(&:deep_symbolize_keys)
+    Gitlab::Json.parse(create_desired_config_json).map(&:deep_symbolize_keys)
   end
 
   # @param [RemoteDevelopment::Workspace] workspace
@@ -334,6 +338,8 @@ RSpec.shared_context 'with remote development shared fixtures' do
   # @param [Boolean] include_network_policy
   # @param [Boolean] include_all_resources
   # @param [String] dns_zone
+  # param [Boolean] gitlab_workspaces_proxy_http_enabled
+  # param [Boolean] gitlab_workspaces_proxy_ssh_enabled
   # @param [Array<Hash>] egress_ip_rules
   # @param [Hash] max_resources_per_workspace
   # @param [Hash] default_resources_per_workspace_container
@@ -363,6 +369,8 @@ RSpec.shared_context 'with remote development shared fixtures' do
     include_network_policy: true,
     include_all_resources: false,
     dns_zone: 'workspaces.localdev.me',
+    gitlab_workspaces_proxy_http_enabled: true,
+    gitlab_workspaces_proxy_ssh_enabled: true,
     egress_ip_rules: [{
       allow: "0.0.0.0/0",
       except: %w[10.0.0.0/8 172.16.0.0/12 192.168.0.0/16]
@@ -414,6 +422,14 @@ RSpec.shared_context 'with remote development shared fixtures' do
         common_annotations.merge({ "config.k8s.io/owning-inventory": "#{workspace.name}-workspace-inventory" })
       ).to_h
 
+    common_annotations_for_partial_reconciliation = Gitlab::Utils.deep_sort_hashes(
+      common_annotations.merge({ "workspaces.gitlab.com/include-in-partial-reconciliation" => "true" })
+    )
+
+    workspace_inventory_annotations_for_partial_reconciliation = Gitlab::Utils.deep_sort_hashes(
+      workspace_inventory_annotations.merge({ "workspaces.gitlab.com/include-in-partial-reconciliation" => "true" })
+    )
+
     labels = agent_labels.merge({ "agent.gitlab.com/id": workspace.agent.id.to_s })
     labels["workspaces.gitlab.com/id"] = workspace.id.to_s if shared_namespace.present?
     labels = Gitlab::Utils.deep_sort_hashes(labels).to_h
@@ -423,18 +439,20 @@ RSpec.shared_context 'with remote development shared fixtures' do
         common_annotations.merge({ "config.k8s.io/owning-inventory": "#{workspace.name}-secrets-inventory" })
       ).to_h
 
+    # noinspection RubyMismatchedArgumentType -- RubyMine thinks annotation could be Array | Hash and it expects Hash
     workspace_inventory_config_map = workspace_inventory_config_map(
       workspace_name: workspace.name,
       workspace_namespace: workspace.namespace,
       labels: labels,
-      annotations: common_annotations
+      annotations: common_annotations_for_partial_reconciliation
     )
 
+    # noinspection RubyMismatchedArgumentType -- RubyMine thinks annotation could be Array | Hash and it expects Hash
     workspace_deployment = workspace_deployment(
       workspace_name: workspace.name,
       workspace_namespace: workspace.namespace,
       labels: labels,
-      annotations: workspace_inventory_annotations,
+      annotations: workspace_inventory_annotations_for_partial_reconciliation,
       spec_replicas: spec_replicas,
       default_resources_per_workspace_container: default_resources_per_workspace_container,
       allow_privilege_escalation: allow_privilege_escalation,
@@ -445,42 +463,50 @@ RSpec.shared_context 'with remote development shared fixtures' do
       legacy_poststart_container_command: legacy_poststart_container_command
     )
 
+    # noinspection RubyMismatchedArgumentType -- RubyMine thinks annotation could be Array | Hash and it expects Hash
     workspace_service = workspace_service(
       workspace_name: workspace.name,
       workspace_namespace: workspace.namespace,
       labels: labels,
-      annotations: workspace_inventory_annotations
+      annotations: workspace_inventory_annotations_for_partial_reconciliation
     )
 
+    # noinspection RubyMismatchedArgumentType -- RubyMine thinks annotation could be Array | Hash and it expects Hash
     workspace_data_pvc = pvc(
       workspace_name: workspace.name,
       workspace_namespace: workspace.namespace,
       labels: labels,
-      annotations: workspace_inventory_annotations
+      annotations: workspace_inventory_annotations_for_partial_reconciliation
     )
 
+    # noinspection RubyMismatchedArgumentType -- RubyMine thinks annotation could be Array | Hash and it expects Hash
     workspace_service_account = workspace_service_account(
       name: workspace.name,
       namespace: workspace.namespace,
       image_pull_secrets: image_pull_secrets,
       labels: labels,
-      annotations: workspace_inventory_annotations
+      annotations: workspace_inventory_annotations_for_partial_reconciliation
     )
 
+    # noinspection RubyMismatchedArgumentType -- RubyMine thinks annotation could be Array | Hash and it expects Hash
     workspace_network_policy = workspace_network_policy(
       workspace_name: workspace.name,
       workspace_namespace: workspace.namespace,
       labels: labels,
-      annotations: workspace_inventory_annotations,
-      egress_ip_rules: egress_ip_rules
+      annotations: workspace_inventory_annotations_for_partial_reconciliation,
+      egress_ip_rules: egress_ip_rules,
+      gitlab_workspaces_proxy_http_enabled: gitlab_workspaces_proxy_http_enabled,
+      gitlab_workspaces_proxy_ssh_enabled: gitlab_workspaces_proxy_ssh_enabled
     )
 
+    # noinspection RubyMismatchedArgumentType -- RubyMine thinks annotation could be Array | Hash and it expects Hash
     scripts_configmap = scripts_configmap(
       workspace_name: workspace.name,
       workspace_namespace: workspace.namespace,
       labels: labels,
-      annotations: workspace_inventory_annotations,
+      annotations: workspace_inventory_annotations_for_partial_reconciliation,
       legacy_poststart_container_command: legacy_poststart_container_command,
+      gitlab_workspaces_proxy_http_enabled: gitlab_workspaces_proxy_http_enabled,
       user_defined_commands: user_defined_commands
     )
 
@@ -646,7 +672,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
             runtimeClassName: default_runtime_class,
             containers: [
               {
-                args: [files_module::MAIN_COMPONENT_UPDATER_CONTAINER_ARGS],
+                args: [files_module::CONTAINER_KEEPALIVE_COMMAND_ARGS],
                 command: %w[/bin/sh -c],
                 env: [
                   {
@@ -726,11 +752,13 @@ RSpec.shared_context 'with remote development shared fixtures' do
                         format(
                           files_module::KUBERNETES_POSTSTART_HOOK_COMMAND,
                           run_internal_blocking_poststart_commands_script_file_path:
-                            "#{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/" \
+                            "#{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/tooling-container/" \
                               "#{create_constants_module::RUN_INTERNAL_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME}", # rubocop:disable Layout/LineEndStringConcatenationIndentation -- Match default RubyMine formatting
                           run_non_blocking_poststart_commands_script_file_path:
-                            "#{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/" \
-                              "#{create_constants_module::RUN_NON_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME}" # rubocop:disable Layout/LineEndStringConcatenationIndentation -- Match default RubyMine formatting
+                            "#{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/tooling-container/" \
+                              "#{create_constants_module::RUN_NON_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME}", # rubocop:disable Layout/LineEndStringConcatenationIndentation -- Match default RubyMine formatting
+                          component_name: "tooling-container",
+                          main_component_name: "tooling-container"
                         )
                       ]
                     }
@@ -776,6 +804,67 @@ RSpec.shared_context 'with remote development shared fixtures' do
                     secretRef: {
                       name: "#{workspace_name}-env-var"
                     }
+                  }
+                ],
+                lifecycle: {
+                  postStart: {
+                    exec: {
+                      command: [
+                        "/bin/sh",
+                        "-c",
+                        format(
+                          files_module::KUBERNETES_POSTSTART_HOOK_COMMAND,
+                          run_internal_blocking_poststart_commands_script_file_path:
+                            "#{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/database-container/" \
+                              "#{create_constants_module::RUN_INTERNAL_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME}", # rubocop:disable Layout/LineEndStringConcatenationIndentation -- Match default RubyMine formatting
+                          run_non_blocking_poststart_commands_script_file_path:
+                            "#{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/database-container/" \
+                              "#{create_constants_module::RUN_NON_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME}", # rubocop:disable Layout/LineEndStringConcatenationIndentation -- Match default RubyMine formatting
+                          component_name: "database-container",
+                          main_component_name: "tooling-container"
+                        )
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                image: "quay.io/mloriedo/universal-developer-image:ubi8-dw-demo",
+                imagePullPolicy: "Always",
+                name: "user-defined-entrypoint-cmd-component",
+                resources: default_resources_per_workspace_container,
+                command: ["echo"],
+                args: ["-n", "user-defined entrypoint command"],
+                env: [
+                  {
+                    name: "PROJECTS_ROOT",
+                    value: workspace_operations_constants_module::WORKSPACE_DATA_VOLUME_PATH
+                  },
+                  {
+                    name: "PROJECT_SOURCE",
+                    value: workspace_operations_constants_module::WORKSPACE_DATA_VOLUME_PATH
+                  }
+                ],
+                securityContext: container_security_context,
+                envFrom: [
+                  {
+                    secretRef: {
+                      name: "#{workspace_name}-env-var"
+                    }
+                  }
+                ],
+                volumeMounts: [
+                  {
+                    mountPath: workspace_operations_constants_module::WORKSPACE_DATA_VOLUME_PATH,
+                    name: create_constants_module::WORKSPACE_DATA_VOLUME_NAME
+                  },
+                  {
+                    mountPath: workspace_operations_constants_module::VARIABLES_VOLUME_PATH,
+                    name: workspace_operations_constants_module::VARIABLES_VOLUME_NAME
+                  },
+                  {
+                    mountPath: create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH,
+                    name: create_constants_module::WORKSPACE_SCRIPTS_VOLUME_NAME
                   }
                 ]
               }
@@ -858,7 +947,57 @@ RSpec.shared_context 'with remote development shared fixtures' do
                   sources: [
                     {
                       configMap: {
-                        name: "#{workspace_name}-scripts-configmap"
+                        name: "#{workspace_name}-scripts-configmap",
+                        items: [
+                          {
+                            key: "gl-clone-project-command",
+                            path: "tooling-container/gl-clone-project-command"
+                          },
+                          {
+                            key: "gl-clone-unshallow-command",
+                            path: "tooling-container/gl-clone-unshallow-command"
+                          },
+                          {
+                            key: "gl-start-sshd-command",
+                            path: "tooling-container/gl-start-sshd-command"
+                          },
+                          {
+                            key: "gl-init-tools-command",
+                            path: "tooling-container/gl-init-tools-command"
+                          },
+                          {
+                            key: "gl-sleep-until-container-is-running-command",
+                            path: "tooling-container/gl-sleep-until-container-is-running-command"
+                          },
+                          {
+                            key: "db-component-command-with-working-dir",
+                            path: "database-container/db-component-command-with-working-dir"
+                          },
+                          {
+                            key: "db-component-command-without-working-dir",
+                            path: "database-container/db-component-command-without-working-dir"
+                          },
+                          {
+                            key: "main-component-command-without-working-dir",
+                            path: "tooling-container/main-component-command-without-working-dir"
+                          },
+                          {
+                            key: "user-defined-command",
+                            path: "tooling-container/user-defined-command"
+                          },
+                          {
+                            key: "tooling-container-gl-run-internal-blocking-poststart-commands.sh",
+                            path: "tooling-container/gl-run-internal-blocking-poststart-commands.sh"
+                          },
+                          {
+                            key: "tooling-container-gl-run-non-blocking-poststart-commands.sh",
+                            path: "tooling-container/gl-run-non-blocking-poststart-commands.sh"
+                          },
+                          {
+                            key: "database-container-gl-run-non-blocking-poststart-commands.sh",
+                            path: "database-container/gl-run-non-blocking-poststart-commands.sh"
+                          }
+                        ]
                       }
                     }
                   ]
@@ -877,6 +1016,8 @@ RSpec.shared_context 'with remote development shared fixtures' do
       status: {}
     }
 
+    database_container = deployment[:spec][:template][:spec][:containers].find { |c| c[:name] == "database-container" }
+
     unless include_scripts_resources
       deployment[:spec][:template][:spec][:containers].each do |container|
         container[:volumeMounts].delete_if do |volume_mount|
@@ -887,9 +1028,11 @@ RSpec.shared_context 'with remote development shared fixtures' do
         volume[:name] == create_constants_module::WORKSPACE_SCRIPTS_VOLUME_NAME
       end
       deployment[:spec][:template][:spec][:containers][0].delete(:lifecycle)
+      database_container&.delete(:lifecycle)
     end
 
     if legacy_poststart_container_command
+      database_container&.delete(:lifecycle)
       deployment[:spec][:template][:spec][:containers][0][:lifecycle] = {
         postStart: {
           exec: {
@@ -906,6 +1049,13 @@ RSpec.shared_context 'with remote development shared fixtures' do
           }
         }
       }
+      deployment[:spec][:template][:spec][:containers][1][:lifecycle]
+
+      scripts_volume = deployment[:spec][:template][:spec][:volumes].find do |volume|
+        volume[:name] == create_constants_module::WORKSPACE_SCRIPTS_VOLUME_NAME
+      end
+
+      scripts_volume[:projected][:sources][0][:configMap].delete(:items) if scripts_volume
     end
 
     if legacy_no_poststart_container_command
@@ -1088,28 +1238,50 @@ RSpec.shared_context 'with remote development shared fixtures' do
   # @param [Hash] labels
   # @param [Hash] annotations
   # @param [Array<Hash>] egress_ip_rules
+  # @param [Boolean] gitlab_workspaces_proxy_http_enabled
+  # @param [Boolean] gitlab_workspaces_proxy_ssh_enabled
   # @return [Hash]
   def workspace_network_policy(
     workspace_name:,
     workspace_namespace:,
     labels:,
     annotations:,
-    egress_ip_rules:
+    egress_ip_rules:,
+    gitlab_workspaces_proxy_http_enabled:,
+    gitlab_workspaces_proxy_ssh_enabled:
   )
+    policy_types = []
+    ingress = []
+    if gitlab_workspaces_proxy_http_enabled || gitlab_workspaces_proxy_ssh_enabled
+      policy_types.append("Ingress")
+      proxy_namespace_selector = {
+        matchLabels: {
+          "kubernetes.io/metadata.name": "gitlab-workspaces"
+        }
+      }
+      proxy_pod_selector = {
+        matchLabels: {
+          "app.kubernetes.io/name": "gitlab-workspaces-proxy"
+        }
+      }
+      ingress.append(
+        { from: [{ namespaceSelector: proxy_namespace_selector, podSelector: proxy_pod_selector }] }
+      )
+    end
+
+    policy_types.append("Egress")
+    kube_system_namespace_selector = {
+      matchLabels: {
+        "kubernetes.io/metadata.name": "kube-system"
+      }
+    }
     egress = [
       {
         ports: [{ port: 53, protocol: "TCP" }, { port: 53, protocol: "UDP" }],
-        to: [
-          {
-            namespaceSelector: {
-              matchLabels: {
-                "kubernetes.io/metadata.name": "kube-system"
-              }
-            }
-          }
-        ]
+        to: [{ namespaceSelector: kube_system_namespace_selector }]
       }
     ]
+
     egress_ip_rules.each do |egress_rule|
       symbolized_egress_rule = egress_rule.deep_symbolize_keys
       egress.append(
@@ -1137,57 +1309,104 @@ RSpec.shared_context 'with remote development shared fixtures' do
       },
       spec: {
         egress: egress,
-        ingress: [
-          {
-            from: [
-              {
-                namespaceSelector: {
-                  matchLabels: {
-                    "kubernetes.io/metadata.name": "gitlab-workspaces"
-                  }
-                },
-                podSelector: {
-                  matchLabels: {
-                    "app.kubernetes.io/name": "gitlab-workspaces-proxy"
-                  }
-                }
-              }
-            ]
-          }
-        ],
+        ingress: ingress,
         podSelector: pod_selector,
-        policyTypes: %w[Ingress Egress]
+        policyTypes: policy_types
       }
     }
   end
 
+  # @param [Array<Hash>] devfile_commands
+  # @param [Hash] devfile_events
+  # @return [Array<Hash>]
+  def extract_user_defined_poststart_commands(devfile_commands:, devfile_events:)
+    poststart_command_ids = devfile_events.fetch(:postStart)
+
+    poststart_commands = poststart_command_ids.filter_map do |id|
+      devfile_commands.find { |cmd| cmd[:id] == id }
+    end
+
+    _, non_blocking_commands = poststart_commands.partition do |poststart_cmd|
+      poststart_cmd&.dig(:exec, :label)&.starts_with?(workspace_operations_constants_module::INTERNAL_COMMAND_LABEL)
+    end
+
+    non_blocking_commands
+  end
+
   # @return [String]
   def internal_blocking_poststart_commands_script
+    data_volume_path = workspace_operations_constants_module::WORKSPACE_DATA_VOLUME_PATH
     <<~SCRIPT
       #!/bin/sh
-      echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-clone-project-command..."
-      #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-clone-project-command || true
-      echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-start-sshd-command..."
-      #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-start-sshd-command || true
-      echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-init-tools-command..."
-      #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-init-tools-command || true
+      echo "$(date -Iseconds): ----------------------------------------"
+      echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/tooling-container/gl-clone-project-command..."
+      (cd #{data_volume_path} && #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/tooling-container/gl-clone-project-command) || true
+      echo "$(date -Iseconds): Finished running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/tooling-container/gl-clone-project-command."
+      echo "$(date -Iseconds): ----------------------------------------"
+      echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/tooling-container/gl-clone-unshallow-command..."
+      (cd #{data_volume_path} && #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/tooling-container/gl-clone-unshallow-command) || true
+      echo "$(date -Iseconds): Finished running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/tooling-container/gl-clone-unshallow-command."
+      echo "$(date -Iseconds): ----------------------------------------"
+      echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/tooling-container/gl-start-sshd-command..."
+      (cd #{data_volume_path} && #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/tooling-container/gl-start-sshd-command) || true
+      echo "$(date -Iseconds): Finished running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/tooling-container/gl-start-sshd-command."
+      echo "$(date -Iseconds): ----------------------------------------"
+      echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/tooling-container/gl-init-tools-command..."
+      (cd #{data_volume_path} && #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/tooling-container/gl-init-tools-command) || true
+      echo "$(date -Iseconds): Finished running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/tooling-container/gl-init-tools-command."
     SCRIPT
   end
 
   # @param [Array<String>] user_command_ids
+  # @param [Array<Hash>] devfile_commands
+  # @param [String] project_path
+  # @param [String] main_component_name
   # @return [String]
-  def non_blocking_poststart_commands_script(user_command_ids: [])
+  def non_blocking_poststart_commands_script(
+    poststart_commands:,
+    project_path: "test-project",
+    component_name: "tooling-container",
+    main_component_name: "tooling-container"
+  )
+    data_volume_path = workspace_operations_constants_module::WORKSPACE_DATA_VOLUME_PATH
+
     script = <<~SCRIPT
-      #!/bin/sh
-      echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-sleep-until-container-is-running-command..."
-      #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-sleep-until-container-is-running-command || true
+          #!/bin/sh
     SCRIPT
 
-    # Add user-defined commands if any
-    user_command_ids.each do |command_id|
+    if component_name == main_component_name
       script += <<~SCRIPT
-        echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/#{command_id}..."
-        #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/#{command_id} || true
+          echo "$(date -Iseconds): ----------------------------------------"
+          echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/tooling-container/gl-sleep-until-container-is-running-command..."
+          (cd #{data_volume_path} && #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/tooling-container/gl-sleep-until-container-is-running-command) || true
+          echo "$(date -Iseconds): Finished running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/tooling-container/gl-sleep-until-container-is-running-command."
+      SCRIPT
+    end
+
+    # Add user-defined commands if any
+    poststart_commands.each do |command|
+      working_dir = command.dig(:exec, :workingDir)
+      command_component_name = command.dig(:exec, :component)
+
+      next unless command_component_name == component_name
+
+      poststart_command_path = "#{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/" \
+        "#{component_name}/#{command[:id]}"
+      script_execution = poststart_command_path
+
+      effective_working_dir = if working_dir.present?
+                                working_dir
+                              elsif component_name == main_component_name
+                                "${PROJECT_SOURCE}/#{Shellwords.shellescape(project_path)}"
+                              end
+
+      script_execution = "(cd #{effective_working_dir} && #{poststart_command_path})" if effective_working_dir.present?
+
+      script += <<~SCRIPT
+        echo "$(date -Iseconds): ----------------------------------------"
+        echo "$(date -Iseconds): Running #{poststart_command_path}..."
+        #{script_execution} || true
+        echo "$(date -Iseconds): Finished running #{poststart_command_path}."
       SCRIPT
     end
 
@@ -1198,14 +1417,22 @@ RSpec.shared_context 'with remote development shared fixtures' do
   def legacy_poststart_commands_script
     <<~SCRIPT
       #!/bin/sh
+      echo "$(date -Iseconds): ----------------------------------------"
       echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-clone-project-command..."
       #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-clone-project-command || true
+      echo "$(date -Iseconds): Finished running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-clone-project-command."
+      echo "$(date -Iseconds): ----------------------------------------"
       echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-start-sshd-command..."
       #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-start-sshd-command || true
+      echo "$(date -Iseconds): Finished running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-start-sshd-command."
+      echo "$(date -Iseconds): ----------------------------------------"
       echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-init-tools-command..."
       #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-init-tools-command || true
+      echo "$(date -Iseconds): Finished running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-init-tools-command."
+      echo "$(date -Iseconds): ----------------------------------------"
       echo "$(date -Iseconds): Running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-sleep-until-container-is-running-command..."
       #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-sleep-until-container-is-running-command || true
+      echo "$(date -Iseconds): Finished running #{create_constants_module::WORKSPACE_SCRIPTS_VOLUME_PATH}/gl-sleep-until-container-is-running-command."
     SCRIPT
   end
 
@@ -1221,7 +1448,21 @@ RSpec.shared_context 'with remote development shared fixtures' do
       project_cloning_successful_file: Shellwords.shellescape(project_cloning_successful_file),
       clone_dir: Shellwords.shellescape(clone_dir),
       project_ref: Shellwords.shellescape(project_ref),
-      project_url: Shellwords.shellescape(project_url)
+      project_url: Shellwords.shellescape(project_url),
+      clone_depth_option: create_constants_module::CLONE_DEPTH_OPTION
+    )
+  end
+
+  # @return [String]
+  def clone_unshallow_script
+    volume_path = workspace_operations_constants_module::WORKSPACE_DATA_VOLUME_PATH
+    project_cloning_successful_file = "#{volume_path}/#{create_constants_module::PROJECT_CLONING_SUCCESSFUL_FILE_NAME}"
+    clone_dir = "#{workspace_operations_constants_module::WORKSPACE_DATA_VOLUME_PATH}/test-project"
+    format(
+      RemoteDevelopment::Files::INTERNAL_POSTSTART_COMMAND_CLONE_UNSHALLOW_SCRIPT,
+      project_cloning_successful_file: Shellwords.shellescape(project_cloning_successful_file),
+      clone_dir: Shellwords.shellescape(clone_dir),
+      main_component_name: Shellwords.shellescape("tooling-container")
     )
   end
 
@@ -1239,6 +1480,7 @@ RSpec.shared_context 'with remote development shared fixtures' do
   # @param [Hash] labels
   # @param [Hash] annotations
   # @param [Boolean] legacy_poststart_container_command
+  # @param [Boolean] gitlab_workspaces_proxy_http_enabled
   # @param [Array<Hash>] user_defined_commands
   # @return [Hash]
   def scripts_configmap(
@@ -1247,27 +1489,49 @@ RSpec.shared_context 'with remote development shared fixtures' do
     labels:,
     annotations:,
     legacy_poststart_container_command:,
+    gitlab_workspaces_proxy_http_enabled:,
     user_defined_commands:
   )
-    user_command_ids = user_defined_commands.pluck(:id)
-
     data = {
+      "gl-start-agentw-command": files_module::INTERNAL_POSTSTART_COMMAND_START_AGENTW_SCRIPT,
       "gl-clone-project-command": clone_project_script,
-      "gl-init-tools-command": files_module::INTERNAL_POSTSTART_COMMAND_START_VSCODE_SCRIPT,
-      create_constants_module::RUN_INTERNAL_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME.to_sym =>
+      "gl-clone-unshallow-command": clone_unshallow_script,
+      "gl-init-tools-command": format(files_module::INTERNAL_POSTSTART_COMMAND_START_VSCODE_SCRIPT,
+        main_component_name: Shellwords.shellescape("tooling-container")),
+      "gl-start-sshd-command": format(files_module::INTERNAL_POSTSTART_COMMAND_START_SSHD_SCRIPT,
+        main_component_name: Shellwords.shellescape("tooling-container")),
+      "tooling-container-#{create_constants_module::RUN_INTERNAL_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME}":
         internal_blocking_poststart_commands_script,
-      create_constants_module::RUN_NON_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME.to_sym =>
-        non_blocking_poststart_commands_script(user_command_ids: user_command_ids),
-      "gl-sleep-until-container-is-running-command": sleep_until_container_is_running_script,
-      "gl-start-sshd-command": files_module::INTERNAL_POSTSTART_COMMAND_START_SSHD_SCRIPT
+      "tooling-container-#{create_constants_module::RUN_NON_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME}":
+        non_blocking_poststart_commands_script(
+          poststart_commands: user_defined_commands
+        ),
+      "gl-sleep-until-container-is-running-command": sleep_until_container_is_running_script
     }
 
     if legacy_poststart_container_command
-      data.delete(create_constants_module::RUN_INTERNAL_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME.to_sym)
-      data.delete(create_constants_module::RUN_NON_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME.to_sym)
+      data.delete(:"tooling-container-#{create_constants_module::RUN_INTERNAL_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME}")
+      data.delete(:"tooling-container-#{create_constants_module::RUN_NON_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME}")
+      data.delete(:"gl-clone-unshallow-command")
       data[create_constants_module::LEGACY_RUN_POSTSTART_COMMANDS_SCRIPT_NAME.to_sym] =
         legacy_poststart_commands_script
+      data[:"gl-init-tools-command"] = files_module::INTERNAL_POSTSTART_COMMAND_START_VSCODE_SCRIPT
+      data[:"gl-start-sshd-command"] = files_module::INTERNAL_POSTSTART_COMMAND_START_SSHD_SCRIPT
     end
+
+    container_names_with_poststart_commands = user_defined_commands.map { |cmd| cmd[:exec][:component] }.uniq
+
+    container_names_with_poststart_commands.each do |container|
+      next if container == "tooling-container"
+
+      data[:"#{container}-#{create_constants_module::RUN_NON_BLOCKING_POSTSTART_COMMANDS_SCRIPT_NAME}"] =
+        non_blocking_poststart_commands_script(
+          poststart_commands: user_defined_commands,
+          component_name: container
+        )
+    end
+
+    data.delete(:"gl-start-agentw-command") if gitlab_workspaces_proxy_http_enabled
 
     # Add each user-defined command to the data hash
     user_defined_commands.each do |cmd|

@@ -2,7 +2,7 @@
 
 module AuditEvents
   module StreamDestinationSyncHelper
-    include AuditEvents::DestinationSyncValidator
+    include ::AuditEvents::HeadersSyncHelper
 
     CreateError = Class.new(StandardError)
     UpdateError = Class.new(StandardError)
@@ -15,8 +15,6 @@ module AuditEvents
     }.freeze
 
     def create_legacy_destination(stream_destination_model)
-      return unless stream_destination_sync_enabled?(stream_destination_model)
-
       model_class = legacy_class_for(stream_destination_model)
 
       ApplicationRecord.transaction do
@@ -29,6 +27,8 @@ module AuditEvents
 
         destination.save!
 
+        sync_http_destination(stream_destination_model, destination) if stream_destination_model.http?
+
         stream_destination_model.update_column(:legacy_destination_ref, destination.id)
 
         destination
@@ -39,8 +39,6 @@ module AuditEvents
     end
 
     def update_legacy_destination(stream_destination_model)
-      return unless stream_destination_sync_enabled?(stream_destination_model)
-
       destination = stream_destination_model.legacy_destination
 
       return if destination.nil? || destination.stream_destination_id != stream_destination_model.id
@@ -50,6 +48,8 @@ module AuditEvents
           name: stream_destination_model.name,
           **extract_legacy_attributes(stream_destination_model)
         )
+
+        sync_http_destination(stream_destination_model, destination) if stream_destination_model.http?
 
         destination
       end

@@ -6,7 +6,7 @@ require_relative '../product_analytics/dashboards_shared_examples'
 RSpec.describe 'Analytics Dashboard - Product Analytics', :js, feature_category: :product_analytics do
   let_it_be(:current_user) { create(:user, :with_namespace) }
   let_it_be(:user) { current_user }
-  let_it_be(:group) { create(:group, :with_organization) }
+  let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, :repository, namespace: group) }
 
   before do
@@ -39,7 +39,7 @@ RSpec.describe 'Analytics Dashboards', :js, feature_category: :value_stream_mana
   let_it_be(:current_user) { create(:user) }
   let_it_be(:user) { current_user }
   let_it_be(:user_2) { create(:user) }
-  let_it_be(:group) { create(:group, :with_organization, name: "vsd test group") }
+  let_it_be(:group) { create(:group, name: "vsd test group") }
   let_it_be(:project) { create(:project, :repository, name: "vsd project", namespace: group) }
 
   let(:metric_table) { find_by_testid('panel-dora-chart') }
@@ -60,12 +60,12 @@ RSpec.describe 'Analytics Dashboards', :js, feature_category: :value_stream_mana
       project.add_developer(user_2)
     end
 
-    context 'with combined_project_analytics_dashboards and project_level_analytics_dashboard license' do
+    context 'with project_level_analytics_dashboard license' do
       let_it_be(:environment) { create(:environment, :production, project: project) }
 
       before do
         stub_licensed_features(
-          combined_project_analytics_dashboards: true, project_level_analytics_dashboard: true,
+          project_level_analytics_dashboard: true,
           dora4_analytics: true, security_dashboard: true, cycle_analytics_for_projects: true,
           group_level_analytics_dashboard: true, cycle_analytics_for_groups: true
         )
@@ -80,7 +80,6 @@ RSpec.describe 'Analytics Dashboards', :js, feature_category: :value_stream_mana
 
         it 'renders the dashboard list correctly' do
           expect(page).to have_content _('Analytics dashboards')
-          expect(page).to have_content _('Dashboards are created by editing the projects dashboard files')
         end
 
         it_behaves_like 'has value streams dashboard link'
@@ -205,6 +204,26 @@ RSpec.describe 'Analytics Dashboards', :js, feature_category: :value_stream_mana
             end
           end
         end
+
+        context 'without the dora4_analytics ability' do
+          before do
+            stub_licensed_features(project_level_analytics_dashboard: true, dora4_analytics: false)
+
+            visit_project_value_streams_dashboard(project)
+          end
+
+          it_behaves_like 'renders unlicensed DORA metrics table visualization'
+        end
+
+        context 'without the security_dashboard ability' do
+          before do
+            stub_licensed_features(project_level_analytics_dashboard: true, security_dashboard: false)
+
+            visit_project_value_streams_dashboard(project)
+          end
+
+          it_behaves_like 'renders unlicensed security metrics visualization'
+        end
       end
 
       context 'for DORA metrics analytics dashboard' do
@@ -220,7 +239,7 @@ RSpec.describe 'Analytics Dashboards', :js, feature_category: :value_stream_mana
           it_behaves_like 'renders DORA metrics chart panels with empty states'
         end
 
-        context 'with data available' do
+        context 'with data available', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/558470' do
           before do
             create_mock_dora_metrics(environment)
 
@@ -412,6 +431,24 @@ RSpec.describe 'Analytics Dashboards', :js, feature_category: :value_stream_mana
               let(:expected_mrs) { [merge_request_3] }
             end
           end
+        end
+      end
+
+      context 'as a reporter' do
+        context 'when the user is a direct member of the project' do
+          let_it_be(:project_user) { create(:user, :with_namespace) }
+
+          before_all do
+            project.add_reporter(project_user)
+          end
+
+          before do
+            sign_in(project_user)
+
+            visit_project_value_streams_dashboard(project)
+          end
+
+          it_behaves_like 'renders licensed VSD for a reporter'
         end
       end
     end

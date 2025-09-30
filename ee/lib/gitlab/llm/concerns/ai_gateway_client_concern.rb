@@ -23,35 +23,41 @@ module Gitlab
         private
 
         def perform_ai_gateway_request!(user:, tracking_context: {})
-          ::Gitlab::Llm::AiGateway::Client.new(user, service_name: service_name, tracking_context: tracking_context)
-            .complete_prompt(
-              base_url: base_url_from_feature_setting,
-              prompt_name: prompt_name,
-              inputs: inputs,
-              prompt_version: prompt_version_or_default,
-              model_metadata: model_metadata
-            )
+          client = ::Gitlab::Llm::AiGateway::Client.new(
+            user,
+            unit_primitive_name: unit_primitive_name,
+            tracking_context: tracking_context
+          )
+
+          response = client.complete_prompt(
+            base_url: base_url_from_feature_setting,
+            prompt_name: prompt_name,
+            inputs: inputs,
+            prompt_version: prompt_version_or_default,
+            model_metadata: model_metadata
+          )
+
+          return unless response && response.body.present? && response.success?
+
+          body = Gitlab::Json.parse(response.body)
+
+          body.is_a?(String) ? body : body["content"]
         end
 
         def prompt_version_or_default
-          feature_setting = selected_feature_setting
-          is_self_hosted = feature_setting.is_a?(::Ai::FeatureSetting) && feature_setting.self_hosted?
+          is_self_hosted = feature_setting&.self_hosted? || false
 
           return prompt_version if prompt_version && (!is_self_hosted && !::Ai::AmazonQ.connected?)
 
           model_family = model_metadata&.dig(:name)
           ::Gitlab::Llm::PromptVersions.version_for_prompt(
-            service_name,
+            prompt_name,
             model_family
           )
         end
 
         def base_url_from_feature_setting
-          if selected_feature_setting.is_a?(::Ai::FeatureSetting)
-            selected_feature_setting.base_url || ::Gitlab::AiGateway.url
-          else
-            ::Gitlab::AiGateway.url
-          end
+          selected_feature_setting&.base_url || ::Gitlab::AiGateway.url
         end
 
         def selected_feature_setting
@@ -62,12 +68,14 @@ module Gitlab
         def namespace_feature_setting
           return unless root_namespace
 
-          ::Ai::ModelSelection::NamespaceFeatureSetting.find_or_initialize_by_feature(root_namespace, service_name)
+          ::Ai::ModelSelection::NamespaceFeatureSetting.find_or_initialize_by_feature(
+            root_namespace, unit_primitive_name
+          )
         end
         strong_memoize_attr(:namespace_feature_setting)
 
         def feature_setting
-          ::Ai::FeatureSetting.find_by_feature(service_name)
+          ::Ai::FeatureSetting.feature_for_unit_primitive(unit_primitive_name)
         end
         strong_memoize_attr(:feature_setting)
 
@@ -76,8 +84,8 @@ module Gitlab
         end
         strong_memoize_attr(:model_metadata)
 
-        # Must be overridden by subclasses to specify the service name.
-        def service_name
+        # Must be overridden by subclasses to specify the UP name.
+        def unit_primitive_name
           raise NotImplementedError
         end
 

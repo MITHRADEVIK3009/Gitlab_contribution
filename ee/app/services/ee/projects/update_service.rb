@@ -31,11 +31,8 @@ module EE
 
         return update_failed! if project.errors.any?
 
-        if params[:project_setting_attributes].present?
-          suggested_reviewers_already_enabled = project.suggested_reviewers_enabled
-          unless project.suggested_reviewers_available?
-            params[:project_setting_attributes].delete(:suggested_reviewers_enabled)
-          end
+        if params[:project_setting_attributes].present? && !project.suggested_reviewers_available?
+          params[:project_setting_attributes].delete(:suggested_reviewers_enabled)
         end
 
         prepare_analytics_dashboards_params!
@@ -55,8 +52,7 @@ module EE
           project.import_state.force_import_job! if params[:mirror].present? && project.mirror?
           project.remove_import_data if project.previous_changes.include?('mirror') && !project.mirror?
           update_amazon_q_service_account!
-
-          suggested_reviewers_already_enabled ? trigger_project_deregistration : trigger_project_registration
+          update_duo_workflow_service_account!
         end
 
         result
@@ -75,8 +71,11 @@ module EE
       def validate_web_based_commit_signing_enabled
         return unless params.key?(:web_based_commit_signing_enabled)
 
-        params.delete(:web_based_commit_signing_enabled) unless
-          ::Feature.enabled?(:use_web_based_commit_signing_enabled, project) && !namespace_settings_enabled?
+        return if ::Gitlab::Saas.feature_available?(:repositories_web_based_commit_signing) &&
+          ::Feature.enabled?(:configure_web_based_commit_signing, project) &&
+          !namespace_settings_enabled?
+
+        params.delete(:web_based_commit_signing_enabled)
       end
 
       def namespace_settings_enabled?
@@ -90,24 +89,6 @@ module EE
           params[:analytics_dashboards_pointer_attributes][:_destroy] = true
           params[:analytics_dashboards_pointer_attributes].delete(:target_project_id)
         end
-      end
-
-      def trigger_project_registration
-        return unless params[:project_setting_attributes].present? &&
-          params[:project_setting_attributes][:suggested_reviewers_enabled] == '1'
-
-        return unless can_update_suggested_reviewers_setting?
-
-        ::Projects::RegisterSuggestedReviewersProjectWorker.perform_async(project.id, current_user.id)
-      end
-
-      def trigger_project_deregistration
-        return unless params[:project_setting_attributes].present? &&
-          params[:project_setting_attributes][:suggested_reviewers_enabled] == '0'
-
-        return unless project.suggested_reviewers_available?
-
-        ::Projects::DeregisterSuggestedReviewersProjectWorker.perform_async(project.id, current_user.id)
       end
 
       def can_update_suggested_reviewers_setting?
@@ -150,8 +131,6 @@ module EE
         }
 
         ::Gitlab::Audit::Auditor.audit(audit_context)
-
-        ::Security::ScanResultPolicies::SyncProjectWorker.perform_async(project.id)
       end
 
       override :audit_topic_change
@@ -238,13 +217,8 @@ module EE
 
         return unless duo_features_enabled.present? && ::Ai::AmazonQ.connected?
 
-        service = if duo_features_enabled == 'true'
-                    ::Ai::AmazonQ::ServiceAccountMemberAddService.new(project)
-                  else
-                    ::Ai::AmazonQ::ServiceAccountMemberRemoveService.new(current_user, project)
-                  end
-
-        service.execute
+        amazon_q_service_account_user = ::Ai::Setting.instance.amazon_q_service_account_user
+        update_service_account(amazon_q_service_account_user)
 
         integration_params =
           if duo_features_enabled == 'true'
@@ -254,6 +228,27 @@ module EE
           end
 
         project.amazon_q_integration.update(integration_params.compact)
+      end
+
+      def update_duo_workflow_service_account!
+        return unless ::Ai::DuoWorkflow.connected?
+
+        duo_workflow_service_account_user = ::Ai::Setting.instance.duo_workflow_service_account_user
+        update_service_account(duo_workflow_service_account_user)
+      end
+
+      def update_service_account(service_account_user)
+        duo_features_enabled = params.dig(:project_setting_attributes, :duo_features_enabled)
+
+        return unless duo_features_enabled.present?
+
+        service = if duo_features_enabled == 'true'
+                    ::Ai::ServiceAccountMemberAddService.new(project, service_account_user)
+                  else
+                    ::Ai::ServiceAccountMemberRemoveService.new(current_user, project, service_account_user)
+                  end
+
+        service.execute
       end
 
       def non_assignable_project_params

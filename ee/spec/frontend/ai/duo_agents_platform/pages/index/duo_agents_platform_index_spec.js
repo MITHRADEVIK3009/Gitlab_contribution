@@ -1,54 +1,90 @@
 import { shallowMount } from '@vue/test-utils';
-import Vue from 'vue';
-import VueApollo from 'vue-apollo';
-import { GlLoadingIcon } from '@gitlab/ui';
+import { GlExperimentBadge, GlLoadingIcon } from '@gitlab/ui';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
 
-import WorkflowsList from 'ee/ai/duo_agents_platform/components/common/workflows_list.vue';
+import AgentFlowList from 'ee/ai/duo_agents_platform/components/common/agent_flow_list.vue';
 import AgentsPlatformIndex from 'ee/ai/duo_agents_platform/pages/index/duo_agents_platform_index.vue';
-import { getWorkflows } from 'ee/ai/duo_agents_platform/graphql/queries/get_workflows.query.graphql';
 
-import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 
-import { createAlert } from '~/alert';
-import { mockWorkflowsResponse } from '../../../mocks';
+import { mockAgentFlowsResponse } from '../../../mocks';
 
-Vue.use(VueApollo);
 jest.mock('~/alert');
 
 describe('AgentsPlatformIndex', () => {
   let wrapper;
-  const workflowsHandler = jest.fn();
+  const mockRefetch = jest.fn().mockResolvedValue({ data: { workflows: [] } });
 
-  const projectPath = 'project/path';
+  const defaultProps = {
+    isLoadingWorkflows: false,
+    workflows: mockAgentFlowsResponse.data.project.duoWorkflowWorkflows.edges.map(
+      (edge) => edge.node,
+    ),
+    workflowsPageInfo: { startCursor: 'asdf', endCursor: 'asdf' },
+    workflowQuery: {
+      loading: false,
+      refetch: mockRefetch,
+      variables: { projectPath: 'hello!' },
+    },
+  };
 
-  const createWrapper = (props = {}) => {
-    const handlers = [[getWorkflows, workflowsHandler]];
-
+  const createWrapper = ({ props = {}, provide = {} } = {}) => {
     wrapper = shallowMount(AgentsPlatformIndex, {
-      apolloProvider: createMockApollo(handlers),
-      propsData: props,
+      propsData: { ...defaultProps, ...props },
       provide: {
-        projectPath,
-        emptyStateIllustrationPath: 'illustrations/empty-state/empty-pipeline-md.svg',
+        isSidePanelView: false,
+        ...provide,
       },
     });
 
     return waitForPromises();
   };
 
-  const findWorkflowsList = () => wrapper.findComponent(WorkflowsList);
+  const findWorkflowsList = () => wrapper.findComponent(AgentFlowList);
   const findLoadingIcon = () => wrapper.findComponent(GlLoadingIcon);
   const findNewAgentFlowButton = () => wrapper.find('[data-testid="new-agent-flow-button"]');
+  const findPageHeading = () => wrapper.findComponent(PageHeading);
+  const findExperimentBadge = () => wrapper.findComponent(GlExperimentBadge);
 
-  beforeEach(() => {
-    workflowsHandler.mockResolvedValue(mockWorkflowsResponse);
+  describe('when not in side panel view', () => {
+    beforeEach(() => {
+      createWrapper({ provide: { isSidePanelView: false } });
+    });
+
+    it('loads the page heading and experiment badge', () => {
+      expect(findPageHeading().exists()).toBe(true);
+      expect(findPageHeading().text()).toContain('Agent sessions');
+
+      expect(findExperimentBadge().exists()).toBe(true);
+      expect(findExperimentBadge().props('type')).toBe('beta');
+    });
+
+    it('renders the new agent flow button', () => {
+      expect(findNewAgentFlowButton().exists()).toBe(true);
+    });
+
+    it('applies no margin top class to page heading', () => {
+      expect(findPageHeading().classes()).not.toContain('gl-mt-0');
+    });
+  });
+
+  describe('when in side panel view', () => {
+    beforeEach(() => {
+      createWrapper({ provide: { isSidePanelView: true } });
+    });
+
+    it('does not render the page heading', () => {
+      expect(findPageHeading().exists()).toBe(false);
+    });
+
+    it('does not render the new agent flow button', () => {
+      expect(findNewAgentFlowButton().exists()).toBe(false);
+    });
   });
 
   describe('when loading the queries', () => {
     beforeEach(() => {
-      // Not awaiting here simulates loading
-      createWrapper();
+      createWrapper({ props: { isLoadingWorkflows: true } });
     });
 
     it('renders the loading icon', () => {
@@ -72,210 +108,37 @@ describe('AgentsPlatformIndex', () => {
     it('does not render the loading icon', () => {
       expect(findLoadingIcon().exists()).toBe(false);
     });
-
-    it('renders the new agent flow button', () => {
-      expect(findNewAgentFlowButton().exists()).toBe(true);
-    });
   });
 
-  describe('Apollo queries', () => {
-    describe('workflows query', () => {
-      describe('on successful fetch', () => {
-        beforeEach(async () => {
-          workflowsHandler.mockResolvedValue(mockWorkflowsResponse);
-          await createWrapper();
-        });
+  describe('pagination', () => {
+    beforeEach(async () => {
+      await createWrapper();
+    });
 
-        it('fetches workflows data', () => {
-          expect(workflowsHandler).toHaveBeenCalledTimes(1);
-          expect(workflowsHandler).toHaveBeenCalledWith({
-            projectPath,
-            before: null,
-            first: 20,
-            last: null,
-          });
-        });
+    describe('when next page is requested', () => {
+      it('calls refetch with correct parameters', () => {
+        findWorkflowsList().vm.$emit('next-page');
 
-        it('passes workflows to WorkflowsList component', () => {
-          const expectedWorkflows = mockWorkflowsResponse.data.duoWorkflowWorkflows.edges.map(
-            (w) => w.node,
-          );
-
-          expect(findWorkflowsList().props('workflows')).toEqual(expectedWorkflows);
-        });
-      });
-
-      describe('when workflows query fails', () => {
-        const errorMessage = 'Network error';
-
-        beforeEach(async () => {
-          workflowsHandler.mockRejectedValue(new Error(errorMessage));
-          await createWrapper();
-        });
-
-        it('calls createAlert with the error message', () => {
-          expect(createAlert).toHaveBeenCalledWith({
-            message: errorMessage,
-            captureError: true,
-          });
-        });
-
-        it('passes empty array to WorkflowsList component', () => {
-          expect(findWorkflowsList().props('workflows')).toEqual([]);
-        });
-      });
-
-      describe('when workflows query returns no data', () => {
-        beforeEach(async () => {
-          workflowsHandler.mockResolvedValue({
-            data: {
-              duoWorkflowWorkflows: null,
-            },
-          });
-          await createWrapper();
-        });
-
-        it('passes empty array to WorkflowsList component', () => {
-          expect(findWorkflowsList().props('workflows')).toEqual([]);
-        });
-
-        it('passes empty page info to WorkflowsList component', () => {
-          expect(findWorkflowsList().props('workflowsPageInfo')).toEqual({});
-        });
-      });
-
-      describe('when workflows query returns empty edges', () => {
-        beforeEach(async () => {
-          workflowsHandler.mockResolvedValue({
-            data: {
-              duoWorkflowWorkflows: {
-                pageInfo: {
-                  startCursor: null,
-                  endCursor: null,
-                  hasNextPage: false,
-                  hasPreviousPage: false,
-                },
-                edges: [],
-              },
-            },
-          });
-          await createWrapper();
-        });
-
-        it('passes empty array to WorkflowsList component', () => {
-          expect(findWorkflowsList().props('workflows')).toEqual([]);
-        });
-
-        it('passes correct page info to WorkflowsList component', () => {
-          const expectedPageInfo = {
-            startCursor: null,
-            endCursor: null,
-            hasNextPage: false,
-            hasPreviousPage: false,
-          };
-          expect(findWorkflowsList().props('workflowsPageInfo')).toEqual(expectedPageInfo);
+        expect(mockRefetch).toHaveBeenCalledWith({
+          projectPath: 'hello!',
+          after: 'asdf',
+          last: null,
+          before: null,
+          first: 20,
         });
       });
     });
 
-    describe('pagination', () => {
-      beforeEach(async () => {
-        await createWrapper();
-      });
+    describe('when previous page is requested', () => {
+      it('calls refetch with correct parameters', () => {
+        findWorkflowsList().vm.$emit('prev-page');
 
-      describe('when next page is requested', () => {
-        it('calls refetch with correct parameters', () => {
-          findWorkflowsList().vm.$emit('next-page');
-
-          expect(workflowsHandler).toHaveBeenCalledWith({
-            projectPath,
-            after: 'end',
-            last: null,
-            before: null,
-            first: 20,
-          });
-        });
-
-        it('correctly refetches data when next-page event is emitted', async () => {
-          // Create mock data for the second page
-          const secondPageWorkflowEdges = [
-            {
-              node: {
-                id: 'gid://gitlab/DuoWorkflow::Workflow/3',
-                humanStatus: 'pending',
-                updatedAt: '2024-01-03T00:00:00Z',
-                goal: 'Test workflow 3',
-              },
-            },
-            {
-              node: {
-                id: 'gid://gitlab/DuoWorkflow::Workflow/4',
-                humanStatus: 'failed',
-                updatedAt: '2024-01-04T00:00:00Z',
-                goal: 'Test workflow 4',
-              },
-            },
-          ];
-
-          const secondPageResponse = {
-            data: {
-              duoWorkflowWorkflows: {
-                pageInfo: {
-                  startCursor: 'start2',
-                  endCursor: 'end2',
-                  hasNextPage: false,
-                  hasPreviousPage: true,
-                },
-                edges: secondPageWorkflowEdges,
-              },
-            },
-          };
-
-          // Reset the handler and set up the chain of responses
-          workflowsHandler.mockReset();
-          workflowsHandler
-            .mockResolvedValueOnce(mockWorkflowsResponse) // First call returns initial data
-            .mockResolvedValueOnce(secondPageResponse); // Second call returns second page data
-
-          // Create a new wrapper to get fresh data
-          await createWrapper();
-
-          // Assert initial data is passed as props
-          const initialWorkflows = mockWorkflowsResponse.data.duoWorkflowWorkflows.edges.map(
-            (w) => w.node,
-          );
-          expect(findWorkflowsList().props('workflows')).toEqual(initialWorkflows);
-
-          // Emit the next-page event
-          findWorkflowsList().vm.$emit('next-page');
-          await waitForPromises();
-
-          // Assert that refetch was called with correct parameters
-          expect(workflowsHandler).toHaveBeenCalledWith({
-            projectPath,
-            after: 'end',
-            before: null,
-            first: 20,
-            last: null,
-          });
-
-          // Assert that the new data (second page) is now passed as props
-          const expectedSecondPageWorkflows = secondPageWorkflowEdges.map((w) => w.node);
-          expect(findWorkflowsList().props('workflows')).toEqual(expectedSecondPageWorkflows);
-        });
-      });
-
-      describe('when previous page is requested', () => {
-        it('calls refetch with correct parameters', () => {
-          findWorkflowsList().vm.$emit('prev-page');
-
-          expect(workflowsHandler).toHaveBeenCalledWith({
-            projectPath,
-            after: null,
-            before: 'start',
-            last: 20,
-            first: null,
-          });
+        expect(mockRefetch).toHaveBeenCalledWith({
+          projectPath: 'hello!',
+          after: null,
+          last: 20,
+          before: 'asdf',
+          first: null,
         });
       });
     });

@@ -44,9 +44,7 @@ export default {
     inviteWithCustomRoleEnabled: {
       default: false,
     },
-    groupName: {
-      default: '',
-    },
+    rootGroupPath: {}, // required
   },
   inheritAttrs: false,
   props: {
@@ -152,14 +150,13 @@ export default {
   data() {
     return {
       willIncreaseOverage: false,
+      rootGroupName: '',
       totalUserCount: null,
       subscriptionSeats: 0,
       namespaceId: parseInt(this.rootGroupId, 10),
-      eligibleForSeatReconciliation: false,
       currentlyLoading: false,
       isVisible: false,
       actualFeedbackMessage: this.invalidFeedbackMessage,
-      billableUsersDetails: null,
       memberRoles: [],
     };
   },
@@ -195,7 +192,7 @@ export default {
     modalInfo() {
       if (this.totalUserCount) {
         const infoText = overageModalInfoText(this.subscriptionSeats);
-        const infoWarning = overageModalInfoWarning(this.totalUserCount, this.groupName);
+        const infoWarning = overageModalInfoWarning(this.totalUserCount, this.rootGroupName);
 
         return `${infoText} ${infoWarning}`;
       }
@@ -309,6 +306,7 @@ export default {
         const billingDetails = data.group.gitlabSubscriptionsPreviewBillableUserChange;
         this.willIncreaseOverage = billingDetails.willIncreaseOverage;
         if (this.willIncreaseOverage) {
+          this.rootGroupName = data.group.name;
           this.totalUserCount = billingDetails.newBillableUserCount;
           this.subscriptionSeats = billingDetails.seatsInSubscription;
         } else {
@@ -325,9 +323,6 @@ export default {
     emitSubmit({ accessLevel, expiresAt, memberRoleId } = {}) {
       this.$emit('submit', { accessLevel, expiresAt, memberRoleId });
     },
-    passthroughSlotNames() {
-      return Object.keys(this.$scopedSlots || {});
-    },
     partitionNewUsersToInvite() {
       const [usersToInviteByEmail, usersToAddById] = partition(
         this.newUsersToInvite,
@@ -341,7 +336,7 @@ export default {
       const addGroupId = this.newGroupToInvite;
 
       return {
-        fullPath: this.fullPath,
+        fullPath: this.rootGroupPath,
         addGroupId,
         addUserEmails: usersToInviteByEmail,
         addUserIds: usersToAddById,

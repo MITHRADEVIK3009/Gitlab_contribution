@@ -36,7 +36,7 @@ module Gitlab
           format(_("Set %{parent_ref} as this item's parent item."), parent_ref: parent_param)
         end
         types WorkItem, Issue
-        params 'Parent item\'s #IID, reference, or URL'
+        params 'Parent item\'s URL or reference ID'
         condition do
           quick_action_target.supports_parent? && can_admin_set_relation?
         end
@@ -70,7 +70,7 @@ module Gitlab
           format(_("Add %{child_ref} as a child item."), child_ref: child_param)
         end
         types WorkItem
-        params 'Child items\' #IIDs, references, or URLs'
+        params 'Child items\' URL or reference ID'
         condition { supports_children? && can_admin_link? }
         command :add_child do |child_param|
           @updates[:add_child] = extract_work_items(child_param)
@@ -82,7 +82,7 @@ module Gitlab
           format(_("Remove %{child_ref} as a child item."), child_ref: child_param)
         end
         types WorkItem
-        params 'Child item\'s #IID, reference, or URL'
+        params 'Child item\'s URL or reference ID'
         condition { has_children? && can_admin_link? }
         command :remove_child do |child_param|
           @updates[:remove_child] = extract_work_items(child_param).first
@@ -149,14 +149,15 @@ module Gitlab
         { issue: ['Incident'], task: ['Issue'] }.with_indifferent_access
       end
 
-      def error_msg(reason, action: 'convert')
+      def error_msg(reason, action: 'convert', error_message: nil)
         message = {
           not_found: 'Provided type is not supported',
           forbidden: 'You have insufficient permissions',
           same_type: 'Types are the same'
         }.freeze
 
-        format(_("Failed to %{action} this work item: %{reason}."), { action: action, reason: message[reason] })
+        format(_("Failed to %{action} this work item: %{reason}."),
+          { action: action, reason: error_message || message[reason] })
       end
 
       def success_msg
@@ -175,7 +176,9 @@ module Gitlab
       end
 
       def supports_children?
-        ::WorkItems::HierarchyRestriction.find_by_parent_type_id(quick_action_target.work_item_type_id).present?
+        ::WorkItems::SystemDefined::HierarchyRestriction
+          .with_parent_type_id(quick_action_target.work_item_type_id)
+          .present?
       end
 
       def has_children?
@@ -201,7 +204,7 @@ module Gitlab
       # rubocop:enable Gitlab/ModuleWithInstanceVariables
 
       # overridden in EE
-      def handle_set_epic(parent_param); end
+      def handle_set_epic(_); end
 
       # rubocop:disable Gitlab/ModuleWithInstanceVariables -- @updates is already defined and part of
       # Gitlab::QuickActions::Dsl implementation
@@ -264,10 +267,10 @@ module Gitlab
       end
 
       def hierarchy_relationship_allowed?(parent, child_work_item)
-        ::WorkItems::HierarchyRestriction.find_by_parent_type_id_and_child_type_id(
-          parent.work_item_type_id,
-          child_work_item.work_item_type_id
-        ).present?
+        ::WorkItems::SystemDefined::HierarchyRestriction.hierarchy_relationship_allowed?(
+          parent_type_id: parent.work_item_type_id,
+          child_type_id: child_work_item.work_item_type_id
+        )
       end
     end
   end

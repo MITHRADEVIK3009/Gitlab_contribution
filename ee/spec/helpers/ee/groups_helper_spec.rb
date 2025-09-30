@@ -68,6 +68,30 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
   end
 
+  describe '#show_plan_indicator?' do
+    using RSpec::Parameterized::TableSyntax
+
+    where(
+      :gitlab_com_subscriptions, :root_group, :trial, :expected_result
+    ) do
+      true  | true  | true  | true
+      false | true  | false | false
+      true  | true  | false | false
+      true  | false | false | false
+    end
+
+    with_them do
+      before do
+        stub_saas_features(gitlab_com_subscriptions: gitlab_com_subscriptions)
+        allow(group).to receive_messages(root?: root_group, trial?: trial)
+      end
+
+      subject { helper.show_plan_indicator?(group) }
+
+      it { is_expected.to eq(expected_result) }
+    end
+  end
+
   describe '#show_discover_group_security?' do
     using RSpec::Parameterized::TableSyntax
 
@@ -213,7 +237,7 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
   end
 
-  describe '#group_seats_usage_quota_app_data' do
+  describe '#group_seats_usage_quota_app_data', :with_trial_types do
     subject(:group_seats_usage_quota_app_data) { helper.group_seats_usage_quota_app_data(group) }
 
     let(:enforcement_free_user_cap) { false }
@@ -228,7 +252,8 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
         subscription_history_href: subscription_history_group_usage_quotas_path(group),
         max_free_namespace_seats: 10,
         explore_plans_path: group_billings_path(group),
-        enforcement_free_user_cap_enabled: 'false'
+        enforcement_free_user_cap_enabled: 'false',
+        trial_duration: 30
       }
     end
 
@@ -269,6 +294,8 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
 
     before do
       allow(helper).to receive(:code_suggestions_usage_app_data).and_return({ code_suggestions: 'data' })
+      stub_saas_features(gitlab_com_subscriptions: true)
+      stub_feature_flags(usage_billing_dev: true)
     end
 
     it 'returns a hash with expected values and merges the result of code_suggestions_usage_app_data' do
@@ -283,13 +310,15 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
         duo_availability: 'default_on',
         experiment_features_enabled: 'true',
         prompt_cache_enabled: 'true',
+        duo_remote_flows_availability: 'true',
         duo_configuration_path: '/groups/test_group/-/settings/gitlab_duo/configuration',
         code_suggestions: 'data',
         are_experiment_settings_allowed: 'true',
         are_prompt_cache_settings_allowed: 'true',
         are_duo_core_features_enabled: 'true',
         model_switching_enabled: 'true',
-        model_switching_path: '/groups/test_group/-/settings/gitlab_duo/model_selection'
+        model_switching_path: '/groups/test_group/-/settings/gitlab_duo/model_selection',
+        usage_dashboard_path: '/groups/test_group/-/settings/gitlab_duo/usage'
       })
     end
 
@@ -300,6 +329,16 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
 
       it 'sets Duo Core flag to false' do
         expect(helper.duo_home_app_data(group)).to include(are_duo_core_features_enabled: 'false')
+      end
+    end
+
+    context 'with disabled usage_billing_dev' do
+      before do
+        stub_feature_flags(usage_billing_dev: false)
+      end
+
+      it 'sets duo_page_path to nil' do
+        expect(helper.duo_home_app_data(group)).to include(usage_dashboard_path: nil)
       end
     end
 
@@ -405,37 +444,6 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
     end
   end
 
-  describe '#product_analytics_usage_quota_app_data' do
-    subject(:product_analytics_usage_quota_app_data) { helper.product_analytics_usage_quota_app_data(group) }
-
-    before do
-      allow(helper).to receive(:image_path).and_return('illustrations/empty-state/empty-dashboard-md.svg')
-    end
-
-    let(:data) do
-      {
-        namespace_path: group.full_path,
-        empty_state_illustration_path: "illustrations/empty-state/empty-dashboard-md.svg"
-      }
-    end
-
-    context 'when product analytics is disabled' do
-      before do
-        stub_application_setting(product_analytics_enabled?: false)
-      end
-
-      it { is_expected.to eql(data.merge({ product_analytics_enabled: "false" })) }
-    end
-
-    context 'when product analytics is enabled' do
-      before do
-        stub_application_setting(product_analytics_enabled?: true)
-      end
-
-      it { is_expected.to eql(data.merge({ product_analytics_enabled: "true" })) }
-    end
-  end
-
   describe '#show_usage_quotas_tab?' do
     context 'when tab does not exist' do
       it { expect(helper.show_usage_quotas_tab?(group, :nonexistent_tab)).to be false }
@@ -511,18 +519,6 @@ RSpec.describe GroupsHelper, feature_category: :source_code_management do
         end
 
         it { expect(helper.show_usage_quotas_tab?(group, :transfer)).to eq(result) }
-      end
-    end
-
-    context 'when on product analytics tab' do
-      where(license_feature_available: [true, false])
-
-      with_them do
-        before do
-          stub_licensed_features(product_analytics_usage_quotas: license_feature_available)
-        end
-
-        it { expect(helper.show_usage_quotas_tab?(group, :product_analytics)).to eq(license_feature_available) }
       end
     end
   end

@@ -3,7 +3,7 @@
 module QA
   # This test uses `needs:project` premium feature,
   # it can only be run against an EE instance with an active license
-  RSpec.describe 'Verify', product_group: :pipeline_authoring do
+  RSpec.describe 'Verify', feature_category: :pipeline_composition do
     describe 'Multi-project pipelines' do
       let(:downstream_job_name) { 'downstream_job' }
       let(:executor) { "qa-runner-#{SecureRandom.hex(4)}" }
@@ -85,7 +85,7 @@ module QA
               needs:
                 - project: #{upstream_project.path_with_namespace}
                   job: job1
-                  ref: main
+                  ref: #{upstream_project.default_branch}
                   artifacts: true
               script: cat output.txt
           YAML

@@ -7,7 +7,6 @@ import FilteredSearchAndSort from '~/groups_projects/components/filtered_search_
 import { RECENT_SEARCHES_STORAGE_KEY_GROUPS } from '~/filtered_search/recent_searches_storage_keys';
 import GroupsStore from '../store/groups_store';
 import GroupsService from '../service/groups_service';
-import InactiveProjectsService from '../service/inactive_projects_service';
 import SharedGroupsService from '../service/shared_groups_service';
 import {
   ACTIVE_TAB_SUBGROUPS_AND_PROJECTS,
@@ -25,7 +24,7 @@ import GroupsApp from './app.vue';
 import SubgroupsAndProjectsEmptyState from './empty_states/subgroups_and_projects_empty_state.vue';
 import SharedProjectsEmptyState from './empty_states/shared_projects_empty_state.vue';
 import SharedGroupsEmptyState from './empty_states/shared_groups_empty_state.vue';
-import InactiveProjectsEmptyState from './empty_states/inactive_projects_empty_state.vue';
+import InactiveSubgroupsAndProjectsEmptyState from './empty_states/inactive_subgroups_and_projects_empty_state.vue';
 
 export default {
   components: {
@@ -36,7 +35,7 @@ export default {
     GlSorting,
     SubgroupsAndProjectsEmptyState,
     SharedProjectsEmptyState,
-    InactiveProjectsEmptyState,
+    InactiveSubgroupsAndProjectsEmptyState,
     FilteredSearchAndSort,
   },
   inject: ['endpoints', 'initialSort', 'groupId'],
@@ -75,9 +74,9 @@ export default {
       {
         title: this.$options.i18n[ACTIVE_TAB_INACTIVE],
         key: ACTIVE_TAB_INACTIVE,
-        emptyStateComponent: markRaw(InactiveProjectsEmptyState),
+        emptyStateComponent: markRaw(InactiveSubgroupsAndProjectsEmptyState),
         lazy: this.$route.name !== ACTIVE_TAB_INACTIVE,
-        service: new InactiveProjectsService(this.groupId, this.initialSort),
+        service: new GroupsService(this.endpoints[ACTIVE_TAB_INACTIVE], this.initialSort),
         store: new GroupsStore(),
         sortingItems: OVERVIEW_TABS_ARCHIVED_PROJECTS_SORTING_ITEMS,
       },
@@ -263,26 +262,24 @@ export default {
         </template>
       </groups-app>
     </gl-tab>
-    <template #tabs-end>
-      <li class="gl-w-full">
-        <filtered-search-and-sort
-          class="gl-border-b-0"
-          :filtered-search-namespace="$options.filteredSearch.namespace"
-          :filtered-search-tokens="$options.filteredSearch.tokens"
-          :filtered-search-term-key="$options.filteredSearch.searchTermKey"
-          :filtered-search-recent-searches-storage-key="
-            $options.filteredSearch.recentSearchesStorageKey
-          "
-          :filtered-search-query="$route.query"
-          :is-ascending="isAscending"
-          :sort-options="activeTabSortOptions"
-          :active-sort-option="activeSortOption"
-          :search-input-placeholder="$options.i18n.searchPlaceholder"
-          @filter="onFilter"
-          @sort-direction-change="onSortDirectionChange"
-          @sort-by-change="onSortByChange"
-        />
-      </li>
+    <template #toolbar-end>
+      <filtered-search-and-sort
+        class="gl-w-full gl-border-b-0"
+        :filtered-search-namespace="$options.filteredSearch.namespace"
+        :filtered-search-tokens="$options.filteredSearch.tokens"
+        :filtered-search-term-key="$options.filteredSearch.searchTermKey"
+        :filtered-search-recent-searches-storage-key="
+          $options.filteredSearch.recentSearchesStorageKey
+        "
+        :filtered-search-query="$route.query"
+        :is-ascending="isAscending"
+        :sort-options="activeTabSortOptions"
+        :active-sort-option="activeSortOption"
+        :search-input-placeholder="$options.i18n.searchPlaceholder"
+        @filter="onFilter"
+        @sort-direction-change="onSortDirectionChange"
+        @sort-by-change="onSortByChange"
+      />
     </template>
   </gl-tabs>
 </template>

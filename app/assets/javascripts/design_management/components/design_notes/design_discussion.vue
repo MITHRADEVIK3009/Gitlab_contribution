@@ -59,10 +59,6 @@ export default {
       type: String,
       required: true,
     },
-    designId: {
-      type: String,
-      required: true,
-    },
     markdownPreviewPath: {
       type: String,
       required: false,
@@ -137,7 +133,7 @@ export default {
     },
     resolveCheckboxText() {
       return this.discussion.resolved
-        ? s__('DesignManagement|Unresolve thread')
+        ? s__('DesignManagement|Reopen thread')
         : s__('DesignManagement|Resolve thread');
     },
     firstNote() {

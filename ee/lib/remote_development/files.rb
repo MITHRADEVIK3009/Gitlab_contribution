@@ -19,9 +19,9 @@ module RemoteDevelopment
       #
       # The container image is pinned to linux/amd64 digest, instead of the tag digest.
       # This is to prevent Rancher Desktop from pulling the linux/arm64 architecture of the image
-      # which will disrupt local development since gitlab-workspaces-tools does not support
+      # which will disrupt local development since vscode fork and workspace tools image does not support
       # that architecture yet and thus the workspace won't start.
-      # This will be fixed in https://gitlab.com/gitlab-org/workspaces/gitlab-workspaces-tools/-/issues/12
+      # This will be fixed in https://gitlab.com/gitlab-org/gitlab/-/issues/550128
       read_file("settings/default_devfile.yaml")
     end
 
@@ -41,8 +41,13 @@ module RemoteDevelopment
     end
 
     # @return [String] content of the file
-    def self.main_component_updater_container_args
-      read_file("workspace_operations/create/main_component_updater_container_args.sh")
+    def self.container_keepalive_command_args
+      read_file("workspace_operations/create/container_keepalive_command_args.sh")
+    end
+
+    # @return [String] content of the file
+    def self.internal_poststart_command_start_agentw_script
+      read_file("workspace_operations/create/internal_poststart_command_start_agentw.sh")
     end
 
     # @return [String] content of the file
@@ -65,6 +70,11 @@ module RemoteDevelopment
       read_file("workspace_operations/create/internal_poststart_command_clone_project.sh")
     end
 
+    # @return [String] content of the file
+    def self.internal_poststart_command_clone_unshallow_script
+      read_file("workspace_operations/create/internal_poststart_command_clone_unshallow.sh")
+    end
+
     ####################################
     # Please keep this list alphabetized
     ####################################
@@ -75,13 +85,15 @@ module RemoteDevelopment
     DEFAULT_DEVFILE_YAML = default_devfile_yaml
     GIT_CREDENTIAL_STORE_SCRIPT = git_credential_store_script
     INTERNAL_POSTSTART_COMMAND_CLONE_PROJECT_SCRIPT = internal_poststart_command_clone_project_script
+    INTERNAL_POSTSTART_COMMAND_CLONE_UNSHALLOW_SCRIPT = internal_poststart_command_clone_unshallow_script
+    INTERNAL_POSTSTART_COMMAND_START_AGENTW_SCRIPT = internal_poststart_command_start_agentw_script
     INTERNAL_POSTSTART_COMMAND_START_VSCODE_SCRIPT = internal_poststart_command_start_vscode_script
     INTERNAL_POSTSTART_COMMAND_SLEEP_UNTIL_WORKSPACE_IS_RUNNING_SCRIPT =
       internal_poststart_command_sleep_until_workspace_is_running_script
     INTERNAL_POSTSTART_COMMAND_START_SSHD_SCRIPT = internal_poststart_command_start_sshd_script
     KUBERNETES_LEGACY_POSTSTART_HOOK_COMMAND = kubernetes_legacy_poststart_hook_command
     KUBERNETES_POSTSTART_HOOK_COMMAND = kubernetes_poststart_hook_command
-    MAIN_COMPONENT_UPDATER_CONTAINER_ARGS = main_component_updater_container_args
+    CONTAINER_KEEPALIVE_COMMAND_ARGS = container_keepalive_command_args
 
     # @return [Array]
     def self.all_expected_file_constants
@@ -91,18 +103,19 @@ module RemoteDevelopment
         :DEFAULT_DEVFILE_YAML,
         :GIT_CREDENTIAL_STORE_SCRIPT,
         :INTERNAL_POSTSTART_COMMAND_CLONE_PROJECT_SCRIPT,
+        :INTERNAL_POSTSTART_COMMAND_CLONE_UNSHALLOW_SCRIPT,
         :INTERNAL_POSTSTART_COMMAND_START_VSCODE_SCRIPT,
         :INTERNAL_POSTSTART_COMMAND_SLEEP_UNTIL_WORKSPACE_IS_RUNNING_SCRIPT,
         :INTERNAL_POSTSTART_COMMAND_START_SSHD_SCRIPT,
         :KUBERNETES_LEGACY_POSTSTART_HOOK_COMMAND,
         :KUBERNETES_POSTSTART_HOOK_COMMAND,
-        :MAIN_COMPONENT_UPDATER_CONTAINER_ARGS
+        :CONTAINER_KEEPALIVE_COMMAND_ARGS
       ]
     end
 
     # @return [void]
     def self.reload_constants!
-      expected_count = 9 # Update this count if you add/remove constants
+      expected_count = 10 # Update this count if you add/remove constants
       raise "File constants count mismatch!" unless all_expected_file_constants.count == expected_count
 
       all_expected_file_constants.each do |const_name|

@@ -38,7 +38,7 @@ module Ai
       def destroy_oauth_application!
         return unless delete_amazon_q_onboarding.success?
 
-        oauth_application = Doorkeeper::Application.find_by_id(ai_settings.amazon_q_oauth_application_id)
+        oauth_application = Authn::OauthApplication.find_by_id(ai_settings.amazon_q_oauth_application_id)
         oauth_application&.destroy!
 
         true
@@ -57,8 +57,12 @@ module Ai
         )
 
         unless response.success?
-          ai_settings.errors.add(:application,
-            "could not be deleted by the AI Gateway: Error #{response.code} - #{response.body}")
+          if response.code == 401 && response.body&.include?("Header mismatch 'X-Gitlab-Instance-Id'")
+            ai_settings.errors.add(:uuid_mismatch, UUID_MISMATCH_ERROR_MESSAGE)
+          else
+            ai_settings.errors.add(:application,
+              "could not be deleted by the AI Gateway: Error #{response.code} - #{response.body}")
+          end
         end
 
         response

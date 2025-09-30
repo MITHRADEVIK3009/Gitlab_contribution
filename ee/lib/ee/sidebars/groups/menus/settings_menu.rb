@@ -39,7 +39,7 @@ module EE
               add_item(group_work_items_menu_item)
               add_menu_item_for_abilities(repository_menu_item, [:admin_push_rules, :manage_deploy_tokens])
               add_menu_item_for_abilities(ci_cd_menu_item, [:admin_cicd_variables,
-                :admin_protected_environments, :admin_runner])
+                :admin_protected_environments, :admin_runners])
               add_menu_item_for_abilities(billing_menu_item, :read_billing)
               add_menu_item_for_abilities(workspaces_menu_item, :read_namespace_cluster_agent_mapping)
             end
@@ -107,7 +107,7 @@ module EE
             ::Sidebars::MenuItem.new(
               title: _('SAML SSO'),
               link: group_saml_providers_path(context.group),
-              active_routes: { path: 'saml_providers#show' },
+              active_routes: { path: %w[saml_providers#show saml_providers#update] },
               item_id: :saml_sso
             )
           end
@@ -134,7 +134,7 @@ module EE
             ::Sidebars::MenuItem.new(
               title: _('Domain Verification'),
               link: group_settings_domain_verification_index_path(context.group),
-              active_routes: { path: 'domain_verification#index' },
+              active_routes: { controller: :domain_verification },
               item_id: :domain_verification
             )
           end
@@ -224,7 +224,15 @@ module EE
             ::Sidebars::MenuItem.new(
               title: _('GitLab Duo'),
               link: group_settings_gitlab_duo_path(context.group),
-              active_routes: { path: ['configuration#index, seat_utilization#index', 'gitlab_duo#show'] },
+              active_routes: {
+                path: [
+                  'gitlab_duo#show',
+                  'configuration#index',
+                  'seat_utilization#index',
+                  'usage#index',
+                  'users#show'
+                ]
+              },
               item_id: :gitlab_duo_settings
             )
           end
@@ -237,15 +245,25 @@ module EE
             ::Sidebars::MenuItem.new(
               title: _('Issues'),
               link: group_settings_issues_path(context.group),
-              active_routes: { controller: 'groups/settings/work_items' },
+              active_routes: { controller: 'groups/settings/work_items', path: ['groups/settings/work_items#index'] },
               item_id: :group_work_items_settings
             )
           end
 
           def show_group_work_items_settings_menu_item?
-            context.group.root? &&
-              context.group.licensed_feature_available?(:custom_fields) &&
+            return false unless context.group.root?
+
+            can_admin_custom_fields? || can_admin_work_item_statuses?
+          end
+
+          def can_admin_custom_fields?
+            context.group.licensed_feature_available?(:custom_fields) &&
               can?(context.current_user, :admin_custom_field, context.group)
+          end
+
+          def can_admin_work_item_statuses?
+            context.group.licensed_feature_available?(:work_item_status) &&
+              can?(context.current_user, :admin_work_item_lifecycle, context.group)
           end
         end
       end

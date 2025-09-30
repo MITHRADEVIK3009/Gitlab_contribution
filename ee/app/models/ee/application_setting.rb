@@ -20,6 +20,7 @@ module EE
       ERROR_NO_SEATS_AVAILABLE = 'NO_SEATS_AVAILABLE'
 
       belongs_to :file_template_project, class_name: "Project"
+      belongs_to :workspaces_oauth_application, class_name: 'Doorkeeper::Application', optional: true
 
       jsonb_accessor :search,
         global_search_code_enabled: [:boolean, { default: true }],
@@ -43,7 +44,12 @@ module EE
         zoekt_rollout_retry_interval: [:text, { default: ::Search::Zoekt::Settings::DEFAULT_ROLLOUT_RETRY_INTERVAL }],
         zoekt_lost_node_threshold: [:text, { default: ::Search::Zoekt::Settings::DEFAULT_LOST_NODE_THRESHOLD }]
 
-      jsonb_accessor :code_creation, disabled_direct_code_suggestions: [:boolean, { default: false }]
+      jsonb_accessor :code_creation,
+        disabled_direct_code_suggestions: [:boolean, { default: false }],
+        model_prompt_cache_enabled: [:boolean, { default: true }],
+        lock_model_prompt_cache_enabled: [:boolean, { default: false }]
+
+      validates :code_creation, json_schema: { filename: "application_setting_code_creation" }
 
       jsonb_accessor :duo_workflow, duo_workflow_oauth_application_id: [:integer]
 
@@ -69,6 +75,7 @@ module EE
         elasticsearch_aws_region: [:string, { default: 'us-east-1' }],
         elasticsearch_aws_role_arn: [:string],
         elasticsearch_aws_access_key: [:string],
+        elasticsearch_client_adapter: [:text, { default: 'typhoeus' }],
         elasticsearch_limit_indexing: [:boolean, { default: false }],
         elasticsearch_pause_indexing: [:boolean, { default: false }],
         elasticsearch_requeue_workers: [:boolean, { default: false }],
@@ -83,7 +90,8 @@ module EE
         elasticsearch_analyzers_kuromoji_enabled: [:boolean, { default: false }],
         elasticsearch_indexed_field_length_limit: [:integer, { default: 0 }],
         elasticsearch_indexed_file_size_limit_kb: [:integer, { default: 1024 }],
-        elasticsearch_max_code_indexing_concurrency: [:integer, { default: 30 }]
+        elasticsearch_max_code_indexing_concurrency: [:integer, { default: 30 }],
+        elasticsearch_prefix: [:string, { default: 'gitlab' }]
 
       validates :search, json_schema: { filename: 'application_setting_ee_search' }
       validates :duo_workflow, json_schema: { filename: "application_setting_duo_workflow" }
@@ -130,10 +138,16 @@ module EE
       validates :observability_settings, json_schema: { filename: "application_setting_observability_settings" }
 
       jsonb_accessor :security_and_compliance_settings,
-        enforce_pipl_compliance: [::Gitlab::Database::Type::JsonbBoolean.new, { default: true }]
+        enforce_pipl_compliance: [::Gitlab::Database::Type::JsonbBoolean.new, { default: false }]
 
       validates :security_and_compliance_settings,
         json_schema: { filename: "security_and_compliance_settings", detail_errors: true }
+
+      encrypts :sdrs_jwt_signing_key
+
+      validates :sdrs_jwt_signing_key, json_schema: { filename: 'application_setting_sdrs_jwt_signing_key' },
+        allow_nil: true
+      validates :sdrs_jwt_signing_key, length: { maximum: 10_000 }
 
       validates :mirror_capacity_threshold,
         :mirror_max_capacity,
@@ -160,6 +174,19 @@ module EE
 
       validates :elasticsearch_username, length: { maximum: 255 }
       validates :elasticsearch_password, length: { maximum: 255 }
+
+      validates :elasticsearch_prefix,
+        presence: true,
+        length: { minimum: 1, maximum: 100 },
+        format: {
+          with: /\A[a-z0-9]([a-z0-9_-]*[a-z0-9])?\z/,
+          message: 'must contain only lowercase alphanumeric characters, hyphens, ' \
+            'and underscores, and cannot start or end with a hyphen or underscore'
+        }
+
+      validates :elasticsearch_client_adapter, inclusion: { in: %w[typhoeus net_http] }
+
+      validate :elasticsearch_prefix_no_whitespace
 
       validate :check_elasticsearch_url_scheme, if: :elasticsearch_url_changed?
 
@@ -268,12 +295,19 @@ module EE
       jsonb_accessor :security_policies, scan_execution_policies_action_limit: [:integer, { default: 0 }]
       jsonb_accessor :security_policies, scan_execution_policies_schedule_limit: [:integer, { default: 0 }]
       jsonb_accessor :security_policies, pipeline_execution_policies_per_configuration_limit: [:integer, { default: 5 }]
+      jsonb_accessor :security_policies, scan_execution_policies_per_configuration_limit: [:integer, { default: 5 }]
+      jsonb_accessor :security_policies,
+        vulnerability_management_policies_per_configuration_limit: [:integer, { default: 5 }]
 
       validates :scan_execution_policies_action_limit,
         numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20 }
       validates :scan_execution_policies_schedule_limit,
         numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20 }
       validates :pipeline_execution_policies_per_configuration_limit,
+        numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20 }
+      validates :scan_execution_policies_per_configuration_limit,
+        numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20 }
+      validates :vulnerability_management_policies_per_configuration_limit,
         numericality: { only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20 }
 
       validates :product_analytics_data_collector_host,
@@ -335,6 +369,8 @@ module EE
         allow_nil: false,
         inclusion: { in: [true, false], message: N_('must be a boolean value') }
 
+      validates :auto_duo_code_review_enabled, :duo_remote_flows_enabled, inclusion: { in: [true, false] }
+
       after_commit :update_personal_access_tokens_lifetime, if: :saved_change_to_max_personal_access_token_lifetime?
       after_commit :trigger_clickhouse_for_analytics_enabled_event
     end
@@ -345,6 +381,12 @@ module EE
       override :defaults
       def defaults
         super.merge(
+          # As an exception, we need Elasticsearch default settings with jsonb accessor
+          # because they are needed for the E2E specs, contrary to the docs:
+          # https://docs.gitlab.com/development/application_settings/#default-values
+          # Please follow https://gitlab.com/gitlab-org/gitlab/-/issues/553575 for updates
+          jsonb_defaults_mapping_for_elasticsearch.transform_keys(&:to_sym)
+        ).merge(
           allow_group_owners_to_manage_ldap: true,
           automatic_purchased_storage_allocation: false,
           custom_project_templates_group_id: nil,
@@ -353,9 +395,6 @@ module EE
           default_project_deletion_protection: false,
           disable_personal_access_tokens: false,
           elasticsearch_url: ENV['ELASTIC_URL'] || 'http://localhost:9200',
-          elasticsearch_client_request_timeout: 0,
-          elasticsearch_max_bulk_size_mb: 10,
-          elasticsearch_worker_number_of_shards: 2,
           email_additional_text: nil,
           enforce_namespace_storage_limit: false,
           future_subscriptions: [],
@@ -406,6 +445,13 @@ module EE
           virtual_registries_endpoints_api_limit: [:integer, { default: 1000 }]
         )
       end
+    end
+
+    def auto_duo_code_review_settings_available?
+      return false unless ::Feature.enabled?(:cascading_auto_duo_code_review_settings, :instance)
+
+      duo_features_enabled &&
+        ::GitlabSubscriptions::AddOnPurchase.for_active_add_ons(:duo_enterprise, resource: :instance).any?
     end
 
     def allowed_integrations_raw=(value)
@@ -511,8 +557,6 @@ module EE
         elasticsearch_indexes_namespace?(scope)
       when Project
         elasticsearch_indexes_project?(scope)
-      when Array
-        scope.any? { |project| elasticsearch_indexes_project?(project) }
       else
         ::Gitlab::CurrentSettings.global_search_limited_indexing_enabled?
       end
@@ -559,6 +603,7 @@ module EE
         aws_secret_access_key: elasticsearch_aws_secret_access_key,
         aws_region: elasticsearch_aws_region,
         aws_role_arn: elasticsearch_aws_role_arn,
+        client_adapter: elasticsearch_client_adapter,
         max_bulk_size_bytes: elasticsearch_max_bulk_size_mb.megabytes,
         max_bulk_concurrency: elasticsearch_max_bulk_concurrency,
         client_request_timeout: (client_request_timeout if client_request_timeout > 0)
@@ -659,8 +704,30 @@ module EE
       end
     end
 
+    def duo_remote_flows_availability
+      duo_remote_flows_enabled
+    end
+
+    def duo_remote_flows_availability=(value)
+      self.duo_remote_flows_enabled = value
+
+      self.lock_duo_remote_flows_enabled = if value
+                                             false
+                                           else
+                                             true
+                                           end
+    end
+
     def duo_never_on?
       duo_availability == :never_on
+    end
+
+    def duo_default_on?
+      duo_availability == :default_on
+    end
+
+    def duo_default_off?
+      duo_availability == :default_off
     end
 
     def enabled_expanded_logging
@@ -729,6 +796,13 @@ module EE
       errors.add(:globally_allowed_ips, e.message)
     end
 
+    def elasticsearch_prefix_no_whitespace
+      return unless elasticsearch_prefix
+      return unless elasticsearch_prefix != elasticsearch_prefix.strip
+
+      errors.add(:elasticsearch_prefix, 'cannot contain leading or trailing whitespace')
+    end
+
     def check_elasticsearch_url_scheme
       # ElasticSearch only exposes a RESTful API, hence we need
       # to use the HTTP protocol on all URLs.
@@ -737,7 +811,8 @@ module EE
           schemes: %w[http https],
           allow_localhost: true,
           dns_rebind_protection: false,
-          deny_all_requests_except_allowed: deny_all_requests_except_allowed?)
+          deny_all_requests_except_allowed: deny_all_requests_except_allowed?,
+          outbound_local_requests_allowlist: outbound_local_requests_whitelist) # rubocop:disable Naming/InclusiveLanguage -- existing setting
       end
     rescue ::Gitlab::HTTP_V2::UrlBlocker::BlockedUrlError
       errors.add(:elasticsearch_url, "only supports valid HTTP(S) URLs.")

@@ -103,17 +103,15 @@ module Gitlab
         result.dig('highlight', content_key)&.first || ''
       end
 
-      def initialize(
-        current_user, query, limit_project_ids = nil, root_ancestor_ids: nil,
-        public_and_internal_projects: true, order_by: nil, sort: nil, filters: {})
+      def initialize(current_user, query, limit_project_ids = nil, **opts)
         @current_user = current_user
         @query = query
         @limit_project_ids = limit_project_ids
-        @root_ancestor_ids = root_ancestor_ids
-        @public_and_internal_projects = public_and_internal_projects
-        @order_by = order_by
-        @sort = sort
-        @filters = filters
+        @root_ancestor_ids = opts.fetch(:root_ancestor_ids, nil)
+        @public_and_internal_projects = opts.fetch(:public_and_internal_projects, true)
+        @order_by = opts.fetch(:order_by, nil)
+        @sort = opts.fetch(:sort, nil)
+        @filters = opts.fetch(:filters, {})
       end
 
       def failed?(scope)
@@ -450,7 +448,7 @@ module Gitlab
 
       def related_ids_for_notes(noteable_type)
         strong_memoize_with(:related_ids_for_notes, noteable_type) do
-          options = scope_options(:notes).merge(count_only: false, noteable_type: noteable_type)
+          options = scope_options(:notes).merge(count_only: false, noteable_type: noteable_type, related_ids_only: true)
 
           notes_response = Note.elastic_search(query, options: options).response
           notes_response['hits']['hits'].filter_map { |hit| hit['_source']['noteable_id'] }.uniq

@@ -59,6 +59,7 @@ import {
   EVT_MR_PREPARED,
   FILE_DIFF_POSITION_TYPE,
   EVT_DISCUSSIONS_ASSIGNED,
+  OLD_LINE_TYPE,
 } from '../../constants';
 import {
   DISCUSSION_SINGLE_DIFF_FAILED,
@@ -662,6 +663,48 @@ export async function saveDiffDiscussion({ note, formData }) {
     });
 }
 
+export function getLinesForDiscussion({ discussion }) {
+  const lines = [];
+
+  if (!discussion?.diff_file || !discussion?.position) {
+    return lines;
+  }
+
+  const diffFile = this.diffFiles.find((file) => file.file_hash === discussion.diff_file.file_hash);
+
+  if (!diffFile) {
+    return lines;
+  }
+
+  const diffLines = diffFile[INLINE_DIFF_LINES_KEY];
+  let isAdding = false;
+  const { start, end } = discussion.position?.line_range || {};
+
+  if (!start || !end) {
+    return lines;
+  }
+
+  for (let i = 0, diffLinesLength = diffLines.length - 1; i <= diffLinesLength; i += 1) {
+    const line = diffLines[i];
+
+    if (start.line_code === line.line_code) {
+      isAdding = true;
+    }
+
+    if (isAdding) {
+      if (line.type !== OLD_LINE_TYPE) {
+        lines.push(line);
+      }
+
+      if (end.line_code === line.line_code) {
+        break;
+      }
+    }
+  }
+
+  return lines;
+}
+
 export function toggleTreeOpen(path) {
   this[types.TOGGLE_FOLDER_OPEN](path);
 }
@@ -671,6 +714,8 @@ export function setTreeOpen({ path, opened }) {
 }
 
 export function setCurrentFileHash(hash) {
+  if (hash.startsWith('note_')) return;
+
   this[types.SET_CURRENT_DIFF_FILE](hash);
 }
 
@@ -1122,7 +1167,8 @@ export function fetchLinkedFile(linkedFileUrl) {
 
 export function fetchLinkedExpandedLine({ fileHash, oldLine, newLine }) {
   const file = this.linkedFile;
-  if (!file || file.file_hash !== fileHash) return Promise.resolve();
+  if (!file || file.file_hash !== fileHash || oldLine === 0 || newLine === 0)
+    return Promise.resolve();
 
   const lines = file[INLINE_DIFF_LINES_KEY];
   if (lineExists(lines, oldLine, newLine)) return Promise.resolve();

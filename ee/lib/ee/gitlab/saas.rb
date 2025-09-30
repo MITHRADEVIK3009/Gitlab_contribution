@@ -17,7 +17,6 @@ module EE
           namespaces_storage_limit
           onboarding
           purchases_additional_minutes
-          search_indexing_status
           subscriptions_trials
           gitlab_com_subscriptions
           duo_chat_categorize_question
@@ -36,6 +35,7 @@ module EE
           ci_runners_allowed_plans
           secret_detection_service
           ci_component_usages_in_projects
+          disable_ropc_for_all_applications
           disable_ropc_for_new_applications
           deduplicate_ci_tags
           targeted_messages
@@ -51,20 +51,27 @@ module EE
       CONFIG_FILE_ROOT = 'ee/config/saas_features'
 
       class_methods do
+        extend ::Gitlab::Utils::Override
+
+        override :feature_available?
         def feature_available?(feature)
           raise MissingFeatureError, 'Feature does not exist' unless FEATURES.include?(feature)
 
-          enabled?
+          enabled? || super
         end
 
+        override :enabled?
         def enabled?
           # Use existing checks initially. We can allow it only in this place and remove it anywhere else.
           # eventually we can change its implementation like using an ENV variable for each instance
           # or any other method that people can't mess with.
-          ::Gitlab.com? # rubocop:disable Gitlab/AvoidGitlabInstanceChecks  -- See above comment
+          ::Gitlab.com? || super # rubocop:disable Gitlab/AvoidGitlabInstanceChecks  -- See above comment
         end
 
+        override :feature_file_path
         def feature_file_path(feature)
+          return super if feature.nil?
+
           Rails.root.join(CONFIG_FILE_ROOT, "#{feature}.yml")
         end
       end

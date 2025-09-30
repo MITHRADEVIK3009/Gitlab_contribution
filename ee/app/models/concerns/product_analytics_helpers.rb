@@ -49,7 +49,7 @@ module ProductAnalyticsHelpers
   end
 
   def dora_metrics_dashboard_enabled?(user)
-    Feature.enabled?(:dora_metrics_dashboard, self) &&
+    Feature.enabled?(:dora_metrics_dashboard, root_ancestor) &&
       Ability.allowed?(user, :read_dora4_analytics, self)
   end
 
@@ -63,8 +63,12 @@ module ProductAnalyticsHelpers
       Feature.enabled?(:consolidate_mr_analytics_in_shared_dashboards, self)
   end
 
+  def duo_usage_dashboard_enabled?(user)
+    Ability.allowed?(user, :read_duo_usage_analytics, self)
+  end
+
   def product_analytics_dashboards(user)
-    ::Analytics::Dashboard.for(container: self, user: user)
+    ::Analytics::Dashboards::Dashboard.for(container: self, user: user)
   end
 
   def product_analytics_funnels
@@ -132,7 +136,7 @@ module ProductAnalyticsHelpers
   def custom_dashboard_project?
     return false unless is_a?(Project)
 
-    targeting_dashboards_pointer_projects.where.not(id: id).any?
+    targeting_dashboards_pointer_projects.id_not_in(id).any?
   end
 
   private

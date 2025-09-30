@@ -36,6 +36,7 @@ module EE
         push_frontend_feature_flag(:duo_chat_dynamic_dimension, current_user)
         push_frontend_feature_flag(:advanced_context_resolver, current_user)
         push_frontend_feature_flag(:vulnerability_report_type_scanner_filter, current_user)
+        push_frontend_feature_flag(:duo_ui_next, current_user)
       end
 
       # Exposes if a licensed feature is available.
@@ -50,6 +51,13 @@ module EE
                   end
 
         push_to_gon_attributes(:licensed_features, name, enabled)
+      end
+
+      # Exposes if a SaaS feature is available.
+      #
+      # name - The name of the SaaS feature
+      def push_saas_feature(name)
+        push_to_gon_attributes(:saas_features, name, ::Gitlab::Saas.feature_available?(name))
       end
     end
   end

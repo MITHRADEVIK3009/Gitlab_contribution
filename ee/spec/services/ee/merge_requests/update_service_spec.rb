@@ -286,6 +286,14 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
 
         it_behaves_like 'reset all approvals'
       end
+
+      it_behaves_like 'audits security policy branch bypass' do
+        before do
+          merge_request.update!(target_branch: 'master')
+        end
+
+        let(:execute) { update_merge_request(target_branch: 'main') }
+      end
     end
 
     context 'updating blocking merge requests' do
@@ -425,7 +433,7 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
       it 'updates the tracking when user ids are valid' do
         expect(Gitlab::UsageDataCounters::MergeRequestActivityUniqueCounter)
           .to receive(:track_users_review_requested)
-          .with(users: [user, user2])
+          .with(users: match_array([user, user2]))
 
         update_merge_request(reviewer_ids: [user.id, user2.id])
       end
@@ -503,83 +511,72 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
       end
     end
 
-    describe 'capture suggested_reviewer_ids', feature_category: :code_review_workflow do
-      shared_examples 'not capturing suggested_reviewer_ids' do
-        it 'does not capture the suggested_reviewer_ids and raise update error', :aggregate_failures do
-          expect(MergeRequests::CaptureSuggestedReviewersAcceptedWorker).not_to receive(:perform_async)
+    describe '#schedule_policy_synchronization' do
+      let_it_be(:project) { create(:project) }
+      let_it_be_with_reload(:merge_request) { create(:ee_merge_request, source_project: project) }
+      let_it_be(:policy_configuration) { create(:security_orchestration_policy_configuration, project: project) }
+      let_it_be(:scan_result_policy_read) { create(:scan_result_policy_read) }
 
-          expect { update_merge_request(opts) }.not_to raise_error
+      let_it_be(:approval_project_rule) do
+        create(
+          :approval_project_rule,
+          :scan_finding,
+          project: project,
+          scanners: %w[sast],
+          security_orchestration_policy_configuration: policy_configuration,
+          scan_result_policy_read: scan_result_policy_read,
+          approvals_required: 1)
+      end
+
+      let_it_be(:other_approval_project_rule) do
+        create(
+          :approval_project_rule,
+          :regular,
+          project: project,
+          approvals_required: 1)
+      end
+
+      let_it_be_with_reload(:approval_merge_request_rule) do
+        create(
+          :report_approver_rule,
+          :scan_finding, merge_request: merge_request,
+          approval_project_rule: approval_project_rule,
+          scan_result_policy_read: scan_result_policy_read,
+          approvals_required: 0)
+      end
+
+      let_it_be_with_reload(:other_approval_merge_request_rule) do
+        create(
+          :any_approver_rule,
+          merge_request: merge_request,
+          approval_project_rule: other_approval_project_rule,
+          approvals_required: 0)
+      end
+
+      context 'with target branch change' do
+        let(:opts) { { target_branch: 'feature-2' } }
+
+        it 'does not reset security policy approval rules' do
+          expect { update_merge_request(opts) }
+            .not_to change { approval_merge_request_rule.reload.approvals_required }.from(0)
         end
-      end
 
-      context 'when reviewer_ids is present' do
-        context 'when suggested_reviewer_ids is present' do
-          let(:opts) { { reviewer_ids: [user.id, user2.id], suggested_reviewer_ids: [user.id] } }
-
-          it 'captures the suggested_reviewer_ids and does not raise update error', :aggregate_failures do
-            expect(MergeRequests::CaptureSuggestedReviewersAcceptedWorker)
-              .to receive(:perform_async)
-              .with(merge_request.id, [user.id])
-
-            expect { update_merge_request(opts) }.not_to raise_error
-          end
+        it 'does not reset other approval rules' do
+          expect { update_merge_request(opts) }
+            .not_to change { other_approval_merge_request_rule.reload.approvals_required }
+                      .from(0)
         end
 
-        context 'when suggested_reviewer_ids is blank' do
-          let(:opts) { { reviewer_ids: [user.id, user2.id] } }
-
-          it_behaves_like 'not capturing suggested_reviewer_ids'
+        it 'recreates violations' do
+          expect { update_merge_request(opts) }
+            .to change { Security::ScanResultPolicyViolation.count }
+                  .from(0).to(1)
         end
-      end
 
-      context 'when reviewer_ids is blank' do
-        let(:opts) { { reviewer_ids: [], suggested_reviewer_ids: [user.id] } }
+        it 'schedules policy synchronization' do
+          expect(merge_request).to receive(:schedule_policy_synchronization).and_call_original
 
-        it_behaves_like 'not capturing suggested_reviewer_ids'
-      end
-    end
-
-    describe '#sync_any_merge_request_approval_rules' do
-      let(:opts) { { target_branch: 'feature-2' } }
-      let!(:scan_result_policy_read) { create(:scan_result_policy_read, :targeting_commits, project: project) }
-
-      subject(:execute) { update_merge_request(opts) }
-
-      it 'enqueues SyncAnyMergeRequestApprovalRulesWorker' do
-        expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).to(
-          receive(:perform_async).with(merge_request.id)
-        )
-
-        execute
-      end
-
-      context 'when target_branch is not changing' do
-        let(:opts) { {} }
-
-        it 'does not enqueue SyncAnyMergeRequestApprovalRulesWorker' do
-          expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to receive(:perform_async)
-
-          execute
-        end
-      end
-
-      context 'when scan_result_policy_read does not target commits' do
-        let!(:scan_result_policy_read) { create(:scan_result_policy_read, project: project) }
-
-        it 'does not enqueue SyncAnyMergeRequestApprovalRulesWorker' do
-          expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to receive(:perform_async)
-
-          execute
-        end
-      end
-
-      context 'without scan_result_policy_read' do
-        let!(:scan_result_policy_read) { nil }
-
-        it 'does not enqueue SyncAnyMergeRequestApprovalRulesWorker' do
-          expect(Security::ScanResultPolicies::SyncAnyMergeRequestApprovalRulesWorker).not_to receive(:perform_async)
-
-          execute
+          update_merge_request(opts)
         end
       end
     end
@@ -658,11 +655,12 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
       let(:has_jira_key) { true }
       let(:auto_merge_enabled) { true }
       let(:title_regex) { nil }
+      let(:description) { title_regex }
 
       before do
         allow(merge_request).to receive(:has_jira_issue_keys?).and_return(has_jira_key)
         merge_request.update!(auto_merge_enabled: true, merge_user: user) if auto_merge_enabled
-        project.update!(merge_request_title_regex: title_regex)
+        project.update!(merge_request_title_regex_description: description, merge_request_title_regex: title_regex)
       end
 
       context 'when the description changes' do
@@ -746,7 +744,6 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
       let(:duo_enabled_project_setting) { true }
       let(:duo) { ::Users::Internal.duo_code_review_bot }
       let(:old_title) { 'Draft: Awesome merge_request' }
-      let(:duo_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
 
       let(:merge_request) do
         create(
@@ -762,14 +759,13 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
       before do
         allow(project).to receive(:auto_duo_code_review_enabled).and_return(auto_duo_code_review)
         allow(project.project_setting).to receive(:duo_features_enabled?).and_return(duo_enabled_project_setting)
-
-        create(:gitlab_subscription_add_on_purchase,
-          namespace: project.namespace,
-          add_on: duo_add_on)
-
         allow(merge_request).to receive(:ai_review_merge_request_allowed?)
           .with(user)
           .and_return(ai_review_allowed)
+        allow(project.namespace)
+          .to receive(:has_active_add_on_purchase?)
+          .with(:duo_enterprise)
+          .and_return(true)
       end
 
       context 'when it became ready by wip_event the MR title changes' do
@@ -827,18 +823,6 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
 
       context 'when project setting disable duo' do
         let(:duo_enabled_project_setting) { false }
-
-        it 'does not add Duo as a reviewer' do
-          update_merge_request({ title: 'Awesome merge_request' })
-
-          expect(merge_request.reviewers).to be_empty
-        end
-      end
-
-      context 'duo enterprise add on expired' do
-        before do
-          project.namespace.subscription_add_on_purchases.for_duo_enterprise.update!(expires_on: 1.day.ago)
-        end
 
         it 'does not add Duo as a reviewer' do
           update_merge_request({ title: 'Awesome merge_request' })
@@ -936,6 +920,58 @@ RSpec.describe MergeRequests::UpdateService, :mailer, feature_category: :code_re
             expect(existing_v1_rule.reload.name).to eq('updated name')
             expect(existing_v2_rule.reload.name).to eq('updated name')
           end
+        end
+      end
+    end
+
+    context 'when a service account linked to a flow trigger' do
+      let(:service_account) { create(:service_account, username: 'flow-trigger-1') }
+
+      let(:review_flow_trigger) do
+        create(:ai_flow_trigger, project: project, event_types: [2], user: service_account)
+      end
+
+      let(:assign_flow_trigger) do
+        create(:ai_flow_trigger, project: project, event_types: [1], user: service_account)
+      end
+
+      let(:run_service) { instance_double(::Ai::FlowTriggers::RunService) }
+
+      before do
+        project.add_developer(service_account)
+
+        allow(GitlabSubscriptions::AddOnPurchase).to receive_message_chain(
+          :for_duo_enterprise,
+          :active,
+          :by_namespace,
+          :assigned_to_user,
+          :exists?
+        ).and_return(true)
+      end
+
+      context 'when requesting review from this account', :sidekiq_inline do
+        it 'triggers the AI flow' do
+          expect(run_service).to receive(:execute).with({ input: "", event: :assign })
+          expect(::Ai::FlowTriggers::RunService).to receive(:new)
+            .with(
+              project: project, current_user: current_user,
+              resource: merge_request, flow_trigger: assign_flow_trigger
+            ).and_return(run_service)
+
+          update_merge_request({ assignee_ids: [service_account.id] })
+        end
+      end
+
+      context 'when this account is assigned' do
+        it 'triggers the AI flow' do
+          expect(run_service).to receive(:execute).with({ input: "", event: :assign_reviewer })
+          expect(::Ai::FlowTriggers::RunService).to receive(:new)
+            .with(
+              project: project, current_user: current_user,
+              resource: merge_request, flow_trigger: review_flow_trigger
+            ).and_return(run_service)
+
+          update_merge_request({ reviewer_ids: [service_account.id] })
         end
       end
     end

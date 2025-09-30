@@ -8,33 +8,38 @@ import {
   GlSprintf,
   GlLink,
 } from '@gitlab/ui';
-import { GlSparklineChart } from '@gitlab/ui/dist/charts';
 import { toYmd, extractQueryResponseFromNamespace } from '~/analytics/shared/utils';
-import { AI_METRICS, UNITS } from '~/analytics/shared/constants';
+import { UNITS } from '~/analytics/shared/constants';
 import { BUCKETING_INTERVAL_ALL } from '~/analytics/shared/graphql/constants';
 import { dasherize } from '~/lib/utils/text_utility';
-import { formatNumber, s__ } from '~/locale';
+import { formatNumber } from '~/locale';
 import glAbilitiesMixin from '~/vue_shared/mixins/gl_abilities_mixin';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import DoraMetricsQuery from '~/analytics/shared/graphql/dora_metrics.query.graphql';
+import FlowMetricsQuery from '~/analytics/shared/graphql/flow_metrics.query.graphql';
 import { AI_IMPACT_TABLE_TRACKING_PROPERTY } from 'ee/analytics/analytics_dashboards/constants';
-import VulnerabilitiesQuery from '../graphql/vulnerabilities.query.graphql';
-import FlowMetricsQuery from '../graphql/flow_metrics.query.graphql';
-import DoraMetricsQuery from '../graphql/dora_metrics.query.graphql';
+import AggregatedPipelineMetricsQuery from '../../graphql/get_aggregate_pipeline_metrics.query.graphql';
+import VulnerabilitiesQuery from '../../graphql/vulnerabilities.query.graphql';
 import AiMetricsQuery from '../graphql/ai_metrics.query.graphql';
-import MetricTableCell from '../../components/metric_table_cell.vue';
+import MergeRequestsQuery from '../../graphql/merge_requests.query.graphql';
+import ContributorCountQuery from '../../graphql/contributor_count.query.graphql';
+import { MERGE_REQUESTS_STATE_MERGED } from '../../graphql/constants';
+import MetricLabel from '../../../analytics_dashboards/components/visualizations/data_table/metric_label.vue';
+import TrendLine from '../../../analytics_dashboards/components/visualizations/data_table/trend_line.vue';
 import TrendIndicator from '../../components/trend_indicator.vue';
 import {
+  SUPPORTED_DORA_METRICS,
+  SUPPORTED_VULNERABILITY_METRICS,
+  SUPPORTED_CONTRIBUTOR_METRICS,
+  SUPPORTED_MERGE_REQUEST_METRICS,
+  SUPPORTED_FLOW_METRICS,
+  SUPPORTED_PIPELINE_ANALYTICS_METRICS,
   DASHBOARD_LOADING_FAILURE,
   RESTRICTED_METRIC_ERROR,
-  CHART_LOADING_FAILURE,
-  CHART_GRADIENT,
-  CHART_GRADIENT_INVERTED,
 } from '../../constants';
 import {
   mergeTableData,
   generateValueStreamDashboardStartDate,
-  generateChartTimePeriods,
-  generateSparklineCharts,
+  getRestrictedTableMetrics,
   formatMetric,
 } from '../../utils';
 import {
@@ -42,28 +47,23 @@ import {
   generateTableColumns,
   generateSkeletonTableData,
   generateTableRows,
-  getRestrictedTableMetrics,
   generateTableAlerts,
 } from '../utils';
 import {
-  SUPPORTED_DORA_METRICS,
-  SUPPORTED_FLOW_METRICS,
-  SUPPORTED_VULNERABILITY_METRICS,
   SUPPORTED_AI_METRICS,
   HIDE_METRIC_DRILL_DOWN,
-  AI_IMPACT_TABLE_METRICS,
+  AI_IMPACT_DATA_NOT_AVAILABLE_TOOLTIPS,
 } from '../constants';
 import {
   fetchMetricsForTimePeriods,
   extractGraphqlVulnerabilitiesData,
   extractGraphqlDoraData,
   extractGraphqlFlowData,
+  extractGraphqlMergeRequestsData,
+  extractGraphqlContributorCountData,
+  extractAggregatedPipelineMetricsData,
 } from '../../api';
 import { extractGraphqlAiData } from '../api';
-
-const NOW = generateValueStreamDashboardStartDate();
-const DASHBOARD_TIME_PERIODS = generateDateRanges(NOW);
-const CHART_TIME_PERIODS = generateChartTimePeriods(NOW);
 
 export default {
   name: 'MetricTable',
@@ -73,14 +73,14 @@ export default {
     GlSprintf,
     GlLink,
     GlSkeletonLoader,
-    GlSparklineChart,
-    MetricTableCell,
+    MetricLabel,
     TrendIndicator,
+    TrendLine,
   },
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  mixins: [glAbilitiesMixin(), glFeatureFlagsMixin()],
+  mixins: [glAbilitiesMixin()],
   props: {
     namespace: {
       type: String,
@@ -102,43 +102,47 @@ export default {
     };
   },
   computed: {
+    dashboardStartDate() {
+      return generateValueStreamDashboardStartDate();
+    },
+    dashboardTimePeriods() {
+      return generateDateRanges(this.dashboardStartDate);
+    },
     dashboardTableFields() {
-      return generateTableColumns(NOW);
+      return generateTableColumns(this.dashboardStartDate);
     },
     tableQueries() {
       return [
         { metrics: SUPPORTED_DORA_METRICS, queryFn: this.fetchDoraMetricsQuery },
         { metrics: SUPPORTED_FLOW_METRICS, queryFn: this.fetchFlowMetricsQuery },
         { metrics: SUPPORTED_AI_METRICS, queryFn: this.fetchAiMetricsQuery },
+        { metrics: SUPPORTED_MERGE_REQUEST_METRICS, queryFn: this.fetchMergeRequestsMetricsQuery },
         {
           metrics: SUPPORTED_VULNERABILITY_METRICS,
           queryFn: this.fetchVulnerabilitiesMetricsQuery,
         },
+        {
+          metrics: SUPPORTED_CONTRIBUTOR_METRICS,
+          queryFn: this.fetchContributorsCountQuery,
+        },
+        {
+          metrics: SUPPORTED_PIPELINE_ANALYTICS_METRICS,
+          queryFn: this.fetchAggregatedPipelineMetrics,
+        },
       ].filter(({ metrics }) => !this.areAllMetricsSkipped(metrics));
-    },
-    duoRcaUsageRateEnabled() {
-      return this.glFeatures?.duoRcaUsageRate;
     },
     restrictedMetrics() {
       return getRestrictedTableMetrics(this.excludeMetrics, this.glAbilities);
     },
     skippedMetrics() {
-      return uniq([
-        ...(!this.duoRcaUsageRateEnabled ? [AI_METRICS.DUO_RCA_USAGE_RATE] : []),
-        ...this.restrictedMetrics,
-        ...this.excludeMetrics,
-      ]);
+      return uniq([...this.restrictedMetrics, ...this.excludeMetrics]);
     },
   },
   async mounted() {
     const failedTableMetrics = await this.resolveQueries(this.fetchTableMetrics);
-    const failedChartMetrics = await this.resolveQueries(this.fetchSparklineCharts);
 
     const alerts = generateTableAlerts([[RESTRICTED_METRIC_ERROR, this.restrictedMetrics]]);
-    const warnings = generateTableAlerts([
-      [DASHBOARD_LOADING_FAILURE, failedTableMetrics],
-      [CHART_LOADING_FAILURE, failedChartMetrics],
-    ]);
+    const warnings = generateTableAlerts([[DASHBOARD_LOADING_FAILURE, failedTableMetrics]]);
 
     if (alerts.length > 0 || warnings.length > 0) {
       this.$emit('set-alerts', { alerts, warnings, canRetry: warnings.length > 0 });
@@ -174,10 +178,6 @@ export default {
       return value === 0 ? formatMetric(0, UNITS.PERCENT) : value;
     },
 
-    chartGradient(invert) {
-      return invert ? CHART_GRADIENT_INVERTED : CHART_GRADIENT;
-    },
-
     async resolveQueries(handler) {
       const result = await Promise.allSettled(this.tableQueries.map((query) => handler(query)));
 
@@ -187,20 +187,8 @@ export default {
 
     async fetchTableMetrics({ metrics, queryFn }) {
       try {
-        const data = await fetchMetricsForTimePeriods(DASHBOARD_TIME_PERIODS, queryFn);
+        const data = await fetchMetricsForTimePeriods(this.dashboardTimePeriods, queryFn);
         this.tableData = mergeTableData(this.tableData, generateTableRows(data));
-      } catch (error) {
-        throw metrics;
-      }
-    },
-
-    async fetchSparklineCharts({ metrics, queryFn }) {
-      try {
-        const data = await fetchMetricsForTimePeriods(CHART_TIME_PERIODS, queryFn);
-        this.tableData = mergeTableData(
-          this.tableData,
-          generateSparklineCharts(data, AI_IMPACT_TABLE_METRICS),
-        );
       } catch (error) {
         throw metrics;
       }
@@ -244,6 +232,27 @@ export default {
       };
     },
 
+    async fetchMergeRequestsMetricsQuery({ startDate, endDate }, timePeriod) {
+      const result = await this.$apollo.query({
+        query: MergeRequestsQuery,
+        variables: {
+          fullPath: this.namespace,
+          startDate: toYmd(startDate),
+          endDate: toYmd(endDate),
+          state: MERGE_REQUESTS_STATE_MERGED,
+        },
+      });
+
+      const metrics = extractQueryResponseFromNamespace({
+        result,
+        resultKey: 'mergeRequests',
+      });
+      return {
+        ...timePeriod,
+        ...extractGraphqlMergeRequestsData(metrics || {}),
+      };
+    },
+
     async fetchVulnerabilitiesMetricsQuery({ endDate }, timePeriod) {
       const result = await this.$apollo.query({
         query: VulnerabilitiesQuery,
@@ -269,6 +278,27 @@ export default {
       };
     },
 
+    async fetchContributorsCountQuery({ startDate, endDate }, timePeriod) {
+      const result = await this.$apollo.query({
+        query: ContributorCountQuery,
+        variables: {
+          fullPath: this.namespace,
+          startDate: toYmd(startDate),
+          endDate: toYmd(endDate),
+        },
+      });
+
+      const responseData = extractQueryResponseFromNamespace({
+        result,
+        resultKey: 'contributors',
+      });
+
+      return {
+        ...timePeriod,
+        ...extractGraphqlContributorCountData(responseData || {}),
+      };
+    },
+
     async fetchAiMetricsQuery({ startDate, endDate }, timePeriod) {
       const result = await this.$apollo.query({
         query: AiMetricsQuery,
@@ -288,17 +318,30 @@ export default {
         ...extractGraphqlAiData(responseData),
       };
     },
+
+    async fetchAggregatedPipelineMetrics({ startDate, endDate }, timePeriod) {
+      const result = await this.$apollo.query({
+        query: AggregatedPipelineMetricsQuery,
+        variables: {
+          fullPath: this.namespace,
+          fromTime: startDate,
+          toTime: endDate,
+        },
+      });
+
+      const { aggregate: metrics = {} } = extractQueryResponseFromNamespace({
+        result,
+        resultKey: 'pipelineAnalytics',
+      });
+
+      return {
+        ...timePeriod,
+        ...extractAggregatedPipelineMetricsData(metrics),
+      };
+    },
     formatNumber,
   },
-
-  // Code suggestions usage only started being tracked April 4, 2024
-  // https://gitlab.com/gitlab-org/gitlab/-/issues/456108
-  CODE_SUGGESTIONS_START_DATE: new Date('2024-04-04'),
-  CODE_SUGGESTIONS_USAGE_RATE: AI_METRICS.CODE_SUGGESTIONS_USAGE_RATE,
-  CODE_SUGGESTIONS_START_DATE_TOOLTIP: s__(
-    'AiImpactAnalytics|The usage data may be incomplete due to backend calculations starting after upgrade to GitLab 16.11. For more information, see %{linkStart}epic 12978%{linkEnd}.',
-  ),
-  CODE_SUGGESTIONS_START_DATE_LINK: 'https://gitlab.com/groups/gitlab-org/-/epics/12978',
+  dataNotAvailableTooltips: AI_IMPACT_DATA_NOT_AVAILABLE_TOOLTIPS,
 };
 </script>
 <template>
@@ -314,7 +357,7 @@ export default {
     </template>
 
     <template #cell(metric)="{ value: { identifier } }">
-      <metric-table-cell
+      <metric-label
         :identifier="identifier"
         :request-path="requestPath(identifier)"
         :is-project="isProject"
@@ -346,13 +389,13 @@ export default {
         <gl-tooltip v-if="tooltip" :target="() => $refs[`${key}-${identifier}`]">
           <gl-sprintf
             v-if="
-              identifier === $options.CODE_SUGGESTIONS_USAGE_RATE &&
-              end < $options.CODE_SUGGESTIONS_START_DATE
+              $options.dataNotAvailableTooltips[identifier] &&
+              end < $options.dataNotAvailableTooltips[identifier].startDate
             "
-            :message="$options.CODE_SUGGESTIONS_START_DATE_TOOLTIP"
+            :message="$options.dataNotAvailableTooltips[identifier].message"
           >
             <template #link="{ content }">
-              <gl-link :href="$options.CODE_SUGGESTIONS_START_DATE_LINK" target="_blank">{{
+              <gl-link :href="$options.dataNotAvailableTooltips[identifier].link" target="_blank">{{
                 content
               }}</gl-link>
             </template>
@@ -362,15 +405,11 @@ export default {
       </span>
     </template>
 
-    <template #cell(change)="{ value: { value, tooltip }, item: { invertTrendColor } }">
+    <template #cell(change)="{ value: { value, tooltip }, item: { trendStyle } }">
       <span v-if="value === undefined" data-testid="metric-skeleton-loader">
         <gl-skeleton-loader :lines="1" :width="50" />
       </span>
-      <trend-indicator
-        v-else-if="isValidTrend(value)"
-        :change="value"
-        :invert-color="invertTrendColor"
-      />
+      <trend-indicator v-else-if="isValidTrend(value)" :change="value" :trend-style="trendStyle" />
       <span
         v-else
         v-gl-tooltip="tooltip"
@@ -383,16 +422,12 @@ export default {
       </span>
     </template>
 
-    <template #cell(chart)="{ value: { data, tooltipLabel }, item: { invertTrendColor } }">
-      <gl-sparkline-chart
+    <template #cell(chart)="{ value: { data, tooltipLabel }, item: { trendStyle } }">
+      <trend-line
         v-if="data"
-        :height="30"
-        :tooltip-label="tooltipLabel"
-        :show-last-y-value="false"
         :data="data"
-        :smooth="0.2"
-        :gradient="chartGradient(invertTrendColor)"
-        connect-nulls
+        :tooltip-label="tooltipLabel"
+        :trend-style="trendStyle"
       />
       <div v-else class="gl-py-4" data-testid="metric-chart-skeleton">
         <gl-skeleton-loader :lines="1" :width="100" />

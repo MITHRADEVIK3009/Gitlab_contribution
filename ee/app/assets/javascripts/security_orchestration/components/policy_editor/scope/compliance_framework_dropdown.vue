@@ -2,14 +2,14 @@
 import { debounce, uniqBy } from 'lodash';
 import { GlButton, GlCollapsibleListbox, GlLabel, GlFormGroup, GlPopover } from '@gitlab/ui';
 import produce from 'immer';
-import { n__, s__, __, sprintf } from '~/locale';
+import { s__, __ } from '~/locale';
 import { convertToGraphQLId, getIdFromGraphQLId } from '~/graphql_shared/utils';
 import { TYPE_COMPLIANCE_FRAMEWORK } from '~/graphql_shared/constants';
-import getComplianceFrameworkQuery from 'ee/graphql_shared/queries/get_compliance_framework.query.graphql';
 import { renderMultiSelectText } from 'ee/security_orchestration/components/policy_editor/utils';
 import { DEFAULT_DEBOUNCE_AND_THROTTLE_MS } from '~/lib/utils/constants';
 import ComplianceFrameworkFormModal from 'ee/groups/settings/compliance_frameworks/components/form_modal.vue';
 import { searchInItemsProperties } from '~/lib/utils/search_utils';
+import getComplianceFrameworksForDropdownQuery from './graphql/get_compliance_frameworks_for_dropdown.query.graphql';
 
 export default {
   i18n: {
@@ -23,6 +23,7 @@ export default {
     noFrameworksText: s__('SecurityOrchestration|No compliance frameworks'),
     selectAllLabel: __('Select all'),
     clearAllLabel: __('Clear all'),
+    CSPFramework: s__('ComplianceFramework|Instance level compliance framework'),
   },
   name: 'ComplianceFrameworkDropdown',
   components: {
@@ -35,14 +36,18 @@ export default {
   },
   apollo: {
     complianceFrameworks: {
-      query: getComplianceFrameworkQuery,
+      query: getComplianceFrameworksForDropdownQuery,
       variables() {
         return {
           search: this.searchTerm,
           fullPath: this.fullPath,
+          ids: null,
         };
       },
       update(data) {
+        if (!this.namespaceId) {
+          this.namespaceId = data.namespace.id;
+        }
         return this.getUniqueFrameworks(data.namespace?.complianceFrameworks?.nodes);
       },
       result({ data }) {
@@ -62,6 +67,7 @@ export default {
       groupPath: this.fullPath,
       pipelineConfigurationFullPathEnabled: true,
       pipelineConfigurationEnabled: true,
+      namespaceId: this.namespaceId,
     };
   },
   props: {
@@ -102,6 +108,7 @@ export default {
       complianceFrameworks: [],
       searchTerm: '',
       pageInfo: {},
+      namespaceId: null,
     };
   },
   computed: {
@@ -182,7 +189,7 @@ export default {
     async fetchComplianceFrameworksByIds() {
       try {
         const { data } = await this.$apollo.query({
-          query: getComplianceFrameworkQuery,
+          query: getComplianceFrameworksForDropdownQuery,
           variables: {
             fullPath: this.fullPath,
             ids: this.selectedButNotLoadedComplianceIds,
@@ -202,6 +209,8 @@ export default {
           variables: {
             after: this.pageInfo.endCursor,
             fullPath: this.fullPath,
+            ids: null,
+            search: this.searchTerm,
           },
           updateQuery(previousResult, { fetchMoreResult }) {
             return produce(fetchMoreResult, (draftData) => {
@@ -238,30 +247,17 @@ export default {
     onComplianceFrameworkCreated() {
       this.$refs.formModal.hide();
       this.$refs.listbox.open();
-    },
-    extractProjects(framework) {
-      return framework?.projects?.nodes || [];
+      this.$apollo.queries.complianceFrameworks.refetch();
     },
     getUniqueFrameworks(items = []) {
       return uniqBy([...this.complianceFrameworks, ...items], 'id');
     },
-    renderPopoverContent(framework) {
-      return (
-        this.extractProjects(framework)
-          .map(({ name }) => name)
-          .join(', ') || this.$options.i18n.complianceFrameworkPopoverPlaceholder
-      );
-    },
-    renderPopoverTitle(frameworkName, projectLength) {
-      const projects = n__('project', 'projects', projectLength);
-      return sprintf(
-        s__('SecurityOrchestration|%{frameworkName} has %{projectLength} %{projects}'),
-        {
-          frameworkName,
-          projectLength,
-          projects,
-        },
-      );
+    isCSPFramework(framework) {
+      if (!framework.namespaceId || !this.namespaceId) {
+        return false;
+      }
+
+      return getIdFromGraphQLId(framework.namespaceId) !== getIdFromGraphQLId(this.namespaceId);
     },
   },
 };
@@ -313,10 +309,18 @@ export default {
               boundary="viewport"
               placement="right"
               triggers="hover"
-              :content="renderPopoverContent(item)"
               :target="item.value"
-              :title="renderPopoverTitle(item.text, extractProjects(item).length)"
-            />
+              :title="item.text"
+            >
+              <div>
+                <span>{{ item.description }}</span>
+                <span
+                  v-if="isCSPFramework(item)"
+                  class="gl-border-t gl-mb-2 gl-block gl-pt-2 gl-text-sm gl-text-secondary"
+                  >{{ $options.i18n.CSPFramework }}</span
+                >
+              </div>
+            </gl-popover>
           </div>
         </template>
         <template #footer>

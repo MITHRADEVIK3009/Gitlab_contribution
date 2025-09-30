@@ -9,23 +9,30 @@ exports[`Status Page settings form default state should match the default snapsh
     class="gl-flex gl-gap-x-3 gl-items-start gl-justify-between"
   >
     <div
-      class="-gl-mr-3 gl-px-2 gl-py-0 gl-shrink-0 sm:gl-mr-0 sm:gl-p-2"
+      class="-gl-mr-3 @sm/panel:gl-mr-0 @sm/panel:gl-p-2 gl-px-2 gl-py-0 gl-shrink-0"
     >
       <gl-button-stub
         aria-controls="reference-0"
         aria-expanded="false"
         aria-label="Expand Status page"
-        buttontextclasses="gl-sr-only"
+        buttontextclasses=""
         category="tertiary"
-        class="!gl-pl-2 !gl-pr-0 gl-shrink-0 settings-toggle"
+        class="!gl-pl-2 !gl-px-0 gl-shrink-0 settings-toggle"
         data-testid="settings-block-toggle"
-        icon="chevron-lg-right"
+        icon=""
         size="small"
         tag="button"
         type="button"
         variant="default"
       >
-        Expand
+        <gl-animated-chevron-lg-right-down-icon-stub
+          variant="default"
+        />
+        <div
+          class="gl-sr-only"
+        >
+          Expand
+        </div>
       </gl-button-stub>
     </div>
     <div
@@ -61,7 +68,7 @@ exports[`Status Page settings form default state should match the default snapsh
     tag="div"
   >
     <div
-      class="gl-pl-7 gl-pt-5 sm:gl-pl-8"
+      class="@sm/panel:gl-pl-8 gl-pl-7 gl-pt-5"
     >
       <p>
         <gl-sprintf-stub
@@ -70,12 +77,12 @@ exports[`Status Page settings form default state should match the default snapsh
       </p>
       <form>
         <gl-form-group-stub
-          class="gl-pl-0 mb-3"
+          class="!gl-mb-5 gl-pl-0"
           labeldescription=""
           optionaltext="(optional)"
         >
           <gl-form-checkbox-stub
-            id="reference-2"
+            value="true"
           >
             <span
               class="gl-font-bold"
@@ -85,7 +92,7 @@ exports[`Status Page settings form default state should match the default snapsh
           </gl-form-checkbox-stub>
         </gl-form-group-stub>
         <gl-form-group-stub
-          class="col-8 col-md-9 gl-pl-0 mb-3"
+          class="!gl-mb-5 gl-col-8 gl-col-md-9 gl-pl-0"
           label="Status page URL"
           label-for="status-page-url"
           label-size="sm"
@@ -93,7 +100,7 @@ exports[`Status Page settings form default state should match the default snapsh
           optionaltext="(optional)"
         >
           <gl-form-input-stub
-            id="reference-3"
+            id="reference-2"
             type="text"
             value=""
           />
@@ -109,7 +116,7 @@ exports[`Status Page settings form default state should match the default snapsh
           </p>
         </gl-form-group-stub>
         <gl-form-group-stub
-          class="col-8 col-md-9 gl-pl-0 mb-3"
+          class="!gl-mb-5 gl-col-8 gl-col-md-9 gl-pl-0"
           label="S3 Bucket name"
           label-for="status-page-s3-bucket-name"
           label-size="sm"
@@ -117,7 +124,7 @@ exports[`Status Page settings form default state should match the default snapsh
           optionaltext="(optional)"
         >
           <gl-form-input-stub
-            id="reference-4"
+            id="reference-3"
             type="text"
             value=""
           />
@@ -130,7 +137,7 @@ exports[`Status Page settings form default state should match the default snapsh
           </p>
         </gl-form-group-stub>
         <gl-form-group-stub
-          class="col-8 col-md-9 gl-pl-0 mb-3"
+          class="!gl-mb-5 gl-col-8 gl-col-md-9 gl-pl-0"
           label="AWS region"
           label-for="status-page-aws-region"
           label-size="sm"
@@ -138,7 +145,7 @@ exports[`Status Page settings form default state should match the default snapsh
           optionaltext="(optional)"
         >
           <gl-form-input-stub
-            id="reference-5"
+            id="reference-4"
             placeholder="example: us-west-2"
             type="text"
             value=""
@@ -152,7 +159,7 @@ exports[`Status Page settings form default state should match the default snapsh
           </p>
         </gl-form-group-stub>
         <gl-form-group-stub
-          class="col-8 col-md-9 gl-pl-0 mb-3"
+          class="!gl-mb-5 gl-col-8 gl-col-md-9 gl-pl-0"
           label="AWS access key ID"
           label-for="status-page-aws-access-key"
           label-size="sm"
@@ -160,13 +167,13 @@ exports[`Status Page settings form default state should match the default snapsh
           optionaltext="(optional)"
         >
           <gl-form-input-stub
-            id="reference-6"
+            id="reference-5"
             type="text"
             value=""
           />
         </gl-form-group-stub>
         <gl-form-group-stub
-          class="col-8 col-md-9 gl-pl-0 mb-3"
+          class="!gl-mb-5 gl-col-8 gl-col-md-9 gl-pl-0"
           label="AWS Secret access key"
           label-for="status-page-aws-secret-access-key"
           label-size="sm"
@@ -174,7 +181,7 @@ exports[`Status Page settings form default state should match the default snapsh
           optionaltext="(optional)"
         >
           <gl-form-input-stub
-            id="reference-7"
+            id="reference-6"
             type="text"
             value=""
           />

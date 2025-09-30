@@ -7,6 +7,7 @@ import createDefaultClient from '~/lib/graphql';
 import { parseBoolean } from '~/lib/utils/common_utils';
 import SidebarDropdown from '~/sidebar/components/sidebar_dropdown.vue';
 import * as CEMountSidebar from '~/sidebar/mount_sidebar';
+import { pinia } from '~/pinia/instance';
 import CveIdRequest from './components/cve_id_request/cve_id_request.vue';
 import IterationDropdown from './components/iteration/iteration_dropdown.vue';
 import SidebarIterationWidget from './components/iteration/sidebar_iteration_widget.vue';
@@ -15,6 +16,7 @@ import HealthStatusDropdown from './components/health_status/health_status_dropd
 import SidebarHealthStatusWidget from './components/health_status/sidebar_health_status_widget.vue';
 import SidebarWeightWidget from './components/weight/sidebar_weight_widget.vue';
 import SidebarEscalationPolicy from './components/incidents/sidebar_escalation_policy.vue';
+import SidebarStatusDropdown from './components/status/sidebar_status_dropdown.vue';
 import {
   healthStatusForRestApi,
   IssuableAttributeType,
@@ -117,7 +119,7 @@ export function mountHealthStatusDropdown() {
   });
 }
 
-function mountSidebarCveIdRequest(store, pinia) {
+function mountSidebarCveIdRequest() {
   const el = document.querySelector('.js-sidebar-cve-id-request-root');
 
   if (!el) {
@@ -127,7 +129,6 @@ function mountSidebarCveIdRequest(store, pinia) {
   const { iid, fullPath } = CEMountSidebar.getSidebarOptions();
 
   return new Vue({
-    store,
     pinia,
     el,
     name: 'SidebarCveIdRequestRoot',
@@ -321,14 +322,40 @@ function mountSidebarEscalationPolicy() {
   });
 }
 
+export function mountSidebarCustomStatusWidget() {
+  const el = document.querySelector('.js-custom-status-widget');
+
+  if (!el) {
+    return null;
+  }
+
+  const { fullPath } = el.dataset;
+
+  return new Vue({
+    el,
+    name: 'SidebarStatusWidget',
+    apolloProvider,
+    provide: {
+      fullPath: el.dataset.fullPath,
+    },
+    render: (createElement) =>
+      createElement(SidebarStatusDropdown, {
+        props: {
+          fullPath,
+        },
+      }),
+  });
+}
+
 export const { getSidebarOptions } = CEMountSidebar;
 
-export function mountSidebar(mediator, store, pinia) {
-  CEMountSidebar.mountSidebar(mediator, store, pinia);
+export function mountSidebar(mediator) {
+  CEMountSidebar.mountSidebar(mediator);
   mountSidebarWeightWidget();
   mountSidebarHealthStatusWidget();
   mountSidebarEpicWidget();
   mountSidebarIterationWidget();
   mountSidebarEscalationPolicy();
-  mountSidebarCveIdRequest(store, pinia);
+  mountSidebarCustomStatusWidget();
+  mountSidebarCveIdRequest();
 }

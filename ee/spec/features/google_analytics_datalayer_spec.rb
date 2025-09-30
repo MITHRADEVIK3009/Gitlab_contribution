@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'GitLab.com Google Analytics DataLayer', :saas, :js, feature_category: :application_instrumentation do
+RSpec.describe 'GitLab.com Google Analytics DataLayer', :with_trial_types, :saas, :js, feature_category: :application_instrumentation do
   include JavascriptFormHelper
 
   let(:google_tag_manager_id) { 'GTM-WWKMTWS' }
@@ -51,23 +51,6 @@ RSpec.describe 'GitLab.com Google Analytics DataLayer', :saas, :js, feature_cate
     end
   end
 
-  context 'on trial group select page' do
-    it 'tracks create group events' do
-      sign_in user
-      visit new_trial_path(step: GitlabSubscriptions::Trials::CreateService::TRIAL)
-
-      prevent_submit_for('.js-saas-trial-group')
-
-      fill_in 'new_group_name', with: group.name
-      click_button 'Activate my trial'
-
-      data_layer = execute_script('return window.dataLayer')
-      last_event_in_data_layer = data_layer[-1]
-
-      expect(last_event_in_data_layer["event"]).to eq("saasTrialGroup")
-    end
-  end
-
   context 'on duo pro trial group select page' do
     include ListboxHelpers
 
@@ -90,31 +73,6 @@ RSpec.describe 'GitLab.com Google Analytics DataLayer', :saas, :js, feature_cate
       last_event_in_data_layer = data_layer[-1]
 
       expect(last_event_in_data_layer['event']).to eq('saasDuoProTrialGroup')
-    end
-  end
-
-  context 'on duo enterprise trial group select page' do
-    include ListboxHelpers
-
-    before do
-      create(:gitlab_subscription_add_on_purchase, :duo_enterprise)
-    end
-
-    it 'tracks create group events' do
-      group = create(:group_with_plan, plan: :ultimate_plan, owners: user)
-
-      sign_in user
-      visit new_trials_duo_enterprise_path(step: GitlabSubscriptions::Trials::CreateDuoEnterpriseService::TRIAL)
-
-      prevent_submit_for('.js-saas-duo-enterprise-trial-group')
-
-      select_from_listbox group.name, from: 'Select a group'
-      click_button 'Activate my trial'
-
-      data_layer = execute_script('return window.dataLayer')
-      last_event_in_data_layer = data_layer[-1]
-
-      expect(last_event_in_data_layer['event']).to eq('saasDuoEnterpriseTrialGroup')
     end
   end
 end

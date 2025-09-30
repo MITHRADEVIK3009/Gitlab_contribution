@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe BoardsHelper do
   let_it_be(:group) { create(:group) }
   let_it_be(:user) { create(:user) }
-  let_it_be_with_refind(:project) { create(:project) }
+  let_it_be_with_refind(:project) { create(:project, group: group) }
   let_it_be(:project_board) { create(:board, project: project) }
 
   describe '#build_issue_link_base' do
@@ -52,10 +52,15 @@ RSpec.describe BoardsHelper do
         allow(helper).to receive(:can?).with(user, :admin_issue_board, project).and_return(false)
         allow(helper).to receive(:can?).with(user, :admin_label, project).and_return(false)
         allow(helper).to receive(:can?).with(user, :create_saved_replies, project).and_return(false)
+        allow(helper).to receive(:can?).with(user, :create_saved_replies, project.group).and_return(false)
         allow(helper).to receive(:can?).with(user, :create_work_item, project).and_return(false)
         allow(helper).to receive(:can?).with(user, :admin_issue, project).and_return(false)
         allow(helper).to receive(:can?).with(user, :bulk_admin_epic, project).and_return(false)
         allow(helper).to receive(:can?).with(user, :create_projects, project.group).and_return(false)
+        allow(helper).to receive(:can?).with(user, :read_crm_organization, project.crm_group).and_return(false)
+        allow(helper).to receive(:can?).with(user, :read_crm_contact, project.crm_group).and_return(false)
+        allow(helper).to receive(:can?).with(user, :import_work_items, project).and_return(false)
+        allow(helper).to receive(:can?).with(user, :admin_project, project).and_return(true)
       end
 
       shared_examples 'serializes the availability of a licensed feature' do |feature_name, feature_key|
@@ -107,7 +112,9 @@ RSpec.describe BoardsHelper do
           [:board_assignee_lists, :assignee_lists_available],
           [:issuable_health_status, :health_status_feature_available],
           [:scoped_labels, :scoped_labels],
-          [:scoped_issue_board, :scoped_issue_board_feature_enabled]].each do |feature_name, feature_key|
+          [:scoped_issue_board, :scoped_issue_board_feature_enabled],
+          [:board_status_lists, :status_lists_available],
+          [:work_item_status, :work_item_status_available]].each do |feature_name, feature_key|
           include_examples "serializes the availability of a licensed feature", feature_name, feature_key
         end
       end
@@ -148,6 +155,10 @@ RSpec.describe BoardsHelper do
         allow(helper).to receive(:can?).with(user, :bulk_admin_epic, group).and_return(false)
         allow(helper).to receive(:can?).with(user, :admin_issue, group).and_return(false)
         allow(helper).to receive(:can?).with(user, :create_projects, group).and_return(false)
+        allow(helper).to receive(:can?).with(user, :read_crm_organization, group).and_return(false)
+        allow(helper).to receive(:can?).with(user, :read_crm_contact, group).and_return(false)
+        allow(helper).to receive(:can?).with(user, :import_work_items, project).and_return(false)
+        allow(helper).to receive(:can?).with(user, :admin_project, group).and_return(true)
       end
 
       it 'returns the correct permission for creating an epic from board' do

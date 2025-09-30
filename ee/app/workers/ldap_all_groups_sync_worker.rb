@@ -10,7 +10,8 @@ class LdapAllGroupsSyncWorker # rubocop:disable Scalability/IdempotentWorker
   include CronjobQueue
   # rubocop:enable Scalability/CronWorkerContext
 
-  feature_category :system_access
+  feature_category :user_management
+  worker_resource_boundary :memory
   worker_has_external_dependencies!
 
   def perform

@@ -27,8 +27,10 @@ FactoryBot.define do
       confidential_note_events { true }
       job_events { true }
       pipeline_events { true }
+      project_events { true }
       wiki_page_events { true }
       releases_events { true }
+      milestone_events { true }
       subgroup_events { true }
       emoji_events { true }
       resource_access_token_events { true }

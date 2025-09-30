@@ -39,7 +39,8 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
         pipeline_project_path: project.full_path,
         security_policies_path: kind_of(String),
         total_job_count: pipeline.total_size,
-        sbom_reports_errors: '[]'
+        sbom_reports_errors: '[]',
+        validity_checks_enabled: project.security_setting.validity_checks_enabled.to_json
       })
       expect(Gitlab::Json.parse(pipeline_tabs_data[:vulnerability_report_data])).to include({
         "empty_state_svg_path" => match_asset_path("illustrations/user-not-logged-in.svg"),
@@ -52,6 +53,16 @@ RSpec.describe Projects::PipelineHelper, feature_category: :pipeline_composition
         "can_admin_vulnerability" => 'false',
         "can_view_false_positive" => 'false'
       })
+    end
+
+    context 'when project security_setting is nil' do
+      before do
+        allow(project).to receive(:security_setting).and_return(nil)
+      end
+
+      it 'returns pipeline tabs data with validity_checks_enabled as false' do
+        expect(pipeline_tabs_data[:validity_checks_enabled]).to eq('false')
+      end
     end
 
     describe 'dismissal descriptions' do

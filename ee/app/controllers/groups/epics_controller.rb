@@ -9,9 +9,9 @@ class Groups::EpicsController < Groups::ApplicationController
   include DescriptionDiffActions
 
   before_action :check_epics_available!
-  before_action :epic, except: [:index, :create, :new, :bulk_update]
+  before_action :epic, except: [:index, :new, :bulk_update]
   before_action :authorize_update_issuable!, only: :update
-  before_action :authorize_create_epic!, only: [:create, :new]
+  before_action :authorize_create_epic!, only: [:new]
   before_action :verify_group_bulk_edit_enabled!, only: [:bulk_update]
   before_action :set_summarize_notes_feature_flag, only: :show
   before_action :enforce_work_item_epics_feature_flags, only: [:new, :show]
@@ -21,14 +21,10 @@ class Groups::EpicsController < Groups::ApplicationController
     push_frontend_feature_flag(:preserve_markdown, @group)
     push_frontend_feature_flag(:notifications_todos_buttons, current_user)
 
-    push_force_frontend_feature_flag(:glql_integration, !!@group&.glql_integration_feature_flag_enabled?)
     push_force_frontend_feature_flag(:glql_load_on_click, !!@group&.glql_load_on_click_feature_flag_enabled?)
-    push_force_frontend_feature_flag(:continue_indented_text, !!@group&.continue_indented_text_feature_flag_enabled?)
-    push_force_frontend_feature_flag(:work_item_epic_milestones,
-      !!@group.work_item_epic_milestones_feature_flag_enabled?)
     push_force_frontend_feature_flag(:work_items_alpha, !!group.work_items_alpha_feature_flag_enabled?)
     push_frontend_feature_flag(:epics_list_drawer, @group)
-    push_frontend_feature_flag(:work_item_status_feature_flag, @group&.root_ancestor)
+    push_frontend_feature_flag(:use_cached_rolled_up_weights, @group&.root_ancestor)
   end
 
   before_action only: :show do
@@ -58,19 +54,6 @@ class Groups::EpicsController < Groups::ApplicationController
     render 'work_items_index'
   end
 
-  def create
-    @epic = ::WorkItems::LegacyEpics::CreateService.new(group: @group, current_user: current_user,
-      params: epic_params).execute
-
-    if @epic.persisted?
-      render json: {
-        web_url: group_epic_path(@group, @epic)
-      }
-    else
-      head :unprocessable_entity
-    end
-  end
-
   private
 
   # rubocop: disable CodeReuse/ActiveRecord
@@ -91,11 +74,7 @@ class Groups::EpicsController < Groups::ApplicationController
   end
 
   def render_as_work_item
-    @work_item = ::WorkItems::WorkItemsFinder
-      .new(current_user, group_id: group.id)
-      .execute
-      .with_work_item_type
-      .find_by_iid(epic.iid)
+    @work_item = epic.work_item
 
     render 'work_items_index'
   end
@@ -138,10 +117,6 @@ class Groups::EpicsController < Groups::ApplicationController
       params: epic_params)
   end
 
-  def finder_type
-    EpicsFinder
-  end
-
   def sorting_field
     :epics_sort
   end
@@ -153,7 +128,7 @@ class Groups::EpicsController < Groups::ApplicationController
   end
 
   def authorize_create_epic!
-    return render_404 unless can?(current_user, :create_epic, group)
+    render_404 unless can?(current_user, :create_epic, group)
   end
 
   def verify_group_bulk_edit_enabled!

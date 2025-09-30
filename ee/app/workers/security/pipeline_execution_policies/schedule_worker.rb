@@ -30,6 +30,7 @@ module Security
             iterator.each_batch(of: 1000) do |schedules|
               schedules.each do |schedule|
                 next unless Feature.enabled?(:scheduled_pipeline_execution_policies, schedule.project)
+                next unless schedule.project.licensed_feature_available?(:security_orchestration_policies)
 
                 unless valid_cadence?(schedule.cron)
                   log_invalid_cadence_error(schedule.project_id, schedule.cron)
@@ -57,12 +58,16 @@ module Security
           return
         end
 
-        time_window = [schedule.time_window_seconds, schedule.next_run_in].min
+        schedule.branches.each do |branch|
+          time_window = [schedule.time_window_seconds, schedule.next_run_in].min
 
-        delay = Random.rand(time_window)
+          delay = Random.rand(time_window)
 
-        with_context(project: schedule.project_id) do
-          Security::PipelineExecutionPolicies::RunScheduleWorker.perform_in(delay, schedule.id)
+          with_context(project: schedule.project_id) do
+            Security::PipelineExecutionPolicies::RunScheduleWorker.perform_in(
+              delay, schedule.id, { 'branch' => branch }
+            )
+          end
         end
       end
 

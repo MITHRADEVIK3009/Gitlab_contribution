@@ -1,5 +1,5 @@
 ---
-stage: Foundations
+stage: AI-powered
 group: Global Search
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Exact code search
@@ -33,26 +33,33 @@ To provide feedback on this feature, leave a comment on
 With exact code search, you can use exact match and regular expression modes
 to search for code in all GitLab or in a specific project.
 
-Exact code search is powered by [Zoekt](https://github.com/sourcegraph/zoekt)
-and is used by default in groups where the feature is enabled.
+Exact code search is powered by Zoekt and is used by default
+in groups where the feature is enabled.
 
-## Enable exact code search
+## Use exact code search
 
-- For [GitLab.com](../../subscriptions/gitlab_com/_index.md),
-  exact code search is enabled in paid subscriptions.
-- For [GitLab Self-Managed](../../subscriptions/self_managed/_index.md), an administrator must
-  [install Zoekt](../../integration/exact_code_search/zoekt.md#install-zoekt) and
-  [enable exact code search](../../integration/exact_code_search/zoekt.md#enable-exact-code-search).
+Prerequisites:
 
-In user preferences, you can [disable exact code search](../profile/preferences.md#disable-exact-code-search)
-to use [advanced search](advanced_search.md) instead.
+- Exact code search must be enabled:
+  - For GitLab.com, exact code search is enabled by default in paid subscriptions.
+  - For GitLab Self-Managed, an administrator must
+    [install Zoekt](../../integration/zoekt/_index.md#install-zoekt) and
+    [enable exact code search](../../integration/zoekt/_index.md#enable-exact-code-search).
+
+To use exact code search:
+
+1. On the left sidebar, select **Search or go to**.
+1. In the search box, enter your search term.
+1. On the left sidebar, select **Code**.
+
+You can also use exact code search in a project or group.
 
 ## Available scopes
 
 Scopes describe the type of data you're searching.
 The following scopes are available for exact code search:
 
-| Scope | Global <sup>1</sup>                | Group                                       | Project |
+| Scope | Global <sup>1</sup> <sup>2</sup>   | Group                                       | Project |
 |-------|:----------------------------------:|:-------------------------------------------:|:-------:|
 | Code  | {{< icon name="dash-circle" >}} No | {{< icon name="check-circle-filled" >}} Yes | {{< icon name="check-circle-filled" >}} Yes |
 
@@ -60,30 +67,20 @@ The following scopes are available for exact code search:
 
 1. An administrator can [disable global search scopes](_index.md#disable-global-search-scopes).
    On GitLab Self-Managed, an administrator can enable global search
-   with the [`zoekt_cross_namespace_search`](exact_code_search.md#global-code-search) feature flag.
+   with the `zoekt_cross_namespace_search` feature flag.
+1. On GitLab.com, global search is not enabled.
 
 ## Zoekt search API
 
 {{< history >}}
 
 - [Introduced](https://gitlab.com/gitlab-org/gitlab/-/merge_requests/143666) in GitLab 16.9 [with a flag](../../administration/feature_flags/_index.md) named `zoekt_search_api`. Enabled by default.
+- [Generally available](https://gitlab.com/gitlab-com/gl-infra/production/-/issues/17522) in GitLab 18.4. Feature flag `zoekt_search_api` removed.
 
 {{< /history >}}
 
-{{< alert type="flag" >}}
-
-The availability of this feature is controlled by a feature flag.
-For more information, see the history.
-This feature is available for testing, but not ready for production use.
-
-{{< /alert >}}
-
-With the Zoekt search API, you can use the [search API](../../api/search.md) for exact code search.
-If you want to use [advanced search](advanced_search.md) or basic search instead, see
-[specify a search type](_index.md#specify-a-search-type).
-
-By default, the Zoekt search API is disabled on GitLab.com to avoid breaking changes.
-To request access to this feature, contact GitLab.
+With the Zoekt search API, you can use the search API for exact code search.
+To use advanced search or basic search instead, [specify a search type](_index.md#specify-a-search-type).
 
 ## Global code search
 
@@ -154,7 +151,5 @@ This table shows some example queries for exact match and regular expression mod
 - You can use exact code search only on the default branch of a project.
   For more information, see [issue 403307](https://gitlab.com/gitlab-org/gitlab/-/issues/403307).
 - Multiple matches on a single line are counted as one result.
-  For more information, see [issue 514526](https://gitlab.com/gitlab-org/gitlab/-/issues/514526).
 - If you encounter results where newlines are not displayed correctly,
-  you must update `gitlab-zoekt` to version 1.5.0 or later.
-  For more information, see [issue 516937](https://gitlab.com/gitlab-org/gitlab/-/issues/516937).
+  update `gitlab-zoekt` to version 1.5.0 or later.

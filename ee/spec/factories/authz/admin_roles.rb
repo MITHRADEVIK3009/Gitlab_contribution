@@ -2,7 +2,7 @@
 
 FactoryBot.define do
   factory :admin_role, class: 'Authz::AdminRole' do
-    name { FFaker::Lorem.word }
+    name { FFaker::Lorem.unique.word }
     description { FFaker::Lorem.sentence }
 
     transient do
@@ -12,7 +12,7 @@ FactoryBot.define do
     after(:build) do |admin_role, evaluator|
       next if evaluator.without_any_permissions || evaluator.permissions.any?
 
-      admin_role[:read_admin_users] = true
+      admin_role.read_admin_users = true
     end
 
     Gitlab::CustomRoles::Definition.admin.each_value do |attributes|

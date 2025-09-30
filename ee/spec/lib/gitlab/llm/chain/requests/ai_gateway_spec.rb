@@ -17,7 +17,7 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
       it 'creates ai gateway client with different service name' do
         expect(::Gitlab::Llm::AiGateway::Client).to receive(:new).with(
           user,
-          service_name: :alternative,
+          unit_primitive_name: :alternative,
           tracking_context: tracking_context
         )
 
@@ -28,10 +28,10 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
     context 'when duo chat is self-hosted' do
       let_it_be(:feature_setting) { create(:ai_feature_setting, feature: :duo_chat, provider: :self_hosted) }
 
-      it 'creates ai gateway client with self-hosted-models service name' do
+      it 'creates ai gateway client with duo_chat service name' do
         expect(::Gitlab::Llm::AiGateway::Client).to receive(:new).with(
           user,
-          service_name: :self_hosted_models,
+          unit_primitive_name: :duo_chat,
           tracking_context: tracking_context
         )
 
@@ -330,7 +330,7 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
           expect(request).to eq(response)
         end
 
-        context 'if feature setting is not set for self_hosted' do
+        context 'if feature setting is set to vendored' do
           let(:unit_primitive) { :fix_code }
 
           let!(:sub_feature_setting) do
@@ -346,7 +346,12 @@ RSpec.describe Gitlab::Llm::Chain::Requests::AiGateway, feature_category: :duo_c
             {
               stream: true,
               inputs: inputs,
-              prompt_version: "2.0.0"
+              prompt_version: "2.0.0",
+              model_metadata: {
+                feature_setting: 'duo_chat_fix_code',
+                identifier: '',
+                provider: 'gitlab'
+              }
             }
           end
 

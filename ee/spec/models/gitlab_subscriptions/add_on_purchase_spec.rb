@@ -34,10 +34,6 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
 
     context 'when validating namespace' do
       context 'when on .com', :saas do
-        before do
-          stub_ee_application_setting(should_check_namespace_plan: true)
-        end
-
         using RSpec::Parameterized::TableSyntax
 
         let_it_be(:group_namespace) { create(:group) }
@@ -204,6 +200,23 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
 
       it 'returns all the purchases that are not expired' do
         expect(trials).to match_array([gitlab_duo_pro_purchase_trial])
+      end
+    end
+
+    describe '.non_trial' do
+      let_it_be(:add_on) { create(:gitlab_subscription_add_on) }
+      let_it_be(:gitlab_duo_pro_purchase_true_trial) do
+        create(:gitlab_subscription_add_on_purchase, trial: true, add_on: add_on)
+      end
+
+      let_it_be(:gitlab_duo_pro_purchase_false_trial) do
+        create(:gitlab_subscription_add_on_purchase, trial: false, add_on: add_on)
+      end
+
+      subject(:non_trials) { described_class.non_trial }
+
+      it 'returns all the purchases that are not expired' do
+        expect(non_trials).to match_array([gitlab_duo_pro_purchase_false_trial])
       end
     end
 
@@ -936,6 +949,31 @@ RSpec.describe GitlabSubscriptions::AddOnPurchase, feature_category: :plan_provi
       let(:namespace) { nil }
 
       it_behaves_like 'finds add-on purchases'
+    end
+  end
+
+  describe '.exists_for_unit_primitive?' do
+    subject(:exists_for_unit_primitive?) { described_class.exists_for_unit_primitive?(:complete_code, :instance) }
+
+    let_it_be(:duo_pro) { create(:gitlab_subscription_add_on, :duo_pro) }
+    let_it_be(:duo_pro_purchase) { create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: duo_pro) }
+
+    before do
+      allow(::Gitlab::CloudConnector::DataModel::UnitPrimitive).to receive(:find_by_name)
+        .with(:complete_code)
+        .and_return(build(:cloud_connector_unit_primitive, add_ons: cloud_connector_add_ons))
+    end
+
+    context 'when no add-on exist for unit primitive' do
+      let(:cloud_connector_add_ons) { build_list(:cloud_connector_add_on, 1, name: 'other') }
+
+      it { is_expected.to eq(false) }
+    end
+
+    context 'when an add-on exists for unit primitive' do
+      let(:cloud_connector_add_ons) { build_list(:cloud_connector_add_on, 1, name: 'duo_pro') }
+
+      it { is_expected.to eq(true) }
     end
   end
 

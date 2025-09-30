@@ -1,126 +1,296 @@
 # frozen_string_literal: true
 
+# Finds all dependency paths from a root node to target SBOM occurrence.
+#
+# This class performs a bottom-up depth-first search (DFS) traversal of the dependency graph
+# to find all possible paths from root dependencies to a specified target occurrence.
+# It supports cursor-based pagination for efficient handling of large dependency trees.
+#
+# The dependency graph is built from the `sbom_graph_paths` closure table, which stores
+# both direct and transitive relationships between SBOM occurrences. Root nodes are
+# identified as occurrences with no parents or as top-level ancestors.
+#
+# @example Basic usage
+#   result = Sbom::PathFinder.execute(target_occurrence)
+#   result[:paths] # Array of path objects with occurrence chains
+#   result[:has_next_page] # Boolean indicating more results available
+#   result[:has_previous_page] # Boolean indicating previous results available
+#
+# @example With pagination
+#   # Forward pagination
+#   result = Sbom::PathFinder.execute(
+#     target_occurrence,
+#     after_graph_ids: [1, 2, 3], # Cursor for pagination
+#     limit: 10
+#   )
+#
+#   # Backward pagination
+#   result = Sbom::PathFinder.execute(
+#     target_occurrence,
+#     before_graph_ids: [4, 5, 6], # Cursor for pagination
+#     limit: 10
+#   )
+#
+# @see Sbom::GraphPath for the underlying graph structure
+# @see Sbom::Occurrence for the dependency occurrence mode
+
+# TODO: We should create a class to represent a dependency path
+# and encapsulate cursor calculation in it too.
 module Sbom
   class PathFinder
-    attr_reader :occurrence
+    include Gitlab::Utils::StrongMemoize
 
-    def self.execute(sbom_occurrence)
-      new(sbom_occurrence).execute
+    attr_reader :occurrence, :after_graph_ids, :before_graph_ids, :limit
+    attr_accessor :mode, :collector
+
+    def self.execute(sbom_occurrence, after_graph_ids: [], before_graph_ids: [], limit: 20)
+      new(sbom_occurrence, after_graph_ids: after_graph_ids, before_graph_ids: before_graph_ids, limit: limit).execute
     end
 
-    def initialize(sbom_occurrence)
+    def initialize(sbom_occurrence, after_graph_ids:, before_graph_ids:, limit:)
       @occurrence = sbom_occurrence
+      @after_graph_ids = (after_graph_ids || []).reverse
+      @before_graph_ids = (before_graph_ids || []).reverse
+      @limit = limit || 20
+      @cache_key_service = Sbom::LatestGraphTimestampCacheKey.new(project: @occurrence.project)
     end
 
     def execute
-      result = Gitlab::Metrics.measure(:build_dependency_paths) do
+      result = Gitlab::Metrics.measure(:find_dependency_paths) do
         project_id = occurrence.project_id
         target_id = occurrence.id
 
-        parents = build_parent_mapping(project_id)
+        @graph = build_adjacency_list(project_id)
+        @root_nodes = find_root_nodes
+        paths_data = find_all_id_paths(target_id)
+        occurrence_paths = convert_id_paths_to_occurrences(paths_data[:paths])
 
-        id_paths = find_all_id_paths(target_id, parents)
-
-        occurrence_paths = convert_id_paths_to_occurrences(id_paths)
-
-        add_top_level_path_if_needed(occurrence_paths, occurrence)
-
-        occurrence_paths
+        {
+          paths: occurrence_paths,
+          has_previous_page: paths_data[:has_previous_page],
+          has_next_page: paths_data[:has_next_page]
+        }
       end
 
-      record_metrics(result)
+      record_metrics(result[:paths])
       result
     end
 
     private
 
-    def build_parent_mapping(project_id)
-      parents = {}
+    attr_accessor :graph, :root_nodes
 
-      # Use each_batch to efficiently process records in batches
-      Sbom::GraphPath.by_projects(project_id).by_path_length(1).each_batch(of: 1000) do |batch|
+    def build_adjacency_list(project_id)
+      graph = {}
+
+      Sbom::GraphPath
+        .by_project_and_timestamp(project_id, latest_timestamp)
+        .each_batch(of: 1000) do |batch|
         batch.each do |path|
-          parents[path.descendant_id] ||= []
-          parents[path.descendant_id] << path.ancestor_id
+          graph[path.descendant_id] ||= []
+          graph[path.descendant_id] << path.ancestor_id
         end
       end
 
-      parents
-    end
-
-    def find_all_id_paths(target_id, parents)
-      completed_paths = []
-
-      # First find all potential root nodes
-      root_nodes = find_root_nodes(parents)
-
-      # For each root, start a path towards the target
-      root_nodes.each do |root_id|
-        find_paths_from_root(root_id, target_id, parents, [], completed_paths, Set.new)
+      # Sort the parents for consistent pagination
+      graph.each_key do |key|
+        graph[key].sort!
       end
 
-      # Default path if none found
-      completed_paths << { path: [target_id], is_cyclic: false } if completed_paths.empty?
-
-      completed_paths
+      graph
     end
 
-    def find_root_nodes(parents)
-      # Get all nodes mentioned in the graph
-      all_nodes = Set.new
+    def latest_timestamp
+      read_timestamp_from_cache || Sbom::GraphPath.by_projects(occurrence.project_id).maximum(:created_at)
+    end
+    strong_memoize_attr :latest_timestamp
 
-      parents.each do |child, parent_list|
+    def read_timestamp_from_cache
+      @cache_key_service.retrieve
+    end
+
+    def find_root_nodes
+      root_nodes = Set.new
+
+      all_nodes = Set.new
+      graph.each do |child, parent_list|
         all_nodes.add(child)
         parent_list.each { |parent| all_nodes.add(parent) }
       end
 
-      # Nodes that aren't children of any other node are roots
-      all_nodes.select do |node|
-        !parents.key?(node) || parents[node].empty?
+      # nodes which have no parents
+      all_nodes.each do |node|
+        root_nodes.add(node) if graph[node].nil? || graph[node].empty?
       end
+
+      # sbom_graph_path table is actually a closure table, where we
+      # not just store direct links but also links from all top_level occurrences
+      # to all their descendants. We can use this info to fetch all top level nodes.
+      top_level_nodes = Sbom::GraphPath
+                        .top_level_ancestor_nodes_for_timestamp_and_descendant(
+                          latest_timestamp,
+                          occurrence.id
+                        )
+                        .pluck(:ancestor_id).to_set # rubocop:disable CodeReuse/ActiveRecord,Database/AvoidUsingPluckWithoutLimit -- Only need the ancestor_id here, without limit
+
+      root_nodes + top_level_nodes
     end
 
-    def find_paths_from_root(current, target, parents, path_so_far, completed_paths, visited)
-      # Add current node to path
+    def find_all_id_paths(target_id)
+      @mode = if before_graph_ids.blank? && after_graph_ids.blank?
+                :unscoped
+              elsif before_graph_ids.any?
+                :before
+              else
+                :after
+              end
+
+      collect_paths(target_id)
+    end
+
+    def collect_paths(target_id)
+      @collector = create_collector
+
+      traverse_graph(target_id, [], Set.new)
+
+      if should_add_top_level_path?(@collector[:paths], occurrence)
+        @collector[:paths].prepend({ path: [target_id], is_cyclic: false })
+      end
+
+      if @mode == :before
+        has_previous_page = @collector[:paths].length > limit
+        has_next_page = true
+        paths = @collector[:paths].last(limit)
+      else
+        has_previous_page = @mode == :after
+        has_next_page = @collector[:paths].length > limit
+        paths = @collector[:paths].first(limit)
+      end
+
+      paths = [{ path: [target_id], is_cyclic: false }] if paths.empty? && @mode == :unscoped
+
+      {
+        paths: paths,
+        has_previous_page: has_previous_page,
+        has_next_page: has_next_page
+      }
+    end
+
+    def create_collector
+      {
+        paths: [],
+        cursor_found: false
+      }
+    end
+
+    # Bottom-up DFS: start from target and find paths
+    # to all root nodes.
+    def traverse_graph(current, path_so_far, visited)
       current_path = path_so_far + [current]
 
-      # If we've reached the target, we have a complete path
-      if current == target
-        completed_paths << { path: current_path, is_cyclic: false }
-        return
-      end
+      return if should_prune_branch?(current_path)
+
+      return if handle_cursor_path(current_path)
+
+      # If we've reached the target, we have a complete path.
+      # Don't return here since this root node might be a top_level
+      # node, which has parents.
+      handle_path_finished(current_path, false) if @root_nodes.include?(current)
 
       # Skip if we've already visited this node on this path to avoid cycles
       if visited.include?(current)
-        completed_paths << { path: current_path, is_cyclic: true }
+        handle_cycle_detected(current_path)
         return
       end
 
+      # Early termination checks
+      return unless should_continue_traversal?
+
+      # Continue traversal
       visited_for_branch = visited.clone.add(current)
+      parents = graph[current] || []
 
-      # Find all children of the current node
-      children = []
-      parents.each do |child, parent_list|
-        children << child if parent_list.include?(current)
+      parents.each do |parent|
+        break unless should_continue_traversal?
+
+        traverse_graph(parent, current_path, visited_for_branch)
+      end
+    end
+
+    # Checks if the current_path should be pruned based on after cursor.
+    # In :after mode if a branch does not contain a path that is lexicographically equal or greater to after_graph_ids,
+    # it should be pruned
+    def should_prune_branch?(current_path)
+      return false unless @mode == :after
+
+      min_length = [current_path.length, after_graph_ids.length].min
+
+      (0...min_length).each do |i|
+        diff = current_path[i] <=> after_graph_ids[i]
+        return true if diff < 0
+        return false if diff > 0
       end
 
-      # Continue DFS towards the target
-      children.each do |child|
-        find_paths_from_root(child, target, parents, current_path, completed_paths, visited_for_branch)
+      # All compared elements are equal - don't prune as we might find the cursor or paths after it
+      false
+    end
+
+    def handle_cursor_path(current_path)
+      cursor_path = @mode == :after ? after_graph_ids : before_graph_ids
+
+      if cursor_path.any? && paths_equal?(current_path, cursor_path)
+        @collector[:cursor_found] = true
+        true
+      else
+        false
       end
+    end
+
+    def handle_path_finished(current_path, is_cyclic)
+      # reverse the array, since we traverse from target to roots
+      path_entry = { path: current_path.reverse, is_cyclic: is_cyclic }
+
+      # Add path based on mode and cursor status
+      if @mode == :unscoped ||
+          (@mode == :after && @collector[:cursor_found]) ||
+          (@mode == :before && !@collector[:cursor_found])
+        add_path_to_collector(path_entry)
+      end
+    end
+
+    def handle_cycle_detected(current_path)
+      handle_path_finished(current_path, true)
+    end
+
+    def add_path_to_collector(path_entry)
+      if @mode == :before
+        # Sliding window: keep only last limit+1 paths
+        @collector[:paths] << path_entry
+        @collector[:paths].shift if @collector[:paths].length > limit + 1
+      else
+        @collector[:paths] << path_entry
+      end
+    end
+
+    def should_continue_traversal?
+      if @mode == :before
+        !@collector[:cursor_found]
+      else
+        @collector[:paths].length <= limit
+      end
+    end
+
+    def paths_equal?(path1, path2)
+      return false if path1.length != path2.length
+
+      path1.each_with_index.all? { |node, i| node == path2[i] }
     end
 
     def convert_id_paths_to_occurrences(id_paths)
       all_ids = id_paths.flat_map { |item| item[:path] }.uniq
-      occurrence_map = {}
+      occurrence_map = build_occurrence_map(all_ids)
 
-      Sbom::Occurrence.id_in(all_ids).with_version.each_batch(of: 1000) do |batch|
-        batch.each do |occurrence|
-          occurrence_map[occurrence.id] = occurrence
-        end
-      end
-
-      # Convert ID paths to occurrence paths
+      # Convert ID paths to occurrence paths, preserving cycle information
       id_paths.map do |item|
         {
           path: item[:path].map { |id| occurrence_map[id] },
@@ -129,34 +299,45 @@ module Sbom
       end
     end
 
-    def add_top_level_path_if_needed(occurrence_paths, target_occurrence)
-      has_single_path = occurrence_paths.any? do |p|
-        p[:path].length == 1 && p[:path][0].id == target_occurrence.id
+    def build_occurrence_map(ids)
+      occurrence_map = {}
+
+      Sbom::Occurrence.id_in(ids).with_version.each_batch(of: 1000) do |batch|
+        batch.each do |occurrence|
+          occurrence_map[occurrence.id] = occurrence
+        end
       end
 
-      if target_occurrence.top_level? && !has_single_path
-        occurrence_paths << {
-          path: [target_occurrence],
-          is_cyclic: false
-        }
-      end
-
-      occurrence_paths
+      occurrence_map
     end
 
-    def record_metrics(result)
+    # Add the self reference path if the target is top level and we are in unscoped mode.
+    # If the path is already in the list, we skip adding it.
+    # We add the self reference path at the front rather than at the end.
+    # This is done to preserve pagination.
+    def should_add_top_level_path?(paths, target_occurrence)
+      return false unless target_occurrence.top_level? && @mode == :unscoped
+
+      has_self_path = paths.any? do |p|
+        p[:path].length == 1 && p[:path][0] == target_occurrence.id
+      end
+
+      !has_self_path
+    end
+
+    def record_metrics(paths)
       counter = Gitlab::Metrics.counter(
-        :dependency_paths_found,
-        'Count of Dependency Paths found'
+        :gitlab_dependency_paths_found_total,
+        'Counts the number of ancestor dependency paths found for a given dependency.'
       )
 
       counter.increment(
         { cyclic: false },
-        result.count { |r| !r[:is_cyclic] }
+        paths.count { |r| !r[:is_cyclic] }
       )
       counter.increment(
         { cyclic: true },
-        result.count { |r| r[:is_cyclic] }
+        paths.count { |r| r[:is_cyclic] }
       )
     end
   end

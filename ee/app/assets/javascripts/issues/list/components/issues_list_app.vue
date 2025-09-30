@@ -18,11 +18,12 @@ import {
   TOKEN_TYPE_CUSTOM_FIELD,
   TOKEN_TITLE_STATUS,
 } from 'ee/vue_shared/components/filtered_search_bar/constants';
+import { CUSTOM_FIELDS_TYPE_MULTI_SELECT } from '~/work_items/constants';
 import namespaceCustomFieldsQuery from 'ee/vue_shared/components/filtered_search_bar/queries/custom_field_names.query.graphql';
 import WorkItemStatusBadge from 'ee/work_items/components/shared/work_item_status_badge.vue';
 import { WORKSPACE_GROUP, WORKSPACE_PROJECT } from '~/issues/constants';
 import { convertToGraphQLId, getIdFromGraphQLId } from '~/graphql_shared/utils';
-import { TYPENAME_EPIC, TYPENAME_ISSUE } from '~/graphql_shared/constants';
+import { TYPENAME_EPIC, TYPENAME_ISSUE, TYPENAME_TASK } from '~/graphql_shared/constants';
 import searchIterationsQuery from '../queries/search_iterations.query.graphql';
 import NewIssueDropdown from './new_issue_dropdown.vue';
 
@@ -83,7 +84,7 @@ export default {
         return (data.namespace?.customFields?.nodes || []).filter((field) => {
           const fieldTypeAllowed = ['SINGLE_SELECT', 'MULTI_SELECT'].includes(field.fieldType);
           const fieldAllowedOnWorkItem = field.workItemTypes.some(
-            (type) => type.name === TYPENAME_ISSUE,
+            (type) => type.name === TYPENAME_ISSUE || type.name === TYPENAME_TASK,
           );
 
           return fieldTypeAllowed && fieldAllowedOnWorkItem;
@@ -104,9 +105,6 @@ export default {
     },
     isOkrsEnabled() {
       return this.hasOkrsFeature && this.glFeatures.okrsMvc;
-    },
-    showCustomStatusFilter() {
-      return this.glFeatures.workItemStatusFeatureFlag && this.hasStatusFeature;
     },
     searchTokens() {
       const tokens = [];
@@ -169,12 +167,12 @@ export default {
             fullPath: this.fullPath,
             token: CustomFieldToken,
             operators: OPERATORS_IS,
-            unique: true,
+            unique: field.fieldType !== CUSTOM_FIELDS_TYPE_MULTI_SELECT,
           });
         });
       }
 
-      if (this.showCustomStatusFilter) {
+      if (this.hasStatusFeature) {
         tokens.push({
           type: TOKEN_TYPE_STATUS,
           title: TOKEN_TITLE_STATUS,
@@ -191,8 +189,8 @@ export default {
     searchedByEpic() {
       return Boolean(this.filterParams?.epicId);
     },
-    issuesListClass() {
-      return this.groupPath ? 'js-issues-group-list-app' : 'js-issues-list-app';
+    showNewIssueDropdown() {
+      return this.isOkrsEnabled && this.isProject && !this.glFeatures.issuesListCreateModal;
     },
   },
   methods: {
@@ -222,15 +220,6 @@ export default {
     hasCustomStatus(issuable) {
       return issuable.status;
     },
-    customStatusName(issuable) {
-      return issuable.status?.name;
-    },
-    customStatusIconName(issuable) {
-      return issuable.status?.iconName;
-    },
-    customStatusColor(issuable) {
-      return issuable.status?.color;
-    },
     getFilteredEpicId(apiFilterParams) {
       const { epicId } = apiFilterParams;
 
@@ -247,12 +236,11 @@ export default {
 <template>
   <issues-list-app
     ref="issuesListApp"
-    :class="issuesListClass"
     :ee-search-tokens="searchTokens"
     :searched-by-epic="searchedByEpic"
     @updateFilterParams="filterParams = $event"
   >
-    <template v-if="isOkrsEnabled" #new-issuable-button>
+    <template v-if="showNewIssueDropdown" #new-issuable-button>
       <new-issue-dropdown :full-path="fullPath" @workItemCreated="refetchIssuables" />
     </template>
     <template #title-icons="{ issuable, apiFilterParams }">
@@ -264,12 +252,9 @@ export default {
       />
     </template>
     <template #custom-status="{ issuable }">
-      <work-item-status-badge
-        v-if="hasCustomStatus(issuable)"
-        :name="customStatusName(issuable)"
-        :icon-name="customStatusIconName(issuable)"
-        :color="customStatusColor(issuable)"
-      />
+      <li class="gl-max-w-full">
+        <work-item-status-badge v-if="hasCustomStatus(issuable)" :item="issuable.status" />
+      </li>
     </template>
   </issues-list-app>
 </template>

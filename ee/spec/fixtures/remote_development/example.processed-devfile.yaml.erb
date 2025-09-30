@@ -5,11 +5,12 @@ components:
   - name: tooling-container
     attributes:
       gl/inject-editor: true
+      overrideCommand: true
     container:
       image: quay.io/mloriedo/universal-developer-image:ubi8-dw-demo
       args:
         - |
-          <%= indent_yaml_literal(MAIN_COMPONENT_UPDATER_CONTAINER_ARGS, 10) %>
+          <%= indent_yaml_literal(CONTAINER_KEEPALIVE_COMMAND_ARGS, 10) %>
       command:
         - "/bin/sh"
         - "-c"
@@ -40,6 +41,8 @@ components:
       dedicatedPod: false
       mountSources: true
   - name: database-container
+    attributes:
+      overrideCommand: false
     container:
       image: mysql
       volumeMounts:
@@ -50,7 +53,21 @@ components:
           value: "my-secret-pw"
       dedicatedPod: false
       mountSources: true
+  - name: user-defined-entrypoint-cmd-component
+    attributes:
+      overrideCommand: false
+    container:
+      image: quay.io/mloriedo/universal-developer-image:ubi8-dw-demo
+      volumeMounts:
+        - name: gl-workspace-data
+          path: /projects
+      command: ["echo"]
+      args: ["-n", "user-defined entrypoint command"]
+      dedicatedPod: false
+      mountSources: true
   - name: gl-tools-injector
+    attributes:
+      overrideCommand: false
     container:
       image: <%= WORKSPACE_TOOLS_IMAGE %>
       volumeMounts:
@@ -70,7 +87,24 @@ commands:
   - id: user-defined-command
     exec:
       component: tooling-container
-      commandLine: echo 'user-defined postStart command'
+      commandLine: echo 'executes postStart command in the specified workingDir'
+      workingDir: test-dir
+      hotReloadCapable: false
+  - id: main-component-command-without-working-dir
+    exec:
+      component: tooling-container
+      commandLine: echo 'executes postStart command in the projects/project_path directory'
+      hotReloadCapable: false
+  - id: db-component-command-with-working-dir
+    exec:
+      component: database-container
+      commandLine: echo 'executes postStart command in the specified workingDir'
+      workingDir: test-dir
+      hotReloadCapable: false
+  - id: db-component-command-without-working-dir
+    exec:
+      component: database-container
+      commandLine: echo 'executes postStart command in the the container's default WORKDIR'
       hotReloadCapable: false
   - id: gl-tools-injector-command
     apply:
@@ -84,18 +118,31 @@ commands:
         %>
       component: tooling-container
       label: <%= INTERNAL_BLOCKING_COMMAND_LABEL %>
+      workingDir: /projects
+  - id: gl-clone-unshallow-command
+    exec:
+      commandLine: |
+        <%=
+          script = INTERNAL_POSTSTART_COMMAND_CLONE_UNSHALLOW_SCRIPT
+          indent_yaml_literal(script, 8)
+        %>
+      component: tooling-container
+      label: <%= INTERNAL_BLOCKING_COMMAND_LABEL %>
+      workingDir: /projects
   - id: gl-start-sshd-command
     exec:
       commandLine: |
         <%= indent_yaml_literal(INTERNAL_POSTSTART_COMMAND_START_SSHD_SCRIPT, 8) %>
       component: tooling-container
       label: <%= INTERNAL_BLOCKING_COMMAND_LABEL %>
+      workingDir: /projects
   - id: gl-init-tools-command
     exec:
       commandLine: |
         <%= indent_yaml_literal(INTERNAL_POSTSTART_COMMAND_START_VSCODE_SCRIPT, 8) %>
       component: tooling-container
       label: <%= INTERNAL_BLOCKING_COMMAND_LABEL %>
+      workingDir: /projects
   - id: gl-sleep-until-container-is-running-command
     exec:
       commandLine: |
@@ -108,13 +155,18 @@ commands:
         %>
       component: tooling-container
       label: <%= INTERNAL_COMMAND_LABEL %>
+      workingDir: /projects
 events:
   preStart:
     - gl-tools-injector-command
   postStart:
     - gl-clone-project-command
+    - gl-clone-unshallow-command
     - gl-start-sshd-command
     - gl-init-tools-command
     - gl-sleep-until-container-is-running-command
+    - db-component-command-with-working-dir
+    - db-component-command-without-working-dir
+    - main-component-command-without-working-dir
     - user-defined-command
 variables: {}

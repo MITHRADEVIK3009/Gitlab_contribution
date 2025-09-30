@@ -35,7 +35,7 @@ RSpec.describe VirtualRegistries::Packages::Maven::Cache::Entry, type: :model, f
       end
 
       it { is_expected.to validate_uniqueness_of(:relative_path).scoped_to(:upstream_id, :status) }
-      it { is_expected.to validate_uniqueness_of(:object_storage_key).scoped_to(:relative_path) }
+      it { is_expected.to validate_uniqueness_of(:object_storage_key).scoped_to(:relative_path, :group_id) }
 
       context 'with a similar cached response in a different status' do
         let!(:cache_entry_in_error) do
@@ -94,6 +94,25 @@ RSpec.describe VirtualRegistries::Packages::Maven::Cache::Entry, type: :model, f
       subject { described_class.for_upstream(upstreams) }
 
       it { is_expected.to contain_exactly(cache_entry1, cache_entry2) }
+    end
+
+    describe '.requiring_cleanup' do
+      let(:n_days_to_keep) { 30 }
+      let_it_be(:old_downloaded_entry) do
+        create(:virtual_registries_packages_maven_cache_entry).tap do |entry|
+          entry.update_column(:downloaded_at, 35.days.ago)
+        end
+      end
+
+      let_it_be(:recent_downloaded_entry) do
+        create(:virtual_registries_packages_maven_cache_entry).tap do |entry|
+          entry.update_column(:downloaded_at, 25.days.ago)
+        end
+      end
+
+      subject { described_class.requiring_cleanup(n_days_to_keep) }
+
+      it { is_expected.to include(old_downloaded_entry).and not_include(recent_downloaded_entry) }
     end
   end
 
@@ -182,21 +201,21 @@ RSpec.describe VirtualRegistries::Packages::Maven::Cache::Entry, type: :model, f
     let(:size) { 10.bytes }
 
     subject(:create_or_update) do
-      with_threads do
-        Tempfile.create('test.txt') do |file|
-          file.write('test')
-          described_class.create_or_update_by!(
-            upstream: upstream,
-            group_id: upstream.group_id,
-            relative_path: '/test',
-            updates: { file: file, size: size, file_sha1: '4e1243bd22c66e76c2ba9eddc1f91394e57f9f95' }
-          )
-        end
+      Tempfile.create('test.txt') do |file|
+        file.write('test')
+        described_class.create_or_update_by!(
+          upstream: upstream,
+          group_id: upstream.group_id,
+          relative_path: '/test',
+          updates: { file: file, size: size, file_sha1: '4e1243bd22c66e76c2ba9eddc1f91394e57f9f95' }
+        )
       end
     end
 
-    it 'creates or update the existing record' do
-      expect { create_or_update }.to change { described_class.count }.by(1)
+    context 'with parallel execution' do
+      it 'creates or update the existing record' do
+        expect { with_threads { create_or_update } }.to change { described_class.count }.by(1)
+      end
     end
 
     context 'with invalid updates' do
@@ -230,34 +249,32 @@ RSpec.describe VirtualRegistries::Packages::Maven::Cache::Entry, type: :model, f
       build(:virtual_registries_packages_maven_cache_entry, upstream_checked_at: 10.hours.ago)
     end
 
-    let(:threshold) do
-      cache_entry.upstream_checked_at + cache_entry.upstream.cache_validity_hours.hours
-    end
-
     subject { cache_entry.stale? }
 
-    context 'when before the threshold' do
-      before do
-        allow(Time.zone).to receive(:now).and_return(threshold - 1.hour)
+    shared_examples 'threshold behavior' do
+      context 'when before the threshold' do
+        before do
+          travel_to(threshold - 1.hour)
+        end
+
+        it { is_expected.to be(false) }
       end
 
-      it { is_expected.to be(false) }
-    end
+      context 'when on the threshold' do
+        before do
+          travel_to(threshold)
+        end
 
-    context 'when on the threshold' do
-      before do
-        allow(Time.zone).to receive(:now).and_return(threshold)
+        it { is_expected.to be(false) }
       end
 
-      it { is_expected.to be(false) }
-    end
+      context 'when after the threshold' do
+        before do
+          travel_to(threshold + 1.hour)
+        end
 
-    context 'when after the threshold' do
-      before do
-        allow(Time.zone).to receive(:now).and_return(threshold + 1.hour)
+        it { is_expected.to be(true) }
       end
-
-      it { is_expected.to be(true) }
     end
 
     context 'with no upstream' do
@@ -268,12 +285,29 @@ RSpec.describe VirtualRegistries::Packages::Maven::Cache::Entry, type: :model, f
       it { is_expected.to be(true) }
     end
 
-    context 'with 0 cache validity hours' do
+    context 'for regular artifacts' do
+      let(:threshold) { cache_entry.upstream_checked_at + cache_entry.upstream.cache_validity_hours.hours }
+
+      include_examples 'threshold behavior'
+
+      context 'with 0 cache validity hours' do
+        before do
+          cache_entry.upstream.cache_validity_hours = 0
+        end
+
+        it { is_expected.to be(false) }
+      end
+    end
+
+    context 'for metadata file' do
+      let(:threshold) { cache_entry.upstream_checked_at + cache_entry.upstream.metadata_cache_validity_hours.hours }
+
       before do
+        cache_entry.relative_path = 'com/company/maven-metadata.xml'
         cache_entry.upstream.cache_validity_hours = 0
       end
 
-      it { is_expected.to be(false) }
+      include_examples 'threshold behavior'
     end
   end
 
@@ -306,6 +340,22 @@ RSpec.describe VirtualRegistries::Packages::Maven::Cache::Entry, type: :model, f
       end
 
       it_behaves_like 'updating the status and relative_path properly'
+    end
+  end
+
+  describe '#bump_downloads_count' do
+    let_it_be(:cache_entry) { create(:virtual_registries_packages_maven_cache_entry) }
+
+    subject(:bump) { cache_entry.bump_downloads_count }
+
+    it 'enqueues the update', :sidekiq_inline do
+      expect(FlushCounterIncrementsWorker)
+        .to receive(:perform_in)
+        .with(Gitlab::Counters::BufferedCounter::WORKER_DELAY, described_class.name, cache_entry.id, 'downloads_count')
+        .and_call_original
+
+      expect { bump }.to change { cache_entry.reload.downloads_count }.by(1)
+        .and change { cache_entry.downloaded_at }
     end
   end
 

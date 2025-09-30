@@ -8,14 +8,17 @@ import {
   formatDate,
 } from '~/lib/utils/datetime_utility';
 import { isPositiveInteger } from '~/lib/utils/number_utils';
-import { formatMetric, percentChange, isMetricInTimePeriods } from '../utils';
+import { localeDateFormat } from '~/lib/utils/datetime/locale_dateformat';
 import {
-  AI_IMPACT_TABLE_METRICS,
-  SUPPORTED_DORA_METRICS,
-  SUPPORTED_FLOW_METRICS,
-  SUPPORTED_VULNERABILITY_METRICS,
-} from './constants';
+  formatMetric,
+  percentChange,
+  isMetricInTimePeriods,
+  sanitizeSparklineData,
+} from '../utils';
+import { CHART_TOOLTIP_UNITS, TREND_STYLE_ASC } from '../constants';
+import { AI_IMPACT_TABLE_METRICS } from './constants';
 
+const currentMonthColumnKey = 'this-month';
 const getColumnKeyForMonth = (monthsAgo) => `${monthsAgo}-months-ago`;
 const getStartOfMonth = (now) => dateAtFirstDayOfMonth(getStartOfDay(now));
 
@@ -29,7 +32,7 @@ export const generateDateRanges = (now) => {
   const formatDateHeader = (date) => formatDate(date, 'mmm yyyy');
 
   const currentMonth = {
-    key: 'this-month',
+    key: currentMonthColumnKey,
     label: formatDateHeader(now),
     start: getStartOfMonth(now),
     end: now,
@@ -95,9 +98,9 @@ export const generateTableColumns = (now) => [
 export const generateSkeletonTableData = (excludeMetrics = []) =>
   Object.entries(AI_IMPACT_TABLE_METRICS)
     .filter(([identifier]) => !excludeMetrics.includes(identifier))
-    .map(([identifier, { label, invertTrendColor }]) => ({
+    .map(([identifier, { label, trendStyle = TREND_STYLE_ASC }]) => ({
       metric: { identifier, value: label },
-      invertTrendColor,
+      trendStyle,
     }));
 
 export const calculateChange = (current, previous) => {
@@ -157,11 +160,26 @@ const buildTableRow = ({ identifier, units, timePeriods }) => {
     });
   }, {});
 
+  // Calculate the % change between 5 months ago > 1 month ago. We don't
+  // use the current month since it does not contain a full month dataset.
   const firstMonth = timePeriods.find((timePeriod) => timePeriod.key === getColumnKeyForMonth(1));
   const lastMonth = timePeriods.find((timePeriod) => timePeriod.key === getColumnKeyForMonth(5));
   const change = calculateChange(firstMonth[identifier]?.value, lastMonth[identifier]?.value);
 
-  return { ...row, change };
+  // Format the trend line data for the previous 5 months. We don't render
+  // the current month in the trend line since it does not contain a full
+  // month of data, which could skew the rendered chart.
+  const chart = {
+    tooltipLabel: CHART_TOOLTIP_UNITS[units],
+    data: timePeriods
+      .filter((timePeriod) => timePeriod.key !== currentMonthColumnKey)
+      .map((timePeriod) => [
+        localeDateFormat.asDateWithoutYear.formatRange(timePeriod.start, timePeriod.end),
+        sanitizeSparklineData(timePeriod[identifier]?.value),
+      ]),
+  };
+
+  return { ...row, change, chart };
 };
 
 /**
@@ -198,39 +216,6 @@ export const calculateRate = ({ numerator, denominator }) => {
   if (!hasValidCounts) return null;
 
   return (numerator / denominator) * 100;
-};
-
-/**
- * @typedef {Object} Permissions
- * @property {Boolean} readDora4Analytics
- * @property {Boolean} readCycleAnalytics
- * @property {Boolean} readSecurityResource
- */
-
-/**
- * Determines the metrics that should not be rendered in the comparison table due to
- * lack of permissions. The returned list will be mutually exclusive from the metrics
- * already excluded from the table (`exludeMetrics`)
- *
- * @param {Array} excludeMetrics List of metric identifiers that are already removed
- * @param {Permissions}
- * @returns {Array} The metrics restricted due to lack of permissions
- */
-export const getRestrictedTableMetrics = (
-  excludeMetrics,
-  { readDora4Analytics, readCycleAnalytics, readSecurityResource },
-) => {
-  const restricted = [
-    [SUPPORTED_DORA_METRICS, readDora4Analytics],
-    [SUPPORTED_FLOW_METRICS, readCycleAnalytics],
-    [SUPPORTED_VULNERABILITY_METRICS, readSecurityResource],
-  ].reduce((restrictedMetrics, [metrics, isAllowed]) => {
-    return isAllowed ? restrictedMetrics : [...restrictedMetrics, ...metrics];
-  }, []);
-
-  // Excluded/restricted metric sets should be mutually exclusive,
-  // so we need to remove any overlap.
-  return restricted.filter((metric) => !excludeMetrics.includes(metric));
 };
 
 /**

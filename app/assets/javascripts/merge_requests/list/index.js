@@ -22,8 +22,10 @@ export async function mountMergeRequestListsApp({
 
   const {
     autocompleteAwardEmojisPath,
+    mergeRequestSourceBranchesPath,
+    mergeRequestTargetBranchesPath,
     fullPath,
-    groupId,
+    namespaceId,
     hasAnyMergeRequests,
     hasScopedLabelsFeature,
     initialSort,
@@ -62,6 +64,8 @@ export async function mountMergeRequestListsApp({
     provide: {
       fullPath,
       autocompleteAwardEmojisPath,
+      mergeRequestSourceBranchesPath,
+      mergeRequestTargetBranchesPath,
       hasAnyMergeRequests: parseBoolean(hasAnyMergeRequests),
       hasScopedLabelsFeature: parseBoolean(hasScopedLabelsFeature),
       initialSort,
@@ -87,7 +91,7 @@ export async function mountMergeRequestListsApp({
       getMergeRequestsCountsQuery,
       getMergeRequestsApprovalsQuery,
       isProject,
-      groupId: groupId ? `${groupId}` : null,
+      namespaceId: namespaceId ? `${namespaceId}` : null,
       showNewResourceDropdown: parseBoolean(showNewResourceDropdown),
     },
     render: (createComponent) => createComponent(MergeRequestsListApp),

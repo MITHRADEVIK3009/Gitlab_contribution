@@ -3,7 +3,7 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { AVAILABILITY_OPTIONS } from 'ee/ai/settings/constants';
 import DuoConfigurationSettingsInfoCard from 'ee/ai/settings/components/duo_configuration_settings_info_card.vue';
 import DuoConfigurationSettingsRow from 'ee/ai/settings/components/duo_configuration_settings_row.vue';
-import { DUO_CORE, DUO_ENTERPRISE } from 'ee/constants/duo';
+import { DUO_ENTERPRISE } from 'ee/constants/duo';
 
 jest.mock('~/lib/utils/url_utility');
 
@@ -13,10 +13,11 @@ describe('DuoConfigurationSettingsInfoCard', () => {
   const createComponent = (
     {
       aiGatewayUrl = 'http://0.0.0.0:5052',
+      duoAgentPlatformServiceUrl = '',
+      exposeDuoAgentPlatformServiceUrl = false,
       canManageSelfHostedModels = false,
       duoConfigurationPath = '/gitlab_duo/configuration',
       isSaaS = false,
-      isStandalonePage = false,
       duoAvailability = AVAILABILITY_OPTIONS.DEFAULT_ON,
       directCodeSuggestionsEnabled = true,
       experimentFeaturesEnabled = true,
@@ -29,10 +30,11 @@ describe('DuoConfigurationSettingsInfoCard', () => {
     wrapper = shallowMountExtended(DuoConfigurationSettingsInfoCard, {
       provide: {
         aiGatewayUrl,
+        duoAgentPlatformServiceUrl,
+        exposeDuoAgentPlatformServiceUrl,
         canManageSelfHostedModels,
         duoConfigurationPath,
         isSaaS,
-        isStandalonePage,
         duoAvailability,
         directCodeSuggestionsEnabled,
         experimentFeaturesEnabled,
@@ -41,7 +43,7 @@ describe('DuoConfigurationSettingsInfoCard', () => {
         areDuoCoreFeaturesEnabled,
       },
       propsData: {
-        duoTier: DUO_ENTERPRISE,
+        activeDuoTier: DUO_ENTERPRISE,
         ...props,
       },
     });
@@ -59,6 +61,7 @@ describe('DuoConfigurationSettingsInfoCard', () => {
   const findDuoConfigurationSettingsInfo = () =>
     wrapper.findByTestId('duo-configuration-settings-info');
   const findConfigurationStatus = () => wrapper.findByTestId('configuration-status');
+  const findDuoCoreConfigValue = () => findDuoConfigurationRows().at(0).props('configValue');
 
   describe('on component loaded', () => {
     beforeEach(() => {
@@ -129,6 +132,77 @@ describe('DuoConfigurationSettingsInfoCard', () => {
             expect(findAllDuoConfigurationRowTitleProps()).not.toContain('Local AI gateway URL');
           });
         });
+
+        describe('Local URL for the GitLab Duo Agent Platform service', () => {
+          describe('when feature flag is enabled', () => {
+            describe('when URL is set', () => {
+              it('renders the Local URL for the GitLab Duo Agent Platform service row', () => {
+                createComponent({
+                  isSaaS: false,
+                  canManageSelfHostedModels: true,
+                  duoAgentPlatformServiceUrl: 'duo-agent-platform:50052',
+                  exposeDuoAgentPlatformServiceUrl: true,
+                });
+
+                expect(findDuoConfigurationRows()).toHaveLength(7);
+                expect(findDuoConfigurationRowTitlePropByRowIdx(6)).toBe(
+                  'Local URL for the GitLab Duo Agent Platform service',
+                );
+                expect(findDuoConfigurationRows().at(6).props('configValue')).toBe(
+                  'duo-agent-platform:50052',
+                );
+              });
+            });
+
+            describe('when URL is not set', () => {
+              it('does not render the Local URL for the GitLab Duo Agent Platform service row', () => {
+                createComponent({
+                  isSaaS: false,
+                  canManageSelfHostedModels: true,
+                  duoAgentPlatformServiceUrl: '',
+                  exposeDuoAgentPlatformServiceUrl: true,
+                });
+
+                expect(findDuoConfigurationRows()).toHaveLength(6);
+                expect(findAllDuoConfigurationRowTitleProps()).not.toContain(
+                  'Local URL for the GitLab Duo Agent Platform service',
+                );
+              });
+            });
+
+            describe('when URL is null', () => {
+              it('does not render the Local URL for the GitLab Duo Agent Platform service row', () => {
+                createComponent({
+                  isSaaS: false,
+                  canManageSelfHostedModels: true,
+                  duoAgentPlatformServiceUrl: null,
+                  exposeDuoAgentPlatformServiceUrl: true,
+                });
+
+                expect(findDuoConfigurationRows()).toHaveLength(6);
+                expect(findAllDuoConfigurationRowTitleProps()).not.toContain(
+                  'Local URL for the GitLab Duo Agent Platform service',
+                );
+              });
+            });
+          });
+
+          describe('when feature flag is disabled', () => {
+            it('does not render the Duo Agent Platform Service URL row', () => {
+              createComponent({
+                isSaaS: false,
+                canManageSelfHostedModels: true,
+                duoAgentPlatformServiceUrl: 'duo-agent-platform:50052',
+                exposeDuoAgentPlatformServiceUrl: false,
+              });
+
+              expect(findDuoConfigurationRows()).toHaveLength(6);
+              expect(findAllDuoConfigurationRowTitleProps()).not.toContain(
+                'Local URL for the GitLab Duo Agent Platform service',
+              );
+            });
+          });
+        });
       });
     });
 
@@ -149,28 +223,34 @@ describe('DuoConfigurationSettingsInfoCard', () => {
       expect(findDuoConfigurationRows().at(2).props('configValue')).toBe(true);
     });
 
-    describe('with Duo Core', () => {
-      it('renders the title correctly', () => {
-        createComponent({}, { duoTier: DUO_CORE });
-        expect(findDuoConfigurationSettingsInfo().text()).toBe('GitLab Duo Core');
-      });
-
-      it('renders add-on activation status', () => {
-        createComponent({ areDuoCoreFeaturesEnabled: true }, { duoTier: DUO_CORE });
-        expect(findConfigurationStatus().text()).toContain('Enabled');
-
-        createComponent({ areDuoCoreFeaturesEnabled: false }, { duoTier: DUO_CORE });
-        expect(findConfigurationStatus().text()).toContain('Not enabled');
+    describe('when Duo Core features are enabled and availability is on', () => {
+      it('sets config value for Duo Core to true', () => {
+        createComponent({
+          duoAvailability: AVAILABILITY_OPTIONS.DEFAULT_ON,
+          areDuoCoreFeaturesEnabled: true,
+        });
+        expect(findDuoCoreConfigValue()).toBe(true);
       });
     });
-  });
 
-  describe('with Duo Core', () => {
-    it('hides Duo Core settings row', () => {
-      createComponent({ isSaaS: true }, { duoTier: DUO_CORE });
+    describe('when Duo Core features are enabled and availability is off', () => {
+      it('sets config value for Duo Core to false', () => {
+        createComponent({
+          duoAvailability: AVAILABILITY_OPTIONS.NEVER_ON,
+          areDuoCoreFeaturesEnabled: false,
+        });
+        expect(findDuoCoreConfigValue()).toBe(false);
+      });
+    });
 
-      expect(findDuoConfigurationRows()).toHaveLength(1);
-      expect(findDuoConfigurationRowTitlePropByRowIdx(0)).toBe('Experiment and beta features');
+    describe('when Duo Core features are disabled and availability is on', () => {
+      it('sets config value for Duo Core to false', () => {
+        createComponent({
+          duoAvailability: AVAILABILITY_OPTIONS.DEFAULT_ON,
+          areDuoCoreFeaturesEnabled: false,
+        });
+        expect(findDuoCoreConfigValue()).toBe(false);
+      });
     });
   });
 });

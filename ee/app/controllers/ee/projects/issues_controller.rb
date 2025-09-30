@@ -13,6 +13,7 @@ module EE
         include GeoInstrumentation
         include GitlabSubscriptions::SeatCountAlert
         include Observability::ObservabilityIssuesHelper
+        include EpicParamActions
 
         before_action :disable_query_limiting_ee, only: [:update, :bulk_update]
 
@@ -47,11 +48,13 @@ module EE
 
         before_action only: [:index, :show] do
           push_force_frontend_feature_flag(:okrs_mvc, !!project&.okrs_mvc_feature_flag_enabled?)
+          push_frontend_feature_flag(:duo_workflow_in_ci, current_user)
           push_licensed_feature(:okrs, project)
         end
 
         before_action do
           push_force_frontend_feature_flag(:work_item_epics, !!project&.group&.work_item_epics_enabled?)
+          push_frontend_feature_flag(:work_item_status_mvc2, project&.group&.root_ancestor)
         end
 
         before_action only: %i[show index] do
@@ -82,9 +85,25 @@ module EE
       def finder_options
         options = super
 
-        return super if project.feature_available?(:issue_weights)
+        options.delete(:weight) unless project.feature_available?(:issue_weights)
 
-        options.reject { |key| key == 'weight' }
+        if options[:custom_field]
+          options[:custom_field] = options[:custom_field].to_h.map do |id, option_ids|
+            { custom_field_id: id, selected_option_ids: Array(option_ids) }
+          end
+        end
+
+        options
+      end
+
+      override :redirect_if_epic_params
+      def redirect_if_epic_params
+        # To handle legacy urls with epic filters, translate these to the parent filter equivalents and redirect
+        return unless has_epic_filter?
+
+        redirect_to project_issues_path(project, params: convert_epic_params)
+
+        true
       end
 
       def disable_query_limiting_ee

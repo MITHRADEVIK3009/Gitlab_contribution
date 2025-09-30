@@ -19,8 +19,15 @@ title: Beyond Identity
 
 {{< /history >}}
 
-Configure GitLab to verify GPG keys issued by [Beyond Identity](https://www.beyondidentity.com/)
-added to a user profile.
+In GitLab, users can sign their commits after [adding a GPG key to their profile](../repository/signed_commits/gpg.md).
+The GitLab integration with [Beyond Identity](https://www.beyondidentity.com/) extends this feature.
+
+When configured, this integration uses Beyond Identity to validate any new GPG key that a user adds
+to their profile. Keys that do not pass validation are rejected, and the user must upload a new key.
+
+When a user pushes a signed commit to the GitLab instance, GitLab runs a pre-receive
+check to validate those commits against the GPG key stored in the user's profile.
+This ensures that only commits signed with validated keys are accepted.
 
 ## Set up the Beyond Identity integration for your instance
 
@@ -34,7 +41,7 @@ To enable the Beyond Identity integration for your instance:
 
 1. Sign in to GitLab as an administrator.
 1. On the left sidebar, at the bottom, select **Admin**.
-1. Select **Settings > Integrations**.
+1. Select **Settings** > **Integrations**.
 1. Select **Beyond Identity**.
 1. Under **Enable integration**, select the **Active** checkbox.
 1. In **API token**, paste the API token you received from Beyond Identity.
@@ -72,7 +79,7 @@ To skip the push check for [service accounts](../../profile/service_accounts.md)
 
 1. Sign in to GitLab as an administrator.
 1. On the left sidebar, at the bottom, select **Admin**.
-1. Select **Settings > Integrations**.
+1. Select **Settings** > **Integrations**.
 1. Select **Beyond Identity**.
 1. Select the **Exclude service accounts** checkbox.
 1. Select **Save changes**.
@@ -95,7 +102,7 @@ To exclude groups or projects from the Beyond Identity check:
 
 1. Sign in to GitLab as an administrator.
 1. On the left sidebar, at the bottom, select **Admin**.
-1. Select **Settings > Integrations**.
+1. Select **Settings** > **Integrations**.
 1. Select **Beyond Identity**.
 1. Select the **Exclusions** tab.
 1. Select **Add exclusions**.

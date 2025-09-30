@@ -8,8 +8,6 @@ module Vulnerabilities
     include ::VulnerabilityFindingHelpers
     include EachBatch
 
-    ignore_column :project_fingerprint, remove_with: '18.0', remove_after: '2025-04-21'
-
     # https://gitlab.com/groups/gitlab-org/-/epics/3148
     # https://gitlab.com/gitlab-org/gitlab/-/issues/214563#note_370782508 is why the table names are not renamed
     self.table_name = 'vulnerability_occurrences'
@@ -96,6 +94,8 @@ module Vulnerabilities
     has_many :finding_remediations, class_name: 'Vulnerabilities::FindingRemediation', inverse_of: :finding, foreign_key: 'vulnerability_occurrence_id'
     has_many :remediations, through: :finding_remediations
 
+    has_one :finding_risk_score, class_name: 'Vulnerabilities::FindingRiskScore', inverse_of: :finding
+
     # rubocop: disable Rails/InverseOf -- these relations are not present on Ci::Pipeline
     belongs_to :initial_finding_pipeline, class_name: '::Ci::Pipeline', foreign_key: 'initial_pipeline_id'
     belongs_to :latest_finding_pipeline, class_name: '::Ci::Pipeline', foreign_key: 'latest_pipeline_id'
@@ -156,6 +156,7 @@ module Vulnerabilities
     scope :report_type, ->(type) { where(report_type: report_types[type]) }
     scope :ordered, -> { order(severity: :desc, id: :asc) }
 
+    scope :active, -> { joins(:vulnerability).merge(Vulnerability.active) }
     scope :by_vulnerability, ->(vulnerability_id) { where(vulnerability: vulnerability_id) }
     scope :ids_by_vulnerability, ->(vulnerability_id) { by_vulnerability(vulnerability_id).pluck(:id) }
     scope :by_report_types, ->(values) { where(report_type: values) }
@@ -168,6 +169,8 @@ module Vulnerabilities
     scope :eager_load_comparison_entities, -> { includes(:scanner, :primary_identifier) }
     scope :by_primary_identifiers, ->(identifier_ids) { where(primary_identifier: identifier_ids) }
     scope :by_latest_pipeline, ->(pipeline_id) { where(latest_pipeline_id: pipeline_id) }
+    scope :with_project, -> { includes(:project) }
+    scope :with_token_status, -> { preload(:finding_token_status) }
 
     scope :all_preloaded, -> do
       preload(:scanner, :identifiers, :feedbacks, project: [:namespace, :project_feature])
@@ -245,6 +248,10 @@ module Vulnerabilities
       else
         'confirmed'
       end
+    end
+
+    def token_status
+      finding_token_status&.status_before_type_cast || ::Security::TokenStatus::UNKNOWN
     end
 
     def source_code?
@@ -351,19 +358,16 @@ module Vulnerabilities
       metadata['identifiers'].find { |hash| hash['type'] == 'gitleaks_rule_id' }&.dig('value')
     end
 
+    def token_value
+      metadata['raw_source_code_extract']
+    end
+
     def cve_enrichment
       return unless cve_value
 
       PackageMetadata::CveEnrichment.find_by(cve: cve_value)
     end
     strong_memoize_attr :cve_enrichment
-
-    def advisory
-      return unless cve_value
-
-      PackageMetadata::Advisory.find_by(cve: cve_value)
-    end
-    strong_memoize_attr :advisory
 
     def build_evidence_request(data)
       return if data.nil?

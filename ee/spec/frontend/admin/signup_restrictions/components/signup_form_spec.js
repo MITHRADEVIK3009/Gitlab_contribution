@@ -24,7 +24,7 @@ describe('SignUpRestrictionsApp', () => {
   const mountComponent = ({ provide = {} } = {}) => {
     wrapper = mountExtended(SignupForm, {
       provide: {
-        glFeatures: { passwordComplexity: true, seatControl: true },
+        glLicensedFeatures: { passwordComplexity: true, seatControl: true },
         ...mockData,
         ...provide,
       },

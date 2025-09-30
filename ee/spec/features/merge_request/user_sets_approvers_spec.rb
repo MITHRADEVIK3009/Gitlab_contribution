@@ -23,8 +23,8 @@ RSpec.describe 'Merge request > User sets approvers', :js, feature_category: :co
     let(:merge_request) { create(:merge_request, author: author, source_project: project) }
 
     before do
-      project.add_developer(user)
-      project.add_developer(author)
+      project.add_maintainer(user)
+      project.add_maintainer(author)
 
       sign_in(user)
       visit edit_project_merge_request_path(project, merge_request)
@@ -46,8 +46,8 @@ RSpec.describe 'Merge request > User sets approvers', :js, feature_category: :co
     let(:forked_project) { fork_project(project, user, repository: true) }
 
     before do
-      project.add_developer(user)
-      project.add_developer(other_user)
+      project.add_maintainer(user)
+      project.add_maintainer(other_user)
 
       sign_in(user)
       visit project_new_merge_request_path(forked_project, merge_request: { target_branch: 'master', source_branch: 'feature' })
@@ -71,9 +71,9 @@ RSpec.describe 'Merge request > User sets approvers', :js, feature_category: :co
       let(:other_user) { create(:user) }
 
       before do
-        project.add_developer(user)
-        project.add_developer(other_user)
-        group.add_developer(other_user)
+        project.add_maintainer(user)
+        project.add_maintainer(other_user)
+        group.add_maintainer(other_user)
 
         sign_in(user)
       end
@@ -88,7 +88,7 @@ RSpec.describe 'Merge request > User sets approvers', :js, feature_category: :co
 
         expect_no_listbox_item(group.name)
 
-        group.add_developer(user) # only display groups that user has access to
+        group.add_maintainer(user) # only display groups that user has access to
 
         visit project_new_merge_request_path(project, merge_request: { target_branch: 'master', source_branch: 'feature' })
         click_button('Approval rules')
@@ -117,8 +117,8 @@ RSpec.describe 'Merge request > User sets approvers', :js, feature_category: :co
 
       it 'allows delete approvers group when it is set in project', :sidekiq_inline do
         approver = create :user
-        project.add_developer(approver)
-        group.add_developer(approver)
+        project.add_maintainer(approver)
+        group.add_maintainer(approver)
         create :approval_project_rule, project: project, users: [approver], groups: [group], approvals_required: 1
 
         visit project_new_merge_request_path(project, merge_request: { target_branch: 'master', source_branch: 'feature' })
@@ -147,7 +147,7 @@ RSpec.describe 'Merge request > User sets approvers', :js, feature_category: :co
       let(:merge_request) { create(:merge_request, source_project: project) }
 
       before do
-        project.add_developer(user)
+        project.add_maintainer(user)
 
         sign_in(user)
       end
@@ -156,8 +156,8 @@ RSpec.describe 'Merge request > User sets approvers', :js, feature_category: :co
         group = create :group
         group_project = create(:project, :public, :repository, namespace: group)
         group_project_merge_request = create(:merge_request, source_project: group_project)
-        group.add_developer(user)
-        group.add_developer(other_user)
+        group.add_maintainer(user)
+        group.add_maintainer(other_user)
 
         visit edit_project_merge_request_path(group_project, group_project_merge_request)
 
@@ -180,10 +180,10 @@ RSpec.describe 'Merge request > User sets approvers', :js, feature_category: :co
 
       it 'allows delete approvers group when it`s set in project' do
         approver = create :user
-        project.add_developer(approver)
+        project.add_maintainer(approver)
         group = create :group
-        group.add_developer(other_user)
-        group.add_developer(approver)
+        group.add_maintainer(other_user)
+        group.add_maintainer(approver)
         create :approval_project_rule, project: project, users: [approver], groups: [group], approvals_required: 1
 
         visit edit_project_merge_request_path(project, merge_request)
@@ -212,7 +212,7 @@ RSpec.describe 'Merge request > User sets approvers', :js, feature_category: :co
 
       it 'allows changing approvals number' do
         approvers = create_list(:user, 3)
-        approvers.each { |approver| project.add_developer(approver) }
+        approvers.each { |approver| project.add_maintainer(approver) }
         create :approval_project_rule, project: project, users: approvers, approvals_required: 2
 
         visit project_merge_request_path(project, merge_request)

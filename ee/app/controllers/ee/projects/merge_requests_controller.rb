@@ -11,12 +11,19 @@ module EE
 
         before_action only: [:show] do
           push_frontend_feature_flag(:merge_trains_skip_train, @project)
+          push_frontend_feature_flag(:vulnerability_partial_scans, @project)
+          push_frontend_feature_flag(:security_policy_approval_warn_mode, @project)
+          push_frontend_feature_flag(:security_policies_bypass_options_mr_widget, @project)
           push_frontend_ability(ability: :resolve_vulnerability_with_ai, resource: @project, user: current_user)
           push_frontend_ability(ability: :measure_comment_temperature, resource: merge_request, user: current_user)
+          push_frontend_feature_flag(:ai_duo_agent_fix_pipeline_button, project)
+          push_frontend_feature_flag(:finding_create_jira_issue_mutation, @project)
         end
 
         before_action do
           push_frontend_feature_flag(:mr_reports_tab, @project)
+          push_frontend_feature_flag(:validity_checks_security_finding_status, @project)
+          push_frontend_feature_flag(:secret_detection_validity_checks_refresh_token, @project)
         end
 
         before_action :authorize_read_pipeline!, only: [:metrics_reports]
@@ -29,10 +36,6 @@ module EE
 
         before_action :authorize_read_security_reports!, only: [:security_reports]
         before_action :set_application_context!, only: [:show, :diffs, :commits, :pipelines]
-
-        before_action only: [:show] do
-          experiment(:root_cause_analysis_hotspot, actor: current_user, group: project.root_ancestor).publish
-        end
 
         after_action :display_duo_seat_warning, only: [:update]
 
@@ -99,7 +102,9 @@ module EE
       end
 
       def security_reports
-        report = ::Security::MergeRequestSecurityReportGenerationService.execute(merge_request, params[:type])
+        params[:report_type] = params[:type]
+        comparison_params = params.permit(:report_type, :scan_mode)
+        report = ::Security::MergeRequestSecurityReportGenerationService.execute(merge_request, comparison_params)
 
         reports_response(report, head_pipeline)
       rescue ::Security::MergeRequestSecurityReportGenerationService::InvalidReportTypeError

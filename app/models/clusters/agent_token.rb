@@ -9,8 +9,13 @@ module Clusters
 
     add_authentication_token_field :token,
       encrypted: :required,
-      token_generator: -> { Devise.friendly_token(50) },
-      format_with_prefix: :glagent_prefix
+      format_with_prefix: :glagent_prefix,
+      routable_token: {
+        payload: {
+          o: ->(token_owner_record) { token_owner_record.agent.project.organization_id },
+          p: ->(token_owner_record) { token_owner_record.agent.project.id }
+        }
+      }
     cached_attr_reader :last_used_at
 
     self.table_name = 'cluster_agent_tokens'
@@ -42,8 +47,14 @@ module Clusters
       :cluster
     end
 
+    # Instance method required by TokenAuthenticatable for token generation
     def glagent_prefix
-      TOKEN_PREFIX
+      self.class.glagent_prefix
+    end
+
+    # Class method used for token validation and as single source of truth for prefix
+    def self.glagent_prefix
+      ::Authn::TokenField::PrefixHelper.prepend_instance_prefix(TOKEN_PREFIX)
     end
   end
 end

@@ -53,21 +53,28 @@ RSpec.describe Integration, feature_category: :integrations do
     it { is_expected.to validate_presence_of(:type) }
     it { is_expected.to validate_exclusion_of(:type).in_array(described_class::BASE_CLASSES) }
 
-    where(:project_id, :group_id, :instance, :valid) do
-      1    | nil  | false  | true
-      nil  | 1    | false  | true
-      nil  | nil  | true   | true
-      nil  | nil  | false  | false
-      1    | 1    | false  | false
-      1    | nil  | false  | true
-      1    | nil  | true   | false
-      nil  | 1    | false  | true
-      nil  | 1    | true   | false
+    where(:project_id, :group_id, :instance, :organization_id, :valid) do
+      1    | nil  | false  | nil | true
+      nil  | 1    | false  | nil | true
+      nil  | nil  | true   | 1   | true
+      nil  | nil  | false  | nil | false
+      1    | 1    | false  | 1   | false
+      1    | nil  | true   | nil | false
+      nil  | 1    | false  | nil | true
+      nil  | 1    | true   | 1   | false
     end
 
     with_them do
       it 'validates the integration' do
-        expect(build(:integration, project_id: project_id, group_id: group_id, instance: instance).valid?).to eq(valid)
+        expect(
+          build(
+            :integration,
+            project_id: project_id,
+            group_id: group_id,
+            organization_id: organization_id,
+            instance: instance
+          ).valid?
+        ).to eq(valid)
       end
     end
 
@@ -356,57 +363,95 @@ RSpec.describe Integration, feature_category: :integrations do
   end
 
   describe '.find_or_initialize_all_non_project_specific' do
-    shared_examples 'integration instances' do
-      [false, true].each do |include_instance_specific|
-        context "with include_instance_specific value equal to #{include_instance_specific}" do
-          it 'returns the available integration instances' do
-            integrations = described_class.find_or_initialize_all_non_project_specific(
-              described_class.for_instance, include_instance_specific: include_instance_specific
-            ).map(&:to_param)
+    shared_examples 'integration instances' do |include_instance_specific|
+      it 'returns the available integration instances' do
+        integrations = described_class.find_or_initialize_all_non_project_specific(
+          described_class.for_instance, include_instance_specific: include_instance_specific
+        ).map(&:to_param)
 
-            expect(integrations).to match_array(
-              described_class.available_integration_names(
-                include_project_specific: false,
-                include_instance_specific: include_instance_specific)
-            )
-          end
+        expect(integrations).to match_array(
+          described_class.available_integration_names(
+            include_project_specific: false,
+            include_instance_specific: include_instance_specific
+          )
+        )
+      end
 
-          it 'does not create integration instances' do
-            expect do
-              described_class.find_or_initialize_all_non_project_specific(
-                described_class.for_instance,
-                include_instance_specific: include_instance_specific
-              )
-            end.not_to change { described_class.count }
-          end
-        end
+      it 'does not create integration instances' do
+        expect do
+          described_class.find_or_initialize_all_non_project_specific(
+            described_class.for_instance,
+            include_instance_specific: include_instance_specific
+          )
+        end.not_to change { described_class.count }
       end
     end
 
-    it_behaves_like 'integration instances'
+    context 'without existing instance integrations' do
+      it_behaves_like 'integration instances', false
+      it_behaves_like 'integration instances', true
+    end
 
-    context 'with all existing instances' do
+    context 'with existing instances' do
       def integration_hash(type)
-        Integration.new(instance: true, type: type).to_database_hash
+        integration_hash = Integration.new(type: type).to_database_hash
+        integration_hash[:organization_id] = create(:organization).id
+        integration_hash[:instance] = true
+        integration_hash
       end
 
-      before do
-        attrs = described_class.available_integration_types(include_project_specific: false).map do |integration_type|
-          integration_hash(integration_type)
+      context 'when all instance integrations are present' do
+        context 'when include_instance_specific is true' do
+          before do
+            attrs = described_class
+              .available_integration_types(
+                include_project_specific: false,
+                include_instance_specific: true
+              )
+              .map do |integration_type|
+              integration_hash(integration_type)
+            end
+
+            described_class.insert_all(attrs)
+          end
+
+          it_behaves_like 'integration instances', true
+
+          context 'with a previous existing integration (:mock_ci) and a new integration (:asana)' do
+            before do
+              described_class.insert(integration_hash(:mock_ci))
+              described_class.delete_by(**integration_hash(:asana))
+            end
+
+            it_behaves_like 'integration instances', true
+          end
         end
 
-        described_class.insert_all(attrs)
-      end
+        context 'when include_instance_specific is false' do
+          before do
+            attrs = described_class
+              .available_integration_types(
+                include_project_specific: false,
+                include_instance_specific: false
+              )
+              .map do |integration_type|
+              integration_hash(integration_type)
+            end
 
-      it_behaves_like 'integration instances'
+            described_class.insert_all(attrs)
+          end
 
-      context 'with a previous existing integration (:mock_ci) and a new integration (:asana)' do
-        before do
-          described_class.insert(integration_hash(:mock_ci))
-          described_class.delete_by(**integration_hash(:asana))
+          it_behaves_like 'integration instances', false
+
+          context 'with a previous existing integration (:mock_ci) and a new integration (:asana)' do
+            before do
+              described_class.insert(integration_hash(:mock_ci))
+              described_class.delete_by(**integration_hash(:asana))
+            end
+
+            it_behaves_like 'integration instances', false
+          end
         end
-
-        it_behaves_like 'integration instances'
       end
     end
 
@@ -415,7 +460,8 @@ RSpec.describe Integration, feature_category: :integrations do
         create(:jira_integration, :instance)
       end
 
-      it_behaves_like 'integration instances'
+      it_behaves_like 'integration instances', true
+      it_behaves_like 'integration instances', false
     end
   end
 
@@ -434,18 +480,12 @@ RSpec.describe Integration, feature_category: :integrations do
   end
 
   describe '.build_from_integration' do
-    context 'when integration is invalid' do
-      let(:invalid_integration) do
-        build(:prometheus_integration, :instance, active: true, properties: {})
-          .tap { |integration| integration.save!(validate: false) }
-      end
+    it 'calls after_build_from_integration hook' do
+      integration = create(:integration, :instance)
 
-      it 'sets integration to inactive' do
-        integration = described_class.build_from_integration(invalid_integration, project_id: project.id)
+      expect(integration).to receive(:after_build_from_integration).with(kind_of(described_class))
 
-        expect(integration).to be_valid
-        expect(integration.active).to be false
-      end
+      described_class.build_from_integration(integration, project_id: project.id)
     end
 
     context 'when integration is an instance-level integration' do
@@ -602,8 +642,8 @@ RSpec.describe Integration, feature_category: :integrations do
   end
 
   describe '.create_from_default_integrations' do
-    let!(:instance_integration) { create(:prometheus_integration, :instance, api_url: 'https://prometheus.instance.com/') }
-    let!(:instance_level_instance_specific_integration) { create(:beyond_identity_integration) }
+    let!(:instance_integration) { create(:confluence_integration, :instance, confluence_url: 'https://example.atlassian.net/wiki', organization: create(:organization)) }
+    let!(:instance_level_instance_specific_integration) { create(:beyond_identity_integration, :instance) }
 
     it 'creates integrations from default integrations' do
       expect(described_class).to receive(:create_from_active_default_integrations)
@@ -628,13 +668,13 @@ RSpec.describe Integration, feature_category: :integrations do
 
   describe '.create_from_active_default_integrations' do
     context 'with an active instance-level integration' do
-      let!(:instance_integration) { create(:prometheus_integration, :instance, api_url: 'https://prometheus.instance.com/') }
+      let!(:instance_integration) { create(:confluence_integration, :instance, confluence_url: 'https://example.atlassian.net/wiki') }
 
       it 'creates an integration from the instance-level integration' do
         described_class.create_from_active_default_integrations(project, :project_id)
 
         expect(project.reload.integrations.size).to eq(1)
-        expect(project.reload.integrations.first.api_url).to eq(instance_integration.api_url)
+        expect(project.reload.integrations.first.confluence_url).to eq(instance_integration.confluence_url)
         expect(project.reload.integrations.first.inherit_from_id).to eq(instance_integration.id)
       end
 
@@ -643,19 +683,19 @@ RSpec.describe Integration, feature_category: :integrations do
           described_class.create_from_active_default_integrations(group, :group_id)
 
           expect(group.reload.integrations.size).to eq(1)
-          expect(group.reload.integrations.first.api_url).to eq(instance_integration.api_url)
+          expect(group.reload.integrations.first.confluence_url).to eq(instance_integration.confluence_url)
           expect(group.reload.integrations.first.inherit_from_id).to eq(instance_integration.id)
         end
       end
 
       context 'with an active group-level integration' do
-        let!(:group_integration) { create(:prometheus_integration, :group, group: group, api_url: 'https://prometheus.group.com/') }
+        let!(:group_integration) { create(:confluence_integration, :group, group: group, confluence_url: 'https://group.atlassian.net/wiki') }
 
         it 'creates an integration from the group-level integration' do
           described_class.create_from_active_default_integrations(project, :project_id)
 
           expect(project.reload.integrations.size).to eq(1)
-          expect(project.reload.integrations.first.api_url).to eq(group_integration.api_url)
+          expect(project.reload.integrations.first.confluence_url).to eq(group_integration.confluence_url)
           expect(project.reload.integrations.first.inherit_from_id).to eq(group_integration.id)
         end
 
@@ -678,7 +718,7 @@ RSpec.describe Integration, feature_category: :integrations do
             described_class.create_from_active_default_integrations(subgroup, :group_id)
 
             expect(subgroup.reload.integrations.size).to eq(1)
-            expect(subgroup.reload.integrations.first.api_url).to eq(group_integration.api_url)
+            expect(subgroup.reload.integrations.first.confluence_url).to eq(group_integration.confluence_url)
             expect(subgroup.reload.integrations.first.inherit_from_id).to eq(group_integration.id)
           end
         end
@@ -687,13 +727,13 @@ RSpec.describe Integration, feature_category: :integrations do
           let_it_be(:subgroup) { create(:group, parent: group) }
           let_it_be(:project) { create(:project, group: subgroup) }
 
-          let!(:subgroup_integration) { create(:prometheus_integration, :group, group: subgroup, api_url: 'https://prometheus.subgroup.com/') }
+          let!(:subgroup_integration) { create(:confluence_integration, :group, group: subgroup, confluence_url: 'https://subgroup.atlassian.net/wiki') }
 
           it 'creates an integration from the subgroup-level integration' do
             described_class.create_from_active_default_integrations(project, :project_id)
 
             expect(project.reload.integrations.size).to eq(1)
-            expect(project.reload.integrations.first.api_url).to eq(subgroup_integration.api_url)
+            expect(project.reload.integrations.first.confluence_url).to eq(subgroup_integration.confluence_url)
             expect(project.reload.integrations.first.inherit_from_id).to eq(subgroup_integration.id)
           end
 
@@ -708,14 +748,14 @@ RSpec.describe Integration, feature_category: :integrations do
                   sub_subgroup.reload
 
                   expect(sub_subgroup.integrations.size).to eq(1)
-                  expect(sub_subgroup.integrations.first.api_url).to eq(subgroup_integration.api_url)
+                  expect(sub_subgroup.integrations.first.confluence_url).to eq(subgroup_integration.confluence_url)
                   expect(sub_subgroup.integrations.first.inherit_from_id).to eq(subgroup_integration.id)
                 end
 
                 context 'when having an integration inheriting settings' do
                   let!(:subgroup_integration) do
-                    create(:prometheus_integration, :group, group: subgroup, inherit_from_id: group_integration.id,
-                      api_url: 'https://prometheus.subgroup.com/')
+                    create(:confluence_integration, :group, group: subgroup, inherit_from_id: group_integration.id,
+                      confluence_url: 'https://subgroup.atlassian.net/wiki')
                   end
 
                   it 'creates an integration from the group-level integration' do
@@ -724,7 +764,7 @@ RSpec.describe Integration, feature_category: :integrations do
                     sub_subgroup.reload
 
                     expect(sub_subgroup.integrations.size).to eq(1)
-                    expect(sub_subgroup.integrations.first.api_url).to eq(group_integration.api_url)
+                    expect(sub_subgroup.integrations.first.confluence_url).to eq(group_integration.confluence_url)
                     expect(sub_subgroup.integrations.first.inherit_from_id).to eq(group_integration.id)
                   end
                 end
@@ -737,7 +777,7 @@ RSpec.describe Integration, feature_category: :integrations do
       end
 
       context 'when the integration is instance specific' do
-        let!(:instance_integration) { create(:beyond_identity_integration) }
+        let!(:instance_integration) { create(:beyond_identity_integration, :instance) }
 
         it 'does not create an integration from the instance level instance specific integration' do
           described_class.create_from_active_default_integrations(project, :project_id)
@@ -750,7 +790,7 @@ RSpec.describe Integration, feature_category: :integrations do
 
   describe '.create_from_default_instance_specific_integrations' do
     context 'with an active instance-level integration' do
-      let!(:instance_integration) { create(:beyond_identity_integration) }
+      let!(:instance_integration) { create(:beyond_identity_integration, :instance) }
 
       it 'creates an integration from the instance-level integration' do
         described_class.create_from_default_instance_specific_integrations(project, :project_id)
@@ -852,7 +892,7 @@ RSpec.describe Integration, feature_category: :integrations do
       end
 
       context 'when the integration is not instance specific' do
-        let!(:instance_integration) { create(:prometheus_integration, :instance) }
+        let!(:instance_integration) { create(:confluence_integration, :instance) }
 
         it 'does not create an integration from the instance level instance specific integration' do
           described_class.create_from_default_instance_specific_integrations(project, :project_id)
@@ -868,18 +908,18 @@ RSpec.describe Integration, feature_category: :integrations do
     let_it_be(:subgroup_2) { create(:group, parent: group) }
     let_it_be(:project_1) { create(:project, group: subgroup_1) }
     let_it_be(:project_2) { create(:project, group: subgroup_2) }
-    let_it_be(:group_integration) { create(:prometheus_integration, :group, group: group) }
+    let_it_be(:group_integration) { create(:confluence_integration, :group, group: group) }
     let_it_be(:subgroup_integration_1) do
-      create(:prometheus_integration, :group, group: subgroup_1, inherit_from_id: group_integration.id)
+      create(:confluence_integration, :group, group: subgroup_1, inherit_from_id: group_integration.id)
     end
 
-    let_it_be(:subgroup_integration_2) { create(:prometheus_integration, :group, group: subgroup_2) }
+    let_it_be(:subgroup_integration_2) { create(:confluence_integration, :group, group: subgroup_2) }
     let_it_be(:project_integration_1) do
-      create(:prometheus_integration, project: project_1, inherit_from_id: group_integration.id)
+      create(:confluence_integration, project: project_1, inherit_from_id: group_integration.id)
     end
 
     let_it_be(:project_integration_2) do
-      create(:prometheus_integration, project: project_2, inherit_from_id: subgroup_integration_2.id)
+      create(:confluence_integration, project: project_2, inherit_from_id: subgroup_integration_2.id)
     end
 
     it 'returns the groups and projects inheriting from integration ancestors', :aggregate_failures do
@@ -894,13 +934,13 @@ RSpec.describe Integration, feature_category: :integrations do
     let_it_be(:project) { create(:project, :in_subgroup) }
     let(:group) { project.root_namespace }
     let(:subgroup) { project.group }
-    let!(:group_integration) { create(:prometheus_integration, :group, group: group) }
+    let!(:group_integration) { create(:confluence_integration, :group, group: group) }
     let!(:subgroup_integration) do
-      create(:prometheus_integration, :group, group: subgroup, inherit_from_id: group_integration.id)
+      create(:confluence_integration, :group, group: subgroup, inherit_from_id: group_integration.id)
     end
 
     let!(:project_custom_settings_integration) do
-      create(:prometheus_integration, project: project, inherit_from_id: nil)
+      create(:confluence_integration, project: project, inherit_from_id: nil)
     end
 
     it 'returns integrations for descendants of the group of the integration' do
@@ -1468,7 +1508,7 @@ RSpec.describe Integration, feature_category: :integrations do
 
       it 'saves correctly using insert_all' do
         hash = record.to_database_hash
-        hash[:project_id] = project
+        hash[:project_id] = project.id
 
         expect do
           described_class.insert_all([hash])
@@ -1476,6 +1516,9 @@ RSpec.describe Integration, feature_category: :integrations do
 
         expect(described_class.last).not_to eq record
         expect(described_class.last).to have_attributes(properties: db_props)
+        expect(described_class.last.project_id).to eq(project.id)
+        expect(described_class.last.group_id).to be_nil
+        expect(described_class.last.organization_id).to be_nil
       end
     end
   end

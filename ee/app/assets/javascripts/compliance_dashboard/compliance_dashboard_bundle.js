@@ -7,6 +7,7 @@ import { injectVueAppBreadcrumbs } from '~/lib/utils/breadcrumbs';
 import ComplianceDashboardBreadcrumbs from './components/compliance_dashboard_breadcrumbs.vue';
 import { createRouter } from './router';
 import {
+  ROUTE_DASHBOARD,
   ROUTE_FRAMEWORKS,
   ROUTE_STANDARDS_ADHERENCE,
   ROUTE_VIOLATIONS,
@@ -22,6 +23,7 @@ export default () => {
     frameworkImportUrl,
     mergeCommitsCsvExportPath,
     violationsCsvExportPath,
+    complianceViolationsCsvExportPath,
     projectFrameworksCsvExportPath,
     complianceStatusReportExportPath,
     adherencesCsvExportPath,
@@ -29,6 +31,7 @@ export default () => {
     groupPath,
     groupComplianceCenterPath,
     groupName,
+    namespaceId,
     projectPath,
     projectName,
     projectId,
@@ -46,16 +49,17 @@ export default () => {
     featureViolationsReportEnabled,
     featureProjectsReportEnabled,
     featureSecurityPoliciesEnabled,
-    adherenceV2Enabled,
     violationsV2Enabled,
     policyDisplayLimit,
     activeComplianceFrameworks,
+    designatedAsCsp,
   } = el.dataset;
 
   Vue.use(VueApollo);
   Vue.use(VueRouter);
 
   const routes = Object.entries({
+    [ROUTE_DASHBOARD]: !projectId,
     [ROUTE_STANDARDS_ADHERENCE]: parseBoolean(featureAdherenceReportEnabled),
     [ROUTE_VIOLATIONS]: parseBoolean(featureViolationsReportEnabled),
     [ROUTE_FRAMEWORKS]: true,
@@ -92,6 +96,7 @@ export default () => {
       namespaceType: projectPath ? 'project' : 'group',
       canAdminComplianceFrameworks: parseBoolean(canAdminComplianceFrameworks),
       canAccessRootAncestorComplianceCenter: parseBoolean(canAccessRootAncestorComplianceCenter),
+      namespaceId,
       groupPath,
       rootAncestorPath,
       pipelineConfigurationFullPathEnabled: parseBoolean(pipelineConfigurationFullPathEnabled),
@@ -99,6 +104,7 @@ export default () => {
       disableScanPolicyUpdate: parseBoolean(disableScanPolicyUpdate),
       mergeCommitsCsvExportPath,
       violationsCsvExportPath,
+      complianceViolationsCsvExportPath,
       projectFrameworksCsvExportPath,
       complianceStatusReportExportPath,
       adherencesCsvExportPath,
@@ -108,10 +114,10 @@ export default () => {
       groupSecurityPoliciesPath,
       frameworkImportUrl,
       featureSecurityPoliciesEnabled: parseBoolean(featureSecurityPoliciesEnabled),
-      adherenceV2Enabled: parseBoolean(adherenceV2Enabled),
       violationsV2Enabled: parseBoolean(violationsV2Enabled),
       policyDisplayLimit: Number(policyDisplayLimit),
       activeComplianceFrameworks: parseBoolean(activeComplianceFrameworks),
+      designatedAsCsp: parseBoolean(designatedAsCsp),
     },
 
     render: (createElement) => createElement('router-view'),

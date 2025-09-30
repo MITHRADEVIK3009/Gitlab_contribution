@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
+RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :agent_foundations do
   let(:user) { create(:user) }
   let(:another_user) { create(:user) }
   let(:workflow) { create(:duo_workflows_workflow) }
@@ -12,6 +12,10 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
   describe 'associations' do
     it { is_expected.to have_many(:checkpoints).class_name('Ai::DuoWorkflows::Checkpoint') }
     it { is_expected.to have_many(:checkpoint_writes).class_name('Ai::DuoWorkflows::CheckpointWrite') }
+    it { is_expected.to belong_to(:project).optional }
+    it { is_expected.to belong_to(:namespace).optional }
+    it { is_expected.to belong_to(:ai_catalog_item_version).optional }
+    it { is_expected.to belong_to(:ai_catalog_item_version).class_name('Ai::Catalog::ItemVersion') }
   end
 
   describe '.for_user_with_id!' do
@@ -40,6 +44,42 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
     end
   end
 
+  describe '.with_environment' do
+    let_it_be(:ide_workflow) { create(:duo_workflows_workflow, environment: :ide) }
+    let_it_be(:web_workflow) { create(:duo_workflows_workflow, environment: :web) }
+    let_it_be(:chat_partial_workflow) { create(:duo_workflows_workflow, environment: :chat_partial) }
+
+    it 'finds the local workflows when environment is ide' do
+      expect(described_class.with_environment(:ide)).to eq([ide_workflow])
+    end
+
+    it 'finds the remote workflows when environment is web' do
+      expect(described_class.with_environment(:web)).to eq([web_workflow])
+    end
+
+    it 'finds the chat partial workflows when environment is chat_partial' do
+      expect(described_class.with_environment(:chat_partial)).to eq([chat_partial_workflow])
+    end
+  end
+
+  describe '.from_pipeline' do
+    let_it_be(:ide_workflow) do
+      create(:duo_workflows_workflow, environment: :ide, workflow_definition: :software_development)
+    end
+
+    let_it_be(:web_workflow) do
+      create(:duo_workflows_workflow, environment: :web, workflow_definition: :chat)
+    end
+
+    let_it_be(:pipeline_workflow) do
+      create(:duo_workflows_workflow, environment: :web, workflow_definition: :convert_to_gitlab_ci)
+    end
+
+    it 'finds the local workflows when environment is ide' do
+      expect(described_class.from_pipeline).to eq([pipeline_workflow])
+    end
+  end
+
   describe 'validations' do
     it { is_expected.to validate_presence_of(:status) }
     it { is_expected.to validate_length_of(:goal).is_at_most(16_384) }
@@ -51,13 +91,14 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
           agent_privileges: [
             Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES
           ],
-          pre_approved_agent_privileges: []
+          pre_approved_agent_privileges: [],
+          environment: :ide
         )
         expect(workflow).to be_valid
       end
 
       it 'is invalid with an invalid privilege' do
-        workflow = described_class.new(agent_privileges: [999])
+        workflow = described_class.new(agent_privileges: [999], environment: :ide)
         expect(workflow).not_to be_valid
         expect(workflow.errors[:agent_privileges]).to include("contains an invalid value 999")
       end
@@ -77,6 +118,23 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
       end
     end
 
+    describe '.without_workflow_definition' do
+      let!(:chat_workflow) { create(:duo_workflows_workflow, workflow_definition: 'chat') }
+      let!(:dev_workflow) { create(:duo_workflows_workflow, workflow_definition: 'software_development') }
+      let!(:ci_workflow) { create(:duo_workflows_workflow, workflow_definition: 'convert_to_gitlab_ci') }
+
+      it 'excludes workflows with the given workflow definition' do
+        expect(described_class.without_workflow_definition('chat')).to contain_exactly(dev_workflow, ci_workflow)
+        expect(described_class.without_workflow_definition('software_development'))
+          .to contain_exactly(chat_workflow, ci_workflow)
+      end
+
+      it 'returns all workflows when excluding nonexistent definition' do
+        expect(described_class.without_workflow_definition('nonexistent'))
+          .to contain_exactly(chat_workflow, dev_workflow, ci_workflow)
+      end
+    end
+
     describe '#only_known_pre_approved_agent_priviliges' do
       let(:agent_privileges) { [] }
       let(:pre_approved_agent_privileges) { [] }
@@ -84,7 +142,8 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
       subject(:workflow) do
         described_class.new(
           agent_privileges: agent_privileges,
-          pre_approved_agent_privileges: pre_approved_agent_privileges
+          pre_approved_agent_privileges: pre_approved_agent_privileges,
+          environment: :ide
         )
       end
 
@@ -129,7 +188,8 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
           workflow = described_class
                        .new(
                          agent_privileges: agent_privileges,
-                         pre_approved_agent_privileges: pre_approved
+                         pre_approved_agent_privileges: pre_approved,
+                         environment: :ide
                        )
 
           expect(workflow.valid?).to eq(valid)
@@ -145,7 +205,8 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
           Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_FILES,
           Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_GITLAB
         ],
-        pre_approved_agent_privileges: []
+        pre_approved_agent_privileges: [],
+        environment: :ide
       )
 
       # Validation triggers setting the default
@@ -158,7 +219,7 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
     end
 
     it 'replaces with DEFAULT_PRIVILEGES when set to nil' do
-      workflow = described_class.new(agent_privileges: nil)
+      workflow = described_class.new(agent_privileges: nil, environment: :ide)
 
       # Validation triggers setting the default
       expect(workflow).to be_valid
@@ -170,7 +231,7 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
     end
 
     it 'replaces with DEFAULT_PRIVILEGES when not set' do
-      workflow = described_class.new
+      workflow = described_class.new(environment: :ide)
 
       # Validation triggers setting the default
       expect(workflow).to be_valid
@@ -237,6 +298,178 @@ RSpec.describe Ai::DuoWorkflows::Workflow, feature_category: :duo_workflow do
       let(:workflow) { build(:duo_workflows_workflow, workflow_definition: 'awesome workflow') }
 
       it { is_expected.to be_falsey }
+    end
+  end
+
+  describe '#last_executor_logs_url' do
+    context 'when workloads exist' do
+      before do
+        workload = create(:ci_workload, project: workflow.project)
+        workflow.workflows_workloads.create!(workload: workload, project: workflow.project)
+        allow(workflow.last_workload).to receive(:logs_url).and_return('url_to_logs')
+      end
+
+      it 'returns the URL to the last workload pipeline' do
+        expect(workflow.last_executor_logs_url).to eq('url_to_logs')
+      end
+    end
+
+    context 'when no workloads exist' do
+      it 'returns nil' do
+        expect(workflow.last_executor_logs_url).to be_nil
+      end
+    end
+  end
+
+  describe '#project_level?' do
+    subject { workflow.project_level? }
+
+    context 'when project is present' do
+      let(:workflow) { create(:duo_workflows_workflow, project: create(:project)) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context 'when namespace is present' do
+      let(:workflow) { build(:duo_workflows_workflow, namespace: create(:group)) }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
+  describe '#namespace_level?' do
+    subject { workflow.namespace_level? }
+
+    context 'when project is present' do
+      let(:workflow) { create(:duo_workflows_workflow, project: create(:project)) }
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when namespace is present' do
+      let(:workflow) { build(:duo_workflows_workflow, namespace: create(:group)) }
+
+      it { is_expected.to be(true) }
+    end
+  end
+
+  describe '#mcp_enabled?' do
+    subject { workflow.mcp_enabled? }
+
+    let_it_be(:ai_settings) { create(:namespace_ai_settings, duo_workflow_mcp_enabled: true) }
+
+    context 'when project is present' do
+      let(:project) { create(:project) }
+      let(:workflow) { create(:duo_workflows_workflow, project: project) }
+
+      it { is_expected.to be(false) }
+
+      context 'when duo_workflow_mcp_enabled is enabled on root ancestor' do
+        let(:group) { create(:group, ai_settings: ai_settings) }
+        let(:project) { create(:project, group: group) }
+
+        it { is_expected.to be(true) }
+      end
+    end
+
+    context 'when namespace is present' do
+      let(:group) { create(:group) }
+      let(:workflow) { create(:duo_workflows_workflow, namespace: group) }
+
+      it { is_expected.to be(false) }
+
+      context 'when duo_workflow_mcp_enabled is enabled on root ancestor' do
+        let(:group) { create(:group, ai_settings: ai_settings) }
+
+        it { is_expected.to be(true) }
+      end
+    end
+  end
+
+  describe '#archived?' do
+    subject { workflow.archived? }
+
+    context 'when created more than CHECKPOINT_RETENTION_DAYS ago' do
+      let(:workflow) do
+        build(:duo_workflows_workflow, created_at: (Ai::DuoWorkflows::CHECKPOINT_RETENTION_DAYS + 1).days.ago)
+      end
+
+      it { is_expected.to be(true) }
+    end
+
+    context 'when created exactly CHECKPOINT_RETENTION_DAYS ago' do
+      let(:workflow) do
+        build(:duo_workflows_workflow, created_at: Ai::DuoWorkflows::CHECKPOINT_RETENTION_DAYS.days.ago)
+      end
+
+      it { is_expected.to be(true) }
+    end
+
+    context 'when created less than CHECKPOINT_RETENTION_DAYS ago' do
+      let(:workflow) do
+        build(:duo_workflows_workflow, created_at: (Ai::DuoWorkflows::CHECKPOINT_RETENTION_DAYS - 1).days.ago)
+      end
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when created recently' do
+      let(:workflow) { build(:duo_workflows_workflow, created_at: 1.day.ago) }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
+  describe '#stalled?' do
+    subject { workflow.stalled? }
+
+    context 'when status is created and has no checkpoints' do
+      let(:workflow) { create(:duo_workflows_workflow) }
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when status is not created and has no checkpoints' do
+      let(:workflow) { create(:duo_workflows_workflow) }
+
+      before do
+        workflow.start! # transitions to :running
+      end
+
+      it { is_expected.to be(true) }
+    end
+
+    context 'when status is not created and has checkpoints' do
+      let(:workflow) { create(:duo_workflows_workflow) }
+
+      before do
+        workflow.start! # transitions to :running
+        create(:duo_workflows_checkpoint, workflow: workflow)
+      end
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when status is finished and has no checkpoints' do
+      let(:workflow) { create(:duo_workflows_workflow) }
+
+      before do
+        workflow.start! # transitions to :running
+        workflow.finish! # transitions to :finished
+      end
+
+      it { is_expected.to be(true) }
+    end
+
+    context 'when status is failed and has checkpoints' do
+      let(:workflow) { create(:duo_workflows_workflow) }
+
+      before do
+        workflow.drop! # transitions to :failed
+        create(:duo_workflows_checkpoint, workflow: workflow)
+      end
+
+      it { is_expected.to be(false) }
     end
   end
 end

@@ -3,10 +3,9 @@
 require 'spec_helper'
 
 RSpec.describe 'Duo Pro Trial Widget in Sidebar', :saas, :js, feature_category: :acquisition do
-  include SubscriptionPortalHelpers
   include Features::HandRaiseLeadHelpers
 
-  let_it_be(:user) { create(:user, :with_namespace, organization: 'YMCA') }
+  let_it_be(:user) { create(:user, :with_namespace, user_detail_organization: 'YMCA') }
   let_it_be(:group) { create(:group_with_plan, plan: :ultimate_plan, name: 'gitlab', owners: user) }
 
   before_all do
@@ -50,7 +49,7 @@ RSpec.describe 'Duo Pro Trial Widget in Sidebar', :saas, :js, feature_category: 
       end
     end
 
-    context 'on the first day of expired trial' do
+    context 'on the first day of expired trial', :with_trial_types do
       before do
         stub_signing_key
         stub_application_setting(check_namespace_plan: true)

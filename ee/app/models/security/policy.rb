@@ -9,8 +9,11 @@ module Security
     self.table_name = 'security_policies'
     self.inheritance_column = :_type_disabled
 
+    DEFAULT_ENFORCEMENT_TYPE = 'enforce'
+    ENFORCEMENT_TYPE_WARN = 'warn'
+
     POLICY_CONTENT_FIELDS = {
-      approval_policy: %i[actions approval_settings fallback_behavior policy_tuning],
+      approval_policy: %i[actions approval_settings fallback_behavior policy_tuning bypass_settings enforcement_type],
       scan_execution_policy: %i[actions skip_ci],
       pipeline_execution_policy: %i[content pipeline_config_strategy suffix skip_ci variables_override],
       vulnerability_management_policy: %i[actions],
@@ -19,6 +22,7 @@ module Security
     APPROVAL_MERGE_REQUEST_RULES_BATCH_SIZE = 5000
 
     belongs_to :security_orchestration_policy_configuration, class_name: 'Security::OrchestrationPolicyConfiguration'
+    belongs_to :security_policy_management_project, class_name: 'Project'
     has_many :approval_policy_rules, class_name: 'Security::ApprovalPolicyRule', foreign_key: 'security_policy_id',
       inverse_of: :security_policy
     has_many :scan_execution_policy_rules, class_name: 'Security::ScanExecutionPolicyRule',
@@ -33,7 +37,14 @@ module Security
 
     has_many :projects, through: :security_policy_project_links
 
-    has_many :security_pipeline_execution_project_schedules, class_name: 'Security::PipelineExecutionProjectSchedule',
+    has_many :security_pipeline_execution_project_schedules,
+      class_name: 'Security::PipelineExecutionProjectSchedule',
+      foreign_key: :security_policy_id, inverse_of: :security_policy
+    has_many :approval_policy_merge_request_bypass_events,
+      class_name: 'Security::ApprovalPolicyMergeRequestBypassEvent',
+      foreign_key: :security_policy_id, inverse_of: :security_policy
+    has_many :policy_dismissals,
+      class_name: 'Security::PolicyDismissal',
       foreign_key: :security_policy_id, inverse_of: :security_policy
 
     enum :type, {
@@ -73,6 +84,12 @@ module Security
       where("content->'actions' @> ?", [{ role_approvers: [custom_role_id] }].to_json)
     end
 
+    scope :with_bypass_settings, -> do
+      where("content->'bypass_settings' IS NOT NULL").where("content->'bypass_settings' <> ?", '{}')
+    end
+
+    scope :with_warn_mode, -> { where("content->>'enforcement_type' = ?", ENFORCEMENT_TYPE_WARN) }
+
     delegate :namespace?, :namespace, :project?, :project, to: :security_orchestration_policy_configuration
 
     def self.checksum(policy_hash)
@@ -101,8 +118,10 @@ module Security
       policy = policies.find_or_initialize_by(policy_index: policy_index, type: policy_type)
       policy.update!(attributes_from_policy_hash(policy_type, policy_hash, policy_configuration))
 
-      Array.wrap(policy_hash[:rules]).map.with_index do |rule_hash, rule_index|
-        policy.upsert_rule(rule_index, rule_hash)
+      if policy.supports_policy_rules?
+        Array.wrap(policy_hash[:rules]).map.with_index do |rule_hash, rule_index|
+          policy.upsert_rule(rule_index, rule_hash)
+        end
       end
 
       policy.update_pipeline_execution_policy_config_link!
@@ -242,7 +261,7 @@ module Security
         end
 
       project.scan_result_policy_violations.each_batch do |batch|
-        batch.where(approval_policy_rules: rules).delete_all
+        batch.where(approval_policy_rule_id: rules).delete_all
       end
 
       delete_software_license_policies_for_project(project, rules)
@@ -251,7 +270,7 @@ module Security
 
     def delete_software_license_policies_for_project(project, rules)
       project.software_license_policies.each_batch do |batch|
-        batch.where(approval_policy_rules: rules).delete_all
+        batch.where(approval_policy_rule_id: rules).delete_all
       end
     end
 
@@ -290,7 +309,17 @@ module Security
     end
     strong_memoize_attr :policy_content
 
+    def enforcement_type
+      defined_enforcement_type || DEFAULT_ENFORCEMENT_TYPE
+    end
+
+    def enforcement_type_warn?
+      enforcement_type == ENFORCEMENT_TYPE_WARN
+    end
+
     def warn_mode?
+      return enforcement_type_warn? if defined_enforcement_type.present?
+
       actions = content&.dig('actions')
       return false unless actions
 
@@ -313,18 +342,66 @@ module Security
       metadata['enforced_scans'] = scans
     end
 
+    def bypass_settings
+      Security::ScanResultPolicies::BypassSettings.new(policy_content[:bypass_settings])
+    end
+    strong_memoize_attr :bypass_settings
+
+    def supports_policy_rules?
+      Security::PolicyRule::SUPPORTED_POLICY_TYPES.include?(type.to_sym)
+    end
+
+    def policy_tuning
+      Security::ScanResultPolicies::PolicyTuning.new(policy_content[:policy_tuning])
+    end
+    strong_memoize_attr :policy_tuning
+
+    def security_report_time_window
+      policy_tuning.security_report_time_window
+    end
+
+    def create_merge_request_bypass_event!(project:, user:, reason:, merge_request:)
+      approval_policy_merge_request_bypass_events.create!(
+        project: project,
+        user: user,
+        reason: reason,
+        merge_request: merge_request
+      )
+    end
+
+    def merge_request_bypassed?(merge_request)
+      return false if ::Feature.disabled?(:security_policies_bypass_options_mr_widget, merge_request.project)
+      return false unless type_approval_policy?
+
+      approval_policy_merge_request_bypass_events.where(merge_request: merge_request).exists?
+    end
+
+    def merge_request_bypass_allowed?(merge_request, user)
+      return false if ::Feature.disabled?(:security_policies_bypass_options_mr_widget, merge_request.project)
+      return false unless type_approval_policy?
+      return false if bypass_settings.users_and_groups_empty?
+
+      user_bypass_checker = Security::ScanResultPolicies::UserBypassChecker.new(
+        security_policy: self, project: merge_request.project, current_user: user
+      )
+
+      user_bypass_checker.bypass_scope.present?
+    end
+
     private
 
     def content_by_type
       content_hash = content.deep_symbolize_keys.slice(*POLICY_CONTENT_FIELDS[type.to_sym])
 
-      case type
-      when 'approval_policy', 'scan_execution_policy', 'vulnerability_management_policy'
-        content_hash.merge(rules: rules.map(&:typed_content).map(&:deep_symbolize_keys))
-      when 'pipeline_execution_policy', 'pipeline_execution_schedule_policy'
-        content_hash
-      end
+      return content_hash unless supports_policy_rules?
+
+      content_hash.merge(rules: rules.map(&:typed_content).map(&:deep_symbolize_keys))
     end
+
+    def defined_enforcement_type
+      content&.dig('enforcement_type')
+    end
+    strong_memoize_attr :defined_enforcement_type
 
     def link_policy_rules_project!(project, policy_rules = approval_policy_rules.undeleted)
       return if !type_approval_policy? || policy_rules.empty?
@@ -343,14 +420,15 @@ module Security
 
     def delete_approval_rules
       policy_configuration = security_orchestration_policy_configuration
+      rule_ids = approval_policy_rules.select(:id)
       policy_configuration.approval_project_rules.each_batch do |project_rules_batch|
-        project_rules_batch.where(approval_policy_rule_id: approval_policy_rules.select(:id)).delete_all
+        project_rules_batch.where(approval_policy_rule_id: rule_ids).delete_all
       end
 
       policy_configuration.approval_merge_request_rules.each_batch(order_hint: :updated_at) do |mr_rules_batch|
         mr_rules_batch
           .for_unmerged_merge_requests
-          .where(approval_policy_rules: approval_policy_rules.select(:id))
+          .where(approval_policy_rule_id: rule_ids)
           .delete_all
       end
     end

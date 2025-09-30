@@ -1,13 +1,14 @@
 <script>
 import {
+  GlBadge,
   GlButtonGroup,
   GlDisclosureDropdown,
   GlLink,
   GlLoadingIcon,
   GlSprintf,
   GlTable,
-  GlTooltip,
   GlKeysetPagination,
+  GlPopover,
 } from '@gitlab/ui';
 import { __, s__ } from '~/locale';
 import { createAlert } from '~/alert';
@@ -68,14 +69,15 @@ export default {
   },
   components: {
     BreakingChangesIcon,
+    GlBadge,
     GlButtonGroup,
     GlDisclosureDropdown,
     GlLink,
     GlLoadingIcon,
     GlKeysetPagination,
+    GlPopover,
     GlSprintf,
     GlTable,
-    GlTooltip,
     EmptyState,
     ListComponentScope,
     SourceFilter,
@@ -147,6 +149,11 @@ export default {
     };
   },
   computed: {
+    disabledPopoverTitle() {
+      return this.disableScanPolicyUpdate
+        ? this.$options.i18n.popoverPermissionTitle
+        : this.$options.i18n.popoverTitle;
+    },
     hasCombinedList() {
       return this.glFeatures.securityPoliciesCombinedList;
     },
@@ -357,7 +364,7 @@ export default {
       this.selectedPolicy = null;
 
       // Refs are required by BTable to manipulate the selection
-      // issue: https://gitlab.com/gitlab-org/gitlab-ui/-/issues/1531
+      // issue: https://gitlab.com/gitlab-org/gitlab-services/design.gitlab.com/-/issues/2831
       const bTable = this.$refs.policiesTable.$children[0];
       bTable.clearSelected();
 
@@ -416,6 +423,14 @@ export default {
     handlePrevPage() {
       this.handlePageChange('prev-page');
     },
+    isPolicyMenuDisabled(source) {
+      return isPolicyInherited(source) || this.disableScanPolicyUpdate;
+    },
+    showDisabledPopover(source) {
+      return (
+        (isPolicyInherited(source) && policyHasNamespace(source)) || this.disableScanPolicyUpdate
+      );
+    },
   },
   dateTimeFormat: DATE_ONLY_FORMAT,
   i18n: {
@@ -429,6 +444,13 @@ export default {
     groupTypeLabel: s__('SecurityOrchestration|This group'),
     projectTypeLabel: s__('SecurityOrchestration|This project'),
     openPolicyActionsDropdown: s__('SecurityOrchestration|Open policy actions dropdown'),
+    popoverTitle: s__('SecurityOrchestration|Inherited policy'),
+    popoverPermissionTitle: s__(
+      'SecurityOrchestration|You do not have the permission required to edit policies',
+    ),
+    popoverPermissionText: s__(
+      'SecurityOrchestration|You need the Developer, Maintainer, or Owner role in the project or group. You also need one one of these roles in the security policy project.',
+    ),
   },
   BREAKING_CHANGES_POPOVER_CONTENTS,
 };
@@ -438,16 +460,16 @@ export default {
   <div>
     <div class="gl-bg-subtle gl-px-5 gl-pt-5">
       <div class="row gl-items-center gl-justify-between">
-        <div class="col-12 col-sm-8 col-md-6 col-lg-5 row">
+        <div class="gl-col-12 gl-col-sm-8 gl-col-md-6 gl-col-lg-5 row">
           <type-filter
             :value="selectedPolicyType"
-            class="col-6"
+            class="gl-col-6"
             data-testid="policy-type-filter"
             @input="setTypeFilter"
           />
           <source-filter
             :value="selectedPolicySource"
-            class="col-6"
+            class="gl-col-6"
             data-testid="policy-source-filter"
             @input="setSourceFilter"
           />
@@ -472,7 +494,7 @@ export default {
       @row-selected="presentPolicyDrawer"
     >
       <template #cell(status)="{ item: { enabled, name, deprecatedProperties, policyType, yaml } }">
-        <div class="gl-flex gl-justify-end gl-gap-4 md:gl-justify-start">
+        <div class="gl-flex gl-justify-end gl-gap-4 @md/panel:gl-justify-start">
           <status-icon :enabled="enabled" />
 
           <breaking-changes-icon
@@ -483,27 +505,39 @@ export default {
         </div>
       </template>
 
-      <template #cell(source)="{ value: source }">
-        <span
-          v-if="isPolicyInherited(source) && policyHasNamespace(source)"
-          class="gl-whitespace-nowrap"
-        >
-          <gl-sprintf :message="$options.i18n.inheritedLabel">
-            <template #namespace>
-              <gl-link :href="getSecurityPolicyListUrl(policyListUrlArgs(source))" target="_blank">
-                {{ getPolicyText(source) }}
-              </gl-link>
-            </template>
-          </gl-sprintf>
-        </span>
-        <span v-else-if="isPolicyInherited(source) && !policyHasNamespace(source)">{{
-          $options.i18n.inheritedShortLabel
-        }}</span>
-        <span v-else class="gl-whitespace-nowrap">{{ typeLabel }}</span>
+      <template #cell(source)="{ item: { csp, source } }">
+        <div>
+          <span
+            v-if="isPolicyInherited(source) && policyHasNamespace(source)"
+            class="gl-whitespace-nowrap"
+          >
+            <gl-sprintf :message="$options.i18n.inheritedLabel">
+              <template #namespace>
+                <gl-link
+                  :href="getSecurityPolicyListUrl(policyListUrlArgs(source))"
+                  target="_blank"
+                >
+                  {{ getPolicyText(source) }}
+                </gl-link>
+              </template>
+            </gl-sprintf>
+          </span>
+          <span v-else-if="isPolicyInherited(source) && !policyHasNamespace(source)">{{
+            $options.i18n.inheritedShortLabel
+          }}</span>
+          <span v-else class="gl-whitespace-nowrap">{{ typeLabel }}</span>
+        </div>
+        <gl-badge v-if="csp" class="gl-inline-block">
+          {{ s__('SecurityOrchestration|instance policy') }}
+        </gl-badge>
       </template>
 
-      <template #cell(scope)="{ item: { policyScope } }">
-        <list-component-scope :policy-scope="policyScope" :linked-spp-items="linkedSppItems" />
+      <template #cell(scope)="{ item: { csp, policyScope } }">
+        <list-component-scope
+          :is-instance-level="csp"
+          :policy-scope="policyScope"
+          :linked-spp-items="linkedSppItems"
+        />
       </template>
 
       <template #cell(updatedAt)="{ value: updatedAt }">
@@ -524,17 +558,18 @@ export default {
               icon="ellipsis_v"
               placement="bottom-end"
               class="-gl-my-3"
-              :disabled="isPolicyInherited(item.source)"
+              :disabled="isPolicyMenuDisabled(item.source)"
               :toggle-text="$options.i18n.openPolicyActionsDropdown"
               text-sr-only
             />
           </span>
         </gl-button-group>
-        <gl-tooltip
-          v-if="isPolicyInherited(item.source) && policyHasNamespace(item.source)"
-          :target="() => $refs[item.editPath]"
-        >
-          <gl-sprintf :message="$options.i18n.actionsDisabled">
+        <gl-popover v-if="showDisabledPopover(item.source)" :target="() => $refs[item.editPath]">
+          <template #title>{{ disabledPopoverTitle }}</template>
+          <div v-if="disableScanPolicyUpdate">
+            {{ $options.i18n.popoverPermissionText }}
+          </div>
+          <gl-sprintf v-else :message="$options.i18n.actionsDisabled">
             <template #link>
               <gl-link
                 :href="getSecurityPolicyListUrl(policyListUrlArgs(item.source))"
@@ -544,7 +579,7 @@ export default {
               </gl-link>
             </template>
           </gl-sprintf>
-        </gl-tooltip>
+        </gl-popover>
       </template>
 
       <template #table-busy>

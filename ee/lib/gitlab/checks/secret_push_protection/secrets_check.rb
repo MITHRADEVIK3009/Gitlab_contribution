@@ -17,7 +17,64 @@ module Gitlab
         }.freeze
 
         def validate!
+          run_validation_dark_launch! if should_run_dark_launch?
+          run_validation!
+        end
+
+        private
+
+        def correlation_id
+          @correlation_id ||= Labkit::Correlation::CorrelationId.current_id
+        end
+
+        def should_run_dark_launch?
+          Feature.enabled?(:secret_detection_enable_spp_for_public_projects, project) &&
+            public_project_without_spp?
+        end
+
+        # Returns true for public projects that don't have SPP enabled
+        def public_project_without_spp?
+          project.public? &&
+            (!project.licensed_feature_available?(:secret_push_protection) ||
+             !project.security_setting&.secret_push_protection_enabled?)
+        end
+
+        # Dark launch: Route SPP traffic through SDS for public projects to validate load handling.
+        # This sends real production traffic to SDS without affecting the user experience or
+        # blocking pushes. Used to test SDS capacity before full rollout.
+        # Only runs for public projects that don't have SPP enabled or licensed.
+        # See: https://gitlab.com/gitlab-org/gitlab/-/issues/551932
+        def run_validation_dark_launch!
+          audit_logger.track_spp_scan_executed('dark-launch')
+
+          logger.log_timed(LOG_MESSAGES[:secrets_check]) do
+            payloads = payload_processor.standardize_payloads
+            break unless payloads
+
+            extra_headers = {
+              'x-correlation-id': correlation_id,
+              'x-request-type': 'dark-launch'
+            }
+            sds_client.send_request_to_sds(payloads,
+              exclusions: exclusions_manager.active_exclusions,
+              extra_headers: extra_headers)
+          end
+        rescue StandardError => e
+          ::Gitlab::ErrorTracking.track_exception(e)
+          # Log the error but don't re-raise to prevent blocking pushes
+          secret_detection_logger.error(
+            build_structured_payload(
+              message: "Secret push protection failed: #{e.message}",
+              class: self.class.name,
+              error_class: e.class.name
+            )
+          )
+        end
+
+        def run_validation!
           return unless eligibility_checker.should_scan?
+
+          audit_logger.track_spp_scan_executed('regular')
 
           thread = nil
 
@@ -32,7 +89,12 @@ module Gitlab
               Thread.current.abort_on_exception = false
               Thread.current.report_on_exception = false
 
-              sds_client.send_request_to_sds(payloads, exclusions: exclusions_manager.active_exclusions)
+              extra_headers = {
+                'x-correlation-id': correlation_id
+              }
+              sds_client.send_request_to_sds(payloads,
+                exclusions: exclusions_manager.active_exclusions,
+                extra_headers: extra_headers)
             end
 
             # Pass payloads to gem for scanning.
@@ -64,8 +126,6 @@ module Gitlab
             thread&.exit
           end
         end
-
-        private
 
         ##############################
         # Helpers

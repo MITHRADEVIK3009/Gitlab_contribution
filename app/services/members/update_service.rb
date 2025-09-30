@@ -15,17 +15,17 @@ module Members
 
       members = Array.wrap(members)
 
-      old_access_level_expiry_map = members.to_h do |member|
-        [member.id, { human_access: member.human_access_labeled, expires_at: member.expires_at }]
+      old_values_map = members.to_h do |member|
+        [member.id, build_old_values_map(member)]
       end
 
       updated_members = update_members(members, permission)
       Member.transaction do
-        updated_members.each { |member| post_update(member, permission, old_access_level_expiry_map) }
+        updated_members.each { |member| post_update(member, permission, old_values_map[member.id]) }
       end
 
+      publish_event(updated_members)
       prepare_response(members)
-
     rescue ActiveRecord::RecordInvalid
       prepare_response(members)
     end
@@ -56,18 +56,15 @@ module Members
       member.tap(&:save!)
     end
 
-    def post_update(member, permission, old_access_level_expiry_map)
-      old_access_level = old_access_level_expiry_map[member.id][:human_access]
-      old_expiry = old_access_level_expiry_map[member.id][:expires_at]
-
-      after_execute(action: permission, old_access_level: old_access_level, old_expiry: old_expiry, member: member)
+    def post_update(member, permission, old_values_map)
+      after_execute(action: permission, old_values_map: old_values_map, member: member)
       enqueue_delete_todos(member) if downgrading_to_guest? # Deletes only confidential issues todos for guests
     end
 
     def prepare_response(members)
       errored_members = members.select { |member| member.errors.any? }
       if errored_members.present?
-        error_message = errored_members.flat_map { |member| member.errors.full_messages }.uniq.to_sentence
+        error_message = errored_members.flat_map(&:errors).flat_map(&:full_messages).uniq.to_sentence
         return error(error_message, pass_back: { members: errored_members })
       end
 
@@ -98,6 +95,24 @@ module Members
 
     def prevent_downgrade_from_owner?(member)
       downgrading_from_owner?(member) && cannot_revoke_owner_responsibilities_from_member_in_project?(member)
+    end
+
+    def build_old_values_map(member)
+      { human_access: member.human_access_labeled, expires_at: member.expires_at }
+    end
+
+    def publish_event(members)
+      return if members.empty?
+
+      Gitlab::EventStore.publish(
+        Members::UpdatedEvent.new(
+          data: {
+            source_id: source.id,
+            source_type: source.class.name,
+            user_ids: members.filter_map(&:user_id)
+          }
+        )
+      )
     end
   end
 end

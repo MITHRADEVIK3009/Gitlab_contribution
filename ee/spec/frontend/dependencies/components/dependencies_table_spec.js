@@ -7,7 +7,7 @@ import DependencyVulnerabilities from 'ee/dependencies/components/dependency_vul
 import DependencyLocationCount from 'ee/dependencies/components/dependency_location_count.vue';
 import DependencyProjectCount from 'ee/dependencies/components/dependency_project_count.vue';
 import DependencyLocation from 'ee/dependencies/components/dependency_location.vue';
-import { DEPENDENCIES_TABLE_I18N, NAMESPACE_ORGANIZATION } from 'ee/dependencies/constants';
+import { DEPENDENCIES_TABLE_I18N } from 'ee/dependencies/constants';
 import stubChildren from 'helpers/stub_children';
 import waitForPromises from 'helpers/wait_for_promises';
 import DependencyPathDrawer from 'ee/dependencies/components/dependency_path_drawer.vue';
@@ -124,17 +124,6 @@ describe('DependenciesTable component', () => {
     }
     expect(locationCell.text()).toContain(occurrenceCount.toString());
     expect(projectCell.text()).toContain(projectCount.toString());
-  };
-
-  const expectOrganizationDependencyRow = (rowWrapper, dependency) => {
-    const [componentCell, packagerCell, locationCell] = rowWrapper.findAll('td').wrappers;
-
-    expect(normalizeWhitespace(componentCell.text())).toBe(
-      `${dependency.name} ${dependency.version}`,
-    );
-
-    expect(packagerCell.text()).toBe(dependency.packager);
-    expect(locationCell.text()).toContain(dependency.location.path);
   };
 
   describe('given the table is loading', () => {
@@ -335,38 +324,6 @@ describe('DependenciesTable component', () => {
     });
   });
 
-  describe('with dependencies that do not have an occurrence count', () => {
-    let dependencies;
-
-    beforeEach(() => {
-      dependencies = [
-        makeDependency({
-          name: 'actioncable',
-          version: '7.0.6',
-          packager: 'bundler',
-          location: {
-            blobPath:
-              '/a-group/a-project/-/blob/f67dc4c5466304d6cbe1ecdd18196283447f1a34/Gemfile.lock',
-            path: 'Gemfile.lock',
-          },
-        }),
-      ];
-
-      createComponent({
-        propsData: {
-          dependencies,
-          isLoading: false,
-        },
-        provide: { namespaceType: NAMESPACE_ORGANIZATION },
-      });
-    });
-
-    it('renders a row for each dependency', () => {
-      const rows = findTableRows();
-      expectOrganizationDependencyRow(rows.at(0), dependencies[0]);
-    });
-  });
-
   describe('with multiple dependencies sharing the same componentId', () => {
     let dependencies;
     beforeEach(() => {
@@ -435,10 +392,10 @@ describe('DependenciesTable component', () => {
   });
 
   describe('dependency paths', () => {
-    const dependencyPathsData = [{ path: [{ name: 'eslint', version: '9.17.0' }] }];
-
     describe('for project level when there is location data', () => {
-      const dependency = makeDependency({ location: { dependencyPaths: dependencyPathsData } });
+      const dependency = makeDependency({
+        occurrenceId: 1,
+      });
 
       beforeEach(() => {
         createComponent({
@@ -459,7 +416,7 @@ describe('DependenciesTable component', () => {
         expect(findDependencyPathDrawer().props()).toMatchObject({
           showDrawer: true,
           component: { name, version },
-          dependencyPaths: dependency.location.dependencyPaths,
+          occurrenceId: 1,
         });
       });
     });
@@ -468,6 +425,7 @@ describe('DependenciesTable component', () => {
       const dependency = makeDependency({
         componentId: 1,
         occurrenceCount: 2,
+        occurrenceId: 1,
         project: { full_path: 'full_path', name: 'name' },
       });
 
@@ -481,15 +439,23 @@ describe('DependenciesTable component', () => {
       });
 
       it('does not display the dependency path button', () => {
-        expect(findDependencyPathButtons().length).toBe(0);
+        expect(findDependencyPathButtons()).toHaveLength(0);
       });
 
-      it('passes the correct prop to the DependencyPathDrawer component when triggered', async () => {
+      it('passes the correct props and only locations with dependency paths to the DependencyPathDrawer component when triggered', async () => {
         const { name, version } = dependency;
-        const emittedItem = {
-          location: { dependency_paths: dependencyPathsData },
-          project: { name: 'emitted-project' },
-        };
+        const emittedItem = [
+          {
+            project: { name: 'emitted-project', full_path: 'group-1/emitted-project' },
+            occurrence_id: 1,
+            has_dependency_paths: true,
+          },
+          {
+            project: { name: 'emitted-project-2', full_path: 'group-1/emitted-project-2' },
+            occurrence_id: 2,
+            has_dependency_paths: false,
+          },
+        ];
 
         findDependencyLocationCount().vm.$emit('click-dependency-path', emittedItem);
 
@@ -498,7 +464,10 @@ describe('DependenciesTable component', () => {
         expect(findDependencyPathDrawer().props()).toMatchObject({
           showDrawer: true,
           component: { name, version },
-          locations: emittedItem,
+          dropdownItems: [
+            { value: 1, text: 'emitted-project', fullPath: 'group-1/emitted-project' },
+          ],
+          occurrenceId: 1,
         });
       });
     });

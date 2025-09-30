@@ -51,10 +51,6 @@ module MergeRequests
       enum :origin, { group: 0, project: 1, merge_request: 2 }, prefix: :originates_from
     end
 
-    def self.declarative_policy_class
-      'ApprovalMergeRequestRulePolicy'
-    end
-
     def scan_result_policy_read; end
 
     def section; end
@@ -75,7 +71,10 @@ module MergeRequests
 
     def source_rule; end
 
-    def overridden?; end
+    def overridden?
+      # Implement this when we implement source_rule
+      false
+    end
 
     def code_owner; end
 
@@ -100,10 +99,10 @@ module MergeRequests
       nil
     end
 
-    def editable_by_user?(user)
-      user.present? &&
-        user_defined? &&
-        editable?(user)
+    def rule_project
+      return merge_request.target_project if originates_from_merge_request?
+
+      project
     end
 
     private
@@ -127,19 +126,6 @@ module MergeRequests
       else
         User.from_union([approver_users, group_users])
       end
-    end
-
-    def editable?(user)
-      user.can_admin_all_resources? ||
-        (merge_request.project.can_override_approvers? &&
-         (assigned_or_authored_by_with_access?(user) ||
-          merge_request.project.team.member?(user, Gitlab::Access::MAINTAINER)))
-    end
-
-    def assigned_or_authored_by_with_access?(user)
-      merge_request.assignee_or_author?(user) &&
-        (merge_request.project.member?(user) ||
-         merge_request.project.project_feature.merge_requests_access_level == Featurable::PUBLIC)
     end
 
     def ensure_single_sharding_key

@@ -4,8 +4,10 @@ module Ai
   module ModelSelection
     module FeaturesConfigurable
       extend ActiveSupport::Concern
+      include Ai::FeatureConfigurable
 
       MODEL_PROVIDER = "gitlab"
+      DUO_AGENT_PLATFORM_FEATURE_FLAG = :duo_agent_platform_model_selection
 
       FEATURES = {
         code_generations: 0,
@@ -22,7 +24,8 @@ module Ai
         resolve_vulnerability: 11,
         summarize_review: 12,
         duo_chat_summarize_comments: 14,
-        review_merge_request: 15
+        review_merge_request: 15,
+        duo_agent_platform: 16
       }.freeze
       # Duo CLI should be number 13
       # But it has been disabled here because its context not namespaced
@@ -32,7 +35,7 @@ module Ai
       FEATURES_UNDER_FLAGS = {
         summarize_review: :summarize_my_code_review,
         summarize_new_merge_request: :add_ai_summary_for_new_mr,
-        review_merge_request: :prompt_migration_review_merge_request
+        duo_agent_platform: DUO_AGENT_PLATFORM_FEATURE_FLAG
       }.freeze
       # Keys are :feature enum values
       # Values are the names of the Feature Flags used to enable the features
@@ -48,6 +51,24 @@ module Ai
         :duo_chat_explain_vulnerability,
         :duo_chat_summarize_comments
       ].freeze
+
+      DUO_CHAT_TOOLS = [
+        :duo_chat_build_reader,
+        :duo_chat_epic_reader,
+        :duo_chat_issue_reader,
+        :duo_chat_merge_request_reader,
+        :duo_chat_commit_reader,
+        :duo_chat_gitlab_documentation
+      ].freeze
+      # Duo chat tools need to be mapped to the base 'duo_chat' feature
+      # to ensure proper model selection when these tools are used.
+      # This prevents bugs when tool-specific features are passed to
+      # Gitlab::Llm::Chain::Requests::AiGateway#namespace_feature_setting
+      # See https://gitlab.com/gitlab-org/gitlab/-/issues/551318
+
+      def model_selection_scope
+        raise NotImplementedError, '#model_selection_scope method must be implemented for Model Selection logic'
+      end
 
       included do
         enum :feature, FEATURES, validate: true
@@ -69,6 +90,10 @@ module Ai
 
         # rubocop: disable Gitlab/FeatureFlagKeyDynamic -- The whole goal of this method is to dynamically filter out disabled features
         def self.enabled_features_for(feature_flag_scope)
+          experimental_features_enabled = feature_flag_scope.experiment_features_enabled
+
+          return FEATURES.except(*FEATURES_UNDER_FLAGS.keys) unless experimental_features_enabled
+
           disabled_features = FEATURES_UNDER_FLAGS.filter_map do |feature, flag|
             feature if ::Feature.disabled?(flag, feature_flag_scope)
           end
@@ -77,18 +102,50 @@ module Ai
         end
         # rubocop: enable Gitlab/FeatureFlagKeyDynamic
 
-        def model_selection_scope
-          raise NotImplementedError, '#model_selection_scope method must be implemented for Model Selection logic'
+        def self.get_feature_name(feature_name)
+          return "duo_chat" if DUO_CHAT_TOOLS.include?(feature_name.to_sym)
+
+          feature_name
         end
 
-        def metadata
-          feature_metadata = Ai::FeatureSetting::FEATURE_METADATA[feature.to_s] || {}
+        def self_hosted?
+          false
+        end
 
-          Ai::FeatureSetting::FeatureMetadata.new(feature_metadata)
+        def disabled?
+          false
+        end
+
+        def vendored?
+          false
         end
 
         def provider
           MODEL_PROVIDER
+        end
+
+        def base_url
+          Gitlab::AiGateway.url
+        end
+
+        def model_metadata_params
+          {
+            provider: provider,
+            feature_setting: feature,
+            identifier: offered_model_ref
+          }
+        end
+
+        def model_request_params
+          model_metadata_params
+        end
+
+        def set_to_gitlab_default?
+          offered_model_ref.blank?
+        end
+
+        def pinned_model?
+          !set_to_gitlab_default?
         end
 
         private

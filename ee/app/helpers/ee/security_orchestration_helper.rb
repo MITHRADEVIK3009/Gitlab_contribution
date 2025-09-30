@@ -1,8 +1,10 @@
 # frozen_string_literal: true
 
 module EE::SecurityOrchestrationHelper
+  GROUP_DELETION_CONFIGURATIONS_LIMIT = 10
+
   def can_update_security_orchestration_policy_project?(container)
-    can?(current_user, :update_security_orchestration_policy_project, container)
+    can?(current_user, :update_security_orchestration_policy_project, container) && !container.designated_as_csp?
   end
 
   def can_modify_security_policy?(container)
@@ -14,12 +16,19 @@ module EE::SecurityOrchestrationHelper
 
     orchestration_policy_configuration = container.security_orchestration_policy_configuration
     security_policy_management_project = orchestration_policy_configuration.security_policy_management_project
+    branch = security_policy_management_project.default_branch_or_main
+    policy_file_path = project_blob_path(
+      security_policy_management_project,
+      tree_join(branch, ::Security::OrchestrationPolicyConfiguration::POLICY_PATH)
+    )
 
     {
       id: security_policy_management_project.to_global_id.to_s,
       name: security_policy_management_project.name,
       full_path: security_policy_management_project.full_path,
-      branch: security_policy_management_project.default_branch_or_main
+      branch: branch,
+      policy_yaml_has_syntax_errors: (!orchestration_policy_configuration.policy_configuration_valid?).to_s,
+      policy_yaml_path: policy_file_path
     }
   end
 
@@ -54,7 +63,7 @@ module EE::SecurityOrchestrationHelper
       max_active_scan_execution_policies_reached: max_active_scan_execution_policies_reached?(container).to_s,
       max_active_scan_result_policies_reached: max_active_scan_result_policies_reached?(container).to_s,
       max_scan_result_policies_allowed: scan_result_policies_limit,
-      max_scan_execution_policies_allowed: Security::ScanExecutionPolicy::POLICY_LIMIT,
+      max_scan_execution_policies_allowed: scan_execution_policies_per_configuration_limit(container),
       max_ci_component_publishing_policies_allowed: Security::CiComponentPublishingPolicy::POLICY_LIMIT,
       max_ci_component_publishing_policies_reached: max_active_ci_component_publishing_policies_reached?(container)
                                                       .to_s,
@@ -62,11 +71,13 @@ module EE::SecurityOrchestrationHelper
       max_pipeline_execution_policies_allowed: pipeline_execution_policies_per_configuration_limit(container),
       max_active_vulnerability_management_policies_reached:
         max_active_vulnerability_management_policies_reached?(container).to_s,
-      max_vulnerability_management_policies_allowed: Security::VulnerabilityManagementPolicy::POLICY_LIMIT,
+      max_vulnerability_management_policies_allowed: vulnerability_management_policies_limit(container),
       max_scan_execution_policy_actions: max_scan_execution_policy_actions,
       max_scan_execution_policy_schedules: max_scan_execution_policy_schedules,
       enabled_experiments: enabled_policy_experiments(container),
-      designated_as_csp: container.designated_as_csp?.to_s
+      designated_as_csp: container.designated_as_csp?.to_s,
+      access_tokens: access_tokens_for_container(container).to_json,
+      policy_editor_enabled: policy_editor_enabled?(container).to_s
     }
 
     if container.is_a?(::Project)
@@ -78,18 +89,31 @@ module EE::SecurityOrchestrationHelper
     end
   end
 
+  def policy_editor_enabled?(container)
+    return false unless Feature.enabled?(:security_policies_split_view, container)
+    return false unless current_user&.user_preference
+
+    current_user.user_preference.policy_advanced_editor
+  end
+
   def security_policies_path(container)
     container.is_a?(::Project) ? project_security_policies_path(container) : group_security_policies_path(container)
   end
 
   def pipeline_execution_policies_per_configuration_limit(container)
-    Security::SecurityOrchestrationPolicies::LimitService
-      .new(container: container)
-      .pipeline_execution_policies_per_configuration_limit
+    limit_service(container).pipeline_execution_policies_per_configuration_limit
+  end
+
+  def scan_execution_policies_per_configuration_limit(container)
+    limit_service(container).scan_execution_policies_per_configuration_limit
+  end
+
+  def vulnerability_management_policies_limit(container)
+    limit_service(container).vulnerability_management_policies_per_configuration_limit
   end
 
   def max_active_scan_execution_policies_reached?(container)
-    active_scan_execution_policy_count(container) >= Security::ScanExecutionPolicy::POLICY_LIMIT
+    active_scan_execution_policy_count(container) >= scan_execution_policies_per_configuration_limit(container)
   end
 
   def max_active_pipeline_execution_policies_reached?(container)
@@ -122,7 +146,8 @@ module EE::SecurityOrchestrationHelper
   end
 
   def max_active_vulnerability_management_policies_reached?(container)
-    active_vulnerability_management_policy_count(container) >= Security::VulnerabilityManagementPolicy::POLICY_LIMIT
+    limit = vulnerability_management_policies_limit(container)
+    active_vulnerability_management_policy_count(container) >= limit
   end
 
   def active_vulnerability_management_policy_count(container)
@@ -175,7 +200,7 @@ module EE::SecurityOrchestrationHelper
     ::Security::OrchestrationPolicyConfiguration.for_management_project(project)
   end
 
-  def security_configurations_preventing_group_deletion(group)
+  def policy_configurations_within_group(group)
     unless group.licensed_feature_available?(:security_orchestration_policies)
       return ::Security::OrchestrationPolicyConfiguration.none
     end
@@ -183,9 +208,40 @@ module EE::SecurityOrchestrationHelper
     ::Security::OrchestrationPolicyConfiguration.for_management_project(group.all_project_ids)
   end
 
+  def security_configurations_preventing_group_deletion(group)
+    configurations = policy_configurations_within_group(group)
+
+    {
+      limited_configurations: configurations.limit(GROUP_DELETION_CONFIGURATIONS_LIMIT),
+      has_more: configurations.has_more_than_limit?(GROUP_DELETION_CONFIGURATIONS_LIMIT)
+    }
+  end
+
+  def access_tokens_for_container(container)
+    bot_users = if container.is_a?(::Project)
+                  container.bots
+                else
+                  User.by_bot_namespace_ids(container.self_and_ancestor_ids)
+                end
+
+    return [] if bot_users.empty?
+
+    PersonalAccessTokensFinder
+      .new({
+        users: bot_users, impersonation: false, state: 'active', sort: 'created_at_desc'
+      })
+      .execute
+      .select(:id, :name)
+      .map { |t| { id: t.id, name: t.name } }
+  end
+
   private
 
   def software_licenses
     ::Gitlab::SPDX::Catalogue.latest_active_license_names
+  end
+
+  def limit_service(container)
+    Security::SecurityOrchestrationPolicies::LimitService.new(container: container)
   end
 end

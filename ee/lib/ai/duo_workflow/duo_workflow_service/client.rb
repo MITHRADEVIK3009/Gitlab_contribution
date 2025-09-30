@@ -2,6 +2,8 @@
 
 require 'grpc'
 require 'gitlab/duo_workflow_service'
+require 'google/protobuf'
+require 'json'
 
 module Ai
   module DuoWorkflow
@@ -33,6 +35,25 @@ module Ai
           )
         end
 
+        def list_tools
+          stub = ::DuoWorkflowService::DuoWorkflow::Stub.new(
+            duo_workflow_service_url,
+            channel_credentials
+          )
+
+          begin
+            response = stub.list_tools(::DuoWorkflowService::ListToolsRequest.new, metadata: metadata)
+            data = Gitlab::Json.parse(Google::Protobuf.encode_json(response))
+          rescue StandardError => e
+            return ServiceResponse.error(message: e.message)
+          end
+
+          ServiceResponse.success(
+            message: "Tools listed",
+            payload: data.slice("tools", "evalDataset")
+          )
+        end
+
         private
 
         attr_reader :duo_workflow_service_url, :current_user
@@ -49,8 +70,8 @@ module Ai
 
         def cloud_connector_token
           CloudConnector::Tokens.get(
-            unit_primitive: :duo_workflow_execute_workflow,
-            root_group_ids: current_user.billable_gitlab_duo_pro_root_group_ids
+            unit_primitive: :duo_agent_platform,
+            resource: current_user
           )
         end
 

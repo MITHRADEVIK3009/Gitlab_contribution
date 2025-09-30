@@ -18,6 +18,7 @@ class MemberRole < Authz::BaseRole # rubocop:disable Gitlab/NamespacedClass
   has_many :users, -> { distinct }, through: :members
   has_many :user_member_roles, class_name: 'Users::UserMemberRole'
   belongs_to :namespace
+  belongs_to :organization, class_name: 'Organizations::Organization'
 
   validates :name, presence: true
   validates :name, uniqueness: { scope: :namespace_id }
@@ -152,7 +153,7 @@ class MemberRole < Authz::BaseRole # rubocop:disable Gitlab/NamespacedClass
   end
 
   def admin_related_role?
-    enabled_admin_permissions.present?
+    enabled_admin_permissions.present? && base_access_level.nil?
   end
 
   def namespace_required?

@@ -1,49 +1,41 @@
-import Vue from 'vue';
-import VueApollo from 'vue-apollo';
-import createDefaultClient from '~/lib/graphql';
-import { injectVueAppBreadcrumbs } from '~/lib/utils/breadcrumbs';
-import DuoAgentsPlatformBreadcrumbs from './router/duo_agents_platform_breadcrumbs.vue';
-
-import DuoAgentsPlatformApp from './duo_agents_platform_app.vue';
+import { initSinglePageApplication } from '~/vue_shared/spa';
 import { createRouter } from './router';
+import { getNamespaceDatasetProperties } from './utils';
 
-export const initDuoAgentsPlatformPage = (selector = '#js-duo-agents-platform-page') => {
+export const initDuoAgentsPlatformPage = ({ namespaceDatasetProperties = [], namespace }) => {
+  if (!namespace) {
+    throw new Error(`Namespace is required for the DuoAgentPlatform page to function`);
+  }
+  const selector = '#js-duo-agents-platform-page';
+
   const el = document.querySelector(selector);
   if (!el) {
     return null;
   }
 
   const { dataset } = el;
-  const {
-    agentsPlatformBaseRoute,
-    duoAgentsInvokePath,
-    projectId,
-    projectPath,
-    emptyStateIllustrationPath,
-  } = dataset;
-  const router = createRouter(agentsPlatformBaseRoute);
 
-  Vue.use(VueApollo);
+  const { agentsPlatformBaseRoute, exploreAiCatalogPath, flowTriggersEventTypeOptions } = dataset;
+  const namespaceProvideData = getNamespaceDatasetProperties(dataset, namespaceDatasetProperties);
 
-  const apolloProvider = new VueApollo({
-    defaultClient: createDefaultClient(),
-  });
+  if (namespaceDatasetProperties.length !== Object.keys(namespaceProvideData).length) {
+    throw new Error(
+      `One or more required properties are missing in the dataset:
+       Expected these properties: [${namespaceDatasetProperties.join(', ')}]
+       but received these: [${Object.keys(namespaceProvideData).join(', ')}],
+      `,
+    );
+  }
 
-  injectVueAppBreadcrumbs(router, DuoAgentsPlatformBreadcrumbs);
+  const router = createRouter(agentsPlatformBaseRoute, namespace);
 
-  return new Vue({
-    el,
-    name: 'DuoAgentsPlatformApp',
+  return initSinglePageApplication({
     router,
-    apolloProvider,
+    el,
     provide: {
-      duoAgentsInvokePath,
-      emptyStateIllustrationPath,
-      projectPath,
-      projectId,
-    },
-    render(h) {
-      return h(DuoAgentsPlatformApp);
+      exploreAiCatalogPath,
+      flowTriggersEventTypeOptions: JSON.parse(flowTriggersEventTypeOptions),
+      ...namespaceProvideData,
     },
   });
 };

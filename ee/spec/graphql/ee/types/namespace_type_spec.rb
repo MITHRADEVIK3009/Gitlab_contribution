@@ -28,6 +28,8 @@ RSpec.describe GitlabSchema.types['Namespace'], feature_category: :groups_and_pr
       subscription_history
       custom_fields
       statuses
+      lifecycle_templates
+      plan
     ]
 
     expect(described_class).to include_graphql_fields(*expected_fields)

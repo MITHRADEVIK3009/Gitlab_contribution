@@ -50,8 +50,8 @@ describe('ModelsTable', () => {
       {
         key: 'actions',
         label: '',
-        tdClass: 'lg:gl-w-px gl-whitespace-nowrap !gl-p-3 gl-text-right',
-        thClass: 'lg:gl-w-px gl-whitespace-nowrap',
+        tdClass: '@lg/panel:gl-w-px gl-whitespace-nowrap !gl-p-3 gl-text-right',
+        thClass: '@lg/panel:gl-w-px gl-whitespace-nowrap',
       },
     ]);
   });
@@ -61,7 +61,7 @@ describe('ModelsTable', () => {
   });
 
   it('renders the correct number of rows', () => {
-    expect(findTableRows().length).toBe(1);
+    expect(findTableRows()).toHaveLength(1);
   });
 
   it('renders the model name link correctly', () => {

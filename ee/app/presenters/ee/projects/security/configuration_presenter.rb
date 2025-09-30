@@ -27,6 +27,17 @@ module EE
           project_settings&.secret_push_protection_enabled
         end
 
+        override :validity_checks_available
+        def validity_checks_available
+          ::Feature.enabled?(:validity_checks, project) &&
+            project.licensed_feature_available?(:secret_detection_validity_checks)
+        end
+
+        override :validity_checks_enabled
+        def validity_checks_enabled
+          project_settings&.validity_checks_enabled
+        end
+
         override :features
         def features
           super << scan(:container_scanning_for_registry, configured: container_scanning_for_registry_enabled)
@@ -35,6 +46,12 @@ module EE
         override :secret_detection_configuration_path
         def secret_detection_configuration_path
           project_security_configuration_secret_detection_path(project)
+        end
+
+        override :license_configuration_source
+        def license_configuration_source
+          project_settings&.license_configuration_source&.upcase ||
+            ::Enums::Security::DEFAULT_CONFIGURATION_SOURCE.to_s.upcase
         end
       end
     end

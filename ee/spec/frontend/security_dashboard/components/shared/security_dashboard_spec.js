@@ -10,21 +10,22 @@ import PdfExportButton from 'ee/security_dashboard/components/shared/pdf_export_
 describe('Security Dashboard Layout component', () => {
   let wrapper;
 
+  const groupFullPath = 'group/path';
+
   const findVulnerabilitiesOverTimeChart = () =>
     wrapper.findComponent(VulnerabilitiesOverTimeChart);
   const findVulnerabilitySeverities = () => wrapper.findComponent(VulnerabilitySeverities);
   const findExportButton = () => wrapper.findComponent(PdfExportButton);
 
-  const createWrapper = ({ vulnerabilitiesPdfExport = true, showExport = false } = {}) => {
+  const createWrapper = ({ showExport = false, stubs = {} } = {}) => {
     wrapper = shallowMountExtended(SecurityDashboard, {
       propsData: { historyQuery, gradesQuery, showExport },
       stubs: {
         PageHeading,
+        ...stubs,
       },
       provide: {
-        glFeatures: {
-          vulnerabilitiesPdfExport,
-        },
+        groupFullPath,
       },
     });
   };
@@ -54,12 +55,16 @@ describe('Security Dashboard Layout component', () => {
         expect(findExportButton().exists()).toBe(expected);
       },
     );
-  });
 
-  describe('when vulnerabilitiesPdfExport is false', () => {
-    it('does not show the export button', () => {
-      createWrapper({ vulnerabilitiesPdfExport: false, showExport: true });
-      expect(findExportButton().exists()).toBe(false);
+    it('includes the group full path in the report data', () => {
+      createWrapper({
+        showExport: true,
+      });
+
+      const getReportDataFn = findExportButton().props('getReportData');
+      const result = getReportDataFn();
+
+      expect(result.full_path).toBe(groupFullPath);
     });
   });
 });

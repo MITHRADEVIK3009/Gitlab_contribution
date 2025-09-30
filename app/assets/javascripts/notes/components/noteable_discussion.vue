@@ -1,7 +1,6 @@
 <script>
 import { GlTooltipDirective, GlIcon } from '@gitlab/ui';
-// eslint-disable-next-line no-restricted-imports
-import { mapActions, mapGetters } from 'vuex';
+import { mapActions, mapState } from 'pinia';
 import DraftNote from '~/batch_comments/components/draft_note.vue';
 import { createAlert } from '~/alert';
 import { clearDraft, getDraft, getAutoSaveKeyFromDiscussion } from '~/lib/utils/autosave';
@@ -14,6 +13,8 @@ import TimelineEntryItem from '~/vue_shared/components/notes/timeline_entry_item
 import UserAvatarLink from '~/vue_shared/components/user_avatar/user_avatar_link.vue';
 import { detectAndConfirmSensitiveTokens } from '~/lib/utils/secret_detection';
 import { FILE_DIFF_POSITION_TYPE, IMAGE_DIFF_POSITION_TYPE } from '~/diffs/constants';
+import { useNotes } from '~/notes/store/legacy_notes';
+import { useLegacyDiffs } from '~/diffs/stores/legacy_diffs';
 import eventHub from '../event_hub';
 import noteable from '../mixins/noteable';
 import resolvable from '../mixins/resolvable';
@@ -86,7 +87,7 @@ export default {
     };
   },
   computed: {
-    ...mapGetters([
+    ...mapState(useNotes, [
       'convertedDisscussionIds',
       'getNoteableData',
       'userCanReply',
@@ -163,6 +164,7 @@ export default {
       return !this.discussionResolved ? this.discussion.resolve_with_issue_path : '';
     },
     canShowReplyActions() {
+      if (this.isLoggedIn && !this.userCanReply) return false;
       if (this.shouldRenderDiffs) {
         if (this.discussion.diff_file?.diff_refs) {
           return true;
@@ -188,6 +190,9 @@ export default {
     isDiscussionInternal() {
       return this.discussion.notes[0]?.internal;
     },
+    commentLines() {
+      return this.getLinesForDiscussion({ discussion: this.discussion });
+    },
     discussionHolderClass() {
       return {
         'is-replying': this.isReplying,
@@ -209,13 +214,14 @@ export default {
     eventHub.$off('startReplying', this.onStartReplying);
   },
   methods: {
-    ...mapActions([
+    ...mapActions(useNotes, [
       'saveNote',
       'removePlaceholderNotes',
       'toggleResolveNote',
       'removeConvertedDiscussion',
       'expandDiscussion',
     ]),
+    ...mapActions(useLegacyDiffs, ['getLinesForDiscussion']),
     showReplyForm(text) {
       this.isReplying = true;
 
@@ -358,7 +364,7 @@ export default {
                 <li
                   v-else-if="canShowReplyActions && showReplies"
                   data-testid="reply-wrapper"
-                  class="discussion-reply-holder clearfix gl-bg-subtle"
+                  class="discussion-reply-holder gl-bg-subtle gl-clearfix"
                   :class="discussionHolderClass"
                 >
                   <div class="flash-container !gl-mt-0 gl-mb-2"></div>
@@ -378,6 +384,7 @@ export default {
                     :discussion="discussion"
                     :diff-file="diffFile"
                     :line="diffLine"
+                    :lines="commentLines"
                     :save-button-title="saveButtonTitle"
                     :autofocus="!hasDraft"
                     :autosave-key="autosaveKey"

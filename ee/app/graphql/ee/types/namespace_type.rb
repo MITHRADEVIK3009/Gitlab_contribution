@@ -189,6 +189,20 @@ module EE
           experiment: { milestone: '18.1' },
           resolver: ::Resolvers::WorkItems::StatusesResolver
 
+        field :lifecycle_templates, [::Types::WorkItems::LifecycleType],
+          null: true,
+          description: 'Lifecycle templates available to the namespace.',
+          experiment: { milestone: '18.4' },
+          authorize: :read_work_item_lifecycle
+
+        field :plan,
+          ::Types::Namespaces::PlanType,
+          null: true,
+          description: 'Subscription plan associated with the namespace.',
+          method: :actual_plan,
+          authorize: :admin_namespace,
+          experiment: { milestone: '18.2' }
+
         def product_analytics_stored_events_limit
           object.root_ancestor.product_analytics_stored_events_limit
         end
@@ -199,6 +213,10 @@ module EE
 
         def storage_size_limit
           object.root_ancestor.actual_plan.actual_limits.storage_size_limit.megabytes
+        end
+
+        def lifecycle_templates
+          ::WorkItems::Statuses::SystemDefined::Templates::Lifecycle.in_namespace(object)
         end
       end
     end

@@ -4,6 +4,7 @@ require 'spec_helper'
 
 RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
   using RSpec::Parameterized::TableSyntax
+  include MemberRoleHelpers
 
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group) }
@@ -200,6 +201,54 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
       it { is_expected.not_to include member_with_higher_access_level }
       it { is_expected.to include member_with_higher_access_level_and_custom_role }
     end
+
+    describe '.order_access_level_desc' do
+      it 'orders by the access level' do
+        group = create(:group)
+        developer = create(:group_member, :developer, group: group)
+        maintainer = create(:group_member, :maintainer, group: group)
+
+        expect(group.members.order_access_level_desc).to eq([maintainer, developer])
+      end
+    end
+  end
+
+  describe '.highest_role' do
+    let_it_be(:user) { create(:user) }
+    let_it_be(:user_with_no_membership) { create(:user) }
+    let_it_be(:top_level_group) { create(:group) }
+    let_it_be(:subgroup) { create(:group, parent: top_level_group) }
+    let_it_be(:project) { create(:project, group: subgroup) }
+
+    context 'when user has higher access in subgroup than top level group' do
+      let_it_be(:guest_membership_in_top_level_group) { create(:group_member, :guest, group: top_level_group, user: user) }
+      let_it_be(:maintainer_membership_in_subgroup) { create(:group_member, :maintainer, group: subgroup, user: user) }
+
+      subject(:highest_role) { described_class.highest_role(user, project) }
+
+      it 'returns the member with the highest access level in the hierarchy' do
+        expect(highest_role).to eq(maintainer_membership_in_subgroup)
+        expect(highest_role.access_level).to eq(Gitlab::Access::MAINTAINER)
+      end
+    end
+
+    context 'when user has higher access in top level group than a project' do
+      let_it_be(:guest_membership_in_project) { create(:project_member, :guest, project: project, user: user) }
+      let_it_be(:maintainer_membership_in_top_level_group) { create(:group_member, :maintainer, group: top_level_group, user: user) }
+
+      subject(:highest_role) { described_class.highest_role(user, project) }
+
+      it 'returns the member with the highest access level in the hierarchy' do
+        expect(highest_role).to eq(maintainer_membership_in_top_level_group)
+        expect(highest_role.access_level).to eq(Gitlab::Access::MAINTAINER)
+      end
+    end
+
+    context 'when user has no membership in hierarchy' do
+      subject { described_class.highest_role(user_with_no_membership, project) }
+
+      it { is_expected.to be_nil }
+    end
   end
 
   describe '#notification_service' do
@@ -352,6 +401,110 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
 
         it 'returns nothing' do
           expect(member.group_saml_identity(root_ancestor: true)).to be_nil
+        end
+      end
+    end
+  end
+
+  describe '#group_scim_identity' do
+    shared_examples_for 'member with group scim identity' do
+      context 'without saml_provider' do
+        it { is_expected.to eq nil }
+      end
+
+      context 'with saml_provider enabled' do
+        let!(:saml_provider) { create(:saml_provider, group: member.group) }
+
+        context 'when member has no connected identity' do
+          it { is_expected.to eq nil }
+        end
+
+        context 'when member has connected identity' do
+          let!(:group_related_identity) do
+            create(:group_scim_identity, user: member.user, group: member.group)
+          end
+
+          it 'returns related identity' do
+            expect(group_scim_identity).to eq group_related_identity
+          end
+
+          context 'when group_scim_identities is preloaded' do
+            before do
+              member.user.group_scim_identities.load
+            end
+
+            it 'returns related identity' do
+              expect(group_scim_identity).to eq group_related_identity
+            end
+          end
+        end
+
+        context 'when member has connected identity of different group' do
+          before do
+            create(:group_scim_identity, user: member.user)
+          end
+
+          it { is_expected.to eq nil }
+        end
+      end
+    end
+
+    shared_examples_for 'member with group scim identity on the top level' do
+      let!(:saml_provider) { create(:saml_provider, group: parent_group) }
+
+      let!(:group_related_identity) do
+        create(:group_scim_identity, user: member.user, group: parent_group)
+      end
+
+      it 'does not return identity' do
+        expect(member.group_scim_identity).to eq nil
+      end
+    end
+
+    describe 'for group members' do
+      context 'when member is in a top-level group' do
+        let(:member) { create :group_member }
+
+        subject(:group_scim_identity) { member.group_scim_identity }
+
+        it_behaves_like 'member with group scim identity'
+      end
+
+      context 'when member is in a subgroup' do
+        let(:parent_group) { create(:group) }
+        let(:group) { create(:group, parent: parent_group) }
+        let(:member) { create(:group_member, source: group) }
+
+        it_behaves_like 'member with group scim identity on the top level'
+      end
+    end
+
+    describe 'for project members' do
+      context 'when project is nested in a group' do
+        let_it_be(:group) { create(:group) }
+        let_it_be(:project) { create(:project, namespace: group) }
+        let(:member) { create :project_member, source: project }
+
+        subject(:group_scim_identity) { member.group_scim_identity }
+
+        it_behaves_like 'member with group scim identity'
+      end
+
+      context 'when project is nested in a subgroup' do
+        let_it_be(:parent_group) { create(:group) }
+        let_it_be(:group) { create(:group, parent: parent_group) }
+        let_it_be(:project) { create(:project, namespace: group) }
+        let(:member) { create :project_member, source: project }
+
+        it_behaves_like 'member with group scim identity on the top level'
+      end
+
+      context 'when project is nested in a personal namespace' do
+        let_it_be(:project) { create(:project, namespace: create(:user).namespace) }
+        let(:member) { create :project_member, source: project }
+
+        it 'returns nothing' do
+          expect(member.group_scim_identity).to be_nil
         end
       end
     end
@@ -825,79 +978,141 @@ RSpec.describe Member, type: :model, feature_category: :groups_and_projects do
     end
   end
 
-  describe '.with_group_group_sharing_access' do
+  describe '.with_group_group_sharing_access', feature_category: :permissions do
+    let_it_be(:user) { create(:user) }
     let_it_be(:shared_group) { create(:group) }
+    let_it_be(:invited_group) { create(:group) }
 
-    include_context 'with multiple users in a group with custom roles' do
-      let(:group) { shared_group }
-    end
-
-    where(:invited_group_access, :invited_group_member_role, :member, :expected_access_level, :expected_member_role) do
-      Gitlab::Access::GUEST | nil | ref(:user_a) | Gitlab::Access::GUEST | nil
-      Gitlab::Access::GUEST | nil | ref(:user_b) | Gitlab::Access::GUEST | nil
-      Gitlab::Access::GUEST | nil | ref(:user_c) | Gitlab::Access::GUEST | nil
-      Gitlab::Access::GUEST | nil | ref(:user_d) | Gitlab::Access::GUEST | nil
-      Gitlab::Access::GUEST | nil | ref(:user_e) | Gitlab::Access::GUEST | nil
-      Gitlab::Access::GUEST | ref(:guest_read_runners) | ref(:user_a) | Gitlab::Access::GUEST | ref(:guest_read_runners)
-      Gitlab::Access::GUEST | ref(:guest_read_runners) | ref(:user_b) | Gitlab::Access::GUEST | ref(:guest_read_vulnerability)
-      Gitlab::Access::GUEST | ref(:guest_read_runners) | ref(:user_c) | Gitlab::Access::GUEST | nil
-      Gitlab::Access::GUEST | ref(:guest_read_runners) | ref(:user_d) | Gitlab::Access::GUEST | ref(:guest_read_runners)
-      Gitlab::Access::GUEST | ref(:guest_read_runners) | ref(:user_e) | Gitlab::Access::GUEST | ref(:guest_read_runners)
-      Gitlab::Access::GUEST | ref(:guest_read_vulnerability) | ref(:user_a) | Gitlab::Access::GUEST | ref(:guest_read_runners)
-      Gitlab::Access::GUEST | ref(:guest_read_vulnerability) | ref(:user_b) | Gitlab::Access::GUEST | ref(:guest_read_vulnerability)
-      Gitlab::Access::GUEST | ref(:guest_read_vulnerability) | ref(:user_c) | Gitlab::Access::GUEST | nil
-      Gitlab::Access::GUEST | ref(:guest_read_vulnerability) | ref(:user_d) | Gitlab::Access::GUEST | ref(:guest_read_vulnerability)
-      Gitlab::Access::GUEST | ref(:guest_read_vulnerability) | ref(:user_e) | Gitlab::Access::GUEST | ref(:guest_read_vulnerability)
-      Gitlab::Access::DEVELOPER | nil | ref(:user_a) | Gitlab::Access::GUEST | ref(:guest_read_runners)
-      Gitlab::Access::DEVELOPER | nil | ref(:user_b) | Gitlab::Access::GUEST | ref(:guest_read_vulnerability)
-      Gitlab::Access::DEVELOPER | nil | ref(:user_c) | Gitlab::Access::GUEST | nil
-      Gitlab::Access::DEVELOPER | nil | ref(:user_d) | Gitlab::Access::DEVELOPER | nil
-      Gitlab::Access::DEVELOPER | nil | ref(:user_e) | Gitlab::Access::DEVELOPER | nil
-      Gitlab::Access::DEVELOPER | ref(:developer_admin_vulnerability) | ref(:user_a) | Gitlab::Access::GUEST | ref(:guest_read_runners)
-      Gitlab::Access::DEVELOPER | ref(:developer_admin_vulnerability) | ref(:user_b) | Gitlab::Access::GUEST | ref(:guest_read_vulnerability)
-      Gitlab::Access::DEVELOPER | ref(:developer_admin_vulnerability) | ref(:user_c) | Gitlab::Access::GUEST | nil
-      Gitlab::Access::DEVELOPER | ref(:developer_admin_vulnerability) | ref(:user_d) | Gitlab::Access::DEVELOPER | nil
-      Gitlab::Access::DEVELOPER | ref(:developer_admin_vulnerability) | ref(:user_e) | Gitlab::Access::DEVELOPER | ref(:developer_admin_vulnerability)
+    where(:user_access, :group_access, :expected_access_level, :expected_member_role) do
+      10 | 30 | 10 | ref(:user_role)
+      30 | 10 | 10 | ref(:group_role)
+      10 | 10 | 10 | ref(:user_role)
     end
 
     with_them do
-      before do
-        create(
-          :group_group_link,
-          group_access: invited_group_access,
-          member_role: invited_group_member_role,
-          shared_group: shared_group,
-          shared_with_group: invited_group
+      let(:user_role) { create(:member_role, base_access_level: user_access, namespace: invited_group) }
+      let(:group_role) { create(:member_role, base_access_level: group_access, namespace: shared_group) }
+
+      let(:member) do
+        create_group_member(
+          user: user,
+          source: invited_group,
+          member_role: user_role,
+          access_level: user_access
         )
       end
 
-      context 'when `custom_role_for_group_link_enabled` is true' do
+      before do
+        create_group_link(
+          group_access: group_access,
+          shared_group: shared_group,
+          shared_with_group: invited_group,
+          member_role: group_role
+        )
+      end
+
+      subject(:members) do
+        invited_group
+          .members.with_group_group_sharing_access(shared_group)
+          .id_in(member.id).to_a
+      end
+
+      shared_examples 'invited group members' do
         it 'returns minimum access level and expected member role' do
-          members = invited_group
-                      .members
-                      .with_group_group_sharing_access(shared_group, true)
-                      .id_in(member.id)
-                      .to_a
-
           expect(members.size).to eq(1)
           expect(members.first.access_level).to eq(expected_access_level)
-          expect(members.first.member_role_id).to eq(expected_member_role&.id)
+          expect(members.first.member_role_id).to eq expected_member_role.id
+        end
+
+        context 'when user is also a direct member of the group' do
+          let_it_be(:role) { create(:member_role, :developer, namespace: shared_group) }
+
+          let_it_be(:direct_member) do
+            create_group_member(
+              user: user,
+              source: shared_group,
+              member_role: role,
+              access_level: Gitlab::Access::DEVELOPER
+            )
+          end
+
+          it 'returns minimum access level and expected member role' do
+            expect(members.size).to eq(1)
+            expect(members.first.access_level).to eq(expected_access_level)
+            expect(members.first.member_role_id).to eq expected_member_role.id
+          end
         end
       end
 
-      context 'when `custom_role_for_group_link_enabled` is false' do
-        it 'returns  minimum access level and ignores member role of the group link' do
-          members = invited_group
-                      .members
-                      .with_group_group_sharing_access(shared_group, false)
-                      .id_in(member.id)
-                      .to_a
+      # more specs for group-sharing with custom roles are in Authz::MemberRoleInSharedGroup
+      context 'when custom roles are enabled' do
+        before do
+          allow(shared_group).to receive(:can_assign_custom_roles_to_group_links?).and_return(true)
+        end
 
-          expect(members.size).to eq(1)
-          expect(members.first.access_level).to eq(expected_access_level)
-          expect(members.first.member_role_id).to eq(member.member_role_id)
+        context 'when `use_user_group_member_roles` feature flag is disabled' do
+          before do
+            stub_feature_flags(use_user_group_member_roles: false)
+          end
+
+          it_behaves_like 'invited group members'
+        end
+
+        context 'when `use_user_group_member_roles` feature flag is enabled' do
+          before do
+            stub_feature_flags(use_user_group_member_roles: true)
+          end
+
+          it_behaves_like 'invited group members'
         end
       end
+
+      context 'when custom roles are not enabled' do
+        before do
+          allow(shared_group).to receive(:can_assign_custom_roles_to_group_links?).and_return(false)
+        end
+
+        it 'returns minimum access level and nil member role' do
+          expect(members.size).to eq(1)
+          expect(members.first.access_level).to eq(expected_access_level)
+          expect(members.first.member_role_id).to be_nil
+        end
+      end
+    end
+  end
+
+  describe "user's Authz::UserGroupMemberRole records" do
+    shared_examples "updates the user's Authz::UserGroupMemberRole records" do |factory_args = []|
+      let_it_be(:member) { create(:group_member, :guest, *factory_args) }
+
+      it 'executes ::Authz::UserGroupMemberRoles::UpdateForGroupMemberService' do
+        expect_next_instance_of(::Authz::UserGroupMemberRoles::UpdateForGroupMemberService,
+          member, old_values_map: nil) do |service|
+          expect(service).to receive(:execute)
+        end
+
+        call_method
+      end
+    end
+
+    describe '#update_user_group_member_roles' do
+      subject(:call_method) { member.update_user_group_member_roles }
+
+      it_behaves_like "updates the user's Authz::UserGroupMemberRole records"
+    end
+
+    context "after invite is accepted" do
+      let(:user) { build(:user, email: member.invite_email) }
+
+      subject(:call_method) { member.accept_invite!(user) }
+
+      it_behaves_like "updates the user's Authz::UserGroupMemberRole records", [:invited]
+    end
+
+    context "after access request is granted" do
+      subject(:call_method) { member.accept_request(create(:user)) }
+
+      it_behaves_like "updates the user's Authz::UserGroupMemberRole records", [:access_request]
     end
   end
 end

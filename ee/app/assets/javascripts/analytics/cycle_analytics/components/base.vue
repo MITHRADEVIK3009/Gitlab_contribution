@@ -2,6 +2,7 @@
 // eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState, mapGetters } from 'vuex';
 import { GlEmptyState, GlLoadingIcon } from '@gitlab/ui';
+import glLicensedFeaturesMixin from '~/vue_shared/mixins/gl_licensed_features_mixin';
 import { refreshCurrentPage } from '~/lib/utils/url_utility';
 import { VSA_METRICS_GROUPS, FLOW_METRICS_QUERY_TYPE } from '~/analytics/shared/constants';
 import {
@@ -15,6 +16,7 @@ import ValueStreamFilters from '~/analytics/cycle_analytics/components/value_str
 import { OVERVIEW_STAGE_ID } from '~/analytics/cycle_analytics/constants';
 import UrlSync from '~/vue_shared/components/url_sync.vue';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
+import { InternalEvents } from '~/tracking';
 import DurationChartLoader from './duration_charts/duration_chart_loader.vue';
 import TypeOfWorkChartsLoader from './tasks_by_type/type_of_work_charts_loader.vue';
 import ValueStreamAggregationStatus from './value_stream_aggregation_status.vue';
@@ -40,6 +42,7 @@ export default {
     ValueStreamSelect,
     UrlSync,
   },
+  mixins: [glLicensedFeaturesMixin(), InternalEvents.mixin()],
   props: {
     emptyStateSvgPath: {
       type: String,
@@ -63,6 +66,7 @@ export default {
     ...mapState([
       'isLoading',
       'isLoadingStage',
+      'isFetchingGroupStages',
       'selectedProjects',
       'selectedStage',
       'selectedStageEvents',
@@ -74,7 +78,6 @@ export default {
       'pagination',
       'aggregation',
       'groupPath',
-      'features',
       'canEdit',
       'enableProjectsFilter',
       'enableCustomizableStages',
@@ -87,7 +90,6 @@ export default {
       'hasNoAccessError',
       'namespaceRestApiRequestPath',
       'activeStages',
-      'selectedProjectIds',
       'cycleAnalyticsRequestParams',
       'pathNavigationData',
       'isOverviewStageSelected',
@@ -139,11 +141,8 @@ export default {
         ...paginationUrlParams,
       };
     },
-    stageCount() {
-      return this.activeStages.length;
-    },
     showDashboardsLink() {
-      return this.enableVsdLink && Boolean(this.features?.groupLevelAnalyticsDashboard);
+      return Boolean(this.enableVsdLink && this.glLicensedFeatures.groupLevelAnalyticsDashboard);
     },
     dashboardsPath() {
       return this.showDashboardsLink
@@ -155,6 +154,19 @@ export default {
     },
     overviewRequestParams() {
       return overviewMetricsRequestParams(this.cycleAnalyticsRequestParams);
+    },
+  },
+  watch: {
+    selectedValueStream: {
+      immediate: true,
+      handler(selectedValueStream) {
+        if (selectedValueStream) {
+          this.trackEvent('view_value_stream_analytics', {
+            label: selectedValueStream.name,
+            value: selectedValueStream.id,
+          });
+        }
+      },
     },
   },
   methods: {
@@ -212,7 +224,7 @@ export default {
     <template v-else>
       <page-heading :heading="__('Value stream analytics')" />
       <div
-        class="gl-mb-6 gl-flex gl-flex-col gl-justify-between gl-gap-3 sm:gl-flex-row sm:gl-items-center"
+        class="gl-mb-6 gl-flex gl-flex-col gl-justify-between gl-gap-3 @sm/panel:gl-flex-row @sm/panel:gl-items-center"
       >
         <value-stream-select v-if="enableCustomizableStages" :can-edit="canEdit" />
         <value-stream-aggregation-status v-if="isAggregationStatusAvailable" :data="aggregation" />
@@ -235,7 +247,7 @@ export default {
         v-if="selectedStageReady"
         data-testid="vsa-path-navigation"
         class="gl-mt-4 gl-w-full"
-        :loading="isLoading"
+        :loading="isLoading || isFetchingGroupStages"
         :stages="pathNavigationData"
         :selected-stage="selectedStage"
         @selected="onStageSelect"

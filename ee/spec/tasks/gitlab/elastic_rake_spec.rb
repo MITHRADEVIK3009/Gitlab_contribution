@@ -57,6 +57,10 @@ RSpec.describe 'gitlab:elastic namespace rake tasks', :silence_stdout, feature_c
     include_examples 'rake task executor task', :index_group_wikis
   end
 
+  describe 'gitlab:elastic:index_vulnerabilities' do
+    include_examples 'rake task executor task', :index_vulnerabilities
+  end
+
   describe 'gitlab:elastic:create_empty_index' do
     include_examples 'rake task executor task', :create_empty_index
   end
@@ -121,6 +125,14 @@ RSpec.describe 'gitlab:elastic namespace rake tasks', :silence_stdout, feature_c
 
   describe 'gitlab:elastic:info' do
     include_examples 'rake task executor task', :info
+  end
+
+  describe 'gitlab:elastic:index_and_search_validation' do
+    it 'calls validate_index_and_search on Search::RakeTask::Elastic' do
+      expect(Search::RakeTask::Elastic).to receive(:validate_index_and_search)
+
+      run_rake_task('gitlab:elastic:index_and_search_validation')
+    end
   end
 
   describe 'gitlab:elastic:index' do

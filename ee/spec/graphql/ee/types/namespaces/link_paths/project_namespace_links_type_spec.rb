@@ -10,7 +10,9 @@ RSpec.describe Types::Namespaces::LinkPaths::ProjectNamespaceLinksType, feature_
 
   subject(:type) { described_class.resolve_type(namespace, {}) }
 
-  it_behaves_like "expose all link paths fields for the namespace"
+  it_behaves_like "expose all link paths fields for the namespace" do
+    let(:type_specific_fields) { %i[newWorkItemEmailAddress releasesPath projectImportJiraPath rssPath calendarPath] }
+  end
 
   shared_examples "project namespace link paths values" do
     it_behaves_like "common namespace link paths values"
@@ -21,6 +23,7 @@ RSpec.describe Types::Namespaces::LinkPaths::ProjectNamespaceLinksType, feature_
       :labels_fetch | lazy do
         "/#{project.full_path}/-/labels.json?include_ancestor_groups=true&only_group_labels=true"
       end
+      :issues_settings | lazy { "/groups/#{namespace.root_ancestor.full_path}/-/settings/issues" }
     end
 
     with_them do

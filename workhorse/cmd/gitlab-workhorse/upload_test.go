@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/golang-jwt/jwt/v5"
+	jwt "github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -190,6 +190,7 @@ func TestAcceleratedUpload(t *testing.T) {
 		{"POST", "/api/v4/projects/group%2Fproject/packages/helm/api/stable/charts", true},
 		{"POST", "/api/v4/projects/group%2Fsubgroup%2Fproject/packages/helm/api/stable/charts", true},
 		{"POST", "/groups/my-group/-/group_members/bulk_reassignment_file", true},
+		{"POST", "/api/v4/jobs/123/sbom_scans", true},
 	}
 
 	allowedHashFunctions := map[string][]string{
@@ -587,6 +588,21 @@ func TestPackageFilesUpload(t *testing.T) {
 		{"POST", "/api/v4/projects/group%2Fproject/packages/rubygems/api/v1/gems/sample.gem"},
 		{"POST", "/api/v4/projects/group%2Fproject/packages/rpm/sample-4.23.fc21.x86_64.rpm"},
 		{"PUT", "/api/v4/projects/group%2Fproject/packages/terraform/modules/mymodule/mysystem/0.0.1/file"},
+	}
+
+	for _, r := range routes {
+		testPackageFileUpload(t, r.method, r.resource)
+	}
+}
+
+func TestTerraformStateUpload(t *testing.T) {
+	routes := []struct {
+		method   string
+		resource string
+	}{
+		{"POST", "/api/v4/projects/9001/terraform/state/mystate"},
+		{"POST", "/api/v4/projects/group%2Fproject/terraform/state/mystate"},
+		{"POST", "/api/v4/projects/group%2Fsubgroup%2Fproject/terraform/state/mystate"},
 	}
 
 	for _, r := range routes {

@@ -4,22 +4,39 @@ require 'spec_helper'
 
 RSpec.describe Gitlab::Llm::AiGateway::CodeSuggestionsClient, feature_category: :code_suggestions do
   let_it_be(:user) { create(:user) }
-  let_it_be(:instance_token) { create(:service_access_token, :active) }
-  let(:service) { instance_double(CloudConnector::BaseAvailableServiceData, name: :code_suggestions) }
+
+  let(:unit_primitive) { :complete_code }
   let(:enabled_by_namespace_ids) { [1, 2] }
   let(:enablement_type) { 'add_on' }
+  let(:ai_gateway_headers) { { 'header' => 'value' } }
   let(:auth_response) do
     instance_double(Ai::UserAuthorizable::Response,
       namespace_ids: enabled_by_namespace_ids, enablement_type: enablement_type)
   end
 
+  let(:cloud_connector_auth_endpoint_url) do
+    "#{Gitlab::AiGateway.cloud_connector_auth_url}#{Gitlab::AiGateway::ACCESS_TOKEN_PATH}"
+  end
+
+  let(:self_hosted_auth_endpoint_url) { "#{Gitlab::AiGateway.self_hosted_url}#{Gitlab::AiGateway::ACCESS_TOKEN_PATH}" }
+
+  let(:expected_ai_feature) { :code_suggestions }
+
   let(:body) { { choices: [{ text: "puts \"Hello World!\"\nend", index: 0, finish_reason: "length" }] } }
   let(:code) { 200 }
 
   before do
-    allow(CloudConnector::AvailableServices).to receive(:find_by_name).and_return(service)
-    allow(service).to receive(:access_token).and_return(instance_token&.token)
     allow(user).to receive(:allowed_to_use).and_return(auth_response)
+    allow(Gitlab::AiGateway).to receive_messages(
+      self_hosted_url: 'http://local-aigw:5052',
+      cloud_connector_url: 'https://cloud-connector.gitlab.com',
+      cloud_connector_auth_url: 'https://cloud-connector.gitlab.com/auth'
+    )
+    allow(Gitlab::AiGateway).to receive(:headers).with(
+      user: user, unit_primitive_name: unit_primitive, ai_feature_name: expected_ai_feature
+    ).and_return(ai_gateway_headers)
+
+    stub_feature_flags(instance_level_model_selection: false)
   end
 
   shared_examples "error response" do |message|
@@ -36,21 +53,14 @@ RSpec.describe Gitlab::Llm::AiGateway::CodeSuggestionsClient, feature_category: 
     end
   end
 
-  shared_context 'with tests requests' do |expected_service_name|
+  shared_context 'with tests requests' do
     before do
       stub_request(:post, /#{Gitlab::AiGateway.url}/)
         .to_return(status: code, body: body.to_json, headers: { "Content-Type" => "application/json" })
     end
 
     it 'returns nil if there is no error' do
-      expect(::CloudConnector::AvailableServices).to receive(:find_by_name).with(expected_service_name)
       expect(result).to be_nil
-    end
-
-    context 'when there is not valid token' do
-      let(:instance_token) { nil }
-
-      it_behaves_like 'error response', "Cloud Connector access token is missing"
     end
 
     context 'when request raises an error' do
@@ -71,7 +81,7 @@ RSpec.describe Gitlab::Llm::AiGateway::CodeSuggestionsClient, feature_category: 
   describe "#test_completion" do
     subject(:result) { described_class.new(user).test_completion }
 
-    include_examples 'with tests requests', :code_suggestions do
+    include_examples 'with tests requests' do
       include_examples 'with completions'
     end
 
@@ -137,7 +147,7 @@ RSpec.describe Gitlab::Llm::AiGateway::CodeSuggestionsClient, feature_category: 
         "your AI Gateway URL is configured correctly."
     end
 
-    include_examples 'with tests requests', :self_hosted_models
+    include_examples 'with tests requests'
   end
 
   describe '#direct_access_token', :with_cloud_connector do
@@ -149,28 +159,16 @@ RSpec.describe Gitlab::Llm::AiGateway::CodeSuggestionsClient, feature_category: 
     let(:response_body) { expected_response.to_json }
     let(:http_status) { 200 }
     let(:client) { described_class.new(user) }
-    let(:expected_request_headers) do
-      {
-        'X-Gitlab-Instance-Id' => Gitlab::GlobalAnonymousId.instance_id,
-        'X-Gitlab-Global-User-Id' => Gitlab::GlobalAnonymousId.user_id(user),
-        'X-Gitlab-Host-Name' => Gitlab.config.gitlab.host,
-        'X-Gitlab-Realm' => ::CloudConnector::GITLAB_REALM_SELF_MANAGED,
-        'X-Gitlab-Authentication-Type' => 'oidc',
-        'Authorization' => "Bearer #{instance_token.token}",
-        "X-Gitlab-Feature-Enabled-By-Namespace-Ids" => [enabled_by_namespace_ids.join(',')],
-        'X-Gitlab-Feature-Enablement-Type' => enablement_type,
-        'Content-Type' => 'application/json',
-        'X-Request-ID' => Labkit::Correlation::CorrelationId.current_or_new_id
-      }
-    end
+
+    let(:auth_url) { self_hosted_auth_endpoint_url }
 
     subject(:result) { client.direct_access_token }
 
     before do
-      stub_request(:post, Gitlab::AiGateway.access_token_url)
+      stub_request(:post, auth_url)
         .with(
           body: nil,
-          headers: expected_request_headers
+          headers: ai_gateway_headers
         )
         .to_return(
           status: http_status,
@@ -181,36 +179,40 @@ RSpec.describe Gitlab::Llm::AiGateway::CodeSuggestionsClient, feature_category: 
 
     it { is_expected.to match({ status: :success, token: expected_token, expires_at: expires_at }) }
 
-    context 'when instance token is missing' do
+    context 'when code_completions is vendored' do
       before do
-        allow(client).to receive(:access_token).and_return(nil)
+        create(:ai_feature_setting, :code_completions, provider: :vendored)
       end
 
-      it { is_expected.to match(a_hash_including(status: :error)) }
+      let(:auth_url) { cloud_connector_auth_endpoint_url }
 
-      it 'logs the error' do
-        expect(Gitlab::ErrorTracking).to receive(:track_exception).with(
-          satisfy { |exception|
-            exception.is_a?(described_class::AiGatewayError) &&
-              exception.message == 'Missing instance token'
-          }
-        )
+      it { is_expected.to match({ status: :success, token: expected_token, expires_at: expires_at }) }
+    end
 
-        result
+    context 'when code_completions is self-hosted' do
+      let(:expected_ai_feature) { :code_suggestions }
+
+      before do
+        create(:ai_feature_setting, :code_completions, provider: :self_hosted)
       end
+
+      it { is_expected.to match({ status: :success, token: expected_token, expires_at: expires_at }) }
     end
 
     context 'when direct access token creation request fails' do
-      let(:http_status) { 500 }
+      let(:http_status) { 401 }
+      let(:error_message) { 'No authorization header presented' }
+      let(:response_body) { { detail: error_message }.to_json }
 
       it { is_expected.to match(a_hash_including(status: :error)) }
 
       it 'logs the error' do
         expect(Gitlab::ErrorTracking).to receive(:track_exception).with(
-          satisfy { |exception|
+          satisfy { |exception, _extra|
             exception.is_a?(described_class::AiGatewayError) &&
               exception.message == 'Token creation failed'
-          }
+          },
+          { ai_gateway_response_code: 401, ai_gateway_error_detail: error_message }
         )
 
         result
@@ -227,7 +229,39 @@ RSpec.describe Gitlab::Llm::AiGateway::CodeSuggestionsClient, feature_category: 
           satisfy { |exception|
             exception.is_a?(described_class::AiGatewayError) &&
               exception.message == 'Token is missing in response'
-          }
+          },
+          { ai_gateway_response_code: 200 }
+        )
+
+        result
+      end
+    end
+
+    context 'when returning a string error' do
+      let(:http_status) { 503 }
+
+      before do
+        stub_request(:post, auth_url)
+          .with(
+            body: nil,
+            headers: ai_gateway_headers
+          )
+          .to_return(
+            status: http_status,
+            body: 'Service Unavailable',
+            headers: { 'Content-Type' => 'text/plain' }
+          )
+      end
+
+      it { is_expected.to match(a_hash_including(status: :error)) }
+
+      it 'logs the error' do
+        expect(Gitlab::ErrorTracking).to receive(:track_exception).with(
+          satisfy { |exception|
+            exception.is_a?(described_class::AiGatewayError) &&
+              exception.message == 'Token creation failed'
+          },
+          { ai_gateway_response_code: 503, ai_gateway_error_detail: 'Service Unavailable' }
         )
 
         result

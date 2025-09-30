@@ -1,29 +1,25 @@
+#import "~/graphql_shared/fragments/group_interface.fragment.graphql"
+
 fragment Group on Group {
-  id
-  name
-  fullPath
-  fullName
+  ...GroupInterface
+  editPath
   parent {
     id
   }
-  webUrl
   descriptionHtml
-  avatarUrl
   descendantGroupsCount
   projectsCount
   groupMembersCount
   visibility
   createdAt
   updatedAt
-  userPermissions {
-    canLeave
-    removeGroup
-    viewEditPage
-  }
   maxAccessLevel {
     integerValue
   }
   isLinkedToSubscription
-  markedForDeletionOn
+  archived
+  markedForDeletion
+  isSelfDeletionInProgress
+  isSelfDeletionScheduled
   permanentDeletionDate
 }

@@ -241,7 +241,9 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
         url: '/admin/application_settings/security_and_compliance') do |form|
         result = helper.sync_purl_types_checkboxes(form)
 
-        expected = ::Enums::Sbom.purl_types.map do |name, num|
+        expected = ::Enums::Sbom.purl_types.filter_map do |name, num|
+          next if ::Enums::Sbom::INTERNAL_PURL_TYPES.include?(name)
+
           if enabled_purl_types.include?(num)
             have_checked_field(name, with: num)
           else
@@ -502,6 +504,80 @@ RSpec.describe EE::ApplicationSettingsHelper, feature_category: :shared do
       it 'returns the promotion management attributes' do
         is_expected.to contain_exactly(:enable_member_promotion_management)
       end
+    end
+  end
+
+  describe '#compliance_security_policy_group_id' do
+    subject { helper.compliance_security_policy_group_id }
+
+    before do
+      allow(Security::PolicySetting).to receive(:for_organization).and_return(policy_setting)
+    end
+
+    context 'when CSP group is not set' do
+      let(:policy_setting) { build_stubbed(:security_policy_settings, csp_namespace: nil) }
+
+      it { is_expected.to be_nil }
+    end
+
+    context 'when CSP group is set' do
+      let(:csp_group) { build_stubbed(:group) }
+      let(:policy_setting) { build_stubbed(:security_policy_settings, csp_namespace: csp_group) }
+
+      it { is_expected.to eq(csp_group.id) }
+    end
+  end
+
+  describe '#compliance_security_policy_group_locked?' do
+    subject { helper.compliance_security_policy_group_locked? }
+
+    before do
+      allow(Security::PolicySetting).to receive(:for_organization).and_return(policy_setting)
+    end
+
+    context 'without csp_namespace_locked_until' do
+      let(:policy_setting) { build_stubbed(:security_policy_settings) }
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when locked' do
+      let(:policy_setting) { build_stubbed(:security_policy_settings, csp_namespace_locked_until: 1.minute.from_now) }
+
+      it { is_expected.to be(true) }
+    end
+
+    context 'when unlocked' do
+      let(:policy_setting) { build_stubbed(:security_policy_settings, csp_namespace_locked_until: 1.minute.ago) }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
+  describe '#custom_admin_roles_available?' do
+    subject { helper.custom_admin_roles_available? }
+
+    before do
+      stub_licensed_features(custom_roles: true)
+      stub_feature_flags(custom_admin_roles: true)
+    end
+
+    it { is_expected.to be true }
+
+    context 'when license does not have custom roles feature' do
+      before do
+        stub_licensed_features(custom_roles: false)
+      end
+
+      it { is_expected.to be false }
+    end
+
+    context 'when custom admin roles feature flag is disabled' do
+      before do
+        stub_feature_flags(custom_admin_roles: false)
+      end
+
+      it { is_expected.to be false }
     end
   end
 end

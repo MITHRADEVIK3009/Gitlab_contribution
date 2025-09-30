@@ -19,15 +19,16 @@ module EE
         canAdmin: can?(current_user, :"admin_#{issuable.to_ability_name}", issuable),
         hasIssueWeightsFeature: issuable.project&.licensed_feature_available?(:issue_weights),
         hasIterationsFeature: issuable.project&.licensed_feature_available?(:iterations),
+        hasStatusFeature: issuable.resource_parent.root_ancestor.licensed_feature_available?(:work_item_status) &&
+                          issuable.resource_parent.root_ancestor.try(:work_item_status_mvc2_feature_flag_enabled?) &&
+                          issuable.respond_to?(:status_with_fallback),
         canAdminRelation: can?(current_user, :"admin_#{issuable.to_ability_name}_relation", issuable)
       )
 
       if parent.is_a?(Group)
         data[:confidential] = issuable.confidential
-        data[:epicLinksEndpoint] = group_epic_links_path(parent, issuable)
         data[:epicsWebUrl] = group_epics_path(parent)
         data[:fullPath] = parent.full_path
-        data[:issueLinksEndpoint] = group_epic_issues_path(parent, issuable)
         data[:issuesWebUrl] = issues_group_path(parent)
         data[:projectsEndpoint] = expose_path(api_v4_groups_projects_path(id: parent.id))
         data[:canReadRelation] = can?(current_user, :read_epic_relation, issuable)

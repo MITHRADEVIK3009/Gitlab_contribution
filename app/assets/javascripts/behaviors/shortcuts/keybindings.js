@@ -132,6 +132,18 @@ export const TOGGLE_CANARY = {
   defaultKeys: ['g x'], // eslint-disable-line @gitlab/require-i18n-strings
 };
 
+export const DUO_CHAT = {
+  id: 'globalShortcuts.duoChat',
+  description: __('Open GitLab Duo Chat'),
+  defaultKeys: ['d'],
+};
+
+export const GO_TO_HOMEPAGE = {
+  id: 'globalShortcuts.goToHomepage',
+  description: __('Go to homepage'),
+  defaultKeys: ['shift+h'],
+};
+
 export const BOLD_TEXT = {
   id: 'editing.boldText',
   description: __('Bold text'),
@@ -190,7 +202,10 @@ export const TOGGLE_MARKDOWN_PREVIEW = {
   // However, this particular shortcut has been in place since before the `mod` key was available.
   // We've chosen to leave this implemented as-is for the time being to avoid breaking people's workflows.
   // See discussion in https://gitlab.com/gitlab-org/gitlab/-/merge_requests/45308#note_527490548.
-  defaultKeys: ['ctrl+shift+p', 'command+shift+p'],
+  // Update 2025-07-17: Adding `alt` version to fix an issue in Windows
+  // This new combination is compatible across Mac, Linux and Windows.
+  // See https://gitlab.com/gitlab-org/gitlab/-/issues/17600#note_2633177789
+  defaultKeys: ['ctrl+shift+p', 'command+shift+p', 'alt+shift+p'],
 };
 
 /**
@@ -402,6 +417,19 @@ export const PROJECT_FILES_GO_TO_COMPARE = {
   defaultKeys: ['shift+c'],
 };
 
+export const FOCUS_FILE_TREE_BROWSER_FILTER_BAR = {
+  id: 'projectFiles.focusFTBFilterBar',
+  description: __('Focus file tree browser filter bar'),
+  defaultKeys: ['f'],
+  overrideGlobalHotkey: true,
+};
+
+export const TOGGLE_FILE_TREE_BROWSER_VISIBILITY = {
+  id: 'projectFiles.toggleFTBVisibility',
+  description: __('Toggle file tree browser visibility'),
+  defaultKeys: ['shift+f'],
+};
+
 export const ISSUABLE_COMMENT_OR_REPLY = {
   id: 'issuables.commentReply',
   description: __('Comment/Reply (quoting selected text)'),
@@ -457,13 +485,20 @@ export const MR_GO_TO_FILE = {
   customizable: false,
 };
 
+export const MR_FOCUS_FILE_BROWSER = {
+  id: 'mergeRequests.focusFileBrowser',
+  description: __('Focus file browser'),
+  defaultKeys: ['f'],
+  customizable: false,
+  // there's no filtered search on the page, instead we focus the file browser search manually
+  overrideGlobalHotkey: true,
+};
+
 export const MR_TOGGLE_FILE_BROWSER = {
   id: 'mergeRequests.toggleFileBrowser',
   description: __('Toggle file browser'),
-  defaultKeys: ['f'],
+  defaultKeys: ['shift+f'],
   customizable: false,
-  // TODO: remap https://gitlab.com/gitlab-org/gitlab/-/issues/533312#note_2433282146
-  overrideGlobalHotkey: true,
 };
 
 export const MR_ADD_TO_REVIEW = {
@@ -489,13 +524,13 @@ export const MR_TOGGLE_REVIEW = {
 
 export const MR_NEXT_UNRESOLVED_DISCUSSION = {
   id: 'mergeRequests.nextUnresolvedDiscussion',
-  description: __('Next unresolved thread'),
+  description: __('Next open thread'),
   defaultKeys: ['n'],
 };
 
 export const MR_PREVIOUS_UNRESOLVED_DISCUSSION = {
   id: 'mergeRequests.previousUnresolvedDiscussion',
-  description: __('Previous unresolved thread'),
+  description: __('Previous open thread'),
   defaultKeys: ['p'],
 };
 
@@ -593,6 +628,7 @@ const GLOBAL_SHORTCUTS_GROUP = {
   name: __('Global Shortcuts'),
   keybindings: [
     TOGGLE_KEYBOARD_SHORTCUTS_DIALOG,
+    GO_TO_HOMEPAGE,
     GO_TO_YOUR_PROJECTS,
     GO_TO_YOUR_GROUPS,
     GO_TO_ACTIVITY_FEED,
@@ -607,6 +643,7 @@ const GLOBAL_SHORTCUTS_GROUP = {
     TOGGLE_PERFORMANCE_BAR,
     HIDE_APPEARING_CONTENT,
     TOGGLE_SUPER_SIDEBAR,
+    DUO_CHAT,
   ],
 };
 
@@ -710,6 +747,7 @@ const MR_SHORTCUTS_GROUP = {
     MR_NEXT_UNRESOLVED_DISCUSSION,
     MR_PREVIOUS_UNRESOLVED_DISCUSSION,
     MR_COPY_SOURCE_BRANCH_NAME,
+    MR_FOCUS_FILE_BROWSER,
     MR_TOGGLE_FILE_BROWSER,
     MR_ADD_TO_REVIEW,
     MR_ADD_COMMENT_NOW,

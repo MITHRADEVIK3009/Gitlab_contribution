@@ -37,7 +37,7 @@ module WorkItems
         before_validation :ensure_default_statuses_in_lifecycle
 
         validates :namespace, :default_open_status, :default_closed_status, :default_duplicate_status, presence: true
-        validates :name, presence: true, length: { maximum: 255 }
+        validates :name, presence: true, length: { maximum: 64 }
         validates :name, uniqueness: { scope: :namespace_id }
         validate :validate_default_status_categories
         # Update doesn't change the overall lifecycle per namespace count
@@ -49,12 +49,20 @@ module WorkItems
           WorkItems::Statuses::Custom::Status.ordered_for_lifecycle(id)
         end
 
+        def in_use?(namespace_id)
+          type_custom_lifecycles.where(namespace_id: namespace_id).exists?
+        end
+
         def has_status_id?(status_id)
           statuses.exists?(id: status_id)
         end
 
         def default_statuses
           [default_open_status, default_closed_status, default_duplicate_status].compact
+        end
+
+        def custom?
+          true
         end
 
         private

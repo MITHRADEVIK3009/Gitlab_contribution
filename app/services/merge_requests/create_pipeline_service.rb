@@ -5,7 +5,7 @@ module MergeRequests
     def execute(merge_request)
       return cannot_create_pipeline_error unless can_create_pipeline_for?(merge_request)
 
-      create_detached_merge_request_pipeline(merge_request)
+      create_merge_request_pipeline(merge_request)
     end
 
     def execute_async(merge_request)
@@ -21,14 +21,15 @@ module MergeRequests
       )
     end
 
-    def create_detached_merge_request_pipeline(merge_request)
-      project, ref = detached_pipeline_project_and_ref(merge_request)
+    def create_merge_request_pipeline(merge_request)
+      project, ref = pipeline_project_and_ref(merge_request)
 
       Ci::CreatePipelineService.new(project,
         current_user,
         ref: ref,
         push_options: params[:push_options],
-        pipeline_creation_request: params[:pipeline_creation_request]
+        pipeline_creation_request: params[:pipeline_creation_request],
+        gitaly_context: params[:gitaly_context]
       ).execute(:merge_request_event, merge_request: merge_request)
     end
 
@@ -48,7 +49,7 @@ module MergeRequests
 
     private
 
-    def detached_pipeline_project_and_ref(merge_request)
+    def pipeline_project_and_ref(merge_request)
       if can_create_pipeline_in_target_project?(merge_request)
         [merge_request.target_project, merge_request.ref_path]
       else

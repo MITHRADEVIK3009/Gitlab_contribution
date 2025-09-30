@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Create' do
-    describe 'Approval rules', :requires_admin, product_group: :code_review do
+  RSpec.describe 'Create', feature_category: :code_review_workflow do
+    describe 'Approval rules', :requires_admin do
       let(:approver1) { create(:user) }
       let(:approver2) { create(:user) }
       let(:project) { create(:project, name: 'approval-rules') }
@@ -20,7 +20,11 @@ module QA
       end
 
       it 'allows multiple approval rules with users and groups',
-        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347771' do
+        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347771',
+        quarantine: {
+          issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/550596',
+          type: :investigating
+        } do
         # Create a merge request with 2 rules
         merge_request = Resource::MergeRequest.fabricate_via_browser_ui! do |resource|
           resource.title = 'Add a new feature'

@@ -5,6 +5,7 @@ import { newWorkItemId } from '~/work_items/utils';
 import { getIterationPeriod, groupOptionsByIterationCadences } from 'ee/iterations/utils';
 import IterationTitle from 'ee/iterations/components/iteration_title.vue';
 import WorkItemSidebarDropdownWidget from '~/work_items/components/shared/work_item_sidebar_dropdown_widget.vue';
+import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import projectIterationsQuery from 'ee/work_items/graphql/project_iterations.query.graphql';
 import groupIterationsQuery from 'ee/sidebar/queries/group_iterations.query.graphql';
 import { STATUS_OPEN } from '~/issues/constants';
@@ -17,7 +18,6 @@ import {
   TRACKING_CATEGORY_SHOW,
 } from '~/work_items/constants';
 import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutation.graphql';
-import updateNewWorkItemMutation from '~/work_items/graphql/update_new_work_item.mutation.graphql';
 
 export default {
   i18n: {
@@ -108,6 +108,9 @@ export default {
     localIterationId() {
       return this.localIteration ? this.localIteration?.id : null;
     },
+    localIterationNumericId() {
+      return this.localIterationId ? getIdFromGraphQLId(this.localIterationId) : '';
+    },
   },
   watch: {
     iteration(newVal) {
@@ -166,17 +169,7 @@ export default {
 
       try {
         if (this.workItemId === newWorkItemId(this.workItemType)) {
-          this.$apollo.mutate({
-            mutation: updateNewWorkItemMutation,
-            variables: {
-              input: {
-                workItemType: this.workItemType,
-                fullPath: this.fullPath,
-                iteration: this.localIteration,
-              },
-            },
-          });
-
+          this.$emit('updateWidgetDraft', { iteration: this.localIteration });
           this.updateInProgress = false;
           return;
         }
@@ -248,13 +241,15 @@ export default {
         {{ selectedIterationCadenceName }}
       </div>
       <gl-link
-        class="!gl-text-default"
+        class="has-popover !gl-text-default"
+        :data-milestone="localIterationNumericId"
+        :data-namespace-path="fullPath"
+        data-reference-type="iteration"
+        data-placement="left"
         :href="localIteration.webUrl"
         data-testid="work-item-iteration-link"
       >
-        <div>
-          {{ iterationPeriod }}
-        </div>
+        {{ iterationPeriod }}
         <iteration-title v-if="localIteration.title" :title="localIteration.title" />
       </gl-link>
     </template>

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Verify', :requires_admin, product_group: :pipeline_authoring do
+  RSpec.describe 'Verify', :requires_admin, feature_category: :pipeline_composition do
     describe 'Pipeline with protected variable' do
       let(:executor) { "qa-runner-#{Faker::Alphanumeric.alphanumeric(number: 8)}" }
       let(:protected_value) { Faker::Alphanumeric.alphanumeric(number: 8) }
@@ -17,7 +17,7 @@ module QA
               job:
                 tags:
                   - #{executor}
-                script: echo $PROTECTED_VARIABLE
+                script: echo $PROTECTED_VARIABLE && echo "Is branch protected? $CI_COMMIT_REF_PROTECTED"
             YAML
           }
         ])
@@ -73,7 +73,18 @@ module QA
 
       def create_protected_branch(branch_name:)
         # Using default setups, which allows access for developer and maintainer
-        create(:protected_branch, branch_name: branch_name, project: project)
+        protected_branch = create(:protected_branch, branch_name: branch_name, project: project)
+
+        # Wait for the protected branch to be fully effective
+        Support::Retrier.retry_until(
+          max_duration: 60,
+          sleep_interval: 2,
+          message: "Waiting for protected branch #{branch_name} to be effective"
+        ) do
+          project.branch_is_protected?(branch_name)
+        end
+
+        protected_branch
       end
 
       def user_commit_to_protected_branch(api_client, branch:)

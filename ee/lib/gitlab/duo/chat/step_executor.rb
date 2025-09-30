@@ -17,8 +17,9 @@ module Gitlab
 
         attr_reader :agent_steps
 
-        def initialize(user)
+        def initialize(user, feature_setting = nil)
           @user = user
+          @feature_setting = feature_setting
           @agent_steps = []
           @event_parser = AgentEventParser.new
         end
@@ -64,7 +65,7 @@ module Gitlab
 
         private
 
-        attr_reader :user, :event_parser
+        attr_reader :user, :event_parser, :feature_setting
 
         def perform_agent_request(params)
           log_conditional_info(user, message: "Request to v2/chat/agent",
@@ -80,8 +81,8 @@ module Gitlab
           buffer = ""
 
           response = Gitlab::HTTP.post(
-            "#{Gitlab::AiGateway.url}#{CHAT_V2_ENDPOINT}",
-            headers: Gitlab::AiGateway.headers(user: user, service: service),
+            "#{base_url}#{CHAT_V2_ENDPOINT}",
+            headers: Gitlab::AiGateway.headers(user: user, unit_primitive_name: :duo_chat, ai_feature_name: :chat),
             body: params.to_json,
             timeout: DEFAULT_TIMEOUT,
             allow_local_requests: true,
@@ -128,13 +129,9 @@ module Gitlab
           raise ConnectionError, 'AI gateway not reachable'
         end
 
-        def service
-          chat_feature_setting = ::Ai::FeatureSetting.find_by_feature(:duo_chat)
-          feature_name = chat_feature_setting&.self_hosted? ? :self_hosted_models : :duo_chat
-
-          ::CloudConnector::AvailableServices.find_by_name(feature_name)
+        def base_url
+          feature_setting&.base_url || Gitlab::AiGateway.url
         end
-        strong_memoize_attr :service
       end
     end
   end

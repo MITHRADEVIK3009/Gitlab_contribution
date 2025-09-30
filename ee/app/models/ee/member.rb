@@ -75,26 +75,40 @@ module EE
         .includes(:user)
         .order(:user_id, :invite_email)
       end
+
+      scope :order_access_level_desc, -> { order(access_level: :desc) }
     end
 
     class_methods do
       extend ::Gitlab::Utils::Override
+      include ::Authz::MemberRoleInSharedGroup
+
+      override :with_group_group_sharing_access
+      def with_group_group_sharing_access(group)
+        return super unless ::Feature.enabled?(:use_user_group_member_roles, ::Feature.current_request)
+
+        super.joins("LEFT OUTER JOIN user_group_member_roles ON members.user_id = user_group_member_roles.user_id \
+          AND user_group_member_roles.group_id = group_group_links.shared_group_id \
+          AND user_group_member_roles.shared_with_group_id = group_group_links.shared_with_group_id")
+      end
 
       override :member_role_id
-      def member_role_id(group_link_table, custom_role_for_group_link_enabled)
-        return super unless custom_role_for_group_link_enabled
+      def member_role_id(group)
+        return super unless group.can_assign_custom_roles_to_group_links?
 
-        group_access = group_link_table[:group_access]
-        group_link_member_role = group_link_table[:member_role_id]
+        unless ::Feature.enabled?(:use_user_group_member_roles, ::Feature.current_request)
+          return member_role_id_in_shared_group
+        end
 
-        access_level = arel_table[:access_level]
-        member_role = arel_table[:member_role_id]
+        ::Authz::UserGroupMemberRole.arel_table[:member_role_id]
+      end
 
-        Arel::Nodes::Case.new
-          .when(access_level.gt(group_access)).then(group_link_member_role)
-          .when(access_level.lt(group_access)).then(member_role)
-          .when(group_link_member_role.eq(nil)).then(nil)
-          .else(member_role)
+      def highest_role(user, source)
+        includes(:member_role)
+          .where(source_id: source.self_and_ancestors_ids, user_id: user.id)
+          .non_request
+          .order(access_level: :desc)
+          .first
       end
     end
 
@@ -195,11 +209,81 @@ module EE
       end
     end
 
-    def prevent_role_assignement?(_current_user, _params)
-      false
+    def group_scim_identity
+      return unless group&.saml_provider
+
+      if user.group_scim_identities.loaded?
+        user.group_scim_identities.detect { |i| i.group_id == group.id }
+      else
+        user.group_scim_identities.find_by(group_id: group.id)
+      end
+    end
+
+    def update_user_group_member_roles(old_values_map: nil)
+      ::Authz::UserGroupMemberRoles::UpdateForGroupMemberService
+        .new(self, old_values_map: old_values_map).execute
+    end
+
+    override :prevent_role_assignement?
+    def prevent_role_assignement?(current_user, params)
+      return false if current_user.can_admin_all_resources?
+
+      assigning_access_level ||= params[:access_level] || access_level
+      member_role_id = params[:member_role_id]
+      current_access_level = params[:current_access_level]
+
+      # first we need to check if there are possibly more custom abilities than current user has
+      return true if custom_role_abilities_too_high?(current_user, member_role_id)
+
+      # check if it's a valid downgrade, if the member's current access level encompasses the target level
+      return false if Authz::Role.access_level_encompasses?(
+        current_access_level: current_access_level,
+        level_to_assign: assigning_access_level
+      )
+
+      # prevent assignement in case the role access level is higher than current user's role
+      source.assigning_role_too_high?(current_user, assigning_access_level)
     end
 
     private
+
+    def custom_role_abilities_too_high?(current_user, member_role_id)
+      return false unless member_role_id
+
+      current_user_access_level = source.max_member_access_for_user(current_user)
+      return false if ::Gitlab::Access::OWNER == current_user_access_level
+
+      current_member_role = ::Member.highest_role(current_user, source)&.member_role
+      current_member_role_abilities = member_role_abilities(
+        current_member_role) + custom_abilities_included_with_base_access_level(current_user_access_level)
+
+      new_member_role = MemberRole.find_by_id(member_role_id)
+      new_member_role_abilities = member_role_abilities(new_member_role)
+
+      (new_member_role_abilities - current_member_role_abilities).present?
+    end
+
+    def custom_abilities_included_with_base_access_level(current_access_level)
+      abilities = []
+
+      customizable_permissions = MemberRole.all_customizable_permissions
+
+      enabled_for_key = :"enabled_for_#{source.class.name.demodulize.downcase}_access_levels"
+
+      customizable_permissions.each do |name, definition|
+        next unless definition.fetch(enabled_for_key, []).include?(current_access_level)
+
+        abilities << name
+      end
+
+      abilities
+    end
+
+    def member_role_abilities(member_role)
+      return [] unless member_role
+
+      member_role.enabled_permissions.keys
+    end
 
     def group_allowed_email_domains
       return [] unless group
@@ -305,6 +389,20 @@ module EE
         data = ::Gitlab::HookData::GroupMemberBuilder.new(self).build(event)
         source.execute_hooks(data, :member_hooks)
       end
+    end
+
+    override :after_accept_invite
+    def after_accept_invite
+      super
+
+      update_user_group_member_roles
+    end
+
+    override :after_accept_request
+    def after_accept_request
+      super
+
+      update_user_group_member_roles
     end
   end
 end

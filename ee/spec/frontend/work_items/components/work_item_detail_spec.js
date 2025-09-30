@@ -9,6 +9,7 @@ import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.grap
 import workItemUpdatedSubscription from '~/work_items/graphql/work_item_updated.subscription.graphql';
 import workspacePermissionsQuery from '~/work_items/graphql/workspace_permissions.query.graphql';
 import getAllowedWorkItemChildTypes from '~/work_items/graphql/work_item_allowed_children.query.graphql';
+import DuoWorkflowAction from 'ee_component/ai/components/duo_workflow_action.vue';
 
 import {
   workItemByIidResponseFactory,
@@ -36,7 +37,12 @@ describe('EE WorkItemDetail component', () => {
     .mockResolvedValue(mockProjectPermissionsQueryResponse());
   const allowedChildrenTypesHandler = jest.fn().mockResolvedValue(allowedChildrenTypesResponse);
 
-  const createComponent = ({ workItemIid = '1', handler = successHandler } = {}) => {
+  const createComponent = ({
+    workItemIid = '1',
+    handler = successHandler,
+    glFeatures = {},
+    provide = {},
+  } = {}) => {
     wrapper = shallowMountExtended(WorkItemDetail, {
       apolloProvider: createMockApollo([
         [workItemByIidQuery, handler],
@@ -51,18 +57,22 @@ describe('EE WorkItemDetail component', () => {
       provide: {
         glFeatures: {
           workItemsAlpha: true,
+          ...glFeatures,
         },
+        duoRemoteFlowsAvailability: true,
         hasSubepicsFeature: true,
         hasLinkedItemsEpicsFeature: true,
         fullPath: 'group/project',
         groupPath: 'group',
         reportAbusePath: '/report/abuse/path',
+        ...provide,
       },
       mocks: {
         $router: true,
       },
       stubs: {
         WorkItemVulnerabilities: true,
+        DuoWorkflowAction: true,
       },
     });
   };
@@ -73,6 +83,7 @@ describe('EE WorkItemDetail component', () => {
 
   const findVulnerabilitiesWidget = () =>
     wrapper.findComponentByTestId('work-item-vulnerabilities');
+  const findDuoWorkflowAction = () => wrapper.findComponent(DuoWorkflowAction);
 
   describe('vulnerabilities widget', () => {
     beforeEach(async () => {
@@ -82,6 +93,61 @@ describe('EE WorkItemDetail component', () => {
 
     it('shows vulnerabilities widget', () => {
       expect(findVulnerabilitiesWidget().exists()).toBe(true);
+    });
+  });
+
+  describe('Duo Workflow Action', () => {
+    describe('when duoRemoteFlowsAvailability  is false', () => {
+      beforeEach(async () => {
+        createComponent({
+          glFeatures: { duoWorkflowInCi: true },
+          provide: { duoRemoteFlowsAvailability: false },
+        });
+        await waitForPromises();
+      });
+
+      it('does not show the DuoWorkflowAction component', () => {
+        expect(findDuoWorkflowAction().exists()).toBe(false);
+      });
+    });
+
+    describe('when duoRemoteFlowsAvailability is true', () => {
+      beforeEach(async () => {
+        createComponent({
+          glFeatures: { duoWorkflowInCi: true },
+          provide: { duoRemoteFlowsAvailability: true },
+        });
+        await waitForPromises();
+      });
+
+      it('shows DuoWorkflowAction component', () => {
+        expect(findDuoWorkflowAction().exists()).toBe(true);
+      });
+
+      it('passes correct props to DuoWorkflowAction', () => {
+        const duoWorkflowAction = findDuoWorkflowAction();
+        const { workItem } = workItemByIidQueryResponse.data.workspace;
+
+        expect(duoWorkflowAction.props()).toMatchObject({
+          title: 'Generate MR with Duo',
+          hoverMessage: 'Generate merge request with Duo',
+          goal: workItem.webUrl,
+          workflowDefinition: 'issue_to_merge_request',
+          agentPrivileges: [1, 2, 3, 4, 5],
+          size: 'medium',
+        });
+      });
+    });
+
+    describe('when duoWorkflowInCi feature flag is disabled', () => {
+      beforeEach(async () => {
+        createComponent({ glFeatures: { duoWorkflowInCi: false } });
+        await waitForPromises();
+      });
+
+      it('does not show DuoWorkflowAction component', () => {
+        expect(findDuoWorkflowAction().exists()).toBe(false);
+      });
     });
   });
 });

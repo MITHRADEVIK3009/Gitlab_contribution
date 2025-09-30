@@ -24,9 +24,9 @@ module Security
     # json_schemer computes an $id fallback property for schemas lacking one.
     # But this schema is kept anonymous on purpose, so the $id is stripped.
     POLICY_SCHEMA_JSON = POLICY_SCHEMA.value.except('$id')
-    AVAILABLE_POLICY_TYPES = %i[approval_policy scan_execution_policy pipeline_execution_policy pipeline_execution_schedule_policy vulnerability_management_policy].freeze
+    AVAILABLE_POLICY_TYPES = %i[approval_policy scan_execution_policy pipeline_execution_policy pipeline_execution_schedule_policy vulnerability_management_policy ci_component_publishing_policy].freeze
     JSON_SCHEMA_VALIDATION_TIMEOUT = 5.seconds
-    NAMESPACES_BATCH_SIZE = 1000
+    ALL_PROJECT_IDS_BATCH_SIZE = 1000
 
     belongs_to :project, inverse_of: :security_orchestration_policy_configuration, optional: true
     belongs_to :namespace, inverse_of: :security_orchestration_policy_configuration, optional: true
@@ -65,7 +65,11 @@ module Security
       for_namespace(namespace_ids).or(for_project(project_ids))
     end
 
-    delegate :actual_limits, :actual_plan_name, :actual_plan, to: :source
+    delegate :actual_limits, :actual_plan_name, :actual_plan, :designated_as_csp?, to: :source
+
+    def self.has_more_than_limit?(limit)
+      offset(limit).exists?
+    end
 
     def self.policy_management_project?(project_id)
       self.exists?(security_policy_management_project_id: project_id)
@@ -125,6 +129,44 @@ module Security
       end
     end
     strong_memoize_attr :latest_commit_before_configured_at
+
+    def policy_limit_by_type(policy_type)
+      validate_policy_type(policy_type)
+
+      case policy_type.to_sym
+      when :approval_policy
+        approval_policies_limit
+      when :pipeline_execution_policy
+        limit_service.pipeline_execution_policies_per_configuration_limit
+      when :scan_execution_policy
+        limit_service.scan_execution_policies_per_configuration_limit
+      when :pipeline_execution_schedule_policy
+        PipelineExecutionSchedulePolicy::POLICY_LIMIT
+      when :vulnerability_management_policy
+        limit_service.vulnerability_management_policies_per_configuration_limit
+      when :ci_component_publishing_policy
+        CiComponentPublishingPolicy::POLICY_LIMIT
+      end
+    end
+
+    def policy_type_name_by_type(policy_type)
+      validate_policy_type(policy_type)
+
+      case policy_type.to_sym
+      when :approval_policy
+        ScanResultPolicy::POLICY_TYPE_NAME
+      when :scan_execution_policy
+        ScanExecutionPolicy::POLICY_TYPE_NAME
+      when :pipeline_execution_policy
+        PipelineExecutionPolicy::POLICY_TYPE_NAME
+      when :pipeline_execution_schedule_policy
+        PipelineExecutionSchedulePolicy::POLICY_TYPE_NAME
+      when :vulnerability_management_policy
+        VulnerabilityManagementPolicy::POLICY_TYPE_NAME
+      when :ci_component_publishing_policy
+        CiComponentPublishingPolicy::POLICY_TYPE_NAME
+      end
+    end
 
     def policy_by_type(type_or_types)
       return [] if policy_hash.blank?
@@ -215,11 +257,11 @@ module Security
       [new_policies, deleted_policies, policies_changes, rearranged_policies]
     end
 
-    def all_project_ids
-      return Array.wrap(project_id) if project?
-
-      [].tap do |project_ids|
-        collect_all_project_ids_in_batches { |ids| project_ids.concat(ids) }
+    def all_project_ids(&block)
+      if project?
+        yield Array.wrap(project_id)
+      else
+        collect_all_project_ids_in_batches(&block)
       end
     end
 
@@ -258,6 +300,12 @@ module Security
     end
 
     private
+
+    def validate_policy_type(policy_type)
+      return if AVAILABLE_POLICY_TYPES.include?(policy_type.to_sym)
+
+      raise ArgumentError, "Invalid policy type: #{policy_type}"
+    end
 
     def available_policy_types
       policies_to_exclude = experiment_enabled?(:pipeline_execution_schedule_policy) ? [] : [:pipeline_execution_schedule_policy]
@@ -320,7 +368,7 @@ module Security
     end
 
     def collect_csp_project_ids_in_batches
-      namespace.all_project_ids_with_csp_in_batches do |batch|
+      namespace.all_project_ids_with_csp_in_batches(of: ALL_PROJECT_IDS_BATCH_SIZE) do |batch|
         yield batch.pluck_primary_key
       end
     end
@@ -329,12 +377,17 @@ module Security
       cursor = { current_id: namespace_id, depth: [namespace_id] }
       iterator = ::Gitlab::Database::NamespaceEachBatch.new(namespace_class: Namespace, cursor: cursor)
 
-      iterator.each_batch(of: NAMESPACES_BATCH_SIZE) do |ids|
+      iterator.each_batch(of: ALL_PROJECT_IDS_BATCH_SIZE) do |ids|
         namespace_ids = Namespaces::ProjectNamespace.where(id: ids)
         # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- IDs will not be used in IN queries
-        yield Project.where(project_namespace_id: namespace_ids).pluck(:id)
+        ids = Project.where(project_namespace_id: namespace_ids).pluck(:id)
+        yield ids if ids.present?
         # rubocop: enable Database/AvoidUsingPluckWithoutLimit
       end
+    end
+
+    def limit_service
+      ::Security::SecurityOrchestrationPolicies::LimitService.new(container: source) # rubocop:disable CodeReuse/ServiceClass -- needs refactor
     end
   end
 end

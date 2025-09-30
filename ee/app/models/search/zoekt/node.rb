@@ -5,12 +5,13 @@ module Search
     class Node < ApplicationRecord
       self.table_name = 'zoekt_nodes'
       include EachBatch
+      include FromUnion
 
       DEFAULT_CONCURRENCY_LIMIT = 20
       MAX_CONCURRENCY_LIMIT = 200
       ONLINE_DURATION_THRESHOLD = 1.minute
       WATERMARK_LIMIT_LOW = 0.6
-      WATERMARK_LIMIT_HIGH = 0.75
+      WATERMARK_LIMIT_HIGH = Rails.env.development? ? 0.98 : 0.75
       WATERMARK_LIMIT_CRITICAL = Rails.env.development? ? 0.99 : 0.85
       TASK_PULL_FREQUENCY_DEFAULT = '10s'
       TASK_PULL_FREQUENCY_INCREASED = '500ms'
@@ -19,7 +20,7 @@ module Search
       before_save :set_usable_storage_bytes, unless: -> { usable_storage_bytes_locked_until&.future? }
 
       UNCLAIMED_STORAGE_BYTES_FORMULA = <<~SQL
-        (zoekt_nodes.usable_storage_bytes - COALESCE(sum(zoekt_indices.reserved_storage_bytes), 0))
+        (zoekt_nodes.usable_storage_bytes - COALESCE(reserved_storage_bytes_total, 0))
       SQL
 
       SERVICES = {
@@ -50,7 +51,7 @@ module Search
       validates :total_bytes, presence: true
       validates :metadata, json_schema: { filename: 'zoekt_node_metadata' }
       validates :usable_storage_bytes, presence: true, numericality: { only_integer: true }
-      validates :schema_version, presence: true
+      validates :schema_version, :knowledge_graph_schema_version, presence: true
       validate :valid_services
 
       attribute :metadata, ::Gitlab::Database::Type::IndifferentJsonb.new # for indifferent access
@@ -66,6 +67,7 @@ module Search
         end
       }
       scope :online, -> { where(last_seen_at: ONLINE_DURATION_THRESHOLD.ago..) }
+      scope :offline, -> { where(last_seen_at: ...ONLINE_DURATION_THRESHOLD.ago) }
       scope :searchable, -> { online }
       scope :searchable_for_project, ->(project) do
         searchable.joins(:zoekt_repositories)
@@ -75,38 +77,64 @@ module Search
       scope :with_pending_indices, -> do
         where_exists(::Search::Zoekt::Index.pending.where('zoekt_indices.zoekt_node_id = zoekt_nodes.id'))
       end
+      scope :with_reserved_bytes, -> do
+        node_ids_with_bytes = ::Search::Zoekt::Node.from_union([
+          ::Search::Zoekt::Index.select(0, :zoekt_node_id, 'sum(reserved_storage_bytes) as reserved_bytes')
+            .group(:zoekt_node_id),
+          ::Ai::KnowledgeGraph::Replica.select(1, :zoekt_node_id, 'sum(reserved_storage_bytes) as reserved_bytes')
+            .group(:zoekt_node_id)
+        ]).select(:zoekt_node_id, 'sum(reserved_bytes) as reserved_storage_bytes_total').group(:zoekt_node_id)
+
+        joins("LEFT OUTER JOIN (#{node_ids_with_bytes.to_sql}) reserved_bytes ON " \
+          "zoekt_nodes.id=reserved_bytes.zoekt_node_id")
+      end
       scope :with_positive_unclaimed_storage_bytes, -> do
         sql = <<~SQL
           zoekt_nodes.*, #{UNCLAIMED_STORAGE_BYTES_FORMULA} AS unclaimed_storage_bytes
         SQL
-        left_joins(:indices).group(:id).having("#{UNCLAIMED_STORAGE_BYTES_FORMULA} > 0").select(sql)
+        with_reserved_bytes.where("#{UNCLAIMED_STORAGE_BYTES_FORMULA} > 0").select(sql)
       end
-      scope :order_by_unclaimed_space, -> do
-        with_positive_unclaimed_storage_bytes.order('unclaimed_storage_bytes')
+      scope :order_by_unclaimed_space_desc, -> do
+        with_positive_unclaimed_storage_bytes.order('unclaimed_storage_bytes DESC')
       end
       scope :negative_unclaimed_storage_bytes, -> do
-        left_joins(:indices).group(:id).having("#{UNCLAIMED_STORAGE_BYTES_FORMULA} < 0")
+        with_reserved_bytes.where("#{UNCLAIMED_STORAGE_BYTES_FORMULA} < 0")
       end
       scope :with_service, ->(service) { where("? = ANY(services)", SERVICES.fetch(service)) }
+      scope :for_search, -> { with_service(:zoekt) }
+
+      scope :available_for_knowledge_graph_namespace, ->(namespace) do
+        with_service(:knowledge_graph).where.not(id: namespace.replicas.select(:zoekt_node_id))
+      end
+      scope :with_repositories_to_reindex, -> do
+        joins(:zoekt_repositories)
+          .merge(Repository.should_be_reindexed)
+          .distinct
+      end
 
       def self.find_or_initialize_by_task_request(params)
         params = params.with_indifferent_access
 
-        find_or_initialize_by(uuid: params.fetch(:uuid)).tap do |s|
+        find_or_initialize_by(uuid: params.fetch(:uuid)).tap do |node|
           # Note: if zoekt node makes task_request with a different `node.url`,
           # we will respect that and make change here.
-          s.index_base_url = params.fetch('node.url')
-          s.search_base_url = params['node.search_url'] || params.fetch('node.url')
+          node.index_base_url = params.fetch('node.url')
+          node.search_base_url = params['node.search_url'] || params.fetch('node.url')
 
-          s.last_seen_at = Time.zone.now
-          s.total_bytes = params.fetch('disk.all')
-          s.indexed_bytes = params['disk.indexed'] if params['disk.indexed'].present?
-          s.used_bytes = params.fetch('disk.used')
-          s.metadata['name'] = params.fetch('node.name')
-          s.metadata['task_count'] = params['node.task_count'].to_i if params['node.task_count'].present?
-          s.metadata['concurrency'] = params['node.concurrency'].to_i if params['node.concurrency'].present?
-          s.schema_version = params['node.schema_version'] if params['node.schema_version'].present?
-          s.metadata['version'] = params['node.version'] if params['node.version'].present?
+          node.last_seen_at = Time.zone.now
+          node.total_bytes = params.fetch('disk.all')
+          node.indexed_bytes = params['disk.indexed'] if params['disk.indexed'].present?
+          node.used_bytes = params.fetch('disk.used')
+          node.schema_version = params['node.schema_version'] if params['node.schema_version'].present?
+          node.assign_metadata(params)
+
+          if params['node.services'].present?
+            node.services = params['node.services'].filter_map { |service| SERVICES[service.to_sym] }
+          end
+
+          if params['node.knowledge_graph_schema_version'].present?
+            node.knowledge_graph_schema_version = params['node.knowledge_graph_schema_version']
+          end
         end
       end
 
@@ -165,10 +193,6 @@ module Search
         usable_storage_bytes - reserved_storage_bytes
       end
 
-      def unclaimed_storage_bytes_deprecated
-        free_bytes - (reserved_storage_bytes - indexed_bytes)
-      end
-
       def free_bytes
         total_bytes - used_bytes
       end
@@ -192,10 +216,17 @@ module Search
         save
       end
 
+      def assign_metadata(params)
+        metadata['name'] = params.fetch('node.name')
+        metadata['task_count'] = params['node.task_count'].to_i if params['node.task_count'].present?
+        metadata['concurrency'] = params['node.concurrency'].to_i if params['node.concurrency'].present?
+        metadata['version'] = params['node.version'] if params['node.version'].present?
+      end
+
       private
 
       def reserved_storage_bytes
-        indices.sum(:reserved_storage_bytes)
+        indices.sum(:reserved_storage_bytes) + knowledge_graph_replicas.sum(:reserved_storage_bytes)
       end
 
       def set_usable_storage_bytes

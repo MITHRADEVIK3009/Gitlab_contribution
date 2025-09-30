@@ -6,7 +6,6 @@ module CredentialsInventoryActions
 
   def index
     @credentials = filter_credentials.page(params[:page]).preload_users.without_count.load # rubocop:disable Gitlab/ModuleWithInstanceVariables
-
     respond_to do |format|
       format.html do
         render 'shared/credentials_inventory/index'
@@ -54,18 +53,30 @@ module CredentialsInventoryActions
 
   def filter_credentials
     if show_personal_access_tokens?
-      ::Authn::CredentialsInventoryPersonalAccessTokensFinder.new(
-        pat_params(
-          users: users,
-          owner_type: 'human',
-          group: revocable
-        )
-      ).execute
+      if Feature.enabled?(:optimize_credentials_inventory, group || :instance)
+        PersonalAccessTokensFinder.new(pat_params(group: group, user_types: [:human, :service_account])).execute
+      else
+        ::Authn::CredentialsInventoryPersonalAccessTokensFinder.new(
+          pat_params(
+            users: users,
+            owner_type: pat_owner_type,
+            group: revocable
+          )
+        ).execute
+      end
     elsif show_ssh_keys?
       ::KeysFinder.new({ users: users, key_type: 'ssh' }).execute
     elsif show_resource_access_tokens?
-      ::PersonalAccessTokensFinder.new(pat_params(users: bot_users)).execute.project_access_token
+      if Feature.enabled?(:optimize_credentials_inventory, group || :instance)
+        PersonalAccessTokensFinder.new(pat_params(group: group, user_types: [:project_bot])).execute
+      else
+        ::PersonalAccessTokensFinder.new(pat_params(users: bot_users)).execute.project_access_token
+      end
     end
+  end
+
+  def pat_owner_type
+    params[:owner_type]
   end
 
   def pat_params(options)

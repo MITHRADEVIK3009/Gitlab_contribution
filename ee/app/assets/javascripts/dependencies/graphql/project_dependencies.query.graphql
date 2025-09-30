@@ -6,6 +6,7 @@ query getProjectDependencies(
   $before: String
   $sort: DependencySort
   $componentNames: [String!]
+  $componentVersions: [String!]
 ) {
   namespace: project(fullPath: $fullPath) {
     id
@@ -16,6 +17,7 @@ query getProjectDependencies(
       before: $before
       sort: $sort
       componentNames: $componentNames
+      componentVersions: $componentVersions
     ) {
       pageInfo {
         hasNextPage
@@ -26,22 +28,21 @@ query getProjectDependencies(
       nodes {
         id
         name
-        version
         componentVersion {
           id
           version
         }
-        # Note: The packager field is currently associated with an issue, which needs to be resolved before it can be used:
-        # https://gitlab.com/gitlab-org/gitlab/-/issues/538181
-        # packager
+        packager
         location {
           path
         }
         licenses {
           name
           url
+          spdxIdentifier
         }
         vulnerabilityCount
+        hasDependencyPaths @gl_introduced(version: "18.4.0")
       }
     }
   }

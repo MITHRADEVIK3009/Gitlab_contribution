@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Security Risk Management', product_group: :security_policies do
+  RSpec.describe 'Security Risk Management', feature_category: :security_policy_management do
     describe 'Group Pipeline Execution Policy' do
       let(:executor) { "qa-runner-#{Faker::Alphanumeric.alphanumeric(number: 8)}" }
       let(:group) { create(:group) }
@@ -141,8 +141,11 @@ module QA
           Page::MergeRequest::Show.perform(&:has_merge_button?)
         end
 
-        Support::Retrier.retry_on_exception(sleep_interval: 2, message: "Retrying policy merge") do
-          Page::MergeRequest::Show.perform(&:merge!)
+        Page::MergeRequest::Show.perform do |mr_page|
+          Support::Retrier.retry_on_exception(sleep_interval: 2, reload_page: mr_page,
+            message: "Retrying policy merge") do
+            mr_page.merge!
+          end
         end
       end
 

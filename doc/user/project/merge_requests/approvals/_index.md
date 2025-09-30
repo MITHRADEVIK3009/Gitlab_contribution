@@ -45,13 +45,14 @@ Prerequisites:
 
 To configure approval rules:
 
-1. Go to your project's **Settings > Merge requests**.
+1. On the left sidebar, select **Search or go to** and find your project.
+1. On the left sidebar, select **Settings** > **Merge requests**.
 1. Go to the **Merge request approvals** section.
 1. Set up your desired rules.
 
 You can also configure:
 
-- Additional [merge request approval settings](settings.md) for more control of the
+- More [merge request approval settings](settings.md) for more control of the
   level of oversight and security your project needs.
 - Merge request approval rules with the
   [Merge request approvals API](../../../../api/merge_request_approvals.md).
@@ -86,8 +87,8 @@ Use cases include:
 
 {{< /history >}}
 
-You can see the approval status of a merge request in two places. On the [merge request itself](#for-a-single-merge-request)
-and in the [list of merge requests](#in-the-list-of-merge-requests) for your project or group.
+To view the approval status of a merge request, check the merge request itself, or the list of
+merge requests for your project or group.
 
 ### For a single merge request
 
@@ -96,7 +97,7 @@ and in the [list of merge requests](#in-the-list-of-merge-requests) for your pro
 To view the approval status:
 
 1. On the left sidebar, select **Search or go to** and find your project.
-1. Go to **Code > Merge requests** and find your merge request.
+1. On the left sidebar, select **Code** > **Merge requests** and find your merge request.
 1. To view the merge request, select its title.
 1. Go to the merge request widget to see the approval status. In this example, you can approve the merge request:
 
@@ -122,10 +123,10 @@ Approver visibility depends on your project membership, and group privacy:
 The list of merge requests for [your project or group](../_index.md#view-merge-requests)
 shows the approval status for each merge request:
 
-| Example | Description |
-| :-----: | :---------- |
-| ![Approvals not yet satisfied](img/approvals_unsatisfied_v17_1.png) | Required approvals are missing. ({{< icon name="approval" >}}) |
-| ![Approvals are satisfied](img/approvals_satisfied_v17_1.png) | Approvals are satisfied. ({{< icon name="check" >}}) |
+|                                       Example                                       | Description |
+|:-----------------------------------------------------------------------------------:|-------------|
+|         ![Approvals not yet satisfied](img/approvals_unsatisfied_v17_1.png)         | Required approvals are missing. ({{< icon name="approval" >}}) |
+|            ![Approvals are satisfied](img/approvals_satisfied_v17_1.png)            | Approvals are satisfied. ({{< icon name="check" >}}) |
 | ![Approvals are satisfied, and you approved](img/you_approvals_satisfied_v17_1.png) | Approvals are satisfied, and you are one of the approvers. ({{< icon name="approval-solid" >}}) |
 
 ### Individual reviewer status
@@ -135,7 +136,7 @@ To see the review and approval status for each reviewer:
 1. Open the merge request.
 1. Check the right sidebar.
 
-Each reviewer's status is shown next to the their name.
+Each reviewer's status is shown next to their name.
 
 - {{< icon name="dash-circle" >}} Awaiting review
 - {{< icon name="status_running" >}} Review in progress
@@ -151,19 +152,19 @@ To [re-request a review](../reviews/_index.md#re-request-a-review), select the *
 
 Eligible approvers can approve merge requests in two ways:
 
-1. Select **Approve** in the merge request widget.
+1. In the merge request widget, select **Approve**.
 1. Use the `/approve` [quick action](../../quick_actions.md) in a comment.
 
 Approved merge requests display a green check mark ({{< icon name="check-circle-filled" >}}) next to the user's name in the reviewer list.
 After a merge request receives the required approvals, it is ready to merge, unless it's blocked due to:
 
 - [Merge conflicts](../conflicts.md)
-- [Unresolved threads](../_index.md#prevent-merge-unless-all-threads-are-resolved)
+- [Open threads](../_index.md#prevent-merge-unless-all-threads-are-resolved)
 - [Failed CI/CD pipeline](../auto_merge.md)
 
-### Prevent author approval
+### Prevent merge request creator approval
 
-To prevent merge request authors from approving their own work, enable the [Prevent approval by author](settings.md#prevent-approval-by-author) setting.
+To prevent merge request creators from approving their own work, enable the [Prevent approval by merge request creator](settings.md#prevent-approval-by-merge-request-creator) setting.
 
 ### Approval rule changes
 
@@ -197,5 +198,5 @@ Invalid policy-created rules:
 
 - [Merge request approvals API](../../../../api/merge_request_approvals.md)
 - [Instance approval rules](../../../../administration/merge_requests_approvals.md) for GitLab Self-Managed instances
-- [Enable approval permissions for users with the Reporter role](rules.md#enable-approval-permissions-for-users-with-the-reporter-role)
+- [Enable approval permissions for users with the Planner or Reporter role](rules.md#enable-approval-permissions-for-additional-users)
 - [Edit or override merge request approval rules](rules.md#edit-or-override-merge-request-approval-rules)

@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ::Ai::DuoWorkflows::UpdateWorkflowStatusService, feature_category: :duo_workflow do
+RSpec.describe ::Ai::DuoWorkflows::UpdateWorkflowStatusService, feature_category: :agent_foundations do
   describe '#execute' do
     subject(:result) { described_class.new(workflow: workflow, current_user: user, status_event: "finish").execute }
 
@@ -84,14 +84,29 @@ RSpec.describe ::Ai::DuoWorkflows::UpdateWorkflowStatusService, feature_category
     context "when duo workflow is available" do
       before do
         allow(::Gitlab::Llm::StageCheck).to receive(:available?).with(project, :duo_workflow).and_return(true)
+        allow(user).to receive(:allowed_to_use?).and_return(true)
       end
 
       it "can finish a workflow", :aggregate_failures do
-        checkpoint = create(:duo_workflows_checkpoint, workflow: workflow, project: workflow.project)
+        time = 3.days.ago
+        ts = time.change(nsec: (time.nsec / 1000) * 1000)
+        checkpoint = create(:duo_workflows_checkpoint, workflow: workflow, created_at: ts, project: workflow.project)
         expect(GraphqlTriggers).to receive(:workflow_events_updated).with(checkpoint).and_return(1)
-        result = described_class.new(workflow: workflow, current_user: user, status_event: "finish").execute
-        expect(result[:status]).to eq(:success)
-        expect(result[:message]).to eq("Workflow status updated")
+
+        expect do
+          result = described_class.new(workflow: workflow, current_user: user, status_event: "finish").execute
+          expect(result[:status]).to eq(:success)
+          expect(result[:message]).to eq("Workflow status updated")
+        end.to trigger_internal_events("agent_platform_session_finished")
+                           .with(category: "Ai::DuoWorkflows::UpdateWorkflowStatusService",
+                             user: workflow.user,
+                             project: workflow.project,
+                             additional_properties: {
+                               label: workflow.workflow_definition,
+                               value: workflow.id,
+                               property: "ide"
+                             })
+
         expect(workflow.reload.human_status_name).to eq("finished")
       end
 
@@ -123,7 +138,7 @@ RSpec.describe ::Ai::DuoWorkflows::UpdateWorkflowStatusService, feature_category
         result = described_class.new(workflow: workflow, current_user: user, status_event: "retry").execute
 
         expect(result[:status]).to eq(:success)
-        expect(result[:message]).to eq("Workflow status updated")
+        expect(result[:message]).to eq("Workflow already in status running")
         expect(workflow.reload.human_status_name).to eq("running")
       end
 
@@ -143,10 +158,21 @@ RSpec.describe ::Ai::DuoWorkflows::UpdateWorkflowStatusService, feature_category
         let(:workflow_initial_status_enum) { 0 } # status created
 
         it "can start a workflow", :aggregate_failures do
-          result = described_class.new(workflow: workflow, current_user: user, status_event: "start").execute
+          expect do
+            result = described_class.new(workflow: workflow, current_user: user, status_event: "start").execute
 
-          expect(result[:status]).to eq(:success)
-          expect(result[:message]).to eq("Workflow status updated")
+            expect(result[:status]).to eq(:success)
+            expect(result[:message]).to eq("Workflow status updated")
+          end.to trigger_internal_events("agent_platform_session_started")
+                             .with(category: "Ai::DuoWorkflows::UpdateWorkflowStatusService",
+                               user: workflow.user,
+                               project: workflow.project,
+                               additional_properties: {
+                                 label: workflow.workflow_definition,
+                                 value: workflow.id,
+                                 property: "ide"
+                               })
+
           expect(workflow.reload.human_status_name).to eq("running")
         end
       end
@@ -256,9 +282,23 @@ RSpec.describe ::Ai::DuoWorkflows::UpdateWorkflowStatusService, feature_category
         expect(workflow.reload.human_status_name).to eq("running")
       end
 
+      it "allows updating to current status", :aggregate_failures do
+        workflow.finish
+
+        result = described_class.new(workflow: workflow, current_user: user, status_event: "finish").execute
+
+        expect(result[:status]).to eq(:success)
+        expect(result[:message]).to eq("Workflow already in status finished")
+        expect(workflow.reload.human_status_name).to eq("finished")
+      end
+
       context "when duo_features_enabled settings is turned off" do
         before do
           project.project_setting.update!(duo_features_enabled: false)
+        end
+
+        after do
+          project.project_setting.update!(duo_features_enabled: true)
         end
 
         it "returns not found", :aggregate_failures do

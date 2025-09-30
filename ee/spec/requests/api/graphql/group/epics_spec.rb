@@ -6,6 +6,7 @@ require 'spec_helper'
 # Should follow closely in order to ensure all situations are covered
 RSpec.describe 'Epics through GroupQuery', feature_category: :portfolio_management do
   include GraphqlHelpers
+  include LegacyEpicsHelper
 
   let(:epics_data) { graphql_data['group']['epics']['edges'] }
   let(:epic_data) { graphql_data['group']['epic'] }
@@ -42,7 +43,7 @@ RSpec.describe 'Epics through GroupQuery', feature_category: :portfolio_manageme
     def query(params = {})
       graphql_query_for("group", { "fullPath" => group.full_path },
         ['epicsEnabled',
-         query_graphql_field("epics", params, epic_node)]
+          query_graphql_field("epics", params, epic_node)]
       )
     end
 
@@ -223,7 +224,8 @@ RSpec.describe 'Epics through GroupQuery', feature_category: :portfolio_manageme
           end
 
           epics_with_parent = create_list(:epic, 3, group: group) do |epic|
-            epic.update!(parent: create(:epic, group: group))
+            parent_epic = create(:epic, group: group)
+            assign_epic_parent(epic, parent_epic)
           end
 
           expect do
@@ -269,7 +271,7 @@ RSpec.describe 'Epics through GroupQuery', feature_category: :portfolio_manageme
             post_graphql(query(params), current_user: user)
 
             expect_array_response([label_epic2.to_global_id.to_s, label_epic1.to_global_id.to_s,
-                                   epic2.to_global_id.to_s, epic.to_global_id.to_s])
+              epic2.to_global_id.to_s, epic.to_global_id.to_s])
           end
         end
       end
@@ -309,7 +311,7 @@ RSpec.describe 'Epics through GroupQuery', feature_category: :portfolio_manageme
             post_graphql(query(params), current_user: user)
 
             expect_array_response([epic4.to_global_id.to_s, epic3.to_global_id.to_s,
-                                   epic2.to_global_id.to_s, epic.to_global_id.to_s])
+              epic2.to_global_id.to_s, epic.to_global_id.to_s])
           end
         end
       end
@@ -402,8 +404,8 @@ RSpec.describe 'Epics through GroupQuery', feature_category: :portfolio_manageme
     let(:query) do
       graphql_query_for('group', { 'fullPath' => group.full_path },
         ['epicsEnabled',
-        query_graphql_field('epic', { iid: epic.iid },
-          all_graphql_fields_for('Epic', excluded: %w[runners ciQueueingHistory]))]
+          query_graphql_field('epic', { iid: epic.iid },
+            all_graphql_fields_for('Epic', excluded: %w[runners ciQueueingHistory]))]
       )
     end
 
@@ -591,6 +593,7 @@ RSpec.describe 'Epics through GroupQuery', feature_category: :portfolio_manageme
   end
 
   def execute_query
+    stub_last_activity_update
     query = graphql_query_for(
       :group,
       { full_path: group.full_path },

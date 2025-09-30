@@ -28,7 +28,9 @@ GET /features
 ```
 
 ```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/features"
+curl --request GET \
+  --header "PRIVATE-TOKEN: <your_access_token>" \
+  --url "https://gitlab.example.com/api/v4/features"
 ```
 
 Example response:
@@ -87,7 +89,9 @@ GET /features/definitions
 ```
 
 ```shell
-curl --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/features/definitions"
+curl --request GET \
+  --header "PRIVATE-TOKEN: <your_access_token>" \
+  --url "https://gitlab.example.com/api/v4/features/definitions"
 ```
 
 Example response:
@@ -126,7 +130,7 @@ POST /features/:name
 | Attribute       | Type           | Required | Description                                                                                                                                                                                      |
 |-----------------|----------------|----------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `name`          | string         | yes      | Name of the feature to create or update                                                                                                                                                          |
-| `value`         | integer/string | yes      | `true` or `false` to enable/disable, or an integer for percentage of time                                                                                                                        |
+| `value`         | integer or string | yes      | `true` or `false` to enable/disable, or an integer for percentage of time                                                                                                                        |
 | `key`           | string         | no       | `percentage_of_actors` or `percentage_of_time` (default)                                                                                                                                         |
 | `feature_group` | string         | no       | A Feature group name                                                                                                                                                                             |
 | `user`          | string         | no       | A GitLab username or comma-separated multiple usernames                                                                                                                                          |
@@ -140,7 +144,10 @@ You can enable or disable a feature for a `feature_group`, a `user`,
 a `group`, a `namespace`, a `project`, and a `repository` in a single API call.
 
 ```shell
-curl --data "value=30" --header "PRIVATE-TOKEN: <your_access_token>" "https://gitlab.example.com/api/v4/features/new_library"
+curl --request POST \
+  --data "value=30" \
+  --header "PRIVATE-TOKEN: <your_access_token>" \
+  --url "https://gitlab.example.com/api/v4/features/new_library"
 ```
 
 Example response:

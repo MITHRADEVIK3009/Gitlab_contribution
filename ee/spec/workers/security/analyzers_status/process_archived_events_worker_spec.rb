@@ -27,10 +27,22 @@ RSpec.describe Security::AnalyzersStatus::ProcessArchivedEventsWorker, feature_c
     end
 
     it 'calls the RecalculateService with the project' do
-      expect(Security::AnalyzerNamespaceStatuses::RecalculateService).to receive(:execute)
-        .with(project.id, group, deleted_project: false)
+      expect(Security::AnalyzerNamespaceStatuses::RecalculateService).to receive(:execute).with(group)
 
       use_event
+    end
+
+    context 'when Security::InventoryFilters exist' do
+      let(:inventory_filter) do
+        create(:security_inventory_filters, project_id: project.id, project_name: project.name,
+          archived: !project.archived) # explicitly creating it with the opposite value to verify change
+      end
+
+      it 'updates archived column' do
+        use_event
+
+        expect(inventory_filter.reload.archived).to eq(project.archived)
+      end
     end
   end
 

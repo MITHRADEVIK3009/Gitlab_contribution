@@ -223,6 +223,7 @@ export default {
 
       this.track('click_filter_tabs', { label: TRACKING_CATEGORIES.tabs, property: scope });
     },
+    // eslint-disable-next-line vue/no-unused-properties -- successCallback() is part of the component's public API.
     successCallback(resp) {
       // Because we are polling & the user is interacting verify if the response received
       // matches the last request made
@@ -363,7 +364,7 @@ export default {
 
     <div v-if="stateToRender !== $options.stateMap.emptyState" class="gl-flex">
       <div
-        class="row-content-block gl-flex gl-max-w-full gl-flex-grow gl-flex-wrap gl-gap-4 gl-border-b-0 sm:gl-flex-nowrap"
+        class="row-content-block gl-flex gl-max-w-full gl-flex-grow gl-flex-wrap gl-gap-4 gl-border-b-0 @sm/panel:gl-flex-nowrap"
       >
         <pipelines-filtered-search
           class="gl-flex gl-max-w-full gl-flex-grow"
@@ -372,7 +373,7 @@ export default {
         />
         <gl-collapsible-listbox
           v-model="visibilityPipelineIdType"
-          class="gl-grow sm:gl-grow-0"
+          class="gl-grow @sm/panel:gl-grow-0"
           toggle-class="gl-grow"
           :toggle-text="selectedPipelineKeyOption.text"
           :items="$options.pipelineKeyOptions"
@@ -386,7 +387,7 @@ export default {
         v-if="stateToRender === $options.stateMap.loading"
         :label="s__('Pipelines|Loading Pipelines')"
         size="lg"
-        class="prepend-top-20"
+        class="gl-mt-5"
       />
 
       <no-ci-empty-state

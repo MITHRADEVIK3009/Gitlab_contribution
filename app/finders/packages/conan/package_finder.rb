@@ -12,8 +12,9 @@ module Packages
 
       def initialize(current_user, params, project: nil)
         @current_user = current_user
-        @name, @version, @username, _ = params[:query].to_s.split(%r{[@/]}).map { |q| sanitize_sql(q) }
+        @name, @version, @username, @channel = params[:query].to_s.split(%r{[@/]}).map { |q| sanitize_sql(q) }
         @project = project
+        @ignorecase = params[:ignorecase]
       end
 
       def execute
@@ -26,16 +27,26 @@ module Packages
 
       private
 
-      attr_reader :current_user, :name, :project, :version, :username
+      attr_reader :current_user, :name, :project, :version, :username, :ignorecase, :channel
 
       def sanitize_sql(query)
         sanitize_sql_like(query).tr(WILDCARD, SQL_WILDCARD) unless query.nil?
       end
 
       def packages
-        packages = base.installable.preload_conan_metadatum.with_name_like(name)
+        packages = by_name(base.installable.preload_conan_metadatum)
         packages = by_version(packages) if version.present?
+        packages = packages.with_conan_username(username) if username.present?
+        packages = packages.with_conan_channel(channel) if channel.present?
         packages.limit_recent(MAX_PACKAGES_COUNT)
+      end
+
+      def by_name(packages)
+        if ignorecase == false
+          packages.with_name_like(name, case_sensitive: true)
+        else
+          packages.with_name_like(name)
+        end
       end
 
       def by_version(packages)
@@ -55,7 +66,7 @@ module Packages
 
         project = Project.find_by_full_path(full_path)
 
-        return unless Ability.allowed?(current_user, :read_package, project.packages_policy_subject)
+        return unless Ability.allowed?(current_user, :read_package, project&.packages_policy_subject)
 
         project
       end

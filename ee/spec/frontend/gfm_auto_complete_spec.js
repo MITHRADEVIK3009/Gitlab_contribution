@@ -8,27 +8,75 @@ import { TEST_HOST } from 'helpers/test_constants';
 import GfmAutoComplete from '~/gfm_auto_complete';
 import { setHTMLFixture, resetHTMLFixture } from 'helpers/fixtures';
 import waitForPromises from 'helpers/wait_for_promises';
-import { iterationsMock } from 'ee_jest/gfm_auto_complete/mock_data';
+import { mockIterations, mockEpics } from 'ee_jest/gfm_auto_complete/mock_data';
 import { ISSUABLE_EPIC } from '~/work_items/constants';
+import { availableStatuses } from '~/graphql_shared/issuable_client';
 import AjaxCache from '~/lib/utils/ajax_cache';
+
+jest.mock('~/graphql_shared/issuable_client', () => ({
+  availableStatuses: jest.fn().mockReturnValue({
+    'gitlab-org/gitlab-test': {
+      'gid://gitlab/WorkItems::Type/1': [
+        {
+          __typename: 'WorkItemStatus',
+          id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/1',
+          name: 'To do',
+          description: null,
+          iconName: 'status-waiting',
+          color: '#737278',
+          position: 0,
+        },
+        {
+          __typename: 'WorkItemStatus',
+          id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/2',
+          name: 'In progress',
+          description: null,
+          iconName: 'status-running',
+          color: '#1f75cb',
+          position: 0,
+        },
+        {
+          __typename: 'WorkItemStatus',
+          id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/3',
+          name: 'Done',
+          description: null,
+          iconName: 'status-success',
+          color: '#108548',
+          position: 0,
+        },
+        {
+          __typename: 'WorkItemStatus',
+          id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/4',
+          name: "Won't do",
+          description: null,
+          iconName: 'status-cancelled',
+          color: '#DD2B0E',
+          position: 0,
+        },
+      ],
+    },
+  }),
+}));
 
 const mockSpriteIcons = '/icons.svg';
 
 describe('GfmAutoCompleteEE', () => {
   const dataSources = {
+    epics: `${TEST_HOST}/autocomplete_sources/epics`,
+    epicsAlternative: `${TEST_HOST}/autocomplete_sources/epics`,
     labels: `${TEST_HOST}/autocomplete_sources/labels`,
     iterations: `${TEST_HOST}/autocomplete_sources/iterations`,
   };
 
-  let instance;
+  let autocomplete;
   let $textarea;
 
-  const triggerDropdown = (text) => {
-    $textarea
+  const triggerDropdown = (textarea, text) => {
+    textarea
       .trigger('focus')
       .val($textarea.val() + text)
       .caret('pos', -1);
-    $textarea.trigger('keyup');
+    textarea.trigger('keyup');
 
     jest.runOnlyPendingTimers();
   };
@@ -54,15 +102,15 @@ describe('GfmAutoCompleteEE', () => {
 
     $textarea = null;
 
-    instance?.destroy();
-    instance = null;
+    autocomplete?.destroy();
+    autocomplete = null;
   });
 
   it('should have enableMap', () => {
-    instance = new GfmAutoCompleteEE(dataSources);
-    instance.setup($('<input type="text" />'));
+    autocomplete = new GfmAutoCompleteEE(dataSources);
+    autocomplete.setup($('<input type="text" />'));
 
-    expect(instance.enableMap).not.toBeNull();
+    expect(autocomplete.enableMap).not.toBeNull();
   });
 
   describe('Issues.templateFunction', () => {
@@ -94,21 +142,49 @@ describe('GfmAutoCompleteEE', () => {
     });
   });
 
+  describe('Epics', () => {
+    const { id, title } = mockEpics[0];
+    const expectedDropdownItems = [`&${id} ${title}`];
+
+    beforeEach(() => {
+      setHTMLFixture('<textarea></textarea>');
+      $textarea = $('textarea');
+      autocomplete = new GfmAutoCompleteEE(dataSources);
+      autocomplete.setup($textarea, { epics: true, epicsAlternative: true });
+      autocomplete.cachedData['&'] = [...mockEpics];
+      autocomplete.cachedData['[epic:'] = [...mockEpics];
+    });
+
+    it('& shows epics', () => {
+      triggerDropdown($textarea, '&');
+      const epics = getDropdownItems('at-view-epics');
+      expect(epics).toHaveLength(mockEpics.length);
+      expect(epics.map((x) => x.textContent.trim())).toEqual(expectedDropdownItems);
+    });
+
+    it('[epic: shows epics', () => {
+      triggerDropdown($textarea, '[epic:');
+      const epics = getDropdownItems('at-view-epicsalternative');
+      expect(epics).toHaveLength(mockEpics.length);
+      expect(epics.map((x) => x.textContent.trim())).toEqual(expectedDropdownItems);
+    });
+  });
+
   describe('Iterations', () => {
     beforeEach(() => {
       setHTMLFixture('<textarea></textarea>');
       $textarea = $('textarea');
-      instance = new GfmAutoCompleteEE(dataSources);
-      instance.setup($textarea, { iterations: true });
+      autocomplete = new GfmAutoCompleteEE(dataSources);
+      autocomplete.setup($textarea, { iterations: true });
     });
 
     it("should list iterations when '/iteration *iteration:' is typed", () => {
-      instance.cachedData['*iteration:'] = [...iterationsMock];
+      autocomplete.cachedData['*iteration:'] = [...mockIterations];
 
-      const { id, title } = iterationsMock[0];
+      const { id, title } = mockIterations[0];
       const expectedDropdownItems = [`*iteration:${id} ${title}`];
 
-      triggerDropdown('/iteration *iteration:');
+      triggerDropdown($textarea, '/iteration *iteration:');
 
       expect(getDropdownItems('at-view-iterations').map((x) => x.textContent.trim())).toEqual(
         expectedDropdownItems,
@@ -186,23 +262,132 @@ describe('GfmAutoCompleteEE', () => {
           setHTMLFixture(
             `<textarea data-supports-quick-actions="true" ${textareaAttributes}></textarea>`,
           );
-          instance = new GfmAutoCompleteEE({
+          autocomplete = new GfmAutoCompleteEE({
             commands: `${TEST_HOST}/autocomplete_sources/commands`,
           });
           $textarea = $('textarea');
-          instance.setup($textarea, {});
+          autocomplete.setup($textarea, {});
         });
 
         it('renders expected sub commands', async () => {
-          triggerDropdown('/');
+          triggerDropdown($textarea, '/');
 
           await waitForPromises();
 
-          triggerDropdown('q ');
+          triggerDropdown($textarea, 'q ');
 
           expect(getDropdownSubcommands('at-view-q')).toEqual(expectation);
         });
       },
     );
+  });
+
+  describe('Statuses', () => {
+    const mockWorkItemFullPath = 'gitlab-org/gitlab-test';
+    const mockWorkItemTypeId = 'gid://gitlab/WorkItems::Type/1';
+    const originalGon = window.gon;
+
+    beforeEach(() => {
+      window.gon = {
+        features: {
+          workItemViewForIssues: true,
+        },
+      };
+      document.body.dataset.page = 'projects:issues:show';
+      setHTMLFixture(`
+        <section>
+          <div class="js-gfm-wrapper"
+            data-work-item-full-path="${mockWorkItemFullPath}"
+            data-work-item-type-id="${mockWorkItemTypeId}">
+            <textarea></textarea>
+          </div>
+        </section>
+      `);
+      $textarea = $('textarea');
+      autocomplete = new GfmAutoCompleteEE(dataSources);
+      autocomplete.setup($textarea, { statuses: true });
+    });
+
+    afterEach(() => {
+      window.gon = originalGon;
+    });
+
+    it('should list all statuses when `/status "` is typed', () => {
+      const expectedDropdownItems = ['To do', 'In progress', 'Done', "Won't do"];
+
+      triggerDropdown($textarea, '/status "');
+
+      expect(availableStatuses).toHaveBeenCalled();
+      expect(getDropdownItems('at-view-statuses').map((x) => x.textContent.trim())).toEqual(
+        expectedDropdownItems,
+      );
+    });
+
+    it('should list only matching statuses when `/status "do` is typed', () => {
+      const expectedDropdownItems = ['To do', "Won't do", 'Done'];
+
+      triggerDropdown($textarea, '/status "do');
+
+      expect(availableStatuses).toHaveBeenCalled();
+      expect(getDropdownItems('at-view-statuses').map((x) => x.textContent.trim())).toEqual(
+        expectedDropdownItems,
+      );
+    });
+
+    describe('templateFunction', () => {
+      const { templateFunction } = GfmAutoCompleteEE.Statuses;
+      const mockStatus = {
+        id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/1',
+        name: 'To do',
+        iconName: 'status-waiting',
+        color: '#737278',
+      };
+
+      it('should return html with status icon and name', () => {
+        expect(templateFunction({ ...mockStatus })).toMatchInlineSnapshot(`
+          <li
+            data-id="gid://gitlab/WorkItems::Statuses::Custom::Status/1"
+          >
+            <svg
+              class="gl-fill-current gl-mr-2 s12"
+              style="color: #737278;"
+            >
+              <use
+                xlink:href="undefined#status-waiting"
+              />
+            </svg>
+            <span>
+              To do
+            </span>
+          </li>
+        `);
+      });
+
+      it.each`
+        xssPayload                                           | escapedPayload
+        ${'<script>alert(1)</script>'}                       | ${'&lt;script&gt;alert(1)&lt;/script&gt;'}
+        ${'%3Cscript%3E alert(1) %3C%2Fscript%3E'}           | ${'&lt;script&gt; alert(1) &lt;/script&gt;'}
+        ${'%253Cscript%253E alert(1) %253C%252Fscript%253E'} | ${'&lt;script&gt; alert(1) &lt;/script&gt;'}
+      `('escapes name correctly for "$xssPayload"', ({ xssPayload, escapedPayload }) => {
+        // eslint-disable-next-line jest/no-interpolation-in-snapshots
+        expect(templateFunction({ ...mockStatus, name: xssPayload })).toMatchInlineSnapshot(`
+          <li
+            data-id="gid://gitlab/WorkItems::Statuses::Custom::Status/1"
+          >
+            <svg
+              class="gl-fill-current gl-mr-2 s12"
+              style="color: #737278;"
+            >
+              <use
+                xlink:href="undefined#status-waiting"
+              />
+            </svg>
+            <span>
+              ${escapedPayload}
+            </span>
+          </li>
+        `);
+      });
+    });
   });
 });

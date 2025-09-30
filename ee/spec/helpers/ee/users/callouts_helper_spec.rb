@@ -157,6 +157,7 @@ RSpec.describe EE::Users::CalloutsHelper do
 
     before do
       allow(helper).to receive(:current_user).and_return(user)
+      stub_ee_application_setting(enforce_pipl_compliance: true)
       allow(ComplianceManagement::Pipl).to receive(:user_subject_to_pipl?).and_return(true)
     end
 
@@ -265,24 +266,10 @@ RSpec.describe EE::Users::CalloutsHelper do
           create(:compromised_password_detection, user: user, resolved_at: resolved_at)
         end
 
-        context 'when notify_compromised_passwords is enabled' do
-          before do
-            stub_feature_flags(notify_compromised_passwords: true)
-          end
+        it_behaves_like 'alert shows'
 
-          it_behaves_like 'alert shows'
-
-          context 'when the compromised password detection is resolved' do
-            let(:resolved_at) { 1.day.ago }
-
-            it_behaves_like 'alert does not show'
-          end
-        end
-
-        context 'when notify_compromised_passwords is disabled' do
-          before do
-            stub_feature_flags(notify_compromised_passwords: false)
-          end
+        context 'when the compromised password detection is resolved' do
+          let(:resolved_at) { 1.day.ago }
 
           it_behaves_like 'alert does not show'
         end
@@ -373,97 +360,30 @@ RSpec.describe EE::Users::CalloutsHelper do
     end
   end
 
-  describe '.show_enable_duo_banner_sm?', :do_not_mock_admin_mode_setting do
-    let_it_be(:admin) { create(:user, :admin) }
+  describe '.show_explore_duo_core_banner?' do
     let_it_be(:user) { create(:user) }
-    let(:release_date) { EE::Users::CalloutsHelper::DUO_CORE_RELEASE_DATE }
-    let(:day_before) { EE::Users::CalloutsHelper::DUO_CORE_RELEASE_DATE.prev_day }
+    let(:merge_request) { create(:merge_request) }
 
-    subject(:should_show_banner) { helper.show_enable_duo_banner_sm?('callouts_feature_name') }
+    subject { helper.show_explore_duo_core_banner?(merge_request) }
 
-    where(:saas, :date, :show_enable_duo_banner_sm_enabled, :current_user, :license_plan, :trial, :duo_core_features_enabled, :amazon_q_enabled, :user_dismissed, :expected_result) do
-      false | ref(:release_date) | true  | ref(:admin) | License::ULTIMATE_PLAN | false | nil   | false | false | true
-      false | ref(:release_date) | true  | ref(:admin) | License::ULTIMATE_PLAN | false | nil   | false | true  | false
-      false | ref(:release_date) | true  | ref(:admin) | License::ULTIMATE_PLAN | false | nil   | true  | false | false
-      false | ref(:release_date) | true  | ref(:admin) | License::ULTIMATE_PLAN | false | true  | false | false | false
-      false | ref(:release_date) | true  | ref(:admin) | License::ULTIMATE_PLAN | false | false | false | false | false
-      false | ref(:release_date) | true  | ref(:admin) | License::ULTIMATE_PLAN | true  | nil   | false | false | false
-      false | ref(:release_date) | true  | ref(:admin) | License::STARTER_PLAN  | false | nil   | false | false | false
-      false | ref(:release_date) | true  | ref(:user)  | License::ULTIMATE_PLAN | false | nil   | false | false | false
-      false | ref(:release_date) | false | ref(:admin) | License::ULTIMATE_PLAN | false | nil   | false | false | false
-      false | ref(:day_before)   | true  | ref(:admin) | License::ULTIMATE_PLAN | false | nil   | false | false | false
-      true  | ref(:release_date) | true  | ref(:admin) | License::ULTIMATE_PLAN | false | nil   | false | false | false
+    where(:is_assignee, :user_can_access_duo_chat_via_duo_core, :user_dismissed, :expected_result) do
+      true | true | false | true
+      false | true | false | false
+      true | true | true | false
+      true | false | false | false
     end
 
     with_them do
       before do
-        stub_saas_features(gitlab_duo_saas_only: saas)
-        stub_feature_flags(show_enable_duo_banner_sm: show_enable_duo_banner_sm_enabled)
-        allow(helper).to receive(:current_user).and_return(current_user)
-
-        create(:license, plan: license_plan, trial: trial)
-        ::Ai::Setting.instance.update!(duo_core_features_enabled: duo_core_features_enabled)
-
-        allow(::Ai::AmazonQ).to receive(:enabled?).and_return(amazon_q_enabled)
-        allow(helper).to receive(:user_dismissed?).with('callouts_feature_name') { user_dismissed }
+        allow(helper).to receive(:current_user).and_return(user)
+        merge_request.update!(assignees: [user]) if is_assignee
+        allow(helper).to receive(:user_dismissed?).with(::Users::CalloutsHelper::EXPLORE_DUO_CORE_BANNER) { user_dismissed }
+        allow(user).to receive(:allowed_to_use).with(:duo_chat).and_return(
+          instance_double(Ai::UserAuthorizable::Response, authorized_by_duo_core: user_can_access_duo_chat_via_duo_core)
+        )
       end
 
-      it 'returns the expected result' do
-        travel_to(date) do
-          expect(should_show_banner).to be(expected_result)
-        end
-      end
-    end
-  end
-
-  describe '.show_explore_duo_core_banner?' do
-    let_it_be(:user) { create(:user) }
-    let_it_be(:group) { create(:group) }
-    let(:merge_request) { create(:merge_request) }
-
-    subject { helper.show_explore_duo_core_banner?(merge_request, group) }
-
-    before_all do
-      group.add_developer(user)
-    end
-
-    before do
-      allow(helper).to receive(:current_user).and_return(user)
-      merge_request.update!(assignees: [user]) if is_assignee
-      allow(helper).to receive(:user_dismissed?).with(::Users::CalloutsHelper::EXPLORE_DUO_CORE_BANNER) { user_dismissed }
-    end
-
-    context 'with saas', :saas do
-      where(:is_assignee, :user_can_access_duo_core, :user_dismissed, :expected_result) do
-        true  | true  | false | true
-        false | true  | false | false
-        true  | false | false | false
-        true  | true  | true  | false
-      end
-
-      with_them do
-        before do
-          allow(user).to receive(:can?).with(:access_duo_core_features, group).and_return(user_can_access_duo_core)
-        end
-
-        it { is_expected.to be expected_result }
-      end
-    end
-
-    context 'with self-managed' do
-      where(:is_assignee, :user_can_access_duo_core, :user_dismissed, :expected_result) do
-        true | true | false | true
-        false | true | false | false
-        true | true | true | false
-      end
-
-      with_them do
-        before do
-          allow(user).to receive(:can?).with(:access_duo_core_features).and_return(user_can_access_duo_core)
-        end
-
-        it { is_expected.to be expected_result }
-      end
+      it { is_expected.to be expected_result }
     end
   end
 
@@ -500,6 +420,34 @@ RSpec.describe EE::Users::CalloutsHelper do
       it 'renders the callout' do
         expect(helper).to receive(:render).with('shared/product_usage_data_collection_changes_callout')
         render_callout
+      end
+    end
+  end
+
+  describe '.render_default_duo_namespace_required_alert?', :do_not_mock_admin_mode_setting do
+    let_it_be(:user) { create(:user) }
+
+    before do
+      allow(helper).to receive(:current_user).and_return(user)
+    end
+
+    context 'when a default duo namespace is not required' do
+      before do
+        allow(Ai::ModelSelection::DefaultDuoNamespaceService).to receive_message_chain(:new, :default_duo_namespace_required?).and_return(false)
+      end
+
+      it 'returns false' do
+        expect(helper.render_default_duo_namespace_required_alert?).to be(false)
+      end
+    end
+
+    context 'when a default duo namespace is required' do
+      before do
+        allow(Ai::ModelSelection::DefaultDuoNamespaceService).to receive_message_chain(:new, :default_duo_namespace_required?).and_return(true)
+      end
+
+      it 'returns true' do
+        expect(helper.render_default_duo_namespace_required_alert?).to be(true)
       end
     end
   end

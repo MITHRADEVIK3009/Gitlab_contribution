@@ -9,6 +9,10 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
   include RemoteDevelopment::IntegrationSpecHelpers
   include_context "with remote development shared fixtures"
 
+  let(:agentw_token) { "" }
+  let(:agentw_observability_listen_address) { create_constants_module::AGENTW_OBSERVABILITY_LISTEN_ADDRESS }
+  let(:agentw_token_file_path) { create_constants_module::AGENTW_TOKEN_FILE_PATH }
+  let(:gitlab_kas_external_url) { RemoteDevelopment::Settings.get_single_setting(:gitlab_kas_external_url) }
   let(:token_file_name) { create_constants_module::TOKEN_FILE_NAME }
   let(:token_file_path) { create_constants_module::TOKEN_FILE_PATH }
   let(:git_credential_store_script) { files_module::GIT_CREDENTIAL_STORE_SCRIPT }
@@ -26,7 +30,6 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
   let(:jwt_secret) { SecureRandom.random_bytes(Gitlab::Kas::SECRET_LENGTH) }
   let(:agent_token) { create(:cluster_agent_token, agent: agent) }
 
-  let(:gitlab_workspaces_proxy_namespace) { "gitlab-workspaces" }
   let(:dns_zone) { "integration-spec-workspaces.localdev.me" }
   let(:workspaces_per_user_quota) { 20 }
   let(:workspaces_quota) { 100 }
@@ -35,16 +38,18 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
   let(:common_parent_namespace_name) { "common-parent-group" }
   let(:common_parent_namespace) { create(:group, name: common_parent_namespace_name, owners: agent_admin_user) }
   let(:common_organization) { common_parent_namespace.organization }
+  let(:organization_user) { create(:user, organization: common_organization) }
+
   let(:agent_project_namespace) do
     create(:group, name: "agent-project-group", parent: common_parent_namespace)
   end
 
-  let(:workspace_project_namespace_name) { "workspace-project-group" }
+  let(:workspace_project_namespace_name) { "project-group" }
   let(:workspace_project_namespace) do
     create(:group, name: workspace_project_namespace_name, parent: common_parent_namespace)
   end
 
-  let(:workspace_project_name) { "workspace-project" }
+  let(:workspace_project_name) { "project" }
   let(:workspace_namespace_path) { "#{common_parent_namespace_name}/#{workspace_project_namespace_name}" }
   let(:project_ref) { "master" }
   let(:devfile_path) { ".devfile.yaml" }
@@ -75,10 +80,36 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
   let(:user_defined_commands) do
     [
       {
+        id: "db-component-command-with-working-dir",
+        exec: {
+          component: "database-container",
+          commandLine: "echo 'executes postStart command in the specified workingDir'",
+          workingDir: "test-dir",
+          hotReloadCapable: false
+        }
+      },
+      {
+        id: "db-component-command-without-working-dir",
+        exec: {
+          component: "database-container",
+          commandLine: "echo 'executes postStart command in the the container's default WORKDIR'",
+          hotReloadCapable: false
+        }
+      },
+      {
+        id: "main-component-command-without-working-dir",
+        exec: {
+          component: "tooling-container",
+          commandLine: "echo 'executes postStart command in the projects/project_path directory'",
+          hotReloadCapable: false
+        }
+      },
+      {
         id: "user-defined-command",
         exec: {
           component: "tooling-container",
-          commandLine: "echo 'user-defined postStart command'",
+          commandLine: "echo 'executes postStart command in the specified workingDir'",
+          workingDir: "test-dir",
           hotReloadCapable: false
         }
       }
@@ -112,7 +143,7 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
   let(:workspace_project) do
     files = { devfile_path => devfile_yaml }
     create(:project, :in_group, :custom_repo, path: workspace_project_name, files: files,
-      namespace: workspace_project_namespace, developers: user)
+      namespace: workspace_project_namespace, developers: [user, organization_user])
   end
 
   let(:image_pull_secrets) { [{ name: 'secret-name', namespace: 'secret-namespace' }] }
@@ -138,8 +169,9 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
   end
 
   # @param [String] random_string
+  # @param [User, QA::Resource::User] user
   # @return [Array]
-  def expected_internal_variables(random_string:)
+  def expected_internal_variables(random_string:, user:)
     # rubocop:disable Layout/LineLength -- keep them on one line for easier readability and editability
     [
       { key: "GL_WORKSPACE_LOGS_DIR", type: :environment, value: workspace_operations_constants_module::WORKSPACE_LOGS_DIR },
@@ -151,16 +183,134 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
       { key: "GIT_CONFIG_KEY_1", type: :environment, value: "user.name" },
       { key: "GIT_CONFIG_KEY_2", type: :environment, value: "user.email" },
       { key: "GIT_CONFIG_VALUE_0", type: :environment, value: git_credential_store_script_file_path },
-      { key: "GIT_CONFIG_VALUE_1", type: :environment, value: "Workspaces User" },
-      { key: "GIT_CONFIG_VALUE_2", type: :environment, value: "workspaces-user@example.org" },
+      { key: "GIT_CONFIG_VALUE_1", type: :environment, value: user.name },
+      { key: "GIT_CONFIG_VALUE_2", type: :environment, value: user.email },
+      { key: "gl_agentw_token", type: :file, value: agentw_token },
+      { key: "GL_AGENTW_TOKEN_FILE_PATH", type: :environment, value: agentw_token_file_path },
+      { key: "GL_AGENTW_OBSERVABILITY_LISTEN_ADDRESS", type: :environment, value: agentw_observability_listen_address },
+      { key: "GL_GITLAB_AGENT_SERVER_ADDRESS", type: :environment, value: gitlab_kas_external_url },
       { key: "GL_VSCODE_EXTENSION_MARKETPLACE_ITEM_URL", type: :environment, value: "https://open-vsx.org/vscode/item" },
       { key: "GL_VSCODE_EXTENSION_MARKETPLACE_RESOURCE_URL_TEMPLATE", type: :environment, value: "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{versionRaw}/{path}" },
       { key: "GL_VSCODE_EXTENSION_MARKETPLACE_SERVICE_URL", type: :environment, value: "https://open-vsx.org/vscode/gallery" },
-      { key: "GL_WORKSPACE_DOMAIN_TEMPLATE", type: :environment, value: "${PORT}-workspace-#{agent.id}-#{user.id}-#{random_string}.#{dns_zone}" },
+      { key: "GL_WORKSPACE_DOMAIN_TEMPLATE", type: :environment, value: "${PORT}-#{random_string}.#{dns_zone}" },
       { key: "GITLAB_WORKFLOW_INSTANCE_URL", type: :environment, value: Gitlab::Routing.url_helpers.root_url },
       { key: "GITLAB_WORKFLOW_TOKEN_FILE", type: :environment, value: token_file_path }
     ]
     # rubocop:enable Layout/LineLength
+  end
+
+  # @return [String]
+  def kas_jwt_token
+    JWT.encode(
+      { "iss" => Gitlab::Kas::JWT_ISSUER, 'aud' => Gitlab::Kas::JWT_AUDIENCE },
+      Gitlab::Kas.secret,
+      "HS256"
+    )
+  end
+
+  # @return [void]
+  def do_get_internal_agents_agentw_server_config
+    # Perform an /internal/agents/agentw/server_config GET which will cause a workspaces oauth application to be created
+
+    params = {} # No params currently for this endpoint
+
+    agent_token_headers = {
+      Gitlab::Kas::INTERNAL_API_KAS_REQUEST_HEADER => kas_jwt_token
+    }
+    server_config_url = api("/internal/agents/agentw/server_config")
+
+    allow_next_instance_of(Grape::Request) do |request|
+      allow(request).to receive(:remote_ip).and_return("1.1.1.1")
+    end
+
+    get server_config_url, params: params, headers: agent_token_headers, as: :json
+
+    expect(response).to have_gitlab_http_status(:ok)
+
+    expect(::Gitlab::CurrentSettings.current_application_settings.workspaces_oauth_application).not_to be_nil
+
+    workspaces_oauth_application =
+      ::Gitlab::CurrentSettings.current_application_settings.workspaces_oauth_application || raise
+
+    generator_module = RemoteDevelopment::WorkspacesServerOperations::ServerConfig::OauthApplicationAttributesGenerator
+    expect(json_response.symbolize_keys).to eq(
+      {
+        api_external_url:
+          workspaces_oauth_application.redirect_uri.gsub("/#{generator_module::OAUTH_REDIRECT_URI_PATH_SEGMENT}", ""),
+        oauth_client_id: workspaces_oauth_application.uid,
+        oauth_redirect_url: workspaces_oauth_application.redirect_uri
+      }
+    )
+
+    nil
+  end
+
+  # @param [RemoteDevelopment::Workspace] workspace
+  # @return [void]
+  def do_get_internal_agents_agentw_agent_info(workspace:)
+    # Perform an /internal/agents/agentw/agent_info GET which will authenticate with the workspace_token
+    # and return the workspace's id.
+
+    workspace_token_string = workspace.workspace_token.token
+    expect(workspace_token_string).to match(/#{::RemoteDevelopment::WorkspaceToken::TOKEN_PREFIX}.+/o)
+
+    params = {} # No params currently for this endpoint
+
+    headers = {
+      Gitlab::Kas::INTERNAL_API_KAS_REQUEST_HEADER => kas_jwt_token,
+      Gitlab::Kas::INTERNAL_API_AGENT_REQUEST_HEADER => workspace_token_string
+    }
+    agent_info_url = api("/internal/agents/agentw/agent_info")
+
+    get agent_info_url, params: params, headers: headers, as: :json
+
+    expect(response).to have_gitlab_http_status(:ok)
+
+    expect(json_response.symbolize_keys).to eq(
+      {
+        workspace_id: workspace.id
+      }
+    )
+
+    nil
+  end
+
+  # @param [RemoteDevelopment::Workspace] workspace
+  # @param [User] user
+  # @return [void]
+  def do_get_internal_agents_agentw_authorize_user_access(workspace:, user:)
+    # Perform an /internal/agents/agentw/authorize_user_access GET which will check if the user
+    # is authorized to access the workspace based on the workspace host and user ID.
+
+    # Extract the host from the workspace URL instead of manually constructing it
+    workspace_host = URI.parse(workspace.url).host
+
+    params = {
+      workspace_host: workspace_host,
+      user_id: user.id
+    }
+
+    headers = {
+      Gitlab::Kas::INTERNAL_API_KAS_REQUEST_HEADER => kas_jwt_token
+    }
+    authorize_user_access_url = api("/internal/agents/agentw/authorize_user_access")
+
+    get authorize_user_access_url, params: params, headers: headers
+
+    expect(response).to have_gitlab_http_status(:ok)
+
+    expected_status = ::RemoteDevelopment::WorkspacesServerOperations::AuthorizeUserAccess::Status::AUTHORIZED
+    expect(json_response).to eq(
+      {
+        "status" => expected_status,
+        "info" => {
+          "port" => ::RemoteDevelopment::WorkspaceOperations::Create::CreateConstants::WORKSPACE_EDITOR_PORT.to_s,
+          "workspace_id" => workspace.id
+        }
+      }
+    )
+
+    nil
   end
 
   # @return [void]
@@ -173,14 +323,9 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
       agent_config: agent_config_file_hash
     }
 
-    jwt_token = JWT.encode(
-      { "iss" => Gitlab::Kas::JWT_ISSUER, 'aud' => Gitlab::Kas::JWT_AUDIENCE },
-      Gitlab::Kas.secret,
-      "HS256"
-    )
     agent_token_headers = {
-      "Authorization" => "Bearer #{agent_token.token}",
-      Gitlab::Kas::INTERNAL_API_KAS_REQUEST_HEADER => jwt_token
+      Gitlab::Kas::INTERNAL_API_AGENT_REQUEST_HEADER => agent_token.token,
+      Gitlab::Kas::INTERNAL_API_KAS_REQUEST_HEADER => kas_jwt_token
     }
     agent_configuration_url = api("/internal/kubernetes/agent_configuration", personal_access_token: agent_token)
 
@@ -190,7 +335,7 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
     # it only returns 204 No Content.
     expect(response).to have_gitlab_http_status(:no_content)
 
-    workspaces_agent_config = RemoteDevelopment::WorkspacesAgentConfig.find_by_cluster_agent_id(agent.id)
+    workspaces_agent_config = RemoteDevelopment::WorkspacesAgentConfig.find_by_cluster_agent_id!(agent.id)
 
     # Get the agent config via the GraphQL API to verify it was created correctly
     get_graphql(namespace_agents_config_query, current_user: agent_admin_user)
@@ -262,10 +407,17 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
   end
 
   # rubocop:disable Metrics/AbcSize -- We want this to stay a single method
-  # @param [String] random_string
+  # @param [Array<String>] workspace_name_parts
+  # @param [User, QA::Resource::User] user
   # @return [RemoteDevelopment::Workspace]
-  def do_create_workspace(random_string:)
-    allow(SecureRandom).to receive(:alphanumeric) { random_string }
+  def do_create_workspace(workspace_name_parts:, user:)
+    allow(FFaker::Food).to receive(:fruit).and_return(workspace_name_parts[0])
+    allow(FFaker::AnimalUS).to receive(:common_name).and_return(workspace_name_parts[1])
+    allow(FFaker::Color).to receive(:name).and_return(workspace_name_parts[2])
+
+    random_string = workspace_name_parts
+                      .map { |name_segment| name_segment.parameterize(separator: "") }
+                      .join("-").parameterize.downcase
 
     # FETCH THE AGENT CONFIG VIA THE GRAPHQL API, SO WE CAN USE ITS VALUES WHEN CREATING WORKSPACE
     cluster_agent_gid = "gid://gitlab/Clusters::Agent/#{agent.id}"
@@ -277,7 +429,7 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
     )
 
     workspace_gid = create_mutation_response.fetch("workspace").fetch("id")
-    workspace_id = GitlabSchema.parse_gid(workspace_gid, expected_type: ::RemoteDevelopment::Workspace).model_id
+    workspace_id = GitlabSchema.parse_gid(workspace_gid, expected_type: ::RemoteDevelopment::Workspace)&.model_id
     workspace = ::RemoteDevelopment::Workspace.find(workspace_id)
 
     # NOTE: Where possible, avoid explicit assertions here and replace them with assertions on the
@@ -287,9 +439,9 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
     expect(workspace.agent).to eq(agent)
     # noinspection RubyResolve
     expect(workspace.desired_state_updated_at).to eq(Time.current)
-    expect(workspace.name).to eq("workspace-#{agent.id}-#{user.id}-#{random_string}")
+    expect(workspace.name).to eq(random_string)
     namespace_prefix = create_constants_module::NAMESPACE_PREFIX
-    expect(workspace.namespace).to eq("#{namespace_prefix}-#{agent.id}-#{user.id}-#{random_string}")
+    expect(workspace.namespace).to eq("#{namespace_prefix}-#{random_string}")
     expect(workspace.url).to eq(URI::HTTPS.build({
       host: "#{create_constants_module::WORKSPACE_EDITOR_PORT}-#{workspace.name}.#{dns_zone}",
       path: "/",
@@ -304,7 +456,7 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
     expect(actual_processed_devfile).to eq(expected_processed_devfile)
 
     all_expected_vars =
-      (expected_internal_variables(random_string: random_string) + user_provided_variables)
+      (expected_internal_variables(random_string: random_string, user: user) + user_provided_variables)
         .sort_by { |v| v[:key] }
 
     # NOTE: We convert the actual records into hashes and sort them as a hash rather than ordering in
@@ -332,7 +484,8 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
     expect(expected_without_regexes).to match(actual_without_regexes)
 
     expected_gl_token_value =
-      expected_internal_variables(random_string: random_string).find { |var| var[:key] == token_file_name }[:value]
+      expected_internal_variables(random_string: random_string,
+        user: user).find { |var| var[:key] == token_file_name }[:value]
     actual_gl_token_value = all_actual_vars.find { |var| var[:key] == token_file_name }[:value]
     expect(actual_gl_token_value).to match(expected_gl_token_value)
 
@@ -399,7 +552,7 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
 
   # @param [Symbol] name
   # @param [Hash] input
-  # @param [User] user
+  # @param [User, QA::Resource::User] user
   # @return [Hash]
   def do_graphql_mutation_post(name:, input:, user:)
     mutation = graphql_mutation(name, input)
@@ -416,14 +569,9 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
   def do_reconcile_post(params:, agent_token:)
     # Custom logic to perform the reconcile post for a _REQUEST_ spec
 
-    jwt_token = JWT.encode(
-      { "iss" => Gitlab::Kas::JWT_ISSUER, 'aud' => Gitlab::Kas::JWT_AUDIENCE },
-      Gitlab::Kas.secret,
-      "HS256"
-    )
     agent_token_headers = {
-      "Authorization" => "Bearer #{agent_token.token}",
-      Gitlab::Kas::INTERNAL_API_KAS_REQUEST_HEADER => jwt_token
+      Gitlab::Kas::INTERNAL_API_AGENT_REQUEST_HEADER => agent_token.token,
+      Gitlab::Kas::INTERNAL_API_KAS_REQUEST_HEADER => kas_jwt_token
     }
     reconcile_url = api("/internal/kubernetes/modules/remote_development/reconcile", personal_access_token: agent_token)
 
@@ -443,14 +591,17 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
     end
 
     it "successfully exercises the full lifecycle of a workspace", :unlimited_max_formatted_output_length do # rubocop:disable RSpec/NoExpectationExample -- the expectations are in the called methods
-      # CREATE THE MAPPING VIA GRAPHQL API, SO WE HAVE PROPER AUTHORIZATION
+      # KAS INTERNAL REQUEST: CREATE THE WORKSPACES OAUTH APP AND GET THE AGENTW SERVER CONFIG VIA REST API
+      do_get_internal_agents_agentw_server_config
+
+      # CREATE THE NamespaceClusterAgentMapping VIA GRAPHQL API
       do_create_namespace_mapping
 
-      # CREATE THE WorkspacesAgentConfig VIA GRAPHQL API
+      # CREATE THE WorkspacesAgentConfig VIA REST and GRAPHQL APIs
       do_create_workspaces_agent_config
 
       # CREATE WORKSPACE VIA GRAPHQL API
-      workspace = do_create_workspace(random_string: "abcdef")
+      workspace = do_create_workspace(workspace_name_parts: %w[Date Butterfly Darkturquoise], user: user)
 
       additional_args_for_expected_config_to_apply =
         build_additional_args_for_expected_config_to_apply_yaml_stream(
@@ -461,6 +612,12 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
           image_pull_secrets: image_pull_secrets,
           user_defined_commands: user_defined_commands
         )
+
+      # AGENTW INTERNAL REQUEST: GET THE AGENTW AGENT INFO VIA REST API
+      do_get_internal_agents_agentw_agent_info(workspace: workspace)
+
+      # KAS INTERNAL REQUEST: AUTHORIZE USER ACCESS VIA REST API
+      do_get_internal_agents_agentw_authorize_user_access(workspace: workspace, user: user)
 
       # SIMULATE RECONCILE RESPONSE TO AGENTK SENDING NEW WORKSPACE
       simulate_first_poll(
@@ -589,8 +746,8 @@ RSpec.describe "Full workspaces integration request spec", :freeze_time, feature
       do_delete_namespace_mapping
       do_create_org_mapping
 
-      # CREATE A NEW WORKSPACE WITH THE ORGANIZATION MAPPING
-      do_create_workspace(random_string: "ghijkl")
+      # CREATE A NEW WORKSPACE WITH THE ORGANIZATION MAPPING WITH MINIMUM USER PRIVILEGES
+      do_create_workspace(workspace_name_parts: ["Peach", "Blue Whale", "Red"], user: organization_user)
     end
   end
 

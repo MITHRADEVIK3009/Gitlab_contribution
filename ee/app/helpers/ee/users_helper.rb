@@ -7,9 +7,10 @@ module EE
     override :display_public_email?
     def display_public_email?(user)
       return false if user.public_email.blank?
-      return true unless user.provisioned_by_group
 
-      !::Feature.enabled?(:hide_public_email_on_profile, user.provisioned_by_group)
+      return false if user.enterprise_user? && user.enterprise_group&.hide_email_on_profile?
+
+      true
     end
 
     override :impersonation_tokens_enabled?
@@ -27,9 +28,9 @@ module EE
     def user_badges_in_admin_section(user)
       super(user).tap do |badges|
         badges << { text: s_('AdminUsers|Auditor'), variant: 'neutral' } if user.auditor?
-        badges << { text: user.member_role.name, variant: 'info', icon: 'admin' } if user.member_role
+        badges << { text: user.member_role.name, variant: 'info', icon: 'admin' } if has_admin_role?(user)
 
-        if !::Gitlab.com? && user.using_license_seat?
+        if !::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions) && user.using_license_seat?
           it_s_you_index = badges.index { |badge| badge[:text] == "It's you!" } || -1
 
           badges.insert(it_s_you_index, { text: s_('AdminUsers|Is using seat'), variant: 'neutral' })
@@ -39,7 +40,7 @@ module EE
 
     def trials_allowed?(user)
       return false unless user
-      return false unless ::Gitlab::CurrentSettings.should_check_namespace_plan?
+      return false unless ::Gitlab::Saas.feature_available?(:subscriptions_trials)
 
       Rails.cache.fetch(['users', user.id, 'trials_allowed?'], expires_in: 10.minutes) do
         !user.belongs_to_paid_namespace? && user.owns_group_without_trial?
@@ -67,6 +68,11 @@ module EE
           end
       end
       user_enterprise_group + user_enterprise_associated
+    end
+
+    def has_admin_role?(user)
+      License.feature_available?(:custom_roles) && ::Feature.enabled?(:custom_admin_roles,
+        :instance) && user.member_role
     end
 
     private

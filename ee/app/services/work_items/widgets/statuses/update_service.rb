@@ -4,26 +4,47 @@ module WorkItems
   module Widgets
     module Statuses
       class UpdateService
-        def initialize(work_item, current_user, status)
+        include Gitlab::InternalEventsTracking
+
+        def initialize(work_item, current_user, status = :default)
           @work_item = ensure_work_item(work_item)
           @current_user = current_user
-          @status = status
+
+          if status == :default
+            @auto_transition = true
+            @status = lifecycle&.default_status_for_work_item(@work_item)
+          else
+            @auto_transition = false
+            @status = status
+          end
         end
 
         def execute
-          return unless feature_available? && work_item.get_widget(:status) && has_correct_type?
+          return unless status_in_lifecycle?
           return if work_item.current_status&.status == status
 
           update_work_item_status
           create_system_note
+
+          return if @auto_transition
+
+          track_internal_event(
+            'change_work_item_status_value',
+            namespace: work_item.project&.namespace || work_item.namespace,
+            project: work_item.project,
+            user: current_user,
+            additional_properties: {
+              label: status.category.to_s
+            }
+          )
         end
 
         private
 
         attr_reader :work_item, :current_user, :status
 
-        def has_correct_type?
-          status && lifecycle.has_status_id?(status.id)
+        def status_in_lifecycle?
+          status && lifecycle && lifecycle.has_status_id?(status.id)
         end
 
         def lifecycle
@@ -46,10 +67,6 @@ module WorkItems
             container: work_item.namespace,
             author: current_user
           ).change_work_item_status(work_item.current_status.status)
-        end
-
-        def feature_available?
-          root_ancestor&.try(:work_item_status_feature_available?)
         end
 
         def root_ancestor

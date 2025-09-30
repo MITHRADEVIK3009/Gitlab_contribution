@@ -600,6 +600,12 @@ export const pipelineSecurityReportFinding = {
     },
     presentOnDefaultBranch: true,
   },
+  findingTokenStatus: {
+    id: '123',
+    status: 'active',
+    createdAt: '2025-01-01T00:00:00Z',
+    updatedAt: '2025-01-02T00:00:00Z',
+  },
   userPermissions: {
     adminVulnerability: true,
     createIssue: true,
@@ -700,9 +706,23 @@ export const securityFindingCreateIssueMutationResponse = {
   },
 };
 
-export const securityFindingCreateExternalIssueMutationResponse = {
+export const vulnerabilityCreateExternalIssueMutationResponse = {
   data: {
     vulnerabilityExternalIssueLinkCreate: {
+      errors: [],
+      externalIssueLink: {
+        id: '1',
+        externalIssue: {
+          webUrl: 'https://jira.com/issue/1',
+        },
+      },
+    },
+  },
+};
+
+export const securityFindingCreateExternalIssueMutationResponse = {
+  data: {
+    securityFindingExternalIssueLinkCreate: {
       errors: [],
       externalIssueLink: {
         id: '1',

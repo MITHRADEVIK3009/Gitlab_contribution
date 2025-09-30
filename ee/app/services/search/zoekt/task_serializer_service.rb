@@ -59,7 +59,9 @@ module Search
           Parallelism: ::Gitlab::CurrentSettings.zoekt_indexing_parallelism,
           Timeout: "#{::Search::Zoekt::Settings.indexing_timeout.to_i}s",
           FileCountLimit: ::Gitlab::CurrentSettings.zoekt_maximum_files,
+          MissingRepo: ::Search::Zoekt.missing_repo?(project),
           Metadata: {
+            project_id: project.id,
             traversal_ids: project.namespace_ancestry,
             visibility_level: project.visibility_level,
             repository_access_level: project.repository_access_level,
@@ -85,7 +87,8 @@ module Search
         project = namespace&.project
 
         gitaly_payload(project).merge(
-          NamespaceId: namespace.id,
+          NamespaceId: namespace&.id,
+          RepoId: project&.id,
           Callback: { name: 'index_graph', payload: { task_id: task.id, service_type: :knowledge_graph } },
           Timeout: "#{KNOWLEDGE_GRAPH_INDEXING_TIMEOUT_S}s"
         )
@@ -99,6 +102,8 @@ module Search
       end
 
       def gitaly_payload(project)
+        return {} if ::Search::Zoekt.missing_repo?(project)
+
         repository_storage = project.repository_storage
         connection_info = Gitlab::GitalyClient.connection_data(repository_storage)
         repository_path = "#{project.repository.disk_path}.git"

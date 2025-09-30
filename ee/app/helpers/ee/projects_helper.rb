@@ -16,7 +16,6 @@ module EE
       super.merge({
         requirementsAccessLevel: project.requirements_access_level,
         cveIdRequestEnabled: project.public? && project.project_setting.cve_id_request_enabled?,
-        duoFeaturesEnabled: project.project_setting.duo_features_enabled?,
         sppRepositoryPipelineAccess: project.project_setting.spp_repository_pipeline_access
       })
     end
@@ -29,19 +28,31 @@ module EE
     override :project_permissions_panel_data
     def project_permissions_panel_data(project)
       super.merge({
-        canManageSecretManager: ::Feature.enabled?(:ci_tanukey_ui, project) &&
-          can?(current_user, :admin_project_secrets_manager, project),
-        isSecretsManagerAvailable: project.licensed_feature_available?(:native_secrets_management),
+        canManageSecretsManager: can?(current_user, :admin_project_secrets_manager, project),
+        isSecretsManagerAvailable: project.licensed_feature_available?(:native_secrets_management) &&
+          ::Feature.enabled?(:secrets_manager, project),
         requirementsAvailable: project.feature_available?(:requirements),
-        licensedAiFeaturesAvailable: project.licensed_ai_features_available?,
-        amazonQAvailable: Ai::AmazonQ.connected?,
-        amazonQAutoReviewEnabled: project.amazon_q_integration&.auto_review_enabled.present?,
-        duoFeaturesLocked: project.project_setting.duo_features_enabled_locked?,
         requestCveAvailable: ::Gitlab.com?,
         cveIdRequestHelpPath: help_page_path('user/application_security/cve_id_request.md'),
         sppRepositoryPipelineAccessLocked: project.project_setting.spp_repository_pipeline_access_locked?,
         policySettingsAvailable: project.licensed_feature_available?(:security_orchestration_policies) &&
-          ::Security::OrchestrationPolicyConfiguration.policy_management_project?(project)
+          ::Security::OrchestrationPolicyConfiguration.policy_management_project?(project),
+        projectId: project.id
+      })
+    end
+
+    override :gitlab_duo_settings_data
+    def gitlab_duo_settings_data(project)
+      super.merge({
+        duoFeaturesEnabled: project.project_setting.duo_features_enabled?,
+        licensedAiFeaturesAvailable: project.licensed_ai_features_available?,
+        amazonQAvailable: Ai::AmazonQ.connected?,
+        amazonQAutoReviewEnabled: project.amazon_q_integration&.auto_review_enabled.present?,
+        duoFeaturesLocked: project.project_setting.duo_features_enabled_locked?,
+        duoContextExclusionSettings: project.project_setting.duo_context_exclusion_settings || {},
+        initialDuoRemoteFlowsAvailability: project.duo_remote_flows_enabled,
+        experimentFeaturesEnabled: project.root_ancestor.experiment_features_enabled || false,
+        paidDuoTier: paid_duo_tier_for_project(project)
       })
     end
 
@@ -204,6 +215,7 @@ module EE
         has_vulnerabilities: 'false',
         has_jira_vulnerabilities_integration_enabled: project.configured_to_create_issues_from_vulnerabilities?.to_s,
         empty_state_svg_path: image_path('illustrations/empty-state/empty-secure-md.svg'),
+        project_security_vulnerabilities_path: project_security_vulnerability_report_index_path(project),
         security_dashboard_empty_svg_path: image_path('illustrations/empty-state/empty-secure-md.svg'),
         no_vulnerabilities_svg_path: image_path('illustrations/empty-state/empty-search-md.svg'),
         project: { id: project.id, name: project.name },
@@ -230,7 +242,8 @@ module EE
           new_project_pipeline_path: new_project_pipeline_path(project),
           scanners: VulnerabilityScanners::ListService.new(project).execute.to_json,
           can_view_false_positive: can_view_false_positive?,
-          vulnerability_quota: vulnerability_quota_information(project)
+          vulnerability_quota: vulnerability_quota_information(project),
+          validity_checks_enabled: project&.security_setting&.validity_checks_enabled&.to_s || 'false'
         }
       )
     end
@@ -284,17 +297,6 @@ module EE
 
     def compliance_center_path(project)
       project_security_compliance_dashboard_path(project, vueroute: "frameworks")
-    end
-
-    def project_compliance_framework_app_data(project, can_edit)
-      group = project.root_ancestor
-      {
-        group_name: group.name,
-        group_path: group_path(group),
-        empty_state_svg_path: image_path('illustrations/welcome/ee_trial.svg')
-      }.tap do |data|
-        data[:add_framework_path] = "#{edit_group_path(group)}#js-compliance-frameworks-settings" if can_edit
-      end
     end
 
     def proxied_site
@@ -390,6 +392,19 @@ module EE
     end
 
     private
+
+    def paid_duo_tier_for_project(project)
+      namespace = project.root_ancestor
+
+      addon_names = ::GitlabSubscriptions::AddOnPurchase
+        .by_namespace(namespace)
+        .for_duo_add_ons
+        .active
+        .uniq_add_on_names
+
+      # Check if there are any duo add-ons that aren't duo_core
+      addon_names.any? { |name| name != 'duo_core' }
+    end
 
     def security_dashboard_pipeline_data(project)
       pipeline = project.latest_ingested_security_pipeline

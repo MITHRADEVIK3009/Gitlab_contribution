@@ -136,8 +136,8 @@ export default {
       v-gl-tooltip-directive.bottom="unidentifiedLicensesText"
       :title="unidentifiedLicensesText"
       href="#"
-      variant="muted"
-      class="align-baseline"
+      variant="neutral"
+      class="!gl-align-baseline"
       data-testid="license-badge"
     >
       {{ modalBadgeText }}

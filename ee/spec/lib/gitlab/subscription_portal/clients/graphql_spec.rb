@@ -462,8 +462,6 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
           query FilterEligibleNamespaces($customerUid: Int!, $namespaces: [GitlabNamespaceInput!]!, $planId: ID, $eligibleForPurchase: Boolean) {
             namespaceEligibility(customerUid: $customerUid, namespaces: $namespaces, planId: $planId, eligibleForPurchase: $eligibleForPurchase) {
               id
-              accountId: zuoraAccountId
-              subscription { name }
             }
           }
         GQL
@@ -842,11 +840,6 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
                 token
                 expiresAt
               }
-              availableServices {
-                name
-                serviceStartTime
-                bundledWith
-              }
               catalog
             }
           }
@@ -857,21 +850,6 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
     subject { client.get_cloud_connector_access_data(license_key) }
 
     context 'when the request is successful' do
-      let_it_be(:available_services) do
-        [
-          {
-            "name" => "code_suggestions",
-            "serviceStartTime" => "2024-02-15T00:00:00Z",
-            "bundledWith" => ['duo_pro']
-          },
-          {
-            "name" => "duo_chat",
-            "serviceStartTime" => nil,
-            "bundledWith" => ['duo_pro']
-          }
-        ]
-      end
-
       let_it_be(:catalog) do
         {
           "backend_services" => [
@@ -913,7 +891,6 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
                   'token' => token,
                   'expiresAt' => expires_at
                 },
-                'availableServices' => available_services,
                 'catalog' => catalog
               }
             }
@@ -922,8 +899,7 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
 
         expect(client).to receive(:http_post).with('graphql', headers, params).and_return(response)
 
-        expect(subject).to eq(success: true, token: token, expires_at: expires_at,
-          available_services: available_services, catalog: catalog)
+        expect(subject).to eq(success: true, token: token, expires_at: expires_at, catalog: catalog)
       end
     end
 
@@ -961,96 +937,5 @@ RSpec.describe Gitlab::SubscriptionPortal::Clients::Graphql, feature_category: :
     end
 
     include_examples 'connectivity problems calling the endpoint'
-  end
-
-  describe '#get_billing_account_details' do
-    let_it_be(:user) { create(:user) }
-    let(:jwt) { 'jwt token' }
-
-    let(:expected_query) do
-      <<~GQL
-        query getBillingAccount {
-          billingAccount {
-            zuoraAccountName
-          }
-        }
-      GQL
-    end
-
-    let(:headers) do
-      {
-        "Accept" => "application/json",
-        "Content-Type" => "application/json",
-        "Authorization" => "Bearer #{jwt}",
-        "User-Agent" => "GitLab/#{Gitlab::VERSION}"
-      }
-    end
-
-    before do
-      allow_next_instance_of(Gitlab::CustomersDot::Jwt) do |instance|
-        allow(instance).to receive(:encoded).and_return(jwt)
-      end
-    end
-
-    subject(:get_billing_account_details) { client.get_billing_account_details(user) }
-
-    context 'when the response is successful' do
-      it 'returns the billing account name' do
-        response = {
-          success: true,
-          data: {
-            'data' => {
-              'billingAccount' => {
-                'zuoraAccountName' => 'sample-account-name'
-              }
-            }
-          },
-          'errors' => []
-        }
-        expect(client).to receive(:http_post).with('graphql', headers, { query: expected_query }).and_return(response)
-
-        expect(subject).to eq(success: true,
-          billing_account_details: { "billingAccount" => { "zuoraAccountName" => "sample-account-name" } })
-      end
-    end
-
-    context 'when the response contains an error' do
-      it 'returns a failure response and logs the error' do
-        response = {
-          success: true,
-          data: {
-            "errors" => [
-              {
-                "message" => "You must be logged in to access this resource",
-                "locations" => [{ "line" => 2, "column" => 3 }],
-                "path" => ["billingAccount"],
-                "extensions" => { "errorAttributeMap" => { "base" => ["unauthenticated"] } }
-              }
-            ]
-          }
-        }
-
-        expect(client).to receive(:http_post).with('graphql', headers, { query: expected_query }).and_return(response)
-
-        error = {
-          "message" => "You must be logged in to access this resource",
-          "locations" => [{ "line" => 2, "column" => 3 }],
-          "path" => ["billingAccount"],
-          "extensions" => { "errorAttributeMap" => { "base" => ["unauthenticated"] } }
-        }
-        expect(subject).to eq(success: false, errors: [error])
-      end
-    end
-
-    context 'when there is a network connectivity error' do
-      it 'returns an error response' do
-        allow(client).to receive(:http_post).and_raise(HTTParty::Error)
-        expect(Gitlab::ErrorTracking).to receive(:log_exception).with(kind_of(HTTParty::Error))
-
-        request = client.get_billing_account_details(user)
-
-        expect(request).to eq({ success: false, errors: "CONNECTIVITY_ERROR" })
-      end
-    end
   end
 end

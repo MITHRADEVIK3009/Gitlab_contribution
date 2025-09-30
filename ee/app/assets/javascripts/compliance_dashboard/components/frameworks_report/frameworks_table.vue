@@ -48,7 +48,7 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
-  inject: ['adherenceV2Enabled', 'policyDisplayLimit'],
+  inject: ['policyDisplayLimit'],
   props: {
     groupPath: {
       type: String,
@@ -71,6 +71,11 @@ export default {
     isLoading: {
       type: Boolean,
       required: true,
+    },
+    namespaceId: {
+      type: String,
+      required: false,
+      default: null,
     },
   },
   data() {
@@ -101,10 +106,6 @@ export default {
       const omittedFields = [];
       if (this.projectPath || !this.isTopLevelGroup) {
         omittedFields.push('associatedProjects');
-      }
-
-      if (!this.adherenceV2Enabled) {
-        omittedFields.push('requirements');
       }
 
       return omittedFields.length === 0
@@ -226,7 +227,10 @@ export default {
         .join(',');
     },
     shouldDisableDeleteAction(framework) {
-      return framework.default || Boolean(this.getPoliciesList(framework).length);
+      const isInherited =
+        this.getIdFromGraphQLId(framework.namespaceId) !==
+        this.getIdFromGraphQLId(this.namespaceId);
+      return framework.default || Boolean(this.getPoliciesList(framework).length) || isInherited;
     },
     getDeleteActionTooltipTitle(framework) {
       if (this.shouldDisableDeleteAction(framework)) {
@@ -245,49 +249,64 @@ export default {
     lastVisiblePolicyIndex(requirements) {
       return Math.min(requirements.length, this.policyDisplayLimit) - 1;
     },
+    isFrameworkInherited(framework) {
+      if (!framework.namespaceId || !this.namespaceId) {
+        return false;
+      }
+      return (
+        this.getIdFromGraphQLId(framework.namespaceId) !== this.getIdFromGraphQLId(this.namespaceId)
+      );
+    },
   },
   fields: [
     {
       key: 'name',
       label: __('Frameworks'),
-      thClass: 'md:gl-max-w-26 !gl-align-middle',
-      tdClass: 'md:gl-max-w-26 !gl-align-middle gl-cursor-pointer',
+      thClass: '@md/panel:gl-max-w-26 !gl-align-middle',
+      tdClass: '@md/panel:gl-max-w-26 !gl-align-middle gl-cursor-pointer',
       sortable: true,
+    },
+    {
+      key: 'source',
+      label: __('Source'),
+      thClass: '@md/panel:gl-max-w-26 gl-whitespace-nowrap !gl-align-middle',
+      tdClass: '@md/panel:gl-max-w-26 !gl-align-middle gl-cursor-pointer',
+      sortable: false,
     },
     {
       key: 'requirements',
       label: __('Requirements'),
-      thClass: 'md:gl-max-w-26 gl-whitespace-nowrap !gl-align-middle',
-      tdClass: 'md:gl-max-w-26 !gl-align-middle gl-cursor-pointer',
+      thClass: '@md/panel:gl-max-w-26 gl-whitespace-nowrap !gl-align-middle',
+      tdClass: '@md/panel:gl-max-w-26 !gl-align-middle gl-cursor-pointer',
       sortable: false,
     },
     {
       key: 'associatedProjects',
       label: __('Associated projects'),
-      thClass: 'md:gl-max-w-26 gl-whitespace-nowrap !gl-align-middle',
-      tdClass: 'md:gl-max-w-26 !gl-align-middle gl-cursor-pointer',
+      thClass: '@md/panel:gl-max-w-26 gl-whitespace-nowrap !gl-align-middle',
+      tdClass: '@md/panel:gl-max-w-26 !gl-align-middle gl-cursor-pointer',
       sortable: false,
     },
     {
       key: 'policies',
       label: __('Policies'),
-      thClass: 'md:gl-max-w-26 gl-whitespace-nowrap !gl-align-middle',
-      tdClass: 'md:gl-max-w-26 !gl-align-middle gl-cursor-pointer',
+      thClass: '@md/panel:gl-max-w-26 gl-whitespace-nowrap !gl-align-middle',
+      tdClass: '@md/panel:gl-max-w-26 !gl-align-middle gl-cursor-pointer gl-break-words',
       sortable: false,
     },
     {
       key: 'updatedAt',
       label: __('Last updated'),
-      thClass: 'md:gl-max-w-26 gl-whitespace-nowrap !gl-align-middle',
-      tdClass: 'md:gl-max-w-26 !gl-align-middle gl-cursor-pointer',
+      thClass: '@md/panel:gl-max-w-26 gl-whitespace-nowrap !gl-align-middle',
+      tdClass: '@md/panel:gl-max-w-26 !gl-align-middle gl-cursor-pointer',
       sortable: true,
     },
     {
       key: 'action',
       label: __('Action'),
       thAlignRight: true,
-      thClass: 'md:gl-max-w-26 gl-whitespace-nowrap',
-      tdClass: 'md:gl-max-w-26 !gl-text-right gl-cursor-pointer',
+      thClass: '@md/panel:gl-max-w-26 gl-whitespace-nowrap',
+      tdClass: '@md/panel:gl-max-w-26 !gl-text-right gl-cursor-pointer',
       sortable: false,
     },
   ],
@@ -329,6 +348,8 @@ export default {
       'ComplianceFrameworksReport|Failed to remove default framework',
     ),
     removeAsDefaultFrameworkTooltip: s__('ComplianceFrameworksReport|Remove as default framework'),
+    sourceThisGroupText: __('This group'),
+    sourceCspGroupText: __('CSP group'),
   },
   CREATE_FRAMEWORKS_DOCS_URL,
 };
@@ -369,7 +390,19 @@ export default {
       @sort-changed="$emit('sortChanged', $event)"
     >
       <template #cell(name)="{ item }">
-        <framework-badge :framework="item" :popover-mode="isTopLevelGroup ? 'edit' : 'details'" />
+        <framework-badge
+          :framework="item"
+          :popover-mode="isTopLevelGroup ? 'edit' : 'details'"
+          :show-default="!isFrameworkInherited(item)"
+        />
+      </template>
+      <template #cell(source)="{ item }">
+        <span v-if="!isFrameworkInherited(item)">
+          {{ $options.i18n.sourceThisGroupText }}
+        </span>
+        <span v-else>
+          {{ $options.i18n.sourceCspGroupText }}
+        </span>
       </template>
       <template #cell(requirements)="{ item: { complianceRequirements: requirements } }">
         <div
@@ -468,6 +501,7 @@ export default {
                 class="!gl-justify-start !gl-border-none"
                 category="tertiary"
                 :block="true"
+                :disabled="isFrameworkInherited(item)"
                 @click="updateDefaultFramework({ framework: item, isDefault: !item.default })"
               >
                 {{
@@ -530,7 +564,6 @@ export default {
     </gl-table>
     <framework-info-drawer
       :group-path="groupPath"
-      :project-path="projectPath"
       :root-ancestor="rootAncestor"
       :framework="selectedFramework"
       @close="closeDrawer"

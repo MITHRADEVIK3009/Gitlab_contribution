@@ -46,46 +46,12 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
       context 'when type is epic' do
         let_it_be_with_refind(:work_item_type) { create(:work_item_type, :epic) }
 
-        context 'when work_items_beta is enabled' do
-          it 'returns Assignees widget' do
-            expect(returned_widgets.map(&:widget_class)).to include(::WorkItems::Widgets::Assignees)
-          end
+        it 'returns Assignees widget' do
+          expect(returned_widgets.map(&:widget_class)).to include(::WorkItems::Widgets::Assignees)
         end
 
-        context 'when work_items_beta is disabled' do
-          before do
-            stub_feature_flags(work_items_beta: false)
-          end
-
-          it 'does not return Assignees widget' do
-            expect(returned_widgets.map(&:widget_class)).not_to include(::WorkItems::Widgets::Assignees)
-          end
-        end
-
-        context 'when work_item_epic_milestones is enabled' do
-          it 'returns Milestone widget' do
-            expect(returned_widgets.map(&:widget_class)).to include(::WorkItems::Widgets::Milestone)
-          end
-        end
-
-        context 'when work_item_epic_milestones is disabled' do
-          before do
-            stub_feature_flags(work_item_epic_milestones: false)
-          end
-
-          it 'does not return Milestone widget' do
-            expect(returned_widgets.map(&:widget_class)).not_to include(::WorkItems::Widgets::Milestone)
-          end
-        end
-      end
-
-      context 'when work_item_status_feature_flag is disabled?' do
-        before do
-          stub_feature_flags(work_item_status_feature_flag: false)
-        end
-
-        it 'does not return status widget' do
-          expect(returned_widgets.map(&:widget_class)).not_to include(::WorkItems::Widgets::Status)
+        it 'returns Milestone widget' do
+          expect(returned_widgets.map(&:widget_class)).to include(::WorkItems::Widgets::Milestone)
         end
       end
     end
@@ -112,7 +78,13 @@ RSpec.describe WorkItems::Type, feature_category: :team_planning do
       context 'when parent is a project in user_namespace' do
         let(:parent) { create(:project) }
         let(:feature) { feature_widget.first }
-        let(:widget_classes) { WorkItems::Type::EXCLUDED_USER_NAMESPACE_LICENSED_WIDGETS }
+        let(:widget_classes) do
+          [
+            ::WorkItems::Widgets::CustomFields,
+            ::WorkItems::Widgets::Iteration,
+            ::WorkItems::Widgets::Status
+          ]
+        end
 
         subject(:returned_widgets) { work_item_type.widgets(parent) }
 

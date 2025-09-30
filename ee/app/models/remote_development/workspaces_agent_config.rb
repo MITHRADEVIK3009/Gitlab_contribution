@@ -6,6 +6,9 @@ module RemoteDevelopment
     #       https://gitlab.com/gitlab-org/gitlab/-/issues/410045#note_1385602915
 
     include Sortable
+    include SafelyChangeColumnDefault
+
+    columns_changing_default :dns_zone
 
     UNLIMITED_QUOTA = -1
     MIN_HOURS_BEFORE_TERMINATION = 1
@@ -22,7 +25,7 @@ module RemoteDevelopment
     has_many :workspaces, through: :agent, source: :workspaces
 
     validates :agent, presence: true
-    validates :dns_zone, hostname: { allow_numeric_hostname: true }
+    validates :dns_zone, hostname: { allow_numeric_hostname: true }, if: :dns_zone_required?
     validates :enabled, inclusion: { in: [true, false] }
 
     validates :network_policy_egress,
@@ -43,6 +46,8 @@ module RemoteDevelopment
     validates :shared_namespace, 'remote_development/shared_namespace': true
     validates :annotations, 'remote_development/annotations': true
     validates :labels, 'remote_development/labels': true
+    validates :gitlab_workspaces_proxy_http_enabled, inclusion: { in: [true, false] }
+    validates :gitlab_workspaces_proxy_ssh_enabled, inclusion: { in: [true, false] }
 
     validates :image_pull_secrets,
       json_schema: {
@@ -61,6 +66,8 @@ module RemoteDevelopment
         less_than_or_equal_to: WorkspaceOperations::MaxHoursBeforeTermination::MAX_HOURS_BEFORE_TERMINATION
       }
 
+    validate :validate_dns_zone_presence
+
     validate :validate_sum_of_delayed_termination_fields_does_not_exceed_max_hours_before_termination_limit
 
     validate :validate_allow_privilege_escalation
@@ -71,7 +78,38 @@ module RemoteDevelopment
 
     scope :by_cluster_agent_ids, ->(ids) { where(cluster_agent_id: ids) }
 
+    # The papertrail versioned records before the column gitlab_workspaces_proxy_http_enabled was introduced would not
+    # have the field gitlab_workspaces_proxy_http_enabled present. Hence, we override the attribute reader to
+    # consolidate/handle this in the model itself.
+    def gitlab_workspaces_proxy_http_enabled
+      return true if read_attribute(:gitlab_workspaces_proxy_http_enabled).nil?
+
+      super
+    end
+
+    # The papertrail versioned records before the column gitlab_workspaces_proxy_ssh_enabled was introduced would not
+    # have the field gitlab_workspaces_proxy_ssh_enabled present. Hence, we override the attribute reader to
+    # consolidate/handle this in the model itself.
+    def gitlab_workspaces_proxy_ssh_enabled
+      return true if read_attribute(:gitlab_workspaces_proxy_ssh_enabled).nil?
+
+      super
+    end
+
     private
+
+    # @return [Boolean]
+    def dns_zone_required?
+      gitlab_workspaces_proxy_http_enabled
+    end
+
+    # @return [void]
+    def validate_dns_zone_presence
+      return unless dns_zone_required?
+      return if dns_zone.present?
+
+      errors.add(:dns_zone, "can't be blank when gitlab_workspaces_proxy_http_enabled is true")
+    end
 
     # @return [void]
     def validate_sum_of_delayed_termination_fields_does_not_exceed_max_hours_before_termination_limit

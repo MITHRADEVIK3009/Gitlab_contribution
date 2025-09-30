@@ -36,6 +36,7 @@ export const BRANCH_FILTER_OPTIONS = {
   allProtectedBranches: __('All protected branches'),
 };
 
+export const ROUTE_DASHBOARD = 'dashboard';
 export const ROUTE_STANDARDS_ADHERENCE = 'standards_adherence';
 export const ROUTE_VIOLATIONS = 'violations';
 export const ROUTE_PROJECTS = 'projects';
@@ -73,10 +74,11 @@ export const i18n = {
   subheading: s__(
     'Compliance Center|Report and manage compliance status, violations, and compliance frameworks for the group. %{linkStart}Learn more%{linkEnd}.',
   ),
+  overviewTab: s__('Compliance Center|Overview'),
   frameworksTab: s__('Compliance Center|Frameworks'),
   projectsTab: __('Projects'),
   projectTab: __('Project'),
-  standardsAdherenceTab: s__('Compliance Center|Compliance status'),
+  standardsAdherenceTab: s__('Compliance Center|Status'),
   violationsTab: s__('Compliance Center|Violations'),
 };
 
@@ -84,9 +86,6 @@ export const POLICY_SCOPES_DOCS_URL = `${DOCS_URL_IN_EE_DIR}/user/application_se
 
 export const CREATE_FRAMEWORKS_DOCS_URL = `${DOCS_URL_IN_EE_DIR}/user/group/compliance_frameworks.html#prerequisites`;
 
-export const STANDARDS_ADHERENCE_DOCS_URL = `${DOCS_URL_IN_EE_DIR}/user/compliance/compliance_center/compliance_status_report/`;
-
-export const FEEDBACK_ISSUE_URL = 'https://gitlab.com/gitlab-org/gitlab/-/issues/481586';
 export const FEEDBACK_ISSUE_URL_VIOLATIONS = 'https://gitlab.com/gitlab-org/gitlab/-/issues/547492';
 
 export const GRAPHQL_FIELD_MISSING_ERROR_MESSAGE = __(

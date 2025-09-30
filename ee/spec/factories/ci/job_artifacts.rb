@@ -65,6 +65,26 @@ FactoryBot.define do
       end
     end
 
+    trait :advanced_sast do
+      file_format { :raw }
+      file_type { :sast }
+
+      after(:stub, :build) do |artifact, _|
+        artifact.file = fixture_file_upload(
+          Rails.root.join('ee/spec/fixtures/security_reports/master/gl-sast-report-advanced-sast-full.json'), 'application/json')
+      end
+    end
+
+    trait :sast_differential_scan do
+      file_format { :raw }
+      file_type { :sast }
+
+      after(:stub, :build) do |artifact, _|
+        artifact.file = fixture_file_upload(
+          Rails.root.join('ee/spec/fixtures/security_reports/master/gl-sast-report-differential.json'), 'application/json')
+      end
+    end
+
     trait :semgrep_web_vulnerabilities do
       file_type { :sast }
       file_format { :raw }
@@ -279,6 +299,16 @@ FactoryBot.define do
       end
     end
 
+    trait :dependency_scanning_python do
+      file_format { :raw }
+      file_type { :dependency_scanning }
+
+      after(:build) do |artifact, _|
+        artifact.file = fixture_file_upload(
+          Rails.root.join('ee/spec/fixtures/security_reports/master/gl-dependency-scanning-report-python.json'), 'application/json')
+      end
+    end
+
     trait :corrupted_dependency_scanning_report do
       file_format { :raw }
       file_type { :dependency_scanning }
@@ -286,6 +316,18 @@ FactoryBot.define do
       after(:build) do |artifact, _|
         artifact.file = fixture_file_upload(
           Rails.root.join('spec/fixtures/trace/sample_trace'), 'application/json')
+      end
+    end
+
+    ['', 'python', 'maven'].each do |analyzer|
+      trait :"dependency_scanning_gemnasium#{analyzer.present? ? "_#{analyzer}" : ''}_observability" do
+        file_format { :raw }
+        file_type { :dependency_scanning }
+
+        after(:build) do |artifact, _|
+          artifact.file = fixture_file_upload(
+            Rails.root.join("ee/spec/fixtures/security_reports/master/gl-dependency-scanning-report-gemnasium#{analyzer.present? ? "-#{analyzer}" : ''}-observability.json"), 'application/json')
+        end
       end
     end
 

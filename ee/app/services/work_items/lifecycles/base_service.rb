@@ -3,13 +3,70 @@
 module WorkItems
   module Lifecycles
     class BaseService < ::BaseContainerService
+      include Gitlab::InternalEventsTracking
+
+      FeatureNotAvailableError = ServiceResponse.error(
+        message: 'This feature is currently behind a feature flag, and it is not available.'
+      )
+
+      def initialize(...)
+        super
+
+        init_and_reset_status_data!
+      end
+
       private
 
-      def apply_status_changes
-        return unless params[:statuses].present?
+      def init_and_reset_status_data!
+        @statuses_to_create = []
+        @statuses_to_update = []
+        @statuses_to_remove = []
+      end
 
-        @processed_statuses = process_statuses(params[:statuses])
-        @statuses_to_remove = calculate_statuses_to_remove
+      def ensure_custom_lifecycle_and_status!
+        return if group.custom_lifecycles.exists?
+
+        ::WorkItems::Statuses::SystemDefined::Lifecycle.all.each do |system_defined_lifecycle| # rubocop:disable Rails/FindEach -- hard-coded data
+          apply_status_changes(system_defined_lifecycle.statuses.map { |s| { id: s.to_gid } })
+
+          statuses = @processed_statuses
+          default_statuses = default_statuses_for_lifecycle(
+            statuses,
+            {}, # Don't pass any params, use fallback only
+            fallback_lifecycle: system_defined_lifecycle,
+            force_resolve: true
+          )
+
+          ::WorkItems::Statuses::Custom::Lifecycle.create!(
+            namespace: group,
+            name: system_defined_lifecycle.name,
+            work_item_types: system_defined_lifecycle.work_item_types,
+            statuses: statuses,
+            default_open_status: default_statuses[:default_open_status],
+            default_closed_status: default_statuses[:default_closed_status],
+            default_duplicate_status: default_statuses[:default_duplicate_status],
+            created_by: current_user
+          ).tap do
+            remove_system_defined_board_lists
+          end
+
+          track_internal_events_for_statuses
+          init_and_reset_status_data!
+        end
+      end
+
+      def apply_status_changes(statuses_to_process)
+        # We need to ensure the new custom lifecycle has the correct set of statuses
+        # if they weren't defined explicitly.
+        if statuses_to_process.blank? && system_defined_lifecycle?
+          statuses_to_process = lifecycle.statuses.map { |s| { id: s.to_gid } }
+        end
+
+        @processed_statuses = process_statuses(statuses_to_process)
+        return unless statuses_to_process.present?
+
+        # Only calculate items to remove when lifecycle already persisted
+        @statuses_to_remove = calculate_statuses_to_remove if lifecycle.present?
       end
 
       def process_statuses(statuses)
@@ -27,12 +84,13 @@ module WorkItems
       end
 
       def handle_status_with_id(status_params)
-        status = find_status_by_id(status_params[:id])
+        status = find_by_gid(status_params[:id])
 
         case status
         when ::WorkItems::Statuses::SystemDefined::Status
           convert_system_to_custom_status!(status, status_params)
         when ::WorkItems::Statuses::Custom::Status
+          ensure_status_belongs_to_namespace!(status)
           update_custom_status!(status, status_params)
           status
         end
@@ -45,13 +103,23 @@ module WorkItems
           update_custom_status!(existing_status, status_params)
           existing_status
         else
-          create_custom_status!(prepare_custom_status_params(status_params))
+          create_custom_status!(prepare_custom_status_params(status_params)).tap do |status|
+            @statuses_to_create << status
+          end
         end
       end
 
       def convert_system_to_custom_status!(system_defined_status, status_params)
         prepared_params = prepare_custom_status_params(status_params, system_defined_status, system_defined_status.id)
-        create_custom_status!(prepared_params)
+        create_custom_status!(prepared_params).tap do |status|
+          @statuses_to_update << status if converted_with_changes?(system_defined_status, status)
+        end
+      end
+
+      def converted_with_changes?(system_defined_status, status)
+        system_defined_status.name != status.name ||
+          system_defined_status.color != status.color ||
+          status.description.present?
       end
 
       def create_custom_status!(prepared_params)
@@ -59,14 +127,26 @@ module WorkItems
       end
 
       def update_custom_status!(status, status_params)
+        expire_mappings_from_status(status) if lifecycle.present? && status_mvc2_enabled?
+
         update_attributes = status_params.to_h.slice(:name, :description, :color)
 
         status.assign_attributes(update_attributes)
 
         return unless status.changed?
 
+        @statuses_to_update << status
+
         status.updated_by = current_user
         status.save!
+      end
+
+      def expire_mappings_from_status(status)
+        Statuses::Custom::Mapping.originating_from_status(
+          namespace: group,
+          status: status,
+          work_item_type: lifecycle.work_item_types
+        ).where(valid_until: nil).update_all(valid_until: Time.current) # rubocop:disable CodeReuse/ActiveRecord -- query only used here
       end
 
       def prepare_custom_status_params(status_params, system_defined_status = nil, converted_from_id = nil)
@@ -81,7 +161,7 @@ module WorkItems
         }
       end
 
-      def find_status_by_id(global_id)
+      def find_by_gid(global_id)
         global_id.model_class.find(global_id.model_id.to_i)
       end
 
@@ -100,35 +180,225 @@ module WorkItems
         end
       end
 
-      def handle_deferred_status_removal
+      def ensure_status_belongs_to_namespace!(status)
+        return if status.namespace_id == group.id
+        return if lifecycle.present? && status.namespace_id == lifecycle.namespace_id
+
+        raise StandardError, "Status '#{status.name}' doesn't belong to this namespace."
+      end
+
+      def validate_status_removal_constraints
         return unless @statuses_to_remove&.any?
 
-        validate_system_to_custom_conversion
-
-        status_ids = @statuses_to_remove.map(&:id)
-
-        validate_default_status_constraints(status_ids)
-        validate_usage_and_mapping_constraints
-        ::WorkItems::Statuses::Custom::Status.where(id: status_ids).delete_all # rubocop:disable CodeReuse/ActiveRecord -- skip
+        validate_default_status_constraints
+        validate_status_usage(@statuses_to_remove)
       end
 
-      def validate_system_to_custom_conversion
-        return unless system_defined_lifecycle? && @statuses_to_remove.any?
+      def handle_deferred_status_removal
+        unless status_mvc2_enabled?
+          status_ids = @statuses_to_remove.map(&:id)
+          ::WorkItems::Statuses::Custom::Status.id_in(status_ids).delete_all
+          return
+        end
 
-        raise StandardError,
-          "Cannot delete status '#{@statuses_to_remove.first.name}' during the lifecycle conversion"
+        return unless @statuses_to_remove&.any?
+
+        statuses_with_mappings, statuses_without_mappings = @statuses_to_remove.partition do |status|
+          find_mapping_for_status(status).present?
+        end
+
+        process_statuses_with_mappings(statuses_with_mappings)
+        destroy_eligible_statuses(statuses_without_mappings)
       end
 
-      def validate_usage_and_mapping_constraints
-        mapped_status = @statuses_to_remove.find(&:converted_from_system_defined_status_identifier?)
-        raise StandardError, "Cannot delete status '#{mapped_status.name}' because it is in use" if mapped_status
-
-        @statuses_to_remove.each do |status|
-          raise StandardError, "Cannot delete status '#{status.name}' because it is in use" if status.in_use?
+      def find_mapping_for_status(status)
+        status_mappings.find do |mapping|
+          mapping[:old_status_id].model_id.to_i == status.id
         end
       end
 
-      def validate_default_status_constraints(status_ids)
+      def process_statuses_with_mappings(statuses)
+        statuses.each do |status_to_remove|
+          mapping_input = find_mapping_for_status(status_to_remove)
+          process_status_with_mapping(status_to_remove, mapping_input)
+        end
+      end
+
+      def process_status_with_mapping(status_to_remove, mapping_input)
+        target_status = resolve_target_status(mapping_input[:new_status_id], lifecycle_status_ids)
+        source_status = maybe_convert_from_system_defined_status(status_to_remove)
+
+        ensure_mapped_statuses_have_same_state(source_status, target_status)
+
+        lifecycle.work_item_types.each do |work_item_type|
+          create_or_update_mapping(source_status, target_status, work_item_type)
+        end
+      end
+
+      def resolve_target_status(target_status_id, lifecycle_status_ids)
+        target_status = find_by_gid(target_status_id)
+
+        if system_defined_status?(target_status)
+          # Conversion happened in a step before so we can lookup the corresponding custom status
+          return WorkItems::Statuses::Custom::Status.in_namespace(group)
+            .find_by_converted_status(target_status) || target_status
+        end
+
+        if lifecycle_status_ids.include?(target_status.id)
+          target_status
+        else
+          raise StandardError,
+            "Mapping target status '#{target_status.name}' does not belong to the target lifecycle"
+        end
+      end
+
+      def maybe_convert_from_system_defined_status(status_to_remove)
+        return status_to_remove unless system_defined_status?(status_to_remove)
+
+        # We cannot map from a system-defined status right now
+        # so we need to create a custom status although that is not in use.
+        # The conversion mapping resolves the chain:
+        # system-defined status --> custom status --> mapped status
+        prepared_params = prepare_custom_status_params({}, status_to_remove, status_to_remove.id)
+        create_custom_status!(prepared_params)
+      end
+
+      def ensure_mapped_statuses_have_same_state(source_status, target_status)
+        return if source_status.state == target_status.state
+
+        raise StandardError,
+          "Mapping statuses '#{source_status.name}' and '#{target_status.name}' " \
+            "must be of a category of the same state (open/closed)."
+      end
+
+      def destroy_eligible_statuses(statuses)
+        eligible_statuses = statuses.select { |status| can_destroy_status?(status) }
+        eligible_statuses.each(&:destroy!)
+      end
+
+      def can_destroy_status?(status)
+        # rubocop:disable CodeReuse/ActiveRecord -- queries only used here
+        status.is_a?(WorkItems::Statuses::Custom::Status) &&
+          !Statuses::Custom::LifecycleStatus.exists?(namespace: group, status: status) &&
+          !Statuses::Custom::Mapping.exists?(namespace: group, new_status: status)
+        # rubocop:enable CodeReuse/ActiveRecord
+      end
+
+      def create_or_update_mapping(old_status, new_status, work_item_type, valid_until: nil)
+        prevent_mapping_chains(old_status, new_status, work_item_type)
+
+        existing_mappings = Statuses::Custom::Mapping.originating_from_status(
+          namespace: group,
+          status: old_status,
+          work_item_type: work_item_type
+        )
+
+        repair_unbounded_mappings_from_old_status(existing_mappings, new_status)
+
+        valid_from = calculate_valid_from_time(existing_mappings)
+
+        # We can't use upsert here because there is no uniqueness constraint.
+        # Multiple mappings with this combination can exist
+        # with different valid_from/valid_until dates without overlaps
+        Statuses::Custom::Mapping.where( # rubocop:disable CodeReuse/ActiveRecord -- reason above
+          namespace_id: group.id,
+          old_status_id: old_status.id,
+          new_status_id: new_status.id,
+          work_item_type_id: work_item_type.id,
+          valid_from: valid_from,
+          valid_until: valid_until
+        ).first_or_create!
+      end
+
+      # Avoid creating mapping chains like A->B->C by updating existing mappings
+      # that point to the status being removed to point directly to the final target
+      def prevent_mapping_chains(old_status, new_status, work_item_type)
+        # Prevent self references. Update all below would set A --> A if old status is A already.
+        # rubocop: disable CodeReuse/ActiveRecord -- these query is only used here
+        Statuses::Custom::Mapping.where(
+          namespace: group,
+          old_status: new_status,
+          new_status: old_status,
+          work_item_type: work_item_type
+        ).delete_all
+
+        Statuses::Custom::Mapping.where(
+          namespace: group,
+          new_status: old_status,
+          work_item_type: work_item_type
+        ).update_all(new_status_id: new_status.id)
+        # rubocop: enable CodeReuse/ActiveRecord
+      end
+
+      # Fix invalid combinations: Another mapping might already exist from the old status.
+      def repair_unbounded_mappings_from_old_status(existing_mappings, new_status)
+        existing_mappings.each do |mapping|
+          next if mapping.valid_until.present? || mapping.new_status_id == new_status.id
+
+          mapping.update!(valid_until: Time.current)
+        end
+      end
+
+      def calculate_valid_from_time(existing_mappings)
+        return if existing_mappings.empty?
+
+        # Latest valid_until is the desired new valid_from
+        existing_mappings.filter_map(&:valid_until).max
+      end
+
+      # We need to remove associated system-defined board lists because these cannot have a
+      # foreign key constraint to cascade the deletion
+      def remove_system_defined_board_lists
+        return unless @statuses_to_remove&.any?
+
+        system_defined_identifiers = @statuses_to_remove.filter_map do |status|
+          system_defined_status?(status) ? status.id : status.converted_from_system_defined_status_identifier
+        end
+
+        return if system_defined_identifiers.blank?
+
+        # rubocop: disable CodeReuse/ActiveRecord -- these queries will only be used here
+        Namespaces::ProjectNamespace.where('traversal_ids[1] = ?', group.id).each_batch do |project_namespaces|
+          project_ids = Project.where(project_namespace_id: project_namespaces.select(:id))
+
+          ::List.where(
+            project_id: project_ids,
+            system_defined_status_identifier: system_defined_identifiers
+          ).delete_all
+        end
+
+        Group.where('traversal_ids[1] = ?', group.id).each_batch do |groups|
+          ::List.where(
+            group_id: groups,
+            system_defined_status_identifier: system_defined_identifiers
+          ).delete_all
+        end
+        # rubocop: enable CodeReuse/ActiveRecord
+      end
+
+      def validate_status_usage(statuses_to_check)
+        statuses_to_check.each do |status|
+          in_use = case status
+                   when ::WorkItems::Statuses::SystemDefined::Status
+                     status.in_use_in_namespace?(group)
+                   when ::WorkItems::Statuses::Custom::Status
+                     status.in_use?
+                   end
+
+          next unless in_use
+
+          raise StandardError, "Cannot delete status '#{status.name}' because it is in use" unless status_mvc2_enabled?
+
+          unless find_mapping_for_status(status)
+            raise StandardError, "Cannot remove status '#{status.name}' from lifecycle " \
+              "because it is in use and no mapping is provided"
+          end
+        end
+      end
+
+      def validate_default_status_constraints
+        status_ids = @statuses_to_remove.map(&:id)
+
         default_status_ids = lifecycle.default_statuses.map(&:id)
         conflicting_ids = status_ids & default_status_ids
 
@@ -157,7 +427,7 @@ module WorkItems
         ::WorkItems::Statuses::Custom::LifecycleStatus.insert_all(lifecycle_status_data) if lifecycle_status_data.any?
       end
 
-      def default_statuses_for_lifecycle(processed_statuses, attributes)
+      def default_statuses_for_lifecycle(processed_statuses, attributes, fallback_lifecycle: nil, force_resolve: false)
         default_status_mappings = {
           default_open_status: :default_open_status_index,
           default_closed_status: :default_closed_status_index,
@@ -166,19 +436,57 @@ module WorkItems
 
         default_status_mappings.each_with_object({}) do |(status_field, index_field), default_attributes|
           index = attributes[index_field]
-          next unless index.present? && index < processed_statuses.length
 
-          status = processed_statuses[index]
-          default_attributes[status_field] = status if status
+          if index.present? && index < processed_statuses.length
+            status = processed_statuses[index]
+            default_attributes[status_field] = status if status
+          elsif force_resolve && fallback_lifecycle.present?
+            # When we create a custom lifecycle it's required to pass all default statuses
+            # so we must resolve them from the system-defined lifecycle if they weren't provided.
+            system_defined_default = fallback_lifecycle.try(status_field)&.id
+            next if system_defined_default.blank?
+
+            default_attributes[status_field] = processed_statuses.find do |s|
+              s.converted_from_system_defined_status_identifier == system_defined_default
+            end
+          end
         end
       end
 
-      def feature_available?
-        group.try(:work_item_status_feature_available?)
+      def track_internal_events_for_statuses
+        @statuses_to_create.each do |status|
+          track_internal_event('create_custom_status_in_group_settings',
+            namespace: group,
+            user: current_user,
+            additional_properties: {
+              label: status.category.to_s
+            }
+          )
+        end
+
+        @statuses_to_update.each do |status|
+          track_internal_event('update_custom_status_in_group_settings',
+            namespace: group,
+            user: current_user,
+            additional_properties: {
+              label: status.category.to_s
+            }
+          )
+        end
+
+        @statuses_to_remove.each do |status|
+          track_internal_event('delete_custom_status_in_group_settings',
+            namespace: group,
+            user: current_user,
+            additional_properties: {
+              label: status.category.to_s
+            }
+          )
+        end
       end
 
-      def authorized?
-        can?(current_user, :admin_work_item_lifecycle, group)
+      def system_defined_status?(status)
+        status.is_a?(::WorkItems::Statuses::SystemDefined::Status)
       end
 
       def system_defined_lifecycle?
@@ -187,6 +495,26 @@ module WorkItems
 
       def custom_lifecycle?
         lifecycle.is_a?(::WorkItems::Statuses::Custom::Lifecycle)
+      end
+
+      def lifecycle
+        return unless params[:id].present?
+
+        find_by_gid(GlobalID.parse(params[:id]))
+      end
+      strong_memoize_attr :lifecycle
+
+      def status_mappings
+        params[:status_mappings] || []
+      end
+
+      def lifecycle_status_ids
+        lifecycle.statuses.map(&:id)
+      end
+      strong_memoize_attr :lifecycle_status_ids
+
+      def status_mvc2_enabled?
+        group.try(:work_item_status_mvc2_feature_flag_enabled?)
       end
     end
   end

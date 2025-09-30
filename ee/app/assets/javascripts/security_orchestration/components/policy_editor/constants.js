@@ -64,7 +64,7 @@ export const DELETE_MODAL_CONFIG = {
 
 export const MATCH_ON_INCLUSION_LICENSE = 'match_on_inclusion_license';
 
-export const DEFAULT_MR_TITLE = s__('SecurityOrchestration|Update scan policies');
+export const DEFAULT_MR_TITLE = s__('SecurityOrchestration|Update security policies');
 
 export const POLICY_RUN_TIME_MESSAGE = s__(
   'SecurityOrchestration|Policy changes may take some time to be applied.',
@@ -159,14 +159,14 @@ export const ALL_PROTECTED_BRANCHES = {
 export const TARGET_PROTECTED = 'target_protected';
 
 export const TARGET_PROTECTED_BRANCHES = {
-  text: __('target all protected branches'),
+  text: __('targets all protected branches'),
   value: TARGET_PROTECTED,
 };
 
 export const TARGET_DEFAULT = 'target_default';
 
 export const PROJECT_TARGET_DEFAULT_BRANCH = {
-  text: __('target default branch'),
+  text: __('targets default branch'),
   value: TARGET_DEFAULT,
 };
 
@@ -203,7 +203,10 @@ export const SCAN_RESULT_BRANCH_TYPE_OPTIONS = (nameSpaceType = NAMESPACE_TYPES.
   SPECIFIC_BRANCHES,
 ];
 
-export const SCAN_EXECUTION_BRANCH_TYPE_OPTIONS = (namespaceType = NAMESPACE_TYPES.GROUP) => {
+export const SCAN_EXECUTION_BRANCH_TYPE_OPTIONS = ({
+  namespaceType = NAMESPACE_TYPES.GROUP,
+  includeTargetTypes = false,
+}) => {
   const isGroupNamespace = isGroup(namespaceType);
 
   // Base options always included
@@ -215,7 +218,7 @@ export const SCAN_EXECUTION_BRANCH_TYPE_OPTIONS = (namespaceType = NAMESPACE_TYP
   ];
 
   // Feature flag dependent options
-  if (window.gon?.features?.flexibleScanExecutionPolicy) {
+  if (window.gon?.features?.flexibleScanExecutionPolicy && includeTargetTypes) {
     // Additional options when feature flag is enabled
     const additionalOptions = [
       TARGET_PROTECTED_BRANCHES,
@@ -300,3 +303,6 @@ export const RULE_SECTION_INITIAL_WIDTH = SPLIT_VIEW_MAX_WIDTH - YAML_SECTION_IN
 export const RULE_SECTION_COLLAPSED_WIDTH = 76;
 export const SPLIT_VIEW_HALF_WIDTH = SPLIT_VIEW_MAX_WIDTH / 2;
 export const RULE_SECTION_MAX_WIDTH = SPLIT_VIEW_MAX_WIDTH - 64;
+
+export const ADVANCED_EDITOR_STORAGE_KEY = 'advanced_editor_enabled';
+export const ADVANCED_EDITOR_DISMISS_STORAGE_KEY = 'advanced_editor_dismissed';

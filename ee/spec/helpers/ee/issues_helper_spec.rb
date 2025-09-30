@@ -138,6 +138,13 @@ RSpec.describe EE::IssuesHelper, feature_category: :team_planning do
         expect(helper.project_issues_list_data(project, current_user)).to include(expected)
       end
 
+      it 'includes duo_remote_flows_availability for projects' do
+        result = helper.project_issues_list_data(project, current_user)
+
+        expect(result).to include(:duo_remote_flows_availability)
+        expect(result[:duo_remote_flows_availability]).to eq('true')
+      end
+
       context 'when project does not have group' do
         let(:project_with_no_group) { create :project }
 
@@ -178,6 +185,13 @@ RSpec.describe EE::IssuesHelper, feature_category: :team_planning do
 
         expect(result).to include(expected)
         expect(result).not_to include(:group_path)
+      end
+
+      it 'still includes duo_remote_flows_availability even when other features are disabled' do
+        result = helper.project_issues_list_data(project, current_user)
+
+        expect(result).to include(:duo_remote_flows_availability)
+        expect(result[:duo_remote_flows_availability]).to eq('true')
       end
     end
   end
@@ -222,6 +236,12 @@ RSpec.describe EE::IssuesHelper, feature_category: :team_planning do
         }
 
         expect(helper.group_issues_list_data(group, current_user)).to include(expected)
+      end
+
+      it 'does not include duo_remote_flows_availability for groups' do
+        result = helper.group_issues_list_data(group, current_user)
+
+        expect(result).not_to include(:duo_remote_flows_availability)
       end
     end
 
@@ -294,6 +314,12 @@ RSpec.describe EE::IssuesHelper, feature_category: :team_planning do
         }
 
         expect(helper.dashboard_issues_list_data(current_user)).to include(expected)
+      end
+
+      it 'does not include duo_remote_flows_availability for dashboard' do
+        result = helper.dashboard_issues_list_data(current_user)
+
+        expect(result).not_to include(:duo_remote_flows_availability)
       end
     end
 

@@ -2,13 +2,13 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Billing plan pages', :feature, :saas, :js, feature_category: :subscription_management do
-  include SubscriptionPortalHelpers
+RSpec.describe 'Billing plan pages', :with_trial_types, :feature, :saas, :js, :with_organization_url_helpers, feature_category: :subscription_management do
   include Features::HandRaiseLeadHelpers
   include Features::BillingPlansHelpers
 
-  let(:user) { create(:user, first_name: 'James', last_name: 'Bond', organization: 'ACME') }
-  let(:auditor) { create(:auditor, first_name: 'James', last_name: 'Bond', organization: 'ACME') }
+  let(:user) { create(:user, first_name: 'James', last_name: 'Bond', user_detail_organization: 'ACME') }
+  let(:current_organization) { user.organization }
+  let(:auditor) { create(:auditor, first_name: 'James', last_name: 'Bond', user_detail_organization: 'ACME') }
   let(:namespace) { user.namespace }
   let(:free_plan) { create(:free_plan) }
   let(:bronze_plan) { create(:bronze_plan) }
@@ -25,7 +25,6 @@ RSpec.describe 'Billing plan pages', :feature, :saas, :js, feature_category: :su
     stub_billing_plans(namespace.id, plan.name, plans_data.to_json)
     stub_subscription_management_data(namespace.id)
     stub_temporary_extension_data(namespace.id)
-    stub_get_billing_account_details
 
     sign_in(user)
   end

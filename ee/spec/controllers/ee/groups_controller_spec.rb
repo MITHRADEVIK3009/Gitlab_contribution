@@ -24,11 +24,13 @@ RSpec.describe GroupsController, :with_current_organization, feature_category: :
       sign_in(user)
     end
 
-    it_behaves_like 'namespace storage limit alert'
+    context 'with storage limit', :saas do
+      it_behaves_like 'namespace storage limit alert'
+    end
 
     it_behaves_like 'seat count alert'
 
-    context 'with free user cap performance concerns', :saas do
+    context 'with free user cap performance concerns', :with_trial_types, :saas do
       render_views
 
       let_it_be(:group) { create(:group_with_plan, :private, plan: :free_plan) }
@@ -596,7 +598,7 @@ RSpec.describe GroupsController, :with_current_organization, feature_category: :
     end
   end
 
-  context 'when ai settings are specified' do
+  context 'when ai settings are specified', :saas do
     let(:group) { create(:group_with_plan, plan: :ultimate_plan, trial_ends_on: Date.tomorrow) }
 
     before do
@@ -612,6 +614,56 @@ RSpec.describe GroupsController, :with_current_organization, feature_category: :
       expect do
         put :update, params: { id: group.to_param, group: { experiment_features_enabled: true } }
       end.to change { group.reload.experiment_features_enabled }.from(false).to(true)
+    end
+  end
+
+  describe '#issues' do
+    context 'with epic params' do
+      let_it_be(:group) { create(:group) }
+      let_it_be(:epic) { create(:epic, :with_synced_work_item, group: group) }
+
+      before do
+        sign_in user
+        group.add_developer(user)
+      end
+
+      context 'when work_items_group_issues_list is enabled' do
+        before do
+          stub_feature_flags(work_items_group_issues_list: true)
+        end
+
+        it 'rewrites the epic_id param' do
+          get :issues, params: { id: group.to_param, epic_id: epic.id }
+          expect(response).to redirect_to issues_group_path(group, params: { parent_id: epic.work_item.id })
+
+          get :issues, params: { id: group.to_param, epic_id: 'NONE' }
+          expect(response).to redirect_to issues_group_path(group, params: { parent_id: 'NONE' })
+        end
+
+        it 'rewrites the not epic_id param' do
+          get :issues, params: { id: group.to_param, not: { epic_id: epic.id } }
+          expect(response).to redirect_to issues_group_path(group, params: { not: { parent_id: epic.work_item.id } })
+        end
+
+        it 'rewrites the epic_wildcard_id param' do
+          get :issues, params: { id: group.to_param, epic_wildcard_id: 'ANY' }
+          expect(response).to redirect_to issues_group_path(group, params: { parent_wildcard_id: 'ANY' })
+        end
+      end
+
+      context 'when work_items_group_issues_list is disabled' do
+        let_it_be(:epic_params) { { epic_id: epic.id, epic_wildcard_id: 'ANY', not: { epic_id: epic.id } } }
+
+        before do
+          stub_feature_flags(work_items_group_issues_list: false)
+        end
+
+        it 'does not rewrite the epic_id params' do
+          get :issues, params: { id: group.to_param, **epic_params }
+
+          expect(response).to have_gitlab_http_status(:ok)
+        end
+      end
     end
   end
 end

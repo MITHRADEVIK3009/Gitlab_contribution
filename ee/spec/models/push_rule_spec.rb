@@ -5,10 +5,11 @@ require 'spec_helper'
 RSpec.describe PushRule, :saas, feature_category: :source_code_management do
   using RSpec::Parameterized::TableSyntax
 
-  let(:global_push_rule) { create(:push_rule_sample) }
-  let(:push_rule) { create(:push_rule) }
-  let(:user) { create(:user) }
+  let_it_be(:organization) { create(:organization) }
+  let_it_be(:user) { create(:user, organization: organization) }
+  # Call CreateService directly so create_predefined_push_rule method can run
   let(:project) { Projects::CreateService.new(user, { name: 'test', namespace: user.namespace }).execute }
+  let(:global_push_rule) { create(:push_rule_sample) }
 
   it_behaves_like 'cleanup by a loose foreign key' do
     let!(:parent) { create(:organization) }
@@ -24,6 +25,28 @@ RSpec.describe PushRule, :saas, feature_category: :source_code_management do
   end
 
   describe "Validations" do
+    subject { build(:push_rule) }
+
+    context 'uniqueness' do
+      it { is_expected.to validate_uniqueness_of(:project_id).allow_nil.on(:create) }
+
+      it 'prevents creating duplicate push rules for the same project' do
+        create(:push_rule, project: project)
+
+        duplicate_rule = build(:push_rule, project: project)
+
+        expect(duplicate_rule).not_to be_valid
+        expect(duplicate_rule.errors[:project_id]).to include('has already been taken')
+      end
+
+      it 'allows multiple push rules with nil project_id' do
+        create(:push_rule, project: nil)
+        duplicate_rule = build(:push_rule, project: nil)
+
+        expect(duplicate_rule).to be_valid
+      end
+    end
+
     it 'validates RE2 regex syntax' do
       push_rule = build(:push_rule, branch_name_regex: '(ee|ce).*\1')
 
@@ -32,65 +55,42 @@ RSpec.describe PushRule, :saas, feature_category: :source_code_management do
     end
   end
 
-  it 'defaults regexp_uses_re2 to true' do
+  it 'always sets regexp_uses_re2 to true' do
     push_rule = create(:push_rule)
-
     expect(push_rule.regexp_uses_re2).to eq(true)
+
+    push_rule.regexp_uses_re2 = false
+    expect(push_rule.regexp_uses_re2).to eq(true)
+
+    push_rule.save!
+    expect(push_rule.reload.regexp_uses_re2).to eq(true)
   end
 
-  it 'updates regexp_uses_re2 to true on edit' do
-    push_rule = create(:push_rule, regexp_uses_re2: nil)
+  it 'cannot set regexp_uses_re2 to false' do
+    push_rule = create(:push_rule)
 
-    expect do
-      push_rule.update!(branch_name_regex: '.*')
-    end.to change(push_rule, :regexp_uses_re2).to true
+    push_rule.regexp_uses_re2 = false
+    expect(push_rule.regexp_uses_re2).to eq(true)
+
+    push_rule.update_column(:regexp_uses_re2, false)
+    push_rule.reload
+
+    push_rule.save!
+    expect(push_rule.reload.regexp_uses_re2).to eq(true)
   end
 
   describe '#branch_name_allowed?' do
     subject(:push_rule) { create(:push_rule, branch_name_regex: '\d+\-.*') }
 
-    it 'uses RE2 regex engine' do
+    it 'always uses RE2 regex engine' do
       expect_any_instance_of(Gitlab::UntrustedRegexp).to receive(:===)
 
       subject.branch_name_allowed?('123-feature')
     end
-
-    context 'with legacy regex' do
-      before do
-        push_rule.update_column(:regexp_uses_re2, nil)
-      end
-
-      it 'attempts to use safe RE2 regex engine' do
-        expect_any_instance_of(Gitlab::UntrustedRegexp).to receive(:===)
-
-        subject.branch_name_allowed?('ee-feature-ee')
-      end
-
-      context 'when unsafe regexps are available' do
-        it 'falls back to ruby regex engine' do
-          stub_feature_flags(disable_unsafe_regexp: false)
-
-          push_rule.update_column(:branch_name_regex, '(ee|ce).*\1')
-
-          expect(subject.branch_name_allowed?('ee-feature-ee')).to be true
-          expect(subject.branch_name_allowed?('ee-feature-ce')).to be false
-        end
-      end
-
-      context 'when unsafe regexps are disabled' do
-        it 'raises an exception' do
-          stub_feature_flags(disable_unsafe_regexp: true)
-
-          push_rule.update_column(:branch_name_regex, '(ee|ce).*\1')
-
-          expect { subject.branch_name_allowed?('ee-feature-ee') }
-            .to raise_error(described_class::MatchError)
-        end
-      end
-    end
   end
 
-  describe '#commit_validation?' do
+  shared_examples 'commit validated push rule' do |factory_name|
+    let(:global_push_rule) { create(factory_name, organization_id: organization.id) }
     let(:settings_with_global_default) { %i[reject_unsigned_commits] }
 
     where(:setting, :value, :result) do
@@ -126,10 +126,26 @@ RSpec.describe PushRule, :saas, feature_category: :source_code_management do
     end
   end
 
-  describe '#commit_signature_allowed?' do
+  describe '#commit_validation?' do
+    context 'with read_organization_push_rules feature flag disabled' do
+      before do
+        stub_feature_flags(read_organization_push_rules: false)
+      end
+
+      include_examples 'commit validated push rule', :push_rule_sample
+    end
+
+    context 'with read_organization_push_rules feature flag enabled' do
+      include_examples 'commit validated push rule', :organization_push_rule
+    end
+  end
+
+  shared_examples 'commit signature allowed push rule' do |factory_name|
+    let(:global_push_rule) { create(factory_name, organization_id: organization.id) }
     let!(:premium_license) { create(:license, plan: License::PREMIUM_PLAN) }
     let(:signed_commit) { instance_double(Commit, has_signature?: true) }
     let(:unsigned_commit) { instance_double(Commit, has_signature?: false) }
+    let(:push_rule) { create(:push_rule, project: project) }
 
     context 'when feature is not licensed and it is enabled' do
       before do
@@ -215,11 +231,33 @@ RSpec.describe PushRule, :saas, feature_category: :source_code_management do
     end
   end
 
+  describe '#commit_signature_allowed?' do
+    context 'with read_organization_push_rules feature flag disabled' do
+      before do
+        stub_feature_flags(read_organization_push_rules: false)
+      end
+
+      include_examples 'commit signature allowed push rule', :push_rule_sample
+    end
+
+    context 'with read_organization_push_rules feature flag enabled' do
+      before do
+        stub_feature_flags(read_organization_push_rules: true)
+      end
+
+      include_examples 'commit signature allowed push rule', :organization_push_rule
+    end
+  end
+
   context 'with caching', :request_store do
+    let(:push_rule) { create(:push_rule) }
     let(:push_rule_second) { create(:push_rule) }
 
     it 'memoizes the right push rules' do
-      expect(described_class).to receive(:global).twice.and_return(global_push_rule)
+      finder_double = instance_double(PushRuleFinder, execute: global_push_rule)
+
+      allow(PushRuleFinder).to receive(:new).and_return(finder_double)
+
       expect(global_push_rule).to receive(:public_send).with(:commit_committer_check).and_return(false)
       expect(global_push_rule).to receive(:public_send).with(:reject_unsigned_commits).and_return(true)
 

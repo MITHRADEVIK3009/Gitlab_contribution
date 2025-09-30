@@ -46,10 +46,6 @@ export default {
       type: Array,
       required: true,
     },
-    searchTerm: {
-      type: String,
-      required: true,
-    },
     isLoadingGroups: {
       type: Boolean,
       required: true,
@@ -73,8 +69,7 @@ export default {
       </p>
 
       <devops-adoption-add-dropdown
-        class="gl-mb-3 md:gl-hidden"
-        :search-term="searchTerm"
+        class="gl-mb-3 @md/panel:gl-hidden"
         :groups="groups"
         :enabled-namespaces="enabledNamespaces"
         :is-loading-groups="isLoadingGroups"

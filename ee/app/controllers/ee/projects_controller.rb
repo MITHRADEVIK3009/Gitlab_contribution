@@ -10,8 +10,6 @@ module EE
       include GitlabSubscriptions::SeatCountAlert
 
       before_action :log_download_export_audit_event, only: [:download_export]
-      before_action :log_archive_audit_event, only: [:archive]
-      before_action :log_unarchive_audit_event, only: [:unarchive]
 
       before_action only: :show do
         @seat_count_data = generate_seat_count_alert_data(@project)
@@ -20,6 +18,8 @@ module EE
       before_action do
         push_licensed_feature(:remote_development)
         push_frontend_feature_flag(:repository_lock_information, @project)
+        push_frontend_feature_flag(:use_duo_context_exclusion, @project)
+        push_frontend_feature_flag(:duo_workflow_in_ci, current_user)
       end
     end
 
@@ -64,8 +64,16 @@ module EE
         attributes << :only_allow_merge_if_all_status_checks_passed
       end
 
+      if project&.licensed_ai_features_available? && ::Feature.enabled?(:use_duo_context_exclusion, project)
+        attributes << { duo_context_exclusion_settings: { exclusion_rules: [] } }
+      end
+
       if project&.licensed_feature_available?(:security_orchestration_policies)
         attributes << :spp_repository_pipeline_access
+      end
+
+      if project&.licensed_feature_available?(:ai_workflows)
+        attributes << :duo_remote_flows_enabled
       end
 
       unless project&.project_setting&.duo_features_enabled_locked?
@@ -173,14 +181,6 @@ module EE
       return if current_user.can_admin_all_resources? && ::Gitlab::CurrentSettings.silent_admin_exports_enabled?
 
       log_audit_event(message: 'Export file download started', event_type: 'project_export_file_download_started')
-    end
-
-    def log_archive_audit_event
-      log_audit_event(message: 'Project archived', event_type: 'project_archived')
-    end
-
-    def log_unarchive_audit_event
-      log_audit_event(message: 'Project unarchived', event_type: 'project_unarchived')
     end
   end
 end

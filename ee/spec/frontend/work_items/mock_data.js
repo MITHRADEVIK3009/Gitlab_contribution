@@ -54,7 +54,9 @@ const applyEEWorkItemPermissions = (obj, blockedWorkItemsValue = false) => {
 
 export const mockWorkItemStatus = {
   id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/2',
+  category: 'in_progress',
   name: 'In progress',
+  description: null,
   iconName: 'status-running',
   color: '#1f75cb',
   position: 0,
@@ -215,6 +217,9 @@ export const namespaceWorkItemsWithoutEpicSupport = {
     workspace: {
       id: 'gid://gitlab/Group/14',
       webUrl: 'http://127.0.0.1:3000/groups/flightjs',
+      userPermissions: {
+        setNewWorkItemMetadata: true,
+      },
       workItemTypes: {
         nodes: [
           {
@@ -354,7 +359,9 @@ export const namespaceWorkItemsWithoutEpicSupport = {
             __typename: 'WorkItemType',
           },
         ],
+        __typename: 'WorkItemTypeConnection',
       },
+      __typename: 'Namespace',
     },
   },
 };

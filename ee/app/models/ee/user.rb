@@ -15,8 +15,8 @@ module EE
 
     DEFAULT_ROADMAP_LAYOUT = 'months'
     DEFAULT_GROUP_VIEW = 'details'
-    ELASTICSEARCH_TRACKED_FIELDS = %w[id username email public_email name admin state organization
-      timezone external otp_required_for_login].freeze
+    ELASTICSEARCH_TRACKED_FIELDS = %w[id username email public_email name admin state
+      user_detail_organization timezone external otp_required_for_login].freeze
 
     prepended do
       include UsageStatistics
@@ -68,6 +68,9 @@ module EE
       delegate :enabled_zoekt?, :enabled_zoekt, :enabled_zoekt=,
         to: :user_preference
 
+      delegate :policy_advanced_editor?, :policy_advanced_editor, :policy_advanced_editor=,
+        to: :user_preference
+
       has_many :epics,                    foreign_key: :author_id
       has_many :test_reports,             foreign_key: :author_id, inverse_of: :author, class_name: 'RequirementsManagement::TestReport'
       has_many :assigned_epics,           foreign_key: :assignee_id, class_name: "Epic"
@@ -94,7 +97,9 @@ module EE
       has_many :users_security_dashboard_projects
       has_many :security_dashboard_projects, through: :users_security_dashboard_projects, source: :project
 
-      has_many :group_saml_identities, -> { where.not(saml_provider_id: nil) }, class_name: "::Identity"
+      has_many :group_saml_identities, -> { where.not(saml_provider_id: nil) },
+        class_name: "::Identity"
+
       has_many :group_saml_providers, through: :group_saml_identities, source: :saml_provider
 
       # Protected Branch Access
@@ -112,8 +117,11 @@ module EE
 
       has_many :smartcard_identities
 
-      has_many :group_scim_identities, class_name: 'GroupScimIdentity'
-      has_many :instance_scim_identities, -> { where(group_id: nil) }, class_name: 'ScimIdentity'
+      has_many :group_scim_identities, class_name: 'GroupScimIdentity',
+        dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
+
+      has_many :instance_scim_identities, -> { where(group_id: nil) }, class_name: 'ScimIdentity',
+        dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_many :scim_group_memberships, -> { where(group_id: nil) }, class_name: 'Authn::ScimGroupMembership'
 
       has_many :board_preferences, class_name: 'BoardUserPreference', inverse_of: :user
@@ -147,7 +155,10 @@ module EE
         foreign_key: 'creator_id',
         inverse_of: :user
 
-      has_many :country_access_logs, class_name: 'Users::CountryAccessLog', inverse_of: :user
+      has_many :country_access_logs,
+        class_name: 'Users::CountryAccessLog',
+        inverse_of: :user,
+        dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent -- required by https://gitlab.com/groups/gitlab-org/-/epics/19085
 
       has_one :pipl_user, class_name: 'ComplianceManagement::PiplUser'
 
@@ -159,6 +170,7 @@ module EE
       has_one :member_role, class_name: 'MemberRole', through: :user_member_role
 
       has_many :user_group_member_roles, inverse_of: :user, class_name: 'Authz::UserGroupMemberRole'
+      has_many :user_project_member_roles, inverse_of: :user, class_name: 'Authz::UserProjectMemberRole', dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent -- required by https://gitlab.com/groups/gitlab-org/-/epics/19085
 
       has_many :ai_conversation_threads, class_name: 'Ai::Conversation::Thread', foreign_key: :user_id
       has_many :ai_conversation_messages, class_name: 'Ai::Conversation::Message', through: :ai_conversation_threads, source: :messages
@@ -166,6 +178,8 @@ module EE
       has_many :subscription_seat_assignments, class_name: 'GitlabSubscriptions::SeatAssignment'
 
       has_many :compromised_password_detections, class_name: 'Users::CompromisedPasswordDetection', inverse_of: :user
+
+      has_many :arkose_sessions, class_name: 'Users::ArkoseSession', inverse_of: :user
 
       scope :auditors, -> { where('auditor IS true') }
       scope :managed_by, ->(group) { where(managing_group: group) }
@@ -222,6 +236,13 @@ module EE
           .joins(:members)
           .where(members: { source: projects })
           .allow_cross_joins_across_databases(url: "https://gitlab.com/gitlab-org/gitlab/-/issues/422405")
+      end
+
+      scope :orphaned_security_policy_bots, -> do
+        security_policy_bot
+        .joins("LEFT OUTER JOIN members ON members.user_id = users.id AND members.type = 'ProjectMember'")
+        .left_outer_joins(:ghost_user_migration)
+        .where(members: { id: nil }, ghost_user_migrations: { id: nil })
       end
 
       accepts_nested_attributes_for :namespace
@@ -440,7 +461,7 @@ module EE
           .execute
           .preload(:projects)
           .joins(:projects)
-          .reorder(nil)
+          .without_order
           .distinct
       else
         params = {
@@ -452,7 +473,7 @@ module EE
           .where(id: found_groups.select(:custom_project_templates_group_id))
           .preload(:projects)
           .joins(:projects)
-          .reorder(nil)
+          .without_order
           .distinct
       end
     end
@@ -477,13 +498,6 @@ module EE
 
     def has_exact_code_search?
       ::Gitlab::CurrentSettings.zoekt_search_enabled?
-    end
-
-    def zoekt_indexed_namespaces
-      ::Search::Zoekt::EnabledNamespace.where(
-        namespace: ::Namespace
-          .from("(#{namespace_union_for_reporter_developer_maintainer_owned}) #{::Namespace.table_name}")
-      )
     end
 
     # Returns true if the user is a Reporter or higher on any namespace
@@ -543,6 +557,17 @@ module EE
         .active
         .by_namespace(namespace)
         .assigned_to_user(self).exists?
+    end
+
+    def assigned_to_duo_add_ons?(container)
+      namespace = ::Gitlab::Saas.feature_available?(:gitlab_duo_saas_only) ? container.root_ancestor : nil
+
+      GitlabSubscriptions::AddOnPurchase
+        .for_duo_add_ons
+        .active
+        .by_namespace(namespace)
+        .assigned_to_user(self)
+        .exists?
     end
 
     def group_sso?(group)
@@ -711,7 +736,7 @@ module EE
         .where(author_id: self)
         .created_after(Time.current - 1.year)
         .distinct
-        .reorder(nil)
+        .without_order
 
       ::Group.where(id: contributed_group_ids).not_aimed_for_deletion
     end
@@ -722,7 +747,7 @@ module EE
         .where(author_id: self)
         .created_after(Time.current - 1.year)
         .distinct
-        .reorder(nil)
+        .without_order
 
       ::Group.where(id: contributed_group_ids).not_aimed_for_deletion
     end
@@ -882,7 +907,7 @@ module EE
 
       ::Gitlab::Audit::Auditor.audit(
         name: 'user_access_locked',
-        author: ::Users::Internal.admin_bot,
+        author: ::Users::Internal.for_organization(organization_id).admin_bot,
         scope: self,
         target: self,
         message: ['User access locked', reason].compact.join(' - ')

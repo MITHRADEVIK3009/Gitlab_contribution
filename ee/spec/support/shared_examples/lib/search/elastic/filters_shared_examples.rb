@@ -88,14 +88,16 @@ end
 
 # requires authorized_project and private_project project defined in caller
 RSpec.shared_examples 'a query filtered by confidentiality' do
+  let(:query_name_project_membership) { 'filters:confidentiality:projects:confidential:project:membership:id' }
+
   context 'when user has role which allows viewing confidential data' do
     it 'applies all confidential filters' do
       assert_names_in_query(subject,
-        with: %w[
-          filters:non_confidential
-          filters:confidential
-          filters:confidential:as_author
-          filters:confidential:as_assignee
+        with: %W[
+          filters:confidentiality:projects:non_confidential
+          filters:confidentiality:projects:confidential
+          filters:confidentiality:projects:confidential:as_author
+          #{query_name_project_membership}
         ])
     end
 
@@ -103,12 +105,12 @@ RSpec.shared_examples 'a query filtered by confidentiality' do
       let(:project_ids) { [authorized_project.id] }
 
       it 'does not apply the confidential filters' do
-        assert_names_in_query(subject, with: %w[
-          filters:confidential
-          filters:non_confidential
-          filters:confidential:as_author
-          filters:confidential:as_assignee
-          filters:confidential:project:membership:id
+        assert_names_in_query(subject, with: %W[
+          filters:confidentiality:projects:confidential
+          filters:confidentiality:projects:non_confidential
+          filters:confidentiality:projects:confidential:as_author
+          filters:confidentiality:projects:confidential:as_assignee
+          #{query_name_project_membership}
         ])
       end
     end
@@ -118,12 +120,12 @@ RSpec.shared_examples 'a query filtered by confidentiality' do
     let(:project_ids) { [private_project.id] }
 
     it 'applies all confidential filters' do
-      assert_names_in_query(subject, with: %w[
-        filters:non_confidential
-        filters:confidential
-        filters:confidential:as_author
-        filters:confidential:as_assignee
-        filters:confidential:project:membership:id
+      assert_names_in_query(subject, with: %W[
+        filters:confidentiality:projects:non_confidential
+        filters:confidentiality:projects:confidential
+        filters:confidentiality:projects:confidential:as_author
+        filters:confidentiality:projects:confidential:as_assignee
+        #{query_name_project_membership}
       ])
     end
   end
@@ -133,12 +135,12 @@ RSpec.shared_examples 'a query filtered by confidentiality' do
     let(:project_ids) { [private_project.id] }
 
     it 'only applies the non-confidential filter' do
-      assert_names_in_query(subject, with: %w[filters:non_confidential],
-        without: %w[
-          filters:confidential
-          filters:confidential:as_author
-          filters:confidential:as_assignee
-          filters:confidential:project:membership:id
+      assert_names_in_query(subject, with: %w[filters:confidentiality:projects:non_confidential],
+        without: %W[
+          filters:confidentiality:projects:confidential
+          filters:confidentiality:projects:confidential:as_author
+          filters:confidentiality:projects:confidential:as_assignee
+          #{query_name_project_membership}
         ])
     end
   end
@@ -152,7 +154,7 @@ RSpec.shared_examples 'a query filtered by project authorization' do
     end
 
     it 'applies authorization filters' do
-      assert_names_in_query(build, with: %w[filters:permissions:global])
+      assert_names_in_query(build, with: %w[filters:permissions:global:project_visibility_level:public_and_internal])
     end
 
     context 'when project_ids is passed :any' do
@@ -161,8 +163,8 @@ RSpec.shared_examples 'a query filtered by project authorization' do
       end
 
       it 'applies authorization filters' do
-        assert_names_in_query(build, with: %w[filters:permissions:global],
-          without: %w[filters:level:group
+        assert_names_in_query(build, with: %w[filters:permissions:global:project_visibility_level:public_and_internal],
+          without: %w[filters:level:group:project_visibility_level:public_and_internal
             filters:permissions:group
             filters:level:project
             filters:permissions:project])
@@ -177,10 +179,11 @@ RSpec.shared_examples 'a query filtered by project authorization' do
     end
 
     it 'applies authorization filters' do
-      assert_names_in_query(build, with: %w[filters:level:group filters:permissions:group],
-        without: %w[filters:permissions:global
+      assert_names_in_query(build, with: %w[filters:level:group
+        filters:permissions:group:project_visibility_level:public_and_internal],
+        without: %w[filters:permissions:global:project_visibility_level:public_and_internal
           filters:level:project
-          filters:permissions:project])
+          filters:permissions:project:project_visibility_level:public_and_internal])
     end
   end
 
@@ -190,10 +193,11 @@ RSpec.shared_examples 'a query filtered by project authorization' do
     end
 
     it 'applies authorization filters' do
-      assert_names_in_query(build, with: %w[filters:level:project filters:permissions:project],
-        without: %w[filters:permissions:global
+      assert_names_in_query(build, with: %w[filters:level:project
+        filters:permissions:project:project_visibility_level:public_and_internal],
+        without: %w[filters:permissions:global:project_visibility_level:public_and_internal
           filters:level:group
-          filters:permissions:group])
+          filters:permissions:group:project_visibility_level:public_and_internal])
     end
   end
 end

@@ -67,17 +67,17 @@ RSpec.describe Security::StoreScanService, feature_category: :vulnerability_mana
       expect { store_scan }.to change { Security::Scan.succeeded.count }.by(1)
     end
 
-    describe 'setting the `created_at` attribute of security scan' do
+    describe 'setting the `created_at` attribute of security scan', :freeze_time do
       let(:pipeline) { artifact.job.pipeline }
 
       before do
-        pipeline.update_column(:created_at, 3.days.ago)
+        allow(pipeline).to receive(:security_scans_created_at).and_return(1.day.ago)
       end
 
-      it 'sets the same `created_at` for security_scans as pipeline' do
+      it 'sets the `created_at` attribute of the new scan correctly' do
         store_scan
 
-        expect(pipeline.security_scans.first.created_at).to eq(pipeline.reload.created_at)
+        expect(pipeline.security_scans.last.created_at).to eq(1.day.ago)
       end
     end
 
@@ -106,6 +106,80 @@ RSpec.describe Security::StoreScanService, feature_category: :vulnerability_mana
         store_scan
 
         expect(Security::OverrideUuidsService).to have_received(:execute).with(artifact.security_report)
+      end
+    end
+
+    describe 'setting partial scan mode' do
+      let(:security_scan) { Security::Scan.last }
+
+      shared_examples 'stores partial scan record' do
+        it 'stores the partial scan with correct attributes' do
+          store_scan
+
+          expect(security_scan.partial_scan_mode).to eq('differential')
+          expect(security_scan.partial_scan).to have_attributes(
+            mode: 'differential',
+            pipeline: security_scan.pipeline,
+            project: security_scan.project,
+            scan_type: security_scan.scan_type
+          )
+        end
+      end
+
+      it 'does not create partial scan record' do
+        store_scan
+
+        expect(security_scan.partial_scan).to be_nil
+      end
+
+      context 'with differential scan' do
+        let_it_be(:artifact) { create(:ee_ci_job_artifact, :sast_differential_scan) }
+
+        it_behaves_like 'stores partial scan record'
+
+        context 'when vulnerability_partial_scans feature flag is disabled' do
+          before do
+            stub_feature_flags(vulnerability_partial_scans: false)
+          end
+
+          it 'does not create partial scan record' do
+            store_scan
+
+            expect(security_scan.partial_scan).to be_nil
+          end
+        end
+
+        context 'when there is an existing security scan' do
+          let_it_be(:existing_scan) do
+            create(:security_scan, build: artifact.job, scan_type: artifact.security_report.type)
+          end
+
+          it_behaves_like 'stores partial scan record'
+
+          context 'when there is an existing partial scan' do
+            let_it_be(:existing_partial_scan) { create(:vulnerabilities_partial_scan, scan: existing_scan) }
+
+            it_behaves_like 'stores partial scan record'
+          end
+        end
+
+        context 'when the report has some errors' do
+          before do
+            artifact.security_report.errors << { 'type' => 'foo', 'message' => 'bar' }
+          end
+
+          it_behaves_like 'stores partial scan record'
+        end
+      end
+
+      context 'with cyclonedx artifact' do
+        let_it_be(:artifact) { create(:ee_ci_job_artifact, :cyclonedx) }
+
+        it 'does not create partial scan record' do
+          store_scan
+
+          expect(security_scan.partial_scan).to be_nil
+        end
       end
     end
 
@@ -178,6 +252,25 @@ RSpec.describe Security::StoreScanService, feature_category: :vulnerability_mana
 
         expect(Security::StoreFindingsService).not_to have_received(:execute)
       end
+
+      context 'with an existing scan' do
+        let_it_be(:security_scan) { create(:security_scan, build: artifact.job, scan_type: :sast, status: :created) }
+
+        it 'sets status to preparing' do
+          expect { store_scan }.to change { security_scan.reload.status }.from('created').to('preparing')
+        end
+
+        context 'when scan was created after scan was initialized' do
+          before do
+            allow(Security::Scan).to receive(:find_or_initialize_by)
+              .and_return(Security::Scan.new(build: artifact.job, scan_type: :sast), security_scan)
+          end
+
+          it 'sets status to preparing' do
+            expect { store_scan }.to change { security_scan.reload.status }.from('created').to('preparing')
+          end
+        end
+      end
     end
 
     context 'when the report does not have any errors' do
@@ -187,7 +280,7 @@ RSpec.describe Security::StoreScanService, feature_category: :vulnerability_mana
 
       describe 'executing `StoreFindingsService`' do
         let_it_be(:project) { artifact.project }
-        let_it_be(:security_scanner) { artifact.security_report.primary_scanner }
+        let_it_be(:security_scanner) { artifact.security_report.scanner }
 
         context 'when there is already a vulnerability scanner' do
           let_it_be(:scanner) do
@@ -267,7 +360,7 @@ RSpec.describe Security::StoreScanService, feature_category: :vulnerability_mana
       end
 
       context 'when the security scan already exists for the artifact' do
-        let_it_be(:security_scan) { create(:security_scan, build: artifact.job, scan_type: :sast, status: :succeeded) }
+        let_it_be(:security_scan) { create(:security_scan, build: artifact.job, scan_type: :sast, status: :created) }
         let_it_be(:unique_security_finding) do
           create(:security_finding, scan: security_scan, uuid: unique_finding_uuid)
         end
@@ -278,6 +371,10 @@ RSpec.describe Security::StoreScanService, feature_category: :vulnerability_mana
 
         it 'does not create a new security scan' do
           expect { store_scan }.not_to change { artifact.job.security_scans.count }
+        end
+
+        it 'changes the scan status' do
+          expect { store_scan }.to change { security_scan.reload.status }.from('created').to('succeeded')
         end
 
         context 'when the `deduplicate` param is set as false' do

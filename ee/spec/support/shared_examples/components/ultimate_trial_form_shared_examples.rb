@@ -24,14 +24,13 @@ RSpec.shared_examples GitlabSubscriptions::Trials::Ultimate::TrialFormComponent 
           firstName: user.first_name,
           lastName: user.last_name,
           emailDomain: user.email_domain,
-          companyName: user.organization,
-          showNameFields: false,
-          phoneNumber: nil,
-          country: '',
-          state: ''
+          companyName: user.user_detail_organization,
+          showNameFields: false
         },
-        submitPath: trials_path(step: 'full', glm_source: 'some-source', glm_content: 'some-content', namespace_id: 1),
-        gtmSubmitEventLabel: 'saasTrialSubmit'
+        submitPath: trials_path(step: 'full', glm_source: 'some-source', glm_content: 'some-content'),
+        gtmSubmitEventLabel: 'saasTrialSubmit',
+        border: true,
+        canCreateGroup: true
       }.with_indifferent_access
     end
 
@@ -72,7 +71,7 @@ RSpec.shared_examples GitlabSubscriptions::Trials::Ultimate::TrialFormComponent 
   context 'when glm_params are not provided' do
     let(:form_params) { super().except(:glm_source, :glm_content) }
     let(:expected_form_data_attributes) do
-      { submitPath: trials_path(step: 'full', namespace_id: 1) }.with_indifferent_access
+      { submitPath: trials_path(step: 'full') }.with_indifferent_access
     end
 
     it 'renders form with correct attributes' do

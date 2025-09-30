@@ -3,6 +3,7 @@
 module Security
   class SyncPolicyWorker
     include Gitlab::EventStore::Subscriber
+    include ::Security::SecurityOrchestrationPolicies::PolicySyncState::Callbacks
 
     data_consistency :sticky
 
@@ -59,9 +60,6 @@ module Security
     end
 
     def sync_policy_for_projects(policy, event_data = {}, event = nil)
-      project_ids = all_project_ids(policy)
-      return if project_ids.empty?
-
       event_payload = event ? { event: { event_type: event.class.name, data: event.data } } : {}
       config_context = if policy.security_orchestration_policy_configuration.namespace?
                          { namespace: policy.security_orchestration_policy_configuration.namespace }
@@ -69,17 +67,22 @@ module Security
                          { project: policy.security_orchestration_policy_configuration.project }
                        end
 
-      ::Security::SyncProjectPolicyWorker.bulk_perform_async_with_contexts(
-        project_ids,
-        arguments_proc: ->(project_id) do
-          [project_id, policy.id, event_data, event_payload.deep_stringify_keys]
-        end,
-        context_proc: ->(_) { config_context }
-      )
-    end
+      config_context[::Security::SecurityOrchestrationPolicies::PolicySyncState::POLICY_SYNC_CONTEXT_KEY] =
+        policy.security_orchestration_policy_configuration_id
 
-    def all_project_ids(policy)
-      policy.security_orchestration_policy_configuration.all_project_ids
+      clear_policy_sync_state(policy.security_orchestration_policy_configuration_id)
+
+      policy.security_orchestration_policy_configuration.all_project_ids do |project_ids|
+        append_projects_to_sync(policy.security_orchestration_policy_configuration_id, project_ids)
+
+        ::Security::SyncProjectPolicyWorker.bulk_perform_async_with_contexts(
+          project_ids,
+          arguments_proc: ->(project_id) do
+            [project_id, policy.id, event_data, event_payload.deep_stringify_keys]
+          end,
+          context_proc: ->(_) { config_context }
+        )
+      end
     end
 
     def sync_compliance_frameworks(policy, policy_diff = nil)

@@ -6,7 +6,7 @@ RSpec.describe Ci::CompareSecurityReportsService, :clean_gitlab_redis_shared_sta
   subject { service.execute(base_pipeline, head_pipeline) }
 
   let_it_be(:project) { create(:project, :repository) }
-  let_it_be(:current_user) { project.owner }
+  let_it_be(:current_user) { project.owner.tap { |user| user.namespace.create_namespace_settings } }
   let_it_be(:test_pipelines) do
     {
       default_base: create(:ee_ci_pipeline),
@@ -21,13 +21,16 @@ RSpec.describe Ci::CompareSecurityReportsService, :clean_gitlab_redis_shared_sta
       with_sast_feature_branch: create(:ee_ci_pipeline, :with_sast_feature_branch, project: project),
       with_secret_detection_feature_branch: create(:ee_ci_pipeline, :with_secret_detection_feature_branch, project: project),
       with_corrupted_dependency_scanning_report: create(:ee_ci_pipeline, :with_corrupted_dependency_scanning_report, project: project),
-      with_corrupted_container_scanning_report: create(:ee_ci_pipeline, :with_corrupted_container_scanning_report, project: project)
+      with_corrupted_container_scanning_report: create(:ee_ci_pipeline, :with_corrupted_container_scanning_report, project: project),
+      advanced_sast: create(:ee_ci_pipeline, :advanced_sast, project: project),
+      sast_differential_scan: create(:ee_ci_pipeline, :sast_differential_scan, project: project)
     }
   end
 
-  let(:service) { described_class.new(project, current_user, report_type: scan_type.to_s) }
+  let(:params) { { report_type: scan_type.to_s } }
+  let(:service) { described_class.new(project, current_user, params) }
 
-  def create_scan_with_findings(scan_type, pipeline, count = 1)
+  def create_scan_with_findings(scan_type, pipeline, count = 1, partial: false)
     scan = create(
       :security_scan,
       :latest_successful,
@@ -35,6 +38,8 @@ RSpec.describe Ci::CompareSecurityReportsService, :clean_gitlab_redis_shared_sta
       pipeline: pipeline,
       scan_type: scan_type
     )
+
+    create(:vulnerabilities_partial_scan, scan: scan) if partial
 
     create_list(
       :security_finding,
@@ -55,6 +60,8 @@ RSpec.describe Ci::CompareSecurityReportsService, :clean_gitlab_redis_shared_sta
     create_scan_with_findings('container_scanning', test_pipelines[:with_container_scanning_feature_branch], 8)
     create_scan_with_findings('dast', test_pipelines[:with_dast_feature_branch], 20)
     create_scan_with_findings('sast', test_pipelines[:with_sast_feature_branch], 5)
+    create_scan_with_findings('sast', test_pipelines[:advanced_sast], 7)
+    create_scan_with_findings('sast', test_pipelines[:sast_differential_scan], 7, partial: true)
     create_scan_with_findings('secret_detection', test_pipelines[:with_secret_detection_feature_branch])
   end
 
@@ -221,6 +228,34 @@ RSpec.describe Ci::CompareSecurityReportsService, :clean_gitlab_redis_shared_sta
       stub_licensed_features(security_dashboard: true, scan_type => true)
     end
 
+    context 'when there is a different scan in the same build that is not ready yet' do
+      let_it_be(:scan_type) { :dependency_scanning }
+      let_it_be(:base_pipeline) { test_pipelines[:default_base] }
+      let_it_be(:head_pipeline) { test_pipelines[:with_dependency_scanning_feature_branch] }
+      let_it_be(:incomplete_scan) do
+        create(
+          :security_scan,
+          build: head_pipeline.builds.last,
+          status: :created,
+          scan_type: :container_scanning
+        )
+      end
+
+      let_it_be(:complete_scan) do
+        create(
+          :security_scan,
+          :latest_successful,
+          project: project,
+          build: head_pipeline.builds.last,
+          scan_type: scan_type
+        )
+      end
+
+      it 'reports status as parsed' do
+        expect(subject[:status]).to eq(:parsed)
+      end
+    end
+
     context 'with dependency_scanning' do
       let_it_be(:scan_type) { :dependency_scanning }
 
@@ -303,6 +338,81 @@ RSpec.describe Ci::CompareSecurityReportsService, :clean_gitlab_redis_shared_sta
       end
 
       it_behaves_like 'when a pipeline has scan that is not in the `succeeded` state'
+
+      context 'when scan_mode is partial' do
+        let(:params) { { report_type: 'sast', scan_mode: 'partial' } }
+
+        it_behaves_like 'when only the head pipeline has a report' do
+          let_it_be(:head_pipeline) { test_pipelines[:sast_differential_scan] }
+          let(:num_findings_in_fixture) { 7 }
+        end
+
+        it_behaves_like 'when base and head pipelines have scanning reports' do
+          let_it_be(:base_pipeline) { test_pipelines[:advanced_sast] }
+          let_it_be(:head_pipeline) { test_pipelines[:sast_differential_scan] }
+
+          # For partial scans we hide the fixed findings since we don't have full coverage.
+          let(:num_fixed_findings) { 0 }
+          let(:num_added_findings) { 7 }
+        end
+
+        context 'when base pipeline contains the same findings' do
+          let_it_be(:base_pipeline) { create(:ee_ci_pipeline, :advanced_sast, project: project) }
+          let_it_be(:head_pipeline) { create(:ee_ci_pipeline, :sast_differential_scan, project: project) }
+          # We need to set explict uuids on the findings to test this
+          let_it_be(:base_pipeline_uuids) { Array.new(3).map { SecureRandom.uuid } }
+          let_it_be(:new_finding_uuid) { SecureRandom.uuid }
+          let_it_be(:head_pipeline_uuids) { base_pipeline_uuids + [new_finding_uuid] }
+          let_it_be(:base_scan) do
+            create(
+              :security_scan,
+              :latest_successful,
+              project: project,
+              pipeline: base_pipeline,
+              scan_type: scan_type
+            )
+          end
+
+          let_it_be(:head_scan) do
+            create(
+              :security_scan,
+              :latest_successful,
+              project: project,
+              pipeline: head_pipeline,
+              scan_type: scan_type
+            ).tap { |scan| create(:vulnerabilities_partial_scan, scan: scan) }
+          end
+
+          before_all do
+            base_pipeline_uuids.each do |uuid|
+              create(
+                :security_finding,
+                :with_finding_data,
+                uuid: uuid,
+                deduplicated: true,
+                scan: base_scan
+              )
+            end
+
+            head_pipeline_uuids.each do |uuid|
+              create(
+                :security_finding,
+                :with_finding_data,
+                uuid: uuid,
+                deduplicated: true,
+                scan: head_scan
+              )
+            end
+          end
+
+          it 'adds only the new finding' do
+            added = subject.dig(:data, 'added')
+
+            expect(added.size).to eq(1)
+            expect(added.first['uuid']).to eq(new_finding_uuid)
+          end
+        end
+      end
     end
 
     context 'with secret detection' do

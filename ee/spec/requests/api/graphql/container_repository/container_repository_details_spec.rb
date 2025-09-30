@@ -80,6 +80,10 @@ RSpec.describe 'container repository details', feature_category: :container_regi
         )
       end
 
+      before do
+        stub_licensed_features(container_registry_immutable_tag_rules: true)
+      end
+
       it 'returns the maximum access fields from the matching protection rules' do
         graphql_query
 
@@ -91,9 +95,9 @@ RSpec.describe 'container repository details', feature_category: :container_regi
         )
       end
 
-      context 'when the feature container_registry_immutable_tags is disabled' do
+      context 'when the feature is unlicensed' do
         before do
-          stub_feature_flags(container_registry_immutable_tags: false)
+          stub_licensed_features(container_registry_immutable_tag_rules: false)
         end
 
         it 'ignores the immutable rule' do

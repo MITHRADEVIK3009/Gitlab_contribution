@@ -11,9 +11,23 @@ module Types
           null: false,
           description: 'ID of the principal (User, MemberRole, Role, Group).'
 
-        field :type, GraphQL::Types::String,
+        field :type, Types::SecretsManagement::Permissions::PrincipalTypeEnum,
           null: false,
           description: 'Name of the principal (User, MemberRole, Role, Group).'
+
+        field :user,
+          Types::UserType,
+          null: true,
+          description: "User who is provided access to."
+
+        field :user_role_id, GraphQL::Types::String,
+          null: true,
+          description: 'RoleID of the user.'
+
+        field :group,
+          Types::GroupType,
+          null: true,
+          description: "Group who is provided access to."
 
         def id
           object[:id] || object['id']
@@ -21,6 +35,38 @@ module Types
 
         def type
           object[:type] || object['type']
+        end
+
+        def user
+          user_record if type == 'User'
+        end
+
+        def user_role_id
+          return unless type == 'User' && project_id
+
+          ::Gitlab::Graphql::Lazy.with_value(user_record) do |user|
+            next nil unless user
+
+            user.max_member_access_for_project(project_id)&.to_s
+          end
+        end
+
+        def group
+          group_record if type == 'Group'
+        end
+
+        private
+
+        def user_record
+          Gitlab::Graphql::Loaders::BatchModelLoader.new(User, id).find
+        end
+
+        def group_record
+          Gitlab::Graphql::Loaders::BatchModelLoader.new(Group, id).find
+        end
+
+        def project_id
+          @project_id ||= (object[:project_id] || object['project_id'])&.to_i
         end
       end
     end

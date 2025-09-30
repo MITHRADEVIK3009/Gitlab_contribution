@@ -26,13 +26,16 @@ RSpec.describe Ci::CreateDownstreamPipelineService, '#execute', feature_category
     }
   end
 
+  let(:yaml_variables) { nil }
+
   let(:bridge) do
     create(
       :ci_bridge,
       status: :pending,
       user: user,
       options: trigger,
-      pipeline: upstream_pipeline
+      pipeline: upstream_pipeline,
+      yaml_variables: yaml_variables
     )
   end
 
@@ -343,6 +346,14 @@ RSpec.describe Ci::CreateDownstreamPipelineService, '#execute', feature_category
             echo: { script: 'echo' })
         end
 
+        let(:stub_config) { false }
+
+        let(:trigger) do
+          {
+            trigger: { include: 'child-pipeline.yml' }
+          }
+        end
+
         shared_examples 'creates a child pipeline' do
           it 'creates only one new pipeline' do
             expect { subject }
@@ -383,14 +394,6 @@ RSpec.describe Ci::CreateDownstreamPipelineService, '#execute', feature_category
           upstream_pipeline.update!(sha: upstream_project.commit.id)
         end
 
-        let(:stub_config) { false }
-
-        let(:trigger) do
-          {
-            trigger: { include: 'child-pipeline.yml' }
-          }
-        end
-
         it_behaves_like 'creates a child pipeline'
 
         it_behaves_like 'logs downstream pipeline creation' do
@@ -405,16 +408,27 @@ RSpec.describe Ci::CreateDownstreamPipelineService, '#execute', feature_category
           expect(subject).to be_success
         end
 
-        context 'when bridge uses "depend" strategy' do
+        context 'when bridge has strategy: depend' do
           let(:trigger) do
             {
               trigger: { include: 'child-pipeline.yml', strategy: 'depend' }
             }
           end
 
-          it 'update the bridge job to running status' do
+          it 'updates the bridge status to `running`' do
             expect { subject }.to change { bridge.status }.from('pending').to('running')
-            expect(subject).to be_success
+          end
+        end
+
+        context 'when bridge has strategy: mirror' do
+          let(:trigger) do
+            {
+              trigger: { include: 'child-pipeline.yml', strategy: 'mirror' }
+            }
+          end
+
+          it 'updates the bridge status to `running`' do
+            expect { subject }.to change { bridge.status }.from('pending').to('running')
           end
         end
 
@@ -520,9 +534,9 @@ RSpec.describe Ci::CreateDownstreamPipelineService, '#execute', feature_category
         end
 
         context 'when downstream project does not allow user-defined variables for child pipelines' do
-          before do
-            bridge.yaml_variables = [{ key: 'BRIDGE', value: '$PIPELINE_VARIABLE-var', public: true }]
+          let(:yaml_variables) { [{ key: 'BRIDGE', value: '$PIPELINE_VARIABLE-var', public: true }] }
 
+          before do
             upstream_pipeline.project.update!(ci_pipeline_variables_minimum_override_role: :maintainer)
           end
 
@@ -716,8 +730,9 @@ RSpec.describe Ci::CreateDownstreamPipelineService, '#execute', feature_category
     end
 
     context 'when bridge job has YAML variables defined' do
+      let(:yaml_variables) { [{ key: 'BRIDGE', value: 'var', public: true }] }
+
       before do
-        bridge.yaml_variables = [{ key: 'BRIDGE', value: 'var', public: true }]
         downstream_project.update!(ci_pipeline_variables_minimum_override_role: :developer)
       end
 
@@ -739,8 +754,9 @@ RSpec.describe Ci::CreateDownstreamPipelineService, '#execute', feature_category
       end
 
       context 'when using YAML variables interpolation' do
+        let(:yaml_variables) { [{ key: 'BRIDGE', value: '$PIPELINE_VARIABLE-var', public: true }] }
+
         before do
-          bridge.yaml_variables = [{ key: 'BRIDGE', value: '$PIPELINE_VARIABLE-var', public: true }]
           downstream_project.update!(ci_pipeline_variables_minimum_override_role: :developer)
         end
 
@@ -773,7 +789,7 @@ RSpec.describe Ci::CreateDownstreamPipelineService, '#execute', feature_category
 
             expect(bridge.reload).to be_failed
             expect(bridge.failure_reason).to eq('downstream_pipeline_creation_failed')
-            expect(bridge.options[:downstream_errors]).to eq(['Insufficient permissions to set pipeline variables'])
+            expect(bridge.downstream_errors).to eq(['Insufficient permissions to set pipeline variables'])
           end
         end
       end
@@ -847,11 +863,11 @@ RSpec.describe Ci::CreateDownstreamPipelineService, '#execute', feature_category
       it 'does not create a pipeline and drops the bridge' do
         expect { subject }.not_to change(downstream_project.ci_pipelines, :count)
         expect(subject).to be_error
-        expect(subject.message).to match_array(["Reference not found"])
+        expect(subject.message).to match_array(['Reference not found'])
 
         expect(bridge.reload).to be_failed
         expect(bridge.failure_reason).to eq('downstream_pipeline_creation_failed')
-        expect(bridge.options[:downstream_errors]).to eq(['Reference not found'])
+        expect(bridge.downstream_errors).to eq(['Reference not found'])
       end
     end
 
@@ -876,7 +892,7 @@ RSpec.describe Ci::CreateDownstreamPipelineService, '#execute', feature_category
 
         expect(bridge.reload).to be_failed
         expect(bridge.failure_reason).to eq('downstream_pipeline_creation_failed')
-        expect(bridge.options[:downstream_errors]).to match_array(
+        expect(bridge.downstream_errors).to match_array(
           [sanitize_message(Ci::Pipeline.rules_failure_message)])
       end
     end
@@ -903,7 +919,7 @@ RSpec.describe Ci::CreateDownstreamPipelineService, '#execute', feature_category
 
         expect(bridge.reload).to be_failed
         expect(bridge.failure_reason).to eq('downstream_pipeline_creation_failed')
-        expect(bridge.options[:downstream_errors]).to eq(
+        expect(bridge.downstream_errors).to eq(
           ['test job: chosen stage testx does not exist; available stages are .pre, build, test, deploy, .post']
         )
       end
@@ -927,9 +943,7 @@ RSpec.describe Ci::CreateDownstreamPipelineService, '#execute', feature_category
       end
 
       context 'when passing the required variable' do
-        before do
-          bridge.yaml_variables = [{ key: 'my_var', value: 'var', public: true }]
-        end
+        let(:yaml_variables) { [{ key: 'my_var', value: 'var', public: true }] }
 
         it 'creates the pipeline' do
           expect { subject }.to change(downstream_project.ci_pipelines, :count).by(1)

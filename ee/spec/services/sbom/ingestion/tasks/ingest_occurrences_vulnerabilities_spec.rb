@@ -74,14 +74,44 @@ RSpec.describe Sbom::Ingestion::Tasks::IngestOccurrencesVulnerabilities, feature
     end
 
     context 'when there is an existing occurrence' do
-      before do
+      let!(:existing_record) do
         create(:sbom_occurrences_vulnerability,
           sbom_occurrence_id: occurrence_map_1.occurrence_id,
           vulnerability_id: finding_1.vulnerability_id)
       end
 
+      let(:expected_vulnerability_ids) { [finding_1.vulnerability_id, finding_2.vulnerability_id] }
+
       it 'does not create a new record for the existing occurrence' do
         expect { ingest_occurrences_vulnerabilities }.to change { Sbom::OccurrencesVulnerability.count }.by(1)
+      end
+
+      it_behaves_like 'it syncs vulnerabilities with ES',
+        -> { expected_vulnerability_ids }, :ingest_occurrences_vulnerabilities
+
+      context 'when the vulnerability_id was not ingested' do
+        before do
+          occurrence_map_1.vulnerability_ids = []
+        end
+
+        it 'deletes the record' do
+          expect { ingest_occurrences_vulnerabilities }.to change {
+            Sbom::OccurrencesVulnerability.exists?(existing_record.id)
+          }.from(true).to(false)
+        end
+
+        context 'when there is another record with the same vulnerability_id' do
+          let!(:other_record) do
+            create(:sbom_occurrences_vulnerability,
+              vulnerability_id: finding_1.vulnerability_id)
+          end
+
+          it 'does not delete the record' do
+            expect { ingest_occurrences_vulnerabilities }.not_to change {
+              Sbom::OccurrencesVulnerability.exists?(other_record.id)
+            }.from(true)
+          end
+        end
       end
     end
 
@@ -111,6 +141,24 @@ RSpec.describe Sbom::Ingestion::Tasks::IngestOccurrencesVulnerabilities, feature
 
       it 'skips records without vulnerabilities' do
         expect { ingest_occurrences_vulnerabilities }.to change { Sbom::OccurrencesVulnerability.count }.by(2)
+      end
+    end
+
+    describe 'elasticsearch synchronization' do
+      let(:vulnerability_1) { finding_1.vulnerability }
+      let(:vulnerability_2) { finding_2.vulnerability }
+
+      context 'when there are associated vulnerabilities' do
+        let(:expected_vulnerability_ids) { [vulnerability_1.id, vulnerability_2.id] }
+
+        it_behaves_like 'it syncs vulnerabilities with ES',
+          -> { expected_vulnerability_ids }, :ingest_occurrences_vulnerabilities
+      end
+
+      context 'when no vulnerabilities are returned' do
+        let(:occurrence_maps) { [] }
+
+        it_behaves_like 'does not sync with ES when no vulnerabilities', :ingest_occurrences_vulnerabilities
       end
     end
   end

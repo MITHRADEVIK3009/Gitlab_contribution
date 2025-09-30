@@ -1,7 +1,7 @@
 <script>
 import emptyStateIllustrationUrl from '@gitlab/svgs/dist/illustrations/empty-state/empty-radar-md.svg?url';
 import { GlCard, GlSprintf, GlSkeletonLoader, GlPopover, GlEmptyState } from '@gitlab/ui';
-import { GlSingleStat, GlAreaChart } from '@gitlab/ui/dist/charts';
+import { GlSingleStat, GlAreaChart } from '@gitlab/ui/src/charts';
 import SafeHtml from '~/vue_shared/directives/safe_html';
 import {
   formatDate,
@@ -93,7 +93,6 @@ export default {
       coverageCount: null,
       latestCoverageDate: null,
       groupCoverageChartData: [],
-      coveragePercentage: null,
       tooltipTitle: null,
       tooltipAverageCoverage: null,
       tooltipProjectCount: null,
@@ -192,13 +191,13 @@ export default {
         </gl-sprintf>
       </strong>
     </div>
-    <div class="gl-my-6 gl-flex gl-flex-col gl-items-start md:gl-flex-row">
+    <div class="gl-my-6 gl-flex gl-flex-col gl-items-start @md/panel:gl-flex-row">
       <gl-skeleton-loader v-if="isLoading" />
       <template v-for="metric in metrics" v-else>
         <gl-single-stat
           :id="metric.key"
           :key="metric.key"
-          class="gl-my-4 gl-pr-9 md:gl-mb-0 md:gl-mt-0"
+          class="gl-my-4 gl-pr-9 @md/panel:gl-mb-0 @md/panel:gl-mt-0"
           :value="`${metric.value || '-'}`"
           :unit="metric.value ? metric.unit : null"
           :title="metric.label"

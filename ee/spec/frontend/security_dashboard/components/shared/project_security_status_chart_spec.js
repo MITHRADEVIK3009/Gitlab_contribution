@@ -1,6 +1,6 @@
 import { GlLink } from '@gitlab/ui';
 import { shallowMount } from '@vue/test-utils';
-import Vue from 'vue';
+import Vue, { nextTick } from 'vue';
 import VueApollo from 'vue-apollo';
 import VulnerabilitySeverity from 'ee/security_dashboard/components/shared/project_security_status_chart.vue';
 import { Accordion, AccordionItem } from 'ee/security_dashboard/components/shared/accordion';
@@ -16,6 +16,7 @@ import {
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { trimText } from 'helpers/text_helper';
+import { PdfExportError } from 'ee/security_dashboard/helpers';
 import {
   mockProjectsWithSeverityCounts,
   mockInstanceVulnerabilityGrades,
@@ -199,6 +200,63 @@ describe('Vulnerability Severity component', () => {
       });
 
       expect(findSecurityDashboardCard().props('isLoading')).toBe(true);
+    });
+  });
+
+  describe('chart report', () => {
+    beforeEach(async () => {
+      wrapper = createComponent({
+        query: instanceVulnerabilityGradesQuery,
+        mockData: mockInstanceVulnerabilityGrades(),
+      });
+      await waitForPromises();
+    });
+
+    it('has correct vulnerability grades structure', () => {
+      const chartReportDataFn = wrapper.emitted('chart-report-data-registered')[0][0];
+      const result = chartReportDataFn();
+
+      expect(result.vulnerability_grades[0]).toMatchObject({
+        grade: expect.any(String),
+        count: expect.any(Number),
+        projects: {
+          nodes: expect.any(Array),
+        },
+      });
+    });
+
+    it('has correct overall data structure with "F" being the default selection', () => {
+      const chartReportDataFn = wrapper.emitted('chart-report-data-registered')[0][0];
+      const result = chartReportDataFn();
+
+      expect(result).toEqual({
+        vulnerability_grades: expect.any(Array),
+        expanded_grade: 'F',
+      });
+    });
+
+    it('updates expanded grade when accordion selection changes', async () => {
+      findAccordionItemByGrade(SEVERITY_GROUP_C).vm.$emit('input', SEVERITY_GROUP_C);
+      await nextTick();
+
+      const chartReportDataFn = wrapper.emitted('chart-report-data-registered')[0][0];
+      const result = chartReportDataFn();
+
+      expect(result.expanded_grade).toBe(SEVERITY_GROUP_C);
+    });
+
+    it('throws PdfExportError when it is loading', () => {
+      wrapper = createComponent({
+        query: instanceVulnerabilityGradesQuery,
+        mockData: mockInstanceVulnerabilityGrades(),
+      });
+      const chartReportDataFn = wrapper.emitted('chart-report-data-registered')[0][0];
+
+      expect(() => {
+        chartReportDataFn();
+      }).toThrow(
+        new PdfExportError('Chart is still loading. Please try again after all data has loaded.'),
+      );
     });
   });
 });

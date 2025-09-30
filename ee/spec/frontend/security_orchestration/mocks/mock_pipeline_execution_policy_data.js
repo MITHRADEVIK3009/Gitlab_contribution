@@ -30,6 +30,10 @@ export const mockPipelineExecutionObject = {
   skip_ci: {
     allowed: false,
   },
+  variables_override: {
+    allowed: false,
+    exceptions: [],
+  },
   type: 'pipeline_execution_policy',
 };
 
@@ -235,6 +239,20 @@ content:
        file: pipeline_execution_jobs.yml
 `;
 
+export const mockInvalidTypePipelineExecutionManifest = `invalid_pipeline_execution_policy:
+  - name: ''
+    description: ''
+    enabled: true
+    pipeline_config_strategy: inject_policy
+    content:
+      include:
+        - project: ''
+    skip_ci:
+      allowed: false
+    variables_override:
+      allowed: false
+      exceptions: []`;
+
 export const mockPipelineExecutionWithConfigurationManifest = `type: pipeline_execution_policy
 name: Include external file
 description: This policy enforces pipeline execution with configuration from external file
@@ -303,6 +321,7 @@ export const mockPipelineScanExecutionObject = {
 
 export const mockProjectPipelineExecutionPolicy = {
   __typename: 'PipelineExecutionPolicy',
+  csp: false,
   name: `${mockPipelineScanExecutionObject.name}-project`,
   updatedAt: new Date('2021-06-07T00:00:00.000Z'),
   yaml: mockPipelineExecutionManifest,
@@ -320,6 +339,7 @@ export const mockProjectPipelineExecutionPolicy = {
 
 export const mockProjectPipelineExecutionPolicyCombinedList = {
   __typename: 'PipelineExecutionPolicy',
+  csp: false,
   name: `${mockPipelineScanExecutionObject.name}-project`,
   policyAttributes: {
     __typename: 'PipelineExecutionPolicyAttributesType',

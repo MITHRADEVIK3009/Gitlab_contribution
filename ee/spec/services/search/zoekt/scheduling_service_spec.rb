@@ -268,6 +268,16 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
       expect(execute_task).to be(false)
     end
 
+    context 'when on development environment' do
+      before do
+        allow(Rails.env).to receive(:development?).and_return(true)
+      end
+
+      it 'returns false' do
+        expect(execute_task).to be(false)
+      end
+    end
+
     context 'when on .com', :saas do
       let_it_be(:expiration_date) { Time.zone.today - Search::Zoekt::EXPIRED_SUBSCRIPTION_GRACE_PERIOD }
       let_it_be(:zkt_enabled_namespace) { create(:zoekt_enabled_namespace) }
@@ -618,6 +628,63 @@ RSpec.describe ::Search::Zoekt::SchedulingService, :clean_gitlab_redis_shared_st
 
       it 'does not publish an RepoToIndexEvent' do
         expect { execute_task }.not_to publish_event(Search::Zoekt::RepoToIndexEvent)
+      end
+    end
+  end
+
+  describe '#repo_to_reindex_check' do
+    let(:task) { :repo_to_reindex_check }
+    let_it_be(:node1) { create(:zoekt_node, schema_version: 2) }
+    let_it_be(:node2) { create(:zoekt_node, schema_version: 2) }
+    let_it_be(:index1) { create(:zoekt_index, node: node1) }
+    let_it_be(:index2) { create(:zoekt_index, node: node2) }
+
+    context 'when there are repositories needing reindexing on multiple nodes' do
+      before do
+        # Create repositories with mismatched schema versions on both nodes
+        create(:zoekt_repository, zoekt_index: index1, schema_version: 1, state: :ready)
+        create(:zoekt_repository, zoekt_index: index2, schema_version: 1, state: :ready)
+      end
+
+      it 'publishes separate RepoToReindexEvent for each node' do
+        expect { execute_task }
+          .to publish_event(Search::Zoekt::RepoToReindexEvent).with({ zoekt_node_id: node1.id })
+          .and publish_event(Search::Zoekt::RepoToReindexEvent).with({ zoekt_node_id: node2.id })
+      end
+    end
+
+    context 'when there are repositories needing reindexing on a single node' do
+      before do
+        create(:zoekt_repository, zoekt_index: index1, schema_version: 1, state: :ready)
+      end
+
+      it 'publishes a single RepoToReindexEvent for that node' do
+        expect { execute_task }
+          .to publish_event(Search::Zoekt::RepoToReindexEvent).with({ zoekt_node_id: node1.id })
+      end
+    end
+
+    context 'when there are no repositories needing reindexing' do
+      before do
+        # Create repositories with matching schema versions
+        create(:zoekt_repository, zoekt_index: index1, schema_version: 2, state: :ready)
+        create(:zoekt_repository, zoekt_index: index2, schema_version: 2, state: :ready)
+      end
+
+      it 'does not publish any RepoToReindexEvent' do
+        expect { execute_task }
+          .not_to publish_event(Search::Zoekt::RepoToReindexEvent)
+      end
+    end
+
+    context 'when repositories exist but none need reindexing' do
+      before do
+        allow(Search::Zoekt::Repository).to receive(:should_be_reindexed).and_return(Search::Zoekt::Repository.none)
+      end
+
+      it 'does not publish any RepoToReindexEvent' do
+        expect { execute_task }
+          .not_to publish_event(Search::Zoekt::RepoToReindexEvent)
       end
     end
   end

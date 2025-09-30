@@ -127,6 +127,8 @@ module SaasRegistrationHelpers
   end
 
   def user_signs_up_through_trial_with_sso(params = {}, provider: 'google_oauth2', name: 'Registering User')
+    expect_to_receive_trial_duration
+
     user_signs_up_with_sso({}, provider: provider, name: name) do
       visit new_trial_registration_path(params)
 
@@ -143,6 +145,8 @@ module SaasRegistrationHelpers
   end
 
   def trial_registration_sign_up(params = {})
+    expect_to_receive_trial_duration
+
     visit new_trial_registration_path(params)
 
     expect_to_be_on_trial_user_registration
@@ -249,7 +253,7 @@ module SaasRegistrationHelpers
   end
 
   def expect_to_be_on_trial_user_registration
-    expect(page).to have_content('Enjoy 60 days of full access to our best plan')
+    expect(page).to have_content('Enjoy 30 days of full access to our best plan')
   end
 
   def expect_to_be_on_user_sign_in
@@ -406,7 +410,7 @@ module SaasRegistrationHelpers
       ).and_call_original
   end
 
-  def fill_in_company_form(with_last_name: false, success: true)
+  def fill_in_company_form(with_last_name: false, last_name_only: false, success: true)
     result = if success
                ServiceResponse.success
              else
@@ -419,7 +423,7 @@ module SaasRegistrationHelpers
     ).and_return(instance_double(GitlabSubscriptions::CreateCompanyLeadService, execute: result))
 
     fill_in_company_user_last_name if with_last_name
-    fill_company_form_fields
+    fill_company_form_fields unless last_name_only
   end
 
   def fill_in_company_user_last_name
@@ -428,8 +432,8 @@ module SaasRegistrationHelpers
 
   def fill_company_form_fields
     fill_in 'company_name', with: 'Test Company'
-    select 'United States of America', from: 'country'
-    select 'Florida', from: 'state'
+    select_from_listbox 'United States of America', from: 'Select a country or region'
+    select_from_listbox 'Florida', from: 'Select state or province'
     fill_in 'phone_number', with: '+1234567890'
   end
 
@@ -525,6 +529,12 @@ module SaasRegistrationHelpers
 
   def expect_not_to_send_iterable_request
     expect(::Onboarding::CreateIterableTriggerWorker).not_to receive(:perform_async)
+  end
+
+  def expect_to_receive_trial_duration
+    allow_next_instance_of(GitlabSubscriptions::TrialDurationService) do |instance|
+      expect(instance).to receive(:execute).and_return(30)
+    end
   end
 end
 

@@ -82,17 +82,17 @@ RSpec.describe Notify, feature_category: :shared do
 
   context 'for a project' do
     context 'for merge requests' do
-      describe "that are new with approver" do
+      describe "that are new with approval rules" do
         before do
-          create(:approver, target: merge_request)
+          create(:approval_merge_request_rule, merge_request: merge_request, name: 'zoo', users: [current_user])
         end
 
         subject do
           described_class.new_merge_request_email(assignee.id, merge_request.id)
         end
 
-        it "contains the approvers list" do
-          is_expected.to have_body_text %r{#{merge_request.approvers.first.user.name}}
+        it "contains the approval rules user list" do
+          is_expected.to have_body_text %r{#{current_user.name}}
         end
       end
 
@@ -230,6 +230,10 @@ RSpec.describe Notify, feature_category: :shared do
 
     describe 'for epics' do
       let_it_be(:epic) { create(:epic, group: group) }
+
+      before do
+        stub_licensed_features(epics: true)
+      end
 
       context 'that are new' do
         subject { described_class.new_epic_email(recipient.id, epic.id) }
@@ -440,5 +444,30 @@ RSpec.describe Notify, feature_category: :shared do
     sender = subject.header[:from].addrs[0]
     expect(sender.display_name).to eq("#{user.name} (@#{user.username})")
     expect(sender.address).to eq(gitlab_sender)
+  end
+
+  describe 'secret rotation reminder' do
+    let_it_be(:project) { create(:project) }
+    let_it_be(:user) { create(:user, email: 'user@example.com') }
+    let(:secret_name) { 'DATABASE_PASSWORD' }
+
+    subject { described_class.secret_rotation_reminder_email(user.id, project.id, secret_name) }
+
+    it_behaves_like 'an email sent from GitLab'
+    it_behaves_like 'it should not have Gmail Actions links'
+    it_behaves_like "a user cannot unsubscribe through footer link"
+    it_behaves_like 'appearance header and footer enabled'
+    it_behaves_like 'appearance header and footer not enabled'
+
+    it 'has the correct subject and body' do
+      is_expected.to have_subject("#{project.name} | Secret rotation reminder")
+      is_expected.to have_body_text(project.name)
+      is_expected.to have_body_text(secret_name)
+      is_expected.to have_body_text(project_secrets_url(project, anchor: "/DATABASE_PASSWORD/details"))
+    end
+
+    it 'contains a link to the project secrets' do
+      is_expected.to have_body_text(project_secrets_url(project))
+    end
   end
 end

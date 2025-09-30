@@ -3,6 +3,14 @@
     "ContainerProtectionAccessLevel",
     "ContainerProtectionTagRule"
   ],
+  "AiCatalogItem": [
+    "AiCatalogAgent",
+    "AiCatalogFlow"
+  ],
+  "AiCatalogItemVersion": [
+    "AiCatalogAgentVersion",
+    "AiCatalogFlowVersion"
+  ],
   "AlertManagementIntegration": [
     "AlertManagementHttpIntegration",
     "AlertManagementPrometheusIntegration"
@@ -170,6 +178,7 @@
     "EpicIssue",
     "Issue",
     "MergeRequest",
+    "ProjectComplianceViolation",
     "Snippet",
     "Vulnerability",
     "WikiPage"
@@ -218,6 +227,11 @@
   "ProjectInterface": [
     "Project",
     "ProjectMinimalAccess"
+  ],
+  "RecentlyViewedItemUnion": [
+    "Epic",
+    "Issue",
+    "MergeRequest"
   ],
   "Registrable": [
     "CiSecureFileRegistry",
@@ -286,6 +300,7 @@
     "MergeRequestReviewer",
     "Namespace",
     "Project",
+    "ProjectComplianceViolation",
     "UserCore",
     "Vulnerability",
     "WikiPage",
@@ -333,6 +348,7 @@
     "VulnerabilityStatisticType"
   ],
   "WorkItemCustomFieldValue": [
+    "WorkItemDateFieldValue",
     "WorkItemNumberFieldValue",
     "WorkItemSelectFieldValue",
     "WorkItemTextFieldValue"

@@ -510,8 +510,13 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
     it { is_expected.to contain_exactly(work_item_without_progress, work_item_with_stale_reminder) }
   end
 
+  # rubocop:disable RSpec/MultipleMemoizedHelpers -- Extra helpers are required for checking all scenarios
   describe 'status scopes' do
+    let_it_be(:reusable_group_2) { create(:group) }
     let_it_be(:project) { create(:project, group: reusable_group) }
+    let_it_be(:project_2) { create(:project, group: reusable_group_2) }
+
+    let_it_be(:issue_work_item_type) { create(:work_item_type, :issue) }
 
     let_it_be(:wi_no_status) { create(:work_item, :incident, project: project) }
     let_it_be(:wi_default_open) { create(:work_item, project: project) }
@@ -520,24 +525,30 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
       create(:work_item, :closed, project: project, duplicated_to_id: wi_default_closed.id)
     end
 
+    let_it_be(:system_defined_todo_status) { build(:work_item_system_defined_status, :to_do) }
+    let_it_be(:system_defined_in_progress_status) { build(:work_item_system_defined_status, :in_progress) }
+    let_it_be(:system_defined_done_status) { build(:work_item_system_defined_status, :done) }
+    let_it_be(:system_defined_duplicate_status) { build(:work_item_system_defined_status, :duplicate) }
+    let_it_be(:system_defined_wont_do_status) { build(:work_item_system_defined_status, :wont_do) }
+
     let_it_be(:wi_system_defined_todo) do
-      create(:work_item, project: project,
-        system_defined_status_id: build(:work_item_system_defined_status, :to_do).id)
+      create(:work_item, project: project, system_defined_status_id: system_defined_todo_status.id)
+    end
+
+    let_it_be(:wi_system_defined_in_progress) do
+      create(:work_item, project: project, system_defined_status_id: system_defined_in_progress_status.id)
     end
 
     let_it_be(:wi_system_defined_done) do
-      create(:work_item, :closed, project: project,
-        system_defined_status_id: build(:work_item_system_defined_status, :done).id)
+      create(:work_item, :closed, project: project, system_defined_status_id: system_defined_done_status.id)
     end
 
     let_it_be(:wi_system_defined_duplicated) do
-      create(:work_item, :closed, project: project,
-        system_defined_status_id: build(:work_item_system_defined_status, :duplicate).id)
+      create(:work_item, :closed, project: project, system_defined_status_id: system_defined_duplicate_status.id)
     end
 
     let_it_be(:wi_system_defined_wont_do) do
-      create(:work_item, :closed, project: project,
-        system_defined_status_id: build(:work_item_system_defined_status, :wont_do).id)
+      create(:work_item, :closed, project: project, system_defined_status_id: system_defined_wont_do_status.id)
     end
 
     let_it_be(:lifecycle) do
@@ -546,7 +557,17 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
         # We can't stub licensed features for let_it_be blocks.
         build(:work_item_type_custom_lifecycle,
           namespace: reusable_group,
-          work_item_type: create(:work_item_type, :issue),
+          work_item_type: issue_work_item_type,
+          lifecycle: lifecycle
+        ).save!(validate: false)
+      end
+    end
+
+    let(:lifecycle_2) do
+      create(:work_item_custom_lifecycle, namespace: reusable_group_2).tap do |lifecycle|
+        build(:work_item_type_custom_lifecycle,
+          namespace: reusable_group_2,
+          work_item_type: issue_work_item_type,
           lifecycle: lifecycle
         ).save!(validate: false)
       end
@@ -558,6 +579,10 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
         lifecycles: [lifecycle],
         converted_from_system_defined_status_identifier: nil
       )
+    end
+
+    let_it_be(:converted_in_progress_status) do
+      create(:work_item_custom_status, :in_progress, namespace: reusable_group, lifecycles: [lifecycle])
     end
 
     let_it_be(:wi_custom_todo) do
@@ -574,11 +599,41 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
 
     let_it_be(:wi_custom) { create(:work_item, project: project, custom_status_id: custom_status.id) }
 
+    let_it_be(:wi_converted_in_progress) { create(:work_item, project: project) }
+
+    let_it_be(:wi_converted_in_progress_current_status) do
+      # Skip validations since we are simulating an old record
+      # when the namespace still used the system defined lifecycle
+      build(:work_item_current_status,
+        work_item: wi_converted_in_progress,
+        system_defined_status_id: system_defined_in_progress_status.id,
+        updated_at: 2.days.ago
+      ).save!(validate: false)
+    end
+
+    let(:wi_system_defined_todo_2) do
+      create(:work_item, project: project_2, system_defined_status_id: system_defined_todo_status.id)
+    end
+
+    let(:wi_system_defined_done_2) do
+      create(:work_item, :closed, project: project_2, system_defined_status_id: system_defined_done_status.id)
+    end
+
+    let(:wi_custom_todo_2) do
+      create(:work_item, project: project_2, custom_status_id: lifecycle_2.default_open_status_id)
+    end
+
+    let(:wi_custom_done_2) do
+      create(:work_item, project: project_2, custom_status_id: lifecycle_2.default_closed_status_id)
+    end
+
     describe '.with_status' do
-      subject { described_class.with_status(status) }
+      let(:mapping) { nil }
+
+      subject { described_class.with_status(status, mapping) }
 
       context 'with a system defined status' do
-        let(:status) { build(:work_item_system_defined_status, :to_do) }
+        let(:status) { system_defined_todo_status }
 
         it 'returns items with matching current_status or its equivalent fallback state' do
           is_expected.to contain_exactly(wi_system_defined_todo, wi_default_open)
@@ -616,13 +671,132 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
           is_expected.to contain_exactly(wi_custom)
         end
       end
+
+      context 'with mapping' do
+        let_it_be(:wi_other_custom) { create(:work_item, project: project) }
+
+        let(:status) { custom_status }
+        let(:valid_from) { nil }
+        let(:valid_until) { nil }
+        let(:mapping) { custom_mapping }
+        let(:custom_mapping) do
+          create(:work_item_custom_status_mapping,
+            namespace: reusable_group, work_item_type: issue_work_item_type,
+            old_status: custom_status, new_status: lifecycle.default_open_status,
+            valid_from: valid_from, valid_until: valid_until)
+        end
+
+        let(:converted_mapping) do
+          create(:work_item_custom_status_mapping,
+            namespace: reusable_group, work_item_type: issue_work_item_type,
+            old_status: converted_in_progress_status, new_status: custom_status,
+            valid_from: valid_from, valid_until: valid_until)
+        end
+
+        before_all do
+          create(:work_item_current_status,
+            work_item: wi_other_custom, custom_status: custom_status, updated_at: 2.days.ago)
+        end
+
+        it 'returns items with matching current_status' do
+          is_expected.to contain_exactly(wi_custom, wi_other_custom)
+        end
+
+        context 'when mapping for converted status is provided' do
+          let(:mapping) { converted_mapping }
+          let(:status) { converted_in_progress_status }
+
+          it 'returns items with matching current_status' do
+            is_expected.to contain_exactly(wi_system_defined_in_progress, wi_converted_in_progress)
+          end
+        end
+
+        context 'with valid_from' do
+          let(:valid_from) { 1.day.ago }
+
+          it 'returns items with matching current_status' do
+            is_expected.to contain_exactly(wi_custom)
+          end
+
+          context 'and it covers both items' do
+            let(:valid_from) { 3.days.ago }
+
+            it 'returns items with matching current_status' do
+              is_expected.to contain_exactly(wi_custom, wi_other_custom)
+            end
+          end
+
+          context 'when mapping for converted status is provided' do
+            let(:mapping) { converted_mapping }
+            let(:status) { converted_in_progress_status }
+
+            it 'returns items with matching current_status' do
+              is_expected.to contain_exactly(wi_system_defined_in_progress)
+            end
+          end
+        end
+
+        context 'with valid_until' do
+          let(:valid_until) { 1.day.ago }
+
+          it 'returns items with matching current_status' do
+            is_expected.to contain_exactly(wi_other_custom)
+          end
+
+          context 'and it covers no item' do
+            let(:valid_until) { 3.days.ago }
+
+            it 'returns no items' do
+              is_expected.to be_empty
+            end
+          end
+
+          context 'when mapping for converted status is provided' do
+            let(:mapping) { converted_mapping }
+            let(:status) { converted_in_progress_status }
+
+            it 'returns items with matching current_status' do
+              is_expected.to contain_exactly(wi_converted_in_progress)
+            end
+          end
+        end
+
+        context 'with both valid_from and valid_until' do
+          let(:valid_from) { 1.day.ago }
+          let(:valid_until) { 1.day.from_now }
+
+          it 'returns items with matching current_status' do
+            is_expected.to contain_exactly(wi_custom)
+          end
+
+          context 'and it covers only the item with older status update' do
+            let(:valid_from) { 3.days.ago }
+            let(:valid_until) { 1.day.ago }
+
+            it 'returns items with matching current_status' do
+              is_expected.to contain_exactly(wi_other_custom)
+            end
+
+            context 'when mapping for converted status is provided' do
+              let(:mapping) { converted_mapping }
+              let(:status) { converted_in_progress_status }
+
+              it 'returns items with matching current_status' do
+                is_expected.to contain_exactly(wi_converted_in_progress)
+              end
+            end
+          end
+        end
+      end
     end
 
     describe '.with_system_defined_status' do
-      subject { described_class.with_system_defined_status(status) }
+      let(:mapping) { nil }
+
+      subject { described_class.with_system_defined_status(status, mapping) }
 
       context 'with todo status' do
-        let(:status) { build(:work_item_system_defined_status, :to_do) }
+        let(:status) { system_defined_todo_status }
 
         it 'returns items with matching current_status or open items' do
           is_expected.to contain_exactly(wi_system_defined_todo, wi_default_open)
@@ -630,7 +804,7 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
       end
 
       context 'with done status' do
-        let(:status) { build(:work_item_system_defined_status, :done) }
+        let(:status) { system_defined_done_status }
 
         it 'returns items with matching current_status or closed items' do
           is_expected.to contain_exactly(wi_system_defined_done, wi_default_closed)
@@ -638,7 +812,7 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
       end
 
       context 'with duplicate status' do
-        let(:status) { build(:work_item_system_defined_status, :duplicate) }
+        let(:status) { system_defined_duplicate_status }
 
         it 'returns items with matching current_status or duplicated items' do
           is_expected.to contain_exactly(wi_system_defined_duplicated, wi_default_duplicated)
@@ -646,7 +820,7 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
       end
 
       context 'with wont_do status' do
-        let(:status) { build(:work_item_system_defined_status, :wont_do) }
+        let(:status) { system_defined_wont_do_status }
 
         it 'returns items with matching current_status' do
           is_expected.to contain_exactly(wi_system_defined_wont_do)
@@ -660,6 +834,46 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
           is_expected.to be_empty
         end
       end
+
+      context 'when mapping for converted status is provided' do
+        let(:valid_from) { nil }
+        let(:valid_until) { nil }
+        let(:status) { system_defined_in_progress_status }
+        let(:mapping) do
+          create(:work_item_custom_status_mapping,
+            namespace: reusable_group, work_item_type: issue_work_item_type,
+            old_status: converted_in_progress_status, new_status: custom_status,
+            valid_from: valid_from, valid_until: valid_until)
+        end
+
+        it 'returns items with matching current_status' do
+          is_expected.to contain_exactly(wi_system_defined_in_progress, wi_converted_in_progress)
+        end
+
+        context 'when valid_until excludes item' do
+          let(:valid_until) { 1.day.ago }
+
+          it 'returns items with matching current_status' do
+            is_expected.to contain_exactly(wi_converted_in_progress)
+          end
+
+          context 'and valid_from is provided' do
+            let(:valid_from) { 3.days.ago }
+
+            it 'returns items with matching current_status' do
+              is_expected.to contain_exactly(wi_converted_in_progress)
+            end
+          end
+        end
+
+        context 'when valid_from excludes item' do
+          let(:valid_from) { 1.day.ago }
+
+          it 'returns items with matching current_status' do
+            is_expected.to contain_exactly(wi_system_defined_in_progress)
+          end
+        end
+      end
     end
 
     describe '.without_current_status' do
@@ -669,7 +883,330 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
         )
       end
     end
+
+    describe '.not_in_statuses' do
+      subject { described_class.not_in_statuses(statuses) }
+
+      context 'with empty statuses' do
+        let(:statuses) { [] }
+
+        it 'returns all work items' do
+          is_expected.to contain_exactly(
+            wi_default_open, wi_default_closed, wi_default_duplicated,
+            wi_system_defined_todo, wi_system_defined_in_progress, wi_system_defined_done, wi_system_defined_duplicated,
+            wi_system_defined_wont_do, wi_custom_todo, wi_custom_done, wi_custom_duplicated, wi_custom, wi_no_status,
+            wi_converted_in_progress
+          )
+        end
+      end
+
+      context 'with system-defined statuses' do
+        let(:statuses) do
+          [
+            system_defined_todo_status, system_defined_done_status,
+            system_defined_duplicate_status, system_defined_wont_do_status
+          ]
+        end
+
+        it 'excludes items with matching current_status or its equivalent fallback status' do
+          is_expected.to contain_exactly(
+            wi_custom_todo, wi_custom_done, wi_custom_duplicated, wi_custom, wi_no_status,
+            wi_system_defined_in_progress, wi_converted_in_progress
+          )
+        end
+      end
+
+      context 'with custom statuses' do
+        context 'with statuses that has system-defined mapping' do
+          let(:statuses) do
+            [
+              lifecycle.default_open_status, lifecycle.default_closed_status,
+              lifecycle.default_duplicate_status, converted_in_progress_status
+            ]
+          end
+
+          it 'excludes items with custom status and mapped system-defined items' do
+            is_expected.to contain_exactly(
+              wi_system_defined_wont_do, wi_custom, wi_no_status
+            )
+          end
+        end
+
+        context 'with status without system-defined mapping' do
+          let(:statuses) { [custom_status] }
+
+          it 'excludes only items with the custom status' do
+            is_expected.not_to include(wi_custom)
+          end
+        end
+      end
+    end
+
+    describe '.order_status_asc' do
+      let(:result) { described_class.where(id: work_items.map(&:id)).order_status_asc }
+
+      context 'with system-defined statuses' do
+        before do
+          lifecycle.destroy!
+        end
+
+        context 'with explicitly set statuses' do
+          let_it_be(:work_items) do
+            [
+              wi_system_defined_todo, wi_system_defined_in_progress, wi_system_defined_done,
+              wi_system_defined_wont_do, wi_system_defined_duplicated
+            ]
+          end
+
+          it 'sorts work items by status asc' do
+            expect(result).to eq([
+              wi_system_defined_todo,
+              wi_system_defined_in_progress,
+              wi_system_defined_done,
+              wi_system_defined_wont_do,
+              wi_system_defined_duplicated
+            ])
+          end
+        end
+
+        context 'with explicitly and implicitly set statuses' do
+          let_it_be(:work_items) do
+            [
+              wi_default_open, wi_system_defined_todo, wi_system_defined_in_progress, wi_default_closed,
+              wi_system_defined_done, wi_system_defined_wont_do, wi_default_duplicated, wi_system_defined_duplicated
+            ]
+          end
+
+          it 'sorts work items by status asc' do
+            expect(result).to eq([
+              wi_system_defined_todo,
+              wi_default_open,
+              wi_system_defined_in_progress,
+              wi_system_defined_done,
+              wi_default_closed,
+              wi_system_defined_wont_do,
+              wi_system_defined_duplicated,
+              wi_default_duplicated
+            ])
+          end
+        end
+      end
+
+      context 'with custom statuses' do
+        context 'with explicitly set statuses' do
+          let_it_be(:work_items) do
+            [wi_custom, wi_custom_todo, wi_converted_in_progress, wi_custom_done, wi_custom_duplicated]
+          end
+
+          it 'sorts work items by status asc' do
+            expect(result).to eq([
+              wi_custom,
+              wi_custom_todo,
+              wi_converted_in_progress,
+              wi_custom_done,
+              wi_custom_duplicated
+            ])
+          end
+        end
+
+        context 'with explicitly and implicitly set statuses' do
+          let(:work_items) do
+            [
+              wi_custom, wi_custom_todo, wi_converted_in_progress, wi_custom_done, wi_custom_duplicated,
+              wi_default_open, wi_default_closed, wi_default_duplicated
+            ]
+          end
+
+          it 'sorts work items by status asc' do
+            expect(result).to eq([
+              wi_custom,
+              wi_custom_todo,
+              wi_default_open,
+              wi_converted_in_progress,
+              wi_custom_done,
+              wi_default_closed,
+              wi_custom_duplicated,
+              wi_default_duplicated
+            ])
+          end
+        end
+
+        context 'with work items from multiple namespaces' do
+          let(:work_items) do
+            [wi_custom_todo, wi_custom_done, wi_custom_duplicated, wi_custom_todo_2, wi_custom_done_2]
+          end
+
+          it 'sorts work items by status asc' do
+            expect(result).to eq([
+              wi_custom_todo_2,
+              wi_custom_todo,
+              wi_custom_done_2,
+              wi_custom_done,
+              wi_custom_duplicated
+            ])
+          end
+        end
+      end
+
+      context 'with system-defined and custom statuses from multiple namespaces' do
+        let(:work_items) do
+          [
+            wi_custom_todo, wi_converted_in_progress, wi_custom_done,
+            wi_system_defined_todo_2, wi_system_defined_done_2
+          ]
+        end
+
+        it 'sorts work items by status asc' do
+          expect(result).to eq([
+            wi_system_defined_todo_2,
+            wi_custom_todo,
+            wi_converted_in_progress,
+            wi_system_defined_done_2,
+            wi_custom_done
+          ])
+        end
+      end
+    end
+
+    describe '.order_status_desc' do
+      let(:result) { described_class.where(id: work_items.map(&:id)).order_status_desc }
+
+      context 'with system-defined statuses' do
+        before do
+          lifecycle.destroy!
+        end
+
+        context 'with explicitly set statuses' do
+          let(:work_items) do
+            [
+              wi_system_defined_todo, wi_system_defined_in_progress, wi_system_defined_done,
+              wi_system_defined_wont_do, wi_system_defined_duplicated
+            ]
+          end
+
+          it 'sorts work items by status desc' do
+            expect(result).to eq([
+              wi_system_defined_wont_do,
+              wi_system_defined_duplicated,
+              wi_system_defined_done,
+              wi_system_defined_in_progress,
+              wi_system_defined_todo
+            ])
+          end
+        end
+
+        context 'with explicitly and implicitly set statuses' do
+          let(:work_items) do
+            [
+              wi_default_open, wi_system_defined_todo, wi_system_defined_in_progress, wi_default_closed,
+              wi_system_defined_done, wi_system_defined_wont_do, wi_default_duplicated, wi_system_defined_duplicated
+            ]
+          end
+
+          it 'sorts work items by status desc' do
+            expect(result).to eq([
+              wi_system_defined_wont_do,
+              wi_system_defined_duplicated,
+              wi_default_duplicated,
+              wi_system_defined_done,
+              wi_default_closed,
+              wi_system_defined_in_progress,
+              wi_system_defined_todo,
+              wi_default_open
+            ])
+          end
+        end
+
+        context 'with work items from multiple namespaces' do
+          let(:work_items) do
+            [wi_custom_todo, wi_custom_done, wi_custom_duplicated, wi_custom_todo_2, wi_custom_done_2]
+          end
+
+          it 'sorts work items by status desc' do
+            expect(result).to eq([
+              wi_custom_duplicated,
+              wi_custom_done_2,
+              wi_custom_done,
+              wi_custom_todo_2,
+              wi_custom_todo
+            ])
+          end
+        end
+      end
+
+      context 'with custom statuses' do
+        context 'with explicitly set statuses' do
+          let(:work_items) do
+            [wi_custom, wi_custom_todo, wi_converted_in_progress, wi_custom_done, wi_custom_duplicated]
+          end
+
+          it 'sorts work items by status desc' do
+            expect(result).to eq([
+              wi_custom_duplicated,
+              wi_custom_done,
+              wi_converted_in_progress,
+              wi_custom,
+              wi_custom_todo
+            ])
+          end
+        end
+
+        context 'with explicitly and implicitly set statuses' do
+          let(:work_items) do
+            [
+              wi_custom, wi_custom_todo, wi_custom_done, wi_custom_duplicated, wi_default_open,
+              wi_default_closed, wi_default_duplicated, wi_converted_in_progress
+            ]
+          end
+
+          it 'sorts work items by status desc' do
+            expect(result).to eq([
+              wi_custom_duplicated,
+              wi_default_duplicated,
+              wi_custom_done,
+              wi_default_closed,
+              wi_converted_in_progress,
+              wi_custom,
+              wi_custom_todo,
+              wi_default_open
+            ])
+          end
+        end
+
+        context 'with work items from multiple namespaces' do
+          let(:work_items) do
+            [wi_custom_todo, wi_custom_done, wi_custom_duplicated, wi_custom_todo_2, wi_custom_done_2]
+          end
+
+          it 'sorts work items by status desc' do
+            expect(result).to eq([
+              wi_custom_duplicated,
+              wi_custom_done_2,
+              wi_custom_done,
+              wi_custom_todo_2,
+              wi_custom_todo
+            ])
+          end
+        end
+      end
+
+      context 'with system-defined and custom statuses from multiple namespaces' do
+        let(:work_items) do
+          [wi_custom_todo, wi_custom_done, wi_system_defined_todo_2, wi_system_defined_done_2]
+        end
+
+        it 'sorts work items by status asc' do
+          expect(result).to eq([
+            wi_system_defined_done_2,
+            wi_custom_done,
+            wi_system_defined_todo_2,
+            wi_custom_todo
+          ])
+        end
+      end
+    end
   end
+  # rubocop:enable RSpec/MultipleMemoizedHelpers
 
   describe 'versioned descriptions' do
     it_behaves_like 'versioned description'
@@ -942,7 +1479,7 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
     let_it_be(:group) { create(:group) }
     let_it_be(:project) { create(:project, group: group) }
 
-    let_it_be(:work_item, reload: true) { create(:work_item, :task, project: project) }
+    let_it_be_with_reload(:work_item) { create(:work_item, :task, project: project) }
 
     before do
       stub_licensed_features(work_item_status: true)
@@ -1081,6 +1618,79 @@ RSpec.describe WorkItem, :elastic_helpers, feature_category: :team_planning do
               expect(status_with_fallback.class).to eq(WorkItems::Statuses::Custom::Status)
               expect(status_with_fallback.id).to eq(lifecycle.default_duplicate_status_id)
             end
+          end
+        end
+      end
+    end
+  end
+
+  describe '#current_status_with_fallback' do
+    let_it_be(:lifecycle) { build(:work_item_system_defined_lifecycle) }
+    let_it_be_with_reload(:work_item) { create(:work_item, :task) }
+
+    before do
+      stub_licensed_features(work_item_status: true)
+    end
+
+    subject(:current_status_with_fallback) { work_item.current_status_with_fallback }
+
+    context 'when current_status exists' do
+      let_it_be(:current_status) do
+        create(:work_item_current_status, work_item: work_item, system_defined_status: lifecycle.default_open_status)
+      end
+
+      it 'returns the current status' do
+        expect(current_status_with_fallback).to eq(current_status)
+      end
+    end
+
+    context 'when current_status does not exist' do
+      context 'when state is open' do
+        let(:expected_current_status) do
+          work_item.build_current_status(system_defined_status: lifecycle.default_open_status)
+        end
+
+        before do
+          work_item.state = :opened
+        end
+
+        it 'returns the initialized current status with default open status as status' do
+          expect(current_status_with_fallback.persisted?).to be_falsey
+          expect(current_status_with_fallback.class).to eq(WorkItems::Statuses::CurrentStatus)
+          expect(current_status_with_fallback.system_defined_status).to eq(lifecycle.default_open_status)
+        end
+      end
+
+      context 'when state is closed' do
+        before do
+          work_item.state = :closed
+        end
+
+        it 'returns the initialized current status with default closed status as status' do
+          expect(current_status_with_fallback.persisted?).to be_falsey
+          expect(current_status_with_fallback.class).to eq(WorkItems::Statuses::CurrentStatus)
+          expect(current_status_with_fallback.system_defined_status).to eq(lifecycle.default_closed_status)
+        end
+
+        context 'when work item is a duplicate' do
+          before do
+            work_item.duplicated_to = build_stubbed(:work_item)
+          end
+
+          it 'returns the initialized current status with default duplicate status as status' do
+            expect(current_status_with_fallback.persisted?).to be_falsey
+            expect(current_status_with_fallback.class).to eq(WorkItems::Statuses::CurrentStatus)
+            expect(current_status_with_fallback.system_defined_status).to eq(lifecycle.default_duplicate_status)
+          end
+        end
+
+        context 'when work item type does not have a lifecycle' do
+          before do
+            work_item.work_item_type = create(:work_item_type, :incident)
+          end
+
+          it 'returns nil' do
+            expect(current_status_with_fallback).to be_nil
           end
         end
       end

@@ -24,7 +24,6 @@ import {
   NOT_ENOUGH_SEATS_ERROR_CODE,
 } from 'ee/usage_quotas/error_constants';
 import PageSizeSelector from '~/vue_shared/components/page_size_selector.vue';
-import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { DUO_IDENTIFIERS } from 'ee/constants/duo';
 import {
@@ -70,7 +69,7 @@ export default {
     GlTable,
     PageSizeSelector,
   },
-  mixins: [glFeatureFlagMixin(), trackingMixin],
+  mixins: [trackingMixin],
   inject: {
     addDuoProHref: { default: null },
     groupId: { default: null },
@@ -106,7 +105,7 @@ export default {
       required: false,
       default: '',
     },
-    duoTier: {
+    activeDuoTier: {
       type: String,
       required: true,
       validator: (val) => DUO_IDENTIFIERS.includes(val),
@@ -139,12 +138,6 @@ export default {
     hasMaxRoleField() {
       return this.tableItems?.some(({ maxRole }) => maxRole);
     },
-    isFilteringEnabled() {
-      return this.glFeatures.enableAddOnUsersFiltering;
-    },
-    isPagesizeSelectionEnabled() {
-      return this.glFeatures.enableAddOnUsersPagesizeSelection;
-    },
     showPagination() {
       if (this.isLoading || !this.pageInfo) {
         return false;
@@ -159,7 +152,7 @@ export default {
       return s__('Billing|No users to display.');
     },
     duoAddOn() {
-      return DUO_ADD_ONS[this.duoTier];
+      return DUO_ADD_ONS[this.activeDuoTier];
     },
     tableFieldsConfiguration() {
       let fieldConfig = [
@@ -171,7 +164,7 @@ export default {
         'lastDuoActivityTime',
       ];
 
-      if (this.isFilteringEnabled && this.hasMaxRoleField) {
+      if (this.hasMaxRoleField) {
         fieldConfig = [
           'user',
           this.duoAddOn,
@@ -510,7 +503,7 @@ export default {
           :user-id="item.id"
           :add-on-assignments="item.addOnAssignments"
           :add-on-purchase-id="addOnPurchaseId"
-          :duo-tier="duoTier"
+          :active-duo-tier="activeDuoTier"
           @handleError="handleError"
           @clearError="clearAlerts"
         />
@@ -532,13 +525,11 @@ export default {
     <div v-if="showPagination" class="gl-relative gl-mt-5 gl-justify-center gl-text-center">
       <gl-keyset-pagination v-bind="pageInfo" @prev="prevPage" @next="nextPage" />
 
-      <div v-if="isPagesizeSelectionEnabled">
-        <page-size-selector
-          :value="pageSize"
-          class="gl-absolute gl-right-0 gl-top-0"
-          @input="onPageSizeChange"
-        />
-      </div>
+      <page-size-selector
+        :value="pageSize"
+        class="gl-absolute gl-right-0 gl-top-0"
+        @input="onPageSizeChange"
+      />
     </div>
 
     <add-on-bulk-action-confirmation-modal

@@ -17,6 +17,15 @@ components:
           value: "my-secret-pw"
       dedicatedPod: false
       mountSources: true
+  - name: user-defined-entrypoint-cmd-component
+    attributes:
+      overrideCommand: false
+    container:
+      image: quay.io/mloriedo/universal-developer-image:ubi8-dw-demo
+      command: ["echo"]
+      args: ["-n", "user-defined entrypoint command"]
+      dedicatedPod: false
+      mountSources: true
   - name: gl-tools-injector
     container:
       image: <%= WORKSPACE_TOOLS_IMAGE %>
@@ -31,12 +40,32 @@ events:
   preStart:
     - gl-tools-injector-command
   postStart:
+    - db-component-command-with-working-dir
+    - db-component-command-without-working-dir
+    - main-component-command-without-working-dir
     - user-defined-command
 commands:
   - id: user-defined-command
     exec:
       component: tooling-container
-      commandLine: echo 'user-defined postStart command'
+      commandLine: echo 'executes postStart command in the specified workingDir'
+      workingDir: test-dir
+      hotReloadCapable: false
+  - id: main-component-command-without-working-dir
+    exec:
+      component: tooling-container
+      commandLine: echo 'executes postStart command in the projects/project_path directory'
+      hotReloadCapable: false
+  - id: db-component-command-with-working-dir
+    exec:
+      component: database-container
+      commandLine: echo 'executes postStart command in the specified workingDir'
+      workingDir: test-dir
+      hotReloadCapable: false
+  - id: db-component-command-without-working-dir
+    exec:
+      component: database-container
+      commandLine: echo 'executes postStart command in the the container's default WORKDIR'
       hotReloadCapable: false
   - id: gl-tools-injector-command
     apply:

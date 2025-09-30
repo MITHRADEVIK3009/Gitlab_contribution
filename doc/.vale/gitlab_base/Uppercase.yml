@@ -118,11 +118,14 @@ exceptions:
   - IBM
   - ICO
   - IDE
+  - IDEA
   - IID
   - IIS
   - IMAP
   - IOPS
+  - IRAP
   - IRC
+  - ISM
   - ISMAP
   - ISO
   - JPEG
@@ -131,6 +134,7 @@ exceptions:
   - JSONB
   - JVM
   - JWT
+  - KAS
   - KICS
   - LAN
   - LDAP
@@ -173,6 +177,7 @@ exceptions:
   - PGP
   - PHP
   - PID
+  - PIN
   - PKCS
   - PMD
   - PNG

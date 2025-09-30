@@ -3,7 +3,7 @@
 module QA
   RSpec.describe(
     'Software Supply Chain Security',
-    product_group: :compliance,
+    feature_category: :compliance_management,
     feature_flag: {
       name: 'new_project_creation_form'
     }
@@ -118,7 +118,11 @@ module QA
       end
 
       context "for project archive and unarchive",
-        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347903' do
+        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/347903', quarantine: {
+          issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/567702',
+          type: :bug,
+          only: { job: "gdk-instance-project-studio" }
+        } do
         before do
           project.visit!
 
@@ -126,7 +130,7 @@ module QA
           Page::Project::Menu.perform(&:go_to_general_settings)
           Page::Project::Settings::Main.perform(&:expand_advanced_settings)
           Page::Project::Settings::Advanced.perform(&:archive_project)
-          Support::Waiter.wait_until { page.has_text?('This is an archived project.') }
+          Support::Waiter.wait_until { page.has_text?('This project is archived.') }
 
           # Unarchive project
           Page::Project::Menu.perform(&:go_to_general_settings)

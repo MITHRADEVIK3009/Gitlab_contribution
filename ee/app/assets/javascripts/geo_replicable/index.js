@@ -1,46 +1,40 @@
 import Vue from 'vue';
-import Translate from '~/vue_shared/translate';
+import VueApollo from 'vue-apollo';
 import { convertObjectPropsToCamelCase } from '~/lib/utils/common_utils';
+import { getGraphqlClient } from 'ee/geo_shared/graphql/geo_client';
 import GeoReplicableApp from './components/app.vue';
-import createStore from './store';
-import { formatListboxItems } from './filters';
-import { FILTERED_SEARCH_TOKENS } from './constants';
-
-Vue.use(Translate);
+import {
+  formatListboxItems,
+  getAvailableFilteredSearchTokens,
+  getAvailableSortOptions,
+} from './filters';
 
 export default () => {
   const el = document.getElementById('js-geo-replicable');
-  const { geoCurrentSiteId, geoTargetSiteId, replicableBasePath } = el.dataset;
+  const { geoCurrentSiteId, geoTargetSiteId, geoTargetSiteName, replicableBasePath } = el.dataset;
 
   const replicableTypes = convertObjectPropsToCamelCase(JSON.parse(el.dataset.replicableTypes), {
     deep: true,
   });
 
-  const {
-    titlePlural,
-    graphqlFieldName,
-    graphqlMutationRegistryClass,
-    graphqlRegistryClass,
-    verificationEnabled,
-  } = convertObjectPropsToCamelCase(JSON.parse(el.dataset.replicatorClassData));
+  const replicableClass = convertObjectPropsToCamelCase(JSON.parse(el.dataset.replicatorClassData));
+
+  const apolloProvider = new VueApollo({
+    defaultClient: getGraphqlClient(geoCurrentSiteId, geoTargetSiteId),
+  });
 
   return new Vue({
     el,
-    store: createStore({
-      titlePlural,
-      graphqlFieldName,
-      graphqlMutationRegistryClass,
-      verificationEnabled,
-      geoCurrentSiteId,
-      geoTargetSiteId,
-    }),
+    apolloProvider,
     provide: {
       replicableBasePath,
       replicableTypes,
-      graphqlRegistryClass,
-      itemTitle: titlePlural,
+      siteName: geoTargetSiteName,
+      replicableClass,
+      itemTitle: replicableClass.titlePlural, // itemTitle is used by a few geo_shared/ components
       listboxItems: formatListboxItems(replicableTypes),
-      filteredSearchTokens: FILTERED_SEARCH_TOKENS,
+      filteredSearchTokens: getAvailableFilteredSearchTokens(replicableClass.verificationEnabled),
+      sortOptions: getAvailableSortOptions(replicableClass.verificationEnabled),
     },
 
     render(createElement) {

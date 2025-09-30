@@ -2,9 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Group > Unlimited members alert', :js, :saas, feature_category: :groups_and_projects do
-  include SubscriptionPortalHelpers
-
+RSpec.describe 'Group > Unlimited members alert', :with_trial_types, :js, :saas, feature_category: :groups_and_projects do
   let(:alert_selector) { '[data-testid="unlimited-members-during-trial-alert"]' }
   let_it_be(:group) { create(:group, :private, name: 'unlimited-members-during-trial-alert-group') }
   let_it_be(:subgroup) { create(:group, :private, parent: group, name: 'subgroup') }
@@ -32,8 +30,6 @@ RSpec.describe 'Group > Unlimited members alert', :js, :saas, feature_category: 
       stub_application_setting(dashboard_limit_enabled: true)
 
       stub_temporary_extension_data(group.id)
-
-      stub_get_billing_account_details
     end
 
     context 'when user is not owner' do

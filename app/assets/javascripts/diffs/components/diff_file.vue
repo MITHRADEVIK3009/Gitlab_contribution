@@ -215,7 +215,12 @@ export default {
       return !this.isCollapsed || this.automaticallyCollapsed;
     },
     showWarning() {
-      return this.isCollapsed && this.automaticallyCollapsed && !this.viewDiffsFileByFile;
+      return (
+        !this.reviewed &&
+        this.isCollapsed &&
+        this.automaticallyCollapsed &&
+        !this.viewDiffsFileByFile
+      );
     },
     expandableWarning() {
       return this.file.viewer?.generated
@@ -244,6 +249,12 @@ export default {
         (f) => f.position?.position_type === FILE_DIFF_POSITION_TYPE,
       );
     },
+    expandedFileDiscussions() {
+      return this.fileDiscussions.filter((d) => d.expandedOnDiff);
+    },
+    collapsedFileDiscussions() {
+      return this.fileDiscussions.filter((d) => !d.expandedOnDiff);
+    },
     showFileDiscussions() {
       return (
         !this.file.viewer?.manuallyCollapsed &&
@@ -255,9 +266,6 @@ export default {
     },
     fileId() {
       return fileContentsId(this.file);
-    },
-    isFileDiscussionsExpanded() {
-      return this.fileDiscussions.every((d) => d.expandedOnDiff);
     },
   },
   watch: {
@@ -441,7 +449,7 @@ export default {
       this.addToReview(note, this.$options.FILE_DIFF_POSITION_TYPE, parentElement, errorCallback);
     },
     toggleFileDiscussionVisibility() {
-      this.fileDiscussions.forEach((d) => this.toggleFileDiscussion(d));
+      this.collapsedFileDiscussions.forEach((d) => this.toggleFileDiscussion(d));
     },
   },
   warningClasses: [
@@ -451,7 +459,7 @@ export default {
     'gl-py-4',
     'gl-flex',
     'gl-flex-col',
-    'sm:gl-items-start',
+    '@sm/panel:gl-items-start',
     'gl-gap-3',
   ],
   CONFLICT_TEXT,
@@ -481,7 +489,7 @@ export default {
       variant="danger"
       :dismissible="false"
       data-testid="conflictsAlert"
-      class="gl-rounded-t-base"
+      class="gl-rounded-b-none gl-rounded-t-base"
     >
       {{ $options.CONFLICT_TEXT[file.conflict_type] }}
       <template v-if="!canMerge">
@@ -574,25 +582,23 @@ export default {
       >
         <div v-if="showFileDiscussions" data-testid="file-discussions">
           <div class="diff-file-discussions-wrapper">
-            <template v-if="isFileDiscussionsExpanded">
-              <diff-discussions
-                v-if="fileDiscussions.length"
-                class="diff-file-discussions"
-                data-testid="diff-file-discussions"
-                :discussions="fileDiscussions"
-              />
-              <diff-file-drafts
-                :file-hash="file.file_hash"
-                :show-pin="false"
-                :position-type="$options.FILE_DIFF_POSITION_TYPE"
-                :autosave-key="autosaveKey"
-                class="diff-file-discussions"
-              />
-            </template>
             <diff-file-discussion-expansion
-              v-else
-              :discussions="fileDiscussions"
+              v-if="collapsedFileDiscussions.length"
+              :discussions="collapsedFileDiscussions"
               @toggle="toggleFileDiscussionVisibility"
+            />
+            <diff-discussions
+              v-if="expandedFileDiscussions.length"
+              class="diff-file-discussions"
+              data-testid="diff-file-discussions"
+              :discussions="expandedFileDiscussions"
+            />
+            <diff-file-drafts
+              :file-hash="file.file_hash"
+              :show-pin="false"
+              :position-type="$options.FILE_DIFF_POSITION_TYPE"
+              :autosave-key="autosaveKey"
+              class="diff-file-discussions"
             />
             <note-form
               v-if="file.hasCommentForm"
@@ -628,7 +634,7 @@ export default {
           <div v-else v-safe-html="errorMessage" class="nothing-here-block"></div>
         </div>
         <template v-else>
-          <div v-if="showWarning" :class="$options.warningClasses">
+          <div v-if="showWarning" :class="$options.warningClasses" data-testid="diff-file-warning">
             <p class="!gl-mb-0">
               <gl-sprintf :message="expandableWarning">
                 <template #tag="{ content }">

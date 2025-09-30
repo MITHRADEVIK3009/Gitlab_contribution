@@ -17,10 +17,6 @@ module Onboarding
       PRODUCT_INTERACTION
     end
 
-    def self.company_form_type
-      'trial'
-    end
-
     # internalization methods
 
     def self.welcome_submit_button_text
@@ -36,6 +32,10 @@ module Onboarding
     end
 
     # predicate methods
+
+    def self.show_company_form_footer?
+      false
+    end
 
     def self.show_company_form_side_column?
       false
@@ -82,6 +82,14 @@ module Onboarding
     end
 
     def self.ignore_oauth_in_welcome_submit_text?
+      false
+    end
+
+    def self.new_registration_design?
+      true
+    end
+
+    def self.exclude_from_positioning_experiment?
       false
     end
   end

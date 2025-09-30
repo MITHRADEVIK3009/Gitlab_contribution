@@ -29,10 +29,6 @@ export default {
       type: String,
       required: true,
     },
-    projectId: {
-      type: String,
-      required: true,
-    },
     projectPath: {
       type: String,
       required: true,
@@ -91,7 +87,7 @@ export default {
       :illustration="setupIllustration"
       :jira-integration-path="jiraIntegrationPath"
     />
-    <gl-loading-icon v-else-if="$apollo.loading" size="lg" class="mt-3" />
+    <gl-loading-icon v-else-if="$apollo.loading" size="lg" class="!gl-mt-5" />
     <jira-import-progress
       v-else-if="jiraImportDetails.isInProgress"
       :illustration="setupIllustration"
@@ -105,7 +101,6 @@ export default {
       :issues-path="issuesPath"
       :jira-imports="jiraImportDetails.imports"
       :jira-projects="jiraImportDetails.projects"
-      :project-id="projectId"
       :project-path="projectPath"
       @error="setAlertMessage"
     />

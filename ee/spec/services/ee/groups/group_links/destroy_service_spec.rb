@@ -3,7 +3,7 @@
 require 'spec_helper'
 
 RSpec.describe Groups::GroupLinks::DestroyService, '#execute', feature_category: :groups_and_projects do
-  subject { described_class.new(shared_group, owner) }
+  subject(:service) { described_class.new(shared_group, owner) }
 
   let_it_be(:group) { create(:group, :private) }
   let_it_be(:shared_group) { create(:group, :private) }
@@ -53,6 +53,27 @@ RSpec.describe Groups::GroupLinks::DestroyService, '#execute', feature_category:
         end
       end
     end
+
+    describe "shared_with_group's members' ::Authz::UserGroupMemberRole records" do
+      it 'does not enqueue a DestroyForSharedGroupWorker job' do
+        expect(::Authz::UserGroupMemberRoles::DestroyForSharedGroupWorker).not_to receive(:perform_async)
+
+        service.execute(link)
+      end
+
+      context 'when ::Authz::UserGroupMemberRole records exist matching the link' do
+        before do
+          create(:user_group_member_role, group: link.shared_group, shared_with_group: link.shared_with_group)
+        end
+
+        it 'enqueues a ::Authz::UserGroupMemberRoles::DestroyForSharedGroupWorker job' do
+          expect(::Authz::UserGroupMemberRoles::DestroyForSharedGroupWorker)
+            .to receive(:perform_async).with(link.shared_group_id, link.shared_with_group_id)
+
+          service.execute(link)
+        end
+      end
+    end
   end
 
   context 'with multiple links' do
@@ -94,6 +115,21 @@ RSpec.describe Groups::GroupLinks::DestroyService, '#execute', feature_category:
 
           subject.execute(links)
         end
+      end
+    end
+
+    context 'for links with matching ::Authz::UserGroupMemberRole records' do
+      let(:link) { links.first }
+
+      before do
+        create(:user_group_member_role, group: link.shared_group, shared_with_group: link.shared_with_group)
+      end
+
+      it 'enqueues a ::Authz::UserGroupMemberRoles::DestroyForSharedGroupWorker job' do
+        expect(::Authz::UserGroupMemberRoles::DestroyForSharedGroupWorker)
+          .to receive(:perform_async).once.with(link.shared_group_id, link.shared_with_group_id)
+
+        service.execute(links)
       end
     end
   end

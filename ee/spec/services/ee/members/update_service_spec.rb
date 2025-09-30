@@ -17,6 +17,8 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
 
   let(:audit_role_from) { "Default role: #{Gitlab::Access.human_access(Gitlab::Access::GUEST)}" }
   let(:audit_role_to) { "Default role: #{Gitlab::Access.human_access(new_access_level)}" }
+  let(:target_member_role) { nil }
+
   let(:audit_role_details) do
     {
       change: 'access_level',
@@ -25,7 +27,8 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
       expiry_from: nil,
       expiry_to: new_expiration,
       as: audit_role_to,
-      member_id: member.id
+      member_id: member.id,
+      member_role_id: target_member_role&.id
     }
   end
 
@@ -331,6 +334,25 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
 
         it_behaves_like 'logs an audit event'
       end
+
+      describe '#after_execute' do
+        let(:new_access_level) { Gitlab::Access::OWNER }
+
+        it 'is invoked with correct args' do
+          expect(service).to receive(:after_execute).with(
+            action: :update,
+            old_values_map: a_hash_including(
+              access_level: member.access_level,
+              human_access: member.human_access_labeled,
+              expires_at: member.expires_at,
+              member_role_id: member.member_role_id
+            ),
+            member: member
+          )
+
+          update_member
+        end
+      end
     end
 
     context 'when updating a member role of a member' do
@@ -451,6 +473,22 @@ RSpec.describe Members::UpdateService, feature_category: :groups_and_projects do
           let(:target_member_role) { nil }
 
           it_behaves_like 'correct member role assignment'
+        end
+
+        describe 'Authz::UserGroupMemberRole records of the member' do
+          let(:initial_member_role) { nil }
+          let(:target_member_role) { member_role_guest }
+
+          it_behaves_like 'correct member role assignment'
+
+          it 'calls update_user_group_member_roles on the updated member' do
+            expect_next_found_instance_of(GroupMember) do |instance|
+              expect(instance).to receive(:update_user_group_member_roles)
+                .with(old_values_map: a_hash_including(member_role_id: nil))
+            end
+
+            update_member
+          end
         end
       end
     end

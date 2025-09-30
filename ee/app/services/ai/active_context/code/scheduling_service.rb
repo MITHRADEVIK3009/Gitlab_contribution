@@ -7,16 +7,26 @@ module Ai
         include Gitlab::Scheduling::TaskExecutor
 
         TASKS = {
-          # Example task format (no actual tasks yet):
-          # example_task: {
-          #   period: 1.hour,
-          #   if: -> { SomeCondition.met? },
-          #   dispatch: { event: SomeEvent }
-          # },
-          # another_example: {
-          #   if: -> { AnotherCondition.exists? },
-          #   execute: -> { SomeService.execute }
-          # }
+          process_pending_enabled_namespace: {
+            period: 30.minutes,
+            if: -> { ::Ai::ActiveContext::Code::EnabledNamespace.pending.with_active_connection.exists? },
+            dispatch: { event: ProcessPendingEnabledNamespaceEvent }
+          },
+          index_repository: {
+            period: 1.hour,
+            if: -> { ::Ai::ActiveContext::Code::Repository.pending.with_active_connection.exists? },
+            execute: -> { RepositoryIndexService.enqueue_pending_jobs }
+          },
+          mark_repository_as_ready: {
+            period: 1.hour,
+            if: -> { ::Ai::ActiveContext::Code::Repository.embedding_indexing_in_progress.exists? },
+            dispatch: { event: MarkRepositoryAsReadyEvent }
+          },
+          saas_initial_indexing: {
+            period: 1.hour,
+            if: -> { ::Gitlab::Saas.feature_available?(:duo_chat_on_saas) },
+            dispatch: { event: SaasInitialIndexingEvent }
+          }
         }.freeze
 
         def self.execute(task)

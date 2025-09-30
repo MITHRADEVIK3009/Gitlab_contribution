@@ -29,6 +29,22 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it { expect(setting.elasticsearch_url).to eq([URI.parse(elastic_url)]) }
     end
 
+    describe 'elasticsearch jsonb_accessor fields with defaults' do
+      it 'ensures all elasticsearch fields with defaults are included in .defaults', :aggregate_failures do
+        # Get elasticsearch jsonb_accessor fields
+        elasticsearch_fields_with_defaults = described_class.jsonb_defaults_mapping_for_elasticsearch
+
+        defaults = described_class.defaults
+
+        # Check that each elasticsearch field with a default is included in ApplicationSetting.defaults
+        elasticsearch_fields_with_defaults.each do |field, expected_default|
+          field_symbol = field.to_sym
+          expect(defaults[field_symbol]).to eq(expected_default),
+            "Expected '#{field}' default to be #{expected_default} but got #{defaults[field_symbol].inspect}"
+        end
+      end
+    end
+
     it 'has correct default values' do
       is_expected.to have_attributes(
         allow_all_integrations: true,
@@ -73,6 +89,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         elasticsearch_max_code_indexing_concurrency: 30,
         elasticsearch_password: nil,
         elasticsearch_pause_indexing: false,
+        elasticsearch_prefix: 'gitlab',
         elasticsearch_requeue_workers: false,
         elasticsearch_retry_on_failure: 0,
         elasticsearch_search: false,
@@ -102,6 +119,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         license_usage_data_exported: false,
         lock_memberships_to_ldap: false,
         lock_memberships_to_saml: false,
+        lock_model_prompt_cache_enabled: false,
         maintenance_mode: false,
         max_number_of_repository_downloads: 0,
         max_number_of_repository_downloads_within_time_period: 0,
@@ -110,6 +128,7 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         mirror_capacity_threshold: Settings.gitlab['mirror_capacity_threshold'],
         mirror_max_capacity: Settings.gitlab['mirror_max_capacity'],
         mirror_max_delay: Settings.gitlab['mirror_max_delay'],
+        model_prompt_cache_enabled: true,
         phone_verification_enabled: true,
         pipeline_execution_policies_per_configuration_limit: 5,
         product_analytics_configurator_connection_string: nil,
@@ -141,13 +160,14 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         zoekt_rollout_retry_interval: Search::Zoekt::Settings::DEFAULT_ROLLOUT_RETRY_INTERVAL,
         zoekt_lost_node_threshold: Search::Zoekt::Settings::DEFAULT_LOST_NODE_THRESHOLD,
         zoekt_search_enabled: false,
-        enforce_pipl_compliance: true
+        enforce_pipl_compliance: false
       )
     end
   end
 
   describe 'associations' do
     it { is_expected.to belong_to(:file_template_project).class_name('Project') }
+    it { is_expected.to belong_to(:workspaces_oauth_application).class_name('Doorkeeper::Application') }
   end
 
   describe 'validations' do
@@ -236,6 +256,53 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       it { is_expected.to allow_value('').for(:elasticsearch_username) }
       it { is_expected.to allow_value('a' * 255).for(:elasticsearch_username) }
       it { is_expected.not_to allow_value('a' * 256).for(:elasticsearch_username) }
+
+      describe 'elasticsearch_prefix validation' do
+        it { is_expected.to allow_value('gitlab').for(:elasticsearch_prefix) }
+        it { is_expected.to allow_value('custom-prefix').for(:elasticsearch_prefix) }
+        it { is_expected.to allow_value('my_prefix').for(:elasticsearch_prefix) }
+        it { is_expected.to allow_value('prefix123').for(:elasticsearch_prefix) }
+        it { is_expected.to allow_value('a').for(:elasticsearch_prefix) }
+        it { is_expected.to allow_value('1').for(:elasticsearch_prefix) }
+        it { is_expected.to allow_value('a1b2c3').for(:elasticsearch_prefix) }
+
+        it { is_expected.not_to allow_value('').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value(nil).for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('Prefix').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('-prefix').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('prefix-').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('_prefix').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('prefix_').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('prefix with spaces').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value(' prefix').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('prefix ').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('prefix@special').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('prefix.dot').for(:elasticsearch_prefix) }
+        it { is_expected.not_to allow_value('a' * 101).for(:elasticsearch_prefix) }
+      end
+    end
+
+    describe '#sdrs_jwt_signing_key' do
+      let(:rsa_key) { OpenSSL::PKey::RSA.generate(2048) }
+      let(:setting) { build(:application_setting) }
+
+      it { is_expected.to allow_value(nil).for(:sdrs_jwt_signing_key) }
+      it { is_expected.to allow_value(rsa_key.to_pem).for(:sdrs_jwt_signing_key) }
+
+      it 'encrypts and decrypts the value' do
+        setting.sdrs_jwt_signing_key = rsa_key.to_pem
+        setting.save!
+
+        # Verify encryption
+        encrypted_value = described_class.connection.select_value(
+          "SELECT sdrs_jwt_signing_key FROM application_settings WHERE id = #{setting.id}"
+        )
+        expect(encrypted_value).not_to include(rsa_key.to_pem)
+
+        # Verify decryption
+        setting.reload
+        expect(setting.sdrs_jwt_signing_key).to eq(rsa_key.to_pem)
+      end
     end
 
     describe 'security policy settings' do
@@ -571,6 +638,54 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       end
     end
 
+    describe '#duo_default_on?' do
+      it 'returns true when duo_availability is "default_on"' do
+        setting.duo_availability = "default_on"
+
+        expect(setting.duo_default_on?).to be true
+      end
+
+      it 'returns false when not set to "default_on"' do
+        setting.duo_availability = "default_off"
+
+        expect(setting.duo_default_on?).to be false
+      end
+    end
+
+    describe '#duo_remote_flows_availability=' do
+      using RSpec::Parameterized::TableSyntax
+
+      where(:duo_remote_flows_availability, :duo_remote_flows_enabled_expectation,
+        :lock_duo_remote_flows_enabled_expectation) do
+        true  | true  | false
+        false | false | true
+      end
+
+      with_them do
+        before do
+          setting.duo_remote_flows_availability = duo_remote_flows_availability
+        end
+
+        it 'returns the expected response' do
+          expect(setting.duo_remote_flows_enabled).to be duo_remote_flows_enabled_expectation
+          expect(setting.lock_duo_remote_flows_enabled).to be lock_duo_remote_flows_enabled_expectation
+        end
+      end
+    end
+
+    describe '#duo_default_off?' do
+      it 'returns true when duo_availability is "default_off"' do
+        setting.duo_availability = "default_off"
+
+        expect(setting.duo_default_off?).to be true
+      end
+
+      it 'returns false when not set to "default_off"' do
+        setting.duo_availability = "default_on"
+        expect(setting.duo_default_off?).to be false
+      end
+    end
+
     describe '#enabled_expanded_logging' do
       it "updates ::Ai::Settings.instance.enabled_instance_verbose_ai_logs" do
         ::Ai::Setting.instance.update!(enabled_instance_verbose_ai_logs: false)
@@ -646,6 +761,42 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
           setting.elasticsearch_url = elasticsearch_url
 
           expect(setting.valid?).to eq(is_valid)
+        end
+      end
+
+      context 'when outbound requests are blocked except for allowlist' do
+        let(:blocked_domain_url) { 'http://blocked-domain.com' }
+        let(:allowed_domain_url) { 'http://allowed-domain.com' }
+        let(:allow_list) { ['allowed-domain.com'] }
+
+        before do
+          stub_application_setting(outbound_local_requests_whitelist: allow_list)
+          stub_application_setting(diagramsnet_enabled: false)
+          stub_application_setting(update_runner_versions_enabled: false)
+          stub_application_setting(help_page_documentation_base_url: '')
+          stub_application_setting(deny_all_requests_except_allowed: true)
+        end
+
+        it 'fails validation when elasticsearch_url is not in the outbound local requests allowlist' do
+          setting.elasticsearch_url = blocked_domain_url
+
+          expect(setting).not_to be_valid
+          expect(setting.errors[:elasticsearch_url]).to include('only supports valid HTTP(S) URLs.')
+        end
+
+        it 'passes validation when elasticsearch_url is in the outbound local requests allowlist' do
+          setting.elasticsearch_url = allowed_domain_url
+
+          expect(setting).to be_valid
+        end
+
+        it 'verifies that UrlBlocker.validate! is called with the correct allowlist parameter' do
+          setting.elasticsearch_url = allowed_domain_url
+          expect(Gitlab::HTTP_V2::UrlBlocker)
+            .to receive(:validate!)
+            .with(URI.parse(allowed_domain_url), anything)
+
+          setting.validate
         end
       end
     end
@@ -859,11 +1010,128 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       end
     end
 
+    describe 'code_creation settings', feature_category: :code_suggestions do
+      describe 'model_prompt_cache_enabled' do
+        it { is_expected.to allow_value(true).for(:model_prompt_cache_enabled) }
+        it { is_expected.to allow_value(false).for(:model_prompt_cache_enabled) }
+
+        context 'when value is invalid' do
+          it 'shows a validation error for nil' do
+            setting.model_prompt_cache_enabled = nil
+            expect(setting).not_to be_valid
+            expect(setting.errors[:code_creation]).to be_present
+          end
+
+          it 'shows a validation error for empty string' do
+            setting.model_prompt_cache_enabled = ''
+            expect(setting).not_to be_valid
+            expect(setting.errors[:code_creation]).to be_present
+          end
+        end
+      end
+
+      describe 'lock_model_prompt_cache_enabled' do
+        let_it_be(:parent_group) { create(:group) }
+        let_it_be(:project) { create(:project, group: parent_group) }
+
+        it { is_expected.to allow_value(true).for(:lock_model_prompt_cache_enabled) }
+        it { is_expected.to allow_value(false).for(:lock_model_prompt_cache_enabled) }
+
+        context 'when value is invalid' do
+          it 'shows a validation error for nil' do
+            setting.lock_model_prompt_cache_enabled = nil
+            expect(setting).not_to be_valid
+            expect(setting.errors[:code_creation]).to be_present
+          end
+
+          it 'shows a validation error for empty string' do
+            setting.lock_model_prompt_cache_enabled = ''
+            expect(setting).not_to be_valid
+            expect(setting.errors[:code_creation]).to be_present
+          end
+        end
+
+        context 'when lock_model_prompt_cache_enabled is set to true' do
+          before do
+            setting.update!(model_prompt_cache_enabled: false)
+            setting.update!(lock_model_prompt_cache_enabled: true)
+
+            allow(Gitlab::CurrentSettings).to receive_messages(
+              lock_model_prompt_cache_enabled: true,
+              model_prompt_cache_enabled: false
+            )
+          end
+
+          it 'prevents child records from changing locked values with validation error' do
+            ps = project.project_setting
+
+            expect(ps.model_prompt_cache_enabled_locked_by_application_setting?).to be_truthy
+            expect(ps.model_prompt_cache_enabled_locked?).to be_truthy
+
+            ps.model_prompt_cache_enabled = true
+
+            # Should prevent save
+            expect(ps.save).to be_falsey
+            expect(ps.errors.full_messages).to include(match(/Model prompt cache enabled cannot be changed/))
+          end
+
+          it 'ensures child records inherit the locked value' do
+            ps = project.project_setting
+
+            expect(ps.model_prompt_cache_enabled_locked?).to be_truthy
+          end
+        end
+
+        context 'when lock_model_prompt_cache_enabled is set to false' do
+          before do
+            setting.update!(lock_model_prompt_cache_enabled: false)
+            allow(Gitlab::CurrentSettings).to receive(:lock_model_prompt_cache_enabled).and_return(false)
+          end
+
+          it 'allows child records to change the value' do
+            ps = project.project_setting
+
+            ps.model_prompt_cache_enabled = true
+
+            expect(ps.save).to be_truthy
+            expect(ps.reload.model_prompt_cache_enabled).to be(true)
+          end
+        end
+      end
+
+      describe 'disabled_direct_code_suggestions' do
+        it { is_expected.to allow_value(true).for(:disabled_direct_code_suggestions) }
+        it { is_expected.to allow_value(false).for(:disabled_direct_code_suggestions) }
+
+        context 'when value is invalid' do
+          it 'shows a validation error for nil' do
+            setting.disabled_direct_code_suggestions = nil
+            expect(setting).not_to be_valid
+            expect(setting.errors[:code_creation]).to be_present
+          end
+
+          it 'shows a validation error for empty string' do
+            setting.disabled_direct_code_suggestions = ''
+            expect(setting).not_to be_valid
+            expect(setting.errors[:code_creation]).to be_present
+          end
+        end
+      end
+    end
+
     describe 'package_metadata_purl_types', feature_category: :software_composition_analysis do
+      it { is_expected.to allow_value(0).for(:package_metadata_purl_types) }
       it { is_expected.to allow_value(1).for(:package_metadata_purl_types) }
-      it { is_expected.to allow_value(Enums::Sbom::PURL_TYPES.length).for(:package_metadata_purl_types) }
-      it { is_expected.not_to allow_value(Enums::Sbom::PURL_TYPES.length + 1).for(:package_metadata_purl_types) }
-      it { is_expected.not_to allow_value(0).for(:package_metadata_purl_types) }
+      it { is_expected.to allow_value(Enums::Sbom::PURL_TYPES.values.last).for(:package_metadata_purl_types) }
+      it { is_expected.not_to allow_value(Enums::Sbom::PURL_TYPES.values.last + 1).for(:package_metadata_purl_types) }
+    end
+
+    describe 'import_sources', feature_category: :importers do
+      before do
+        stub_licensed_features(custom_project_templates: true)
+      end
+
+      it { is_expected.to allow_value(['gitlab_custom_project_template']).for(:import_sources) }
     end
 
     context "for unconfirmed user deletion", feature_category: :user_management do
@@ -1003,6 +1271,18 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
           expect(setting.valid?).to eq(is_valid)
         end
       end
+    end
+
+    describe 'auto_duo_code_review_enabled validations' do
+      it { is_expected.to allow_value(true).for(:auto_duo_code_review_enabled) }
+      it { is_expected.to allow_value(false).for(:auto_duo_code_review_enabled) }
+      it { is_expected.not_to allow_value(nil).for(:auto_duo_code_review_enabled) }
+    end
+
+    describe 'duo_remote_flows_enabled validations' do
+      it { is_expected.to allow_value(true).for(:duo_remote_flows_enabled) }
+      it { is_expected.to allow_value(false).for(:duo_remote_flows_enabled) }
+      it { is_expected.not_to allow_value(nil).for(:duo_remote_flows_enabled) }
     end
   end
 
@@ -1305,7 +1585,8 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         elasticsearch_aws_secret_access_key: 'test-secret-access-key',
         elasticsearch_max_bulk_size_mb: 67,
         elasticsearch_max_bulk_concurrency: 8,
-        elasticsearch_client_request_timeout: 30
+        elasticsearch_client_request_timeout: 30,
+        elasticsearch_client_adapter: :net_http
       )
 
       expect(setting.elasticsearch_config).to eq(
@@ -1314,9 +1595,10 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         aws_region: 'test-region',
         aws_access_key: 'test-access-key',
         aws_secret_access_key: 'test-secret-access-key',
+        client_adapter: 'net_http',
+        client_request_timeout: 30,
         max_bulk_size_bytes: 67.megabytes,
-        max_bulk_concurrency: 8,
-        client_request_timeout: 30
+        max_bulk_concurrency: 8
       )
 
       setting.update!(
@@ -1515,24 +1797,6 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
         let(:scope) { excluded_project }
 
         it { is_expected.to eq(only_when_enabled_globally) }
-      end
-
-      context 'for array of projects (all in scope)' do
-        let(:scope) { [included_project] }
-
-        it { is_expected.to eq(indexing && searching) }
-      end
-
-      context 'for array of projects (all not in scope)' do
-        let(:scope) { [excluded_project] }
-
-        it { is_expected.to eq(only_when_enabled_globally) }
-      end
-
-      context 'for array of projects (some in scope)' do
-        let(:scope) { [included_project, excluded_project] }
-
-        it { is_expected.to eq(indexing && searching) }
       end
     end
   end
@@ -1815,6 +2079,62 @@ RSpec.describe ApplicationSetting, feature_category: :shared, type: :model do
       expect do
         setting.update!(use_clickhouse_for_analytics: true)
       end.not_to publish_event(::Analytics::ClickHouseForAnalyticsEnabledEvent)
+    end
+  end
+
+  describe '#auto_duo_code_review_settings_available?' do
+    let(:application_setting) { build(:application_setting) }
+
+    subject { application_setting.auto_duo_code_review_settings_available? }
+
+    context 'when feature flag is disabled' do
+      before do
+        stub_feature_flags(cascading_auto_duo_code_review_settings: false)
+      end
+
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when feature flag is enabled' do
+      before do
+        stub_feature_flags(cascading_auto_duo_code_review_settings: true)
+      end
+
+      context 'when duo_features_enabled is false' do
+        before do
+          application_setting.duo_features_enabled = false
+        end
+
+        it { is_expected.to be_falsey }
+      end
+
+      context 'when duo_features_enabled is true' do
+        let!(:duo_enterprise_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+
+        before do
+          application_setting.duo_features_enabled = true
+        end
+
+        context 'without duo_enterprise add-on' do
+          it { is_expected.to be_falsey }
+        end
+
+        context 'with active duo_enterprise add-on' do
+          before do
+            create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: duo_enterprise_add_on)
+          end
+
+          it { is_expected.to be_truthy }
+        end
+
+        context 'with expired duo_enterprise add-on' do
+          before do
+            create(:gitlab_subscription_add_on_purchase, :expired, :self_managed, add_on: duo_enterprise_add_on)
+          end
+
+          it { is_expected.to be_falsey }
+        end
+      end
     end
   end
 end

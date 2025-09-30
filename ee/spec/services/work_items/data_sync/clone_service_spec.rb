@@ -7,7 +7,7 @@ RSpec.describe WorkItems::DataSync::CloneService, feature_category: :team_planni
   let_it_be(:group) { create(:group) }
   let_it_be(:target_group) { create(:group, parent: parent_group) }
   let_it_be(:project) { create(:project, group: target_group) }
-  let_it_be(:original_work_item) { create(:work_item, :group_level, namespace: group) }
+  let_it_be(:original_work_item) { create(:work_item, :group_level, namespace: group, health_status: :at_risk) }
   let_it_be(:source_namespace_member) { create(:user, reporter_of: group) }
   let_it_be(:target_namespace_member) { create(:user, reporter_of: target_group) }
   let_it_be(:namespaces_member) { create(:user, developer_of: [group, target_group]) }
@@ -24,13 +24,6 @@ RSpec.describe WorkItems::DataSync::CloneService, feature_category: :team_planni
 
   let_it_be(:work_item_widgets) do
     original_work_item.work_item_type.widget_classes(original_work_item.resource_parent.root_ancestor)
-  end
-
-  before_all do
-    # Ensure support bot user is created so creation doesn't count towards query limit
-    # and we don't try to obtain an exclusive lease within a transaction.
-    # See https://gitlab.com/gitlab-org/gitlab/-/issues/509629
-    Users::Internal.support_bot_id
   end
 
   before do
@@ -109,7 +102,6 @@ RSpec.describe WorkItems::DataSync::CloneService, feature_category: :team_planni
           duplicated_to_id: nil,
           moved_to_id: nil,
           promoted_to_epic_id: nil,
-          external_key: nil,
           upvotes_count: 0,
           blocking_issues_count: 0,
           service_desk_reply_to: service_desk_alias_address

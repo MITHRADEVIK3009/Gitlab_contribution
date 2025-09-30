@@ -10,6 +10,7 @@ module Ai
         METADATA_SIZE_LIMIT = 64.kilobytes
 
         self.table_name = 'p_ai_active_context_code_repositories'
+        self.primary_key = :id
 
         partitioned_by :project_id, strategy: :int_range, partition_size: PARTITION_SIZE
 
@@ -40,6 +41,25 @@ module Ai
           deleted: 250,
           failed: 255
         }
+
+        jsonb_accessor :metadata,
+          initial_indexing_last_queued_item: :string,
+          incremental_indexing_last_queued_item: :string,
+          last_error: :string
+
+        scope :for_connection_and_enabled_namespace, ->(connection, enabled_namespace) {
+          where(connection_id: connection.id, enabled_namespace_id: enabled_namespace.id)
+        }
+
+        scope :with_active_connection, -> {
+          joins(:active_context_connection).where(active_context_connection: { active: true })
+        }
+
+        scope :ready_with_active_connection, -> { ready.with_active_connection }
+
+        def empty?
+          project.empty_repo?
+        end
 
         private
 

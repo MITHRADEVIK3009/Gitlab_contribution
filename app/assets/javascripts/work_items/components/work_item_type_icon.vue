@@ -15,6 +15,11 @@ export default {
       type: String,
       required: true,
     },
+    typeIconName: {
+      type: String,
+      required: false,
+      default: '',
+    },
     showText: {
       type: Boolean,
       required: false,
@@ -24,6 +29,11 @@ export default {
       type: Boolean,
       required: false,
       default: false,
+    },
+    showDerivedText: {
+      type: String,
+      required: false,
+      default: null,
     },
     iconVariant: {
       type: String,
@@ -46,13 +56,16 @@ export default {
       return convertTypeEnumToName(this.workItemTypeEnum);
     },
     iconName() {
-      return NAME_TO_ICON_MAP[this.workItemTypeName] || 'issue-type-issue';
+      return NAME_TO_ICON_MAP[this.workItemTypeName] || this.typeIconName || 'issue-type-issue';
     },
     workItemTypeText() {
       return NAME_TO_TEXT_MAP[this.workItemTypeName];
     },
     workItemTooltipTitle() {
       return this.showTooltipOnHover ? this.workItemTypeText : '';
+    },
+    workItemDerivedText() {
+      return this.showDerivedText ? this.showDerivedText : this.workItemTypeText;
     },
   },
 };
@@ -64,11 +77,11 @@ export default {
     data-testid="work-item-type-icon"
     :title="workItemTooltipTitle"
     :aria-label="workItemTypeText"
-    class="!gl-cursor-default gl-border-none gl-bg-transparent gl-p-0"
+    class="!gl-cursor-default gl-border-none gl-bg-transparent gl-p-0 focus-visible:gl-focus-inset"
   >
     <gl-icon :name="iconName" :variant="iconVariant" :class="iconClass" />
     <span v-if="workItemTypeText" :class="{ 'gl-sr-only !gl-absolute': !showText }">{{
-      workItemTypeText
+      workItemDerivedText
     }}</span>
   </button>
 </template>

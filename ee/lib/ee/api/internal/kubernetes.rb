@@ -73,6 +73,8 @@ module EE
               before { check_agent_token }
 
               namespace 'modules/remote_development' do
+                before  { set_agent_on_context(agent: agent) }
+
                 desc 'GET remote development prerequisites request' do
                   detail 'Remote development prerequisites request'
                 end
@@ -81,6 +83,13 @@ module EE
                 get '/prerequisites', urgency: :low, feature_category: :workspaces do
                   unless ::License.feature_available?(:remote_development)
                     forbidden!('"remote_development" licensed feature is not available')
+                  end
+
+                  unless agent.unversioned_latest_workspaces_agent_config
+                    not_acceptable!(
+                      'The remote development workspaces config for the agent is invalid. ' \
+                        'Please see https://docs.gitlab.com/user/workspace/settings/#configuration-reference'
+                    )
                   end
 
                   domain_main_class_args = {

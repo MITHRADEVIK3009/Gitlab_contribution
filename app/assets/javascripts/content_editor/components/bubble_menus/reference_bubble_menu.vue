@@ -50,14 +50,26 @@ export default {
     isIssue() {
       return this.referenceType === REFERENCE_TYPES.ISSUE;
     },
+    isIssueAlternative() {
+      return this.referenceType === REFERENCE_TYPES.ISSUE_ALTERNATIVE;
+    },
     isMergeRequest() {
       return this.referenceType === REFERENCE_TYPES.MERGE_REQUEST;
     },
     isEpic() {
-      return this.referenceType === REFERENCE_TYPES.EPIC;
+      return (
+        this.referenceType === REFERENCE_TYPES.EPIC ||
+        this.referenceType === REFERENCE_TYPES.EPIC_ALTERNATIVE
+      );
     },
     isExpandable() {
-      return this.isIssue || this.isWorkItem || this.isMergeRequest || this.isEpic;
+      return (
+        this.isIssue ||
+        this.isIssueAlternative ||
+        this.isWorkItem ||
+        this.isMergeRequest ||
+        this.isEpic
+      );
     },
     showSummary() {
       return !this.isEpic;

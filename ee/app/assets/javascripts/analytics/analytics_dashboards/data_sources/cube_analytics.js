@@ -12,13 +12,11 @@ import {
   RETURNING_USERS_TABLE_NAME,
   SESSIONS_TABLE_NAME,
   TRACKED_EVENTS_KEY,
-} from 'ee/analytics/analytics_dashboards/constants';
-import {
   VISUALIZATION_TYPE_DATA_TABLE,
   VISUALIZATION_TYPE_LINE_CHART,
   VISUALIZATION_TYPE_COLUMN_CHART,
   VISUALIZATION_TYPE_SINGLE_STAT,
-} from '~/vue_shared/components/customizable_dashboard/constants';
+} from 'ee/analytics/analytics_dashboards/constants';
 
 // This can be any value because the cube proxy adds the real API token.
 const CUBE_API_TOKEN = '1';
@@ -58,7 +56,7 @@ export const convertToTableFormat = (resultSet, _query, visualizationOptions) =>
     columns.map((column) => [column.key, convertToSnakeCase(column.shortTitle)]),
   );
 
-  return rows.map((row) => {
+  const nodes = rows.map((row) => {
     return Object.fromEntries(
       Object.entries(row)
         .map(([key, value]) => {
@@ -84,6 +82,7 @@ export const convertToTableFormat = (resultSet, _query, visualizationOptions) =>
         .filter(Boolean),
     );
   });
+  return { nodes };
 };
 
 const convertToSingleValue = (resultSet, query) => {

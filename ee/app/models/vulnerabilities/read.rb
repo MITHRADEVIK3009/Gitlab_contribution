@@ -3,6 +3,7 @@
 module Vulnerabilities
   class Read < ::SecApplicationRecord
     extend ::Gitlab::Utils::Override
+    include ::Namespaces::Traversal::Traversable
     include VulnerabilityScopes
     include EachBatch
     include UnnestedInFilters::Dsl
@@ -33,6 +34,7 @@ module Vulnerabilities
     belongs_to :vulnerability, inverse_of: :vulnerability_read
     belongs_to :project
     belongs_to :scanner, class_name: 'Vulnerabilities::Scanner'
+    belongs_to :vulnerability_occurrence, optional: true, class_name: 'Vulnerabilities::Finding'
 
     validates :vulnerability_id, uniqueness: true, presence: true
     validates :project_id, presence: true
@@ -76,9 +78,7 @@ module Vulnerabilities
     scope :in_parent_group_before_and_including, ->(vulnerability_read) do
       where(arel_grouping_by_traversal_ids_and_vulnerability_id.lteq(vulnerability_read.arel_grouping_by_traversal_ids_and_id))
     end
-    scope :by_group, ->(group) { traversal_ids_gteq(group.traversal_ids).traversal_ids_lt(group.next_traversal_ids) }
-    scope :traversal_ids_gteq, ->(traversal_ids) { where(arel_table[:traversal_ids].gteq(traversal_ids)) }
-    scope :traversal_ids_lt, ->(traversal_ids) { where(arel_table[:traversal_ids].lt(traversal_ids)) }
+    scope :by_group, ->(group) { within(group.traversal_ids) }
     scope :unarchived, -> { where(archived: false) }
     scope :order_traversal_ids_asc, -> do
       reorder(Gitlab::Pagination::Keyset::Order.build([
@@ -102,14 +102,16 @@ module Vulnerabilities
     scope :with_states, ->(states) { where(state: states) }
     scope :with_owasp_top_10, ->(owasp_top_10) { where(owasp_top_10: owasp_top_10) }
     scope :with_identifier_name, ->(name) do
+      return none if name.nil?
+
       where("EXISTS (
         SELECT 1
         FROM unnest(vulnerability_reads.identifier_names) AS idt_names
         WHERE idt_names ILIKE ?
-      )", name)
+      )", sanitize_sql_like(name))
     end
     scope :with_container_image, ->(images) { where(location_image: images) }
-    scope :with_container_image_starting_with, ->(image) { where(arel_table[:location_image].matches("#{image}%")) }
+    scope :with_container_image_starting_with, ->(image) { where(arel_table[:location_image].matches("#{sanitize_sql_like(image)}%")) }
     scope :with_cluster_agent_ids, ->(agent_ids) { where(cluster_agent_id: agent_ids) }
     scope :with_resolution, ->(has_resolution = true) { where(resolved_on_default_branch: has_resolution) }
     scope :with_ai_resolution, ->(resolution = true) { where(has_vulnerability_resolution: resolution) }
@@ -178,6 +180,10 @@ module Vulnerabilities
 
     scope :by_ids_desc, ->(ids) do
       by_vulnerability(ids).order_id_desc
+    end
+
+    def self.es_type
+      ::Search::Elastic::References::Vulnerability::DOC_TYPE
     end
 
     def self.arel_grouping_by_traversal_ids_and_vulnerability_id
@@ -305,7 +311,7 @@ module Vulnerabilities
     end
 
     def set_default_values
-      self.owasp_top_10 = 'undefined'
+      self.owasp_top_10 ||= 'undefined'
     end
   end
 end

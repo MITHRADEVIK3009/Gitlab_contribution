@@ -22,6 +22,10 @@ module Ci
         Ci::JobAnnotation
         Ci::JobArtifact
         Ci::JobArtifactReport
+        Ci::JobDefinition
+        Ci::JobDefinitionInstance
+        Ci::JobInput
+        Ci::JobMessage
         Ci::JobVariable
         Ci::Pipeline
         Ci::PendingBuild
@@ -29,7 +33,6 @@ module Ci
         Ci::RunnerManagerBuild
         Ci::PipelineArtifact
         Ci::PipelineChatData
-        Ci::PipelineConfig
         Ci::PipelineMessage
         Ci::PipelineMetadata
         Ci::PipelineVariable
@@ -38,6 +41,7 @@ module Ci
         Ci::Stage
         Ci::UnitTestFailure
         Ci::Workloads::Workload
+        Ci::Workloads::VariableInclusions
       ].freeze
 
       def self.check_inclusion(klass)

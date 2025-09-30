@@ -13,10 +13,9 @@ module Gitlab
 
         ConnectionError = Class.new(StandardError)
 
-        def initialize(user, service_name:, tracking_context: {})
+        def initialize(user, unit_primitive_name:, tracking_context: {})
           @user = user
-          @service = ::CloudConnector::AvailableServices.find_by_name(service_name)
-          @access_token = @service.access_token(user)
+          @unit_primitive_name = unit_primitive_name
           @tracking_context = tracking_context
         end
 
@@ -32,16 +31,16 @@ module Gitlab
 
           body['model_metadata'] = model_metadata if model_metadata.present?
 
+          endpoint_version = Feature.enabled?(:ai_prompts_v2, user) ? 'v2' : 'v1'
+
           complete(
-            url: "#{base_url}/v1/prompts/#{prompt_name}",
+            url: "#{base_url}/#{endpoint_version}/prompts/#{prompt_name}",
             body: body,
             timeout: timeout
           )
         end
 
         def complete(url:, body:, timeout: DEFAULT_TIMEOUT)
-          return unless enabled?
-
           response = retry_with_exponential_backoff do
             resp = perform_completion_request(url: url, body: body, timeout: timeout, stream: false)
 
@@ -51,14 +50,12 @@ module Gitlab
             resp
           end
 
-          log_response_received(response.parsed_response) if response&.success?
+          log_response_received(response.body) if response&.success?
 
           response
         end
 
         def stream(url:, body:, timeout: DEFAULT_TIMEOUT)
-          return unless enabled?
-
           response_body = ""
 
           response = perform_completion_request(
@@ -90,7 +87,7 @@ module Gitlab
 
         private
 
-        attr_reader :user, :service, :access_token, :tracking_context
+        attr_reader :user, :unit_primitive_name, :access_token, :tracking_context
 
         def perform_completion_request(url:, body:, timeout:, stream:)
           log_conditional_info(user,
@@ -104,7 +101,9 @@ module Gitlab
 
           Gitlab::HTTP.post(
             url,
-            headers: Gitlab::AiGateway.headers(user: user, service: service),
+            headers: Gitlab::AiGateway.headers(
+              user: user, unit_primitive_name: unit_primitive_name, ai_feature_name: unit_primitive_name
+            ),
             body: body.to_json,
             timeout: timeout,
             allow_local_requests: true,
@@ -112,10 +111,6 @@ module Gitlab
           ) do |fragment|
             yield fragment if block_given?
           end
-        end
-
-        def enabled?
-          access_token.present?
         end
 
         def log_server_error(response)

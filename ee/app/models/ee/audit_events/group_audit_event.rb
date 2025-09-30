@@ -42,13 +42,16 @@ module EE
       end
       strong_memoize_attr :root_group_entity
 
+      def streamable_namespace
+        group
+      end
+      strong_memoize_attr :streamable_namespace
+
       private
 
       def lazy_group
-        BatchLoader.for(group_id)
-                   .batch(default_value: ::Gitlab::Audit::NullEntity.new
-                         ) do |ids, loader|
-          ::Group.where(id: ids).find_each { |record| loader.call(record.id, record) }
+        BatchLoader.for(group_id).batch(default_value: ::Gitlab::Audit::NullEntity.new) do |ids, loader|
+          ::Group.id_in(ids).find_each { |record| loader.call(record.id, record) }
         end
       end
     end

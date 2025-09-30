@@ -62,13 +62,6 @@ module EE
         params.delete(:repository_size_limit) unless current_user&.can_admin_all_resources?
       end
 
-      override :validate_import_permissions
-      def validate_import_permissions
-        return if project.gitlab_custom_project_template_import?
-
-        super
-      end
-
       override :after_create_actions
       def after_create_actions
         super do
@@ -81,6 +74,7 @@ module EE
 
         return unless project.group
 
+        reset_duo_features_to_inherit_from_namespace
         run_compliance_standards_checks
         sync_group_scan_result_policies
         create_security_policy_project_bot
@@ -126,7 +120,6 @@ module EE
         configurations = group_security_orchestration_policy_configurations
 
         configurations.each do |configuration|
-          ::Security::ProcessScanResultPolicyWorker.perform_async(project.id, configuration.id)
           ::Security::SyncProjectPoliciesWorker.perform_async(project.id, configuration.id)
         end
       end
@@ -212,6 +205,20 @@ module EE
         }
 
         ::Gitlab::Audit::Auditor.audit(audit_context)
+      end
+
+      def reset_duo_features_to_inherit_from_namespace
+        # The project_settings table has a database default of `true` for duo_features_enabled,
+        # but new projects should inherit the actual value from their inheritance chain
+        inherited_value = project.group.duo_features_enabled
+
+        return if inherited_value # no need to update from default if inherited value will be `true`
+
+        # Check if the setting is locked by an ancestor or ApplicationSetting before attempting to update
+        # If locked, the cascading framework will handle inheritance automatically
+        return if project.project_setting.duo_features_enabled_locked?
+
+        project.project_setting.update!(duo_features_enabled: inherited_value)
       end
     end
   end

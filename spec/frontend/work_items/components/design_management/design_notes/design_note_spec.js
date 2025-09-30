@@ -197,7 +197,7 @@ describe('Design note component', () => {
         },
       });
 
-      expect(findImportedBadge().props('importableType')).toBe('comment');
+      expect(findImportedBadge().exists()).toBe(true);
     });
   });
 
@@ -299,7 +299,7 @@ describe('Design note component', () => {
       expect(findEditDropdownItem().exists()).toBe(true);
       expect(findCopyLinkDropdownItem().exists()).toBe(true);
       expect(findDeleteDropdownItem().exists()).toBe(true);
-      expect(findDropdown().props('items')[0].extraAttrs.class).toBe('sm:!gl-hidden');
+      expect(findDropdown().props('items')[0].extraAttrs.class).toBe('@sm/panel:!gl-hidden');
     });
   });
 

@@ -4,10 +4,10 @@ require 'spec_helper'
 
 RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
   include FakeBlobHelpers
-
   describe "#execute" do
     subject(:answer) { agent.execute }
 
+    # rubocop:disable RSpec/MultipleMemoizedHelpers -- All the memoized vars are necessary
     let(:agent) do
       described_class.new(
         user_input: user_input,
@@ -18,6 +18,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
       )
     end
 
+    let_it_be(:root_namespace) { create(:group) }
     let_it_be(:project) { create(:project) }
     let_it_be(:issue) { create(:issue, project: project) }
     let_it_be(:organization) { create(:organization) }
@@ -32,6 +33,10 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
     let(:extra_resource) { {} }
     let(:started_at_timestamp) { 2.seconds.ago.to_i }
     let(:current_file) { nil }
+    let(:model_metadata) do
+      { feature_setting: "duo_chat", identifier: nil, provider: "gitlab" }
+    end
+
     let(:additional_context) do
       [
         { category: 'snippet', id: 'hello world', content: 'puts "Hello, world"', metadata: {} }
@@ -66,7 +71,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
           current_file: nil,
           additional_context: context.additional_context
         }],
-        model_metadata: nil,
+        model_metadata: model_metadata,
         unavailable_resources: %w[Pipelines Vulnerabilities]
       }
     end
@@ -86,6 +91,9 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
         Gitlab::Llm::Utils::Authorizer::Response.new(allowed: true)
       )
       allow(Gitlab::AiGateway).to receive(:headers).and_return({})
+      stub_feature_flags(ai_model_switching: true)
+      allow(user.user_preference).to receive(:get_default_duo_namespace).and_return(root_namespace)
+      stub_saas_features(gitlab_com_subscriptions: true)
     end
 
     def expect_sli_error(failed)
@@ -114,7 +122,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
               role: "assistant"
             }
           ],
-          model_metadata: nil,
+          model_metadata: model_metadata,
           unavailable_resources: %w[Pipelines Vulnerabilities]
         }
       end
@@ -551,6 +559,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
 
       before do
         stub_feature_flags(ai_model_switching: false)
+        stub_saas_features(gitlab_com_subscriptions: false)
       end
 
       it 'sends the self-hosted model metadata' do
@@ -563,7 +572,33 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
           identifier: "provider/some-model"
         }
 
-        expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
+        expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor, user, ai_feature) do |react_agent|
+          expect(react_agent).to receive(:step).with(params)
+            .and_yield(action_event).and_return([action_event])
+        end
+
+        agent.execute
+      end
+    end
+
+    context 'when duo chat is vendored' do
+      let_it_be(:ai_feature) { create(:ai_feature_setting, feature: :duo_chat, provider: :vendored) }
+      let_it_be(:instance_feature) { create(:instance_model_selection_feature_setting, feature: :duo_chat) }
+
+      before do
+        stub_feature_flags(ai_model_switching: false)
+        stub_saas_features(gitlab_com_subscriptions: false)
+      end
+
+      it 'sends the vendored model metadata' do
+        params = step_params
+        params[:model_metadata] = {
+          provider: 'gitlab',
+          identifier: instance_feature.offered_model_ref,
+          feature_setting: 'duo_chat'
+        }
+
+        expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor, user, instance_feature) do |react_agent|
           expect(react_agent).to receive(:step).with(params)
             .and_yield(action_event).and_return([action_event])
         end
@@ -573,7 +608,6 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
     end
 
     context 'for model selection at the namespace level' do
-      let_it_be(:root_namespace) { create(:group) }
       let(:ai_request) { instance_double(::Gitlab::Llm::Chain::Requests::AiGateway, root_namespace: root_namespace) }
       let(:context) do
         Gitlab::Llm::Chain::GitlabContext.new(
@@ -598,7 +632,7 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
             feature_setting: 'duo_chat'
           }
 
-          expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
+          expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor, user, ai_feature) do |react_agent|
             expect(react_agent).to receive(:step).with(params)
               .and_yield(action_event).and_return([action_event])
           end
@@ -608,9 +642,8 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
       end
 
       context 'when a model is explicitly selected' do
-        let(:model_ref) { 'claude-3-7-sonnet-20250219' }
-
-        before do
+        let_it_be(:model_ref) { 'claude-3-7-sonnet-20250219' }
+        let_it_be(:ai_feature) do
           create(:ai_namespace_feature_setting,
             namespace: root_namespace,
             feature: :duo_chat,
@@ -621,9 +654,8 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
       end
 
       context 'when the model is explicitly set to GitLab Default' do
-        let(:model_ref) { nil }
-
-        before do
+        let_it_be(:model_ref) { nil }
+        let_it_be(:ai_feature) do
           create(:ai_namespace_feature_setting,
             namespace: root_namespace,
             feature: :duo_chat,
@@ -633,10 +665,107 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
         it_behaves_like 'sends a request with identifier and feature_setting'
       end
 
-      context 'when no model is explicitly set, and hence the feature should fallback to GitLab Default' do
-        let(:model_ref) { nil }
+      context 'when there is no root_namespace given' do
+        let(:ai_request) { nil }
 
-        it_behaves_like 'sends a request with identifier and feature_setting'
+        context 'when the feature flag is off' do
+          let(:model_metadata) { nil }
+
+          before do
+            stub_feature_flags(ai_model_switching: false)
+          end
+
+          it 'sends a request without identifier and feature_setting' do
+            expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
+              expect(react_agent).to receive(:step).with(hash_including(step_params))
+                                                   .and_yield(action_event).and_return([action_event])
+            end
+
+            agent.execute
+          end
+        end
+
+        context 'with a self-hosted models present' do
+          let(:model_metadata) { nil }
+
+          before do
+            self_hosted_model = create(:ai_self_hosted_model, api_token: 'test_token')
+            create(:ai_feature_setting, self_hosted_model: self_hosted_model, feature: :duo_chat)
+            stub_saas_features(gitlab_com_subscriptions: false)
+          end
+
+          it 'sends the self-hosted model metadata' do
+            params = step_params
+            params[:model_metadata] = {
+              api_key: "test_token",
+              endpoint: "http://localhost:11434/v1",
+              name: "mistral",
+              provider: :openai,
+              identifier: "provider/some-model"
+            }
+
+            expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
+              expect(react_agent).to receive(:step).with(params)
+                                                   .and_yield(action_event).and_return([action_event])
+            end
+
+            agent.execute
+          end
+        end
+
+        context 'when no duo namespace can be inferred' do
+          let(:root_namespace) { nil }
+          let(:duo_default_required) { false }
+
+          before do
+            expect_next_instance_of(::Ai::FeatureSettingSelectionService) do |service|
+              allow(service).to receive(:default_duo_namespace_required?).and_return(duo_default_required)
+            end
+          end
+
+          context 'when a duo default namespace is required' do
+            let(:duo_default_required) { true }
+
+            it "returns an error answer" do
+              expect_sli_error(true)
+              expect(answer.is_final?).to be_truthy
+              expect(answer.content).to eq("I'm sorry, you have not selected a default GitLab Duo namespace. " \
+                "Please select a default GitLab namespace for Duo in Preferences &gt Behaviour in GitLab.")
+              expect(answer.error_code).to eq("G3002")
+            end
+          end
+
+          context 'when a duo default namespace is not required' do
+            let(:duo_default_required) { false }
+
+            it 'sends the self-hosted model metadata' do
+              params = step_params
+              params[:model_metadata] = nil
+
+              expect_next_instance_of(Gitlab::Duo::Chat::StepExecutor) do |react_agent|
+                expect(react_agent).to receive(:step).with(params)
+                                                     .and_yield(action_event).and_return([action_event])
+              end
+
+              agent.execute
+            end
+          end
+        end
+
+        context 'when a duo namespace can be inferred' do
+          let(:model_ref) { nil }
+          let_it_be(:ai_feature) do
+            create(:ai_namespace_feature_setting,
+              namespace: root_namespace,
+              feature: :duo_chat,
+              offered_model_ref: nil,
+              offered_model_name: nil,
+              model_definitions: {}
+            )
+          end
+
+          it_behaves_like 'sends a request with identifier and feature_setting'
+        end
       end
     end
 
@@ -771,4 +900,5 @@ RSpec.describe Gitlab::Duo::Chat::ReactExecutor, feature_category: :duo_chat do
       end
     end
   end
+  # rubocop:enable RSpec/MultipleMemoizedHelpers
 end

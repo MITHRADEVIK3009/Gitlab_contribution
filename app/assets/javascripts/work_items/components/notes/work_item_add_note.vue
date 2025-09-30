@@ -8,6 +8,7 @@ import { __ } from '~/locale';
 import { clearDraft } from '~/lib/utils/autosave';
 import DiscussionReplyPlaceholder from '~/notes/components/discussion_reply_placeholder.vue';
 import ResolveDiscussionButton from '~/notes/components/discussion_resolve_button.vue';
+import { ASC, DESC } from '~/notes/constants';
 import { updateCacheAfterCreatingNote } from '../../graphql/cache_utils';
 import createNoteMutation from '../../graphql/notes/create_work_item_note.mutation.graphql';
 import workItemNotesByIidQuery from '../../graphql/notes/work_item_notes_by_iid.query.graphql';
@@ -131,6 +132,11 @@ export default {
       type: String,
       required: true,
     },
+    discussionsSortOrder: {
+      type: String,
+      default: ASC,
+      required: false,
+    },
   },
   data() {
     return {
@@ -152,7 +158,7 @@ export default {
         };
       },
       update(data) {
-        return data.workspace.workItem ?? {};
+        return data.workspace?.workItem ?? {};
       },
       skip() {
         return !this.workItemIid;
@@ -172,6 +178,11 @@ export default {
     autosaveKey() {
       // eslint-disable-next-line @gitlab/require-i18n-strings
       return this.discussionId ? `${this.discussionId}-comment` : `${this.workItemId}-comment`;
+    },
+    autosaveKeyInternalNote() {
+      return this.discussionId
+        ? `${this.discussionId}-internal-note`
+        : `${this.workItemId}-internal-note`;
     },
     // eslint-disable-next-line vue/no-unused-properties
     tracking() {
@@ -194,7 +205,7 @@ export default {
     },
     parentClass() {
       return {
-        'gl-relative gl-flex gl-items-start gl-flex-wrap sm:gl-flex-nowrap': !this.isEditing,
+        'gl-relative gl-flex gl-items-start gl-flex-wrap @sm/panel:gl-flex-nowrap': !this.isEditing,
       };
     },
     isProjectArchived() {
@@ -212,18 +223,20 @@ export default {
     timelineEntryClass() {
       return {
         'timeline-entry note-form': this.isNewDiscussion,
-        // eslint-disable-next-line @gitlab/require-i18n-strings
-        '!gl-pb-5 note note-wrapper note-comment discussion-reply-holder clearfix':
+        '!gl-pb-5 note note-wrapper note-comment discussion-reply-holder gl-clearfix':
           !this.isNewDiscussion,
         'is-replying': this.isEditing,
         'internal-note': this.isInternalThread,
       };
     },
     resolveDiscussionTitle() {
-      return this.isDiscussionResolved ? __('Unresolve thread') : __('Resolve thread');
+      return this.isDiscussionResolved ? __('Reopen thread') : __('Resolve thread');
     },
     hasEmailParticipantsWidget() {
       return Boolean(findEmailParticipantsWidget(this.workItem));
+    },
+    showLockedBanner() {
+      return !this.isLoading && !this.canCreateNote && !this.isProjectArchived;
     },
   },
   watch: {
@@ -271,6 +284,7 @@ export default {
         this.messages = messages?.join(' ');
         this.$emit('replied');
         clearDraft(this.autosaveKey);
+        clearDraft(this.autosaveKeyInternalNote);
         this.cancelEditing();
         this.doFullPageReloadIfUnsupportedTypeChange(commentText);
       } catch (error) {
@@ -313,7 +327,9 @@ export default {
       }
       cache.writeQuery({
         ...queryArgs,
-        data: updateCacheAfterCreatingNote(sourceData, newNote),
+        data: updateCacheAfterCreatingNote(sourceData, newNote, {
+          prepend: this.discussionsSortOrder === DESC,
+        }),
       });
     },
     onNoteUpdate(cache, { data }) {
@@ -356,12 +372,8 @@ export default {
 <template>
   <li :class="timelineEntryClass">
     <work-item-note-signed-out v-if="!signedIn" />
-    <work-item-comment-locked
-      v-else-if="!isLoading && !canCreateNote"
-      :work-item-type="workItemType"
-      :is-project-archived="isProjectArchived"
-    />
-    <div v-else :class="timelineEntryInnerClass">
+    <work-item-comment-locked v-else-if="showLockedBanner" :work-item-type="workItemType" />
+    <div v-else-if="!isProjectArchived" :class="timelineEntryInnerClass">
       <div :class="timelineContentClass">
         <gl-alert
           v-if="messages"
@@ -389,6 +401,7 @@ export default {
             :aria-label="__('Add a reply')"
             :is-submitting="isSubmitting"
             :autosave-key="autosaveKey"
+            :autosave-key-internal-note="autosaveKeyInternalNote"
             :is-new-discussion="isNewDiscussion"
             :autocomplete-data-sources="autocompleteDataSources"
             :markdown-preview-path="markdownPreviewPath"

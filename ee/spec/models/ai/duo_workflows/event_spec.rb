@@ -2,12 +2,21 @@
 
 require 'spec_helper'
 
-RSpec.describe Ai::DuoWorkflows::Event, type: :model, feature_category: :duo_workflow do
+RSpec.describe Ai::DuoWorkflows::Event, type: :model, feature_category: :agent_foundations do
   let(:workflow) { create(:duo_workflows_workflow) }
   let_it_be(:project) { create(:project) }
 
   it { is_expected.to validate_presence_of(:event_type) }
   it { is_expected.to validate_presence_of(:event_status) }
+
+  it_behaves_like 'sync workflow attributes' do
+    subject { build(:duo_workflows_event) }
+  end
+
+  describe 'associations' do
+    it { is_expected.to belong_to(:project).optional }
+    it { is_expected.to belong_to(:namespace).optional }
+  end
 
   describe 'correlation_id_value validation' do
     let(:valid_uuid) { '123e4567-e89b-12d3-a456-426614174000' }

@@ -1,558 +1,903 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
 exports[`Metric table for the change_failure_rate table row when the data is loaded renders the metric values 1`] = `
-"Change failure rate  
-    Percentage of deployments that cause an incident in production.
-    
-      Go to docs
-      
-        20.0%
-       
-        40.0%
-       
-        60.0%
-       
-        20.0%
-       
-        40.0%
-       
-        60.0%
-       
-  100.0%
-    %"
+[
+  "20.0%",
+  "40.0%",
+  "60.0%",
+  "20.0%",
+  "40.0%",
+  "60.0%",
+]
 `;
 
 exports[`Metric table for the change_failure_rate table row when the data is loaded renders the sparkline chart with expected props 1`] = `
 {
-  "connectNulls": true,
   "data": [
     [
-      "Jan 6 - Feb 6",
+      "Jul 1 – 31",
       20,
     ],
     [
-      "Feb 6 - Mar 6",
+      "Aug 1 – 31",
       40,
     ],
     [
-      "Mar 6 - Apr 6",
+      "Sep 1 – 30",
       60,
     ],
     [
-      "Apr 6 - May 6",
+      "Oct 1 – 31",
       20,
     ],
     [
-      "May 6 - Jun 6",
+      "Nov 1 – 30",
       40,
     ],
-    [
-      "Jun 6 - Jul 6",
-      60,
-    ],
   ],
-  "gradient": [
-    "#5252B5",
-    "#499767",
-  ],
-  "height": 30,
-  "showLastYValue": false,
-  "smooth": 0.2,
   "tooltipLabel": "%",
+  "trendStyle": "DESC",
 }
 `;
 
 exports[`Metric table for the code_suggestions_acceptance_rate table row when the data is loaded renders the metric values 1`] = `
-"Code Suggestions acceptance rate  
-    Monthly GitLab Duo Code Suggestions accepted / total Code Suggestions generated.
-    
-      Go to docs
-      
-        20.0%
-       3/15
-        42.9%
-       3/7
-        66.7%
-       10/15
-        50.0%
-       9/18
-        17.6%
-       3/17
-        33.3%
-       4/12
-  11.8%
-    %"
+[
+  "20.0% 3/15",
+  "42.9% 3/7",
+  "66.7% 10/15",
+  "50.0% 9/18",
+  "17.6% 3/17",
+  "33.3% 4/12",
+]
 `;
 
 exports[`Metric table for the code_suggestions_acceptance_rate table row when the data is loaded renders the sparkline chart with expected props 1`] = `
 {
-  "connectNulls": true,
   "data": [
     [
-      "Jan 6 - Feb 6",
+      "Jul 1 – 31",
       20,
     ],
     [
-      "Feb 6 - Mar 6",
+      "Aug 1 – 31",
       42.9,
     ],
     [
-      "Mar 6 - Apr 6",
+      "Sep 1 – 30",
       66.7,
     ],
     [
-      "Apr 6 - May 6",
+      "Oct 1 – 31",
       50,
     ],
     [
-      "May 6 - Jun 6",
+      "Nov 1 – 30",
       17.6,
     ],
-    [
-      "Jun 6 - Jul 6",
-      33.3,
-    ],
   ],
-  "gradient": [
-    "#499767",
-    "#5252B5",
-  ],
-  "height": 30,
-  "showLastYValue": false,
-  "smooth": 0.2,
   "tooltipLabel": "%",
+  "trendStyle": "ASC",
 }
 `;
 
+exports[`Metric table for the code_suggestions_usage_rate table row renders the correct metric values and tooltips pre- and post-release 1`] = `
+[
+  "5.0% The usage data may be incomplete due to backend calculations starting after upgrade to GitLab 16.11. For more information, see epic 12978.",
+  "10.0% The usage data may be incomplete due to backend calculations starting after upgrade to GitLab 16.11. For more information, see epic 12978.",
+  "25.0% 1/4",
+  "5.0% 1/20",
+  "10.0% 1/10",
+  "25.0% 1/4",
+]
+`;
+
 exports[`Metric table for the code_suggestions_usage_rate table row when the data is loaded renders the metric values 1`] = `
-"Code Suggestions usage  
-    Monthly user engagement with GitLab Duo Code Suggestions. Percentage ratio calculated as monthly unique Code Suggestions users / total monthly unique code contributors.
-    
-      Go to docs
-      
-        5.0%
-       The usage data may be incomplete due to backend calculations starting after upgrade to GitLab 16.11. For more information, see epic 12978.
-        10.0%
-       The usage data may be incomplete due to backend calculations starting after upgrade to GitLab 16.11. For more information, see epic 12978.
-        25.0%
-       The usage data may be incomplete due to backend calculations starting after upgrade to GitLab 16.11. For more information, see epic 12978.
-        5.0%
-       The usage data may be incomplete due to backend calculations starting after upgrade to GitLab 16.11. For more information, see epic 12978.
-        10.0%
-       The usage data may be incomplete due to backend calculations starting after upgrade to GitLab 16.11. For more information, see epic 12978.
-        25.0%
-       The usage data may be incomplete due to backend calculations starting after upgrade to GitLab 16.11. For more information, see epic 12978.
-  100.0%
-    %"
+[
+  "5.0% The usage data may be incomplete due to backend calculations starting after upgrade to GitLab 16.11. For more information, see epic 12978.",
+  "10.0% The usage data may be incomplete due to backend calculations starting after upgrade to GitLab 16.11. For more information, see epic 12978.",
+  "25.0% The usage data may be incomplete due to backend calculations starting after upgrade to GitLab 16.11. For more information, see epic 12978.",
+  "5.0% The usage data may be incomplete due to backend calculations starting after upgrade to GitLab 16.11. For more information, see epic 12978.",
+  "10.0% The usage data may be incomplete due to backend calculations starting after upgrade to GitLab 16.11. For more information, see epic 12978.",
+  "25.0% The usage data may be incomplete due to backend calculations starting after upgrade to GitLab 16.11. For more information, see epic 12978.",
+]
 `;
 
 exports[`Metric table for the code_suggestions_usage_rate table row when the data is loaded renders the sparkline chart with expected props 1`] = `
 {
-  "connectNulls": true,
   "data": [
     [
-      "Jan 6 - Feb 6",
+      "Jul 1 – 31",
       5,
     ],
     [
-      "Feb 6 - Mar 6",
+      "Aug 1 – 31",
       10,
     ],
     [
-      "Mar 6 - Apr 6",
+      "Sep 1 – 30",
       25,
     ],
     [
-      "Apr 6 - May 6",
+      "Oct 1 – 31",
       5,
     ],
     [
-      "May 6 - Jun 6",
+      "Nov 1 – 30",
       10,
     ],
-    [
-      "Jun 6 - Jul 6",
-      25,
-    ],
   ],
-  "gradient": [
-    "#499767",
-    "#5252B5",
-  ],
-  "height": 30,
-  "showLastYValue": false,
-  "smooth": 0.2,
   "tooltipLabel": "%",
+  "trendStyle": "ASC",
+}
+`;
+
+exports[`Metric table for the contributor_count table row when the data is loaded renders the metric values 1`] = `
+[
+  "4",
+  "4",
+  "4",
+  "4",
+  "4",
+  "4",
+]
+`;
+
+exports[`Metric table for the contributor_count table row when the data is loaded renders the sparkline chart with expected props 1`] = `
+{
+  "data": [
+    [
+      "Jul 1 – 31",
+      4,
+    ],
+    [
+      "Aug 1 – 31",
+      4,
+    ],
+    [
+      "Sep 1 – 30",
+      4,
+    ],
+    [
+      "Oct 1 – 31",
+      4,
+    ],
+    [
+      "Nov 1 – 30",
+      4,
+    ],
+  ],
+  "tooltipLabel": "",
+  "trendStyle": "ASC",
 }
 `;
 
 exports[`Metric table for the cycle_time table row when the data is loaded renders the metric values 1`] = `
-"Cycle time  
-    Median time between when an issue is first referenced in the commit message of a merge request and when that referenced issue is closed.
-    
-      Go to docs
-      
-        1.0 d
-       
-        2.0 d
-       
-        4.0 d
-       
-        1.0 d
-       
-        2.0 d
-       
-        4.0 d
-       
-  100.0%
-    days"
+[
+  "1.0 d",
+  "2.0 d",
+  "4.0 d",
+  "1.0 d",
+  "2.0 d",
+  "4.0 d",
+]
 `;
 
 exports[`Metric table for the cycle_time table row when the data is loaded renders the sparkline chart with expected props 1`] = `
 {
-  "connectNulls": true,
   "data": [
     [
-      "Jan 6 - Feb 6",
+      "Jul 1 – 31",
       1,
     ],
     [
-      "Feb 6 - Mar 6",
+      "Aug 1 – 31",
       2,
     ],
     [
-      "Mar 6 - Apr 6",
+      "Sep 1 – 30",
       4,
     ],
     [
-      "Apr 6 - May 6",
+      "Oct 1 – 31",
       1,
     ],
     [
-      "May 6 - Jun 6",
+      "Nov 1 – 30",
       2,
     ],
-    [
-      "Jun 6 - Jul 6",
-      4,
-    ],
   ],
-  "gradient": [
-    "#5252B5",
-    "#499767",
-  ],
-  "height": 30,
-  "showLastYValue": false,
-  "smooth": 0.2,
   "tooltipLabel": "days",
+  "trendStyle": "DESC",
 }
 `;
 
 exports[`Metric table for the deployment_frequency table row when the data is loaded renders the metric values 1`] = `
-"Deployment frequency  
-    Average number of deployments to production per day. This metric measures how often value is delivered to end users.
-    
-      Go to docs
-      
-        10.0/d
-       
-        20.0/d
-       
-        40.0/d
-       
-        10.0/d
-       
-        20.0/d
-       
-        40.0/d
-       
-  100.0%
-    /day"
+[
+  "10.0/d",
+  "20.0/d",
+  "40.0/d",
+  "10.0/d",
+  "20.0/d",
+  "40.0/d",
+]
 `;
 
 exports[`Metric table for the deployment_frequency table row when the data is loaded renders the sparkline chart with expected props 1`] = `
 {
-  "connectNulls": true,
   "data": [
     [
-      "Jan 6 - Feb 6",
+      "Jul 1 – 31",
       10,
     ],
     [
-      "Feb 6 - Mar 6",
+      "Aug 1 – 31",
       20,
     ],
     [
-      "Mar 6 - Apr 6",
+      "Sep 1 – 30",
       40,
     ],
     [
-      "Apr 6 - May 6",
+      "Oct 1 – 31",
       10,
     ],
     [
-      "May 6 - Jun 6",
+      "Nov 1 – 30",
       20,
     ],
-    [
-      "Jun 6 - Jul 6",
-      40,
-    ],
   ],
-  "gradient": [
-    "#499767",
-    "#5252B5",
-  ],
-  "height": 30,
-  "showLastYValue": false,
-  "smooth": 0.2,
   "tooltipLabel": "/day",
+  "trendStyle": "ASC",
+}
+`;
+
+exports[`Metric table for the deploys table row when the data is loaded renders the metric values 1`] = `
+[
+  "5",
+  "10",
+  "20",
+  "5",
+  "10",
+  "20",
+]
+`;
+
+exports[`Metric table for the deploys table row when the data is loaded renders the sparkline chart with expected props 1`] = `
+{
+  "data": [
+    [
+      "Jul 1 – 31",
+      5,
+    ],
+    [
+      "Aug 1 – 31",
+      10,
+    ],
+    [
+      "Sep 1 – 30",
+      20,
+    ],
+    [
+      "Oct 1 – 31",
+      5,
+    ],
+    [
+      "Nov 1 – 30",
+      10,
+    ],
+  ],
+  "tooltipLabel": "",
+  "trendStyle": "ASC",
 }
 `;
 
 exports[`Metric table for the duo_chat_usage_rate table row when the data is loaded renders the metric values 1`] = `
-"Duo Chat: Unique users  
-    Monthly user engagement with AI Code Suggestions. Percentage ratio calculated as monthly unique Code Suggestions users / total monthly unique code contributors.
-    
-      Go to docs
-      
-        20.0%
-       3/15
-        42.9%
-       3/7
-        66.7%
-       10/15
-        50.0%
-       9/18
-        17.6%
-       3/17
-        33.3%
-       4/12
-  11.8%
-    %"
+[
+  "20.0% 3/15",
+  "42.9% 3/7",
+  "66.7% 10/15",
+  "50.0% 9/18",
+  "17.6% 3/17",
+  "33.3% 4/12",
+]
 `;
 
 exports[`Metric table for the duo_chat_usage_rate table row when the data is loaded renders the sparkline chart with expected props 1`] = `
 {
-  "connectNulls": true,
   "data": [
     [
-      "Jan 6 - Feb 6",
+      "Jul 1 – 31",
       20,
     ],
     [
-      "Feb 6 - Mar 6",
+      "Aug 1 – 31",
       42.9,
     ],
     [
-      "Mar 6 - Apr 6",
+      "Sep 1 – 30",
       66.7,
     ],
     [
-      "Apr 6 - May 6",
+      "Oct 1 – 31",
       50,
     ],
     [
-      "May 6 - Jun 6",
+      "Nov 1 – 30",
       17.6,
     ],
-    [
-      "Jun 6 - Jul 6",
-      33.3,
-    ],
   ],
-  "gradient": [
-    "#499767",
-    "#5252B5",
-  ],
-  "height": 30,
-  "showLastYValue": false,
-  "smooth": 0.2,
   "tooltipLabel": "%",
+  "trendStyle": "ASC",
 }
 `;
 
+exports[`Metric table for the duo_rca_usage_rate table row renders the correct metric values and tooltips pre- and post-release 1`] = `
+[
+  "33.3% Data available after upgrade to GitLab 18.0. Learn more.",
+  "85.7% Data available after upgrade to GitLab 18.0. Learn more.",
+  "73.3% 11/15",
+  "66.7% 12/18",
+  "41.2% 7/17",
+  "50.0% 6/12",
+]
+`;
+
 exports[`Metric table for the duo_rca_usage_rate table row when the data is loaded renders the metric values 1`] = `
-"Duo RCA: Unique users  
-    Monthly user engagement with Duo Root Cause Analysis. Percentage ratio calculated as total monthly unique Duo Root Cause Analysis users / monthly unique Duo Chat users.
-    
-      Go to docs
-      
-        33.3%
-       5/15
-        85.7%
-       6/7
-        73.3%
-       11/15
-        66.7%
-       12/18
-        41.2%
-       7/17
-        50.0%
-       6/12
-  23.5%
-    %"
+[
+  "33.3% Data available after upgrade to GitLab 18.0. Learn more.",
+  "85.7% Data available after upgrade to GitLab 18.0. Learn more.",
+  "73.3% Data available after upgrade to GitLab 18.0. Learn more.",
+  "66.7% Data available after upgrade to GitLab 18.0. Learn more.",
+  "41.2% Data available after upgrade to GitLab 18.0. Learn more.",
+  "50.0% Data available after upgrade to GitLab 18.0. Learn more.",
+]
 `;
 
 exports[`Metric table for the duo_rca_usage_rate table row when the data is loaded renders the sparkline chart with expected props 1`] = `
 {
-  "connectNulls": true,
   "data": [
     [
-      "Jan 6 - Feb 6",
+      "Jul 1 – 31",
       33.3,
     ],
     [
-      "Feb 6 - Mar 6",
+      "Aug 1 – 31",
       85.7,
     ],
     [
-      "Mar 6 - Apr 6",
+      "Sep 1 – 30",
       73.3,
     ],
     [
-      "Apr 6 - May 6",
+      "Oct 1 – 31",
       66.7,
     ],
     [
-      "May 6 - Jun 6",
+      "Nov 1 – 30",
       41.2,
     ],
+  ],
+  "tooltipLabel": "%",
+  "trendStyle": "ASC",
+}
+`;
+
+exports[`Metric table for the issues table row when the data is loaded renders the metric values 1`] = `
+[
+  "1",
+  "2",
+  "4",
+  "1",
+  "2",
+  "4",
+]
+`;
+
+exports[`Metric table for the issues table row when the data is loaded renders the sparkline chart with expected props 1`] = `
+{
+  "data": [
     [
-      "Jun 6 - Jul 6",
-      50,
+      "Jul 1 – 31",
+      1,
+    ],
+    [
+      "Aug 1 – 31",
+      2,
+    ],
+    [
+      "Sep 1 – 30",
+      4,
+    ],
+    [
+      "Oct 1 – 31",
+      1,
+    ],
+    [
+      "Nov 1 – 30",
+      2,
     ],
   ],
-  "gradient": [
-    "#499767",
-    "#5252B5",
+  "tooltipLabel": "",
+  "trendStyle": "ASC",
+}
+`;
+
+exports[`Metric table for the issues_completed table row when the data is loaded renders the metric values 1`] = `
+[
+  "5",
+  "10",
+  "20",
+  "5",
+  "10",
+  "20",
+]
+`;
+
+exports[`Metric table for the issues_completed table row when the data is loaded renders the sparkline chart with expected props 1`] = `
+{
+  "data": [
+    [
+      "Jul 1 – 31",
+      5,
+    ],
+    [
+      "Aug 1 – 31",
+      10,
+    ],
+    [
+      "Sep 1 – 30",
+      20,
+    ],
+    [
+      "Oct 1 – 31",
+      5,
+    ],
+    [
+      "Nov 1 – 30",
+      10,
+    ],
   ],
-  "height": 30,
-  "showLastYValue": false,
-  "smooth": 0.2,
-  "tooltipLabel": "%",
+  "tooltipLabel": "",
+  "trendStyle": "ASC",
 }
 `;
 
 exports[`Metric table for the lead_time table row when the data is loaded renders the metric values 1`] = `
-"Lead time  
-    Median time from issue created to issue closed.
-    
-      Go to docs
-      
-        1.0 d
-       
-        2.0 d
-       
-        4.0 d
-       
-        1.0 d
-       
-        2.0 d
-       
-        4.0 d
-       
-  100.0%
-    days"
+[
+  "1.0 d",
+  "2.0 d",
+  "4.0 d",
+  "1.0 d",
+  "2.0 d",
+  "4.0 d",
+]
 `;
 
 exports[`Metric table for the lead_time table row when the data is loaded renders the sparkline chart with expected props 1`] = `
 {
-  "connectNulls": true,
   "data": [
     [
-      "Jan 6 - Feb 6",
+      "Jul 1 – 31",
       1,
     ],
     [
-      "Feb 6 - Mar 6",
+      "Aug 1 – 31",
       2,
     ],
     [
-      "Mar 6 - Apr 6",
+      "Sep 1 – 30",
       4,
     ],
     [
-      "Apr 6 - May 6",
+      "Oct 1 – 31",
       1,
     ],
     [
-      "May 6 - Jun 6",
+      "Nov 1 – 30",
       2,
     ],
-    [
-      "Jun 6 - Jul 6",
-      4,
-    ],
   ],
-  "gradient": [
-    "#5252B5",
-    "#499767",
-  ],
-  "height": 30,
-  "showLastYValue": false,
-  "smooth": 0.2,
   "tooltipLabel": "days",
+  "trendStyle": "DESC",
+}
+`;
+
+exports[`Metric table for the lead_time_for_changes table row when the data is loaded renders the metric values 1`] = `
+[
+  "1.2 d",
+  "2.3 d",
+  "4.6 d",
+  "1.2 d",
+  "2.3 d",
+  "4.6 d",
+]
+`;
+
+exports[`Metric table for the lead_time_for_changes table row when the data is loaded renders the sparkline chart with expected props 1`] = `
+{
+  "data": [
+    [
+      "Jul 1 – 31",
+      1.2,
+    ],
+    [
+      "Aug 1 – 31",
+      2.3,
+    ],
+    [
+      "Sep 1 – 30",
+      4.6,
+    ],
+    [
+      "Oct 1 – 31",
+      1.2,
+    ],
+    [
+      "Nov 1 – 30",
+      2.3,
+    ],
+  ],
+  "tooltipLabel": "days",
+  "trendStyle": "DESC",
+}
+`;
+
+exports[`Metric table for the median_time_to_merge table row when the data is loaded renders the metric values 1`] = `
+[
+  "0.1 d",
+  "0.2 d",
+  "0.3 d",
+  "0.3 d",
+  "0.2 d",
+  "0.1 d",
+]
+`;
+
+exports[`Metric table for the median_time_to_merge table row when the data is loaded renders the sparkline chart with expected props 1`] = `
+{
+  "data": [
+    [
+      "Jul 1 – 31",
+      0.1,
+    ],
+    [
+      "Aug 1 – 31",
+      0.2,
+    ],
+    [
+      "Sep 1 – 30",
+      0.3,
+    ],
+    [
+      "Oct 1 – 31",
+      0.3,
+    ],
+    [
+      "Nov 1 – 30",
+      0.2,
+    ],
+  ],
+  "tooltipLabel": "days",
+  "trendStyle": "DESC",
+}
+`;
+
+exports[`Metric table for the merge_request_throughput table row when the data is loaded renders the metric values 1`] = `
+[
+  "10",
+  "10",
+  "10",
+  "10",
+  "10",
+  "10",
+]
+`;
+
+exports[`Metric table for the merge_request_throughput table row when the data is loaded renders the sparkline chart with expected props 1`] = `
+{
+  "data": [
+    [
+      "Jul 1 – 31",
+      10,
+    ],
+    [
+      "Aug 1 – 31",
+      10,
+    ],
+    [
+      "Sep 1 – 30",
+      10,
+    ],
+    [
+      "Oct 1 – 31",
+      10,
+    ],
+    [
+      "Nov 1 – 30",
+      10,
+    ],
+  ],
+  "tooltipLabel": "",
+  "trendStyle": "ASC",
+}
+`;
+
+exports[`Metric table for the pipeline_count table row when the data is loaded renders the metric values 1`] = `
+[
+  "387",
+  "37",
+  "27",
+  "95",
+  "75",
+  "100",
+]
+`;
+
+exports[`Metric table for the pipeline_count table row when the data is loaded renders the sparkline chart with expected props 1`] = `
+{
+  "data": [
+    [
+      "Jul 1 – 31",
+      387,
+    ],
+    [
+      "Aug 1 – 31",
+      37,
+    ],
+    [
+      "Sep 1 – 30",
+      27,
+    ],
+    [
+      "Oct 1 – 31",
+      95,
+    ],
+    [
+      "Nov 1 – 30",
+      75,
+    ],
+  ],
+  "tooltipLabel": "",
+  "trendStyle": "NONE",
+}
+`;
+
+exports[`Metric table for the pipeline_duration_median table row when the data is loaded renders the metric values 1`] = `
+[
+  "2.5 m",
+  "2.0 m",
+  "2.8 m",
+  "1.5 m",
+  "4.2 m",
+  "1.7 m",
+]
+`;
+
+exports[`Metric table for the pipeline_duration_median table row when the data is loaded renders the sparkline chart with expected props 1`] = `
+{
+  "data": [
+    [
+      "Jul 1 – 31",
+      2.5,
+    ],
+    [
+      "Aug 1 – 31",
+      2,
+    ],
+    [
+      "Sep 1 – 30",
+      2.8,
+    ],
+    [
+      "Oct 1 – 31",
+      1.5,
+    ],
+    [
+      "Nov 1 – 30",
+      4.2,
+    ],
+  ],
+  "tooltipLabel": "minutes",
+  "trendStyle": "DESC",
+}
+`;
+
+exports[`Metric table for the pipeline_failed_rate table row when the data is loaded renders the metric values 1`] = `
+[
+  "45.2% 175/387",
+  "40.5% 15/37",
+  "18.5% 5/27",
+  "10.5% 10/95",
+  "20.0% 15/75",
+  "25.0% 25/100",
+]
+`;
+
+exports[`Metric table for the pipeline_failed_rate table row when the data is loaded renders the sparkline chart with expected props 1`] = `
+{
+  "data": [
+    [
+      "Jul 1 – 31",
+      45.2,
+    ],
+    [
+      "Aug 1 – 31",
+      40.5,
+    ],
+    [
+      "Sep 1 – 30",
+      18.5,
+    ],
+    [
+      "Oct 1 – 31",
+      10.5,
+    ],
+    [
+      "Nov 1 – 30",
+      20,
+    ],
+  ],
+  "tooltipLabel": "%",
+  "trendStyle": "DESC",
+}
+`;
+
+exports[`Metric table for the pipeline_success_rate table row when the data is loaded renders the metric values 1`] = `
+[
+  "38.5% 149/387",
+  "132.4% 49/37",
+  "37.0% 10/27",
+  "63.1% 60/95",
+  "24.0% 18/75",
+  "50.0% 50/100",
+]
+`;
+
+exports[`Metric table for the pipeline_success_rate table row when the data is loaded renders the sparkline chart with expected props 1`] = `
+{
+  "data": [
+    [
+      "Jul 1 – 31",
+      38.5,
+    ],
+    [
+      "Aug 1 – 31",
+      132.4,
+    ],
+    [
+      "Sep 1 – 30",
+      37,
+    ],
+    [
+      "Oct 1 – 31",
+      63.1,
+    ],
+    [
+      "Nov 1 – 30",
+      24,
+    ],
+  ],
+  "tooltipLabel": "%",
+  "trendStyle": "ASC",
+}
+`;
+
+exports[`Metric table for the time_to_restore_service table row when the data is loaded renders the metric values 1`] = `
+[
+  "1.2 d",
+  "2.3 d",
+  "4.6 d",
+  "1.2 d",
+  "2.3 d",
+  "4.6 d",
+]
+`;
+
+exports[`Metric table for the time_to_restore_service table row when the data is loaded renders the sparkline chart with expected props 1`] = `
+{
+  "data": [
+    [
+      "Jul 1 – 31",
+      1.2,
+    ],
+    [
+      "Aug 1 – 31",
+      2.3,
+    ],
+    [
+      "Sep 1 – 30",
+      4.6,
+    ],
+    [
+      "Oct 1 – 31",
+      1.2,
+    ],
+    [
+      "Nov 1 – 30",
+      2.3,
+    ],
+  ],
+  "tooltipLabel": "days",
+  "trendStyle": "DESC",
 }
 `;
 
 exports[`Metric table for the vulnerability_critical table row when the data is loaded renders the metric values 1`] = `
-"Critical vulnerabilities over time  
-    Number of critical vulnerabilities identified per month.
-    
-      Go to docs
-      
-        40
-       
-        20
-       
-        10
-       
-        40
-       
-        20
-       
-        10
-       
-  50.0%"
+[
+  "40",
+  "20",
+  "10",
+  "40",
+  "20",
+  "10",
+]
 `;
 
 exports[`Metric table for the vulnerability_critical table row when the data is loaded renders the sparkline chart with expected props 1`] = `
 {
-  "connectNulls": true,
   "data": [
     [
-      "Jan 6 - Feb 6",
+      "Jul 1 – 31",
       40,
     ],
     [
-      "Feb 6 - Mar 6",
+      "Aug 1 – 31",
       20,
     ],
     [
-      "Mar 6 - Apr 6",
+      "Sep 1 – 30",
       10,
     ],
     [
-      "Apr 6 - May 6",
+      "Oct 1 – 31",
       40,
     ],
     [
-      "May 6 - Jun 6",
+      "Nov 1 – 30",
       20,
     ],
-    [
-      "Jun 6 - Jul 6",
-      10,
-    ],
   ],
-  "gradient": [
-    "#5252B5",
-    "#499767",
-  ],
-  "height": 30,
-  "showLastYValue": false,
-  "smooth": 0.2,
   "tooltipLabel": "",
+  "trendStyle": "DESC",
+}
+`;
+
+exports[`Metric table for the vulnerability_high table row when the data is loaded renders the metric values 1`] = `
+[
+  "40",
+  "20",
+  "10",
+  "40",
+  "20",
+  "10",
+]
+`;
+
+exports[`Metric table for the vulnerability_high table row when the data is loaded renders the sparkline chart with expected props 1`] = `
+{
+  "data": [
+    [
+      "Jul 1 – 31",
+      40,
+    ],
+    [
+      "Aug 1 – 31",
+      20,
+    ],
+    [
+      "Sep 1 – 30",
+      10,
+    ],
+    [
+      "Oct 1 – 31",
+      40,
+    ],
+    [
+      "Nov 1 – 30",
+      20,
+    ],
+  ],
+  "tooltipLabel": "",
+  "trendStyle": "DESC",
 }
 `;

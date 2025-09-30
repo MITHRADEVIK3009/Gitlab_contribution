@@ -9,14 +9,6 @@ module EE
     include ::Gitlab::Utils::StrongMemoize
     include FromUnion
 
-    USES_MERGE_BASE_PIPELINE_FOR_COMPARISON = {
-      ::Ci::CompareMetricsReportsService => ->(_project) { true },
-      ::Ci::CompareCodequalityReportsService => ->(_project) { true },
-      ::Ci::CompareSecurityReportsService => ->(_project) { true },
-      ::Ci::CompareLicenseScanningReportsCollapsedService => ->(_project) { true },
-      ::Ci::CompareLicenseScanningReportsService => ->(_project) { true }
-    }.freeze
-
     MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON = 10
 
     prepended do
@@ -24,8 +16,6 @@ module EE
       include DeprecatedApprovalsBeforeMerge
       include UsageStatistics
       include IterationEventable
-
-      belongs_to :iteration, foreign_key: 'sprint_id', inverse_of: :merge_requests
 
       has_many :approvers, as: :target, dependent: :delete_all # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_many :approver_users, through: :approvers, source: :user
@@ -100,12 +90,16 @@ module EE
         'Security::ScanResultPolicyViolation', inverse_of: :merge_request
 
       has_many :merge_request_stage_events, class_name: 'Analytics::CycleAnalytics::MergeRequestStageEvent'
+      has_many :approval_policy_merge_request_bypass_events,
+        class_name: 'Security::ApprovalPolicyMergeRequestBypassEvent', inverse_of: :merge_request
 
       # WIP v2 approval rules as part of https://gitlab.com/groups/gitlab-org/-/epics/12955
       has_many :v2_approval_rules_merge_requests, class_name: 'MergeRequests::ApprovalRulesMergeRequest',
         inverse_of: :merge_request
       has_many :v2_approval_rules, through: :v2_approval_rules_merge_requests,
         class_name: 'MergeRequests::ApprovalRule', source: :approval_rule
+
+      has_many :policy_dismissals, class_name: 'Security::PolicyDismissal', inverse_of: :merge_request
 
       delegate :sha, to: :head_pipeline, prefix: :head_pipeline, allow_nil: true
       delegate :sha, to: :base_pipeline, prefix: :base_pipeline, allow_nil: true
@@ -223,10 +217,25 @@ module EE
         super.preload(
           :blocking_merge_requests, :scan_result_policy_reads_through_violations,
           :scan_result_policy_reads_through_approval_rules,
-          :approval_rules, :running_scan_result_policy_violations, :requested_changes,
+          :running_scan_result_policy_violations, :requested_changes,
+          :approvals, :approved_by_users, :scan_result_policy_violations,
+          applicable_post_merge_approval_rules: [
+            :approved_approvers, :group_users, :users, :approval_policy_rule,
+            { approval_project_rule: [:protected_branches, :group_users, :users] }
+          ],
+          approval_rules: [
+            :group_users, :users,
+            { approval_project_rule: [:group_users, :users] }
+          ],
           target_project: [
             :regular_or_any_approver_approval_rules,
+            {
+              regular_or_any_approver_approval_rules: [
+                :group_users, :users
+              ]
+            },
             :protected_branches,
+            { protected_branches: [:squash_option] },
             { group: :saml_provider }
           ]
         )
@@ -365,7 +374,11 @@ module EE
     end
 
     def has_container_scanning_reports?
-      !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:container_scanning))
+      if ::Feature.enabled?(:show_child_security_reports_in_mr_widget, project)
+        !!diff_head_pipeline&.complete_or_manual? && pipeline_has_report_in_self_or_descendants?(:container_scanning)
+      else
+        !!diff_head_pipeline&.complete_or_manual_and_has_reports?(::Ci::JobArtifact.of_report_type(:container_scanning))
+      end
     end
 
     def compare_container_scanning_reports(current_user)
@@ -439,25 +452,14 @@ module EE
       compare_reports(::Ci::CompareSecurityReportsService, current_user, 'api_fuzzing')
     end
 
-    override :use_merge_base_pipeline_for_comparison?
-    def use_merge_base_pipeline_for_comparison?(service_class)
-      proc = USES_MERGE_BASE_PIPELINE_FOR_COMPARISON[service_class]
-      if proc
-        proc.call(project)
-      else
-        super
-      end
-    end
-
     def synchronize_approval_rules_from_target_project
       return if merged?
 
       project_rules = target_project.approval_rules.report_approver.includes(:users, :groups)
-      feature_enabled = ::Feature.enabled?(:policy_mergability_check, project)
 
       project_rules.find_each do |project_rule|
         project_rule.apply_report_approver_rules_to(self) do |rule_attributes|
-          rule_attributes[:approvals_required] = 0 if feature_enabled && project_rule.from_scan_result_policy?
+          rule_attributes[:approvals_required] = 0 if project_rule.from_scan_result_policy?
         end
       end
     end
@@ -484,6 +486,16 @@ module EE
         ::Security::UnenforceablePolicyRulesNotificationWorker.perform_async(id)
       end
     end
+
+    def security_policies_with_branch_exceptions
+      approval_rules
+        .includes(approval_policy_rule: :security_policy)
+        .select(&:branches_exempted_by_policy?)
+        .map(&:approval_policy_rule)
+        .map(&:security_policy)
+        .uniq
+    end
+    strong_memoize_attr :security_policies_with_branch_exceptions
 
     # TODO: Will be removed with https://gitlab.com/gitlab-org/gitlab/-/issues/504296
     def sync_project_approval_rules_for_policy_configuration(configuration_id)
@@ -549,20 +561,35 @@ module EE
     end
 
     def latest_pipeline_for_target_branch
-      @latest_pipeline ||= project.ci_pipelines
-          .order(id: :desc)
-          .find_by(ref: target_branch)
+      project.ci_pipelines.order(id: :desc).find_by(ref: target_branch)
+    end
+    strong_memoize_attr :latest_pipeline_for_target_branch
+
+    def all_target_branch_pipelines
+      project.all_pipelines.where(ref: target_branch)
     end
 
     def latest_comparison_pipeline_with_sbom_reports
-      target_shas = [diff_head_pipeline&.target_sha, diff_base_sha, diff_start_sha]
-      find_target_branch_pipeline_by_sha_in_order_of_preference(target_shas, :has_sbom_reports?)
+      approval_policy_comparison_pipelines.find do |pipeline|
+        pipeline.self_and_project_descendants.any?(&:has_sbom_reports?)
+      end
     end
 
     def latest_scan_finding_comparison_pipeline
-      target_shas = [diff_head_pipeline&.target_sha, diff_base_sha, diff_start_sha]
-      find_target_branch_pipeline_by_sha_in_order_of_preference(target_shas, :has_security_reports?)
+      approval_policy_comparison_pipelines.find do |pipeline|
+        pipeline.self_and_project_descendants.any?(&:has_security_reports?)
+      end
     end
+
+    def approval_policy_comparison_pipelines
+      target_shas = [diff_head_pipeline&.target_sha, diff_base_sha, diff_start_sha]
+      target_shas.compact.lazy.flat_map do |sha|
+        target_branch_pipelines_for(sha: sha)
+          .order(id: :desc)
+          .limit(MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON)
+      end
+    end
+    strong_memoize_attr :approval_policy_comparison_pipelines
 
     def diff_head_pipeline?(pipeline)
       pipeline.source_sha == diff_head_sha || pipeline.sha == diff_head_sha
@@ -611,7 +638,7 @@ module EE
 
     override :comparison_base_pipeline
     def comparison_base_pipeline(service_class)
-      return super unless security_comparision?(service_class)
+      return super unless security_comparison?(service_class)
 
       latest_scan_finding_comparison_pipeline
     end
@@ -680,23 +707,37 @@ module EE
     end
     strong_memoize_attr :squash_option
 
-    private
-
-    def security_comparision?(service_class)
-      service_class == ::Ci::CompareSecurityReportsService
+    def policy_bot_comment
+      notes
+        .authored_by(::Users::Internal.security_bot)
+        .note_starting_with(Security::ScanResultPolicies::PolicyViolationComment::MESSAGE_HEADER).first
     end
 
-    def find_target_branch_pipeline_by_sha_in_order_of_preference(shas, predicate)
-      pipelines = shas
-        .compact
-        .lazy
-        .flat_map do |sha|
-          target_branch_pipelines_for(sha: sha)
-            .order(id: :desc)
-            .limit(MAX_CHECKED_PIPELINES_FOR_SECURITY_REPORT_COMPARISON)
-        end
+    def approval_rules_editable_by?(user)
+      return unless user
 
-      pipelines.find { |pipeline| pipeline.self_and_project_descendants.any?(&predicate) }
+      project.can_override_approvers? &&
+        (user.can_admin_all_resources? ||
+        (assigned_or_authored_by_with_access?(user) ||
+         project.team.member?(user, ::Gitlab::Access::MAINTAINER)))
+    end
+
+    override :duo_code_review_progress_note
+    def duo_code_review_progress_note
+      notes
+        .joins(:system_note_metadata)
+        .find_by(system_note_metadata: { action: 'duo_code_review_started' })
+    end
+
+    private
+
+    def assigned_or_authored_by_with_access?(user)
+      assignee_or_author?(user) &&
+        project.team.member?(user, ::Gitlab::Access::DEVELOPER)
+    end
+
+    def security_comparison?(service_class)
+      service_class == ::Ci::CompareSecurityReportsService
     end
 
     def has_approved_license_check?

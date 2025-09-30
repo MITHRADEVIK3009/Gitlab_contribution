@@ -4,7 +4,9 @@
 
 query getWorkItemsSlimEE(
   $excludeProjects: Boolean = false
+  $excludeGroupWorkItems: Boolean = false
   $includeDescendants: Boolean = true
+  $iid: String
   $fullPath: ID!
   $search: String
   $sort: WorkItemSort
@@ -27,6 +29,19 @@ query getWorkItemsSlimEE(
   $types: [IssueType!]
   $updatedAfter: Time
   $updatedBefore: Time
+  $crmOrganizationId: String
+  $crmContactId: String
+  $customField: [WorkItemWidgetCustomFieldFilterInputType!]
+  $weight: String
+  $weightWildcardId: WeightWildcardId
+  $healthStatusFilter: HealthStatusFilter
+  $status: WorkItemWidgetStatusFilterInput
+  $releaseTag: [String!]
+  $releaseTagWildcardId: ReleaseTagWildcardId
+  $iterationId: [ID]
+  $iterationWildcardId: IterationWildcardId
+  $iterationCadenceId: [IterationsCadenceID!]
+  $hierarchyFilters: HierarchyFilterInput
   $in: [IssuableSearchableField!]
   $not: NegatedWorkItemFilterInput
   $or: UnionedWorkItemFilterInput
@@ -34,13 +49,14 @@ query getWorkItemsSlimEE(
   $beforeCursor: String
   $firstPageSize: Int
   $lastPageSize: Int
-  $customField: [WorkItemWidgetCustomFieldFilterInputType!]
 ) {
   namespace(fullPath: $fullPath) {
     id
     name
     workItems(
+      iid: $iid
       excludeProjects: $excludeProjects
+      excludeGroupWorkItems: $excludeGroupWorkItems
       includeDescendants: $includeDescendants
       search: $search
       sort: $sort
@@ -63,6 +79,19 @@ query getWorkItemsSlimEE(
       types: $types
       updatedAfter: $updatedAfter
       updatedBefore: $updatedBefore
+      crmOrganizationId: $crmOrganizationId
+      crmContactId: $crmContactId
+      customField: $customField
+      weight: $weight
+      weightWildcardId: $weightWildcardId
+      healthStatusFilter: $healthStatusFilter
+      status: $status
+      releaseTag: $releaseTag
+      releaseTagWildcardId: $releaseTagWildcardId
+      iterationId: $iterationId
+      iterationWildcardId: $iterationWildcardId
+      iterationCadenceId: $iterationCadenceId
+      hierarchyFilters: $hierarchyFilters
       in: $in
       not: $not
       or: $or
@@ -70,7 +99,6 @@ query getWorkItemsSlimEE(
       before: $beforeCursor
       first: $firstPageSize
       last: $lastPageSize
-      customField: $customField
     ) {
       pageInfo {
         ...PageInfo

@@ -288,9 +288,6 @@ RSpec.describe API::Helpers, feature_category: :shared do
           allow(helper).to receive(:route_authentication_setting).and_return({})
           allow(helper).to receive(:route_setting).with(:authorization).and_return(job_token_policies: job_token_policy)
           allow(user).to receive(:ci_job_token_scope).and_return(user.set_ci_job_token_scope!(job))
-          allow_next_found_instance_of(Project) do |project|
-            allow(project).to receive(:job_token_policies_enabled?).and_return(true)
-          end
         end
 
         subject(:find_project!) { helper.find_project!(project.id) }
@@ -348,16 +345,6 @@ RSpec.describe API::Helpers, feature_category: :shared do
             expect(helper).to receive(:forbidden!).with('This action is unauthorized for CI/CD job tokens.')
 
             find_project!
-          end
-
-          context 'when job token policies are disabled' do
-            before do
-              allow_next_found_instance_of(Project) do |project|
-                allow(project).to receive(:job_token_policies_enabled?).and_return(false)
-              end
-            end
-
-            it { is_expected.to eq project }
           end
         end
 
@@ -1271,7 +1258,7 @@ RSpec.describe API::Helpers, feature_category: :shared do
       it 'does not destroy given project' do
         expect(project).not_to receive(:destroy)
 
-        expect { helper.destroy_conditionally!(project) }.to throw_symbol(:error).and change { Project.count }.by(0)
+        expect { helper.destroy_conditionally!(project) }.to throw_symbol(:error).and not_change { Project.count }
       end
     end
   end
@@ -1653,45 +1640,57 @@ RSpec.describe API::Helpers, feature_category: :shared do
     end
   end
 
-  describe '#unauthorized!' do
-    it 'renders 401' do
-      expect(helper).to receive(:render_api_error_with_reason!).with(401, '401 Unauthorized', nil)
-
-      helper.unauthorized!
+  describe 'error helper methods with reason' do
+    where(:method_name, :expected_code, :expected_message) do
+      [
+        [:forbidden!, 403, '403 Forbidden'],
+        [:bad_request!, 400, '400 Bad request'],
+        [:unauthorized!, 401, '401 Unauthorized']
+      ]
     end
 
-    it 'renders 401 with a reason' do
-      expect(helper).to receive(:render_api_error_with_reason!).with(401, '401 Unauthorized', 'custom reason')
+    with_them do
+      it "renders #{params[:expected_code]}" do
+        expect(helper).to receive(:render_api_error_with_reason!).with(expected_code, expected_message, nil)
 
-      helper.unauthorized!('custom reason')
-    end
-  end
+        helper.send(method_name)
+      end
 
-  describe '#forbidden!' do
-    it 'renders 401' do
-      expect(helper).to receive(:render_api_error_with_reason!).with(403, '403 Forbidden', nil)
+      it "renders #{params[:expected_code]} with a reason" do
+        expect(helper).to receive(:render_api_error_with_reason!).with(expected_code, expected_message, 'custom reason')
 
-      helper.forbidden!
-    end
-
-    it 'renders 401 with a reason' do
-      expect(helper).to receive(:render_api_error_with_reason!).with(403, '403 Forbidden', 'custom reason')
-
-      helper.forbidden!('custom reason')
+        helper.send(method_name, 'custom reason')
+      end
     end
   end
 
-  describe '#bad_request!' do
-    it 'renders 400' do
-      expect(helper).to receive(:render_api_error_with_reason!).with(400, '400 Bad request', nil)
-
-      helper.bad_request!
+  describe 'error helper methods with message' do
+    where(:method_name, :expected_code, :expected_message) do
+      [
+        [:not_allowed!, :method_not_allowed, '405 Method Not Allowed'],
+        [:not_acceptable!, 406, '406 Not Acceptable'],
+        [:service_unavailable!, 503, '503 Service Unavailable'],
+        [:conflict!, 409, '409 Conflict'],
+        [:unprocessable_entity!, :unprocessable_entity, '422 Unprocessable Entity'],
+        [:file_too_large!, 413, '413 Request Entity Too Large'],
+        [:not_modified!, 304, '304 Not Modified'],
+        [:no_content!, 204, '204 No Content'],
+        [:created!, 201, '201 Created']
+      ]
     end
 
-    it 'renders 401 with a reason' do
-      expect(helper).to receive(:render_api_error_with_reason!).with(400, '400 Bad request', 'custom reason')
+    with_them do
+      it "renders #{params[:expected_code]}" do
+        expect(helper).to receive(:render_api_error!).with(expected_message, expected_code)
 
-      helper.bad_request!('custom reason')
+        helper.send(method_name)
+      end
+
+      it "renders #{params[:expected_code]} with a custom message" do
+        expect(helper).to receive(:render_api_error!).with('custom message', expected_code)
+
+        helper.send(method_name, 'custom message')
+      end
     end
   end
 

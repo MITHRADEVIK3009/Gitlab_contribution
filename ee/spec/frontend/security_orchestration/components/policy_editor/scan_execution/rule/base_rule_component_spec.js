@@ -13,8 +13,9 @@ import {
 import {
   ALL_PROTECTED_BRANCHES,
   SPECIFIC_BRANCHES,
-  VALID_SCAN_EXECUTION_BRANCH_TYPE_OPTIONS,
+  TARGET_BRANCHES,
   TARGET_DEFAULT,
+  VALID_SCAN_EXECUTION_BRANCH_TYPE_OPTIONS,
 } from 'ee/security_orchestration/components/policy_editor/constants';
 import { NAMESPACE_TYPES } from 'ee/security_orchestration/constants';
 
@@ -167,20 +168,21 @@ describe('BaseRuleComponent', () => {
   });
 
   describe('branch types', () => {
-    it.each(VALID_SCAN_EXECUTION_BRANCH_TYPE_OPTIONS)('should select branch type', (branchType) => {
-      createComponent();
+    it.each(VALID_SCAN_EXECUTION_BRANCH_TYPE_OPTIONS)(
+      'should select branch type %s',
+      (branchType) => {
+        createComponent();
 
-      findBranchTypeSelector().vm.$emit('set-branch-type', branchType);
+        findBranchTypeSelector().vm.$emit('set-branch-type', branchType);
 
-      expect(wrapper.emitted('changed')).toEqual([
-        [
-          {
-            type: SCAN_EXECUTION_SCHEDULE_RULE,
-            branch_type: branchType,
-          },
-        ],
-      ]);
-    });
+        const expected = { type: SCAN_EXECUTION_SCHEDULE_RULE, branch_type: branchType };
+        if (TARGET_BRANCHES.includes(branchType)) {
+          expected.pipeline_sources = { including: ['merge_request_event', 'push'] };
+        }
+
+        expect(wrapper.emitted('changed')).toEqual([[expected]]);
+      },
+    );
 
     it.each`
       type                            | emittedValue
@@ -284,7 +286,25 @@ describe('BaseRuleComponent', () => {
 
   describe('pipeline source dropdown', () => {
     describe('rendering', () => {
-      it('displays pipeline source dropdown when target branch type is selected', () => {
+      it('renders for branch type that does not target other branches', () => {
+        createComponent({
+          props: {
+            initRule: {
+              type: SCAN_EXECUTION_RULES_PIPELINE_KEY,
+              branch_type: ALL_PROTECTED_BRANCHES,
+            },
+          },
+          provide: { glFeatures: { flexibleScanExecutionPolicy: true } },
+        });
+
+        expect(findPipelineSourceSelector().exists()).toBe(true);
+        expect(findPipelineSourceSelector().props()).toEqual({
+          showAllSources: true,
+          pipelineSources: {},
+        });
+      });
+
+      it('renders for branch type that targets other branches', () => {
         createComponent({
           props: {
             initRule: {
@@ -296,24 +316,14 @@ describe('BaseRuleComponent', () => {
         });
 
         expect(findPipelineSourceSelector().exists()).toBe(true);
-      });
-
-      it('does not display pipeline source dropdown when non-target branch type is selected', () => {
-        createComponent({
-          props: {
-            initRule: {
-              type: SCAN_EXECUTION_RULES_PIPELINE_KEY,
-              branches: ['*'],
-            },
-          },
-          provide: { glFeatures: { flexibleScanExecutionPolicy: true } },
+        expect(findPipelineSourceSelector().props()).toEqual({
+          showAllSources: false,
+          pipelineSources: {},
         });
-
-        expect(findPipelineSourceSelector().exists()).toBe(false);
       });
     });
 
-    describe('pipeline source selection', () => {
+    describe('selection', () => {
       it('updates the rule when pipeline sources are selected', async () => {
         createComponent({
           props: {
@@ -329,10 +339,26 @@ describe('BaseRuleComponent', () => {
 
         expect(wrapper.emitted('changed')[0][0]).toEqual(expect.objectContaining(pipelineSources));
       });
+
+      it('should remove selection from rule', () => {
+        const pipelineRule = {
+          type: SCAN_EXECUTION_RULES_PIPELINE_KEY,
+          branch_type: TARGET_DEFAULT,
+        };
+
+        createComponent({
+          props: {
+            initRule: { ...pipelineRule, pipeline_sources: { including: ['api'] } },
+          },
+          provide: { glFeatures: { flexibleScanExecutionPolicy: true } },
+        });
+        findPipelineSourceSelector().vm.$emit('remove');
+        expect(wrapper.emitted('changed')).toEqual([[{ ...pipelineRule }]]);
+      });
     });
 
     describe('with feature flag disabled', () => {
-      it('does not show pipeline source selector when feature flag is disabled', () => {
+      it('does not show when feature flag is disabled', () => {
         createComponent({
           props: {
             initRule: {

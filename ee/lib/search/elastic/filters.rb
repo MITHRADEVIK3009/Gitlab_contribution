@@ -3,22 +3,65 @@
 module Search
   module Elastic
     module Filters
+      include Search::Elastic::Filters::ConfidentialityFilters
+
       ALLOWED_SEARCH_LEVELS = %i[global group project].freeze
       DEFAULT_RELATED_SIZE = 100
+      PROJECT_ID_FIELD = :project_id
+      PROJECT_VISIBILITY_FIELD = :visibility_level
+      TRAVERSAL_IDS_FIELD = :traversal_ids
+
+      ALLOWED_NOTEABLE_TYPES = ::Elastic::Latest::NoteClassProxy::NOTEABLE_TYPE_TO_FEATURE.keys.map(&:to_s).freeze
 
       class << self
         include ::Elastic::Latest::QueryContext::Aware
         include Search::Elastic::Concerns::FilterUtils
+        include Search::Elastic::Concerns::AuthorizationUtils
+        include Gitlab::Utils::StrongMemoize
+
+        def by_combined_search_level_and_membership(query_hash:, options:)
+          combined_filter = Search::Elastic::BoolExpr.new
+          options[:filter_path] = [:filter]
+
+          if options[:use_project_authorization]
+            add_filter(combined_filter, :should) do
+              project_filter = Search::Elastic::BoolExpr.new
+              by_search_level_and_membership(query_hash: project_filter, options: options)
+
+              project_filter.to_bool_query
+            end
+          end
+
+          if options[:use_group_authorization]
+            add_filter(combined_filter, :should) do
+              group_filter = Search::Elastic::BoolExpr.new
+              by_search_level_and_group_membership(query_hash: group_filter, options: options)
+
+              group_filter.to_bool_query
+            end
+          end
+
+          add_filter(query_hash, :query, :bool, :filter) do
+            combined_filter.to_bool_query
+          end
+        end
+
         def by_search_level_and_membership(query_hash:, options:)
           raise ArgumentError, 'search_level is required' unless options.key?(:search_level)
 
-          unless ALLOWED_SEARCH_LEVELS.include?(options[:search_level].to_sym)
-            raise ArgumentError, 'search_level invalid'
-          end
+          user = options[:current_user]
+          search_level = options[:search_level].to_sym
+          raise ArgumentError, 'search_level invalid' unless ALLOWED_SEARCH_LEVELS.include?(search_level)
+
+          return match_none_filter(query_hash) if cross_project_search_restricted_for_user?(user:, search_level:)
 
           query_hash = search_level_filter(query_hash: query_hash, options: options)
 
-          membership_filter(query_hash: query_hash, options: options)
+          filter_path = options.fetch(:filter_path, [:query, :bool, :filter])
+
+          add_filter(query_hash, *filter_path) do
+            build_membership_filter(options:).to_bool_query
+          end
         end
 
         def by_source_branch(query_hash:, options:)
@@ -77,6 +120,29 @@ module Search
           end
         end
 
+        def by_iids(query_hash:, options:)
+          iids = options[:iids]
+
+          return query_hash unless iids
+
+          context.name(:filters) do
+            add_filter(query_hash, :query, :bool, :filter) do
+              {
+                bool: {
+                  _name: context.name(:iids),
+                  filter: {
+                    terms: {
+                      'iid' => iids
+                    }
+                  }
+                }
+              }
+            end
+          end
+
+          query_hash
+        end
+
         def by_author(query_hash:, options:)
           author_username = options[:author_username]
           not_author_username = options[:not_author_username]
@@ -108,6 +174,186 @@ module Search
               { bool: { should: should, minimum_should_match: 1 } }
             end
           end
+        end
+
+        def by_closed_at(query_hash:, options:)
+          closed_after = options[:closed_after]
+          closed_before = options[:closed_before]
+
+          return query_hash unless closed_after || closed_before
+
+          context.name(:filters) do
+            if closed_after
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:closed_after),
+                    must: {
+                      range: {
+                        'closed_at' => {
+                          gte: closed_after
+                        }
+                      }
+                    }
+                  }
+                }
+              end
+            end
+
+            if closed_before
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:closed_before),
+                    must: {
+                      range: {
+                        'closed_at' => {
+                          lte: closed_before
+                        }
+                      }
+                    }
+                  }
+                }
+              end
+            end
+          end
+
+          query_hash
+        end
+
+        def by_created_at(query_hash:, options:)
+          created_after = options[:created_after]
+          created_before = options[:created_before]
+
+          return query_hash unless created_after || created_before
+
+          context.name(:filters) do
+            if created_after
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:created_after),
+                    must: {
+                      range: {
+                        'created_at' => {
+                          gte: created_after
+                        }
+                      }
+                    }
+                  }
+                }
+              end
+            end
+
+            if created_before
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:created_before),
+                    must: {
+                      range: {
+                        'created_at' => {
+                          lte: created_before
+                        }
+                      }
+                    }
+                  }
+                }
+              end
+            end
+          end
+
+          query_hash
+        end
+
+        def by_updated_at(query_hash:, options:)
+          updated_after = options[:updated_after]
+          updated_before = options[:updated_before]
+
+          return query_hash unless updated_after || updated_before
+
+          context.name(:filters) do
+            if updated_after
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:updated_after),
+                    must: {
+                      range: {
+                        'updated_at' => {
+                          gte: updated_after
+                        }
+                      }
+                    }
+                  }
+                }
+              end
+            end
+
+            if updated_before
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:updated_before),
+                    must: {
+                      range: {
+                        'updated_at' => {
+                          lte: updated_before
+                        }
+                      }
+                    }
+                  }
+                }
+              end
+            end
+          end
+
+          query_hash
+        end
+
+        def by_due_date(query_hash:, options:)
+          due_after = options[:due_after]
+          due_before = options[:due_before]
+
+          return query_hash unless due_after || due_before
+
+          context.name(:filters) do
+            if due_after
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:due_after),
+                    must: {
+                      range: {
+                        'due_date' => {
+                          gte: due_after
+                        }
+                      }
+                    }
+                  }
+                }
+              end
+            end
+
+            if due_before
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:due_before),
+                    must: {
+                      range: {
+                        'due_date' => {
+                          lte: due_before
+                        }
+                      }
+                    }
+                  }
+                }
+              end
+            end
+          end
+
+          query_hash
         end
 
         def by_milestone(query_hash:, options:)
@@ -170,6 +416,80 @@ module Search
                     must_not: { exists: { field: 'milestone_title' } }
                   }
                 }
+              end
+            end
+          end
+
+          query_hash
+        end
+
+        def by_milestone_state(query_hash:, options:)
+          # Unified milestone state filters holding an array of the following symbols
+          # :upcoming, :started, :not_upcoming, :not_started
+          milestone_state_filters = options[:milestone_state_filters]
+
+          return query_hash unless milestone_state_filters
+
+          context.name(:filters) do
+            milestone_state_filters.each do |filter_type|
+              base_query = {
+                bool: {
+                  _name: context.name("milestone_state_#{filter_type}"),
+                  must: [
+                    { term: { milestone_state: "active" } }
+                  ]
+                }
+              }
+
+              if filter_type == :upcoming || filter_type == :not_started
+                # Both follow the same patterns: active milestones with start_date > now
+                base_query[:bool][:must] << {
+                  range: { milestone_start_date: { gt: "now/d" } }
+                }
+              end
+
+              if filter_type == :started
+                # Active milestones that have started but not finished
+                # or that have started but have no due date
+                # or that have no start date but due date is in the future
+                base_query[:bool][:must].concat([
+                  {
+                    bool: {
+                      should: [
+                        { range: { milestone_start_date: { lte: "now/d" } } },
+                        { bool: { must_not: { exists: { field: "milestone_start_date" } } } }
+                      ]
+                    }
+                  },
+                  {
+                    bool: {
+                      should: [
+                        { range: { milestone_due_date: { gte: "now/d" } } },
+                        { bool: { must_not: { exists: { field: "milestone_due_date" } } } }
+                      ]
+                    }
+                  }
+                ])
+
+                base_query[:bool][:must_not] = {
+                  bool: {
+                    must: [
+                      { bool: { must_not: { exists: { field: "milestone_start_date" } } } },
+                      { bool: { must_not: { exists: { field: "milestone_due_date" } } } }
+                    ]
+                  }
+                }
+              end
+
+              if filter_type == :not_upcoming
+                # Active milestones that have already started (start_date <= now)
+                base_query[:bool][:must] << {
+                  range: { milestone_start_date: { lte: "now/d" } }
+                }
+              end
+
+              add_filter(query_hash, :query, :bool, :filter) do
+                base_query
               end
             end
           end
@@ -262,6 +582,71 @@ module Search
           query_hash
         end
 
+        def by_weight(query_hash:, options:)
+          weight = options[:weight]
+          not_weight = options[:not_weight]
+          none_weight = options[:none_weight]
+          any_weight = options[:any_weight]
+
+          return query_hash unless weight || not_weight || none_weight || any_weight
+
+          context.name(:filters) do
+            if weight
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  term: {
+                    weight: {
+                      _name: context.name(:weight),
+                      value: weight
+                    }
+                  }
+                }
+              end
+            end
+
+            if not_weight
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    must_not: {
+                      term: {
+                        weight: {
+                          _name: context.name(:not_weight),
+                          value: not_weight
+                        }
+                      }
+                    }
+                  }
+                }
+              end
+            end
+
+            if none_weight
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:none_weight),
+                    must_not: { exists: { field: 'weight' } }
+                  }
+                }
+              end
+            end
+
+            if any_weight
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:any_weight),
+                    must: { exists: { field: 'weight' } }
+                  }
+                }
+              end
+            end
+          end
+
+          query_hash
+        end
+
         def by_work_item_type_ids(query_hash:, options:)
           work_item_type_ids = options[:work_item_type_ids]
           not_work_item_type_ids = options[:not_work_item_type_ids]
@@ -313,6 +698,71 @@ module Search
           end
         end
 
+        def by_health_status(query_hash:, options:)
+          health_status = options[:health_status]
+          not_health_status = options[:not_health_status]
+          none_health_status = options[:none_health_status]
+          any_health_status = options[:any_health_status]
+
+          return query_hash unless health_status || not_health_status || none_health_status || any_health_status
+
+          context.name(:filters) do
+            if health_status
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    must: {
+                      terms: {
+                        _name: context.name(:health_status),
+                        health_status: health_status
+                      }
+                    }
+                  }
+                }
+              end
+            end
+
+            if not_health_status
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    must_not: {
+                      terms: {
+                        _name: context.name(:not_health_status),
+                        health_status: not_health_status
+                      }
+                    }
+                  }
+                }
+              end
+            end
+
+            if none_health_status
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:none_health_status),
+                    must_not: { exists: { field: 'health_status' } }
+                  }
+                }
+              end
+            end
+
+            if any_health_status
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:any_health_status),
+                    must: { exists: { field: 'health_status' } }
+                  }
+                }
+              end
+            end
+          end
+
+          query_hash
+        end
+
         def by_state(query_hash:, options:)
           state = options[:state]
           return query_hash if state.blank? || state == 'all'
@@ -345,6 +795,7 @@ module Search
           end
         end
 
+        # @deprecated - all new label filters should use by_label_names
         def by_label_ids(query_hash:, options:)
           return query_hash if options[:count_only] || options[:aggregation]
 
@@ -370,6 +821,78 @@ module Search
           end
         end
 
+        def by_label_names(query_hash:, options:)
+          label_names = options[:label_names]
+          not_label_names = options[:not_label_names]
+          or_label_names = options[:or_label_names]
+          none_label_names = options[:none_label_names]
+          any_label_names = options[:any_label_names]
+
+          unless label_names || not_label_names || or_label_names || none_label_names || any_label_names
+            return query_hash
+          end
+
+          context.name(:filters) do
+            if label_names
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:label_names),
+                    must: build_label_queries(label_names)
+                  }
+                }
+              end
+            end
+
+            if not_label_names
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:not_label_names),
+                    must_not: build_label_queries(not_label_names)
+                  }
+                }
+              end
+            end
+
+            if or_label_names
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:or_label_names),
+                    should: build_label_queries(or_label_names),
+                    minimum_should_match: 1
+                  }
+                }
+              end
+            end
+
+            if none_label_names
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:none_label_names),
+                    must_not: { exists: { field: 'label_names' } }
+                  }
+                }
+              end
+            end
+
+            if any_label_names
+              add_filter(query_hash, :query, :bool, :filter) do
+                {
+                  bool: {
+                    _name: context.name(:any_label_names),
+                    must: { exists: { field: 'label_names' } }
+                  }
+                }
+              end
+            end
+          end
+
+          query_hash
+        end
+
         def by_knn(query_hash:, options:)
           return query_hash unless options[:embeddings]
           return query_hash unless options[:vectors_supported] == :elasticsearch
@@ -379,141 +902,32 @@ module Search
           query_hash.deep_merge(knn: { filter: filters })
         end
 
-        def by_group_level_confidentiality(query_hash:, options:)
-          user = options[:current_user]
-          return query_hash if user&.can_read_all_resources?
-
-          context.name(:filters, :confidentiality, :groups) do
-            traversal_ids_prefix = options.fetch(:traversal_ids_prefix, :traversal_ids)
-            filter = Search::Elastic::BoolExpr.new
-            filter.minimum_should_match = 1
-
-            # anonymous user, public groups, non-confidential
-            add_filter(filter, :should) do
-              {
-                bool: {
-                  _name: context.name(:non_confidential, :public),
-                  must: [
-                    { term: { confidential: { value: false } } },
-                    { term: { namespace_visibility_level: { value: ::Gitlab::VisibilityLevel::PUBLIC } } }
-                  ]
-                }
-              }
-            end
-
-            if user && !user.external?
-              # logged in user, public groups, non-confidential
-              add_filter(filter, :should) do
-                {
-                  bool: {
-                    _name: context.name(:non_confidential, :internal),
-                    must: [
-                      { term: { confidential: { value: false } } },
-                      { term: { namespace_visibility_level: { value: ::Gitlab::VisibilityLevel::INTERNAL } } }
-                    ]
-                  }
-                }
-              end
-            end
-
-            if user
-              # logged in user, private groups, non-confidential
-              add_filter(filter, :should) do
-                min_access_for_non_confidential = options[:min_access_level_non_confidential]
-                non_confidential_options = options.merge(min_access_level: min_access_for_non_confidential)
-                traversal_ids = traversal_ids_for_user(user, non_confidential_options)
-                next if traversal_ids.empty?
-
-                context.name(:non_confidential, :private) do
-                  {
-                    bool: {
-                      _name: context.name,
-                      must: [
-                        { term: { confidential: { value: false } } }
-                      ],
-                      should: ancestry_filter(traversal_ids, traversal_id_field: traversal_ids_prefix),
-                      minimum_should_match: 1
-                    }
-                  }
-                end
-              end
-
-              # logged in user, private projects ancestor hierarchy, non-confidential
-              add_filter(filter, :should) do
-                authorized_project_ancestry_namespace_ids = authorized_namespace_ids_for_project_group_ancestry(user)
-                next if authorized_project_ancestry_namespace_ids.empty?
-
-                context.name(:non_confidential, :private) do
-                  {
-                    bool: {
-                      _name: context.name,
-                      must: [
-                        { term: { confidential: { value: false } } },
-                        { terms: {
-                          _name: context.name(:project, :membership),
-                          namespace_id: authorized_project_ancestry_namespace_ids
-                        } }
-                      ]
-                    }
-                  }
-                end
-              end
-
-              # logged in user, private groups, confidential
-              add_filter(filter, :should) do
-                min_access_for_confidential = options[:min_access_level_confidential]
-                confidential_options = options.merge(min_access_level: min_access_for_confidential)
-                traversal_ids = traversal_ids_for_user(user, confidential_options)
-
-                next if traversal_ids.empty?
-
-                context.name(:confidential, :private) do
-                  {
-                    bool: {
-                      _name: context.name,
-                      must: [
-                        { term: { confidential: { value: true } } }
-                      ],
-                      should: ancestry_filter(traversal_ids, traversal_id_field: traversal_ids_prefix),
-                      minimum_should_match: 1
-                    }
-                  }
-                end
-              end
-            end
-
-            add_filter(query_hash, :query, :bool, :filter) do
-              {
-                bool: filter.to_h
-              }
-            end
-          end
-        end
-
         def by_search_level_and_group_membership(query_hash:, options:)
           raise ArgumentError, 'search_level is required' unless options.key?(:search_level)
 
+          user = options[:current_user]
           search_level = options[:search_level].to_sym
           raise ArgumentError, 'search_level invalid' unless ALLOWED_SEARCH_LEVELS.include?(search_level)
 
-          user = options[:current_user]
+          return match_none_filter(query_hash) if cross_project_search_restricted_for_user?(user:, search_level:)
+
           query_hash = search_level_filter(query_hash: query_hash, options: options)
           return query_hash if user&.can_read_all_resources?
 
-          add_filter(query_hash, :query, :bool, :filter) do
+          filter_path = options.fetch(:filter_path, [:query, :bool, :filter])
+          add_filter(query_hash, *filter_path) do
             context.name(:filters, :permissions, search_level) do
               permissions_filters = Search::Elastic::BoolExpr.new
               add_visibility_level_filter(user: user,
                 visibility_level_field: :namespace_visibility_level,
-                permissions_filters: permissions_filters)
+                filter: permissions_filters)
 
               should = [{ bool: permissions_filters.to_h }]
-              traversal_ids_prefix = options.fetch(:traversal_ids_prefix, :traversal_ids)
+              traversal_ids_prefix = options.fetch(:traversal_ids_prefix, TRAVERSAL_IDS_FIELD)
 
               authorized_traversal_ids = traversal_ids_for_user(user, options)
               unless authorized_traversal_ids.empty?
                 membership_filters = Search::Elastic::BoolExpr.new
-                membership_filters.minimum_should_match = 1
 
                 add_filter(membership_filters, :must) do
                   { terms: {
@@ -525,7 +939,7 @@ module Search
                 membership_filters.should += ancestry_filter(authorized_traversal_ids,
                   traversal_id_field: traversal_ids_prefix)
 
-                should << { bool: membership_filters.to_h }
+                should << membership_filters.to_bool_query
               end
 
               authorized_project_ancestry_namespace_ids = authorized_namespace_ids_for_project_group_ancestry(user)
@@ -546,7 +960,7 @@ module Search
                   } }
                 end
 
-                should << { bool: membership_filters.to_h }
+                should << membership_filters.to_bool_query
               end
 
               {
@@ -560,74 +974,7 @@ module Search
           end
         end
 
-        def by_project_confidentiality(query_hash:, options:)
-          confidential = options[:confidential]
-          user = options[:current_user]
-          project_ids = options[:project_ids]
-
-          context.name(:filters) do
-            if [true, false].include?(confidential)
-              add_filter(query_hash, :query, :bool, :filter) do
-                { term: { confidential: confidential } }
-              end
-            end
-
-            # There might be an option to not add confidentiality filter for project level search
-            next query_hash if user&.can_read_all_resources?
-
-            scoped_project_ids = scoped_project_ids(user, project_ids)
-            authorized_project_ids = authorized_project_ids(user, scoped_project_ids)
-
-            non_confidential_filter = {
-              term: { confidential: { _name: context.name(:non_confidential), value: false } }
-            }
-
-            filter = if user
-                       confidential_filter = {
-                         bool: {
-                           must: [
-                             { term: { confidential: { _name: context.name(:confidential), value: true } } },
-                             {
-                               bool: {
-                                 should: [
-                                   { term:
-                                    { author_id: {
-                                      _name: context.name(:confidential, :as_author),
-                                      value: user.id
-                                    } } },
-                                   { term:
-                                    { assignee_id: {
-                                      _name: context.name(:confidential, :as_assignee),
-                                      value: user.id
-                                    } } },
-                                   { terms: { _name: context.name(:confidential, :project, :membership, :id),
-                                              project_id: authorized_project_ids } }
-                                 ]
-                               }
-                             }
-                           ]
-                         }
-                       }
-
-                       {
-                         bool: {
-                           should: [
-                             non_confidential_filter,
-                             confidential_filter
-                           ]
-                         }
-                       }
-                     else
-                       non_confidential_filter
-                     end
-
-            add_filter(query_hash, :query, :bool, :filter) do
-              filter
-            end
-          end
-        end
-
-        # deprecated - use by_search_level_and_membership
+        # @deprecated - use by_search_level_and_membership
         def by_project_authorization(query_hash:, options:)
           user = options[:current_user]
           project_ids = options[:project_ids]
@@ -678,9 +1025,18 @@ module Search
           noteable_type = options[:noteable_type]
           return query_hash unless noteable_type
 
+          unless ALLOWED_NOTEABLE_TYPES.include?(noteable_type)
+            raise ArgumentError,
+              "Invalid noteable_type: #{noteable_type}. Must be one of: #{ALLOWED_NOTEABLE_TYPES.join(', ')}"
+          end
+
           context.name(:filters) do
-            query_hash[:_source] = ['noteable_id']
-            query_hash[:size] = options.fetch(:related_size, DEFAULT_RELATED_SIZE)
+            if options[:related_ids_only]
+              query_hash[:_source] = ['noteable_id']
+              # basic_query_hash automatically adds highlight
+              query_hash.delete(:highlight)
+              query_hash[:size] = options.fetch(:related_size, DEFAULT_RELATED_SIZE)
+            end
 
             add_filter(query_hash, :query, :bool, :filter) do
               {
@@ -697,6 +1053,18 @@ module Search
 
         private
 
+        # users without read_cross_project permission may not perform global and group searches
+        # https://docs.gitlab.com/administration/settings/external_authorization/
+        def cross_project_search_restricted_for_user?(user:, search_level:)
+          [:global, :group].include?(search_level) && !Ability.allowed?(user, :read_cross_project)
+        end
+
+        def match_none_filter(query_hash)
+          add_filter(query_hash, :query, :bool, :filter) do
+            { match_none: {} }
+          end
+        end
+
         def group_ids_user_has_min_access_as(access_level:, user:, group_ids:)
           finder_params = { min_access_level: access_level }
           if group_ids.present?
@@ -705,156 +1073,6 @@ module Search
           end
 
           ::GroupsFinder.new(user, finder_params).execute.pluck("#{Group.table_name}.#{Group.primary_key}") # rubocop:disable CodeReuse/ActiveRecord -- we need pluck only the ids from the finder
-        end
-
-        def scoped_project_ids(current_user, project_ids)
-          return :any if project_ids == :any
-
-          project_ids ||= []
-
-          # When reading cross project is not allowed, only allow searching a
-          # a single project, so the `:read_*` ability is only checked once.
-          return [] if !Ability.allowed?(current_user, :read_cross_project) && project_ids.size > 1
-
-          project_ids
-        end
-
-        def project_ids_for_user(user, options)
-          return [] unless user
-
-          search_level = options.fetch(:search_level).to_sym
-          authorized_projects = ::Search::ProjectsFinder.new(user: user).execute
-
-          projects = case search_level
-                     when :global
-                       authorized_projects
-                     when :group
-                       namespace_ids = options[:group_ids]
-                       projects = Project.in_namespace(namespace_ids)
-                       if projects.present? && !projects.id_not_in(authorized_projects).exists?
-                         projects
-                       else
-                         Project.from_union([
-                           authorized_projects.in_namespace(namespace_ids),
-                           authorized_projects.by_any_overlap_with_traversal_ids(namespace_ids)
-                         ])
-                       end
-                     when :project
-                       project_ids = options[:project_ids]
-                       projects = Project.id_in(project_ids)
-                       if projects.present? && !projects.id_not_in(authorized_projects).exists?
-                         projects
-                       else
-                         authorized_projects.id_in(project_ids)
-                       end
-                     end
-
-          features = Array.wrap(options[:features])
-          return projects.pluck_primary_key unless features.present?
-
-          project_ids_for_features(projects, user, features)
-        end
-
-        def traversal_ids_for_user(user, options)
-          return [] unless user
-
-          search_level = options.fetch(:search_level).to_sym
-          finder_params = {
-            features: Array.wrap(options[:features]),
-            min_access_level: options[:min_access_level]
-          }
-
-          allowed_traversal_ids = case search_level
-                                  when :global
-                                    authorized_traversal_ids_for_global(user, finder_params)
-                                  when :group
-                                    authorized_traversal_ids_for_groups(user, options[:group_ids], finder_params)
-                                  when :project
-                                    authorized_traversal_ids_for_projects(user, options[:project_ids], finder_params)
-                                  end
-
-          allowed_traversal_ids.map { |id| "#{id.join('-')}-" }
-        end
-
-        def authorized_namespace_ids_for_project_group_ancestry(user)
-          authorized_groups = ::Search::GroupsFinder.new(user: user).execute
-          authorized_projects = ::Search::ProjectsFinder.new(user: user).execute
-          authorized_project_namespaces = Namespace.id_in(authorized_projects.select(:namespace_id))
-
-          # shortcut the filter if the user is authorized to see a namespace in the heirarchy already
-          return [] unless authorized_project_namespaces.id_not_in(authorized_groups).exists?
-
-          authorized_trie = ::Namespaces::Traversal::TrieNode.build(authorized_groups.map(&:traversal_ids))
-          not_covered_namespaces = authorized_project_namespaces.reject do |namespace|
-            authorized_trie.covered?(namespace.traversal_ids)
-          end
-
-          not_covered_namespaces.pluck(:traversal_ids).flatten.uniq # rubocop:disable CodeReuse/ActiveRecord -- traversal_ids are needed to generate namespace_id array
-        end
-
-        def authorized_traversal_ids_for_global(user, finder_params)
-          authorized_groups = ::Search::GroupsFinder.new(user: user, params: finder_params).execute
-
-          ::Namespaces::Traversal::TrieNode.build(authorized_groups.map(&:traversal_ids)).to_a
-        end
-
-        def authorized_traversal_ids_for_groups(user, namespace_ids, finder_params)
-          authorized_groups = ::Search::GroupsFinder.new(user: user, params: finder_params).execute
-          namespaces = Namespace.id_in(namespace_ids)
-
-          return namespaces.map(&:traversal_ids) unless namespaces.id_not_in(authorized_groups).exists?
-
-          authorized_trie = ::Namespaces::Traversal::TrieNode.build(authorized_groups.map(&:traversal_ids))
-
-          [].tap do |allowed_traversal_ids|
-            namespaces.map do |namespace|
-              traversal_ids = namespace.traversal_ids
-              if authorized_trie.covered?(traversal_ids)
-                allowed_traversal_ids << traversal_ids
-                next
-              end
-
-              allowed_traversal_ids.concat(authorized_trie.prefix_search(traversal_ids))
-            end
-          end
-        end
-
-        def authorized_traversal_ids_for_projects(user, project_ids, finder_params)
-          authorized_groups = ::Search::GroupsFinder.new(user: user, params: finder_params).execute
-          namespace_ids = Project.id_in(project_ids).select(:namespace_id)
-          namespaces = Namespace.id_in(namespace_ids)
-
-          return namespaces.map(&:traversal_ids) unless namespaces.id_not_in(authorized_groups).exists?
-
-          authorized_trie = ::Namespaces::Traversal::TrieNode.build(authorized_groups.map(&:traversal_ids))
-
-          namespaces.map(&:traversal_ids).select { |s| authorized_trie.covered?(s) }
-        end
-
-        def visibility_level_for_user(user, visibility_level_field)
-          if user && !user.external?
-            { terms: {
-              _name: context.name(visibility_level_field, :public_and_internal),
-              "#{visibility_level_field}": [::Gitlab::VisibilityLevel::PUBLIC, ::Gitlab::VisibilityLevel::INTERNAL]
-            } }
-          else
-            { terms: {
-              _name: context.name(visibility_level_field, :public),
-              "#{visibility_level_field}": [::Gitlab::VisibilityLevel::PUBLIC]
-            } }
-          end
-        end
-
-        def authorized_project_ids(current_user, scoped_project_ids)
-          return [] unless current_user
-
-          authorized_project_ids = current_user.authorized_projects(Gitlab::Access::REPORTER).pluck_primary_key.to_set
-
-          # if the current search is limited to a subset of projects, we should do
-          # confidentiality check for these projects.
-          authorized_project_ids &= scoped_project_ids.to_set unless scoped_project_ids == :any
-
-          authorized_project_ids.to_a
         end
 
         def authorized_namespace_ids(user, group_ids)
@@ -906,7 +1124,7 @@ module Search
           features = options[:features]
           no_join_project = options[:no_join_project]
           project_id_field = options[:project_id_field]
-          project_visibility_level_field = options.fetch(:project_visibility_level_field, :visibility_level)
+          project_visibility_level_field = options.fetch(:project_visibility_level_field, PROJECT_VISIBILITY_FIELD)
 
           scoped_project_ids = scoped_project_ids(user, project_ids)
 
@@ -959,7 +1177,7 @@ module Search
           # used from project_id_field with the default value of `project_id`
           # When joining it is just `id`.
           id_field = if no_join_project
-                       project_id_field || :project_id
+                       project_id_field || PROJECT_ID_FIELD
                      else
                        :id
                      end
@@ -1102,23 +1320,8 @@ module Search
               {
                 bool: {
                   should: ancestry_filter(namespace_ancestry,
-                    traversal_id_field: options.fetch(:traversal_ids_prefix, :traversal_ids)),
+                    traversal_id_field: options.fetch(:traversal_ids_prefix, TRAVERSAL_IDS_FIELD)),
                   minimum_should_match: 1
-                }
-              }
-            end
-          end
-        end
-
-        def ancestry_filter(namespace_ancestry, traversal_id_field:)
-          context.name(:ancestry_filter) do
-            namespace_ancestry.map do |namespace_ids|
-              {
-                prefix: {
-                  "#{traversal_id_field}": {
-                    _name: context.name(:descendants),
-                    value: namespace_ids
-                  }
                 }
               }
             end
@@ -1130,37 +1333,6 @@ module Search
             .id_in(project_ids)
             .filter_by_feature_visibility(feature, user)
             .pluck_primary_key
-        end
-
-        def project_ids_for_features(projects, user, features)
-          project_ids = projects.pluck_primary_key
-
-          allowed_ids = []
-          features.each do |feature|
-            allowed_ids.concat(filter_project_ids_by_feature(project_ids, user, feature))
-          end
-
-          abilities = features.map { |feature| ability_to_access_feature(feature) }
-
-          allowed_ids.concat(filter_project_ids_by_abilities(projects, user, abilities))
-          allowed_ids.uniq
-        end
-
-        def filter_project_ids_by_abilities(projects, user, target_abilities)
-          return [] if target_abilities.empty? || user.blank?
-
-          actual_abilities = ::Authz::Project.new(user, scope: projects).permitted
-
-          projects.filter_map do |project|
-            project.id if (actual_abilities[project.id] || []).intersection(target_abilities).any?
-          end
-        end
-
-        def ability_to_access_feature(feature)
-          case feature&.to_sym
-          when :repository
-            :read_code
-          end
         end
 
         def find_labels_by_name(names, options)
@@ -1223,12 +1395,13 @@ module Search
           search_level = options[:search_level].to_sym
           namespace_ids = options[:group_ids]
           project_ids = scoped_project_ids(user, options[:project_ids])
+          filter_path = options.fetch(:filter_path, [:query, :bool, :filter])
 
-          add_filter(query_hash, :query, :bool, :filter) do
+          add_filter(query_hash, *filter_path) do
             context.name(:filters, :level, search_level) do
               case search_level
               when :global
-                nil # no-op
+                nil
               when :group
                 raise ArgumentError, 'No group_ids provided for group level search' if namespace_ids.empty?
 
@@ -1238,56 +1411,57 @@ module Search
                   { _name: context.name,
                     minimum_should_match: 1,
                     should: ancestry_filter(traversal_ids,
-                      traversal_id_field: options.fetch(:traversal_ids_prefix, :traversal_ids)) } }
+                      traversal_id_field: options.fetch(:traversal_ids_prefix, TRAVERSAL_IDS_FIELD)) } }
               when :project
                 raise ArgumentError, 'No project_ids provided for project level search' if project_ids.empty?
 
-                { bool:
-                  { _name: context.name,
-                    must: { terms: { project_id: project_ids } } } }
+                { terms: { _name: context.name, project_id: project_ids } }
               end
             end
           end
         end
 
-        def membership_filter(query_hash:, options:)
-          features = Array.wrap(options[:features])
+        def build_membership_filter(options:)
           user = options[:current_user]
           search_level = options[:search_level].to_sym
-          # legacy query generation does not send this option
-          visibility_level_field = options.fetch(:project_visibility_level_field, :visibility_level)
 
-          add_filter(query_hash, :query, :bool, :filter) do
-            context.name(:filters, :permissions, search_level) do
-              permissions_filters = Search::Elastic::BoolExpr.new
-              add_visibility_level_filter(permissions_filters:, user:, visibility_level_field:)
-              add_feature_visibility_filter(permissions_filters, features, user)
+          membership_filter = Search::Elastic::BoolExpr.new
 
-              membership_filters = build_membership_filters(user, options, features)
+          context.name(:filters, :permissions, search_level) do
+            membership_filter = build_project_and_group_membership_filters(filter: membership_filter,
+              user: user, options: options)
+            membership_filter = build_public_and_internal_filters(filter: membership_filter, user: user,
+              options: options)
+          end
 
-              should = [{ bool: permissions_filters.to_h }]
-              should << { bool: membership_filters.to_h } unless membership_filters.to_h.empty?
+          membership_filter
+        end
 
-              {
-                bool: {
-                  _name: context.name,
-                  should: should,
-                  minimum_should_match: 1
-                }
-              }
+        # add visibility level filter for public and internal visibility, does not include group or project membership
+        # admins do not add any filter
+        # logged-in users get PUBLIC and INTERNAL
+        # anonymous and logged in external users only get PUBLIC
+        def add_visibility_level_filter(filter:, user:, visibility_level_field:)
+          return if user&.can_read_all_resources?
+
+          add_filter(filter, :filter) do
+            if user && !user.external?
+              { terms: {
+                _name: context.name(visibility_level_field, :public_and_internal),
+                "#{visibility_level_field}": [::Gitlab::VisibilityLevel::PUBLIC, ::Gitlab::VisibilityLevel::INTERNAL]
+              } }
+            else
+              { terms: {
+                _name: context.name(visibility_level_field, :public),
+                "#{visibility_level_field}": [::Gitlab::VisibilityLevel::PUBLIC]
+              } }
             end
           end
         end
 
-        def add_visibility_level_filter(permissions_filters:, user:, visibility_level_field:)
-          return if user&.can_read_all_resources?
-
-          add_filter(permissions_filters, :must) do
-            visibility_level_for_user(user, visibility_level_field)
-          end
-        end
-
-        def add_feature_visibility_filter(permissions_filters, features, user)
+        # add project feature visibility filter, does not include group or project membership
+        # admins get ENABLED and PRIVATE, all other users get ENABLED
+        def add_project_feature_visibility_filter(filter:, features:, user:)
           return if features.blank?
 
           access_level_allowed = [::ProjectFeature::ENABLED]
@@ -1297,9 +1471,8 @@ module Search
             access_context_name = :enabled_or_private
           end
 
-          permissions_filters.minimum_should_match = 1
           features.each do |feature|
-            add_filter(permissions_filters, :should) do
+            add_filter(filter, :should) do
               {
                 terms: {
                   _name: context.name(:"#{feature}_access_level", access_context_name),
@@ -1310,56 +1483,124 @@ module Search
           end
         end
 
-        def build_membership_filters(user, options, features)
-          membership_filters = Search::Elastic::BoolExpr.new
-          return membership_filters if user&.can_read_all_resources?
+        def build_public_and_internal_filters(filter:, user:, options:)
+          features = Array.wrap(options[:features])
+          visibility_level_field = options.fetch(:project_visibility_level_field, PROJECT_VISIBILITY_FIELD)
 
-          has_traversal_ids_filter = add_traversal_ids_filters(membership_filters, user, options)
-          has_project_ids_filter = add_project_ids_filters(membership_filters, user, options)
+          new_filter = filter.dup
 
-          if (has_traversal_ids_filter || has_project_ids_filter) && features.present?
-            add_feature_access_level_filter(membership_filters, features)
+          # for admins and anonymous users, do not nest the query
+          if user.nil? || user&.can_read_all_resources?
+            add_visibility_level_filter(filter: new_filter, user: user, visibility_level_field: visibility_level_field)
+            add_project_feature_visibility_filter(filter: new_filter, user: user, features: features)
+
+            return new_filter
           end
 
-          membership_filters
-        end
+          public_and_internal_filter = Search::Elastic::BoolExpr.new
+          add_visibility_level_filter(filter: public_and_internal_filter, user: user,
+            visibility_level_field: visibility_level_field)
+          add_project_feature_visibility_filter(filter: public_and_internal_filter, user: user, features: features)
 
-        def add_traversal_ids_filters(membership_filters, user, options)
-          traversal_ids = traversal_ids_for_user(user, options)
-          return false if traversal_ids.blank?
-
-          traversal_id_field_prefix = options.fetch(:traversal_ids_prefix, :traversal_ids)
-          membership_filters.minimum_should_match = 1
-          # ancestry_filter returns an array so add_filter cannot be used
-          membership_filters.should += ancestry_filter(traversal_ids, traversal_id_field: traversal_id_field_prefix)
-
-          true
-        end
-
-        def add_project_ids_filters(membership_filters, user, options)
-          project_ids = project_ids_for_user(user, options)
-          return false if project_ids.blank?
-
-          # the builder queries set project_id_field, but legacy class proxy queries do not
-          project_id_field = options.fetch(:project_id_field, :project_id)
-          membership_filters.minimum_should_match = 1
-          add_filter(membership_filters, :should) do
-            {
-              terms: {
-                _name: context.name(:project, :member),
-                "#{project_id_field}": project_ids
-              }
-            }
+          add_filter(new_filter, :should) do
+            public_and_internal_filter.to_bool_query
           end
 
-          true
+          new_filter
         end
 
-        def add_feature_access_level_filter(membership_filters, features)
-          feature_access_level_filter = Search::Elastic::BoolExpr.new
-          feature_access_level_filter.minimum_should_match = 1
+        def build_project_and_group_membership_filters(filter:, user:, options:)
+          return filter if user&.can_read_all_resources?
+
+          new_filter = filter.dup
+          add_group_membership_filters(new_filter, user, options)
+          add_project_membership_filters(new_filter, user, options)
+
+          new_filter
+        end
+
+        def add_group_membership_filters(membership_filters, user, options)
+          groups = groups_for_user(user: user)
+
+          return unless groups.exists?
+
+          features = Array.wrap(options[:features])
+          if features.empty?
+            add_filter(membership_filters, :should) do
+              traversal_id_field = options.fetch(:traversal_ids_prefix, TRAVERSAL_IDS_FIELD)
+              traversal_ids = get_traversal_ids_for_search_level(groups, options)
+
+              ancestry_filter(traversal_ids, traversal_id_field: traversal_id_field)
+            end
+
+            return
+          end
+
+          process_features_for_groups(
+            membership_filters: membership_filters,
+            user: user,
+            groups: groups,
+            features: features,
+            options: options
+          )
+        end
+
+        def process_features_for_groups(membership_filters:, user:, groups:, features:, options:)
+          user_abilities = ::Authz::Group.new(user, scope: groups).permitted
+
           features.each do |feature|
-            add_filter(feature_access_level_filter, :should) do
+            access_levels = get_feature_access_levels(feature)
+
+            # find private groups first so they can be removed from public_internal groups
+            # do not limit to private visibility level groups because private access allows access to all
+            # visibility levels
+            private_group_ids = groups_for_user(user: user,
+              min_access_level: access_levels[:private_project]).pluck_primary_key
+            # add in custom role groups
+            private_group_ids.concat(allowed_ids_by_ability(feature:, user_abilities:))
+            private_groups = Group.id_in(private_group_ids)
+            private_traversal_ids = get_traversal_ids_for_search_level(private_groups, options)
+
+            # limit to public/internal visibility level groups to avoid duplicate access filters
+            public_and_internal_group_ids = groups_for_user(user: user,
+              min_access_level: access_levels[:project]).public_and_internal_only.pluck_primary_key
+            # add in custom role groups
+            public_and_internal_group_ids.concat(allowed_ids_by_ability(feature:, user_abilities:))
+            # remove private groups, they already have access
+            public_and_internal_group_ids -= private_group_ids
+            public_and_internal_groups = Group.id_in(public_and_internal_group_ids)
+            public_and_internal_traversal_ids = get_traversal_ids_for_search_level(public_and_internal_groups, options)
+
+            add_filter(membership_filters, :should) do
+              build_public_and_internal_group_filters(traversal_ids: public_and_internal_traversal_ids,
+                feature: feature, options: options)
+            end
+
+            add_filter(membership_filters, :should) do
+              build_private_group_filters(traversal_ids: private_traversal_ids,
+                feature: feature, options: options)
+            end
+          end
+        end
+
+        def build_required_feature_access_levels(features)
+          features.each_with_object(Set.new) do |feature, required_feature_access_levels|
+            access_levels = get_feature_access_levels(feature)
+
+            required_feature_access_levels << access_levels[:project]
+            required_feature_access_levels << access_levels[:private_project]
+          end
+        end
+
+        def build_public_and_internal_group_filters(traversal_ids:, feature:, options:)
+          return if traversal_ids.empty?
+
+          filter = Search::Elastic::BoolExpr.new
+          visibility_level_field = options.fetch(:project_visibility_level_field, PROJECT_VISIBILITY_FIELD)
+          traversal_id_field = options.fetch(:traversal_ids_prefix, TRAVERSAL_IDS_FIELD)
+
+          context.name(:public_and_internal_access) do
+            add_filter(filter, :filter) do
               {
                 terms: {
                   _name: context.name(:"#{feature}_access_level", :enabled_or_private),
@@ -1367,12 +1608,251 @@ module Search
                 }
               }
             end
+
+            add_filter(filter, :filter) do
+              {
+                terms: {
+                  _name: context.name(:project_visibility_level, :public_or_internal),
+                  "#{visibility_level_field}": [::Gitlab::VisibilityLevel::PUBLIC, ::Gitlab::VisibilityLevel::INTERNAL]
+                }
+              }
+            end
+
+            traversal_ids.each do |traversal_id|
+              add_filter(filter, :should) do
+                {
+                  prefix: {
+                    "#{traversal_id_field}": {
+                      _name: context.name(:ancestry_filter, :descendants),
+                      value: traversal_id
+                    }
+                  }
+                }
+              end
+            end
           end
 
-          membership_filters.minimum_should_match = 1
-          add_filter(membership_filters, :filter) do
-            { bool: feature_access_level_filter.to_h }
+          filter.to_bool_query
+        end
+
+        def build_private_group_filters(traversal_ids:, feature:, options:)
+          return if traversal_ids.empty?
+
+          filter = Search::Elastic::BoolExpr.new
+          traversal_id_field = options.fetch(:traversal_ids_prefix, TRAVERSAL_IDS_FIELD)
+
+          context.name(:private_access) do
+            add_filter(filter, :filter) do
+              {
+                terms: {
+                  _name: context.name(:"#{feature}_access_level", :enabled_or_private),
+                  "#{feature}_access_level": [::ProjectFeature::ENABLED, ::ProjectFeature::PRIVATE]
+                }
+              }
+            end
+
+            traversal_ids.each do |traversal_id|
+              add_filter(filter, :should) do
+                {
+                  prefix: {
+                    "#{traversal_id_field}": {
+                      _name: context.name(:ancestry_filter, :descendants),
+                      value: traversal_id
+                    }
+                  }
+                }
+              end
+            end
           end
+
+          filter.to_bool_query
+        end
+
+        def consolidate_access_permissions(access_groups, collection, access_contexts)
+          collection.each do |item_id|
+            access_groups[item_id] ||= {
+              access_contexts: Set.new
+            }
+            access_groups[item_id][:access_contexts].merge(Array.wrap(access_contexts))
+          end
+        end
+
+        def add_project_membership_filters(membership_filters, user, options)
+          return unless user
+
+          projects = projects_for_user(user, options)
+          return unless projects.exists?
+
+          features = Array.wrap(options[:features])
+
+          if features.empty?
+            project_id_field = options.fetch(:project_id_field, PROJECT_ID_FIELD)
+            add_filter(membership_filters, :should) do
+              {
+                terms: {
+                  _name: context.name(:project, :member),
+                  "#{project_id_field}": projects.pluck_primary_key
+                }
+              }
+            end
+
+            return
+          end
+
+          process_features_for_projects(membership_filters: membership_filters, user: user, projects: projects,
+            features: features, options: options)
+        end
+
+        def process_features_for_projects(membership_filters:, user:, projects:, features:, options:)
+          user_abilities = ::Authz::Project.new(user, scope: projects).permitted
+
+          required_feature_access_levels = build_required_feature_access_levels(features)
+
+          public_and_internal_project_ids_by_access_level = required_feature_access_levels.index_with do |level|
+            projects.public_and_internal_only
+              .where_exists(user.authorizations_for_projects(min_access_level: level)).pluck_primary_key
+          end
+
+          private_project_ids_by_access_level = required_feature_access_levels.index_with do |level|
+            projects.private_only
+              .where_exists(user.authorizations_for_projects(min_access_level: level)).pluck_primary_key
+          end
+
+          features.each do |feature|
+            access_levels = get_feature_access_levels(feature)
+
+            public_and_internal_project_ids = public_and_internal_project_ids_by_access_level[access_levels[:project]]
+            public_and_internal_project_ids.concat(allowed_ids_by_ability(feature:, user_abilities:))
+
+            private_project_ids = private_project_ids_by_access_level[access_levels[:private_project]] +
+              allowed_ids_by_ability(feature:, user_abilities:)
+
+            next if public_and_internal_project_ids.empty? && private_project_ids.empty?
+
+            add_filter(membership_filters, :should) do
+              build_public_and_internal_project_filters(
+                project_ids: public_and_internal_project_ids,
+                feature: feature, options: options)
+            end
+
+            add_filter(membership_filters, :should) do
+              build_private_project_filters(project_ids: private_project_ids,
+                feature: feature, options: options)
+            end
+          end
+        end
+
+        def build_public_and_internal_project_filters(project_ids:, feature:, options:)
+          return if project_ids.empty?
+
+          filter = Search::Elastic::BoolExpr.new
+          visibility_level_field = options.fetch(:project_visibility_level_field, PROJECT_VISIBILITY_FIELD)
+          project_id_field = options.fetch(:project_id_field, PROJECT_ID_FIELD)
+
+          context.name(:public_and_internal_access) do
+            add_filter(filter, :filter) do
+              {
+                terms: {
+                  _name: context.name(:"#{feature}_access_level", :enabled_or_private),
+                  "#{feature}_access_level": [::ProjectFeature::ENABLED, ::ProjectFeature::PRIVATE]
+                }
+              }
+            end
+
+            add_filter(filter, :filter) do
+              {
+                terms: {
+                  _name: context.name(:project_visibility_level, :public_or_internal),
+                  "#{visibility_level_field}": [::Gitlab::VisibilityLevel::PUBLIC, ::Gitlab::VisibilityLevel::INTERNAL]
+                }
+              }
+            end
+
+            add_filter(filter, :filter) do
+              {
+                terms: {
+                  _name: context.name(:project, :member),
+                  "#{project_id_field}": project_ids
+                }
+              }
+            end
+          end
+
+          filter.to_bool_query
+        end
+
+        def build_private_project_filters(project_ids:, feature:, options:)
+          return if project_ids.empty?
+
+          filter = Search::Elastic::BoolExpr.new
+          project_id_field = options.fetch(:project_id_field, PROJECT_ID_FIELD)
+
+          context.name(:private_access) do
+            add_filter(filter, :filter) do
+              {
+                terms: {
+                  _name: context.name(:"#{feature}_access_level", :enabled_or_private),
+                  "#{feature}_access_level": [::ProjectFeature::ENABLED, ::ProjectFeature::PRIVATE]
+                }
+              }
+            end
+
+            add_filter(filter, :filter) do
+              {
+                terms: {
+                  _name: context.name(:project, :member),
+                  "#{project_id_field}": project_ids
+                }
+              }
+            end
+          end
+
+          filter.to_bool_query
+        end
+
+        def build_access_contexts(access_levels)
+          [:public, :internal].tap do |access_contexts|
+            access_contexts << :private if access_levels[:project] == access_levels[:private_project]
+          end
+        end
+
+        # Builds ES queries for label filtering with wildcard support for scoped labels.
+        #
+        # Supports both exact matching for regular labels
+        # and wildcard prefix matching for scoped labels like:
+        # - "advanced search" (exact match)
+        # - "workflow::complete" (exact match)
+        # - "workflow::in dev" (exact match)
+        # - "workflow::*" (prefix match for all labels starting with "workflow::")
+        #
+        # For now, it uses `prefix` queries for wildcard matching as they provide optimal performance
+        # for keyword fields when doing "starts with" operations.
+        #
+        # This implementation follows the same pattern as the PostgreSQL version in
+        # ee/app/finders/ee/issuables/label_filter.rb
+        def build_label_queries(label_names)
+          label_names.map do |label_name|
+            if scoped_label_wildcard?(label_name)
+              prefix = label_name[0...-1]
+              {
+                prefix: {
+                  label_names: prefix
+                }
+              }
+            else
+              {
+                term: {
+                  label_names: label_name
+                }
+              }
+            end
+          end
+        end
+
+        def scoped_label_wildcard?(label_name)
+          # Follows the existing pattern of SCOPED_LABEL_SEPARATOR in ee/app/models/ee/label.rb
+          # and SCOPED_LABEL_WILDCARD in ee/app/finders/ee/issuables/label_filter.rb#extract_scoped_label_wildcards
+          label_name.end_with?('::*')
         end
       end
     end

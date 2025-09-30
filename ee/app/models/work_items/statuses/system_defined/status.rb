@@ -4,8 +4,6 @@ module WorkItems
   module Statuses
     module SystemDefined
       class Status
-        include ActiveModel::Model
-        include ActiveModel::Attributes
         include ActiveRecord::FixedItemsModel::Model
         include GlobalID::Identification
         include WorkItems::Statuses::Status
@@ -34,18 +32,17 @@ module WorkItems
             id: 4,
             name: "Won't do",
             color: '#DD2B0E',
-            category: :cancelled
+            category: :canceled
           },
           {
             id: 5,
             name: 'Duplicate',
             color: '#DD2B0E',
-            category: :cancelled,
+            category: :canceled,
             position: 10
           }
         ].freeze
 
-        attribute :id, :integer
         attribute :name, :string
         attribute :color, :string
         attribute :category
@@ -61,8 +58,19 @@ module WorkItems
             Lifecycle.of_work_item_base_type(base_type)&.find_available_status_by_name(status_name)
           end
 
-          def find_by_name(status_name)
-            all.find { |status| status.matches_name?(status_name) }
+          def find_by_name(status_name, partial_match: false)
+            if partial_match
+              normalized_name = status_name.downcase.strip
+              all.select { |status| status.name.downcase.strip.include?(normalized_name) }
+            else
+              all.find { |status| status.matches_name?(status_name) }
+            end
+          end
+
+          def sort_order_by_id
+            all.each_with_object({}) do |status, hash|
+              hash[status.id] = WorkItems::Statuses::SharedConstants::CATEGORIES[status.category]
+            end
           end
         end
 
@@ -91,6 +99,13 @@ module WorkItems
 
         def matches_name?(other_name)
           name.casecmp(other_name) == 0
+        end
+
+        def in_use_in_namespace?(namespace)
+          WorkItem.joins(:namespace)
+            .where(namespace_id: namespace.self_and_descendant_ids(skope: Namespace))
+            .with_system_defined_status(self)
+            .exists?
         end
       end
     end

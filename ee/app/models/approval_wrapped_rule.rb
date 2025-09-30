@@ -18,14 +18,13 @@ class ApprovalWrappedRule
   extend Forwardable
   include Gitlab::Utils::StrongMemoize
 
-  attr_reader :merge_request
-  attr_reader :approval_rule
+  attr_reader :merge_request, :approval_rule
 
   def_delegators(
     :@approval_rule,
     :regular?, :any_approver?, :code_owner?, :report_approver?,
-    :overridden?, :id, :users, :groups, :code_owner,
-    :source_rule, :rule_type, :report_type, :approvals_required, :section, :to_global_id
+    :overridden?, :id, :users, :groups, :code_owner, :from_scan_result_policy?, :warn_mode_policy?,
+    :source_rule, :rule_type, :report_type, :section, :to_global_id, :rule_project
   )
 
   def self.wrap(merge_request, rule)
@@ -88,7 +87,8 @@ class ApprovalWrappedRule
 
   def approved?
     strong_memoize(:approved) do
-      approvals_left <= 0 || (invalid_rule? && allow_merge_when_invalid?)
+      approvals_left <= 0 || (invalid_rule? && allow_merge_when_invalid?) ||
+        approval_rule_dismissed? || approval_rule_bypassed?
     end
   end
 
@@ -99,7 +99,7 @@ class ApprovalWrappedRule
   def allow_merge_when_invalid?
     return true if fail_open?
 
-    !approval_rule.from_scan_result_policy? ||
+    !from_scan_result_policy? ||
       Security::OrchestrationPolicyConfiguration.policy_management_project?(project)
   end
 
@@ -143,7 +143,7 @@ class ApprovalWrappedRule
   end
 
   def name
-    return approval_rule.name unless approval_rule.from_scan_result_policy?
+    return approval_rule.name unless from_scan_result_policy?
 
     if policy_has_multiple_actions?
       "#{approval_rule.policy_name} - Action #{approval_rule.approval_policy_action_idx + 1}"
@@ -152,10 +152,36 @@ class ApprovalWrappedRule
     end
   end
 
-  private
+  def approvals_required
+    return 0 if approval_rule_dismissed?
+
+    @approval_rule.approvals_required
+  end
 
   def fail_open?
     approval_rule.scan_result_policy_read&.fail_open? || false
+  end
+
+  private
+
+  def approval_rule_dismissed?
+    return false unless warn_mode_policy?
+
+    # There can only be one scan_result_policy_violation for each rule and merge request.
+    violation = approval_rule.scan_result_policy_violations.for_merge_request(merge_request).first
+
+    return false unless violation
+
+    violation.dismissed?
+  end
+
+  def approval_rule_bypassed?
+    return false unless from_scan_result_policy?
+
+    security_policy = approval_rule&.approval_policy_rule&.security_policy
+    return false unless security_policy
+
+    security_policy.merge_request_bypassed?(merge_request)
   end
 
   def filter_approvers(approvers)

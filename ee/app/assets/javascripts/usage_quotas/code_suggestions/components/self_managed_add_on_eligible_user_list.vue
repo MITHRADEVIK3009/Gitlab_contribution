@@ -34,7 +34,7 @@ export default {
       type: String,
       required: true,
     },
-    duoTier: {
+    activeDuoTier: {
       type: String,
       required: true,
       validator: (value) => DUO_IDENTIFIERS.includes(value),
@@ -75,15 +75,12 @@ export default {
     },
   },
   computed: {
-    isFilteringEnabled() {
-      return this.glFeatures.enableAddOnUsersFiltering;
-    },
     sortOptions() {
-      return this.isFilteringEnabled ? SORT_OPTIONS : [];
+      return SORT_OPTIONS;
     },
     queryVariables() {
       return {
-        addOnType: this.duoTier,
+        addOnType: this.activeDuoTier,
         addOnPurchaseIds: [this.addOnPurchaseId],
         sort: this.sort,
         ...this.filterOptions,
@@ -91,7 +88,6 @@ export default {
       };
     },
     filterTokens() {
-      if (!this.isFilteringEnabled) return [];
       return [
         {
           options: [
@@ -160,7 +156,7 @@ export default {
     :page-info="pageInfo"
     :page-size="pageSize"
     :search="filterOptions.search"
-    :duo-tier="duoTier"
+    :active-duo-tier="activeDuoTier"
     @next="handleNext"
     @prev="handlePrev"
     @page-size-change="handlePageSizeChange"

@@ -28,7 +28,7 @@ RSpec.describe MergeRequests::ExternalStatusCheckChangesAuditor, feature_categor
         destination_url: 'http://example.com')
     end
 
-    let(:subject) { described_class.new(user, project.external_status_checks) }
+    subject { described_class.new(user, project.external_status_checks) }
 
     context 'when audit change happens' do
       it 'creates an event when the name changes' do
@@ -81,7 +81,7 @@ RSpec.describe MergeRequests::ExternalStatusCheckChangesAuditor, feature_categor
         )
 
         expect { external_status_check_changes_auditor.execute }
-          .to change { AuditEvent.count }.by(0)
+          .not_to change { AuditEvent.count }
       end
     end
   end

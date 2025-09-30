@@ -31,6 +31,14 @@ RSpec.describe CodeSuggestions::ModelDetails::CodeCompletion, feature_category: 
 
   let(:completions_model_details) { described_class.new(current_user: user) }
 
+  before do
+    allow(user.user_preference).to receive(:get_default_duo_namespace).and_return(group1)
+    # we add default namespaces to account for no context calls
+    # For model selection see https://gitlab.com/gitlab-org/gitlab/-/issues/552082
+    # Is test in ee/spec/lib/code_suggestions/model_details/base_spec.rb
+    # And CodeSuggestions::ModelDetails::Base#model_selection_feature_setting for more context
+  end
+
   shared_examples 'selects the correct model' do
     before do
       stub_feature_flags(use_claude_code_completion: false)
@@ -44,6 +52,7 @@ RSpec.describe CodeSuggestions::ModelDetails::CodeCompletion, feature_category: 
       context 'on GitLab self-managed' do
         before do
           allow(Gitlab).to receive(:org_or_com?).and_return(false)
+          stub_saas_features(gitlab_com_subscriptions: false)
         end
 
         it 'returns the fireworks/codestral model' do
@@ -59,11 +68,22 @@ RSpec.describe CodeSuggestions::ModelDetails::CodeCompletion, feature_category: 
             expect(actual_result).to eq(expected_codestral_result)
           end
         end
+
+        context 'when opted into claude for code completion' do
+          before do
+            stub_feature_flags(use_claude_code_completion: true)
+          end
+
+          it 'returns the claude model' do
+            expect(actual_result).to eq(expected_claude_result) if expected_claude_result.present?
+          end
+        end
       end
 
       context 'on GitLab saas' do
         before do
           allow(Gitlab).to receive(:org_or_com?).and_return(true)
+          stub_saas_features(gitlab_com_subscriptions: true)
         end
 
         it 'returns the fireworks/codestral model' do
@@ -82,12 +102,23 @@ RSpec.describe CodeSuggestions::ModelDetails::CodeCompletion, feature_category: 
 
           describe 'executed queries for user_duo_groups' do
             it 'executes the expected number of queries' do
-              # We are only expecting 3 queries:
+              # We are only expecting 4 queries:
               # 1 - for ModelDetails::Completions#feature_setting
-              # 2 - for current_user#duo_available_namespace_ids in ModelDetails::Completions#user_duo_groups
-              # 3 - for Group.by_id(<group ids>) in ModelDetails::Completions#user_duo_groups
-              expect { actual_result }.not_to exceed_query_limit(3)
+              # 2 - for UserPreference#get_default_duo_namespace
+              # 3 - for current_user#duo_available_namespace_ids in ModelDetails::Completions#user_duo_groups
+              # 4 - for Group.by_id(<group ids>) in ModelDetails::Completions#user_duo_groups
+              expect { actual_result }.not_to exceed_query_limit(4)
             end
+          end
+        end
+
+        context 'when opted into claude for code completion' do
+          before do
+            stub_feature_flags(use_claude_code_completion: true)
+          end
+
+          it 'returns the claude model' do
+            expect(actual_result).to eq(expected_claude_result) if expected_claude_result.present?
           end
         end
       end
@@ -95,7 +126,7 @@ RSpec.describe CodeSuggestions::ModelDetails::CodeCompletion, feature_category: 
 
     context 'when code_completions is self-hosted' do
       before do
-        feature_setting_double = instance_double(::Ai::FeatureSetting, self_hosted?: true)
+        feature_setting_double = instance_double(::Ai::FeatureSetting, self_hosted?: true, vendored?: false)
         allow(::Ai::FeatureSetting).to receive(:find_by_feature).with('code_completions')
           .and_return(feature_setting_double)
       end
@@ -127,6 +158,62 @@ RSpec.describe CodeSuggestions::ModelDetails::CodeCompletion, feature_category: 
       let(:expected_claude_result) { {} }
 
       let(:expected_self_hosted_model_result) { {} }
+
+      before do
+        stub_feature_flags(
+          use_claude_code_completion: false,
+          instance_level_model_selection: false
+        )
+      end
+
+      context 'when instance level model selection is enabled' do
+        before do
+          stub_feature_flags(
+            instance_level_model_selection: true,
+            code_completion_opt_out_fireworks: false
+          )
+        end
+
+        context 'when instance duo self-hosted config exists' do
+          context 'and is not set to vendored' do
+            let_it_be(:self_hosted_model) { create(:ai_self_hosted_model) }
+
+            before do
+              create(:ai_feature_setting,
+                self_hosted_model: self_hosted_model,
+                provider: :self_hosted,
+                feature: 'code_completions')
+            end
+
+            it 'returns empty response' do
+              expect(actual_result).to eq(expected_self_hosted_model_result)
+            end
+          end
+
+          context 'and is set to vendored' do
+            context 'and instance level is not default' do
+              before do
+                create(:instance_model_selection_feature_setting,
+                  feature: 'code_completions',
+                  offered_model_ref: 'claude_sonnet_3_5')
+              end
+
+              it 'returns the selected model' do
+                expect(actual_result).to eq({
+                  model_provider: 'gitlab',
+                  model_name: 'claude_sonnet_3_5'
+                })
+              end
+            end
+
+            context 'and instance level is default' do
+              it 'returns the default model' do
+                expect(actual_result).to eq(expected_fireworks_codestral_result)
+              end
+            end
+          end
+        end
+      end
     end
   end
 
@@ -147,7 +234,7 @@ RSpec.describe CodeSuggestions::ModelDetails::CodeCompletion, feature_category: 
       end
 
       let(:expected_claude_result) do
-        CodeSuggestions::Prompts::CodeCompletion::Anthropic::ClaudeHaiku
+        CodeSuggestions::Prompts::CodeCompletion::Anthropic::ClaudeSonnet
       end
 
       let(:expected_self_hosted_model_result) { nil }

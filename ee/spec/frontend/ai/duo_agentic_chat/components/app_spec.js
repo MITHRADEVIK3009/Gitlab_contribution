@@ -1,409 +1,200 @@
-import { AgenticDuoChat } from '@gitlab/duo-ui';
+import { DuoLayout, SideRail } from '@gitlab/duo-ui';
 import Vue, { nextTick } from 'vue';
-// eslint-disable-next-line no-restricted-imports
-import Vuex from 'vuex';
-import VueApollo from 'vue-apollo';
-import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
-import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
+import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { duoChatGlobalState } from '~/super_sidebar/constants';
-import duoWorkflowMutation from 'ee/ai/graphql/duo_workflow.mutation.graphql';
-import getAiChatContextPresets from 'ee/ai/graphql/get_ai_chat_context_presets.query.graphql';
-import DuoAgenticChatApp from 'ee/ai/duo_agentic_chat/components/app.vue';
-import {
-  GENIE_CHAT_RESET_MESSAGE,
-  GENIE_CHAT_CLEAR_MESSAGE,
-  GENIE_CHAT_NEW_MESSAGE,
-} from 'ee/ai/constants';
+import DuoAgenticLayoutApp from 'ee/ai/duo_agentic_chat/components/app.vue';
 import { WIDTH_OFFSET } from 'ee/ai/tanuki_bot/constants';
 
-const MOCK_PROJECT_ID = 'gid://gitlab/Project/123';
-const MOCK_WORKFLOW_ID = 'gid://gitlab/Ai::DuoWorkflow/456';
-const MOCK_USER_MESSAGE = {
-  content: 'How can I optimize my CI pipeline?',
-  role: 'user',
-  requestId: 0,
-};
-const MOCK_CONTEXT_PRESETS_RESPONSE = {
-  data: {
-    aiChatContextPresets: {
-      questions: [
-        'How can I optimize my CI pipeline?',
-        'What are best practices for merge requests?',
-        'How do I set up a workflow for my project?',
-        'What are the advantages of using GitLab CI/CD?',
-      ],
-    },
-  },
-};
-const MOCK_WORKFLOW_MUTATION_RESPONSE = {
-  data: {
-    aiDuoWorkflowCreate: {
-      workflow: {
-        id: MOCK_WORKFLOW_ID,
-      },
-      errors: [],
-    },
-  },
-};
+Vue.config.ignoredElements = ['fe-island-duo-next'];
 
-class MockWebSocket {
-  constructor() {
-    this.onopen = null;
-    this.onclose = null;
-    this.onmessage = null;
-    this.onerror = null;
-    this.readyState = WebSocket.OPEN;
-  }
+jest.mock('fe_islands/duo_next/dist/duo_next', () => ({}), {
+  virtual: true,
+});
 
-  send(data) {
-    this.lastSentData = data;
-  }
-
-  close() {
-    if (this.onclose) {
-      this.onclose();
-    }
-  }
-
-  mockReceiveMessage(data) {
-    if (this.onmessage) {
-      const messageEvent = {
-        data: {
-          text: () => Promise.resolve(data),
-        },
-      };
-      this.onmessage(messageEvent);
-    }
-  }
-
-  mockError(error) {
-    if (this.onerror) {
-      this.onerror(error);
-    }
-  }
-}
-
-Vue.use(Vuex);
-Vue.use(VueApollo);
-
-describe('Duo Agentic Chat', () => {
+describe('DuoAgenticLayoutApp', () => {
   let wrapper;
-  let mockWebSocket;
 
-  const actionSpies = {
-    addDuoChatMessage: jest.fn(),
-    setMessages: jest.fn(),
-    setLoading: jest.fn(),
-  };
-
-  const duoWorkflowMutationHandlerMock = jest
-    .fn()
-    .mockResolvedValue(MOCK_WORKFLOW_MUTATION_RESPONSE);
-  const contextPresetsQueryHandlerMock = jest.fn().mockResolvedValue(MOCK_CONTEXT_PRESETS_RESPONSE);
-
-  const findDuoChat = () => wrapper.findComponent(AgenticDuoChat);
-
-  global.WebSocket = jest.fn().mockImplementation(() => {
-    mockWebSocket = new MockWebSocket();
-    return mockWebSocket;
+  const RouterViewStub = Vue.extend({
+    name: 'RouterViewStub',
+    template: '<div />',
   });
 
-  const createComponent = ({
-    initialState = {},
-    propsData = { projectId: MOCK_PROJECT_ID },
-    data = {},
-  } = {}) => {
-    const store = new Vuex.Store({
-      actions: actionSpies,
-      state: {
-        ...initialState,
+  const findDuoLayout = () => wrapper.findComponent(DuoLayout);
+  const findSideRail = () => wrapper.findComponent(SideRail);
+  const findDuoNext = () => wrapper.find('fe-island-duo-next');
+
+  const mockRouter = {
+    push: jest.fn(),
+  };
+
+  const mockRoute = {
+    path: '/test',
+  };
+
+  const createWrapper = (propsData = {}, provideOptions = {}) => {
+    return shallowMountExtended(DuoAgenticLayoutApp, {
+      propsData: {
+        projectId: 'gid://gitlab/Project/123',
+        namespaceId: 'gid://gitlab/Group/456',
+        resourceId: 'gid://gitlab/Resource/789',
+        ...propsData,
       },
-    });
-
-    const apolloProvider = createMockApollo([
-      [duoWorkflowMutation, duoWorkflowMutationHandlerMock],
-      [getAiChatContextPresets, contextPresetsQueryHandlerMock],
-    ]);
-
-    if (duoChatGlobalState.isAgenticChatShown !== false) {
-      duoChatGlobalState.isAgenticChatShown = true;
-    }
-
-    wrapper = shallowMountExtended(DuoAgenticChatApp, {
-      store,
-      apolloProvider,
-      propsData,
-      data() {
-        return data;
+      provide: {
+        glFeatures: {
+          duoSideRail: false,
+          duoUiNext: false,
+        },
+        ...provideOptions,
+      },
+      mocks: {
+        $route: mockRoute,
+        $router: {
+          ...mockRouter,
+        },
+      },
+      slots: {
+        siderail: SideRail,
+      },
+      stubs: {
+        DuoLayout,
+        'router-view': RouterViewStub,
       },
     });
   };
 
+  beforeEach(() => {
+    duoChatGlobalState.isAgenticChatShown = true;
+  });
+
   afterEach(() => {
-    jest.clearAllMocks();
     duoChatGlobalState.isAgenticChatShown = false;
   });
 
-  describe('rendering', () => {
-    describe('when Duo Chat is shown', () => {
-      beforeEach(() => {
-        createComponent();
-        duoChatGlobalState.isAgenticChatShown = true;
-      });
+  describe('when Duo Chat is shown', () => {
+    beforeEach(async () => {
+      wrapper = await createWrapper();
+    });
 
-      it('renders the AgenticDuoChat component', () => {
-        expect(findDuoChat().exists()).toBe(true);
-      });
+    it('renders the DuoLayout component', () => {
+      expect(findDuoLayout().exists()).toBe(true);
+    });
 
-      it('calls the context presets GraphQL query when component loads', () => {
-        expect(contextPresetsQueryHandlerMock).toHaveBeenCalledWith({
-          projectId: MOCK_PROJECT_ID,
-          url: 'http://test.host/',
-          questionCount: 4,
+    it('passes correct dimensions to DuoLayout', () => {
+      const expectedDimensions = {
+        width: 550,
+        height: window.innerHeight,
+        top: 0, // This is calculated as window.innerHeight - height, but height equals window.innerHeight
+        maxHeight: window.innerHeight,
+        maxWidth: window.innerWidth - WIDTH_OFFSET,
+        minWidth: 550,
+        minHeight: 400,
+        left: window.innerWidth - 550,
+      };
+
+      expect(findDuoLayout().props('dimensions')).toEqual(expectedDimensions);
+    });
+
+    it('passes shouldRenderResizable prop to DuoLayout', () => {
+      expect(findDuoLayout().props('shouldRenderResizable')).toBe(true);
+    });
+
+    it('passes baseProps to router-view', () => {
+      const routerView = wrapper.findComponent(RouterViewStub);
+
+      expect(routerView.exists()).toBe(true);
+      expect(routerView.attributes()).toMatchObject({
+        projectid: 'gid://gitlab/Project/123',
+        namespaceid: 'gid://gitlab/Group/456',
+        resourceid: 'gid://gitlab/Resource/789',
+      });
+    });
+
+    it('navigates to /current route on mount', () => {
+      expect(mockRouter.push).toHaveBeenCalledWith('/current');
+    });
+
+    describe('Duo UI Next', () => {
+      describe('without the flag', () => {
+        it('does not render the DuoNext component by default', () => {
+          expect(findDuoNext().exists()).toBe(false);
         });
       });
 
-      it('passes context presets to AgenticDuoChat component as predefinedPrompts', async () => {
-        await waitForPromises();
-        expect(findDuoChat().props('predefinedPrompts')).toEqual(
-          MOCK_CONTEXT_PRESETS_RESPONSE.data.aiChatContextPresets.questions,
-        );
-      });
-    });
-
-    describe('when Duo Chat is not shown', () => {
-      beforeEach(() => {
-        createComponent();
-        duoChatGlobalState.isAgenticChatShown = false;
-      });
-
-      it('does not render the AgenticDuoChat component', () => {
-        expect(findDuoChat().exists()).toBe(false);
-      });
-
-      it('does not call the context presets GraphQL query', () => {
-        expect(contextPresetsQueryHandlerMock).not.toHaveBeenCalled();
-      });
-    });
-  });
-
-  describe('events handling', () => {
-    beforeEach(() => {
-      createComponent();
-      duoChatGlobalState.isAgenticChatShown = true;
-    });
-
-    describe('@chat-hidden', () => {
-      beforeEach(async () => {
-        findDuoChat().vm.$emit('chat-hidden');
-        await nextTick();
-      });
-
-      it('closes the chat on @chat-hidden', () => {
-        expect(duoChatGlobalState.isAgenticChatShown).toBe(false);
-        expect(findDuoChat().exists()).toBe(false);
-      });
-    });
-
-    describe('@send-chat-prompt', () => {
-      it.each([GENIE_CHAT_NEW_MESSAGE, GENIE_CHAT_RESET_MESSAGE, GENIE_CHAT_CLEAR_MESSAGE])(
-        'resets chat state when "%s" command is sent',
-        async (command) => {
-          createComponent();
-          wrapper.vm.workflowId = MOCK_WORKFLOW_ID;
-
-          findDuoChat().vm.$emit('send-chat-prompt', command);
-          await nextTick();
-
-          expect(wrapper.vm.workflowId).toBe(null);
-          expect(actionSpies.setMessages).toHaveBeenCalledWith(expect.anything(), []);
-          expect(actionSpies.setLoading).toHaveBeenCalledWith(expect.anything(), false);
-        },
-      );
-
-      it('creates a new workflow when sending a prompt for the first time', async () => {
-        findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
-        await waitForPromises();
-
-        expect(duoWorkflowMutationHandlerMock).toHaveBeenCalledWith({
-          projectId: MOCK_PROJECT_ID,
-          goal: MOCK_USER_MESSAGE.content,
-          workflowDefinition: 'chat',
-          agentPrivileges: [3],
-          preApprovedAgentPrivileges: [3],
-        });
-
-        expect(global.WebSocket).toHaveBeenCalledWith('/api/v4/ai/duo_workflows/ws');
-        expect(actionSpies.addDuoChatMessage).toHaveBeenCalledWith(
-          expect.anything(),
-          expect.objectContaining({
-            content: MOCK_USER_MESSAGE.content,
-            role: 'user',
-          }),
-        );
-      });
-
-      it('sets loading to true when sending a prompt', async () => {
-        findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
-        await nextTick();
-
-        expect(actionSpies.setLoading).toHaveBeenCalledWith(expect.anything(), true);
-      });
-
-      it('does not create a new workflow if one already exists', async () => {
-        wrapper.vm.workflowId = '456';
-
-        findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
-        await waitForPromises();
-
-        expect(duoWorkflowMutationHandlerMock).not.toHaveBeenCalled();
-        expect(global.WebSocket).toHaveBeenCalledWith('/api/v4/ai/duo_workflows/ws');
-      });
-
-      it('sends the correct start request to WebSocket when open', async () => {
-        findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
-        await waitForPromises();
-
-        mockWebSocket.onopen();
-
-        const expectedStartRequest = {
-          startRequest: {
-            workflowID: '456',
-            clientVersion: '1.0',
-            workflowDefinition: 'chat',
-            goal: MOCK_USER_MESSAGE.content,
-          },
-        };
-
-        expect(mockWebSocket.lastSentData).toBe(JSON.stringify(expectedStartRequest));
-      });
-    });
-
-    describe('WebSocket message handling', () => {
-      beforeEach(async () => {
-        findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
-        await waitForPromises();
-        wrapper.vm.workflowId = '456';
-      });
-
-      it('processes messages from the WebSocket and updates the UI', async () => {
-        const mockCheckpointData = {
-          requestID: 'request-id-1',
-          newCheckpoint: {
-            checkpoint: JSON.stringify({
-              channel_values: {
-                ui_chat_log: [
-                  { content: 'Hello, how can I help?', role: 'assistant' },
-                  { content: 'I can assist with optimizing your CI pipeline.', role: 'assistant' },
-                ],
+      describe('with the flag', () => {
+        beforeEach(async () => {
+          duoChatGlobalState.isAgenticChatShown = true;
+          wrapper = await createWrapper(
+            {},
+            {
+              glFeatures: {
+                duoUiNext: true,
               },
-            }),
-          },
-        };
+            },
+          );
+        });
 
-        mockWebSocket.mockReceiveMessage(JSON.stringify(mockCheckpointData));
-        await waitForPromises();
-
-        expect(actionSpies.setMessages).toHaveBeenCalledWith(
-          expect.anything(),
-          expect.arrayContaining([
-            expect.objectContaining({
-              content: 'Hello, how can I help?',
-              role: 'assistant',
-              requestId: '456-0',
-            }),
-            expect.objectContaining({
-              content: 'I can assist with optimizing your CI pipeline.',
-              role: 'assistant',
-              requestId: '456-1',
-            }),
-          ]),
-        );
-
-        expect(mockWebSocket.lastSentData).toBe(
-          JSON.stringify({ actionResponse: { requestID: 'request-id-1' } }),
-        );
-      });
-
-      it('handles errors from WebSocket', () => {
-        const error = new Error('WebSocket error');
-        mockWebSocket.mockError(error);
-
-        expect(actionSpies.addDuoChatMessage).toHaveBeenCalledWith(
-          expect.anything(),
-          expect.objectContaining({
-            errors: [error.toString()],
-          }),
-        );
-      });
-    });
-
-    describe('@chat-cancel', () => {
-      it('cancels the active connection and resets state', async () => {
-        wrapper.vm.workflowId = '456';
-        wrapper.vm.socket = mockWebSocket;
-
-        const socketCloseSpy = jest.spyOn(mockWebSocket, 'close');
-
-        findDuoChat().vm.$emit('chat-cancel');
-        await nextTick();
-
-        expect(socketCloseSpy).toHaveBeenCalled();
-        expect(actionSpies.setLoading).toHaveBeenCalledWith(expect.anything(), false);
-        expect(wrapper.vm.workflowId).toBe(null);
-      });
-    });
-
-    describe('@new-chat', () => {
-      it('resets chat state for new conversation', async () => {
-        wrapper.vm.workflowId = '456';
-
-        findDuoChat().vm.$emit('new-chat');
-        await nextTick();
-
-        expect(wrapper.vm.workflowId).toBe(null);
-        expect(actionSpies.setMessages).toHaveBeenCalledWith(expect.anything(), []);
-        expect(actionSpies.setLoading).toHaveBeenCalledWith(expect.anything(), false);
+        it('renders the DuoNext component if the flag is enabled', () => {
+          expect(findDuoNext().exists()).toBe(true);
+          expect(findDuoLayout().exists()).toBe(false);
+        });
       });
     });
   });
 
-  describe('Error conditions', () => {
-    const errorText = 'Failed to fetch resources';
-
-    it('handles errors from the context presets query', async () => {
-      contextPresetsQueryHandlerMock.mockRejectedValue(new Error(errorText));
-      duoChatGlobalState.isAgenticChatShown = true;
-      createComponent();
-      await waitForPromises();
-
-      expect(findDuoChat().exists()).toBe(true);
-      expect(findDuoChat().props('predefinedPrompts')).toEqual([]);
+  describe('when Duo Chat is not shown', () => {
+    beforeEach(async () => {
+      duoChatGlobalState.isAgenticChatShown = false;
+      wrapper = await createWrapper();
     });
 
-    it('handles workflow mutation errors', async () => {
-      duoWorkflowMutationHandlerMock.mockRejectedValue(new Error(errorText));
-      duoChatGlobalState.isAgenticChatShown = true;
-      createComponent();
-      await waitForPromises();
-
-      findDuoChat().vm.$emit('send-chat-prompt', MOCK_USER_MESSAGE.content);
-      await waitForPromises();
-
-      expect(actionSpies.addDuoChatMessage).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({
-          errors: [`Error: ${errorText}`],
-        }),
-      );
+    it('does not render the DuoLayout component', () => {
+      expect(findDuoLayout().exists()).toBe(false);
     });
   });
 
-  describe('Resizable Dimensions', () => {
-    beforeEach(() => {
-      duoChatGlobalState.isAgenticChatShown = true;
-      createComponent();
+  describe('when duoSideRail feature flag is enabled', () => {
+    beforeEach(async () => {
+      wrapper = await createWrapper({}, { glFeatures: { duoSideRail: true } });
+    });
+
+    it('renders the SideRail component', () => {
+      expect(findSideRail().exists()).toBe(true);
+    });
+
+    it('passes correct buttons configuration to SideRail', async () => {
+      await nextTick();
+      const expectedButtons = {
+        current: { render: true, avatar: 'GitLab Duo Agentic Chat', title: 'Current Chat' },
+        new: { render: true, icon: 'plus', title: 'New Chat' },
+        history: { render: true, icon: 'history', title: 'History' },
+        sessions: {
+          render: true,
+          icon: 'session-ai',
+          dividerBefore: true,
+          title: 'Sessions',
+          classes: 'gl-p-3',
+        },
+      };
+
+      expect(findSideRail().props('buttons')).toEqual(expectedButtons);
+    });
+  });
+
+  describe('when duoSideRail feature flag is disabled', () => {
+    beforeEach(async () => {
+      wrapper = await createWrapper();
+    });
+
+    it('does not render the SideRail component', async () => {
+      await nextTick();
+      expect(findSideRail().exists()).toBe(false);
+    });
+  });
+
+  describe('dimensions management', () => {
+    beforeEach(async () => {
+      wrapper = await createWrapper();
     });
 
     it('initializes dimensions correctly on mount', () => {
@@ -413,11 +204,11 @@ describe('Duo Agentic Chat', () => {
       expect(wrapper.vm.maxHeight).toBe(window.innerHeight);
     });
 
-    it('updates dimensions correctly when `chat-resize` event is emitted', async () => {
+    it('updates dimensions when chat-resize event is emitted', async () => {
       const newWidth = 600;
       const newHeight = 500;
-      const chat = findDuoChat();
-      chat.vm.$emit('chat-resize', { width: newWidth, height: newHeight });
+
+      wrapper.vm.onChatResize({ width: newWidth, height: newHeight });
       await nextTick();
 
       expect(wrapper.vm.width).toBe(newWidth);
@@ -427,16 +218,15 @@ describe('Duo Agentic Chat', () => {
     it('ensures dimensions do not exceed maxWidth or maxHeight', async () => {
       const newWidth = window.innerWidth + 100;
       const newHeight = window.innerHeight + 100;
-      const chat = findDuoChat();
 
-      chat.vm.$emit('chat-resize', { width: newWidth, height: newHeight });
+      wrapper.vm.onChatResize({ width: newWidth, height: newHeight });
       await nextTick();
 
       expect(wrapper.vm.width).toBe(window.innerWidth - WIDTH_OFFSET);
       expect(wrapper.vm.height).toBe(window.innerHeight);
     });
 
-    it('updates dimensions when the window is resized', async () => {
+    it('updates dimensions when window is resized', async () => {
       const originalInnerWidth = window.innerWidth;
       const originalInnerHeight = window.innerHeight;
 
@@ -456,33 +246,89 @@ describe('Duo Agentic Chat', () => {
     });
   });
 
-  describe('Global state watchers', () => {
-    describe('duoChatGlobalState.isAgenticChatShown', () => {
-      it('creates a new chat when Duo Chat is closed', async () => {
-        duoChatGlobalState.isAgenticChatShown = true;
-        createComponent();
-        wrapper.vm.workflowId = '456';
+  describe('navigation', () => {
+    beforeEach(async () => {
+      wrapper = await createWrapper({}, { glFeatures: { duoSideRail: true } });
+    });
 
-        const onNewChatSpy = jest.spyOn(wrapper.vm, 'onNewChat');
+    it('navigates to correct route when onClick is called', async () => {
+      await wrapper.vm.onClick('new');
+      await waitForPromises();
+      expect(mockRouter.push).toHaveBeenCalledWith('/new');
 
-        duoChatGlobalState.isAgenticChatShown = false;
-        await nextTick();
+      await wrapper.vm.onClick('history');
+      await waitForPromises();
+      expect(mockRouter.push).toHaveBeenCalledWith('/history');
 
-        expect(onNewChatSpy).toHaveBeenCalled();
-        expect(wrapper.vm.workflowId).toBe(null);
+      await wrapper.vm.onClick('current');
+      await waitForPromises();
+      expect(mockRouter.push).toHaveBeenCalledWith('/current');
+    });
+
+    it('emits tooltip hide event when onClick is called', async () => {
+      await wrapper.vm.onClick('new');
+      await waitForPromises();
+
+      expect(mockRouter.push).toHaveBeenCalledWith('/new');
+    });
+
+    it('handles SideRail click events', async () => {
+      await findSideRail().vm.$emit('click', 'history');
+      await waitForPromises();
+
+      expect(mockRouter.push).toHaveBeenCalledWith('/history');
+    });
+  });
+
+  describe('props handling', () => {
+    it('passes all props correctly to baseProps computed property', async () => {
+      const propsData = {
+        projectId: 'project-123',
+        namespaceId: 'namespace-456',
+        resourceId: 'resource-789',
+        metadata: '{"test": true}',
+        rootNamespaceId: 'root-namespace-999',
+        userModelSelectionEnabled: true,
+      };
+
+      wrapper = await createWrapper(propsData);
+
+      expect(wrapper.vm.baseProps).toEqual(propsData);
+    });
+
+    it('handles null/undefined props correctly', async () => {
+      wrapper = await createWrapper({
+        projectId: null,
+        namespaceId: null,
       });
 
-      it('does not create a new chat when Duo Chat is opened', async () => {
-        duoChatGlobalState.isAgenticChatShown = false;
-        createComponent();
-
-        const onNewChatSpy = jest.spyOn(wrapper.vm, 'onNewChat');
-
-        duoChatGlobalState.isAgenticChatShown = true;
-        await nextTick();
-
-        expect(onNewChatSpy).not.toHaveBeenCalled();
+      expect(wrapper.vm.baseProps).toMatchObject({
+        projectId: null,
+        namespaceId: null,
+        resourceId: 'gid://gitlab/Resource/789',
+        metadata: null,
+        rootNamespaceId: null,
+        userModelSelectionEnabled: false,
       });
+    });
+  });
+
+  describe('cleanup', () => {
+    beforeEach(async () => {
+      wrapper = await createWrapper();
+    });
+
+    it('removes window resize event listener on destroy', () => {
+      const removeEventListenerSpy = jest.spyOn(window, 'removeEventListener');
+
+      // Handle both Vue 2 (destroy) and Vue 3 (unmount) methods
+      if (wrapper.unmount) {
+        wrapper.unmount();
+      } else {
+        wrapper.destroy();
+      }
+
+      expect(removeEventListenerSpy).toHaveBeenCalledWith('resize', wrapper.vm.onWindowResize);
     });
   });
 });

@@ -5,32 +5,33 @@ module CodeSuggestions
     class Base
       include Gitlab::Utils::StrongMemoize
 
-      def initialize(current_user:, feature_setting_name:, root_namespace: nil)
+      def initialize(current_user:, feature_setting_name:, unit_primitive_name:, root_namespace: nil)
         @current_user = current_user
         @feature_setting_name = feature_setting_name
+        @unit_primitive_name = unit_primitive_name
         @root_namespace = root_namespace
       end
 
       def feature_setting
-        ::Ai::FeatureSetting.find_by_feature(feature_setting_name) ||
-          ::Ai::ModelSelection::NamespaceFeatureSetting.find_or_initialize_by_feature(root_namespace,
-            feature_setting_name)
+        feature_setting_execution.payload
       end
-      strong_memoize_attr :feature_setting
 
       def base_url
-        if namespace_feature_setting?
-          Gitlab::AiGateway.url
-        else
-          feature_setting&.base_url || Gitlab::AiGateway.url
-        end
+        feature_setting&.base_url || ::Gitlab::AiGateway.url
       end
 
       def feature_name
         return :amazon_q_integration if ::Ai::AmazonQ.connected?
-        return :self_hosted_models if self_hosted?
 
         :code_suggestions
+      end
+
+      def unit_primitive_name
+        # We don't need to override this for SHM because this already happens
+        # in UserAuthorizable.allowed_to_use.
+        return :amazon_q_integration if ::Ai::AmazonQ.connected?
+
+        @unit_primitive_name
       end
 
       def licensed_feature
@@ -40,8 +41,6 @@ module CodeSuggestions
       end
 
       def feature_disabled?
-        return false if namespace_feature_setting?
-
         # In case the code suggestions feature is being used via self-hosted models,
         # it can also be disabled completely. In such cases, this check
         # can be used to prevent exposing the feature via UI/API.
@@ -49,18 +48,44 @@ module CodeSuggestions
       end
 
       def self_hosted?
-        return false if namespace_feature_setting?
-
         !!feature_setting&.self_hosted?
+      end
+
+      def vendored?
+        !!feature_setting&.vendored?
+      end
+
+      def default?
+        return true unless feature_setting.present?
+        return false unless vendored?
+        return true if feature_setting.is_a?(Ai::FeatureSetting)
+        return true if ::Feature.disabled?(:instance_level_model_selection, :instance)
+
+        feature_setting.set_to_gitlab_default?
       end
 
       def namespace_feature_setting?
         feature_setting.is_a?(::Ai::ModelSelection::NamespaceFeatureSetting)
       end
 
+      def duo_context_not_found?
+        return false if ::Ai::AmazonQ.connected?
+
+        feature_setting_execution.error?
+      end
+
       private
 
       attr_reader :current_user, :feature_setting_name, :root_namespace
+
+      def feature_setting_execution
+        ::Ai::FeatureSettingSelectionService.new(
+          current_user,
+          feature_setting_name,
+          root_namespace
+        ).execute
+      end
+      strong_memoize_attr :feature_setting_execution
     end
   end
 end

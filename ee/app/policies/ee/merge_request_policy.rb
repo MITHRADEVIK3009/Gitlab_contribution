@@ -16,8 +16,8 @@ module EE
       end
 
       condition(:read_only, scope: :subject) { read_only? }
-      condition(:merge_request_discussion_locked) { @subject.discussion_locked? }
-      condition(:merge_request_project_archived) { @subject.project.archived? }
+      condition(:approval_rules_editable) { approval_rules_editable? }
+      condition(:new_editing_rules) { new_editing_rules? }
 
       condition(:merge_request_group_approver, score: 140) do
         project = @subject.target_project
@@ -53,11 +53,6 @@ module EE
         can?(:read_merge_request, @subject.target_project)
       end
 
-      with_scope :subject
-      condition(:custom_roles_allowed) do
-        subject&.project&.custom_roles_enabled?
-      end
-
       condition(:generate_commit_message_enabled) do
         subject.project.project_setting.duo_features_enabled?
       end
@@ -82,13 +77,21 @@ module EE
       end
 
       def group_access?(protected_branch)
-        protected_branch.approval_project_rules.for_groups(@user.group_members.reporters.select(:source_id)).exists?
+        protected_branch.approval_project_rules.for_groups(
+          @user.group_members.with_at_least_access_level(::Gitlab::Access::PLANNER).select(:source_id)
+        ).exists?
       end
 
-      rule { ~can_override_approvers }.prevent :update_approvers
+      def approval_rules_editable?
+        can?(:update_merge_request) && @subject.approval_rules_editable_by?(@user)
+      end
 
-      rule { can?(:update_merge_request) }.policy do
+      rule { approval_rules_editable }.policy do
         enable :update_approvers
+      end
+
+      rule { ~approval_rules_editable }.policy do
+        prevent :update_approvers
       end
 
       rule { merge_request_group_approver }.policy do
@@ -117,7 +120,7 @@ module EE
 
       rule { approval_rules_licence_enabled }.enable :create_merge_request_approval_rules
 
-      rule { custom_roles_allowed & role_enables_admin_merge_request }.policy do
+      rule { role_enables_admin_merge_request }.policy do
         enable :approve_merge_request
       end
 

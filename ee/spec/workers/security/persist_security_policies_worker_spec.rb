@@ -129,14 +129,55 @@ RSpec.describe Security::PersistSecurityPoliciesWorker, '#perform', feature_cate
         expect(policy_configuration.security_policies.type_pipeline_execution_schedule_policy.count).to be(2)
       end
 
-      it 'calls SyncScanResultPoliciesService' do
-        expect_next_instance_of(
-          Security::SecurityOrchestrationPolicies::SyncScanResultPoliciesService, policy_configuration
-        ) do |service|
-          expect(service).to receive(:execute).with(no_args)
-        end.exactly(IdempotentWorkerHelper::WORKER_EXEC_TIMES)
+      it 'calls CollectPoliciesLimitAuditEventsWorker' do
+        expect(Security::CollectPoliciesLimitAuditEventsWorker).to receive(:perform_async)
+          .with(policy_configuration.id).exactly(IdempotentWorkerHelper::WORKER_EXEC_TIMES)
 
         perform
+      end
+    end
+
+    describe 'CSP usage tracking' do
+      subject(:perform) { described_class.new.perform(policy_configuration.id) }
+
+      context 'when configuration does not belongs to a CSP group' do
+        it_behaves_like 'internal event not tracked'
+      end
+
+      context 'when configuration belongs to a CSP group' do
+        include_context 'with csp group configuration'
+
+        let(:policy_configuration) { csp_security_orchestration_policy_configuration }
+
+        it_behaves_like 'internal event tracking' do
+          let(:category) { described_class }
+          let(:event) { 'sync_csp_configuration' }
+          let(:namespace) { csp_group }
+        end
+      end
+    end
+
+    describe 'policy sync state tracking' do
+      include_context 'with policy sync state'
+
+      let(:project_id) { non_existing_record_id }
+      let(:merge_request_id) { non_existing_record_id }
+
+      subject(:perform) { described_class.new.perform(policy_configuration.id) }
+
+      before do
+        state.append_projects([project_id])
+        state.start_merge_request(merge_request_id)
+      end
+
+      it 'resets pending projects' do
+        expect { perform }.to change { state.pending_projects }
+                                .from(contain_exactly(project_id.to_s)).to(be_empty)
+      end
+
+      it 'resets pending project merge requests' do
+        expect { perform }.to change { state.pending_merge_requests }
+                                .from(contain_exactly(merge_request_id.to_s)).to(be_empty)
       end
     end
   end

@@ -2,8 +2,8 @@
 
 module EE
   module SearchService
-    include ::Gitlab::Utils::StrongMemoize
     extend ::Gitlab::Utils::Override
+    SUPPORTED_SEARCH_TYPES = %w[advanced basic zoekt].freeze
 
     # This is a proper method instead of a `delegate` in order to
     # avoid adding unnecessary methods to Search::SnippetService
@@ -24,16 +24,6 @@ module EE
       search_service.search_type
     end
 
-    override :projects
-    def projects
-      return unless params[:project_ids].present? && params[:project_ids].is_a?(String)
-
-      project_ids = params[:project_ids].split(',')
-      the_projects = ::Project.id_in(project_ids)
-      allowed_projects = the_projects.find_all { |p| can?(current_user, :read_project, p) }
-      allowed_projects.presence
-    end
-    strong_memoize_attr :projects
     def use_zoekt?
       search_service.try(:use_zoekt?)
     end
@@ -56,28 +46,22 @@ module EE
 
     override :search_type_errors
     def search_type_errors
-      errors = []
+      return if params[:search_type].nil? || params[:search_type] == 'basic'
 
+      errors = []
       case params[:search_type]
       when 'advanced'
         errors << 'Elasticsearch is not available' unless use_elasticsearch?
       when 'zoekt'
         errors << 'Zoekt is not available' unless use_zoekt?
         errors << 'Zoekt can only be used for blobs' unless scope == 'blobs'
+      else
+        errors << "Search type should be one of these: #{SUPPORTED_SEARCH_TYPES.join(', ')}"
       end
 
       return if errors.empty?
 
       errors.join(', ')
-    end
-
-    private
-
-    override :search_service
-    def search_service
-      return super unless projects
-
-      @search_service ||= ::Search::ProjectService.new(current_user, projects, params) # rubocop: disable Gitlab/ModuleWithInstanceVariables
     end
   end
 end

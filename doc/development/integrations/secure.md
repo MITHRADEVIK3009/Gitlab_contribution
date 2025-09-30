@@ -296,7 +296,7 @@ help integrators set its fields.
 The format is extensively described in the documentation of
 [SAST](../../user/application_security/sast/_index.md#download-a-sast-report),
 [DAST](../../user/application_security/dast/browser/_index.md),
-[Dependency Scanning](../../user/application_security/dependency_scanning/_index.md#output),
+[Dependency Scanning](../../user/application_security/dependency_scanning/_index.md#understanding-the-results),
 and [Container Scanning](../../user/application_security/container_scanning/_index.md#reports-json-format)
 
 You can find the schemas for these scanners here:
@@ -377,8 +377,6 @@ Content is invalid
 This field specifies which [Security Report Schemas](https://gitlab.com/gitlab-org/security-products/security-report-schemas) version you are using. For information about the versions to use, see [releases](https://gitlab.com/gitlab-org/security-products/security-report-schemas/-/releases).
 
 GitLab validates your report against the version of the schema specified by this value.
-The versions supported by GitLab can be found in
-[`gitlab/ee/lib/ee/gitlab/ci/parsers/security/validators/schemas`](https://gitlab.com/gitlab-org/gitlab/-/tree/master/ee/lib/ee/gitlab/ci/parsers/security/validators/schemas).
 
 #### Vulnerabilities
 

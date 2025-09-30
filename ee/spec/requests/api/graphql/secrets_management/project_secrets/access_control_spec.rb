@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'project secrets', :gitlab_secrets_manager, feature_category: :secrets_management do
+RSpec.describe 'project secrets', :gitlab_secrets_manager, :freeze_time, feature_category: :secrets_management do
   include GraphqlHelpers
 
   before do
@@ -11,12 +11,23 @@ RSpec.describe 'project secrets', :gitlab_secrets_manager, feature_category: :se
 
   let_it_be_with_reload(:project) { create(:project) }
   let_it_be(:current_user) { create(:user) }
+  let(:error_message) do
+    "The resource that you are attempting to access does not exist or you don't have permission to perform this action"
+  end
 
   let(:list_query) do
     graphql_query_for(
       'projectSecrets',
       { project_path: project.full_path },
       "nodes { #{all_graphql_fields_for('ProjectSecret', max_depth: 2)} }"
+    )
+  end
+
+  let(:list_query_via_edges) do
+    graphql_query_for(
+      'projectSecrets',
+      { project_path: project.full_path },
+      "edges { node { #{all_graphql_fields_for('ProjectSecret', max_depth: 2)} } }"
     )
   end
 
@@ -54,19 +65,20 @@ RSpec.describe 'project secrets', :gitlab_secrets_manager, feature_category: :se
     it_behaves_like 'a query that returns a top-level access error'
   end
 
-  context 'when current user is not the project owner' do
-    before_all do
-      project.add_maintainer(current_user)
-    end
+  context 'when current user is maintainer but has no policies in OpenBao' do
+    let(:current_user) { create(:user, maintainer_of: project) }
 
     before do
       post_graphql(list_query, current_user: current_user)
     end
 
-    it_behaves_like 'a query that returns a top-level access error'
+    it 'returns permission error from Openbao' do
+      expect(graphql_errors).to be_present
+      expect(graphql_errors.first['message']).to include("permission denied")
+    end
   end
 
-  context 'when current user is not the project owner and attempts to fetch a secret' do
+  context 'when current user maintainer, no policies in OpenBao attempts to fetch a secret' do
     before_all do
       project.add_maintainer(current_user)
     end
@@ -75,7 +87,11 @@ RSpec.describe 'project secrets', :gitlab_secrets_manager, feature_category: :se
       get_graphql(read_query, current_user: current_user)
     end
 
-    it_behaves_like 'a query that returns a top-level access error'
+    it 'returns permission error from Openbao' do
+      expect(response).to have_gitlab_http_status(:error)
+      expect(graphql_errors).to be_present
+      expect(graphql_errors.first['message']).to include("permission denied")
+    end
   end
 
   context 'when current user is the project owner' do
@@ -91,7 +107,8 @@ RSpec.describe 'project secrets', :gitlab_secrets_manager, feature_category: :se
         description: 'test description 1',
         branch: 'dev-branch-*',
         environment: 'review/*',
-        value: 'test value 1'
+        value: 'test value 1',
+        rotation_interval_days: 30
       )
     end
 
@@ -103,42 +120,44 @@ RSpec.describe 'project secrets', :gitlab_secrets_manager, feature_category: :se
         description: 'test description 2',
         branch: 'master',
         environment: 'production',
-        value: 'test value 2'
+        value: 'test value 2',
+        rotation_interval_days: 60
       )
     end
 
     context 'and the project secrets manager is not active' do
       before do
-        secrets_manager.disable!
+        secrets_manager.destroy!
         post_graphql(list_query, current_user: current_user)
       end
 
       it 'returns a top-level error' do
         expect(graphql_errors).to be_present
         error_messages = graphql_errors.pluck('message')
-        expect(error_messages).to match_array(['Project secrets manager is not active'])
+        expect(error_messages).to match_array([error_message])
       end
     end
 
     context 'and the project secrets manager is not active and attempts to fetch a secret' do
       before do
-        secrets_manager.disable!
+        secrets_manager.destroy!
         get_graphql(read_query, current_user: current_user)
       end
 
       it 'returns a top-level error' do
         expect(graphql_errors).to be_present
         error_messages = graphql_errors.pluck('message')
-        expect(error_messages).to match_array(['Project secrets manager is not active'])
+        expect(error_messages).to match_array([error_message])
       end
     end
 
     context 'and the project secrets manager is active' do
-      before do
+      it 'returns the list of project secrets via nodes' do
         post_graphql(list_query, current_user: current_user)
-      end
 
-      it 'returns the list of project secrets' do
+        rotation_info_1 = secret_rotation_info_for_project_secret(project, secret_1.name)
+        rotation_info_2 = secret_rotation_info_for_project_secret(project, secret_2.name)
+
         expect(graphql_data_at(:project_secrets, :nodes))
           .to contain_exactly(
             a_graphql_entity_for(
@@ -146,16 +165,94 @@ RSpec.describe 'project secrets', :gitlab_secrets_manager, feature_category: :se
               name: secret_1.name,
               description: secret_1.description,
               branch: secret_1.branch,
-              environment: secret_1.environment
+              environment: secret_1.environment,
+              metadata_version: 1,
+              rotation_info: a_graphql_entity_for(
+                rotation_interval_days: rotation_info_1.rotation_interval_days,
+                status: SecretsManagement::SecretRotationInfo::STATUSES[:ok],
+                updated_at: rotation_info_1.updated_at.iso8601,
+                created_at: rotation_info_1.created_at.iso8601
+              )
             ),
             a_graphql_entity_for(
               project: a_graphql_entity_for(project),
               name: secret_2.name,
               description: secret_2.description,
               branch: secret_2.branch,
-              environment: secret_2.environment
+              environment: secret_2.environment,
+              metadata_version: 1,
+              rotation_info: a_graphql_entity_for(
+                rotation_interval_days: rotation_info_2.rotation_interval_days,
+                status: SecretsManagement::SecretRotationInfo::STATUSES[:ok],
+                updated_at: rotation_info_2.updated_at.iso8601,
+                created_at: rotation_info_2.created_at.iso8601
+              )
             )
           )
+      end
+
+      it 'returns the list of project secrets via edges' do
+        post_graphql(list_query_via_edges, current_user: current_user)
+
+        rotation_info_1 = secret_rotation_info_for_project_secret(project, secret_1.name)
+        rotation_info_2 = secret_rotation_info_for_project_secret(project, secret_2.name)
+
+        expect(graphql_data_at(:project_secrets, :edges))
+          .to contain_exactly(
+            a_graphql_entity_for(
+              node: a_graphql_entity_for(
+                project: a_graphql_entity_for(project),
+                name: secret_1.name,
+                description: secret_1.description,
+                branch: secret_1.branch,
+                environment: secret_1.environment,
+                metadata_version: 1,
+                rotation_info: a_graphql_entity_for(
+                  rotation_interval_days: rotation_info_1.rotation_interval_days,
+                  status: SecretsManagement::SecretRotationInfo::STATUSES[:ok],
+                  updated_at: rotation_info_1.updated_at.iso8601,
+                  created_at: rotation_info_1.created_at.iso8601
+                )
+              )
+            ),
+            a_graphql_entity_for(
+              node: a_graphql_entity_for(
+                project: a_graphql_entity_for(project),
+                name: secret_2.name,
+                description: secret_2.description,
+                branch: secret_2.branch,
+                environment: secret_2.environment,
+                metadata_version: 1,
+                rotation_info: a_graphql_entity_for(
+                  rotation_interval_days: rotation_info_2.rotation_interval_days,
+                  status: SecretsManagement::SecretRotationInfo::STATUSES[:ok],
+                  updated_at: rotation_info_2.updated_at.iso8601,
+                  created_at: rotation_info_2.created_at.iso8601
+                )
+              )
+            )
+          )
+      end
+
+      it 'avoids N+1 queries' do
+        control_count = ActiveRecord::QueryRecorder.new do
+          post_graphql(list_query, current_user: current_user)
+        end
+
+        create_project_secret(
+          user: current_user,
+          project: project,
+          name: 'MY_SECRET_3',
+          description: 'test description 3',
+          branch: 'master',
+          environment: 'production',
+          value: 'test value 3',
+          rotation_interval_days: 70
+        )
+
+        expect do
+          post_graphql(list_query, current_user: current_user)
+        end.not_to exceed_query_limit(control_count)
       end
 
       context 'and we can fetch secrets' do
@@ -164,6 +261,8 @@ RSpec.describe 'project secrets', :gitlab_secrets_manager, feature_category: :se
         end
 
         it 'returns a secret' do
+          rotation_info = secret_rotation_info_for_project_secret(project, secret_1.name)
+
           expect(graphql_data_at(:project_secret))
             .to match(
               a_graphql_entity_for(
@@ -171,7 +270,14 @@ RSpec.describe 'project secrets', :gitlab_secrets_manager, feature_category: :se
                 name: secret_1.name,
                 description: secret_1.description,
                 branch: secret_1.branch,
-                environment: secret_1.environment
+                environment: secret_1.environment,
+                metadata_version: 1,
+                rotation_info: a_graphql_entity_for(
+                  rotation_interval_days: rotation_info.rotation_interval_days,
+                  status: SecretsManagement::SecretRotationInfo::STATUSES[:ok],
+                  updated_at: rotation_info.updated_at.iso8601,
+                  created_at: rotation_info.created_at.iso8601
+                )
               )
             )
         end

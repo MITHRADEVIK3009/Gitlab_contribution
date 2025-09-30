@@ -47,6 +47,27 @@ FactoryBot.define do
       end
     end
 
+    transient do
+      bypass_access_token_ids { [] }
+      bypass_service_account_ids { [] }
+    end
+
+    after(:build) do |policy, evaluator|
+      next if evaluator.bypass_access_token_ids.blank?
+
+      policy.content ||= {}
+      policy.content[:bypass_settings] ||= {}
+      policy.content[:bypass_settings][:access_tokens] = evaluator.bypass_access_token_ids.map do |token_id|
+        { id: token_id }
+      end
+
+      next if evaluator.bypass_service_account_ids.blank?
+
+      policy.content[:bypass_settings] ||= {}
+      policy.content[:bypass_settings][:service_accounts] = evaluator
+        .bypass_service_account_ids.map { |service_account_id| { id: service_account_id } }
+    end
+
     trait :deleted do
       policy_index { -1 }
     end
@@ -83,11 +104,43 @@ FactoryBot.define do
       end
     end
 
+    trait :enforcement_type_warn do
+      content do
+        { enforcement_type: 'warn' }
+      end
+    end
+
     trait :with_approval_settings do
       content { { approval_settings: { prevent_approval_by_author: true } } }
     end
 
-    trait :approval_policy
+    trait :approval_policy do
+      transient do
+        approval_policy_rules_data do
+          [
+            {
+              type: :scan_finding,
+              content: {
+                type: 'scan_finding',
+                branches: [],
+                scanners: %w[container_scanning],
+                vulnerabilities_allowed: 0,
+                severity_levels: %w[critical],
+                vulnerability_states: %w[detected]
+              }
+            }
+          ]
+        end
+      end
+
+      after(:create) do |policy, evaluator|
+        evaluator.approval_policy_rules_data.each_with_index do |rule_data, idx|
+          create(:approval_policy_rule, rule_data[:type], security_policy: policy, rule_index: idx,
+            content: rule_data[:content])
+        end
+      end
+    end
+
     trait :scan_execution_policy do
       type { Security::Policy.types[:scan_execution_policy] }
       content { { actions: [{ scan: 'secret_detection' }], skip_ci: { allowed: true } } }
@@ -368,7 +421,7 @@ FactoryBot.define do
 
   factory :approval_policy,
     class: Struct.new(:name, :description, :enabled, :actions, :rules, :approval_settings, :policy_scope,
-      :fallback_behavior, :metadata, :policy_tuning) do
+      :fallback_behavior, :metadata, :policy_tuning, :bypass_settings) do
     skip_create
 
     initialize_with do
@@ -382,9 +435,10 @@ FactoryBot.define do
       fallback_behavior = attributes[:fallback_behavior]
       policy_tuning = attributes[:policy_tuning]
       metadata = attributes[:metadata]
+      bypass_settings = attributes[:bypass_settings]
 
       new(name, description, enabled, actions, rules, approval_settings, policy_scope, fallback_behavior, metadata,
-        policy_tuning).to_h
+        policy_tuning, bypass_settings).to_h
     end
 
     transient do
@@ -416,6 +470,7 @@ FactoryBot.define do
     policy_scope { {} }
     fallback_behavior { {} }
     policy_tuning { {} }
+    bypass_settings { {} }
 
     trait :license_finding do
       rules do

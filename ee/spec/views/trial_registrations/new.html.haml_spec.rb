@@ -16,6 +16,7 @@ RSpec.describe 'trial_registrations/new', feature_category: :acquisition do
     allow(view).to receive(:resource_name).and_return(:user)
     allow(view).to receive(:preregistration_tracking_label).and_return('trial_registration')
     view.lookup_context.prefixes << 'devise/registrations'
+    assign(:trial_duration, 30)
   end
 
   subject { render && rendered }
@@ -41,8 +42,18 @@ RSpec.describe 'trial_registrations/new', feature_category: :acquisition do
     it { is_expected.to have_content(s_('InProductMarketing|Want to host GitLab on your servers?')) }
 
     it 'has start self-managed link' do
-      is_expected
-        .to have_link(s_('InProductMarketing|Start with Self-Managed'), href: about_trial_url(hosted: 'self-managed'))
+      href = promo_url(path: '/free-trial', query: { hosted: 'self-managed' })
+      is_expected.to have_link(s_('InProductMarketing|Start with Self-Managed'), href: href)
+    end
+
+    it 'has dark mode support for trusted logos' do
+      is_expected.to have_css("[data-testid='trusted-logos'].dark\\:gl-invert")
+    end
+
+    it 'renders trusted by logos with proper alt and title' do
+      TrialRegistrationsHelper::TRUSTED_BY_LOGOS.each do |logo|
+        is_expected.to have_css("img[alt='#{logo[:alt]}'][title='#{logo[:title]}']")
+      end
     end
   end
 

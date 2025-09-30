@@ -1,0 +1,41 @@
+query workItemMetadataEE($fullPath: ID!) {
+  namespace(fullPath: $fullPath) {
+    id
+    licensedFeatures {
+      hasIssueWeightsFeature
+      hasIterationsFeature
+      hasOkrsFeature
+      hasSubepicsFeature
+      hasIssuableHealthStatusFeature
+      hasEpicsFeature
+      hasScopedLabelsFeature
+      hasQualityManagementFeature
+      hasLinkedItemsEpicsFeature
+      hasIssueDateFilterFeature
+      hasWorkItemStatusFeature
+    }
+    linkPaths {
+      issuesList
+      contributionGuidePath
+      epicsList
+      groupIssues
+      labelsFetch
+      labelsManage
+      newProject
+      register
+      reportAbuse
+      signIn
+      issuesSettings
+      userExportEmail
+      emailsHelpPagePath
+      markdownHelpPath
+      quickActionsHelpPath
+      ... on ProjectNamespaceLinks {
+        newWorkItemEmailAddress
+      }
+    }
+    userPermissions {
+      createWorkItem
+    }
+  }
+}

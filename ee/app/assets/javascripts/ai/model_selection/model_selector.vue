@@ -1,12 +1,16 @@
 <script>
 import { s__, sprintf } from '~/locale';
 import { createAlert } from '~/alert';
+import GitlabDefaultModelModal from 'ee/ai/model_selection/gitlab_default_model_modal.vue';
 import ModelSelectDropdown from '../shared/feature_settings/model_select_dropdown.vue';
 import updateAiNamespaceFeatureSettingsMutation from './graphql/update_ai_namespace_feature_settings.mutation.graphql';
+import getAiNamespaceFeatureSettingsQuery from './graphql/get_ai_namepace_feature_settings.query.graphql';
+import { GITLAB_DEFAULT_MODEL, SUPPRESS_DEFAULT_MODEL_MODAL_KEY } from './constants';
 
 export default {
   name: 'ModelSelector',
   components: {
+    GitlabDefaultModelModal,
     ModelSelectDropdown,
   },
   inject: ['groupId'],
@@ -15,39 +19,54 @@ export default {
       type: Object,
       required: true,
     },
+    batchUpdateIsSaving: {
+      type: Boolean,
+      required: true,
+    },
   },
   data() {
-    const { selectableModels, selectedModel } = this.aiFeatureSetting;
-
     return {
-      selectableModels,
-      selectedModel: selectedModel?.ref || '',
       isSaving: false,
     };
   },
   computed: {
+    selectedModel() {
+      return this.aiFeatureSetting.selectedModel?.ref || GITLAB_DEFAULT_MODEL;
+    },
+    defaultModelOption() {
+      const text = sprintf(s__('AdminAIPoweredFeatures|GitLab default model %{defaultModel}'), {
+        defaultModel: `(${this.aiFeatureSetting.defaultModel?.name})` || '',
+      });
+
+      return { value: GITLAB_DEFAULT_MODEL, text };
+    },
     listItems() {
-      const modelOptions = this.selectableModels.map(({ ref, name }) => ({
+      const modelOptions = this.aiFeatureSetting.selectableModels.map(({ ref, name }) => ({
         value: ref,
         text: name,
       }));
 
-      const defaultModelOption = {
-        value: '', // the GitLab Default model is represented by an empty string
-        text: s__('AdminAIPoweredFeatures|GitLab Default'),
-      };
-
-      return [...modelOptions, defaultModelOption];
+      return [...modelOptions, this.defaultModelOption];
     },
     selectedOption() {
       return this.listItems.find(({ value }) => value === this.selectedModel);
     },
-    dropdownToggleText() {
-      return this.selectedOption?.text;
-    },
   },
   methods: {
-    async onSelect(option) {
+    checkShowModal() {
+      return localStorage.getItem(SUPPRESS_DEFAULT_MODEL_MODAL_KEY) !== 'true';
+    },
+    onSelect(option) {
+      const showModal = this.checkShowModal();
+
+      if (option === GITLAB_DEFAULT_MODEL && showModal) {
+        this.$refs.defaultModelModal.showModal();
+        return;
+      }
+
+      this.onUpdate(option);
+    },
+    async onUpdate(option) {
       this.isSaving = true;
 
       try {
@@ -60,6 +79,9 @@ export default {
               offeredModelRef: option,
             },
           },
+          refetchQueries: [
+            { query: getAiNamespaceFeatureSettingsQuery, variables: { groupId: this.groupId } },
+          ],
         });
 
         if (data) {
@@ -69,7 +91,6 @@ export default {
             throw new Error(errors[0]);
           }
 
-          this.selectedModel = option;
           this.$toast.show(this.successMessage(this.aiFeatureSetting));
         }
       } catch (error) {
@@ -100,11 +121,13 @@ export default {
 };
 </script>
 <template>
-  <model-select-dropdown
-    :selected-option="selectedOption"
-    :items="listItems"
-    :dropdown-toggle-text="dropdownToggleText"
-    :is-loading="isSaving"
-    @select="onSelect"
-  />
+  <div>
+    <gitlab-default-model-modal ref="defaultModelModal" @confirm-submit="onUpdate" />
+    <model-select-dropdown
+      :selected-option="selectedOption"
+      :items="listItems"
+      :is-loading="isSaving || batchUpdateIsSaving"
+      @select="onSelect"
+    />
+  </div>
 </template>

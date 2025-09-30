@@ -37,7 +37,7 @@ RSpec.describe WorkItems::Statuses::Custom::Lifecycle, feature_category: :team_p
     it { is_expected.to be_valid }
     it { is_expected.to validate_presence_of(:namespace) }
     it { is_expected.to validate_presence_of(:name) }
-    it { is_expected.to validate_length_of(:name).is_at_most(255) }
+    it { is_expected.to validate_length_of(:name).is_at_most(64) }
     it { is_expected.to validate_presence_of(:default_open_status) }
     it { is_expected.to validate_presence_of(:default_closed_status) }
     it { is_expected.to validate_presence_of(:default_duplicate_status) }
@@ -114,7 +114,7 @@ RSpec.describe WorkItems::Statuses::Custom::Lifecycle, feature_category: :team_p
           )
 
           expect(custom_lifecycle).to be_invalid
-          expect(custom_lifecycle.errors[:default_closed_status]).to include(/must be of category done or cancelled/)
+          expect(custom_lifecycle.errors[:default_closed_status]).to include(/must be of category done or canceled/)
         end
 
         it 'is invalid when default_duplicate_status has wrong category' do
@@ -126,7 +126,7 @@ RSpec.describe WorkItems::Statuses::Custom::Lifecycle, feature_category: :team_p
           )
 
           expect(custom_lifecycle).to be_invalid
-          expect(custom_lifecycle.errors[:default_duplicate_status]).to include(/must be of category done or cancelled/)
+          expect(custom_lifecycle.errors[:default_duplicate_status]).to include(/must be of category done or canceled/)
         end
       end
     end
@@ -203,7 +203,7 @@ RSpec.describe WorkItems::Statuses::Custom::Lifecycle, feature_category: :team_p
         duplicate_status.name
       ])
 
-      expect(ordered_statuses.map(&:category)).to eq(%w[to_do in_progress in_progress done cancelled])
+      expect(ordered_statuses.map(&:category)).to eq(%w[to_do in_progress in_progress done canceled])
     end
   end
 
@@ -224,6 +224,81 @@ RSpec.describe WorkItems::Statuses::Custom::Lifecycle, feature_category: :team_p
   describe '#default_statuses' do
     it 'returns an array of default statuses' do
       expect(custom_lifecycle.default_statuses).to contain_exactly(open_status, closed_status, duplicate_status)
+    end
+  end
+
+  describe '#default_status_for_work_item' do
+    subject(:default_status) { custom_lifecycle.default_status_for_work_item(work_item) }
+
+    context 'for open work item' do
+      let(:work_item) { build(:work_item, :opened) }
+
+      it 'returns correct status' do
+        is_expected.to eq(custom_lifecycle.default_open_status)
+      end
+    end
+
+    context 'for duplicated work item' do
+      let(:work_item) { build(:work_item, :closed, duplicated_to_id: 1) }
+
+      it 'returns correct status' do
+        is_expected.to eq(custom_lifecycle.default_duplicate_status)
+      end
+    end
+
+    context 'for closed work item' do
+      let(:work_item) { build(:work_item, :closed) }
+
+      it 'returns correct status' do
+        is_expected.to eq(custom_lifecycle.default_closed_status)
+      end
+    end
+  end
+
+  describe '#status_counts' do
+    before do
+      custom_lifecycle.save!
+    end
+
+    it 'returns status counts with nil values' do
+      status_counts = custom_lifecycle.status_counts
+
+      expect(status_counts.size).to eq(3)
+
+      status_counts.each do |status_count|
+        expect(status_count[:status]).to be_a(WorkItems::Statuses::Custom::Status)
+        expect(status_count[:count]).to be_nil
+      end
+
+      expect(status_counts.pluck(:status)).to contain_exactly(
+        open_status, closed_status, duplicate_status
+      )
+    end
+  end
+
+  describe '#in_use?' do
+    before do
+      stub_licensed_features(work_item_status: true)
+    end
+
+    context 'when lifecycle is associated with a work item type in the namespace' do
+      before do
+        create(:work_item_type_custom_lifecycle,
+          work_item_type: create(:work_item_type, :issue),
+          lifecycle: custom_lifecycle,
+          namespace: namespace
+        )
+      end
+
+      it 'returns true' do
+        expect(custom_lifecycle.in_use?(namespace.id)).to be true
+      end
+    end
+
+    context 'when lifecycle is not associated with any work item type in the namespace' do
+      it 'returns false' do
+        expect(custom_lifecycle.in_use?(namespace.id)).to be false
+      end
     end
   end
 end

@@ -75,9 +75,94 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
     end
   end
 
+  describe '.has_self_hosted_ai_gateway?' do
+    subject(:has_self_hosted_ai_gateway) { described_class.has_self_hosted_ai_gateway? }
+
+    context 'when AI Gateway url is set' do
+      before do
+        ai_setting.update!(ai_gateway_url: url)
+      end
+
+      it { is_expected.to be(true) }
+    end
+
+    context  'when AI Gateway url is not set' do
+      before do
+        ai_setting.update!(ai_gateway_url: nil)
+      end
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when AI Gateway url is nil' do
+      let(:ai_setting) { nil }
+
+      it { is_expected.to be(false) }
+    end
+  end
+
+  describe '.access_token_url' do
+    before do
+      stub_env('AI_GATEWAY_URL', 'http://local-aigw:5052')
+      allow(::CloudConnector::Config).to receive(:base_url).and_return(url)
+    end
+
+    let(:cloud_connector_auth_full_url) { "#{url}/auth/v1/code/user_access_token" }
+    let(:self_hosted_auth_full_url) { "http://local-aigw:5052/v1/code/user_access_token" }
+
+    context 'when no code_completions_feature_setting is provided' do
+      it 'returns the cloud connector auth url' do
+        expect(described_class.access_token_url(nil)).to eq(self_hosted_auth_full_url)
+      end
+    end
+
+    context 'when code_completions_feature_setting is not vendored' do
+      it 'returns the self hosted auth url' do
+        feature_setting = create(:ai_feature_setting, :code_completions, provider: :self_hosted)
+
+        expect(described_class.access_token_url(feature_setting)).to eq(self_hosted_auth_full_url)
+      end
+    end
+
+    context 'when code_completions_feature_setting is vendored' do
+      it 'returns the cloud connector auth url' do
+        feature_setting = create(:ai_feature_setting, :code_completions, provider: :vendored)
+
+        expect(described_class.access_token_url(feature_setting)).to eq(cloud_connector_auth_full_url)
+      end
+    end
+  end
+
+  describe '.cloud_connector_auth_url' do
+    before do
+      stub_env('AI_GATEWAY_URL', 'http://local-aigw:5052')
+      allow(::CloudConnector::Config).to receive(:base_url).and_return(url)
+    end
+
+    it 'returns the cloud connector auth url' do
+      expect(described_class.cloud_connector_auth_url).to eq("#{url}/auth")
+    end
+  end
+
   describe '.push_feature_flag', :request_store do
     before do
       allow(::Feature).to receive(:enabled?).and_return(true)
+    end
+
+    context 'when expanded_ai_logging feature flag on self-managed instance' do
+      it 'does not push the feature flag' do
+        described_class.push_feature_flag('expanded_ai_logging')
+
+        expect(described_class.enabled_feature_flags).to be_empty
+      end
+    end
+
+    context 'when expanded_ai_logging feature flag on GitLab.com', :saas do
+      it 'pushes the feature flag' do
+        described_class.push_feature_flag('expanded_ai_logging')
+
+        expect(described_class.enabled_feature_flags).to contain_exactly('expanded_ai_logging')
+      end
     end
 
     it 'push feature flag' do
@@ -86,6 +171,34 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
       described_class.push_feature_flag("feature_c")
 
       expect(described_class.enabled_feature_flags).to match_array(%w[feature_a feature_b feature_c])
+    end
+  end
+
+  describe '.expanded_ai_logging_on_self_managed?' do
+    subject { described_class.expanded_ai_logging_on_self_managed?(feature_name) }
+
+    context 'when feature name is expanded_ai_logging' do
+      let(:feature_name) { :expanded_ai_logging }
+
+      context 'when instance is self-managed' do
+        it { is_expected.to be true }
+      end
+
+      context 'when instance is GitLab.com', :saas do
+        it { is_expected.to be false }
+      end
+    end
+
+    context 'when feature name is not expanded_ai_logging' do
+      let(:feature_name) { :some_other_feature }
+
+      context 'when instance is self-managed' do
+        it { is_expected.to be false }
+      end
+
+      context 'when instance is GitLab.com', :saas do
+        it { is_expected.to be false }
+      end
     end
   end
 
@@ -98,8 +211,8 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
   describe '.headers', :request_store do
     let(:user) { build(:user, id: 1) }
     let(:token) { 'instance token' }
-    let(:service_name) { :test }
-    let(:service) { instance_double(CloudConnector::BaseAvailableServiceData, name: service_name) }
+    let(:ai_feature) { :test_feature }
+    let(:unit_primitive_name) { :test_feature_up }
     let(:agent) { nil }
     let(:lsp_version) { nil }
     let(:standard_context) { instance_double(::Gitlab::Tracking::StandardContext) }
@@ -107,12 +220,13 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
     let(:is_team_member) { false }
     let(:cloud_connector_headers) do
       {
-        'X-Gitlab-Host-Name' => 'hostname',
-        'X-Gitlab-Instance-Id' => 'ABCDEF',
-        'X-Gitlab-Global-User-Id' => '123ABC',
-        'X-Gitlab-Realm' => 'self-managed',
-        'X-Gitlab-Version' => '17.1.0',
-        'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => namespace_ids.join(',')
+        'x-gitlab-host-name' => 'hostname',
+        'x-gitlab-instance-id' => 'ABCDEF',
+        'x-gitlab-global-user-id' => '123ABC',
+        'x-gitlab-user-id' => '123',
+        'x-gitlab-realm' => 'self-managed',
+        'x-gitlab-bersion' => '17.1.0',
+        'x-gitlab-feature-enabled-by-namespace-ids' => namespace_ids.join(',')
       }
     end
 
@@ -120,8 +234,8 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
       {
         'X-Gitlab-Authentication-Type' => 'oidc',
         'Authorization' => "Bearer #{token}",
-        'X-Gitlab-Feature-Enablement-Type' => enablement_type,
-        'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => namespace_ids.join(','),
+        'x-gitlab-feature-enablement-type' => enablement_type,
+        'x-gitlab-feature-enabled-by-namespace-ids' => namespace_ids.join(','),
         'Content-Type' => 'application/json',
         'X-Gitlab-Is-Team-Member' => is_team_member.to_s,
         'X-Request-ID' => an_instance_of(String),
@@ -135,15 +249,24 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
       }.merge(cloud_connector_headers)
     end
 
-    subject(:headers) { described_class.headers(user: user, service: service, agent: agent, lsp_version: lsp_version) }
+    subject(:headers) do
+      described_class.headers(
+        user: user, unit_primitive_name: unit_primitive_name, ai_feature_name: ai_feature,
+        agent: agent, lsp_version: lsp_version
+      )
+    end
 
     before do
       allow_next_instance_of(::Ai::Setting) do |setting|
         allow(setting).to receive(:enabled_instance_verbose_ai_logs).and_return(enabled_instance_verbose_ai_logs)
       end
 
-      allow(service).to receive(:access_token).with(user).and_return(token)
-      allow(user).to receive(:allowed_to_use).with(service_name).and_return(auth_response)
+      allow(::CloudConnector::Tokens).to receive(:get)
+        .with(unit_primitive: unit_primitive_name, resource: user)
+        .and_return(token)
+      allow(user).to receive(:allowed_to_use)
+        .with(ai_feature, unit_primitive_name: unit_primitive_name)
+        .and_return(auth_response)
       allow(::CloudConnector).to(
         receive(:ai_headers).with(user, namespace_ids: namespace_ids).and_return(cloud_connector_headers)
       )
@@ -157,6 +280,17 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
     end
 
     it { is_expected.to match(expected_headers) }
+
+    context 'when unit_primitive_name supplied as a String, not Symbol' do
+      subject(:headers) do
+        described_class.headers(
+          user: user, unit_primitive_name: unit_primitive_name.to_s, ai_feature_name: ai_feature,
+          agent: agent, lsp_version: lsp_version
+        )
+      end
+
+      it { is_expected.to match(expected_headers) }
+    end
 
     context 'when agent is set' do
       let(:agent) { 'user agent' }
@@ -210,7 +344,7 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
       let(:namespace_ids) { [] }
       let(:enablement_type) { '' }
 
-      it { is_expected.to match(expected_headers.merge('X-Gitlab-Feature-Enabled-By-Namespace-Ids' => '')) }
+      it { is_expected.to match(expected_headers.merge('x-gitlab-feature-enabled-by-namespace-ids' => '')) }
     end
 
     context 'when user is a GitLab team member' do
@@ -222,11 +356,14 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
 
   describe '.public_headers' do
     let(:user) { build(:user, id: 1) }
-    let(:service_name) { :test }
+    let(:ai_feature) { :test_feature }
+    let(:unit_primitive_name) { :test_feature_up }
     let(:enabled_feature_flags) { %w[feature_a feature_b] }
-    let(:ai_headers) { { 'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => '' } }
+    let(:ai_headers) { { 'x-gitlab-feature-enabled-by-namespace-ids' => '' } }
 
-    subject(:public_headers) { described_class.public_headers(user: user, service_name: service_name) }
+    subject(:public_headers) do
+      described_class.public_headers(user: user, ai_feature_name: ai_feature, unit_primitive_name: unit_primitive_name)
+    end
 
     before do
       allow_next_instance_of(::Ai::Setting) do |setting|
@@ -234,7 +371,7 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
       end
 
       allow(user).to receive(:allowed_to_use)
-        .with(service_name)
+        .with(ai_feature, unit_primitive_name: unit_primitive_name)
         .and_return(auth_response)
 
       allow(described_class).to receive(:enabled_feature_flags)
@@ -247,8 +384,8 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
 
     it 'returns headers with enabled feature flags and AI headers' do
       expected_headers = {
-        'X-Gitlab-Feature-Enablement-Type' => enablement_type,
-        'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => '',
+        'x-gitlab-feature-enablement-type' => enablement_type,
+        'x-gitlab-feature-enabled-by-namespace-ids' => '',
         'x-gitlab-enabled-feature-flags' => 'feature_a,feature_b',
         'x-gitlab-enabled-instance-verbose-ai-logs' => 'false'
       }
@@ -261,8 +398,8 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
 
       it 'returns headers with empty feature flags string' do
         expected_headers = {
-          'X-Gitlab-Feature-Enablement-Type' => enablement_type,
-          'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => '',
+          'x-gitlab-feature-enablement-type' => enablement_type,
+          'x-gitlab-feature-enabled-by-namespace-ids' => '',
           'x-gitlab-enabled-feature-flags' => '',
           'x-gitlab-enabled-instance-verbose-ai-logs' => 'false'
         }
@@ -276,8 +413,8 @@ RSpec.describe Gitlab::AiGateway, feature_category: :system_access do
 
       it 'returns headers with unique feature flags' do
         expected_headers = {
-          'X-Gitlab-Feature-Enablement-Type' => enablement_type,
-          'X-Gitlab-Feature-Enabled-By-Namespace-Ids' => '',
+          'x-gitlab-feature-enablement-type' => enablement_type,
+          'x-gitlab-feature-enabled-by-namespace-ids' => '',
           'x-gitlab-enabled-feature-flags' => 'feature_a,feature_b',
           'x-gitlab-enabled-instance-verbose-ai-logs' => 'false'
         }

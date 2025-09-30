@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Project show page', :js, :saas, feature_category: :groups_and_projects do
+RSpec.describe 'Project show page', :with_trial_types, :js, :saas, feature_category: :groups_and_projects do
   let_it_be(:user) { create(:user) }
 
   let(:path) { project_path(project) }
@@ -38,6 +38,16 @@ RSpec.describe 'Project show page', :js, :saas, feature_category: :groups_and_pr
       it 'does not render the tier badge' do
         expect(page).not_to have_selector(tier_badge_selector)
       end
+    end
+  end
+
+  context 'with targeted message' do
+    let_it_be(:group) { create(:group, owners: user) }
+    let_it_be(:project) { create(:project, :repository, namespace: group) }
+    let_it_be(:non_owner) { create(:user) }
+
+    it_behaves_like 'targeted message interactions' do
+      let(:owner) { user }
     end
   end
 end

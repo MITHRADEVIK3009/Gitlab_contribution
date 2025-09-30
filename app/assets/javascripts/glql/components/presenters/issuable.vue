@@ -1,7 +1,7 @@
 <script>
 import { GlLink, GlIntersperse } from '@gitlab/ui';
 import initIssuablePopovers from '~/issuable/popover';
-import { extractGroupOrProject } from '../../utils/common';
+import { extractGroupOrProject, relativeNamespace } from '../../utils/common';
 
 const types = {
   WorkItem: 'issue',
@@ -21,11 +21,6 @@ export default {
       required: true,
       type: Object,
     },
-    displayAsLink: {
-      required: false,
-      default: false,
-      type: Boolean,
-    },
   },
   data() {
     return {
@@ -39,6 +34,11 @@ export default {
       // eslint-disable-next-line no-underscore-dangle
       return types[this.data.__typename];
     },
+    referencePrefix() {
+      const current = extractGroupOrProject();
+
+      return relativeNamespace(current.project || current.group, this.project || this.group);
+    },
   },
   async mounted() {
     await this.$nextTick();
@@ -49,8 +49,8 @@ export default {
 <template>
   <gl-link
     ref="reference"
-    class="gl-text-strong"
-    :class="[`gfm gfm-${type}`, { '!gl-text-link': displayAsLink }]"
+    class="!gl-font-semibold !gl-text-strong hover:!gl-text-link"
+    :class="`gfm gfm-${type}`"
     :data-original="`${project || group}${data.reference}+`"
     :data-reference-type="type"
     :title="data.title"
@@ -61,7 +61,7 @@ export default {
   >
     <gl-intersperse separator="">
       <span>{{ data.title }}</span>
-      <span> ({{ data.reference }}</span>
+      <span> ({{ referencePrefix }}{{ data.reference }}</span>
       <span v-if="data.state === 'closed'"> - {{ __('closed') }}</span>
       <span v-if="data.state === 'merged'"> - {{ __('merged') }}</span>
       <span>)</span>

@@ -20,6 +20,7 @@ module EE
         :elasticsearch_aws_role_arn,
         :elasticsearch_aws_secret_access_key,
         :elasticsearch_aws,
+        :elasticsearch_client_adapter,
         :elasticsearch_client_request_timeout,
         :elasticsearch_indexed_field_length_limit,
         :elasticsearch_indexed_file_size_limit_kb,
@@ -52,11 +53,12 @@ module EE
         :geo_node_allowed_ips,
         :geo_status_timeout,
         :instance_level_ai_beta_features_enabled,
-        :model_prompt_cache_enabled,
         :lock_memberships_to_ldap,
         :lock_memberships_to_saml,
+        :lock_model_prompt_cache_enabled,
         :max_personal_access_token_lifetime,
         :max_ssh_key_lifetime,
+        :model_prompt_cache_enabled,
         :receptive_cluster_agents_enabled,
         :repository_size_limit,
         :search_max_shard_size_gb,
@@ -81,6 +83,8 @@ module EE
         :duo_features_enabled,
         :lock_duo_features_enabled,
         :duo_availability,
+        :duo_remote_flows_enabled,
+        :duo_remote_flows_availability,
         :enabled_expanded_logging,
         # Add all Zoekt settings automatically
         *::Search::Zoekt::Settings.all_settings.keys,
@@ -88,6 +92,8 @@ module EE
         :scan_execution_policies_action_limit,
         :scan_execution_policies_schedule_limit,
         :pipeline_execution_policies_per_configuration_limit,
+        :scan_execution_policies_per_configuration_limit,
+        :vulnerability_management_policies_per_configuration_limit,
         :secret_detection_service_auth_token,
         :secret_detection_service_url,
         :fetch_observability_alerts_from_cloud,
@@ -164,6 +170,7 @@ module EE
           secret_detection_service_url
           virtual_registries_endpoints_api_limit
           disable_invite_members
+          auto_duo_code_review_enabled
         ]
     end
 
@@ -255,7 +262,9 @@ module EE
     end
 
     def sync_purl_types_checkboxes(form)
-      ::Enums::Sbom.purl_types.keys.map do |name|
+      ::Enums::Sbom.purl_types.keys.sort.filter_map do |name|
+        next if ::Enums::Sbom::INTERNAL_PURL_TYPES.include?(name)
+
         checked = @application_setting.package_metadata_purl_types_names.include?(name)
         numeric = ::Enums::Sbom.purl_types[name]
 
@@ -342,7 +351,24 @@ module EE
       end
     end
 
+    def compliance_security_policy_group_id
+      policy_setting.csp_namespace_id
+    end
+
+    def compliance_security_policy_group_locked?
+      policy_setting.csp_namespace_locked?
+    end
+
+    override :custom_admin_roles_available?
+    def custom_admin_roles_available?
+      License.feature_available?(:custom_roles) && ::Feature.enabled?(:custom_admin_roles, :instance)
+    end
+
     private
+
+    def policy_setting
+      Security::PolicySetting.for_organization(::Organizations::Organization.default_organization)
+    end
 
     def identity_verification_attributes
       return [] unless ::Gitlab::Saas.feature_available?(:identity_verification)

@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils';
 import { cloneDeep } from 'lodash';
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
+import VueRouter from 'vue-router';
 import getIssuesQuery from 'ee_else_ce/issues/list/queries/get_issues.query.graphql';
 import getIssuesCountsQuery from 'ee_else_ce/issues/list/queries/get_issues_counts.query.graphql';
 import createMockApollo from 'helpers/mock_apollo_helper';
@@ -13,6 +14,7 @@ import { convertToGraphQLId } from '~/graphql_shared/utils';
 import IssuableList from '~/vue_shared/issuable/list/components/issuable_list_root.vue';
 import IssuesListAppCE from '~/issues/list/components/issues_list_app.vue';
 import { CREATED_DESC } from '~/issues/list/constants';
+import { CUSTOM_FIELDS_TYPE_MULTI_SELECT } from '~/work_items/constants';
 import {
   OPERATORS_IS,
   TOKEN_TYPE_ASSIGNEE,
@@ -52,6 +54,7 @@ describe('EE IssuesListApp component', () => {
   let wrapper;
 
   Vue.use(VueApollo);
+  Vue.use(VueRouter);
 
   const defaultProvide = {
     autocompleteAwardEmojisPath: 'autocomplete/award/emojis/path',
@@ -76,6 +79,7 @@ describe('EE IssuesListApp component', () => {
     hasOkrsFeature: true,
     hasQualityManagementFeature: true,
     hasScopedLabelsFeature: true,
+    hasStatusFeature: true,
     initialEmail: 'email@example.com',
     initialSort: CREATED_DESC,
     isIssueRepositioningDisabled: false,
@@ -90,8 +94,6 @@ describe('EE IssuesListApp component', () => {
     signInPath: 'sign/in/path',
     groupId: '',
     isGroup: false,
-    commentTemplatePaths: [],
-    hasStatusFeature: true,
   };
 
   const defaultQueryResponse = cloneDeep(getIssuesQueryResponse);
@@ -102,10 +104,12 @@ describe('EE IssuesListApp component', () => {
     id: 'gid://gitlab/Epic/1',
   };
   defaultQueryResponse.data.project.issues.nodes[0].status = {
+    category: 'canceled',
     color: '#DD2B0E',
     iconName: 'status-cancelled',
     id: 'gid://gitlab/WorkItems::Statuses::SystemDefined::Status/4',
     name: "Won't do",
+    description: null,
     position: 0,
     __typename: 'WorkItemStatus',
   };
@@ -119,8 +123,8 @@ describe('EE IssuesListApp component', () => {
   const mountComponent = ({
     noStatus = false,
     provide = {},
+    issuesListCreateModal = false,
     okrsMvc = false,
-    workItemStatusFeatureFlag = true,
     issuesQueryResponse = jest.fn().mockResolvedValue(defaultQueryResponse),
     issuesCountsQueryResponse = jest.fn().mockResolvedValue(getIssuesCountsQueryResponse),
     customFieldsQueryHandler = jest.fn().mockResolvedValue(mockNamespaceCustomFieldsResponse),
@@ -137,33 +141,19 @@ describe('EE IssuesListApp component', () => {
       ]),
       provide: {
         glFeatures: {
+          issuesListCreateModal,
           okrsMvc,
-          workItemStatusFeatureFlag,
         },
         ...defaultProvide,
         ...provide,
       },
+      router: new VueRouter({ mode: 'history' }),
       stubs: {
+        CreateWorkItemModal: true,
         NewIssueDropdown: true,
       },
     });
   };
-
-  it.each`
-    namespace    | groupPath       | className
-    ${'project'} | ${''}           | ${'js-issues-list-app'}
-    ${'group'}   | ${'group/path'} | ${'js-issues-group-list-app'}
-  `(
-    'applies the appropriate class name if the list is at a $namespace level',
-    async ({ groupPath, className }) => {
-      wrapper = mountComponent({
-        provide: { groupPath },
-      });
-      await waitForPromises();
-
-      expect(findIssuesListAppCE().attributes('class')).toContain(className);
-    },
-  );
 
   describe('template', () => {
     beforeEach(async () => {
@@ -253,24 +243,10 @@ describe('EE IssuesListApp component', () => {
     });
   });
 
-  describe('custom status token', () => {
-    it('does not render `WorkItemStatusToken` token when the `work_item_status_feature_flag` is off', () => {
-      wrapper = mountComponent({
-        provide: {
-          workItemStatusFeatureFlag: false,
-        },
-      });
-
-      expect(findIssuableList().props('searchTokens')).not.toContain([{ type: TOKEN_TYPE_STATUS }]);
-    });
-  });
-
   describe('custom fields', () => {
     const mockCustomFields = mockNamespaceCustomFieldsResponse.data.namespace.customFields.nodes;
-    const allowedFields = mockCustomFields.filter(
-      (field) =>
-        ['SINGLE_SELECT', 'MULTI_SELECT'].includes(field.fieldType) &&
-        field.workItemTypes.some((type) => type.name === 'Epic'),
+    const allowedFields = mockCustomFields.filter((field) =>
+      ['SINGLE_SELECT', 'MULTI_SELECT'].includes(field.fieldType),
     );
     const customFieldsQueryHandler = jest.fn().mockResolvedValue(mockNamespaceCustomFieldsResponse);
 
@@ -288,7 +264,7 @@ describe('EE IssuesListApp component', () => {
       });
     });
 
-    it('passes custom field tokens to IssuesListApp', () => {
+    it('passes custom field tokens to IssuesListApp and unique field is based on field type', () => {
       const expectedTokens = allowedFields.map((field) => ({
         type: `${TOKEN_TYPE_CUSTOM_FIELD}[${field.id.split('/').pop()}]`,
         title: field.name,
@@ -297,44 +273,56 @@ describe('EE IssuesListApp component', () => {
         fullPath: 'path/to/project',
         token: expect.any(Function),
         operators: OPERATORS_IS,
+        unique: field.fieldType !== CUSTOM_FIELDS_TYPE_MULTI_SELECT,
       }));
 
-      expect(findIssuesListAppCE().props('eeSearchTokens').length).toBe(6);
+      expect(findIssuesListAppCE().props('eeSearchTokens')).toHaveLength(8);
       expect(findIssuesListAppCE().props('eeSearchTokens')[4]).toMatchObject(expectedTokens[0]);
+      expect(findIssuesListAppCE().props('eeSearchTokens')[5]).toMatchObject(expectedTokens[1]);
+      expect(findIssuesListAppCE().props('eeSearchTokens')[6]).toMatchObject(expectedTokens[2]); // Task type only
     });
   });
 
   describe('NewIssueDropdown component', () => {
-    describe('when okrs is enabled', () => {
-      beforeEach(() => {
-        wrapper = mountComponent({
-          provide: { hasOkrsFeature: true },
-          okrsMvc: true,
-        });
-      });
+    it('renders when okrs is enabled', async () => {
+      wrapper = mountComponent({ provide: { hasOkrsFeature: true }, okrsMvc: true });
+      await waitForPromises();
 
-      it('renders', () => {
-        expect(findNewIssueDropdown().exists()).toBe(true);
-      });
+      expect(findNewIssueDropdown().exists()).toBe(true);
     });
 
-    describe('when okrs is disabled', () => {
-      beforeEach(() => {
-        wrapper = mountComponent({
-          provide: { hasOkrsFeature: false },
-          okrsMvc: false,
-        });
-      });
+    it('does not render when okrs is disabled', async () => {
+      wrapper = mountComponent({ provide: { hasOkrsFeature: false }, okrsMvc: false });
+      await waitForPromises();
 
-      it('does not render', () => {
-        expect(findNewIssueDropdown().exists()).toBe(false);
+      expect(findNewIssueDropdown().exists()).toBe(false);
+    });
+
+    it('does not render when group', async () => {
+      wrapper = mountComponent({
+        provide: { hasOkrsFeature: true, isProject: false },
+        okrsMvc: true,
       });
+      await waitForPromises();
+
+      expect(findNewIssueDropdown().exists()).toBe(false);
+    });
+
+    it('does not render when issuesListCreateModal is enabled', async () => {
+      wrapper = mountComponent({
+        issuesListCreateModal: true,
+        provide: { hasOkrsFeature: true },
+        okrsMvc: true,
+      });
+      await waitForPromises();
+
+      expect(findNewIssueDropdown().exists()).toBe(false);
     });
   });
 
   describe('ChildEpicIssueIndicator component', () => {
     it('renders ChildEpicIssueIndicator when there is filtered epic id', async () => {
-      setWindowLocation('http://127.0.0.1:3000/gitlab-org/gitlab-test/-/issues/?&epic_id=1');
+      setWindowLocation('?&epic_id=1');
 
       wrapper = await mountComponent();
 
@@ -344,7 +332,7 @@ describe('EE IssuesListApp component', () => {
     });
 
     it('does not render ChildEpicIssueIndicator when the filtered epic id is not present', async () => {
-      setWindowLocation('http://127.0.0.1:3000/gitlab-org/gitlab-test/-/issues/');
+      setWindowLocation('');
 
       wrapper = await mountComponent();
 
@@ -374,9 +362,9 @@ describe('EE IssuesListApp component', () => {
 
   describe('when searched by epics', () => {
     it.each`
-      context                   | location                                                                | searchedByEpic
-      ${'has epicId'}           | ${'http://127.0.0.1:3000/gitlab-org/gitlab-test/-/issues/?&epic_id=12'} | ${true}
-      ${'does not have epicId'} | ${'http://127.0.0.1:3000/gitlab-org/gitlab-test/-/issues/?&state=open'} | ${false}
+      context                   | location          | searchedByEpic
+      ${'has epicId'}           | ${'?&epic_id=12'} | ${true}
+      ${'does not have epicId'} | ${'?&state=open'} | ${false}
     `(
       'pass `searchedByEpic` as $searchedByEpic to the `IssuesListAppCE` in case URL $context',
       async ({ location, searchedByEpic }) => {
@@ -401,5 +389,38 @@ describe('EE IssuesListApp component', () => {
         expect(findIssuesListAppCE().props('searchedByEpic')).toEqual(searchedByEpic);
       },
     );
+  });
+
+  describe('sort options', () => {
+    describe('when hasStatusFeature and workItemStatusMvc2 FF is true', () => {
+      beforeEach(() => {
+        gon.features = {
+          workItemStatusMvc2: true,
+        };
+      });
+
+      afterEach(() => {
+        gon.features = {
+          workItemStatusMvc2: false,
+        };
+      });
+
+      it('includes status sort options', async () => {
+        wrapper = await mountComponent();
+
+        expect(findIssuableList().props('sortOptions')).toEqual(
+          expect.arrayContaining([
+            {
+              id: 13,
+              sortDirection: {
+                ascending: 'STATUS_ASC',
+                descending: 'STATUS_DESC',
+              },
+              title: 'Status',
+            },
+          ]),
+        );
+      });
+    });
   });
 });

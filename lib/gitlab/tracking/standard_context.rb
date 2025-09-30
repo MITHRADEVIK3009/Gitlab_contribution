@@ -3,8 +3,9 @@
 module Gitlab
   module Tracking
     class StandardContext
-      GITLAB_STANDARD_SCHEMA_URL = 'iglu:com.gitlab/gitlab_standard/jsonschema/1-1-6'
+      GITLAB_STANDARD_SCHEMA_URL = 'iglu:com.gitlab/gitlab_standard/jsonschema/1-1-7'
       GITLAB_RAILS_SOURCE = 'gitlab-rails'
+      GITLAB_REALM_SELF_MANAGED = 'self-managed'
 
       def initialize(
         namespace: nil, project_id: nil, user: nil,
@@ -61,13 +62,14 @@ module Gitlab
           extra: extra,
           user_id: tracked_user_id,
           global_user_id: global_user_id,
+          user_type: tracked_user_type,
           is_gitlab_team_member: gitlab_team_member?(user&.id),
           namespace_id: namespace&.id,
           ultimate_parent_namespace_id: namespace&.root_ancestor&.id,
           project_id: project_id,
           feature_enabled_by_namespace_ids: feature_enabled_by_namespace_ids,
           realm: realm,
-          instance_id: instance_id,
+          instance_id: ::Gitlab::GlobalAnonymousId.instance_id,
           unique_instance_id: Gitlab::GlobalAnonymousId.instance_uuid,
           host_name: Gitlab.config.gitlab.host,
           instance_version: Gitlab.version_info.to_s,
@@ -79,6 +81,12 @@ module Gitlab
         return unless user.is_a? User
 
         Gitlab::CryptoHelper.sha256(user.id)
+      end
+
+      def tracked_user_type
+        return unless user.is_a? User
+
+        user.user_type
       end
 
       def check_argument_type(argument_name, argument_value, allowed_classes)
@@ -101,11 +109,7 @@ module Gitlab
       end
 
       def realm
-        nil
-      end
-
-      def instance_id
-        nil
+        GITLAB_REALM_SELF_MANAGED
       end
     end
   end

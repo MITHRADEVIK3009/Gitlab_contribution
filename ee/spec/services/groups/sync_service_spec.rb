@@ -50,11 +50,38 @@ RSpec.describe Groups::SyncService, feature_category: :system_access do
     end
 
     it 'returns a success response' do
-      expect(sync.success?).to eq(true)
+      expect(sync).to be_success
     end
 
     it 'returns sync stats as payload' do
       expect(sync.payload).to include({ added: 2, removed: 0, updated: 0 })
+    end
+
+    it 'logs an info message' do
+      expect(Gitlab::AppLogger).to receive(:info).with(
+        hash_including(
+          action: :added,
+          user_id: user.id,
+          group_id: top_level_group.id,
+          prior_access_level: nil,
+          new_access_level: ::Gitlab::Access::GUEST,
+          prior_member_role_id: nil,
+          new_member_role_id: nil
+        )
+      )
+
+      expect(Gitlab::AppLogger).to receive(:info).with(
+        hash_including(
+          action: :added,
+          user_id: user.id,
+          group_id: group1.id,
+          prior_access_level: nil,
+          new_access_level: ::Gitlab::Access::DEVELOPER,
+          prior_member_role_id: nil,
+          new_member_role_id: nil
+        )
+      )
+      sync
     end
 
     context 'when a subgroup has no group links' do
@@ -70,6 +97,10 @@ RSpec.describe Groups::SyncService, feature_category: :system_access do
 
           expect(subgroup.members.reload.find_by(user_id: user.id).access_level)
             .to eq(::Gitlab::Access::MAINTAINER)
+        end
+
+        it 'does not log an info message' do
+          expect(Gitlab::AppLogger).not_to receive(:info)
         end
       end
     end
@@ -87,6 +118,42 @@ RSpec.describe Groups::SyncService, feature_category: :system_access do
 
           expect(member.access_level).to eq(::Gitlab::Access::DEVELOPER)
           expect(member.member_role).to eq(member_role)
+        end
+
+        it 'calls update_user_group_member_roles on the new members' do
+          expect_next_instances_of(GroupMember, 2) do |instance|
+            expect(instance).to receive(:update_user_group_member_roles)
+          end
+
+          sync
+        end
+
+        it 'logs an info message' do
+          expect(Gitlab::AppLogger).to receive(:info).with(
+            hash_including(
+              action: :added,
+              user_id: user.id,
+              group_id: top_level_group.id,
+              prior_access_level: nil,
+              new_access_level: ::Gitlab::Access::GUEST,
+              prior_member_role_id: nil,
+              new_member_role_id: nil
+            )
+          )
+
+          expect(Gitlab::AppLogger).to receive(:info).with(
+            hash_including(
+              action: :added,
+              user_id: user.id,
+              group_id: group1.id,
+              prior_access_level: nil,
+              new_access_level: ::Gitlab::Access::DEVELOPER,
+              prior_member_role_id: nil,
+              new_member_role_id: member_role.id
+            )
+          )
+
+          sync
         end
       end
 
@@ -128,6 +195,10 @@ RSpec.describe Groups::SyncService, feature_category: :system_access do
 
           sync
         end
+
+        it 'does not log an info message' do
+          expect(Gitlab::AppLogger).not_to receive(:info)
+        end
       end
 
       context 'with a different access level' do
@@ -149,6 +220,10 @@ RSpec.describe Groups::SyncService, feature_category: :system_access do
 
           it 'returns sync stats as payload' do
             expect(sync.payload).to include({ added: 1, removed: 0, updated: 1 })
+          end
+
+          it 'does not log an info message' do
+            expect(Gitlab::AppLogger).not_to receive(:info)
           end
 
           context 'when member promotion management is enabled' do
@@ -248,6 +323,8 @@ RSpec.describe Groups::SyncService, feature_category: :system_access do
           create(:member_role, namespace: top_level_group, base_access_level: ::Gitlab::Access::GUEST)
         end
 
+        let(:member) { top_level_group.member(user) }
+
         before do
           stub_licensed_features(custom_roles: true)
           top_level_group.add_member(user, ::Gitlab::Access::GUEST, member_role_id: member_role.id)
@@ -256,10 +333,16 @@ RSpec.describe Groups::SyncService, feature_category: :system_access do
         it 'retains the correct access level, but removes the member_role connection' do
           expect(sync.payload).to include({ added: 1, removed: 0, updated: 1 })
 
-          member = top_level_group.member(user)
-
           expect(member.access_level).to eq(::Gitlab::Access::GUEST)
           expect(member.member_role).to eq(nil)
+        end
+
+        it 'updates the user\'s user_group_member_roles' do
+          allow(::Authz::UserGroupMemberRoles::UpdateForGroupWorker).to receive(:perform_async)
+
+          sync.payload
+
+          expect(::Authz::UserGroupMemberRoles::UpdateForGroupWorker).to have_received(:perform_async).with(member.id)
         end
       end
 
@@ -334,6 +417,117 @@ RSpec.describe Groups::SyncService, feature_category: :system_access do
         expect(group1.members.find_by(user_id: user.id).access_level)
           .to eq(::Gitlab::Access::DEVELOPER)
       end
+
+      it 'does not log an info message' do
+        expect(Gitlab::AppLogger).not_to receive(:info)
+      end
+    end
+  end
+
+  shared_examples 'adds users with the configured access level' do
+    it 'adds users with the configured access level' do
+      expect(sync).to be_success
+      expect(sync.payload[:added]).to eq(1)
+
+      expect(group.all_group_members.find_by(user_id: user.id).access_level)
+        .to eq(Gitlab::Access::GUEST)
+    end
+  end
+
+  context 'with BSO (Block Seat Overages) enabled' do
+    let(:group) { create(:group) }
+    let(:group_links) do
+      [
+        create(:saml_group_link, group: group, access_level: Gitlab::Access::GUEST)
+      ]
+    end
+
+    let(:manage_group_ids) { [group.id] }
+
+    subject(:sync) do
+      described_class.new(
+        group, user,
+        group_links: group_links, manage_group_ids: manage_group_ids
+      ).execute
+    end
+
+    before do
+      stub_saas_features(gitlab_com_subscriptions: false)
+      stub_feature_flags(bso_minimal_access_fallback: true)
+      stub_licensed_features(minimal_access_role: true)
+    end
+
+    context 'without available seats' do
+      before do
+        allow(GitlabSubscriptions::MemberManagement::BlockSeatOverages)
+          .to receive_messages(
+            block_seat_overages?: true,
+            seats_available_for?: false
+          )
+      end
+
+      it 'adds the user with MINIMAL_ACCESS instead of the configured access level' do
+        expect(sync).to be_success
+        expect(sync.payload[:added]).to eq(1)
+
+        group_member = group.all_group_members.find_by(user_id: user.id)
+
+        expect(group_member).not_to be_nil, "User should be added to group"
+        expect(group_member.access_level).to eq(Gitlab::Access::MINIMAL_ACCESS)
+      end
+
+      it 'logs BSO adjustment when access level is downgraded' do
+        allow(Gitlab::AppLogger).to receive(:info).and_call_original
+
+        expect(Gitlab::AppLogger).to receive(:info).with(
+          hash_including(
+            message: 'SAML group membership access level adjusted due to BSO seat limits',
+            group_id: group.id,
+            user_id: user.id,
+            requested_access_level: Gitlab::Access::GUEST,
+            adjusted_access_level: Gitlab::Access::MINIMAL_ACCESS
+          )
+        )
+
+        sync
+      end
+    end
+
+    context 'with available seats' do
+      before do
+        allow(GitlabSubscriptions::MemberManagement::BlockSeatOverages)
+          .to receive_messages(
+            block_seat_overages?: true,
+            seats_available_for?: true
+          )
+      end
+
+      it_behaves_like 'adds users with the configured access level'
+
+      it 'does not log BSO adjustment' do
+        expect(Gitlab::AppLogger).not_to receive(:info).with(
+          hash_including(message: 'SAML group membership access level adjusted due to BSO seat limits')
+        )
+
+        sync
+      end
+    end
+
+    context 'when feature flag is disabled' do
+      before do
+        stub_feature_flags(bso_minimal_access_fallback: false)
+      end
+
+      it_behaves_like 'adds users with the configured access level'
+    end
+
+    context 'when BSO is not enabled' do
+      before do
+        allow(GitlabSubscriptions::MemberManagement::BlockSeatOverages)
+          .to receive(:block_seat_overages?).and_return(false)
+      end
+
+      it_behaves_like 'adds users with the configured access level'
     end
   end
 end

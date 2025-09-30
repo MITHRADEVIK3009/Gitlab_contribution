@@ -202,4 +202,348 @@ RSpec.describe GitlabSubscriptions::Duo, feature_category: :"add-on_provisioning
       it { is_expected.to be(false) }
     end
   end
+
+  describe '.active_self_managed_duo_core_pro_or_enterprise?' do
+    let!(:add_on_purchase) do
+      create(
+        :gitlab_subscription_add_on_purchase,
+        namespace: namespace,
+        add_on: add_on,
+        started_at: started_at,
+        expires_on: expires_on
+      )
+    end
+
+    let(:started_at) { 1.day.ago.to_date }
+    let(:expires_on) { 1.year.from_now.to_date }
+    let(:namespace) { nil } # self-managed
+    let(:add_on) { build(:gitlab_subscription_add_on, :duo_core) }
+
+    it { expect(described_class).to be_active_self_managed_duo_core_pro_or_enterprise }
+
+    context 'with Duo Pro' do
+      let(:add_on) { build(:gitlab_subscription_add_on, :duo_pro) }
+
+      it { expect(described_class).to be_active_self_managed_duo_core_pro_or_enterprise }
+    end
+
+    context 'with Duo Enterprise' do
+      let(:add_on) { build(:gitlab_subscription_add_on, :duo_enterprise) }
+
+      it { expect(described_class).to be_active_self_managed_duo_core_pro_or_enterprise }
+    end
+
+    context 'with other add-on' do
+      let(:add_on) { build(:gitlab_subscription_add_on, :duo_amazon_q) }
+
+      it { expect(described_class).not_to be_active_self_managed_duo_core_pro_or_enterprise }
+    end
+
+    context 'with inactive add-on' do
+      let(:started_at) { 1.year.ago.to_date }
+      let(:expires_on) { 1.month.ago.to_date }
+
+      it { expect(described_class).not_to be_active_self_managed_duo_core_pro_or_enterprise }
+    end
+
+    context 'with GitLab.com add-on' do
+      let(:namespace) { build(:namespace) }
+
+      it { expect(described_class).not_to be_active_self_managed_duo_core_pro_or_enterprise }
+    end
+  end
+
+  describe '.active_self_managed_duo_pro_or_enterprise' do
+    subject(:result) { described_class.active_self_managed_duo_pro_or_enterprise }
+
+    let!(:add_on_purchase) do
+      create(
+        :gitlab_subscription_add_on_purchase,
+        namespace: namespace,
+        add_on: add_on,
+        started_at: started_at,
+        expires_on: expires_on
+      )
+    end
+
+    let(:started_at) { 1.day.ago.to_date }
+    let(:expires_on) { 1.year.from_now.to_date }
+    let(:namespace) { nil } # self-managed
+    let(:add_on) { build(:gitlab_subscription_add_on, :duo_pro) }
+
+    it { expect(result).to eq add_on_purchase }
+
+    context 'with Duo Enterprise' do
+      let(:add_on) { build(:gitlab_subscription_add_on, :duo_enterprise) }
+
+      it { expect(result).to eq add_on_purchase }
+    end
+
+    context 'with other add-on' do
+      let(:add_on) { build(:gitlab_subscription_add_on, :duo_core) }
+
+      it { expect(result).not_to eq add_on_purchase }
+    end
+
+    context 'with inactive add-on' do
+      let(:started_at) { 1.year.ago.to_date }
+      let(:expires_on) { 1.month.ago.to_date }
+
+      it { expect(result).not_to eq add_on_purchase }
+    end
+
+    context 'with GitLab.com add-on' do
+      let(:namespace) { build(:namespace) }
+
+      it { expect(result).not_to eq add_on_purchase }
+    end
+  end
+
+  describe '.self_managed_agent_fully_enabled?' do
+    subject { described_class.self_managed_agent_fully_enabled? }
+
+    before do
+      stub_application_setting(duo_features_enabled: duo_default_on)
+      stub_application_setting(lock_duo_feature_enabled: !duo_default_on)
+      stub_application_setting(instance_level_ai_beta_features_enabled: instance_level_ai_beta_features_enabled)
+      ::Ai::Setting.instance.update!(duo_core_features_enabled: duo_core_features_enabled)
+    end
+
+    using RSpec::Parameterized::TableSyntax
+
+    where(:duo_default_on, :instance_level_ai_beta_features_enabled, :duo_core_features_enabled, :expected_result) do
+      true  | true  | true  | true
+      false | true  | true  | false
+      true  | false | true  | false
+      true  | true  | false | false
+    end
+
+    with_them do
+      it { is_expected.to eq(expected_result) }
+    end
+  end
+
+  describe '.self_managed_enabled_without_beta_features?' do
+    subject { described_class.self_managed_enabled_without_beta_features? }
+
+    before do
+      stub_application_setting(duo_features_enabled: duo_default_on)
+      stub_application_setting(lock_duo_feature_enabled: !duo_default_on)
+      stub_application_setting(instance_level_ai_beta_features_enabled: instance_level_ai_beta_features_enabled)
+      ::Ai::Setting.instance.update!(duo_core_features_enabled: duo_core_features_enabled)
+    end
+
+    using RSpec::Parameterized::TableSyntax
+
+    where(:duo_default_on, :instance_level_ai_beta_features_enabled, :duo_core_features_enabled, :expected_result) do
+      true  | false | true  | true
+      true  | true  | true  | false
+      false | false | true  | false
+      true  | false | false | false
+    end
+
+    with_them do
+      it { is_expected.to eq(expected_result) }
+    end
+  end
+
+  describe '.self_managed_only_duo_default_off?' do
+    subject { described_class.self_managed_only_duo_default_off? }
+
+    before do
+      stub_application_setting(duo_features_enabled: duo_default_on)
+      stub_application_setting(lock_duo_feature_enabled: duo_default_on)
+      stub_application_setting(instance_level_ai_beta_features_enabled: instance_level_ai_beta_features_enabled)
+      ::Ai::Setting.instance.update!(duo_core_features_enabled: duo_core_features_enabled)
+    end
+
+    using RSpec::Parameterized::TableSyntax
+
+    where(:duo_default_on, :instance_level_ai_beta_features_enabled, :duo_core_features_enabled, :expected_result) do
+      true  | true  | true  | false
+      false | true  | true  | true
+      false | true  | false | false
+      false | false | true  | false
+    end
+
+    with_them do
+      it { is_expected.to eq(expected_result) }
+    end
+  end
+
+  describe '.self_managed_enabled_without_core?' do
+    subject { described_class.self_managed_enabled_without_core? }
+
+    before do
+      stub_application_setting(duo_features_enabled: duo_default_on)
+      stub_application_setting(lock_duo_feature_enabled: !duo_default_on)
+      stub_application_setting(instance_level_ai_beta_features_enabled: instance_level_ai_beta_features_enabled)
+      ::Ai::Setting.instance.update!(duo_core_features_enabled: duo_core_features_enabled)
+    end
+
+    using RSpec::Parameterized::TableSyntax
+
+    where(:duo_default_on, :instance_level_ai_beta_features_enabled, :duo_core_features_enabled, :expected_result) do
+      true  | false | false | false
+      false | false | false | false
+      true  | true  | false | true
+      true  | false | true  | false
+    end
+
+    with_them do
+      it { is_expected.to eq(expected_result) }
+    end
+  end
+
+  describe '.self_managed_requestable?' do
+    subject { described_class.self_managed_requestable? }
+
+    before do
+      stub_application_setting(duo_features_enabled: duo_default_on)
+      stub_application_setting(lock_duo_feature_enabled: !duo_default_on)
+      ::Ai::Setting.instance.update!(duo_core_features_enabled: duo_core_features_enabled)
+    end
+
+    using RSpec::Parameterized::TableSyntax
+
+    where(:duo_default_on, :duo_core_features_enabled, :expected_result) do
+      true  | true  | false
+      false | true  | true
+      true  | false | true
+      false | false | true
+    end
+
+    with_them do
+      it { is_expected.to eq(expected_result) }
+    end
+  end
+
+  describe '.agent_fully_enabled?' do
+    subject { described_class.agent_fully_enabled?(namespace) }
+
+    let(:namespace) { build_stubbed(:namespace) { |n| build(:namespace_settings, namespace: n) } }
+
+    before do
+      namespace.namespace_settings.duo_features_enabled = duo_default_on
+      namespace.namespace_settings.lock_duo_features_enabled = !duo_default_on
+      namespace.experiment_features_enabled = experiment_features_enabled
+      namespace.duo_core_features_enabled = duo_core_features_enabled
+    end
+
+    using RSpec::Parameterized::TableSyntax
+
+    where(:duo_default_on, :experiment_features_enabled, :duo_core_features_enabled, :expected_result) do
+      true  | true  | true  | true
+      false | true  | true  | false
+      true  | false | true  | false
+      true  | true  | false | false
+    end
+
+    with_them do
+      it { is_expected.to eq(expected_result) }
+    end
+  end
+
+  describe '.enabled_without_beta_features?' do
+    subject { described_class.enabled_without_beta_features?(namespace) }
+
+    let(:namespace) { build_stubbed(:namespace) { |n| build(:namespace_settings, namespace: n) } }
+
+    before do
+      namespace.namespace_settings.duo_features_enabled = duo_default_on
+      namespace.namespace_settings.lock_duo_features_enabled = !duo_default_on
+      namespace.experiment_features_enabled = experiment_features_enabled
+      namespace.duo_core_features_enabled = duo_core_features_enabled
+    end
+
+    using RSpec::Parameterized::TableSyntax
+
+    where(:duo_default_on, :experiment_features_enabled, :duo_core_features_enabled, :expected_result) do
+      true  | false | true  | true
+      true  | true  | true  | false
+      false | false | true  | false
+      true  | false | false | false
+    end
+
+    with_them do
+      it { is_expected.to eq(expected_result) }
+    end
+  end
+
+  describe '.only_duo_default_off?' do
+    subject { described_class.only_duo_default_off?(namespace) }
+
+    let(:namespace) { build_stubbed(:namespace) { |n| build(:namespace_settings, namespace: n) } }
+
+    before do
+      namespace.namespace_settings.duo_features_enabled = duo_default_on
+      namespace.namespace_settings.lock_duo_features_enabled = duo_default_on
+      namespace.experiment_features_enabled = experiment_features_enabled
+      namespace.duo_core_features_enabled = duo_core_features_enabled
+    end
+
+    using RSpec::Parameterized::TableSyntax
+
+    where(:duo_default_on, :experiment_features_enabled, :duo_core_features_enabled, :expected_result) do
+      true  | true  | true  | false
+      false | true  | true  | true
+      false | true  | false | false
+      false | false | true  | false
+    end
+
+    with_them do
+      it { is_expected.to eq(expected_result) }
+    end
+  end
+
+  describe '.enabled_without_core?' do
+    subject { described_class.enabled_without_core?(namespace) }
+
+    let(:namespace) { build_stubbed(:namespace) { |n| build(:namespace_settings, namespace: n) } }
+
+    before do
+      namespace.namespace_settings.duo_features_enabled = duo_default_on
+      namespace.namespace_settings.lock_duo_features_enabled = !duo_default_on
+      namespace.experiment_features_enabled = experiment_features_enabled
+      namespace.duo_core_features_enabled = duo_core_features_enabled
+    end
+
+    using RSpec::Parameterized::TableSyntax
+
+    where(:duo_default_on, :experiment_features_enabled, :duo_core_features_enabled, :expected_result) do
+      true  | true  | false | true
+      false | true  | false | false
+      true  | false | false | false
+      true  | true  | true  | false
+    end
+
+    with_them do
+      it { is_expected.to eq(expected_result) }
+    end
+  end
+
+  describe '.requestable?' do
+    let(:namespace) { build_stubbed(:namespace) { |n| build(:namespace_settings, namespace: n) } }
+
+    subject { described_class.requestable?(namespace) }
+
+    before do
+      namespace.namespace_settings.duo_features_enabled = duo_default_on
+      namespace.namespace_settings.lock_duo_features_enabled = !duo_default_on
+      namespace.duo_core_features_enabled = duo_core_features_enabled
+    end
+
+    using RSpec::Parameterized::TableSyntax
+
+    where(:duo_default_on, :duo_core_features_enabled, :expected_result) do
+      true  | true  | false
+      false | true  | true
+      true  | false | true
+      false | false | true
+    end
+
+    with_them do
+      it { is_expected.to eq(expected_result) }
+    end
+  end
 end

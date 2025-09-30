@@ -7,6 +7,7 @@ import { helpPagePath } from '~/helpers/help_page_helper';
 import { stubComponent } from 'helpers/stub_component';
 import { mockTracking } from 'helpers/tracking_helper';
 import {
+  ROUTE_DASHBOARD,
   ROUTE_STANDARDS_ADHERENCE,
   ROUTE_FRAMEWORKS,
   ROUTE_PROJECTS,
@@ -22,10 +23,12 @@ describe('ComplianceReportsApp component', () => {
     mergeCommitsCsvExportPath: '/csv',
     projectFrameworksCsvExportPath: '/project_frameworks_report.csv',
     complianceStatusReportExportPath: '/project_requirement_statuses.csv',
+    complianceViolationsCsvExportPath: '/compliance_violation_reports.csv',
     violationsCsvExportPath: '/compliance_violation_reports.csv',
     adherencesCsvExportPath: '/compliance_standards_adherences.csv',
     frameworksCsvExportPath: '/compliance_frameworks_report.csv',
     canAccessRootAncestorComplianceCenter: true,
+    designatedAsCsp: false,
     glAbilities: {
       adminComplianceFramework: true,
     },
@@ -41,12 +44,20 @@ describe('ComplianceReportsApp component', () => {
   const findHeader = () => wrapper.findComponent(PageHeading);
   const findExportDropdown = () => wrapper.findByText('Export');
   const findMergeCommitsExportButton = () => wrapper.findByText('Export chain of custody report');
-  const findViolationsExportButton = () => wrapper.findByText('Export violations report');
+  const findComplianceViolationsExportButton = () =>
+    wrapper.findByText('Export compliance violations report');
+  const findCspBadge = () => wrapper.findByTestId('csp-badge');
+
+  const findViolationsExportButton = () =>
+    wrapper.findByText('Export merge request violations report');
+  const findLegacyViolationsExportButton = () =>
+    wrapper.findByText('Export merge request violations report (legacy)');
   const findAdherencesExportButton = () => wrapper.findByText('Export standards adherence report');
   const findFrameworksExportButton = () => wrapper.findByText('Export frameworks report');
   const findProjectFrameworksExportButton = () =>
     wrapper.findByText('Export list of project frameworks');
   const findTabs = () => wrapper.findComponent(GlTabs);
+  const findDashboardTab = () => wrapper.findByTestId('dashboard-tab-content');
   const findProjectsTab = () => wrapper.findByTestId('projects-tab-content');
   const findProjectFrameworksTab = () => wrapper.findByTestId('frameworks-tab-content');
   const findViolationsTab = () => wrapper.findByTestId('violations-tab-content');
@@ -71,6 +82,7 @@ describe('ComplianceReportsApp component', () => {
       },
       propsData: {
         availableTabs: [
+          ROUTE_DASHBOARD,
           ROUTE_STANDARDS_ADHERENCE,
           ROUTE_VIOLATIONS,
           ROUTE_PROJECTS,
@@ -165,7 +177,7 @@ describe('ComplianceReportsApp component', () => {
     });
 
     it('passes the expected values to the header', () => {
-      expect(findHeader().props('heading')).toBe('Compliance center');
+      expect(findHeader().text()).toContain('Compliance center');
       expect(findHeader().text()).toContain(
         'Report and manage compliance status, violations, and compliance frameworks for the group. Learn more.',
       );
@@ -174,8 +186,20 @@ describe('ComplianceReportsApp component', () => {
       );
     });
 
-    it('renders the violations export button', () => {
-      expect(findViolationsExportButton().exists()).toBe(true);
+    it('renders the legacy merge request violations export button', () => {
+      expect(findViolationsExportButton().exists()).toBe(false);
+      expect(findLegacyViolationsExportButton().exists()).toBe(true);
+    });
+
+    it('renders the compliance violations export button', () => {
+      expect(findComplianceViolationsExportButton().exists()).toBe(true);
+    });
+
+    it('does not render the compliance violations export button when there is no CSV path', () => {
+      wrapper = createComponent(mountExtended, {}, { complianceViolationsCsvExportPath: null });
+      findTabs().vm.$emit('input', 0);
+
+      expect(findComplianceViolationsExportButton().exists()).toBe(false);
     });
 
     it('does not render the merge commit export button when there is no CSV path', () => {
@@ -185,11 +209,12 @@ describe('ComplianceReportsApp component', () => {
       expect(findMergeCommitsExportButton().exists()).toBe(false);
     });
 
-    it('does not render the violations export button when there is no CSV path', () => {
+    it('does not render the merge request violations export button when there is no CSV path', () => {
       wrapper = createComponent(mountExtended, {}, { violationsCsvExportPath: null });
       findTabs().vm.$emit('input', 0);
 
       expect(findViolationsExportButton().exists()).toBe(false);
+      expect(findLegacyViolationsExportButton().exists()).toBe(false);
     });
   });
 
@@ -207,7 +232,7 @@ describe('ComplianceReportsApp component', () => {
     });
 
     it('passes the expected values to the header', () => {
-      expect(findHeader().props('heading')).toBe('Compliance center');
+      expect(findHeader().text()).toContain('Compliance center');
       expect(findHeader().text()).toContain(
         'Report and manage compliance status, violations, and compliance frameworks for the group. Learn more.',
       );
@@ -262,6 +287,20 @@ describe('ComplianceReportsApp component', () => {
     });
   });
 
+  describe('dashboard', () => {
+    beforeEach(() => {
+      wrapper = createComponent(mountExtended, {
+        $route: {
+          name: ROUTE_DASHBOARD,
+        },
+      });
+    });
+
+    it('renders the dashboard tab', () => {
+      expect(findDashboardTab().exists()).toBe(true);
+    });
+  });
+
   it('does not render export button if no report is available', () => {
     wrapper = createComponent(
       mountExtended,
@@ -270,6 +309,7 @@ describe('ComplianceReportsApp component', () => {
         projectFrameworksCsvExportPath: null,
         complianceStatusReportExportPath: null,
         mergeCommitsCsvExportPath: null,
+        complianceViolationsCsvExportPath: null,
         violationsCsvExportPath: null,
         adherencesCsvExportPath: null,
         frameworksCsvExportPath: null,
@@ -281,6 +321,7 @@ describe('ComplianceReportsApp component', () => {
 
   describe.each`
     route                        | finder
+    ${ROUTE_DASHBOARD}           | ${findDashboardTab}
     ${ROUTE_STANDARDS_ADHERENCE} | ${findStandardsAdherenceTab}
     ${ROUTE_VIOLATIONS}          | ${findViolationsTab}
     ${ROUTE_PROJECTS}            | ${findProjectsTab}
@@ -362,6 +403,18 @@ describe('ComplianceReportsApp component', () => {
       expect(trackingSpy).toHaveBeenCalledWith(undefined, 'click_report_tab', {
         label: 'violations',
       });
+    });
+  });
+
+  describe('CSP group', () => {
+    it('displays the csp badge when designated as CSP', () => {
+      wrapper = createComponent(mountExtended, {}, { designatedAsCsp: true });
+      expect(findCspBadge().exists()).toBe(true);
+    });
+
+    it('does not display the csp badge when not designated as CSP', () => {
+      wrapper = createComponent(mountExtended, {}, { designatedAsCsp: false });
+      expect(findCspBadge().exists()).toBe(false);
     });
   });
 });

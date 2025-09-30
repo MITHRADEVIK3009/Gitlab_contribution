@@ -1,59 +1,52 @@
 <script>
-import { GlButton, GlLoadingIcon } from '@gitlab/ui';
-import { s__ } from '~/locale';
-import { createAlert } from '~/alert';
-import WorkflowsList from '../../components/common/workflows_list.vue';
-import { getWorkflows } from '../../graphql/queries/get_workflows.query.graphql';
+import { GlButton, GlExperimentBadge, GlLoadingIcon } from '@gitlab/ui';
+import emptyStateIllustrationPath from '@gitlab/svgs/dist/illustrations/empty-state/empty-pipeline-md.svg?url';
+import PageHeading from '~/vue_shared/components/page_heading.vue';
+import AgentFlowList from '../../components/common/agent_flow_list.vue';
 import { AGENTS_PLATFORM_NEW_ROUTE } from '../../router/constants';
+import { AGENT_PLATFORM_INDEX_COMPONENT_NAME } from '../../constants';
 
 export default {
-  name: 'DuoAgentPlatformIndex',
+  name: AGENT_PLATFORM_INDEX_COMPONENT_NAME,
   components: {
+    AgentFlowList,
     GlButton,
+    GlExperimentBadge,
     GlLoadingIcon,
-    WorkflowsList,
+    PageHeading,
   },
-  inject: ['emptyStateIllustrationPath', 'projectPath'],
-  data() {
-    return {
-      workflows: [],
-      workflowsPageInfo: {},
-    };
+  inject: {
+    isSidePanelView: {
+      default: false,
+    },
   },
-  apollo: {
+  props: {
+    workflowQuery: {
+      required: true,
+      type: Object,
+    },
     workflows: {
-      query: getWorkflows,
-      variables() {
-        return {
-          projectPath: this.projectPath,
-          first: 20,
-          before: null,
-          last: null,
-        };
-      },
-      update(data) {
-        return data?.duoWorkflowWorkflows?.edges.map((w) => w.node) || [];
-      },
-      result({ data }) {
-        this.workflowsPageInfo = data?.duoWorkflowWorkflows?.pageInfo || {};
-      },
-      error(error) {
-        createAlert({
-          message: error.message || s__('DuoAgentsPlatform|Failed to fetch workflows'),
-          captureError: true,
-        });
-      },
+      required: true,
+      type: Array,
+    },
+    workflowsPageInfo: {
+      required: true,
+      type: Object,
+    },
+    isLoadingWorkflows: {
+      required: true,
+      type: Boolean,
     },
   },
   computed: {
-    isLoadingWorkflows() {
-      return this.$apollo.queries.workflows.loading;
+    headerClass() {
+      return this.isSidePanelView ? 'gl-mt-0' : '';
     },
   },
   methods: {
     handleNextPage() {
-      this.$apollo.queries.workflows.refetch({
-        projectPath: this.projectPath,
+      this.workflowQuery.refetch({
+        ...this.workflowQuery.variables,
         before: null,
         after: this.workflowsPageInfo.endCursor,
         first: 20,
@@ -61,8 +54,8 @@ export default {
       });
     },
     handlePrevPage() {
-      this.$apollo.queries.workflows.refetch({
-        projectPath: this.projectPath,
+      this.workflowQuery.refetch({
+        ...this.workflowQuery.variables,
         after: null,
         before: this.workflowsPageInfo.startCursor,
         first: null,
@@ -71,23 +64,32 @@ export default {
     },
   },
   newPage: AGENTS_PLATFORM_NEW_ROUTE,
+  emptyStateIllustrationPath,
 };
 </script>
 <template>
-  <div class="gl-mt-3 gl-flex gl-flex-col">
-    <div class="gl-flex gl-justify-end">
-      <gl-button
-        variant="confirm"
-        :to="{ name: $options.newPage }"
-        data-testid="new-agent-flow-button"
-        >{{ s__('DuoAgentsPlatform|New Agent Flow') }}</gl-button
-      >
-    </div>
+  <div class="gl-min-h-full gl-flex-wrap gl-justify-center">
+    <page-heading v-if="!isSidePanelView" :class="headerClass">
+      <template #heading>
+        <div class="gl-flex">
+          <span>{{ s__('DuoAgentsPlatform|Agent sessions') }}</span>
+          <gl-experiment-badge type="beta" class="gl-self-center" />
+        </div>
+      </template>
+      <template #actions>
+        <gl-button
+          v-if="!isSidePanelView"
+          variant="confirm"
+          :to="{ name: $options.newPage }"
+          data-testid="new-agent-flow-button"
+          >{{ s__('DuoAgentsPlatform|New session') }}</gl-button
+        >
+      </template>
+    </page-heading>
     <gl-loading-icon v-if="isLoadingWorkflows" size="lg" />
-    <workflows-list
+    <agent-flow-list
       v-else
-      class="gl-mt-5"
-      :empty-state-illustration-path="emptyStateIllustrationPath"
+      :show-project-info="isSidePanelView"
       :workflows="workflows"
       :workflows-page-info="workflowsPageInfo"
       @next-page="handleNextPage"

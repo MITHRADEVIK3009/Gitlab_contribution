@@ -28,26 +28,12 @@ RSpec.describe Milestoneish, feature_category: :groups_and_projects do
     stub_licensed_features(epics: true)
   end
 
-  describe '#sorted_issues' do
-    context 'when work_item_epic_milestones feature flag is disabled' do
-      before do
-        stub_feature_flags(work_item_epic_milestones: false)
-      end
-
-      it 'excludes epic work items from return results' do
-        items = milestone.sorted_issues(user)
-        expect(items.length).to eq(1)
-        expect(items.first).to eq(issue)
-      end
-    end
-
-    context 'when work_item_epic_milestones feature flag is enabled' do
-      it 'includes epic work items in return results' do
-        items = milestone.sorted_issues(user)
-        expect(items.first).to eq(issue)
-        expect(items.second).to eq(parent_group_work_item_epic)
-        expect(items.third).to eq(sub_group_work_item_epic)
-      end
+  describe '#milestone_issues' do
+    it 'returns expected results' do
+      items = milestone.milestone_issues(user)
+      expect(items.first).to eq(sub_group_work_item_epic)
+      expect(items.second).to eq(parent_group_work_item_epic)
+      expect(items.third).to eq(issue)
     end
   end
 end

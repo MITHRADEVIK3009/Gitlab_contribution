@@ -77,14 +77,14 @@ RSpec.describe GitlabSchema.types['DastScannerProfile'], :dynamic_analysis,
       let(:policy1) do
         build(:scan_execution_policy, rules: [{ type: 'pipeline', branches: %w[master] }], actions: [
           { scan: 'dast', site_profile: 'Site Profile', scanner_profile: dast_scanner_profile.name },
-                { scan: 'dast', site_profile: 'Site Profile 2', scanner_profile: 'Scanner Profile 2' }
+          { scan: 'dast', site_profile: 'Site Profile 2', scanner_profile: 'Scanner Profile 2' }
         ])
       end
 
       let(:policy2) do
         build(:scan_execution_policy, name: 'Run DAST in every pipeline 2', rules: [{ type: 'pipeline', branches: %w[master] }], actions: [
           { scan: 'dast', site_profile: 'Site Profile 3', scanner_profile: 'Scanner Profile 3' },
-                { scan: 'dast', site_profile: 'Site Profile 4', scanner_profile: 'Scanner Profile 4' }
+          { scan: 'dast', site_profile: 'Site Profile 4', scanner_profile: 'Scanner Profile 4' }
         ])
       end
 
@@ -95,8 +95,8 @@ RSpec.describe GitlabSchema.types['DastScannerProfile'], :dynamic_analysis,
         create_file_in_repo(policies_project, 'master', 'master', Security::OrchestrationPolicyConfiguration::POLICY_PATH, policy_yaml)
       end
 
-      it 'only calls Gitaly twice when multiple profiles are present', :request_store do
-        expect { response }.to change { Gitlab::GitalyClient.get_request_count }.by(2)
+      it 'only calls Gitaly once when multiple profiles are present', :request_store do
+        expect { response }.to change { Gitlab::GitalyClient.get_request_count }.by(1)
       end
     end
   end

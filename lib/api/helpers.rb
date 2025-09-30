@@ -87,7 +87,17 @@ module API
 
       sudo!
 
-      validate_and_save_access_token!(scopes: scopes_registered_for_endpoint) unless sudo?
+      unless sudo?
+        token = validate_and_save_access_token!(scopes: scopes_registered_for_endpoint)
+
+        if token
+          result = ::Authz::Tokens::AuthorizeGranularScopesService.new(
+            boundary: boundary_for_endpoint, permissions: permissions_for_endpoint, token: token
+          ).execute
+
+          raise Gitlab::Auth::GranularPermissionsError, result.message if result.error?
+        end
+      end
 
       save_current_user_in_env(@current_user) if @current_user
 
@@ -268,7 +278,7 @@ module API
     def find_namespace(id)
       if INTEGER_ID_REGEX.match?(id.to_s)
         # We need to stick to an up-to-date replica or primary db here in order to properly observe the namespace
-        # recently created by GitlabSubscriptions::Trials::CreateService#create_group_flow.
+        # recently created by GitlabSubscriptions::Trials::UltimateCreateService.
         # See https://gitlab.com/gitlab-org/customers-gitlab-com/-/issues/9808
         ::Namespace.sticking.find_caught_up_replica(:namespace, id)
 
@@ -322,8 +332,8 @@ module API
     # rubocop: enable CodeReuse/ActiveRecord
 
     # rubocop: disable CodeReuse/ActiveRecord
-    def find_project_merge_request(iid)
-      MergeRequestsFinder.new(current_user, project_id: user_project.id).find_by!(iid: iid)
+    def find_project_merge_request(iid, project: user_project)
+      MergeRequestsFinder.new(current_user, project_id: project.id).find_by!(iid: iid)
     end
     # rubocop: enable CodeReuse/ActiveRecord
 
@@ -420,6 +430,10 @@ module API
       authorize! :admin_member_role
     end
 
+    def authorize_read_attestations!
+      authorize! :read_attestation, user_project
+    end
+
     def authorize_read_builds!
       authorize! :read_build, user_project
     end
@@ -436,12 +450,8 @@ module API
       authorize! :read_job_artifacts, build
     end
 
-    def authorize_destroy_artifacts!
-      authorize! :destroy_artifacts, user_project
-    end
-
-    def authorize_update_builds!
-      authorize! :update_build, user_project
+    def authorize_delete_job_artifact!
+      authorize! :delete_job_artifact, user_project
     end
 
     def authorize_cancel_builds!
@@ -499,11 +509,9 @@ module API
       permitted_attrs.to_h
     end
 
-    # rubocop: disable CodeReuse/ActiveRecord
     def filter_by_iid(items, iid)
-      items.where(iid: iid)
+      items.iid_in(iid)
     end
-    # rubocop: enable CodeReuse/ActiveRecord
 
     # rubocop: disable CodeReuse/ActiveRecord
     def filter_by_title(items, title)
@@ -569,8 +577,8 @@ module API
       render_api_error!(message || '405 Method Not Allowed', :method_not_allowed)
     end
 
-    def not_acceptable!
-      render_api_error!('406 Not Acceptable', 406)
+    def not_acceptable!(message = nil)
+      render_api_error!(message || '406 Not Acceptable', 406)
     end
 
     def service_unavailable!(message = nil)
@@ -585,8 +593,8 @@ module API
       render_api_error!(message || '422 Unprocessable Entity', :unprocessable_entity)
     end
 
-    def file_too_large!
-      render_api_error!('413 Request Entity Too Large', 413)
+    def file_too_large!(message = nil)
+      render_api_error!(message || '413 Request Entity Too Large', 413)
     end
 
     def too_many_requests!(message = nil, retry_after: 1.minute)
@@ -595,20 +603,20 @@ module API
       render_api_error!(message || '429 Too Many Requests', 429)
     end
 
-    def not_modified!
-      render_api_error!('304 Not Modified', 304)
+    def not_modified!(message = nil)
+      render_api_error!(message || '304 Not Modified', 304)
     end
 
-    def no_content!
-      render_api_error!('204 No Content', 204)
+    def no_content!(message = nil)
+      render_api_error!(message || '204 No Content', 204)
     end
 
-    def created!
-      render_api_error!('201 Created', 201)
+    def created!(message = nil)
+      render_api_error!(message || '201 Created', 201)
     end
 
-    def accepted!(message = '202 Accepted')
-      render_api_error!(message, 202)
+    def accepted!(message = nil)
+      render_api_error!(message || '202 Accepted', 202)
     end
 
     def render_validation_error!(models, status = 400)
@@ -1085,6 +1093,34 @@ module API
 
       project_features.all? do |project_feature|
         project.project_feature.access_level(project_feature) >= ProjectFeature::ENABLED
+      end
+    end
+
+    def authorization_settings
+      (respond_to?(:route_setting) && route_setting(:authorization)) || {}
+    end
+
+    def permissions_for_endpoint
+      return unless access_token.try(:granular?)
+
+      Array(authorization_settings[:permissions])
+    end
+
+    def boundary_for_endpoint
+      return unless access_token.try(:granular?)
+
+      case authorization_settings[:boundary_type]
+      when :instance
+        ::Authz::Boundary.for(:instance)
+      when :group
+        group = find_group(params[:group_id] || params[:id])
+        ::Authz::Boundary.for(group) if group
+      when :project
+        project = find_project(params[:project_id] || params[:id])
+        ::Authz::Boundary.for(project) if project
+      when :user
+        user = find_user(params[:user_id] || params[:id])
+        ::Authz::Boundary.for(user) if user
       end
     end
   end

@@ -66,15 +66,18 @@ RSpec.describe BlobHelper, feature_category: :source_code_management do
   describe '#vue_blob_header_app_data' do
     let(:blob) { fake_blob(path: 'file.md', size: 2.megabytes) }
     let(:project) { build_stubbed(:project) }
+    let(:organization) { build_stubbed(:organization) }
     let(:ref) { 'main' }
     let(:breadcrumb_data) { { title: 'README.md', 'is-last': true } }
 
     it 'returns data related to blob header app' do
+      Current.organization = organization
       allow(helper).to receive_messages(selected_branch: ref, current_user: nil,
         breadcrumb_data_attributes: breadcrumb_data)
 
       expect(helper.vue_blob_header_app_data(project, blob, ref)).to include({
-        new_workspace_path: new_remote_development_workspace_path
+        new_workspace_path: new_remote_development_workspace_path,
+        organization_id: organization.id
       })
     end
   end
@@ -82,15 +85,18 @@ RSpec.describe BlobHelper, feature_category: :source_code_management do
   describe '#vue_blob_app_data' do
     let(:blob) { fake_blob(path: 'file.md', size: 2.megabytes) }
     let(:project) { build_stubbed(:project) }
+    let(:organization) { build_stubbed(:organization) }
     let(:ref) { 'main' }
 
     it 'returns data related to blob app' do
       allow(helper).to receive_messages(selected_branch: ref, current_user: nil)
+      Current.organization = organization
 
       expect(helper.vue_blob_app_data(project, blob, ref)).to include({
         user_id: '',
         explain_code_available: 'false',
-        new_workspace_path: new_remote_development_workspace_path
+        new_workspace_path: new_remote_development_workspace_path,
+        organization_id: organization.id
       })
     end
   end
@@ -107,6 +113,10 @@ RSpec.describe BlobHelper, feature_category: :source_code_management do
     context 'when blob name is Jenkinsfile' do
       let(:blob) { fake_blob(path: 'Jenkinsfile') }
 
+      before do
+        blob.project.update!(duo_remote_flows_enabled: true)
+      end
+
       it 'returns true when user is present' do
         expect(helper.show_duo_workflow_action?(blob)).to be true
       end
@@ -120,6 +130,10 @@ RSpec.describe BlobHelper, feature_category: :source_code_management do
     context 'when blob name is not Jenkinsfile' do
       let(:blob) { fake_blob(path: 'not_jenkinsfile.rb') }
 
+      before do
+        blob.project.update!(duo_remote_flows_enabled: true)
+      end
+
       it 'returns false even when user is present' do
         expect(helper.show_duo_workflow_action?(blob)).to be false
       end
@@ -127,6 +141,10 @@ RSpec.describe BlobHelper, feature_category: :source_code_management do
 
     context 'when feature flag is disabled' do
       let(:blob) { fake_blob(path: 'Jenkinsfile') }
+
+      before do
+        blob.project.update!(duo_remote_flows_enabled: true)
+      end
 
       it 'returns false' do
         stub_feature_flags(duo_workflow_in_ci: false)
@@ -137,6 +155,18 @@ RSpec.describe BlobHelper, feature_category: :source_code_management do
       it 'returns false when user does not have the feature flag' do
         Feature.disable(:duo_workflow_in_ci, user)
 
+        expect(helper.show_duo_workflow_action?(blob)).to be false
+      end
+    end
+
+    context 'when duo_remote_flows_enabled settings is disabled' do
+      let(:blob) { fake_blob(path: 'Jenkinsfile') }
+
+      before do
+        blob.project.update!(duo_remote_flows_enabled: false)
+      end
+
+      it 'returns false' do
         expect(helper.show_duo_workflow_action?(blob)).to be false
       end
     end

@@ -5,42 +5,47 @@ module Types
     module DuoWorkflows
       class WorkflowEventType < Types::BaseObject
         graphql_name 'DuoWorkflowEvent'
-        description "Events that describe the history and progress of a Duo Workflow"
+        description "Events that describe the history and progress of a GitLab Duo Agent Platform session"
         present_using ::Ai::DuoWorkflows::WorkflowCheckpointEventPresenter
         authorize :read_duo_workflow_event
 
         def self.authorization_scopes
-          [:api, :read_api, :ai_features]
+          [:api, :read_api, :ai_features, :ai_workflows]
         end
 
         field :checkpoint, Types::JsonStringType,
+          scopes: [:api, :read_api, :ai_features, :ai_workflows],
           description: 'Checkpoint of the event.'
 
         field :metadata, Types::JsonStringType,
+          scopes: [:api, :read_api, :ai_features, :ai_workflows],
           description: 'Metadata associated with the event.'
 
         field :workflow_status, Types::Ai::DuoWorkflows::WorkflowStatusEnum,
-          description: 'Status of the workflow.'
+          description: 'Status of the session.'
 
         field :execution_status, GraphQL::Types::String,
-          null: false, description: 'Granular status of workflow execution.',
+          null: false, description: "Granular status of the session's execution.",
           experiment: { milestone: '17.10' }
 
-        field :timestamp, Types::TimeType,
-          description: 'Time of the event.'
+        field :timestamp, GraphQL::Types::String,
+          scopes: [:api, :read_api, :ai_features, :ai_workflows],
+          description: 'UUID v7 timestamp identifier for the conversation thread/session in LangGraph state management.'
 
-        field :parent_timestamp, Types::TimeType,
-          description: 'Time of the parent event.'
+        field :parent_timestamp, GraphQL::Types::String,
+          scopes: [:api, :read_api, :ai_features, :ai_workflows],
+          description: 'UUID v7 timestamp identifier of the parent message for branched conversations or responses.'
 
         field :errors, [GraphQL::Types::String],
+          scopes: [:api, :read_api, :ai_features, :ai_workflows],
           null: true, description: 'Message errors.'
 
         # rubocop:disable GraphQL/ExtractType -- no need to extract two fields into a separate field
         field :workflow_goal, GraphQL::Types::String,
-          description: 'Goal of the workflow.'
+          description: 'Goal of the session.'
 
         field :workflow_definition, GraphQL::Types::String,
-          description: 'Duo Workflow type based on its capabilities.'
+          description: 'GitLab Duo Agent Platform flow type based on its capabilities.'
         # rubocop:enable GraphQL/ExtractType -- we want to keep this way for backwards compatibility
       end
     end

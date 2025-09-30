@@ -13,8 +13,10 @@
           = _('Cancel')
       .block.js-status-dropdown-container
         .title
-          = _('Status')
+          = _('State')
         .js-status-dropdown
+      - if is_issue
+        = render_if_exists 'shared/issuable/status_dropdown', parent: @project.group
       .block
         .title
           = _('Assignee')

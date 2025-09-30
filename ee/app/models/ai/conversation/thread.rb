@@ -18,6 +18,7 @@ module Ai
 
       scope :for_conversation_type, ->(conversation_type) { where(conversation_type: conversation_type) }
       scope :ordered, -> { order(last_updated_at: :desc) }
+      scope :for_organization, ->(organization) { where(organization: organization) }
 
       enum :conversation_type, {
         duo_chat_legacy: 1,
@@ -43,8 +44,7 @@ module Ai
       private
 
       def populate_organization
-        self.organization_id ||= user.organizations.first&.id ||
-          Organizations::Organization.first.id
+        self.organization_id ||= user.organization.id
       end
     end
   end

@@ -6,6 +6,8 @@ module EE
       extend ActiveSupport::Concern
       extend ::Gitlab::Utils::Override
 
+      include ::WorkItems::IterationArgumentHelpers
+
       prepended do
         argument :verification_status_widget, ::Types::WorkItems::Widgets::VerificationStatusFilterInputType,
           required: false,
@@ -25,22 +27,27 @@ module EE
           description: 'Filter by weight ID wildcard. Incompatible with weight.'
         argument :custom_field, [::Types::WorkItems::Widgets::CustomFieldFilterInputType],
           required: false,
+          validates: { length: { maximum: ::WorkItems::SharedFilterArguments::MAX_FIELD_LIMIT } },
           experiment: { milestone: '17.10' },
-          description: 'Filter by custom fields.',
-          prepare: ->(custom_fields, _ctx) { Array(custom_fields).inject({}, :merge) }
+          description: "Filter by custom fields " \
+            "(maximum is #{::WorkItems::SharedFilterArguments::MAX_FIELD_LIMIT} fields)."
         argument :status, ::Types::WorkItems::Widgets::StatusFilterInputType,
           required: false,
           description: 'Filter by status.',
           experiment: { milestone: '18.0' }
         argument :iteration_id, [::GraphQL::Types::ID, { null: true }],
           required: false,
-          description: 'List of iteration Global IDs applied to the issue.'
+          validates: { length: { maximum: ::WorkItems::SharedFilterArguments::MAX_FIELD_LIMIT } },
+          description: "List of iteration Global IDs applied to the issue " \
+            "(maximum is #{::WorkItems::SharedFilterArguments::MAX_FIELD_LIMIT} IDs)."
         argument :iteration_wildcard_id, ::Types::IterationWildcardIdEnum,
           required: false,
           description: 'Filter by iteration ID wildcard.'
         argument :iteration_cadence_id, [::Types::GlobalIDType[::Iterations::Cadence]],
           required: false,
-          description: 'Filter by a list of iteration cadence IDs.'
+          validates: { length: { maximum: ::WorkItems::SharedFilterArguments::MAX_FIELD_LIMIT } },
+          description: "Filter by a list of iteration cadence IDs " \
+            "(maximum is #{::WorkItems::SharedFilterArguments::MAX_FIELD_LIMIT} IDs)."
 
         validates mutually_exclusive: [:weight, :weight_wildcard_id]
         validates mutually_exclusive: [:iteration_id, :iteration_wildcard_id]
@@ -66,6 +73,10 @@ module EE
         args[:iteration_cadence_id] = iteration_cadence_ids_from_args(args) if args[:iteration_cadence_id].present?
 
         rewrite_param_name(params, :iteration_wildcard_id, :iteration_id)
+
+        rewrite_param_name(params[:not], :iteration_wildcard_id, :iteration_id) if params.dig(:not,
+          :iteration_wildcard_id).present?
+
         params
       end
 
@@ -81,22 +92,6 @@ module EE
 
       def prepare_health_status_params(args)
         args[:health_status] = args.delete(:health_status_filter) if args[:health_status_filter].present?
-      end
-
-      def iteration_ids_from_args(args)
-        args[:iteration_id].compact.map do |id|
-          ::GitlabSchema.parse_gid(id, expected_type: ::Iteration).model_id
-        rescue ::Gitlab::Graphql::Errors::ArgumentError
-          id
-        end
-      end
-
-      def iteration_cadence_ids_from_args(args)
-        args[:iteration_cadence_id].compact.map do |id|
-          ::GitlabSchema.parse_gid(id, expected_type: ::Iterations::Cadence).model_id
-        rescue ::Gitlab::Graphql::Errors::ArgumentError
-          id
-        end
       end
     end
   end

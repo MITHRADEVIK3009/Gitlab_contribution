@@ -10,17 +10,14 @@ module Gitlab
           include Gitlab::InternalEventsTracking
 
           DRAFT_NOTES_COUNT_LIMIT = 50
-          PRIORITY_THRESHOLD = 3
           LINE_MATCH_THRESHOLD = 3
           UNIT_PRIMITIVE = 'review_merge_request'
           CUSTOM_INSTRUCTIONS_FILE_PATH = '.gitlab/duo/mr-review-instructions.yaml'
           COMMENT_METRICS = %i[
             total_comments
-            p1_comments
-            p2_comments
-            p3_comments
             comments_with_valid_path
             comments_with_valid_line
+            comments_with_custom_instructions
             comments_line_matched_by_content
             created_draft_notes
           ].freeze
@@ -46,6 +43,15 @@ module Gitlab
           end
 
           def execute
+            if ::Feature.enabled?(:duo_code_review_on_agent_platform, user)
+              update_review_state('review_started') if merge_request
+              execute_duo_agent_platform_flow
+            else
+              execute_legacy_flow
+            end
+          end
+
+          def execute_legacy_flow
             # Progress note may not exist for existing jobs so we create one if we can
             @progress_note = find_progress_note || create_progress_note
 
@@ -64,10 +70,10 @@ module Gitlab
 
             update_review_state('review_started')
 
-            if merge_request.ai_reviewable_diff_files.blank?
+            if ai_reviewable_diff_files.blank?
               log_duo_code_review_internal_event('find_nothing_to_review_duo_code_review_on_mr')
 
-              update_progress_note(self.class.nothing_to_review_msg)
+              update_progress_note(exclusion_message_for_excluded_files + self.class.nothing_to_review_msg)
             else
               perform_review
             end
@@ -83,6 +89,28 @@ module Gitlab
             update_review_state('reviewed') if merge_request.present?
 
             @progress_note&.destroy
+          end
+
+          def execute_duo_agent_platform_flow
+            required_privileges = [
+              ::Ai::DuoWorkflows::Workflow::AgentPrivileges::READ_WRITE_GITLAB,
+              ::Ai::DuoWorkflows::Workflow::AgentPrivileges::RUN_COMMANDS,
+              ::Ai::DuoWorkflows::Workflow::AgentPrivileges::USE_GIT
+            ]
+
+            ::Ai::DuoWorkflows::CreateAndStartWorkflowService.new(
+              container: merge_request.project,
+              current_user: user,
+              workflow_definition: 'code_review/experimental',
+              goal: merge_request.iid,
+              source_branch: merge_request.source_branch,
+              workflow_params: {
+                agent_privileges: required_privileges,
+                pre_approved_agent_privileges: required_privileges,
+                allow_agent_to_request_user: false,
+                environment: 'web'
+              }
+            ).execute
           end
 
           override :inputs
@@ -102,19 +130,7 @@ module Gitlab
 
           override :prompt_version
           def prompt_version
-            # For specific customers, we want to use Claude 3.5 Sonnet for Duo Code Reviews
-            # It uses the `use_claude_code_completion` feature flag because
-            # it is tied to the usage of Claude models for AI features, so it is apt to use it here
-            # as well. This check can be removed once we have enabled model switching.
-            if Feature.enabled?(:use_claude_code_completion, root_namespace)
-              '0.9.0' # Claude 3.5 Sonnet
-            elsif duo_code_review_custom_instructions_enabled?
-              '1.2.0' # Claude 4.0 Sonnet with custom instructions
-            elsif Feature.enabled?(:duo_code_review_claude_4_0_rollout, user)
-              '1.1.0' # Claude 4.0 Sonnet
-            else
-              '1.0.0' # Claude 3.7 Sonnet
-            end
+            PromptResolvers::ReviewMergeRequest.execute
           end
 
           def user
@@ -123,12 +139,10 @@ module Gitlab
 
           def perform_review
             # Initialize ivar that will be populated as AI review diff hunks
-            @draft_notes_by_priority = []
+            @draft_notes = []
             @comment_metrics = COMMENT_METRICS.index_with(0)
 
-            diff_files = merge_request.ai_reviewable_diff_files
-
-            if diff_files.blank?
+            if ai_reviewable_diff_files.blank?
               log_duo_code_review_internal_event('find_nothing_to_review_duo_code_review_on_mr')
 
               update_progress_note(self.class.nothing_to_review_msg)
@@ -137,10 +151,9 @@ module Gitlab
             end
 
             mr_diff_refs = merge_request.diff_refs
+            return unless process_files(ai_reviewable_diff_files, mr_diff_refs)
 
-            process_files(diff_files, mr_diff_refs)
-
-            if @draft_notes_by_priority.empty?
+            if @draft_notes.empty?
               update_progress_note(review_summary, with_todo: true)
 
               log_duo_code_review_internal_event('find_no_issues_duo_code_review_after_review')
@@ -165,21 +178,30 @@ module Gitlab
             end
 
             response = process_review_with_retry(diffs_and_paths, files_content)
-            if note_not_required?(response)
+
+            if invalid_response?(response)
+              if duo_code_review_logging_enabled?
+                Gitlab::AppLogger.info(
+                  message: "Review merge request encountered an invalid response",
+                  event: "review_merge_request_invalid_response",
+                  unit_primitive: UNIT_PRIMITIVE,
+                  merge_request_id: merge_request&.id,
+                  errors: response.errors
+                )
+              end
+
+              update_progress_note(self.class.error_msg, with_todo: true)
               log_duo_code_review_internal_event('encounter_duo_code_review_error_during_review')
-              return
+              return false
             end
 
             parsed_body = ResponseBodyParser.new(response.response_body)
             comments = parsed_body.comments
-            @review_description = parsed_body.review_description
 
             @comment_metrics[:total_comments] = comments.count
-            comments.each do |comment|
-              @comment_metrics[:"p#{comment.priority}_comments"] += 1 if comment.priority.in?(1..3)
-            end
 
             comments_by_file = comments.group_by(&:file)
+
             diff_files.each do |diff_file|
               file_comments = comments_by_file[diff_file.new_path]
               next if file_comments.blank?
@@ -188,6 +210,8 @@ module Gitlab
 
               process_comments(file_comments, diff_file, mr_diff_refs)
             end
+
+            true
           end
 
           def process_review_with_retry(diffs_and_paths, files_content)
@@ -219,11 +243,6 @@ module Gitlab
           end
           strong_memoize_attr :duo_code_review_logging_enabled?
 
-          def duo_code_review_custom_instructions_enabled?
-            Feature.enabled?(:duo_code_review_custom_instructions, user)
-          end
-          strong_memoize_attr :duo_code_review_custom_instructions_enabled?
-
           def process_comments(comments, diff_file, diff_refs)
             comments.each do |comment|
               diff_line = match_comment_to_diff_line(comment, diff_file.diff_lines)
@@ -232,10 +251,14 @@ module Gitlab
 
               @comment_metrics[:comments_with_valid_line] += 1
 
+              if comment.content.match?(/^According to custom instructions in .+?:/)
+                @comment_metrics[:comments_with_custom_instructions] += 1
+              end
+
               draft_note_params = build_draft_note_params(comment.content, diff_file, diff_line, diff_refs)
               next unless draft_note_params.present?
 
-              @draft_notes_by_priority << [comment.priority, draft_note_params]
+              @draft_notes << draft_note_params
             end
           end
 
@@ -337,8 +360,6 @@ module Gitlab
           end
 
           def load_custom_instructions(file_paths)
-            return [] unless duo_code_review_custom_instructions_enabled?
-
             all_instructions = load_project_custom_instructions
             return [] if all_instructions.blank?
 
@@ -378,7 +399,7 @@ module Gitlab
                 name: group['name'],
                 instructions: group['instructions'],
                 include_patterns: includes,
-                exclude_patterns: excludes.map { |p| p[1..] } # rubocop:disable Rails/Pluck -- Not an ActiveRecord relation
+                exclude_patterns: excludes.map { |p| p.delete_prefix('!') }
               }.with_indifferent_access
             end
           rescue StandardError => e
@@ -444,8 +465,8 @@ module Gitlab
             )
           end
 
-          def note_not_required?(response_modifier)
-            response_modifier.errors.any? || response_modifier.response_body.blank?
+          def invalid_response?(response)
+            response.errors.any? || response.response_body.blank?
           end
 
           def build_draft_note_params(comment, diff_file, line, diff_refs)
@@ -514,26 +535,18 @@ module Gitlab
 
               self.class.error_msg
             else
-              ai_message.content
+              exclusion_message_for_excluded_files + ai_message.content
             end
           end
 
           # rubocop: disable CodeReuse/ActiveRecord -- NOT a ActiveRecord object
           def trimmed_draft_note_params
-            notes = @draft_notes_by_priority
-
-            unless Feature.enabled?(:duo_code_review_show_all_comments, user)
-              # Filter out lower priority comments (< 3) and take only a limited
-              # number of reviews to minimize the review volume
-              notes = notes.select { |note| note.first >= PRIORITY_THRESHOLD }
-            end
-
-            notes.take(DRAFT_NOTES_COUNT_LIMIT).map(&:last)
+            @draft_notes.take(DRAFT_NOTES_COUNT_LIMIT)
           end
           # rubocop: enable CodeReuse/ActiveRecord
 
           def review_summary
-            [self.class.no_comment_msg, @review_description].compact.join("\n\n")
+            exclusion_message_for_excluded_files + self.class.no_comment_msg
           end
 
           def publish_draft_notes
@@ -595,6 +608,47 @@ module Gitlab
             TodoService.new
           end
           strong_memoize_attr :todo_service
+
+          def collect_excluded_files
+            return [] unless Feature.enabled?(:use_duo_context_exclusion, merge_request.project)
+
+            file_paths = merge_request.diffs.diff_files.map(&:file_path)
+            return [] if file_paths.empty?
+
+            result = ::Ai::FileExclusionService.new(merge_request.project).execute(file_paths)
+            return [] unless result.success?
+
+            result.payload.filter_map { |file_result| file_result[:path] if file_result[:excluded] }
+          end
+          strong_memoize_attr :collect_excluded_files
+
+          def ai_reviewable_diff_files
+            excluded_files = collect_excluded_files
+            merge_request.ai_reviewable_diff_files.filter_map do |diff_file|
+              diff_file unless excluded_files.include?(diff_file.file_path)
+            end
+          end
+          strong_memoize_attr :ai_reviewable_diff_files
+
+          def exclusion_message_for_excluded_files
+            excluded_files = collect_excluded_files
+
+            # Add exclusion message if there are excluded files
+            return "" unless excluded_files&.any?
+
+            log_duo_code_review_internal_event('excluded_files_from_duo_code_review')
+            <<~MESSAGE
+               I do not have access to the following files due to an active context exclusion policy:
+               #{excluded_files.map { |file| "* #{file}" }.join("\n")}
+               [Learn more](#{_context_exclusion_help_path})
+
+            MESSAGE
+          end
+
+          def _context_exclusion_help_path
+            ::Gitlab::Utils.append_path(Gitlab::Routing.url_helpers.root_url,
+              Gitlab::Routing.url_helpers.help_page_path('user/gitlab_duo/context_exclusion.md'))
+          end
         end
       end
     end

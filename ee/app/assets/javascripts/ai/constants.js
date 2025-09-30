@@ -14,10 +14,13 @@ export const GENIE_CHAT_MODEL_ROLES = {
   user: 'user',
   system: 'system',
   assistant: 'assistant',
+  tool: 'tool',
 };
 
 export const CHAT_MESSAGE_TYPES = {
   tool: 'tool',
+  agent: 'agent',
+  request: 'request',
 };
 
 export const EXPLAIN_CODE_TRACKING_EVENT_NAME = 'explain_code_blob_viewer';
@@ -40,6 +43,16 @@ export const DUO_CHAT_VIEWS = {
 };
 
 export const DUO_WORKFLOW_CHAT_DEFINITION = 'chat';
-export const DUO_WORKFLOW_AGENT_PRIVILEGES = [3];
-export const DUO_WORKFLOW_PRE_APPROVED_AGENT_PRIVILEGES = [3];
+export const DUO_WORKFLOW_AGENT_PRIVILEGES = [2, 3];
+export const DUO_WORKFLOW_PRE_APPROVED_AGENT_PRIVILEGES = [2];
 export const DUO_WORKFLOW_CLIENT_VERSION = '1.0';
+
+// SSOT: https://docs.gitlab.com/api/graphql/reference/#duoworkflowstatus
+export const DUO_WORKFLOW_STATUS_TOOL_CALL_APPROVAL_REQUIRED = 'TOOL_CALL_APPROVAL_REQUIRED';
+export const DUO_WORKFLOW_STATUS_RUNNING = 'RUNNING';
+export const DUO_WORKFLOW_STATUS_INPUT_REQUIRED = 'INPUT_REQUIRED';
+
+export const DUO_WORKFLOW_ADDITIONAL_CONTEXT_REPOSITORY = 'repository';
+export const DUO_CURRENT_WORKFLOW_STORAGE_KEY = 'agenticChat.currentWorkflow';
+
+export const DUO_AGENTIC_CHAT_SELECTED_MODEL_KEY = 'agentic-chat-user-selected-model';

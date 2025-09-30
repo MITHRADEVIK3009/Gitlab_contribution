@@ -26,7 +26,13 @@ module Ai
 
       def update_settings
         return unless ai_settings.update(amazon_q_role_arn: params[:role_arn])
-        return unless application_settings.update(duo_availability: params[:availability])
+
+        return unless ApplicationSettings::UpdateService.new(
+          application_settings,
+          user,
+          { duo_availability: params[:availability] }
+        ).execute
+
         return unless create_amazon_q_onboarding
 
         update_integration(params)
@@ -105,7 +111,7 @@ module Ai
         @application = existing_q_oauth_application
         return true if @application
 
-        @application = Doorkeeper::Application.new(
+        @application = Authn::OauthApplication.new(
           name: 'Amazon Q OAuth',
           redirect_uri: oauth_callback_url,
           scopes: ::Gitlab::Auth::Q_SCOPES + [::Gitlab::Auth::DYNAMIC_USER],
@@ -136,7 +142,7 @@ module Ai
       end
 
       def oauth_application
-        Doorkeeper::Application.find_by_id(oauth_app_id)
+        Authn::OauthApplication.find_by_id(oauth_app_id)
       end
 
       def oauth_callback_url

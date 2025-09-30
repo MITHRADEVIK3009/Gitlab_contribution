@@ -24,6 +24,41 @@ RSpec.describe Ai::ModelSelection::NamespaceFeatureSetting, feature_category: :"
     it { is_expected.to validate_uniqueness_of(:feature).scoped_to(:namespace_id).ignoring_case_sensitivity }
   end
 
+  describe 'when ::Ai::FeatureConfigurable is included' do
+    context 'with request model info' do
+      let(:feature_setting) { create(:ai_namespace_feature_setting) }
+
+      # results for #model_metadata_params and #model_request_params
+      # are expected to be the same
+      let(:expected_params_for_request) { expected_params_for_metadata }
+
+      context 'when model info should be resolved' do
+        it_behaves_like 'configurable AI features resolves model info correctly' do
+          let(:expected_params_for_metadata) do
+            {
+              feature_setting: "code_completions",
+              identifier: "claude_sonnet_3_7",
+              provider: "gitlab"
+            }
+          end
+        end
+      end
+
+      context 'when the feature setting is default' do
+        it_behaves_like 'configurable AI features resolves model info correctly' do
+          let(:feature_setting) { create(:ai_namespace_feature_setting, offered_model_ref: nil) }
+          let(:expected_params_for_metadata) do
+            {
+              feature_setting: "code_completions",
+              identifier: nil,
+              provider: "gitlab"
+            }
+          end
+        end
+      end
+    end
+  end
+
   describe '.find_or_initialize_by_feature' do
     let(:existing_feature) { ai_feature_setting.feature.to_sym }
     let(:new_feature_enum) { :code_completions }
@@ -39,6 +74,20 @@ RSpec.describe Ai::ModelSelection::NamespaceFeatureSetting, feature_category: :"
       ai_feature_setting.save!
       result = described_class.find_or_initialize_by_feature(group, existing_feature)
       expect(result).to eq(ai_feature_setting)
+    end
+
+    context 'for duo chat tools' do
+      let!(:duo_chat_feature_setting) do
+        create(:ai_namespace_feature_setting, feature: :duo_chat, offered_model_ref: nil, namespace: group)
+      end
+
+      it 'returns the duo chat feature setting for all duo chat tools' do
+        described_class::DUO_CHAT_TOOLS.each do |feature_sym|
+          result = described_class.find_or_initialize_by_feature(group, feature_sym)
+          expect(result).to eq(duo_chat_feature_setting)
+          expect(result.feature).to eq('duo_chat')
+        end
+      end
     end
 
     it 'initializes a new setting when none exists for the feature' do
@@ -204,6 +253,37 @@ RSpec.describe Ai::ModelSelection::NamespaceFeatureSetting, feature_category: :"
       end
     end
 
+    describe '.enabled_features_for with duo_agent_platform feature flag' do
+      let(:namespace) { create(:group) }
+
+      before do
+        stub_feature_flags(ai_model_switching: true)
+        namespace.namespace_settings.update!(experiment_features_enabled: true)
+      end
+
+      context 'when duo_agent_platform_model_selection feature flag is enabled' do
+        before do
+          stub_feature_flags(duo_agent_platform_model_selection: true)
+        end
+
+        it 'includes duo_agent_platform in enabled features' do
+          enabled_features = described_class.enabled_features_for(namespace)
+          expect(enabled_features.keys).to include(:duo_agent_platform)
+        end
+      end
+
+      context 'when duo_agent_platform_model_selection feature flag is disabled' do
+        before do
+          stub_feature_flags(duo_agent_platform_model_selection: false)
+        end
+
+        it 'excludes duo_agent_platform from enabled features' do
+          enabled_features = described_class.enabled_features_for(namespace)
+          expect(enabled_features.keys).not_to include(:duo_agent_platform)
+        end
+      end
+    end
+
     context 'when a namespace has the default model selected' do
       let(:namespace_ids) { [namespace2_id] }
 
@@ -249,6 +329,38 @@ RSpec.describe Ai::ModelSelection::NamespaceFeatureSetting, feature_category: :"
 
       it 'returns false' do
         expect(ai_feature_setting.set_to_gitlab_default?).to be(false)
+      end
+    end
+  end
+
+  describe '#pinned_model?' do
+    context 'when offered_model_ref is nil' do
+      subject(:pinned_model?) do
+        build(:ai_namespace_feature_setting, offered_model_ref: nil, namespace: group).pinned_model?
+      end
+
+      it 'returns false' do
+        expect(pinned_model?).to be(false)
+      end
+    end
+
+    context 'when offered_model_ref is an empty string' do
+      subject(:pinned_model?) do
+        build(:ai_namespace_feature_setting, offered_model_ref: '', namespace: group).pinned_model?
+      end
+
+      it 'returns false' do
+        expect(pinned_model?).to be(false)
+      end
+    end
+
+    context 'when offered_model_ref has a value' do
+      subject(:pinned_model?) do
+        build(:ai_namespace_feature_setting, offered_model_ref: 'claude_sonnet_3_7', namespace: group).pinned_model?
+      end
+
+      it 'returns true' do
+        expect(pinned_model?).to be(true)
       end
     end
   end

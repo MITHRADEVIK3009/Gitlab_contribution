@@ -128,7 +128,9 @@ export default {
     },
     enableCheckboxes() {
       if (this.canUpdate) {
-        const checkboxes = this.$el.querySelectorAll('.task-list-item-checkbox');
+        const checkboxes = this.$el.querySelectorAll(
+          '.task-list-item-checkbox:not([data-inapplicable])',
+        );
 
         // enable boxes, disabled by default in markdown
         checkboxes.forEach((checkbox) => {
@@ -152,8 +154,10 @@ export default {
       this.isSubmitting = true;
 
       if (this.$refs.markdownEditor) {
-        // eslint-disable-next-line @gitlab/require-i18n-strings
-        trackSavedUsingEditor(this.$refs.markdownEditor.isContentEditorActive, 'Design');
+        trackSavedUsingEditor(
+          this.$refs.markdownEditor.isContentEditorActive,
+          'WorkItem_DesignDescription',
+        );
       }
 
       try {

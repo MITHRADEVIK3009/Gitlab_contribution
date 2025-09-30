@@ -256,9 +256,9 @@ RSpec.describe Members::Groups::CreatorService, feature_category: :groups_and_pr
 
     context 'when a `member_role_id` is passed', feature_category: :permissions do
       let_it_be(:group) { create(:group) }
-      let_it_be(:member_role) { create(:member_role, namespace: group) }
+      let_it_be(:member_role) { create(:member_role, :developer, namespace: group) }
 
-      subject(:member) { described_class.add_member(group, user, :owner, member_role_id: member_role.id) }
+      subject(:member) { described_class.add_member(group, user, :developer, member_role_id: member_role.id) }
 
       context 'when custom roles are enabled' do
         before do
@@ -266,7 +266,38 @@ RSpec.describe Members::Groups::CreatorService, feature_category: :groups_and_pr
         end
 
         it 'saves the `member_role`' do
+          expect(member).to be_persisted
           expect(member.member_role).to eq(member_role)
+        end
+
+        it 'calls update_user_group_member_roles on the new member with correct args' do
+          expect_next_instance_of(GroupMember) do |instance|
+            expect(instance).to receive(:update_user_group_member_roles).with(old_values_map: a_hash_including(
+              access_level: nil, member_role_id: nil))
+          end
+
+          member
+        end
+
+        context 'when user is an existing member of the group' do
+          it 'calls update_user_group_member_roles on the member with correct args' do
+            # Initial addition to the group
+            expect_next_instance_of(GroupMember) do |instance|
+              expect(instance).to receive(:update_user_group_member_roles)
+                .with(old_values_map: a_hash_including(access_level: nil, member_role_id: nil))
+            end
+
+            existing_member = member
+
+            # Update existing membership
+            expect_next_found_instance_of(GroupMember) do |instance|
+              expect(instance).to receive(:update_user_group_member_roles)
+                .with(old_values_map: a_hash_including(access_level: existing_member.access_level,
+                  member_role_id: existing_member.member_role_id))
+            end
+
+            described_class.add_member(group, user, :owner)
+          end
         end
       end
 
@@ -305,6 +336,81 @@ RSpec.describe Members::Groups::CreatorService, feature_category: :groups_and_pr
       let!(:existing_member) { create(:group_member, existing_role, user: user, group: source) }
 
       it_behaves_like 'billable promotion management feature'
+    end
+
+    context 'with the licensed feature for disable_invite_members' do
+      let_it_be(:group) { create(:group) }
+      let_it_be(:user) { create(:user) }
+      let_it_be(:access_level) { :maintainer }
+
+      shared_examples 'successful member creation' do
+        it 'creates a new member' do
+          member = described_class.add_member(group, user, access_level, current_user: current_user)
+          expect(member).to be_persisted
+        end
+      end
+
+      shared_examples 'failed member creation' do
+        it 'does not create a new member' do
+          member = described_class.add_member(group, user, access_level, current_user: current_user)
+          expect(member).not_to be_persisted
+          expect(member.errors.full_messages).to include(/not authorized to create member/)
+        end
+      end
+
+      context 'when the user is a group owner' do
+        let_it_be(:current_user) { create(:user) }
+
+        before_all do
+          group.add_owner(current_user)
+        end
+
+        context 'when the licensed feature for disable_invite_members is available' do
+          before do
+            stub_licensed_features(disable_invite_members: true)
+          end
+
+          context 'when the setting disable_invite_members is ON' do
+            before do
+              stub_application_setting(disable_invite_members: true)
+            end
+
+            it_behaves_like 'failed member creation'
+          end
+
+          context 'when the setting disable_invite_members is OFF' do
+            before do
+              stub_application_setting(disable_invite_members: false)
+            end
+
+            it_behaves_like 'successful member creation'
+          end
+        end
+
+        context 'when the licensed feature for disable_invite_members is unavailable' do
+          before do
+            stub_licensed_features(disable_invite_members: false)
+            stub_application_setting(disable_invite_members: true)
+          end
+
+          it_behaves_like 'successful member creation'
+        end
+      end
+
+      context 'when the user is an admin and the setting disable_invite_members is ON' do
+        let_it_be(:current_user) { create(:admin) }
+
+        before do
+          stub_licensed_features(disable_invite_members: true)
+          stub_application_setting(disable_invite_members: true)
+        end
+
+        context 'with admin mode enabled', :enable_admin_mode do
+          it_behaves_like 'successful member creation'
+        end
+
+        it_behaves_like 'failed member creation'
+      end
     end
   end
 

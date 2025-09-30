@@ -9,6 +9,7 @@ module EE
     prepended do
       include GeoInstrumentation
       include GitlabSubscriptions::SeatCountAlert
+      include EpicParamActions
 
       before_action :check_subscription!, only: [:destroy]
 
@@ -18,6 +19,11 @@ module EE
 
       before_action do
         push_frontend_feature_flag(:saas_user_caps_auto_approve_pending_users_on_cap_increase, @group)
+        push_frontend_feature_flag(:work_item_status_mvc2, @group&.root_ancestor)
+      end
+
+      before_action only: :issues do
+        push_force_frontend_feature_flag(:okrs_mvc, !!@group&.okrs_mvc_feature_flag_enabled?)
       end
 
       before_action only: :show do
@@ -82,6 +88,16 @@ module EE
       update_user_setup_for_company
 
       invite_members(group, invite_source: 'group-creation-page')
+    end
+
+    override :redirect_if_epic_params
+    def redirect_if_epic_params
+      # To handle legacy urls with epic filters, translate these to the parent filter equivalents and redirect
+      return unless group&.work_items_group_issues_list_feature_flag_enabled? && has_epic_filter?
+
+      redirect_to issues_group_path(group, params: convert_epic_params)
+
+      true
     end
   end
 end

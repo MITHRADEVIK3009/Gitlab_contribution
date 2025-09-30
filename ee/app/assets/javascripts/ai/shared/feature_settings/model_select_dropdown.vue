@@ -1,6 +1,8 @@
 <script>
 import { GlBadge, GlButton, GlCollapsibleListbox, GlExperimentBadge, GlIcon } from '@gitlab/ui';
 import { s__ } from '~/locale';
+import { SELF_HOSTED_ROUTE_NAMES } from 'ee/ai/duo_self_hosted/constants';
+import { GITLAB_DEFAULT_MODEL } from 'ee/ai/model_selection/constants';
 import { RELEASE_STATES } from './constants';
 
 export default {
@@ -22,9 +24,10 @@ export default {
       type: Array,
       required: true,
     },
-    dropdownToggleText: {
+    placeholderDropdownText: {
       type: String,
-      required: true,
+      required: false,
+      default: '',
     },
     isFeatureSettingDropdown: {
       type: Boolean,
@@ -37,12 +40,14 @@ export default {
       default: false,
     },
   },
-  data() {
-    return {
-      option: JSON.stringify(this.selectedOption) || null,
-    };
-  },
+  SELF_HOSTED_ROUTE_NAMES,
   computed: {
+    selected() {
+      return this.selectedOption?.value || GITLAB_DEFAULT_MODEL;
+    },
+    dropdownToggleText() {
+      return this.selectedOption?.text || this.placeholderDropdownText;
+    },
     headerText() {
       return this.isFeatureSettingDropdown ? s__('AdminAIPoweredFeatures|Compatible models') : null;
     },
@@ -51,15 +56,18 @@ export default {
     isBetaModel(model) {
       return model?.releaseState === RELEASE_STATES.BETA;
     },
-    onSelect() {
-      this.$emit('select', this.option);
+    isDefaultModel(model) {
+      return model?.value === GITLAB_DEFAULT_MODEL;
+    },
+    onSelect(option) {
+      this.$emit('select', option);
     },
   },
 };
 </script>
 <template>
   <gl-collapsible-listbox
-    v-model="option"
+    :selected="selected"
     data-testid="model-dropdown-selector"
     :items="items"
     :header-text="headerText"
@@ -78,9 +86,17 @@ export default {
         <template #emoji>
           <div data-testid="dropdown-toggle-text" class="gl-flex gl-w-full gl-justify-between">
             <div class="gl-align-items gl-flex gl-overflow-hidden">
+              <gl-badge
+                v-if="isDefaultModel(selectedOption)"
+                data-testid="default-model-selected-badge"
+                class="!gl-ml-0 gl-mr-3"
+                variant="info"
+                icon="tanuki"
+                icon-size="sm"
+              />
               <gl-experiment-badge
                 v-if="isBetaModel(selectedOption)"
-                data-testid="toggle-beta-badge"
+                data-testid="beta-model-selected-badge"
                 class="!gl-ml-0 gl-mr-3"
                 type="beta"
               />
@@ -95,15 +111,31 @@ export default {
     </template>
 
     <template #list-item="{ item }">
-      <div v-if="isBetaModel(item)" class="gl-flex gl-items-center gl-justify-between">
+      <div class="gl-flex gl-items-center gl-justify-between">
         {{ item.text }}
-        <gl-badge variant="neutral">{{ __('Beta') }} </gl-badge>
+        <gl-badge
+          v-if="isDefaultModel(item)"
+          data-testid="default-model-dropdown-badge"
+          variant="info"
+          icon="tanuki"
+        />
+        <gl-badge
+          v-if="isBetaModel(item)"
+          data-testid="beta-model-dropdown-badge"
+          variant="neutral"
+        >
+          {{ __('Beta') }}
+        </gl-badge>
       </div>
     </template>
 
     <template v-if="isFeatureSettingDropdown" #footer>
       <div class="gl-border-t-1 gl-border-t-dropdown !gl-p-2 gl-border-t-solid">
-        <gl-button data-testid="add-self-hosted-model-button" category="tertiary" to="new">
+        <gl-button
+          data-testid="add-self-hosted-model-button"
+          category="tertiary"
+          :to="{ name: $options.SELF_HOSTED_ROUTE_NAMES.NEW }"
+        >
           {{ s__('AdminAIPoweredFeatures|Add self-hosted model') }}
         </gl-button>
       </div>

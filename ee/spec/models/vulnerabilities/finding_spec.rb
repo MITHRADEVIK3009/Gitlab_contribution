@@ -501,6 +501,30 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
       end
     end
 
+    describe '.active' do
+      def create_finding(state)
+        create(:vulnerabilities_finding, vulnerability: create(:vulnerability, state))
+      end
+
+      let_it_be(:active_findings) do
+        [
+          create_finding(:detected),
+          create_finding(:confirmed)
+        ]
+      end
+
+      let_it_be(:passive_findings) do
+        [
+          create_finding(:dismissed),
+          create_finding(:resolved)
+        ]
+      end
+
+      subject(:active) { described_class.active }
+
+      it { is_expected.to match_array(active_findings) }
+    end
+
     describe '.by_report_types' do
       let!(:vulnerability_sast) { create(:vulnerabilities_finding, report_type: :sast) }
       let!(:vulnerability_secret_detection) { create(:vulnerabilities_finding, report_type: :secret_detection) }
@@ -781,6 +805,29 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
       context 'when fix_available is false' do
         it 'returns findings without fix' do
           expect(described_class.with_fix_available(false)).to include(finding)
+        end
+      end
+    end
+
+    describe '.with_token_status' do
+      let_it_be(:finding_with_status) { create(:vulnerabilities_finding) }
+      let_it_be(:token_status) do
+        create(:finding_token_status, finding: finding_with_status, status: ::Security::TokenStatus::ACTIVE)
+      end
+
+      let_it_be(:finding_without_status) { create(:vulnerabilities_finding) }
+
+      subject(:scope) { described_class.with_token_status }
+
+      context 'when a token status exists' do
+        it 'returns the finding with its status' do
+          expect(scope.first.token_status).to eq(::Security::TokenStatus::ACTIVE)
+        end
+      end
+
+      context 'when a token status does not exist' do
+        it 'returns UNKNOWN by default' do
+          expect(scope.last.token_status).to eq(::Security::TokenStatus::UNKNOWN)
         end
       end
     end
@@ -1165,6 +1212,45 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
       end
     end
 
+    describe '#token_value' do
+      subject { finding.token_value }
+
+      context 'with raw_source_code_extract in metadata' do
+        let(:finding) { build(:vulnerabilities_finding, raw_metadata: metadata.to_json) }
+        let(:metadata) { { 'raw_source_code_extract' => 'glb_test123abc' } }
+
+        it 'returns the raw_source_code_extract value' do
+          is_expected.to eq('glb_test123abc')
+        end
+      end
+
+      context 'without raw_source_code_extract in metadata' do
+        let(:finding) { build(:vulnerabilities_finding, raw_metadata: metadata.to_json) }
+        let(:metadata) { { 'other_field' => 'value' } }
+
+        it 'returns nil' do
+          is_expected.to be_nil
+        end
+      end
+
+      context 'with empty raw_source_code_extract' do
+        let(:finding) { build(:vulnerabilities_finding, raw_metadata: metadata.to_json) }
+        let(:metadata) { { 'raw_source_code_extract' => '' } }
+
+        it 'returns empty string' do
+          is_expected.to eq('')
+        end
+      end
+
+      context 'with nil metadata' do
+        let(:finding) { build(:vulnerabilities_finding, raw_metadata: nil) }
+
+        it 'returns nil' do
+          is_expected.to be_nil
+        end
+      end
+    end
+
     describe '#evidence' do
       subject { finding.evidence }
 
@@ -1521,6 +1607,27 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
       end
     end
 
+    describe '#token_status' do
+      context 'when a token status exists' do
+        let(:finding) { create(:vulnerabilities_finding) }
+        let!(:status) do
+          create(:finding_token_status, finding: finding, status: ::Security::TokenStatus::INACTIVE)
+        end
+
+        it 'returns the stored status' do
+          expect(finding.token_status).to eq(::Security::TokenStatus::INACTIVE)
+        end
+      end
+
+      context 'when no token status exists' do
+        let(:finding) { create(:vulnerabilities_finding) }
+
+        it 'returns UNKNOWN by default' do
+          expect(finding.token_status).to eq(::Security::TokenStatus::UNKNOWN)
+        end
+      end
+    end
+
     context 'when testing pipeline associations' do
       let_it_be(:pipelines) { create_list(:ci_pipeline, 2) }
       let_it_be(:finding) do
@@ -1842,51 +1949,6 @@ RSpec.describe Vulnerabilities::Finding, feature_category: :vulnerability_manage
       it 'does not query the database' do
         expect(PackageMetadata::CveEnrichment).not_to receive(:find_by)
         finding.cve_enrichment
-      end
-    end
-  end
-
-  describe '#advisory' do
-    let_it_be(:cve_value) { 'CVE-2023-12345' }
-    let(:finding) do
-      build(:vulnerabilities_finding, :with_cve, cve_value: cve_value)
-    end
-
-    let_it_be(:advisory) do
-      create(:pm_advisory, cve: cve_value)
-    end
-
-    it 'returns the Advisory for the finding\'s CVE' do
-      expect(finding.advisory).to eq(advisory)
-    end
-
-    it 'memoizes the result' do
-      expect(PackageMetadata::Advisory).to receive(:find_by).once.and_return(advisory)
-      2.times { finding.advisory }
-    end
-
-    context 'when no Advisory is found' do
-      let(:finding_without_advisory) do
-        build(:vulnerabilities_finding, :with_cve, cve_value: 'CVE-2023-54321')
-      end
-
-      it 'returns nil' do
-        expect(finding_without_advisory.advisory).to be_nil
-      end
-    end
-
-    context 'when cve_value is nil' do
-      before do
-        finding.identifiers = []
-      end
-
-      it 'returns nil' do
-        expect(finding.advisory).to be_nil
-      end
-
-      it 'does not query the database' do
-        expect(PackageMetadata::Advisory).not_to receive(:find_by)
-        finding.advisory
       end
     end
   end

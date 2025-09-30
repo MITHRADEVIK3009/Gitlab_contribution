@@ -33,9 +33,11 @@ RSpec.describe 'getting a wiki page', feature_category: :wiki do
       expect(wiki_page_data).to include(
         'id' => global_id,
         'title' => wiki_page_meta.title,
+        'subscribed' => false,
         'userPermissions' => {
           'readWikiPage' => true,
-          'createNote' => true
+          'createNote' => true,
+          'markNoteAsInternal' => true
         }
       )
     end
@@ -52,6 +54,16 @@ RSpec.describe 'getting a wiki page', feature_category: :wiki do
       let(:current_user) { other_user }
 
       it_behaves_like 'a working graphql query that returns no data'
+    end
+
+    describe 'subscribed' do
+      let_it_be(:note) { create(:note, noteable: wiki_page_meta, author: user, namespace: group, project: nil) }
+
+      it 'returns subscription without being subscribed when is a note author' do
+        expect(wiki_page_data).to include(
+          'subscribed' => true
+        )
+      end
     end
 
     describe 'notes' do
@@ -101,6 +113,49 @@ RSpec.describe 'getting a wiki page', feature_category: :wiki do
         expect(discussions_response).to contain_exactly(
           a_graphql_entity_for(discussion)
         )
+      end
+
+      describe 'performance' do
+        let_it_be(:group) { create(:group) }
+        let_it_be(:wiki_page_meta) { create(:wiki_page_meta, :for_wiki_page, container: group) }
+        let_it_be(:other_user) { create(:user) }
+
+        it 'avoids N+1 queries' do
+          discussion = create(
+            :discussion_note_on_wiki_page,
+            noteable: wiki_page_meta,
+            author: user
+          ).to_discussion
+
+          create(
+            :discussion_note_on_wiki_page,
+            noteable: wiki_page_meta,
+            author: other_user,
+            discussion: discussion
+          )
+
+          control = ActiveRecord::QueryRecorder.new do
+            post_graphql(query, current_user: current_user)
+          end
+
+          5.times do
+            discussion = create(
+              :discussion_note_on_wiki_page,
+              noteable: wiki_page_meta,
+              author: user
+            ).to_discussion
+
+            create(
+              :discussion_note_on_wiki_page,
+              noteable: wiki_page_meta,
+              author: other_user,
+              discussion: discussion
+            )
+          end
+
+          expect { post_graphql(query, current_user: current_user) }
+            .not_to exceed_query_limit(control)
+        end
       end
     end
   end

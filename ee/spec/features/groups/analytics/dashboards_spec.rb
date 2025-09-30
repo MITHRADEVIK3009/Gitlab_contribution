@@ -39,10 +39,9 @@ RSpec.describe 'Analytics Dashboards', :js, feature_category: :value_stream_mana
 
         it 'renders the dashboard list correctly' do
           expect(page).to have_content _('Analytics dashboards')
-          expect(page).to have_content _('Dashboards are created by editing the groups dashboard files')
         end
 
-        context 'when a custom dashboard exists' do
+        context 'when a custom dashboard configuration exists' do
           let_it_be(:pointer_project) { create(:project, :repository, group: group) }
 
           before_all do
@@ -124,12 +123,12 @@ RSpec.describe 'Analytics Dashboards', :js, feature_category: :value_stream_mana
           end
 
           it 'renders custom VSD' do
-            within find_by_testid('dashboard-description') do |panel|
-              expect(panel).to have_content _('VSD from fixture')
-            end
+            expect(page).to have_content _('VSD from fixture')
+
             within find_by_testid('gridstack-grid') do |panel|
               expect(panel).to have_content _('Custom Panel 1')
             end
+
             within find_by_testid('vsd-feedback-survey') do |feedback_survey|
               expect(feedback_survey).to be_visible
               expect(feedback_survey).to have_content _("To help us improve the Value Stream Management Dashboard, " \
@@ -140,9 +139,7 @@ RSpec.describe 'Analytics Dashboards', :js, feature_category: :value_stream_mana
           it 'does not render 404 when refreshing the page' do
             visit current_path
 
-            within find_by_testid('dashboard-description') do |panel|
-              expect(panel).to have_content _('VSD from fixture')
-            end
+            expect(page).to have_content _('VSD from fixture')
           end
         end
 
@@ -168,6 +165,28 @@ RSpec.describe 'Analytics Dashboards', :js, feature_category: :value_stream_mana
             expect(page).to have_link(text: 'troubleshooting documentation')
           end
         end
+
+        context 'without the dora4_analytics ability' do
+          before do
+            stub_licensed_features(group_level_analytics_dashboard: true, dora4_analytics: false)
+
+            visit_group_value_streams_dashboard(group)
+          end
+
+          it_behaves_like 'renders unlicensed DORA performers score visualization'
+          it_behaves_like 'renders unlicensed DORA projects comparison visualization'
+          it_behaves_like 'renders unlicensed DORA metrics table visualization'
+        end
+
+        context 'without the security_dashboard ability' do
+          before do
+            stub_licensed_features(group_level_analytics_dashboard: true, security_dashboard: false)
+
+            visit_group_value_streams_dashboard(group)
+          end
+
+          it_behaves_like 'renders unlicensed security metrics visualization'
+        end
       end
 
       context 'for DORA metrics analytics dashboard' do
@@ -183,7 +202,7 @@ RSpec.describe 'Analytics Dashboards', :js, feature_category: :value_stream_mana
           it_behaves_like 'renders DORA metrics chart panels with empty states'
         end
 
-        context 'with data available' do
+        context 'with data available', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/558470' do
           let_it_be(:environment) { create(:environment, :production, project: project) }
 
           before do

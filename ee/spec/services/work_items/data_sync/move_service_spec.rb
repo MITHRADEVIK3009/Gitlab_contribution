@@ -8,7 +8,11 @@ RSpec.describe WorkItems::DataSync::MoveService, feature_category: :team_plannin
   let_it_be(:group) { create(:group) }
   let_it_be(:target_group) { create(:group, parent: parent_group) }
   let_it_be(:project) { create(:project, group: target_group) }
-  let_it_be_with_reload(:original_work_item) { create(:work_item, :group_level, namespace: group) }
+
+  let_it_be_with_reload(:original_work_item) do
+    create(:work_item, :group_level, namespace: group, health_status: :at_risk)
+  end
+
   let_it_be(:source_namespace_member) { create(:user, reporter_of: group) }
   let_it_be(:target_namespace_member) { create(:user, reporter_of: target_group) }
   let_it_be(:namespaces_member) { create(:user, developer_of: [group, target_group]) }
@@ -25,13 +29,6 @@ RSpec.describe WorkItems::DataSync::MoveService, feature_category: :team_plannin
 
   let_it_be(:work_item_widgets) do
     original_work_item.work_item_type.widget_classes(original_work_item.resource_parent.root_ancestor)
-  end
-
-  before_all do
-    # Ensure support bot user is created so creation doesn't count towards query limit
-    # and we don't try to obtain an exclusive lease within a transaction.
-    # See https://gitlab.com/gitlab-org/gitlab/-/issues/509629
-    Users::Internal.support_bot_id
   end
 
   before do
@@ -123,7 +120,6 @@ RSpec.describe WorkItems::DataSync::MoveService, feature_category: :team_plannin
           duplicated_to_id: original_work_item.duplicated_to_id,
           moved_to_id: original_work_item.moved_to_id,
           promoted_to_epic_id: original_work_item.promoted_to_epic_id,
-          external_key: original_work_item.external_key,
           upvotes_count: original_work_item.upvotes_count,
           blocking_issues_count: original_work_item.blocking_issues_count,
           service_desk_reply_to: service_desk_alias_address
@@ -166,6 +162,7 @@ RSpec.describe WorkItems::DataSync::MoveService, feature_category: :team_plannin
 
         before do
           allow(original_work_item).to receive(:supports_move_and_clone?).and_return(true)
+          stub_licensed_features(epics: true, subepics: true)
         end
 
         it_behaves_like 'cloneable and moveable work item'

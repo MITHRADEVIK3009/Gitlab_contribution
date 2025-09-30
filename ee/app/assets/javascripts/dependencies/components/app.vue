@@ -1,12 +1,12 @@
 <script>
 import { GlEmptyState, GlLoadingIcon, GlSprintf, GlLink, GlTooltipDirective } from '@gitlab/ui';
 // eslint-disable-next-line no-restricted-imports
-import { mapActions, mapGetters, mapState } from 'vuex';
+import { mapActions, mapState } from 'vuex';
 import { getTimeago } from '~/lib/utils/datetime_utility';
 import { __, s__ } from '~/locale';
 import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
-import { NAMESPACE_ORGANIZATION, NAMESPACE_PROJECT } from '../constants';
+import { NAMESPACE_PROJECT } from '../constants';
 import { SORT_FIELD_SEVERITY } from '../store/constants';
 import DependenciesActions from './dependencies_actions.vue';
 import SbomReportsErrorsAlert from './sbom_reports_errors_alert.vue';
@@ -36,7 +36,6 @@ export default {
     'documentationPath',
     'endpoint',
     'exportEndpoint',
-    'pageInfo',
     'namespaceType',
     'latestSuccessfulScanPath',
     'scanFinishedAt',
@@ -49,13 +48,8 @@ export default {
     },
   },
   computed: {
-    ...mapGetters(['totals']),
     ...mapState(['pageInfo', 'initialized']),
     shouldFetchDependenciesViaGraphQL() {
-      if (this.isOrganizationNamespace) {
-        return false;
-      }
-
       return this.glFeatures.projectDependenciesGraphql || this.glFeatures.groupDependenciesGraphql;
     },
     showSbomReportsErrors() {
@@ -63,9 +57,6 @@ export default {
     },
     isProjectNamespace() {
       return this.namespaceType === NAMESPACE_PROJECT;
-    },
-    isOrganizationNamespace() {
-      return this.namespaceType === NAMESPACE_ORGANIZATION;
     },
     message() {
       return this.isProjectNamespace
@@ -119,7 +110,7 @@ export default {
 </script>
 
 <template>
-  <gl-loading-icon v-if="!initialized" size="lg" class="mt-4" />
+  <gl-loading-icon v-if="!initialized" size="lg" class="!gl-mt-6" />
 
   <gl-empty-state
     v-else-if="!hasDependencies"
@@ -143,7 +134,7 @@ export default {
       class="gl-my-5"
     />
 
-    <header class="gl-my-5 gl-items-start md:gl-flex">
+    <header class="gl-my-5 gl-items-start @md/panel:gl-flex">
       <div class="gl-mr-auto">
         <h2 class="h4 gl-mb-2 gl-mt-0 gl-flex gl-items-center">
           {{ __('Dependencies') }}
@@ -178,7 +169,7 @@ export default {
       <dependency-export-dropdown v-if="exportEndpoint" :container="namespaceType" />
     </header>
 
-    <dependencies-actions v-if="!isOrganizationNamespace" class="gl-mt-3" />
+    <dependencies-actions class="gl-mt-3" />
 
     <article>
       <paginated-dependencies-table />

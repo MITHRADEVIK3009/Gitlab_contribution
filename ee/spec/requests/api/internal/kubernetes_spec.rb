@@ -15,7 +15,7 @@ RSpec.describe API::Internal::Kubernetes, feature_category: :deployment_manageme
 
   let(:jwt_secret) { SecureRandom.random_bytes(Gitlab::Kas::SECRET_LENGTH) }
   let(:agent_token) { create(:cluster_agent_token) }
-  let(:agent_token_headers) { { 'Authorization' => "Bearer #{agent_token.token}" } }
+  let(:agent_token_headers) { { Gitlab::Kas::INTERNAL_API_AGENT_REQUEST_HEADER => agent_token.token } }
   let(:agent) { agent_token.agent }
   let(:project) { agent.project }
 
@@ -45,14 +45,14 @@ RSpec.describe API::Internal::Kubernetes, feature_category: :deployment_manageme
   end
 
   shared_examples 'agent authentication' do
-    it 'returns 401 if Authorization header not sent' do
+    it 'returns 401 if Gitlab-Agent-Api-Request header not sent' do
       send_request(headers: {})
 
       expect(response).to have_gitlab_http_status(:unauthorized)
     end
 
-    it 'returns 401 if Authorization is for non-existent agent' do
-      send_request(headers: { 'Authorization' => 'Bearer NONEXISTENT' })
+    it 'returns 401 if Gitlab-Agent-Api-Request is for non-existent agent' do
+      send_request(headers: { Gitlab::Kas::INTERNAL_API_AGENT_REQUEST_HEADER => 'NONEXISTENT' })
 
       expect(response).to have_gitlab_http_status(:unauthorized)
     end
@@ -145,6 +145,9 @@ RSpec.describe API::Internal::Kubernetes, feature_category: :deployment_manageme
 
     before do
       stub_licensed_features(remote_development: true)
+      # rubocop:disable RSpec/AnyInstanceOf -- It's NOT the next instance...
+      allow_any_instance_of(Clusters::Agent).to receive(:unversioned_latest_workspaces_agent_config).and_return(true)
+      # rubocop:enable RSpec/AnyInstanceOf
     end
 
     include_examples 'authorization'
@@ -176,6 +179,26 @@ RSpec.describe API::Internal::Kubernetes, feature_category: :deployment_manageme
         send_request
 
         expect(response).to have_gitlab_http_status(:internal_server_error)
+      end
+    end
+
+    context 'when agent config not found' do
+      before do
+        # rubocop:disable RSpec/AnyInstanceOf -- It's NOT the next instance...
+        allow_any_instance_of(Clusters::Agent).to receive(:unversioned_latest_workspaces_agent_config).and_return(nil)
+        # rubocop:enable RSpec/AnyInstanceOf
+      end
+
+      it 'returns service response with error 406' do
+        expect(RemoteDevelopment::CommonService).not_to receive(:execute)
+
+        send_request
+
+        expect(response).to have_gitlab_http_status(:not_acceptable)
+        expect(json_response['message']).to eq(
+          'The remote development workspaces config for the agent is invalid. ' \
+            'Please see https://docs.gitlab.com/user/workspace/settings/#configuration-reference'
+        )
       end
     end
 

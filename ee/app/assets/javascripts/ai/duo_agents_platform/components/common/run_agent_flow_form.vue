@@ -2,6 +2,7 @@
 import { GlCollapsibleListbox, GlFormTextarea, GlFormGroup } from '@gitlab/ui';
 import { createAlert } from '~/alert';
 import DuoWorkflowAction from '../../../components/duo_workflow_action.vue';
+import AiLegalDisclaimer from './ai_legal_disclaimer.vue';
 
 export default {
   components: {
@@ -9,18 +10,15 @@ export default {
     GlFormTextarea,
     GlFormGroup,
     DuoWorkflowAction,
+    AiLegalDisclaimer,
   },
   props: {
     defaultAgentFlowType: {
       type: String,
       required: true,
     },
-    duoAgentsInvokePath: {
+    projectPath: {
       type: String,
-      required: true,
-    },
-    projectId: {
-      type: Number,
       required: true,
     },
     flows: {
@@ -66,7 +64,7 @@ export default {
 <template>
   <div>
     <gl-form-group
-      :label="s__('DuoAgentsPlatform|Select Agent Flow')"
+      :label="s__('DuoAgentsPlatform|Select a flow')"
       label-for="workflow-selector"
       class="gl-mb-5"
     >
@@ -95,15 +93,18 @@ export default {
 
     <duo-workflow-action
       :agent-privileges="selectedAgentFlowItem.agentPrivileges"
-      :project-id="projectId"
-      :title="s__('DuoAgentsPlatform|Start Agent Flow')"
+      :project-path="projectPath"
+      :title="s__('DuoAgentsPlatform|Start agent session')"
       :goal="prompt"
       :workflow-definition="selectedAgentFlowItem.value"
-      :duo-workflow-invoke-path="duoAgentsInvokePath"
       :disabled="isStartButtonDisabled"
       :prompt-validator-regex="selectedAgentFlowItem.promptValidatorRegex"
+      variant="confirm"
+      size="medium"
       @agent-flow-started="handleAgentFlowStarted"
       @prompt-validation-error="handleValidationError"
     />
+
+    <ai-legal-disclaimer />
   </div>
 </template>

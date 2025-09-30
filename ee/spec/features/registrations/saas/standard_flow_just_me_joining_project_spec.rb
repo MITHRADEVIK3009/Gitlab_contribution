@@ -3,6 +3,8 @@
 require 'spec_helper'
 
 RSpec.describe 'Standard flow for user picking just me and joining a project', :js, :saas_registration, :with_current_organization, feature_category: :onboarding do
+  include_context 'with lightweight trial registration redesign turned on' # rubocop:disable Gitlab/RSpec/AvoidSetup -- temporary during the experiment
+
   where(:case_name, :sign_up_method) do
     [
       ['with regular sign up', -> { regular_sign_up }],
@@ -29,7 +31,7 @@ RSpec.describe 'Standard flow for user picking just me and joining a project', :
     fill_in 'Why are you signing up? (optional)', with: 'My reason'
 
     choose 'Just me'
-    choose 'Join a project'
+    choose 'Join an existing project'
   end
 
   def expect_to_see_welcome_form

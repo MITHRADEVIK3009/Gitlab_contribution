@@ -172,7 +172,7 @@ describe('PoliciesSection component', () => {
   const findDrawer = () => wrapper.findComponent(DrawerWrapper);
 
   function createComponent({ requestHandlers = [], provide } = {}) {
-    return mountExtended(PoliciesSection, {
+    wrapper = mountExtended(PoliciesSection, {
       apolloProvider: createMockApollo(requestHandlers),
       provide: {
         disableScanPolicyUpdate: false,
@@ -192,20 +192,12 @@ describe('PoliciesSection component', () => {
 
   describe('when section is not expanded', () => {
     beforeEach(() => {
-      wrapper = createComponent({
+      createComponent({
         requestHandlers: [
           [namespacePoliciesQuery, jest.fn()],
           [complianceFrameworkPoliciesQuery, jest.fn()],
         ],
       });
-    });
-
-    it('does not fetch policies', () => {
-      const namespaceQuery = wrapper.vm.$apollo.queries.namespacePolicies;
-      const complianceQuery = wrapper.vm.$apollo.queries.complianceFrameworkPolicies;
-
-      expect(namespaceQuery.skip).toBe(true);
-      expect(complianceQuery.skip).toBe(true);
     });
   });
 
@@ -215,7 +207,7 @@ describe('PoliciesSection component', () => {
         jest.fn().mockImplementation(() => {
           return new Promise(() => {});
         });
-      wrapper = createComponent({
+      createComponent({
         requestHandlers: [
           [namespacePoliciesQuery, neverResolve],
           [complianceFrameworkPoliciesQuery, neverResolve],
@@ -246,20 +238,18 @@ describe('PoliciesSection component', () => {
 
       complianceLoadHandler = jest.fn().mockResolvedValueOnce(makeCompliancePoliciesResponse());
 
-      wrapper = createComponent({
+      createComponent({
         requestHandlers: [
           [namespacePoliciesQuery, namespaceLoadHandler],
           [complianceFrameworkPoliciesQuery, complianceLoadHandler],
         ],
       });
-
-      wrapper.findComponent(EditSection).vm.$emit('toggle', true);
+      await waitForPromises();
+      await wrapper.findComponent(EditSection).vm.$emit('toggle', true);
       await waitForPromises();
     });
 
-    it('loads next pages for namespace policies with appropriate cursors if has next pages', async () => {
-      await waitForPromises();
-
+    it('loads next pages for namespace policies with appropriate cursors if has next pages', () => {
       expect(namespaceLoadHandler).toHaveBeenCalledWith({
         approvalPoliciesAfter: 'A1',
         scanExecutionPoliciesAfter: 'SE1',
@@ -278,16 +268,11 @@ describe('PoliciesSection component', () => {
       });
     });
 
-    it('correctly stops loading next pages for namespace policies after two calls', async () => {
-      await waitForPromises();
-      await waitForPromises();
+    it('correctly stops loading next pages for namespace policies after two calls', () => {
       expect(namespaceLoadHandler).toHaveBeenCalledTimes(2);
     });
 
-    it('correctly loads compliance policies', async () => {
-      await waitForPromises();
-
-      expect(complianceLoadHandler).toHaveBeenCalledTimes(1);
+    it('correctly loads compliance policies', () => {
       expect(complianceLoadHandler).toHaveBeenCalledWith({
         complianceFramework: 'gid://gitlab/ComplianceManagement::Framework/1',
         fullPath: 'Commit451',
@@ -301,7 +286,7 @@ describe('PoliciesSection component', () => {
 
   describe('when loaded', () => {
     beforeEach(async () => {
-      wrapper = createComponent({
+      createComponent({
         requestHandlers: [
           [namespacePoliciesQuery, jest.fn().mockResolvedValue(makeNamespacePoliciesResponse())],
           [
@@ -379,6 +364,79 @@ describe('PoliciesSection component', () => {
         findDrawer().vm.$emit('close');
         await nextTick();
         expect(findDrawer().props('policy')).toBeNull();
+      });
+    });
+  });
+
+  describe('CSP framework behavior', () => {
+    describe('when framework is inherited', () => {
+      beforeEach(async () => {
+        createComponent({
+          requestHandlers: [
+            [namespacePoliciesQuery, jest.fn().mockResolvedValue(makeNamespacePoliciesResponse())],
+            [
+              complianceFrameworkPoliciesQuery,
+              jest.fn().mockResolvedValue(makeCompliancePoliciesResponse()),
+            ],
+          ],
+        });
+
+        await wrapper.setProps({ isInherited: true });
+        wrapper.findComponent(EditSection).vm.$emit('toggle', true);
+        await nextTick();
+        await waitForPromises();
+      });
+
+      it('hides the view details buttons', () => {
+        const policyButtons = findPoliciesTable().findAllComponents(GlButton);
+        expect(policyButtons).toHaveLength(0);
+      });
+
+      it('hides the drawer', () => {
+        expect(findDrawer().exists()).toBe(false);
+      });
+
+      it('does not open drawer when row is clicked', async () => {
+        await wrapper.find('table tbody tr').trigger('click');
+        await nextTick();
+
+        expect(findDrawer().exists()).toBe(false);
+      });
+    });
+
+    describe('when framework is not inherited', () => {
+      beforeEach(async () => {
+        createComponent({
+          requestHandlers: [
+            [namespacePoliciesQuery, jest.fn().mockResolvedValue(makeNamespacePoliciesResponse())],
+            [
+              complianceFrameworkPoliciesQuery,
+              jest.fn().mockResolvedValue(makeCompliancePoliciesResponse()),
+            ],
+          ],
+        });
+
+        await wrapper.setProps({ isInherited: false });
+        wrapper.findComponent(EditSection).vm.$emit('toggle', true);
+        await nextTick();
+        await waitForPromises();
+      });
+
+      it('shows the view details buttons', () => {
+        const policyButtons = findPoliciesTable().findAllComponents(GlButton);
+        expect(policyButtons.length).toBeGreaterThan(0);
+      });
+
+      it('shows the drawer', () => {
+        expect(findDrawer().exists()).toBe(true);
+      });
+
+      it('opens drawer when row is clicked', async () => {
+        await wrapper.find('table tbody tr').trigger('click');
+        await nextTick();
+
+        expect(findDrawer().props('policy')).not.toBeNull();
+        expect(findDrawer().props('policy').name).toBe('test');
       });
     });
   });

@@ -11,7 +11,7 @@ import { isPositiveInteger } from '~/lib/utils/number_utils';
 import { scrollUp } from '~/lib/utils/scroll_utils';
 import { getParameterByName, mergeUrlParams } from '~/lib/utils/url_utility';
 import { TYPENAME_USER } from '~/graphql_shared/constants';
-import { convertToGraphQLId, getIdFromGraphQLId } from '~/graphql_shared/utils';
+import { convertToGraphQLId } from '~/graphql_shared/utils';
 import IssuableList from '~/vue_shared/issuable/list/components/issuable_list_root.vue';
 import IssuableMilestone from '~/vue_shared/issuable/list/components/issuable_milestone.vue';
 import { DEFAULT_PAGE_SIZE, mergeRequestListTabs } from '~/vue_shared/issuable/list/constants';
@@ -52,6 +52,8 @@ import {
   TOKEN_TITLE_ENVIRONMENT,
   TOKEN_TYPE_SUBSCRIBED,
   TOKEN_TITLE_SUBSCRIBED,
+  TOKEN_TYPE_SEARCH_WITHIN,
+  TOKEN_TITLE_SEARCH_WITHIN,
 } from '~/vue_shared/components/filtered_search_bar/constants';
 import {
   convertToApiParams,
@@ -128,6 +130,8 @@ export default {
   },
   inject: {
     autocompleteAwardEmojisPath: { default: '' },
+    mergeRequestTargetBranchesPath: { default: '' },
+    mergeRequestSourceBranchesPath: { default: '' },
     fullPath: { default: '' },
     hasAnyMergeRequests: { default: false },
     hasScopedLabelsFeature: { default: false },
@@ -145,12 +149,11 @@ export default {
     getMergeRequestsCountsQuery: { default: undefined },
     getMergeRequestsApprovalsQuery: { default: undefined },
     isProject: { default: true },
-    groupId: { default: undefined },
+    namespaceId: { default: undefined },
     showNewResourceDropdown: { default: undefined },
   },
   data() {
     return {
-      namespaceId: null,
       branchCacheAges: {},
       filterTokens: [],
       mergeRequests: [],
@@ -182,7 +185,6 @@ export default {
         if (!data) {
           return;
         }
-        this.namespaceId = getIdFromGraphQLId(data.namespace.id);
         this.pageInfo = data.namespace.mergeRequests?.pageInfo ?? {};
       },
       error(error) {
@@ -290,6 +292,7 @@ export default {
           recentSuggestionsStorageKey: `${this.fullPath}-merge-requests-recent-tokens-author`,
           preloadedUsers,
           multiselect: false,
+          unique: true,
         },
         {
           type: TOKEN_TYPE_ASSIGNEE,
@@ -471,6 +474,22 @@ export default {
             },
           ],
         },
+        {
+          type: TOKEN_TYPE_SEARCH_WITHIN,
+          title: TOKEN_TITLE_SEARCH_WITHIN,
+          icon: 'search',
+          token: GlFilteredSearchToken,
+          unique: true,
+          operators: OPERATORS_IS,
+          options: [
+            { icon: 'title', value: 'TITLE', title: __('Titles') },
+            {
+              icon: 'text-description',
+              value: 'DESCRIPTION',
+              title: __('Descriptions'),
+            },
+          ],
+        },
       ].filter(Boolean);
     },
     showPaginationControls() {
@@ -557,8 +576,8 @@ export default {
   methods: {
     getBranchPath(branchType = 'other') {
       const typeUrls = {
-        source: '/-/autocomplete/merge_request_source_branches.json',
-        target: '/-/autocomplete/merge_request_target_branches.json',
+        source: this.mergeRequestSourceBranchesPath,
+        target: this.mergeRequestTargetBranchesPath,
         other: Api.buildUrl(Api.createBranchPath).replace(':id', encodeURIComponent(this.fullPath)),
       };
       const url = typeUrls[branchType];
@@ -837,7 +856,7 @@ export default {
           <new-resource-dropdown
             v-if="showNewResourceDropdown"
             resource-type="merge-request"
-            :group-id="groupId"
+            :group-id="namespaceId"
             :query-variables="resourceDropdownQueryVariables"
             with-local-storage
           />
@@ -881,7 +900,10 @@ export default {
       </template>
 
       <template #discussions="{ issuable = {} }">
-        <li v-if="issuable.resolvableDiscussionsCount" class="!gl-mr-0 gl-hidden sm:gl-inline-flex">
+        <li
+          v-if="issuable.resolvableDiscussionsCount"
+          class="!gl-mr-0 gl-hidden @sm/panel:gl-inline-flex"
+        >
           <discussions-badge :merge-request="issuable" />
         </li>
       </template>
@@ -889,7 +911,7 @@ export default {
       <template #statistics="{ issuable = {} }">
         <li
           v-if="issuable.upvotes || issuable.downvotes"
-          class="!gl-mr-0 gl-hidden sm:gl-inline-flex"
+          class="!gl-mr-0 gl-hidden @sm/panel:gl-inline-flex"
         >
           <merge-request-statistics :merge-request="issuable" class="gl-flex" />
         </li>
@@ -909,7 +931,7 @@ export default {
       <template #pipeline-status="{ issuable = {} }">
         <li
           v-if="issuable.headPipeline && issuable.headPipeline.detailedStatus"
-          class="issuable-pipeline-status !gl-mr-0 gl-hidden sm:gl-flex"
+          class="issuable-pipeline-status !gl-mr-0 gl-hidden @sm/panel:gl-flex"
         >
           <ci-icon :status="issuable.headPipeline.detailedStatus" use-link show-tooltip />
         </li>

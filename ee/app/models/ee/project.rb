@@ -51,6 +51,7 @@ module EE
       include ProductAnalyticsHelpers
       include ::Geo::ReplicableModel
       include ::Geo::VerifiableModel
+      include ::Security::OrganizationPolicySetting
 
       before_update :update_legacy_open_source_license_available, if: -> { visibility_level_changed? }
 
@@ -59,10 +60,19 @@ module EE
 
       after_create :create_security_setting, unless: :security_setting
 
+      after_commit :update_security_inventory_filters, if: :saved_change_to_name?
+
       belongs_to :mirror_user, class_name: 'User'
 
       has_one :wiki_repository, class_name: 'Projects::WikiRepository', inverse_of: :project
-      has_one :push_rule, ->(project) { project&.feature_available?(:push_rules) ? all : none }, inverse_of: :project
+      has_one :push_rule, ->(project) {
+        if project&.feature_available?(:push_rules)
+          ::Feature.enabled?(:push_rule_ordered_by_id, project) ? order(:id) : all
+        else
+          none
+        end
+      }, inverse_of: :project
+
       has_one :index_status
 
       has_one :github_integration, class_name: 'Integrations::Github'
@@ -80,7 +90,9 @@ module EE
 
       has_one :dependency_proxy_packages_setting, class_name: '::DependencyProxy::Packages::Setting', inverse_of: :project
       has_many :zoekt_repositories, class_name: '::Search::Zoekt::Repository', inverse_of: :project
-      has_one :secrets_manager, class_name: '::SecretsManagement::ProjectSecretsManager'
+
+      has_one :secrets_manager, class_name: '::SecretsManagement::ProjectSecretsManager', inverse_of: :project
+      has_many :secret_rotation_infos, class_name: '::SecretsManagement::SecretRotationInfo', inverse_of: :project
 
       has_many :approvers, as: :target, dependent: :destroy # rubocop:disable Cop/ActiveRecordDependent -- legacy usage
       has_many :approver_users, through: :approvers, source: :user
@@ -118,6 +130,9 @@ module EE
 
       has_many :analyzer_statuses, class_name: 'Security::AnalyzerProjectStatus', inverse_of: :project
 
+      has_many :project_to_security_attributes, class_name: 'Security::ProjectToSecurityAttribute', inverse_of: :project
+      has_many :security_attributes, through: :project_to_security_attributes, class_name: 'Security::Attribute'
+
       has_many :workspaces, class_name: 'RemoteDevelopment::Workspace', inverse_of: :project
       has_many :workspace_agentk_states, class_name: 'RemoteDevelopment::WorkspaceAgentkState', inverse_of: :project
 
@@ -128,7 +143,6 @@ module EE
 
       has_many :protected_environments
       has_many :software_license_policies, inverse_of: :project, class_name: 'SoftwareLicensePolicy'
-      has_many :software_licenses, through: :software_license_policies
       has_many :custom_software_licenses, through: :software_license_policies
       accepts_nested_attributes_for :software_license_policies, allow_destroy: true
       # We should consider avoiding direct use of this relation and instead rely on MergeTrains::Train
@@ -181,6 +195,7 @@ module EE
 
       has_many :security_scans, class_name: 'Security::Scan', inverse_of: :project
       has_many :security_trainings, class_name: 'Security::Training', inverse_of: :project
+      has_many :security_project_tracked_contexts, class_name: 'Security::ProjectTrackedContext', inverse_of: :project
 
       has_many :dependency_list_exports, class_name: 'Dependencies::DependencyListExport', inverse_of: :project
 
@@ -188,10 +203,10 @@ module EE
 
       has_many :sbom_occurrences, inverse_of: :project, class_name: 'Sbom::Occurrence'
 
-      has_one :analytics_dashboards_pointer, class_name: 'Analytics::DashboardsPointer', foreign_key: :project_id
+      has_one :analytics_dashboards_pointer, class_name: 'Analytics::Dashboards::DashboardsPointer', foreign_key: :project_id
       accepts_nested_attributes_for :analytics_dashboards_pointer, allow_destroy: true
       has_one :analytics_dashboards_configuration_project, through: :analytics_dashboards_pointer, source: :target_project
-      has_many :targeting_dashboards_pointers, class_name: 'Analytics::DashboardsPointer', foreign_key: :target_project_id
+      has_many :targeting_dashboards_pointers, class_name: 'Analytics::Dashboards::DashboardsPointer', foreign_key: :target_project_id
       has_many :targeting_dashboards_pointer_projects, through: :targeting_dashboards_pointers, source: :project
       has_one :project_state,
         autosave: false,
@@ -229,6 +244,15 @@ module EE
       has_many :member_approvals, through: :members_and_requesters, class_name: '::GitlabSubscriptions::MemberManagement::MemberApproval'
 
       has_many :analyzer_statuses, class_name: 'Security::AnalyzerProjectStatus'
+
+      has_many :configured_ai_catalog_items, class_name: '::Ai::Catalog::ItemConsumer', inverse_of: :project
+      has_many :ai_flow_triggers, class_name: '::Ai::FlowTrigger', inverse_of: :project
+
+      has_one :ready_active_context_code_repository,
+        -> { ready_with_active_connection },
+        class_name: 'Ai::ActiveContext::Code::Repository'
+
+      has_many :policy_dismissals, class_name: '::Security::PolicyDismissal', inverse_of: :project
 
       elastic_index_dependant_association :issues, on_change: :visibility_level
       elastic_index_dependant_association :issues, on_change: :archived
@@ -324,6 +348,7 @@ module EE
       scope :with_compliance_management_frameworks, -> { preload(:compliance_management_frameworks) }
       scope :has_vulnerabilities, -> { joins(:project_setting).merge(::ProjectSetting.has_vulnerabilities) }
       scope :with_vulnerability_statistics, -> { includes(:vulnerability_statistic) }
+      scope :with_analyzer_statuses, -> { preload(:analyzer_statuses) }
 
       scope :with_group_saml_provider, -> { preload(group: :saml_provider) }
       scope :with_invited_groups, -> { preload(:invited_groups) }
@@ -442,6 +467,36 @@ module EE
           "AND zoekt_repositories.zoekt_index_id = ?)", index_id)
       }
 
+      # can't filter with id on projects because project_id is used as partitioning key
+      # on p_ai_active_context_code_repositories, query by project_id enables partition pruning
+      scope :with_ready_active_context_code_repository_project_ids, ->(project_ids) {
+        unless project_ids.present?
+          raise ArgumentError, "project_ids must be a non-empty array to enable " \
+            "partition scan on active_context_code_repository"
+        end
+
+        joins(:ready_active_context_code_repository)
+          .where(p_ai_active_context_code_repositories: { project_id: project_ids })
+      }
+
+      scope :order_by_id_list, ->(ids) do
+        ids = Array(ids).compact
+        next all if ids.blank?
+
+        case_statements = ids.map.with_index do |id, index|
+          "WHEN #{id.to_i} THEN #{index}"
+        end
+
+        order_sql = <<~SQL.squish
+          CASE projects.id
+            #{case_statements.join(' ')}
+            ELSE #{ids.size}
+          END
+        SQL
+
+        order(Arel.sql(order_sql))
+      end
+
       delegate :shared_runners_seconds, to: :statistics, allow_nil: true
 
       delegate :ci_minutes_usage, to: :shared_runners_limit_namespace
@@ -472,6 +527,12 @@ module EE
         :product_analytics_instrumentation_key,
         :auto_duo_code_review_enabled,
         :auto_duo_code_review_enabled=,
+        :duo_context_exclusion_settings,
+        :duo_context_exclusion_settings=,
+        :spp_repository_pipeline_access,
+        :spp_repository_pipeline_access=,
+        :duo_remote_flows_enabled,
+        :duo_remote_flows_enabled=,
         to: :project_setting
       with_options prefix: :delegated, to: :project_setting do
         delegate :require_reauthentication_to_approve=
@@ -554,6 +615,11 @@ module EE
         end
       end
 
+      def ai_catalog_available?
+        ::Gitlab::Llm::StageCheck.available?(self, :ai_catalog)
+      end
+      strong_memoize_attr :ai_catalog_available?
+
       def member_usernames_among(users)
         members_among(users).pluck(:username)
       end
@@ -575,6 +641,12 @@ module EE
 
         assoc.loaded? ? assoc.target.any? : assoc.scope.exists?
       end
+
+      def bypass_security_policy_project_parent?(attribute)
+        [:only_allow_merge_if_pipeline_succeeds, :allow_merge_on_skipped_pipeline].include?(attribute) &&
+          licensed_feature_available?(:security_orchestration_policies) &&
+          has_linked_configurations?
+      end
     end
 
     def self.cascading_with_parent_namespace(attribute)
@@ -583,10 +655,8 @@ module EE
       end
 
       define_method("#{attribute}?") do |inherit_group_setting: false|
-        if attribute == :only_allow_merge_if_pipeline_succeeds &&
-            licensed_feature_available?(:security_orchestration_policies) &&
-            has_linked_configurations?
-          return false
+        if bypass_security_policy_project_parent?(attribute)
+          return self.public_send(attribute)
         end
 
         return super() unless licensed_feature_available?(:group_level_merge_checks_setting)
@@ -602,6 +672,7 @@ module EE
 
       define_method("#{attribute}_locked?") do
         return super() unless licensed_feature_available?(:group_level_merge_checks_setting)
+        return false if bypass_security_policy_project_parent?(attribute)
 
         public_send("#{attribute}_of_parent_group")
       end
@@ -773,7 +844,7 @@ module EE
       # Only send the password if it's needed
       url =
         if import_data&.password_auth?
-          import_url
+          unsafe_import_url
         else
           username_only_import_url
         end
@@ -924,6 +995,7 @@ module EE
 
       super
     end
+    alias_method :fallback_approvals_required, :approvals_before_merge
 
     def applicable_approval_rules_for_user(user, target_branch = nil)
       visible_approval_rules(target_branch: target_branch).select do |rule|
@@ -1130,11 +1202,6 @@ module EE
 
     def elastic_namespace_ancestry
       namespace.elastic_namespace_ancestry + "p#{id}-"
-    end
-
-    override :import?
-    def import?
-      super || gitlab_custom_project_template_import?
     end
 
     def notify_project_import_complete?
@@ -1362,16 +1429,12 @@ module EE
       if group
         group.predefined_push_rule
       else
-        PushRule.global
+        PushRuleFinder.new(organization).execute
       end
     end
 
     def should_check_index_integrity?
       use_elasticsearch? && repository_exists? && !empty_repo?
-    end
-
-    def resource_parent
-      self
     end
 
     def merge_train_for(target_branch)
@@ -1432,6 +1495,7 @@ module EE
       !!require_reauthentication_to_approve
     end
 
+    override :licensed_ai_features_available?
     def licensed_ai_features_available?
       licensed_feature_available?(:ai_features) || licensed_feature_available?(:ai_chat)
     end
@@ -1507,9 +1571,11 @@ module EE
     end
     strong_memoize_attr :has_container_registry_immutable_tag_rules?
 
-    private
+    def csp_namespace
+      organization_policy_setting.csp_namespace
+    end
 
-    delegate :csp_enabled?, to: ::Security::PolicySetting
+    private
 
     def path_locks_changed_epoch_cache_key
       "project:#{id}:path_locks_changed_epoch"
@@ -1538,7 +1604,7 @@ module EE
 
     def security_orchestration_policy_configuration_parent_group_ids
       # Even if project has no group, the CSP group should be returned if enabled
-      return [::Security::PolicySetting.instance.csp_namespace_id] if !group && csp_enabled?(group)
+      return [organization_policy_setting.csp_namespace_id] if !group && csp_enabled?(group)
 
       group&.self_and_ancestor_ids_with_csp
     end
@@ -1587,11 +1653,13 @@ module EE
     def load_licensed_feature_available(feature)
       globally_available = License.feature_available?(feature)
 
+      return false unless globally_available
+      return false if ::GitlabSubscriptions::Features::GROUP_ONLY_LICENSED_FEATURES.include?(feature) && namespace&.user_namespace?
+
       if ::Gitlab::CurrentSettings.should_check_namespace_plan? && namespace
-        globally_available &&
-          (namespace.feature_available_in_plan?(feature) || open_source_license_granted?)
+        namespace.feature_available_in_plan?(feature) || open_source_license_granted?
       else
-        globally_available
+        true
       end
     end
 
@@ -1622,12 +1690,16 @@ module EE
     # also belong to a member of that fork network
     def import_url_inside_fork_network
       if forked?
-        mirror_project = ::Project.find_by_url(import_url)
+        mirror_project = ::Project.find_by_url(unsafe_import_url)
 
         unless mirror_project.present? && fork_network_projects.include?(mirror_project)
           errors.add(:url, _("must be inside the fork network"))
         end
       end
+    end
+
+    def update_security_inventory_filters
+      Security::InventoryFilter.by_project_id(self.id).update(project_name: self.name)
     end
   end
 end

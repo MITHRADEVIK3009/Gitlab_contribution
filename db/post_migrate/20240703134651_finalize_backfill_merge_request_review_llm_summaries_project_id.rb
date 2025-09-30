@@ -1,12 +1,9 @@
 # frozen_string_literal: true
 
-# See https://docs.gitlab.com/ee/development/migration_style_guide.html
-# for more information on how to write migrations for GitLab.
-
 class FinalizeBackfillMergeRequestReviewLlmSummariesProjectId < Gitlab::Database::Migration[2.2]
   milestone '17.2'
   disable_ddl_transaction!
-  restrict_gitlab_migration gitlab_schema: :gitlab_main_cell
+  restrict_gitlab_migration gitlab_schema: :gitlab_main_org
 
   MIGRATION = "BackfillMergeRequestReviewLlmSummariesProjectId"
 

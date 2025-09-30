@@ -32,8 +32,8 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::RegistryUpstreams, :aggr
     it { is_expected.to have_request_urgency(:low) }
 
     it_behaves_like 'disabled maven_virtual_registry feature flag'
-    it_behaves_like 'maven virtual registry disabled dependency proxy'
-    it_behaves_like 'maven virtual registry not authenticated user'
+    it_behaves_like 'virtual registry disabled dependency proxy'
+    it_behaves_like 'virtual registry not authenticated user'
     it_behaves_like 'maven virtual registry feature not licensed'
 
     where(:user_role, :status) do
@@ -56,25 +56,9 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::RegistryUpstreams, :aggr
       end
     end
 
-    context 'for authentication' do
+    it_behaves_like 'an authenticated virtual registry REST API', with_successful_status: :created do
       before_all do
         group.add_maintainer(user)
-      end
-
-      where(:token, :sent_as, :status) do
-        :personal_access_token | :header     | :created
-        :deploy_token          | :header     | :forbidden
-        :job_token             | :header     | :created
-      end
-
-      with_them do
-        let(:headers) { token_header(token) }
-
-        if params[:status] == :created
-          it_behaves_like 'successful response'
-        else
-          it_behaves_like 'returning response status', params[:status]
-        end
       end
     end
 
@@ -125,8 +109,8 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::RegistryUpstreams, :aggr
       it { is_expected.to have_request_urgency(:low) }
 
       it_behaves_like 'disabled maven_virtual_registry feature flag'
-      it_behaves_like 'maven virtual registry disabled dependency proxy'
-      it_behaves_like 'maven virtual registry not authenticated user'
+      it_behaves_like 'virtual registry disabled dependency proxy'
+      it_behaves_like 'virtual registry not authenticated user'
       it_behaves_like 'maven virtual registry feature not licensed'
 
       where(:user_role, :status) do
@@ -145,21 +129,9 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::RegistryUpstreams, :aggr
         it_behaves_like 'returning response status', params[:status]
       end
 
-      context 'for authentication' do
+      it_behaves_like 'an authenticated virtual registry REST API' do
         before_all do
           group.add_maintainer(user)
-        end
-
-        where(:token, :sent_as, :status) do
-          :personal_access_token | :header     | :ok
-          :deploy_token          | :header     | :forbidden
-          :job_token             | :header     | :ok
-        end
-
-        with_them do
-          let(:headers) { token_header(token) }
-
-          it_behaves_like 'returning response status', params[:status]
         end
       end
     end
@@ -186,10 +158,10 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::RegistryUpstreams, :aggr
 
     subject(:api_request) { delete api(url), headers: headers }
 
-    shared_examples 'successful response for orphan upstream' do
+    shared_examples 'successful response' do
       it 'returns a successful response' do
-        expect { api_request }.to change { ::VirtualRegistries::Packages::Maven::Upstream.count }.by(-1)
-          .and change { ::VirtualRegistries::Packages::Maven::RegistryUpstream.count }.by(-1)
+        expect { api_request }.to change { ::VirtualRegistries::Packages::Maven::RegistryUpstream.count }.by(-1)
+          .and not_change { ::VirtualRegistries::Packages::Maven::Upstream.count }
 
         expect(response).to have_gitlab_http_status(:no_content)
       end
@@ -198,8 +170,8 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::RegistryUpstreams, :aggr
     it { is_expected.to have_request_urgency(:low) }
 
     it_behaves_like 'disabled maven_virtual_registry feature flag'
-    it_behaves_like 'maven virtual registry disabled dependency proxy'
-    it_behaves_like 'maven virtual registry not authenticated user'
+    it_behaves_like 'virtual registry disabled dependency proxy'
+    it_behaves_like 'virtual registry not authenticated user'
     it_behaves_like 'maven virtual registry feature not licensed'
 
     where(:user_role, :status) do
@@ -216,31 +188,15 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::RegistryUpstreams, :aggr
       end
 
       if params[:status] == :no_content
-        it_behaves_like 'successful response for orphan upstream'
+        it_behaves_like 'successful response'
       else
         it_behaves_like 'returning response status', params[:status]
       end
     end
 
-    context 'for authentication' do
+    it_behaves_like 'an authenticated virtual registry REST API', with_successful_status: :no_content do
       before_all do
         group.add_maintainer(user)
-      end
-
-      where(:token, :sent_as, :status) do
-        :personal_access_token | :header     | :no_content
-        :deploy_token          | :header     | :forbidden
-        :job_token             | :header     | :no_content
-      end
-
-      with_them do
-        let(:headers) { token_header(token) }
-
-        if params[:status] == :no_content
-          it_behaves_like 'successful response for orphan upstream'
-        else
-          it_behaves_like 'returning response status', params[:status]
-        end
       end
     end
 

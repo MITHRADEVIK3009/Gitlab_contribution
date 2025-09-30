@@ -12,6 +12,7 @@ module EE
         before_action :authorize_read_licenses!, only: [:licenses, :license_count]
         before_action do
           push_frontend_feature_flag(:vulnerability_report_type_scanner_filter)
+          push_frontend_feature_flag(:validity_checks_security_finding_status, project)
         end
 
         before_action only: [:charts] do
@@ -26,10 +27,6 @@ module EE
               user: current_user
             )
           end
-        end
-
-        before_action only: [:index] do
-          experiment(:root_cause_analysis_hotspot, actor: current_user, group: project.root_ancestor).publish
         end
 
         feature_category :software_composition_analysis, [:licenses, :license_count]

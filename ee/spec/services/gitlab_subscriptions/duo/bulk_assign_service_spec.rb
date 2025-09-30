@@ -47,6 +47,13 @@ RSpec.describe GitlabSubscriptions::Duo::BulkAssignService, feature_category: :s
             expect(response.success?).to be_truthy
             expect(response[:users].map(&:id)).to match_array(user_ids)
           end
+
+          context 'when creating papertrail records' do
+            it 'creates papertrail records for addon assignments' do
+              expect { bulk_assign }.to change { GitlabSubscriptions::UserAddOnAssignmentVersion.count }
+                .by(expected_assigned_users.count)
+            end
+          end
         end
 
         context 'when users are not members' do
@@ -127,7 +134,7 @@ RSpec.describe GitlabSubscriptions::Duo::BulkAssignService, feature_category: :s
 
           it 'executes a limited number of queries', :use_clean_rails_redis_caching do
             control = ActiveRecord::QueryRecorder.new { bulk_assign }
-            expect(control.count).to be <= 12
+            expect(control.count).to be <= 23
           end
 
           it 'returns assigned and not eligible users' do
@@ -416,6 +423,15 @@ RSpec.describe GitlabSubscriptions::Duo::BulkAssignService, feature_category: :s
                 bulk_assign
               end.to have_enqueued_mail(GitlabSubscriptions::DuoSeatAssignmentMailer, :duo_pro_email).exactly(3).times
             end
+          end
+
+          it 'does not call the worker when sm_duo_seat_assignment_email flag is off' do
+            stub_feature_flags(sm_duo_seat_assignment_email: false)
+
+            expect(::GitlabSubscriptions::AddOnPurchases::EmailOnDuoBulkUserAssignmentsWorker)
+              .not_to receive(:perform_async)
+
+            bulk_assign
           end
 
           context 'when some users are invalid' do

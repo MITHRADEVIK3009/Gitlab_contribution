@@ -14,18 +14,11 @@ module EE
             calls_gitaly: true
 
           field :show_duo_workflow_action, GraphQL::Types::Boolean, null: true,
-            description: 'Indicator to show Duo Workflow action.'
-
-          field :duo_workflow_invoke_path, GraphQL::Types::String, null: true,
-            description: 'Path to invoke Duo Workflow.'
+            description: 'Indicator to show Duo Agent Platform action.'
         end
 
         def show_duo_workflow_action
           show_duo_workflow_action?(object)
-        end
-
-        def duo_workflow_invoke_path
-          api_v4_ai_duo_workflows_workflows_path
         end
       end
     end

@@ -305,7 +305,7 @@ RSpec.describe ApprovalMergeRequestRule, factory_default: :keep, feature_categor
 
     describe '.matching_pattern' do
       it 'returns the correct rules' do
-        expect(described_class.matching_pattern(['*.rb', '*.js']))
+        expect(described_class.matching_pattern(%w[*.rb *.js]))
           .to contain_exactly(rb_rule, js_rule)
       end
     end
@@ -328,6 +328,45 @@ RSpec.describe ApprovalMergeRequestRule, factory_default: :keep, feature_categor
       it 'returns the correct rules' do
         expect(described_class.coverage)
           .to contain_exactly(coverage_rule)
+      end
+    end
+
+    describe '.with_projects_that_can_override_rules' do
+      let_it_be(:disabled_project) do
+        create(:project, :repository, disable_overriding_approvers_per_merge_request: true)
+      end
+
+      let_it_be(:enabled_project) do
+        create(:project, :repository, disable_overriding_approvers_per_merge_request: false)
+      end
+
+      let_it_be(:nil_project) do
+        create(:project, :repository, disable_overriding_approvers_per_merge_request: nil)
+      end
+
+      let_it_be(:disabled_rule) do
+        create(:approval_merge_request_rule,
+          merge_request: create(:merge_request, source_project: disabled_project, target_project: disabled_project),
+          approval_project_rule: create(:approval_project_rule, project: disabled_project))
+      end
+
+      let_it_be(:enabled_rule) do
+        create(:approval_merge_request_rule,
+          merge_request: create(:merge_request, source_project: enabled_project, target_project: enabled_project),
+          approval_project_rule: create(:approval_project_rule, project: enabled_project))
+      end
+
+      let_it_be(:nil_rule) do
+        create(:approval_merge_request_rule,
+          merge_request: create(:merge_request, source_project: nil_project, target_project: nil_project),
+          approval_project_rule: create(:approval_project_rule, project: nil_project))
+      end
+
+      it 'returns the correct rules' do
+        results = described_class.with_projects_that_can_override_rules
+
+        expect(results).to contain_exactly(enabled_rule, nil_rule)
+        expect(results).not_to include(disabled_rule)
       end
     end
   end
@@ -635,13 +674,6 @@ RSpec.describe ApprovalMergeRequestRule, factory_default: :keep, feature_categor
     end
   end
 
-  it_behaves_like '#editable_by_user?' do
-    let(:merge_request) { create(:merge_request, :unique_branches, source_project: project, target_project: project) }
-    let(:approval_rule) { create(:approval_merge_request_rule, merge_request: merge_request) }
-    let(:any_approver_rule) { build(:any_approver_rule, merge_request: merge_request) }
-    let(:code_owner_rule) { create(:code_owner_rule, merge_request: merge_request) }
-  end
-
   describe '#hook_attrs' do
     let(:rule) { create(:approval_merge_request_rule, merge_request: merge_request) }
 
@@ -684,18 +716,21 @@ RSpec.describe ApprovalMergeRequestRule, factory_default: :keep, feature_categor
     end
 
     context 'with approval policy branch exceptions' do
+      let_it_be(:security_policy) { build(:security_policy) }
       let_it_be(:approval_policy_rule) do
-        create(:approval_policy_rule, :scan_finding)
+        build(:approval_policy_rule, :scan_finding, security_policy: security_policy)
       end
 
       let_it_be(:rule) do
-        create(:approval_merge_request_rule, merge_request: merge_request, approval_policy_rule: approval_policy_rule)
+        build(:approval_merge_request_rule, merge_request: merge_request, approval_policy_rule: approval_policy_rule)
       end
 
       before do
-        approval_policy_rule.content[:branch_exceptions] = [{
-          source: { name: merge_request.source_branch }, target: { name: merge_request.target_branch }
-        }]
+        security_policy.content[:bypass_settings] = {
+          branches: [{
+            source: { name: merge_request.source_branch }, target: { name: merge_request.target_branch }
+          }]
+        }
       end
 
       it 'returns false' do
@@ -749,14 +784,6 @@ RSpec.describe ApprovalMergeRequestRule, factory_default: :keep, feature_categor
           let(:branches) { ["release/production"] }
 
           it { is_expected.to be(false) }
-
-          context 'with feature disabled' do
-            before do
-              stub_feature_flags(merge_request_approval_policies_target_branch_matching: false)
-            end
-
-            it { is_expected.to be(true) }
-          end
         end
       end
 
@@ -764,6 +791,22 @@ RSpec.describe ApprovalMergeRequestRule, factory_default: :keep, feature_categor
         let(:approval_policy_rule) do
           build(:approval_policy_rule, :scan_finding) do |policy_rule|
             policy_rule.update!(content: policy_rule.content.excluding("branches").merge("branch_type" => branch_type))
+          end
+        end
+
+        context 'with `protected` branch type' do
+          let(:branch_type) { 'protected' }
+
+          context 'when MR targets protected branch' do
+            it { is_expected.to be(true) }
+          end
+
+          context 'when MR targets unprotected branch' do
+            before do
+              merge_request.update!(target_branch: "unprotected")
+            end
+
+            it { is_expected.to be(false) }
           end
         end
 
@@ -784,14 +827,6 @@ RSpec.describe ApprovalMergeRequestRule, factory_default: :keep, feature_categor
             let(:default_branch) { "release/production" }
 
             it { is_expected.to be(false) }
-
-            context 'with feature disabled' do
-              before do
-                stub_feature_flags(merge_request_approval_policies_target_branch_matching: false)
-              end
-
-              it { is_expected.to be(true) }
-            end
           end
         end
       end

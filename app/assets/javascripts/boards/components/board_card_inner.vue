@@ -13,7 +13,6 @@ import IssueMilestone from '~/issuable/components/issue_milestone.vue';
 import { WORK_ITEM_TYPE_NAME_EPIC } from '~/work_items/constants';
 import WorkItemRelationshipIcons from '~/work_items/components/shared/work_item_relationship_icons.vue';
 import { ListType } from '../constants';
-import { setError } from '../graphql/cache_updates';
 import IssueDueDate from './issue_due_date.vue';
 import IssueTimeEstimate from './issue_time_estimate.vue';
 
@@ -64,10 +63,6 @@ export default {
       type: Boolean,
       required: false,
       default: false,
-    },
-    index: {
-      type: Number,
-      required: true,
     },
     showWorkItemTypeIcon: {
       type: Boolean,
@@ -181,7 +176,7 @@ export default {
       return this.isEpicBoard ? WORK_ITEM_TYPE_NAME_EPIC : this.item.type;
     },
     workItemDrawerEnabled() {
-      if (gon.current_user_use_work_items_view || this.glFeatures.workItemViewForIssues) {
+      if (this.glFeatures.workItemViewForIssues) {
         return true;
       }
       return this.isEpicBoard ? this.glFeatures.epicsListDrawer : this.glFeatures.issuesListDrawer;
@@ -205,17 +200,13 @@ export default {
       return this.item?.status?.id !== this.list?.status?.id;
     },
     showStatus() {
-      return this.hasStatus && this.glFeatures.workItemStatusFeatureFlag && this.isNotListStatus;
+      return this.hasStatus && this.isNotListStatus;
     },
     hasStatus() {
       return Boolean(this.item.status);
     },
   },
   methods: {
-    setError,
-    isIndexLessThanlimit(index) {
-      return index < this.limitBeforeCounter;
-    },
     assigneeUrl(assignee) {
       if (!assignee) return '';
       return `${this.rootPath}${assignee.username}`;
@@ -253,6 +244,15 @@ export default {
     },
     showScopedLabel(label) {
       return this.scopedLabelsAvailable && isScopedLabel(label);
+    },
+    createIssueNumberAriaLabel() {
+      const itemType = this.item.type;
+      const formattedItemType = `${itemType.charAt(0)}${itemType.slice(1).toLowerCase()}`;
+
+      return sprintf(__(`%{itemType} number %{itemIid}`), {
+        itemType: formattedItemType,
+        itemIid: this.item.iid,
+      });
     },
   },
 };
@@ -293,6 +293,7 @@ export default {
           }"
           class="gl-text-default hover:gl-text-default"
           data-testid="board-card-title-link"
+          aria-hidden="true"
           @mousemove.stop
           @click.prevent
           >{{ item.title }}</a
@@ -318,7 +319,7 @@ export default {
       class="board-card-footer gl-mt-3 gl-flex gl-flex-wrap gl-items-end gl-justify-between gl-gap-y-3"
     >
       <div
-        class="align-items-start board-card-number-container gl-flex gl-flex-wrap-reverse gl-overflow-hidden"
+        class="board-card-number-container gl-flex gl-flex-wrap-reverse gl-items-start gl-overflow-hidden"
       >
         <span class="board-info-items gl-inline-block gl-leading-20">
           <gl-loading-icon v-if="isLoading" size="lg" class="gl-mt-5" />
@@ -329,7 +330,13 @@ export default {
           >
             <work-item-type-icon
               v-if="showWorkItemTypeIcon"
+              :aria-label="createIssueNumberAriaLabel()"
               :work-item-type="item.type"
+              :show-derived-text="itemId"
+              class="gl-text-subtle"
+              icon-class="gl-flex-shrink-0 gl-fill-icon-subtle"
+              variant="subtle"
+              show-text
               show-tooltip-on-hover
             />
             <span
@@ -341,7 +348,9 @@ export default {
             >
               {{ directNamespaceReference }}
             </span>
-            {{ itemId }}
+            <span v-if="!showWorkItemTypeIcon" data-testid="work-item-id-textOnly">{{
+              itemId
+            }}</span>
           </span>
           <epic-countables
             v-if="shouldRenderEpicCountables"
@@ -355,7 +364,12 @@ export default {
             :closed-issues-weight="descendantWeightSum.closedIssues"
           />
           <span v-if="!isEpicBoard">
-            <issue-weight v-if="validIssueWeight(item)" class="gl-isolate" :weight="item.weight" />
+            <issue-weight
+              v-if="validIssueWeight(item)"
+              data-testid="issue-weight"
+              class="gl-isolate gl-mr-3"
+              :weight="item.weight"
+            />
             <issue-milestone
               v-if="item.milestone"
               data-testid="issue-milestone"
@@ -366,21 +380,24 @@ export default {
               v-if="item.iteration"
               data-testid="issue-iteration"
               :iteration="item.iteration"
-              class="gl-isolate gl-align-bottom"
+              class="gl-isolate gl-mr-3 gl-align-bottom"
             />
             <issue-due-date
               v-if="item.dueDate"
+              data-testid="issue-dueDate"
               class="gl-isolate"
               :date="item.dueDate"
               :closed="Boolean(item.closedAt)"
             />
             <issue-time-estimate
               v-if="item.timeEstimate"
-              class="gl-isolate"
+              data-testid="issue-estimate"
+              class="gl-isolate gl-mr-3"
               :estimate="item.timeEstimate"
             />
             <issue-health-status
               v-if="item.healthStatus"
+              data-testid="issue-healthStatus"
               class="gl-isolate"
               :health-status="item.healthStatus"
             />
@@ -426,13 +443,7 @@ export default {
           :target-id="targetId"
         />
         <div class="gl-max-w-20">
-          <work-item-status-badge
-            v-if="showStatus"
-            class="gl-isolate"
-            :name="item.status.name"
-            :icon-name="item.status.iconName"
-            :color="item.status.color"
-          />
+          <work-item-status-badge v-if="showStatus" class="gl-isolate" :item="item.status" />
         </div>
       </div>
     </div>

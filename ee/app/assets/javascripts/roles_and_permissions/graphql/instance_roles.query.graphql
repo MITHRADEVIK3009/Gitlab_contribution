@@ -1,18 +1,18 @@
 #import "./fragments/role.fragment.graphql"
 
-query getInstanceRoles {
+query getInstanceRoles($includeCustomRoles: Boolean!, $includeAdminRoles: Boolean!) {
   # Filter out the Minimal Access role (business requirement).
   standardRoles(accessLevel: [GUEST, REPORTER, PLANNER, DEVELOPER, MAINTAINER, OWNER]) {
     nodes {
       ...Role
     }
   }
-  memberRoles {
+  memberRoles @include(if: $includeCustomRoles) {
     nodes {
       ...Role
     }
   }
-  adminMemberRoles {
+  adminMemberRoles @include(if: $includeAdminRoles) {
     nodes {
       ...Role
     }

@@ -1,5 +1,4 @@
 <script>
-import { isBoolean } from 'lodash';
 import { GlBadge, GlAlert, GlSprintf } from '@gitlab/ui';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { s__, sprintf } from '~/locale';
@@ -52,7 +51,6 @@ export default {
   },
   inject: {
     isSaaS: {},
-    isStandalonePage: { default: false },
     groupId: { default: null },
     duoPagePath: { default: null },
   },
@@ -68,11 +66,6 @@ export default {
     subscriptionActivationFutureDatedNotificationMessage: s__(
       'CodeSuggestions|You have successfully added a license that activates on %{date}.',
     ),
-    movedUsageAlertTitle: s__('AiPowered|Seat assignment for GitLab Duo has moved'),
-    movedUsageAlertDescription: s__(
-      'AiPowered|GitLab Duo seat assignment is now located in GitLab Duo settings.',
-    ),
-    movedUsageAlertButtonText: s__('AiPowered|View GitLab Duo settings'),
   },
   props: {
     title: {
@@ -85,22 +78,33 @@ export default {
       required: false,
       default: null,
     },
-    forceHideTitle: {
-      type: Boolean,
-      required: false,
-      default: null,
-    },
   },
   data() {
     return {
-      addOnPurchase: undefined,
-      addOnPurchaseFetchError: undefined,
+      addOnPurchases: undefined,
+      addOnPurchasesFetchError: undefined,
       currentSubscription: {},
       activationNotification: null,
       subscriptionFetchError: null,
     };
   },
   computed: {
+    addOnPurchase() {
+      // Prioritization order: Duo with Amazon Q > Duo Enterprise > Duo Pro > Duo Core
+      // For example, a namespace can have a Duo Pro add-on but also a Duo Enterprise trial add-on,
+      // and Duo Enterprise would take precedence
+
+      return this.addOnPurchases?.reduce((priorityPurchase, currentPurchase) => {
+        if (currentPurchase.name === DUO_AMAZON_Q) return currentPurchase;
+        if (priorityPurchase?.name === DUO_AMAZON_Q) return priorityPurchase;
+        if (currentPurchase.name === DUO_ENTERPRISE) return currentPurchase;
+        if (priorityPurchase?.name === DUO_ENTERPRISE) return priorityPurchase;
+        if (currentPurchase.name === DUO_PRO) return currentPurchase;
+        if (priorityPurchase?.name === DUO_PRO) return priorityPurchase;
+
+        return currentPurchase;
+      }, undefined);
+    },
     queryVariables() {
       return {
         namespaceId: this.groupGraphQLId,
@@ -115,38 +119,27 @@ export default {
     usageValue() {
       return this.addOnPurchase?.assignedQuantity ?? 0;
     },
-    duoTier() {
+    activeDuoTier() {
       return this.addOnPurchase?.name || DUO_CORE;
     },
     areSeatsAssignable() {
-      return this.duoTier === DUO_PRO || this.duoTier === DUO_ENTERPRISE;
+      return this.activeDuoTier === DUO_PRO || this.activeDuoTier === DUO_ENTERPRISE;
     },
     isDuoTierAmazonQ() {
       // Currently, AmazonQ is available for self-managed customers only, so let's add an extra isSaaS check
-      return !this.isSaaS && this.duoTier === DUO_AMAZON_Q;
+      return !this.isSaaS && this.activeDuoTier === DUO_AMAZON_Q;
     },
     hasAddOnPurchase() {
       return this.totalValue > 0 && this.usageValue >= 0;
     },
     isLoading() {
       return (
-        this.$apollo.queries.addOnPurchase.loading ||
+        this.$apollo.queries.addOnPurchases.loading ||
         this.$apollo.queries.currentSubscription.loading
       );
     },
-    shouldForceHideTitle() {
-      if (isBoolean(this.forceHideTitle)) {
-        return this.forceHideTitle;
-      }
-
-      return this.isSaaS && !this.isStandalonePage;
-    },
     showTitleAndSubtitle() {
-      if (this.shouldForceHideTitle) {
-        return false;
-      }
-
-      return !this.isLoading && (this.hasAddOnPurchase || this.addOnPurchaseFetchError);
+      return !this.isLoading && (this.hasAddOnPurchase || this.addOnPurchasesFetchError);
     },
     shouldShowIntro() {
       return !this.hasAddOnPurchase;
@@ -162,10 +155,10 @@ export default {
       return sprintf(message, { addOnName: this.duoTitle });
     },
     duoTitle() {
-      return DUO_TITLES[this.duoTier];
+      return DUO_TITLES[this.activeDuoTier];
     },
     duoBadgeTitle() {
-      return DUO_BADGE_TITLES[this.duoTier];
+      return DUO_BADGE_TITLES[this.activeDuoTier];
     },
     activationListeners() {
       return {
@@ -174,30 +167,14 @@ export default {
     },
   },
   apollo: {
-    addOnPurchase: {
+    addOnPurchases: {
       query: getAddOnPurchasesQuery,
       variables() {
         return this.queryVariables;
       },
-      update({ addOnPurchases }) {
-        // Prioritization order: Duo with Amazon Q > Duo Enterprise > Duo Pro > Duo Core
-        // For example, a namespace can have a Duo Pro add-on but also a Duo Enterprise trial add-on,
-        // and Duo Enterprise would take precedence
-
-        return addOnPurchases?.reduce((priorityPurchase, currentPurchase) => {
-          if (currentPurchase.name === DUO_AMAZON_Q) return currentPurchase;
-          if (priorityPurchase?.name === DUO_AMAZON_Q) return priorityPurchase;
-          if (currentPurchase.name === DUO_ENTERPRISE) return currentPurchase;
-          if (priorityPurchase?.name === DUO_ENTERPRISE) return priorityPurchase;
-          if (currentPurchase.name === DUO_PRO) return currentPurchase;
-          if (priorityPurchase?.name === DUO_PRO) return priorityPurchase;
-
-          return currentPurchase;
-        }, undefined);
-      },
       error(error) {
         const errorWithCause = Object.assign(error, { cause: ADD_ON_PURCHASE_FETCH_ERROR_CODE });
-        this.handleAddOnPurchaseFetchError(errorWithCause);
+        this.addOnPurchasesFetchError = errorWithCause;
         this.reportError(error);
       },
     },
@@ -215,9 +192,6 @@ export default {
     },
   },
   methods: {
-    handleAddOnPurchaseFetchError(error) {
-      this.addOnPurchaseFetchError = error;
-    },
     reportError(error) {
       Sentry.captureException(error, {
         tags: {
@@ -242,7 +216,7 @@ export default {
         };
       }
 
-      this.$apollo.queries.addOnPurchase.refetch();
+      this.$apollo.queries.addOnPurchases.refetch();
       this.$apollo.queries.currentSubscription.refetch();
     },
     dismissActivationNotification() {
@@ -308,50 +282,37 @@ export default {
 
       <duo-amazon-q-info-card v-if="isDuoTierAmazonQ" />
       <section v-else-if="hasAddOnPurchase">
-        <slot name="duo-card" v-bind="{ totalValue, usageValue, duoTier }">
-          <template v-if="isSaaS && !isStandalonePage && duoPagePath">
-            <gl-alert
-              variant="info"
-              :title="$options.i18n.movedUsageAlertTitle"
-              :dismissible="false"
-              :primary-button-text="$options.i18n.movedUsageAlertButtonText"
-              :primary-button-link="duoPagePath"
-              class="gl-mb-5"
-              data-testid="duo-moved-usage-alert"
-            >
-              {{ $options.i18n.movedUsageAlertDescription }}
-            </gl-alert>
-          </template>
-          <template v-else-if="areSeatsAssignable">
-            <section class="gl-grid gl-gap-5 md:gl-grid-cols-2">
+        <slot name="duo-card" v-bind="{ totalValue, usageValue, activeDuoTier, addOnPurchases }">
+          <template v-if="areSeatsAssignable">
+            <section class="gl-grid gl-gap-5 @md/panel:gl-grid-cols-2">
               <code-suggestions-statistics-card
                 :total-value="totalValue"
                 :usage-value="usageValue"
-                :duo-tier="duoTier"
+                :active-duo-tier="activeDuoTier"
               />
               <code-suggestions-info-card
                 :group-id="groupId"
-                :duo-tier="duoTier"
-                @error="handleAddOnPurchaseFetchError"
+                :active-duo-tier="activeDuoTier"
+                @error="(errorWithCause) => (addOnPurchasesFetchError = errorWithCause)"
               />
             </section>
             <saas-add-on-eligible-user-list
               v-if="isSaaS"
               :add-on-purchase-id="addOnPurchase.id"
-              :duo-tier="duoTier"
+              :active-duo-tier="activeDuoTier"
             />
             <self-managed-add-on-eligible-user-list
               v-else
               :add-on-purchase-id="addOnPurchase.id"
-              :duo-tier="duoTier"
+              :active-duo-tier="activeDuoTier"
             />
           </template>
         </slot>
       </section>
       <error-alert
-        v-else-if="addOnPurchaseFetchError"
+        v-else-if="addOnPurchasesFetchError"
         data-testid="add-on-purchase-fetch-error"
-        :error="addOnPurchaseFetchError"
+        :error="addOnPurchasesFetchError"
         :error-dictionary="$options.addOnErrorDictionary"
         class="gl-mt-5"
       />

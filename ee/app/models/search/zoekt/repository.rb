@@ -51,9 +51,13 @@ module Search
         where(state: [:orphaned, :pending_deletion])
       end
 
-      scope :should_be_indexed, -> do
+      scope :should_be_indexed, -> { pending }
+      scope :should_be_reindexed, -> do
         indexable.joins(zoekt_index: :node).where("#{table_name}.schema_version != #{Node.table_name}.schema_version")
-          .or(pending)
+      end
+
+      scope :with_pending_or_processing_tasks, -> do
+        joins(:tasks).merge(Search::Zoekt::Task.pending_or_processing)
       end
 
       scope :for_zoekt_indices, ->(indices) { where(zoekt_index: indices) }
@@ -61,18 +65,28 @@ module Search
       scope :indexable, -> { where(state: INDEXABLE_STATES) }
       scope :searchable, -> { where(state: SEARCHABLE_STATES) }
 
+      def self.minimum_schema_version
+        searchable.minimum(:schema_version)
+      end
+
+      # rubocop:disable Database/AvoidUsingPluckWithoutLimit -- Limit is on the call. It is temporary debugging code.
+      # rubocop:disable Metrics/AbcSize -- Temporary debugging code.
       def self.create_bulk_tasks(task_type: :index_repo, perform_at: Time.zone.now)
         scope = self
         unless task_type.to_sym == :delete_repo
           # Only allow indexable repos for index_repo tasks
           scope = scope.indexable
         end
+
+        log_data = { original_scope_id_state: scope.pluck(:id, :state) } if debug_log?(task_type)
         # Reject the repo_ids which already have the pending tasks for the given task_type
         scope = scope.where.not(
           id: Search::Zoekt::Task.pending.where(
             zoekt_repository_id: scope.select(:id), task_type: task_type
           ).select(:zoekt_repository_id)
         )
+
+        log_data[:filtered_scope_id_state] = scope.pluck(:id, :state) if debug_log?(task_type)
 
         timestamp = Time.zone.now
         tasks = scope.includes(:zoekt_index).map do |zoekt_repo|
@@ -93,10 +107,29 @@ module Search
         unscoped.id_in(active_ids).pending.each_batch do |repos|
           repos.update_all(state: :initializing, updated_at: Time.current)
         end
+
+        if debug_log?(task_type)
+          log_data[:deleted_id_state_before_update] = unscoped.id_in(deleted_ids).pluck(:id, :state)
+        end
+
         unscoped.id_in(deleted_ids).each_batch { |repos| repos.update_all(state: :deleted, updated_at: Time.current) }
+        log_data[:deleted_id_state_final] = unscoped.id_in(deleted_ids).pluck(:id, :state) if debug_log?(task_type)
+        return unless debug_log?(task_type)
+
+        logger.info(log_data.merge(class: self, message: 'debug duplicate delete tasks'))
       end
+      # rubocop:enable Database/AvoidUsingPluckWithoutLimit
+      # rubocop:enable Metrics/AbcSize
 
       private
+
+      def self.logger
+        @logger ||= ::Search::Zoekt::Logger.build
+      end
+
+      def self.debug_log?(task_type)
+        task_type == :delete_repo && Feature.enabled?(:zoekt_debug_delete_repo_logging, Feature.current_request)
+      end
 
       def project_id_matches_project_identifier
         return unless project_id.present?

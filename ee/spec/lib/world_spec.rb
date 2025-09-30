@@ -19,7 +19,7 @@ RSpec.describe World, feature_category: :subscription_management do
 
     # this spec exists to catch relevant changes in the gem's upstream data
     it 'returns exactly 239 countries' do
-      expect(supported_countries.count).to eq(239)
+      expect(supported_countries.count).to eq(240)
     end
   end
 
@@ -65,20 +65,6 @@ RSpec.describe World, feature_category: :subscription_management do
 
         expect(states.keys).not_to include(*World::STATE_DENYLIST_FOR_COUNTRY[country_with_blocked_states])
       end
-    end
-  end
-
-  describe '.alpha3_from_alpha2' do
-    it 'returns the three letter abbreviated country name' do
-      result = described_class.alpha3_from_alpha2('NL')
-
-      expect(result).to eq('NLD')
-    end
-
-    it 'returns nil when given country cannot be found' do
-      result = described_class.alpha3_from_alpha2('NLX')
-
-      expect(result).to be_nil
     end
   end
 end

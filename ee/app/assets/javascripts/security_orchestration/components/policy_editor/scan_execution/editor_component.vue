@@ -23,6 +23,7 @@ import OverloadWarningModal from 'ee/security_orchestration/components/overload_
 import {
   policyBodyToYaml,
   policyToYaml,
+  getAdvancedEditorValue,
 } from 'ee/security_orchestration/components/policy_editor/utils';
 import SkipCiSelector from 'ee/security_orchestration/components/policy_editor/skip_ci_selector.vue';
 import {
@@ -38,6 +39,7 @@ import {
 import EditorLayout from '../editor_layout.vue';
 import DisabledSection from '../disabled_section.vue';
 import SectionLayout from '../section_layout.vue';
+import RuleStrategySelector from './rule/strategy_selector.vue';
 import RuleSection from './rule/rule_section.vue';
 import OptimizedScanSelector from './action/optimized_scan_selector.vue';
 import ScanAction from './action/scan_action.vue';
@@ -53,6 +55,7 @@ import {
 import {
   ADD_CONDITION_LABEL,
   CONDITIONS_LABEL,
+  DEFAULT_CONDITION_STRATEGY,
   DEFAULT_SCANNER,
   ERROR_MESSAGE_MAP,
   SELECTION_CONFIG_CUSTOM,
@@ -86,6 +89,7 @@ export default {
     configurationTitle: s__('SecurityOrchestration|Additional configuration'),
     scanExecutionPolicyHelpPage: helpPagePath(
       'user/application_security/policies/scan_execution_policies',
+      { anchor: 'scan-execution-policy-editor' },
     ),
   },
   apollo: {
@@ -119,6 +123,7 @@ export default {
     OptimizedScanSelector,
     OverloadWarningModal,
     RuleSection,
+    RuleStrategySelector,
     ScanAction,
     SectionLayout,
     SkipCiSelector,
@@ -136,9 +141,10 @@ export default {
     'maxScanExecutionPolicyActions',
   ],
   props: {
-    assignedPolicyProject: {
-      type: Object,
-      required: true,
+    advancedEditorEnabled: {
+      type: Boolean,
+      required: false,
+      default: getAdvancedEditorValue(),
     },
     errorSources: {
       type: Array,
@@ -191,6 +197,7 @@ export default {
         'scan-execution-policy-editor',
       ),
       specificActionSectionError: '',
+      conditionStrategy: DEFAULT_CONDITION_STRATEGY,
     };
   },
   computed: {
@@ -346,6 +353,11 @@ export default {
         this.updateYamlEditorValue(this.policy);
       }
     },
+    updateRuleStrategy({ strategy, rules }) {
+      this.conditionStrategy = strategy;
+      this.policy.rules = rules;
+      this.updateYamlEditorValue(this.policy);
+    },
     updateYaml(manifest) {
       if (this.areManifestsEqual(manifest)) {
         return;
@@ -367,6 +379,7 @@ export default {
 <template>
   <editor-layout
     v-if="!disableScanPolicyUpdate"
+    :advanced-editor-enabled="advancedEditorEnabled"
     :is-editing="isEditing"
     :is-removing-policy="isDeleting"
     :is-updating-policy="isCreating"
@@ -490,6 +503,7 @@ export default {
         <section-layout class="gl-pt-0" :show-remove-button="false">
           <template #content>
             <div v-if="isDefaultConfig" data-testid="default-action-config">
+              <rule-strategy-selector :strategy="conditionStrategy" @changed="updateRuleStrategy" />
               <optimized-scan-selector
                 :actions="actions"
                 :disabled="addActionButtonDisabled"

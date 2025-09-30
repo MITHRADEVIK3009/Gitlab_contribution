@@ -33,7 +33,8 @@ RSpec.shared_context 'with model selections fetch definition service side-effect
       'models' => [
         { 'name' => 'Claude Sonnet 3.5', 'identifier' => 'claude_sonnet_3_5' },
         { 'name' => 'Claude Sonnet 3.7', 'identifier' => 'claude_sonnet_3_7' },
-        { 'name' => 'OpenAI Chat GPT 4o', 'identifier' => 'openai_chatgpt_4o' }
+        { 'name' => 'OpenAI Chat GPT 4o', 'identifier' => 'openai_chatgpt_4o' },
+        { 'name' => 'Claude Sonnet 4.0', 'identifier' => 'claude_sonnet_4_20250514' }
       ],
       'unit_primitives' => [
         {
@@ -53,6 +54,12 @@ RSpec.shared_context 'with model selections fetch definition service side-effect
           'default_model' => 'claude_sonnet_3_5',
           'selectable_models' => %w[claude_sonnet_3_5 claude_sonnet_3_7 openai_chatgpt_4o],
           'beta_models' => []
+        },
+        {
+          'feature_setting' => 'duo_agent_platform',
+          'default_model' => 'claude_sonnet_4_20250514',
+          'selectable_models' => %w[claude_sonnet_4_20250514 claude_sonnet_3_7],
+          'beta_models' => []
         }
       ]
     }
@@ -64,8 +71,8 @@ RSpec.shared_context 'with model selections fetch definition service side-effect
 end
 
 RSpec.shared_context 'with the model selections fetch definition service as side-effect' do
-  let(:base_url) { 'http://0.0.0.0:5052' }
-  let(:code_suggestions_service) { instance_double(::CloudConnector::BaseAvailableServiceData, name: :any_name) }
+  let(:base_url) { ::Gitlab::AiGateway.cloud_connector_url }
+  let(:unit_primitive_name) { :code_suggestions }
   let(:fetch_service_endpoint_url) { "#{base_url}/v1/models%2Fdefinitions" }
 
   before do
@@ -73,10 +80,9 @@ RSpec.shared_context 'with the model selections fetch definition service as side
       allow(side_effect).to receive(:model_selection_enabled?).and_return(true)
     end
 
-    allow(::CloudConnector::AvailableServices).to receive(:find_by_name)
-                                                    .with(:code_suggestions).and_return(code_suggestions_service)
     allow(::Gitlab::AiGateway).to receive(:url).and_return(base_url)
-    allow(::Gitlab::AiGateway).to receive(:headers).with(user: user, service: code_suggestions_service)
+    allow(::Gitlab::AiGateway).to receive(:headers)
+      .with(user: user, unit_primitive_name: unit_primitive_name, ai_feature_name: unit_primitive_name)
   end
 end
 
@@ -127,9 +133,31 @@ RSpec.shared_examples 'model selection feature setting' do |scope_class_name:|
       end
     end
 
+    describe '#base_url' do
+      let(:url) { "http://localhost:5000" }
+
+      it 'returns Gitlab::AiGateway.url for self hosted features' do
+        expect(Gitlab::AiGateway).to receive(:url).and_return(url)
+
+        expect(ai_feature_setting.base_url).to eq(url)
+      end
+    end
+
+    describe '#self_hosted?' do
+      it 'returns false' do
+        expect(ai_feature_setting.self_hosted?).to be_falsey
+      end
+    end
+
+    describe '#disabled?' do
+      it 'returns false' do
+        expect(ai_feature_setting.disabled?).to be_falsey
+      end
+    end
+
     describe '#metadata' do
-      it 'returns an instance of FeatureMetadata' do
-        expect(ai_feature_setting.metadata).to be_an_instance_of(Ai::FeatureSetting::FeatureMetadata)
+      it_behaves_like '#metadata is defined for AI configurable features' do
+        let(:feature_setting) { ai_feature_setting }
       end
 
       it 'has the title and main_feature methods delegated to' do
@@ -139,20 +167,27 @@ RSpec.shared_examples 'model selection feature setting' do |scope_class_name:|
     end
 
     describe '.enabled_features_for' do
-      let(:base_features) do
+      let(:all_features) do
         { code_generations: 0, code_completions: 1, summarize_review: 2, review_merge_request: 3 }
+      end
+
+      let(:ga_features) do
+        { code_generations: 0, code_completions: 1 }
       end
 
       let(:features_under_flags) do
         {
           summarize_review: 'summarize_my_code_review',
-          review_merge_request: 'add_ai_summary_for_new_mr'
+          review_merge_request: 'add_ai_summary_for_new_mr',
+          duo_agent_platform: 'duo_agent_platform_model_selection'
         }
       end
 
       before do
-        stub_const('::Ai::ModelSelection::FeaturesConfigurable::FEATURES', base_features)
+        stub_const('::Ai::ModelSelection::FeaturesConfigurable::FEATURES', all_features)
         stub_const('::Ai::ModelSelection::FeaturesConfigurable::FEATURES_UNDER_FLAGS', features_under_flags)
+
+        ai_feature_setting.model_selection_scope.namespace_settings.update!(experiment_features_enabled: true)
       end
 
       context 'when no features are disabled' do
@@ -162,13 +197,28 @@ RSpec.shared_examples 'model selection feature setting' do |scope_class_name:|
           end
         end
 
-        it 'returns all base features' do
-          enabled_features = described_class.enabled_features_for(ai_feature_setting.model_selection_scope)
-          expect(enabled_features).to eq(base_features)
+        context 'when experimental features are enabled' do
+          it 'returns all features' do
+            enabled_features = described_class.enabled_features_for(ai_feature_setting.model_selection_scope)
+
+            expect(enabled_features).to eq(all_features)
+          end
+        end
+
+        context 'when experimental features are disabled' do
+          before do
+            ai_feature_setting.model_selection_scope.namespace_settings.update!(experiment_features_enabled: false)
+          end
+
+          it 'does not return experimental features' do
+            enabled_features = described_class.enabled_features_for(ai_feature_setting.model_selection_scope)
+
+            expect(enabled_features).to eq(ga_features)
+          end
         end
       end
 
-      context 'when a feature flag is disabled' do
+      context 'when a feature is disabled' do
         let(:expected_enabled_features) do
           { code_generations: 0, code_completions: 1, review_merge_request: 3 }
         end
@@ -177,26 +227,52 @@ RSpec.shared_examples 'model selection feature setting' do |scope_class_name:|
           stub_feature_flags(summarize_my_code_review: false)
         end
 
-        it 'does not return the disabled feature' do
-          enabled_features = described_class.enabled_features_for(ai_feature_setting.model_selection_scope)
-          expect(enabled_features).to eq(expected_enabled_features)
+        context 'when experimental features are enabled' do
+          it 'does not return the disabled feature' do
+            enabled_features = described_class.enabled_features_for(ai_feature_setting.model_selection_scope)
+
+            expect(enabled_features).to eq(expected_enabled_features)
+          end
+        end
+
+        context 'when experimental features are disabled' do
+          before do
+            ai_feature_setting.model_selection_scope.namespace_settings.update!(experiment_features_enabled: false)
+          end
+
+          it 'does not return experimental features' do
+            enabled_features = described_class.enabled_features_for(ai_feature_setting.model_selection_scope)
+
+            expect(enabled_features).to eq(ga_features)
+          end
         end
       end
 
-      context 'when all feature flag are disabled' do
-        let(:expected_enabled_features) do
-          { code_generations: 0, code_completions: 1 }
-        end
-
+      context 'when all features are disabled' do
         before do
           features_under_flags.each_value do |flag|
             stub_feature_flags(flag.to_sym => false)
           end
         end
 
-        it 'returns the expected enabled features' do
-          enabled_features = described_class.enabled_features_for(ai_feature_setting.model_selection_scope)
-          expect(enabled_features).to eq(expected_enabled_features)
+        context 'when experimental features are enabled' do
+          it 'does not return experimental features' do
+            enabled_features = described_class.enabled_features_for(ai_feature_setting.model_selection_scope)
+
+            expect(enabled_features).to eq(ga_features)
+          end
+        end
+
+        context 'when experimental features are disabled' do
+          before do
+            ai_feature_setting.model_selection_scope.namespace_settings.update!(experiment_features_enabled: false)
+          end
+
+          it 'does not return experimental features' do
+            enabled_features = described_class.enabled_features_for(ai_feature_setting.model_selection_scope)
+
+            expect(enabled_features).to eq(ga_features)
+          end
         end
       end
     end

@@ -585,4 +585,133 @@ RSpec.describe SearchHelper, feature_category: :global_search do
       end
     end
   end
+
+  describe '#work_item_status_for_issuable' do
+    let_it_be(:group) { create(:group) }
+    let_it_be(:project) { create(:project, group: group) }
+    let_it_be(:issue) { create(:issue, project: project) }
+    let_it_be(:status) { build(:work_item_system_defined_status, :to_do) }
+
+    before do
+      stub_licensed_features(work_item_status: true)
+    end
+
+    subject(:result) { work_item_status_for_issuable(issue) }
+
+    context 'when issuable in an Issue' do
+      it 'returns a hash with all status attributes' do
+        expect(result).to include(
+          id: status.id,
+          name: status.name,
+          color: status.color,
+          category: status.category,
+          description: status.description,
+          icon_name: status.icon_name
+        )
+      end
+    end
+
+    context 'when issuable is a WorkItem' do
+      let(:work_item) { create(:work_item, project: project) }
+
+      subject(:result) { work_item_status_for_issuable(work_item) }
+
+      it 'returns a hash with all status attributes' do
+        expect(result).to include(
+          id: status.id,
+          name: status.name,
+          color: status.color,
+          category: status.category,
+          description: status.description,
+          icon_name: status.icon_name
+        )
+      end
+
+      context 'when work item type does not support status' do
+        let(:work_item) { create(:work_item, :epic, project: project) }
+
+        it { is_expected.to be_nil }
+      end
+    end
+
+    context 'when licensed feature is not available' do
+      before do
+        stub_licensed_features(work_item_status: false)
+      end
+
+      it { is_expected.to be_nil }
+    end
+  end
+
+  describe 'AI catalog autocomplete results' do
+    let_it_be(:user) { create(:user) }
+
+    before do
+      allow(self).to receive(:current_user).and_return(user)
+    end
+
+    context 'when global_ai_catalog feature is enabled' do
+      before do
+        stub_feature_flags(global_ai_catalog: true)
+        allow(self).to receive(:explore_ai_catalog_path).and_return('/explore/ai_catalog')
+      end
+
+      it 'includes AI catalog sections' do
+        expect(search_autocomplete_opts('ai').size).to eq(2)
+      end
+
+      it 'includes AI catalog agents section' do
+        results = search_autocomplete_opts('agents')
+        agents_result = results.find { |r| r[:label].include?('Agents') }
+        expect(agents_result).to include({
+          category: 'Jump to',
+          label: 'Explore / AI Catalog (Agents)',
+          url: '/explore/ai_catalog/agents'
+        })
+      end
+
+      it 'includes AI catalog flows section' do
+        results = search_autocomplete_opts('flows')
+        flows_result = results.find { |r| r[:label].include?('Flows') }
+        expect(flows_result).to include({
+          category: 'Jump to',
+          label: 'Explore / AI Catalog (Flows)',
+          url: '/explore/ai_catalog/flows'
+        })
+      end
+
+      it 'matches case insensitive search terms' do
+        expect(search_autocomplete_opts('AI').size).to eq(2)
+        expect(search_autocomplete_opts('CATALOG').size).to eq(2)
+        expect(search_autocomplete_opts('explore').size).to eq(2)
+      end
+
+      context 'when ai_catalog_flows feature is disabled' do
+        before do
+          stub_feature_flags(ai_catalog_flows: false)
+        end
+
+        it 'includes AI catalog agents section' do
+          expect(search_autocomplete_opts('agents').size).to eq(1)
+        end
+
+        it 'does not include AI catalog flows section' do
+          expect(search_autocomplete_opts('flows').size).to eq(0)
+        end
+      end
+    end
+
+    context 'when global_ai_catalog feature is disabled' do
+      before do
+        stub_feature_flags(global_ai_catalog: false)
+      end
+
+      it 'does not include AI catalog sections' do
+        expect(search_autocomplete_opts('ai').size).to eq(0)
+        expect(search_autocomplete_opts('catalog').size).to eq(0)
+        expect(search_autocomplete_opts('agents').size).to eq(0)
+        expect(search_autocomplete_opts('flows').size).to eq(0)
+      end
+    end
+  end
 end

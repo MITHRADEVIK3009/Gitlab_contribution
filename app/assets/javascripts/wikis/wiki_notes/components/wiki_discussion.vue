@@ -1,5 +1,4 @@
 <script>
-import DiscussionReplyPlaceholder from '~/notes/components/discussion_reply_placeholder.vue';
 import { getDraft, clearDraft } from '~/lib/utils/autosave';
 import ToggleRepliesWidget from '~/notes/components/toggle_replies_widget.vue';
 import { getAutosaveKey, getIdFromGid } from '../utils';
@@ -7,6 +6,7 @@ import WikiNote from './wiki_note.vue';
 import WikiDiscussionsSignedOut from './wiki_discussions_signed_out.vue';
 import WikiCommentForm from './wiki_comment_form.vue';
 import PlaceholderNote from './placeholder_note.vue';
+import DiscussionActions from './discussion_actions.vue';
 
 export default {
   name: 'WikiDiscussion',
@@ -14,14 +14,14 @@ export default {
     WikiNote,
     PlaceholderNote,
     WikiCommentForm,
-    DiscussionReplyPlaceholder,
     WikiDiscussionsSignedOut,
     ToggleRepliesWidget,
+    DiscussionActions,
   },
   inject: ['noteableType', 'currentUserData'],
   props: {
     discussion: {
-      type: Array,
+      type: Object,
       required: true,
     },
     noteableId: {
@@ -35,10 +35,16 @@ export default {
       replies: [],
       firstNote: {},
       placeholderNote: {},
-      collapsed: false,
+      collapsed: this.discussion.resolved,
     };
   },
   computed: {
+    notes() {
+      return this.discussion.notes.nodes;
+    },
+    resolved() {
+      return this.discussion.resolved;
+    },
     renderPlaceHolderNote() {
       return Boolean(this.placeholderNote.body);
     },
@@ -73,21 +79,26 @@ export default {
     externalAuthor() {
       return '';
     },
+    canResolve() {
+      return this.discussion.resolvable && this.firstNote.userPermissions?.resolveNote;
+    },
   },
   watch: {
-    discussion: {
+    notes: {
       immediate: true,
       handler() {
         this.populateReplies();
       },
     },
-    replies: {
-      handler() {
-        // for the first reply on a new note, when added in the same
-        // session as the note it is replying to, the creating-note:success event
-        // is not fired for some reason so this is a bit of a workaround
-        if (this.isReplying) {
-          this.updateNote();
+    discussion: {
+      deep: true,
+      handler(after, before) {
+        if (
+          before?.resolved !== after?.resolved &&
+          // only collapse if the user didn't add a new comment
+          before.notes.nodes.length === after.notes.nodes.length
+        ) {
+          this.collapsed = Boolean(after?.resolved);
         }
       },
     },
@@ -99,9 +110,9 @@ export default {
   },
   methods: {
     populateReplies() {
-      const discussionCopy = [...this.discussion];
-      this.firstNote = discussionCopy.shift() || {};
-      this.replies = discussionCopy;
+      const notesCopy = [...this.notes];
+      this.firstNote = notesCopy.shift() || {};
+      this.replies = notesCopy;
     },
     setPlaceHolderNote(note) {
       this.placeholderNote = note;
@@ -125,10 +136,15 @@ export default {
 </script>
 <template>
   <wiki-note
-    :key="firstNote.id"
+    :key="noteId"
     :user-permissions="getUserPermissions(firstNote)"
     :note="firstNote"
     :noteable-id="noteableId"
+    :discussion-id="firstNote.discussion.id"
+    :discussion-root="Boolean(replies.length)"
+    :resolved="discussion.resolved"
+    :resolvable="discussion.resolvable"
+    :resolved-by="discussion.resolvedBy"
     @reply="toggleReplying(true)"
     @note-deleted="$emit('note-deleted', firstNote.id)"
   >
@@ -147,7 +163,7 @@ export default {
 
         <li
           v-if="!collapsed"
-          class="note-footer discussion-reply-holder clearfix gl-px-5 gl-pb-4 gl-pt-2"
+          class="note-footer discussion-reply-holder gl-px-5 gl-pb-4 gl-pt-2 gl-clearfix"
         >
           <ul v-for="reply in replies" :key="reply.id" class="gl-m-0 gl-list-none gl-p-0">
             <wiki-note
@@ -165,9 +181,12 @@ export default {
           </div>
 
           <wiki-discussions-signed-out v-if="!userSignedId" />
-          <discussion-reply-placeholder
+          <discussion-actions
             v-else-if="renderReplyPlaceHolder"
-            @focus="toggleReplying(true)"
+            :discussion-id="firstNote.discussion.id"
+            :show-resolve-button="canResolve && discussion.resolvable"
+            :is-resolved="discussion.resolved"
+            @showReplyForm="toggleReplying(true)"
           />
           <wiki-comment-form
             v-else-if="renderCommentForm"
@@ -176,6 +195,8 @@ export default {
             :noteable-id="noteableId"
             :note-id="discussionId"
             :discussion-id="firstNote.discussion.id"
+            :discussion-resolved="resolved"
+            :can-resolve="canResolve"
             @cancel="toggleReplying(false)"
             @creating-note:start="setPlaceHolderNote"
             @creating-note:success="updateNote"

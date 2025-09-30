@@ -115,7 +115,7 @@ export default {
           <template #label>
             <span class="gl-heading-3 gl-mb-0 gl-inline-flex gl-flex-wrap gl-items-center gl-gap-3">
               {{ stageLabel }}: {{ stage.name }}
-              <gl-badge variant="muted">{{ $options.i18n.CUSTOM_BADGE_LABEL }}</gl-badge>
+              <gl-badge variant="neutral">{{ $options.i18n.CUSTOM_BADGE_LABEL }}</gl-badge>
             </span>
           </template>
           <!-- eslint-disable vue/no-mutating-props -->
@@ -187,7 +187,7 @@ export default {
 
       <stage-field-actions
         v-if="hasMultipleStages"
-        class="gl-mt-3 sm:!gl-mt-7"
+        class="gl-mt-3 @sm/panel:!gl-mt-7"
         :index="index"
         :can-remove="true"
         @remove="$emit('remove', $event)"

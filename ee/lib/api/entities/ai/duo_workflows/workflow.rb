@@ -7,6 +7,7 @@ module API
         class Workflow < Grape::Entity
           expose :id
           expose :project_id
+          expose :namespace_id
           expose :agent_privileges
           expose :agent_privileges_names
           expose :pre_approved_agent_privileges
@@ -15,6 +16,8 @@ module API
           expose :status_name, as: :status
           expose :allow_agent_to_request_user
           expose :image
+          expose :environment
+          expose :ai_catalog_item_version_id
 
           def agent_privileges_names
             object.agent_privileges.map do |privilege|
@@ -32,8 +35,10 @@ module API
             opts[:workload]
           end
 
-          expose :mcp_enabled do |workflow|
-            workflow.project.root_ancestor.duo_workflow_mcp_enabled
+          expose :mcp_enabled?, as: :mcp_enabled
+
+          expose :gitlab_url do |_|
+            Gitlab.config.gitlab.url
           end
         end
       end

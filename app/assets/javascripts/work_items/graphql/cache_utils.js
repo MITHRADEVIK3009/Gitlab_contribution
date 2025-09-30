@@ -30,16 +30,6 @@ import {
 } from 'ee_else_ce/work_items/constants';
 import {
   findCurrentUserTodosWidget,
-  findDescriptionWidget,
-  findAssigneesWidget,
-  findLabelsWidget,
-  findWeightWidget,
-  findCrmContactsWidget,
-  findMilestoneWidget,
-  findIterationWidget,
-  findStartAndDueDateWidget,
-  findHealthStatusWidget,
-  findCustomFieldsWidget,
   findHierarchyWidget,
   findHierarchyWidgetChildren,
   findNotesWidget,
@@ -48,8 +38,6 @@ import {
   isNotesWidget,
   newWorkItemFullPath,
   newWorkItemId,
-  findColorWidget,
-  findStatusWidget,
   getWorkItemWidgets,
 } from '../utils';
 import workItemByIidQuery from './work_item_by_iid.query.graphql';
@@ -69,7 +57,7 @@ const updateNotesWidgetDataInDraftData = (draftData, notesWidget) => {
  * @param currentNotes
  * @param newNote
  */
-export const updateCacheAfterCreatingNote = (currentNotes, newNote) => {
+export const updateCacheAfterCreatingNote = (currentNotes, newNote, { prepend = false } = {}) => {
   if (!newNote) {
     return currentNotes;
   }
@@ -88,7 +76,12 @@ export const updateCacheAfterCreatingNote = (currentNotes, newNote) => {
       return;
     }
 
-    notesWidget.discussions.nodes.push(newNote.discussion);
+    if (prepend) {
+      notesWidget.discussions.nodes.unshift(newNote.discussion);
+    } else {
+      notesWidget.discussions.nodes.push(newNote.discussion);
+    }
+
     updateNotesWidgetDataInDraftData(draftData, notesWidget);
   });
 };
@@ -320,12 +313,19 @@ export const getNewWorkItemSharedCache = ({
   workItemAttributesWrapperOrder,
   widgetDefinitions,
   fullPath,
+  context,
   workItemType,
+  relatedItemId,
   isValidWorkItemDescription,
   workItemDescription = '',
 }) => {
-  const widgetsAutosaveKey = getNewWorkItemWidgetsAutoSaveKey({ fullPath });
-  const fullDraftAutosaveKey = getNewWorkItemAutoSaveKey({ fullPath, workItemType });
+  const widgetsAutosaveKey = getNewWorkItemWidgetsAutoSaveKey({ fullPath, context, relatedItemId });
+  const fullDraftAutosaveKey = getNewWorkItemAutoSaveKey({
+    fullPath,
+    context,
+    workItemType,
+    relatedItemId,
+  });
   const workItemTypeSpecificWidgets =
     getWorkItemWidgets(JSON.parse(getDraft(fullDraftAutosaveKey))) || {};
   const sharedCacheWidgets = JSON.parse(getDraft(widgetsAutosaveKey)) || {};
@@ -507,15 +507,32 @@ export const getNewWorkItemSharedCache = ({
       }
 
       if (widgetName === WIDGET_TYPE_HIERARCHY) {
+        // Get parent value from shared widget localStorage entry.
+        const cachedParent = sharedCacheWidgets[WIDGET_TYPE_HIERARCHY]?.parent || null;
+        // Get parent value from type-specific localStorage entry.
+        const typeSpecificParent =
+          workItemTypeSpecificWidgets[WIDGET_TYPE_HIERARCHY]?.parent || null;
+
+        // Set fallback parent value
+        let parent = workItemTypeSpecificWidgets[WIDGET_TYPE_HIERARCHY] ? typeSpecificParent : null;
+
+        if (cachedParent) {
+          // Set parent from cached parent only if it is compatible
+          // with current work item type, fall back to type-specific parent otherwise.
+          const allowedParentTypes =
+            widgetDefinitions.find((widget) => widget.type === WIDGET_TYPE_HIERARCHY)
+              ?.allowedParentTypes?.nodes || [];
+
+          parent = allowedParentTypes.some((type) => type.id === cachedParent.workItemType.id)
+            ? cachedParent
+            : typeSpecificParent;
+        }
+
         widgets.push({
           type: 'HIERARCHY',
           hasChildren: false,
           hasParent: false,
-          // We're not using `sharedCacheWidgets` for hierarchy parent as
-          // each work item type can have its own allowed hierarchy parent types.
-          parent: workItemTypeSpecificWidgets[WIDGET_TYPE_HIERARCHY]
-            ? workItemTypeSpecificWidgets[WIDGET_TYPE_HIERARCHY]?.parent || null
-            : null,
+          parent,
           depthLimitReachedByType: [],
           rolledUpCountsByType: [],
           children: {
@@ -530,6 +547,9 @@ export const getNewWorkItemSharedCache = ({
         widgets.push({
           type: 'TIME_TRACKING',
           timeEstimate: 0,
+          humanReadableAttributes: {
+            timeEstimate: '',
+          },
           timelogs: {
             nodes: [],
             __typename: 'WorkItemTimelogConnection',
@@ -540,17 +560,57 @@ export const getNewWorkItemSharedCache = ({
       }
 
       if (widgetName === WIDGET_TYPE_CUSTOM_FIELDS) {
+        // Get available custom fields for this work item type
         const customFieldsWidgetData = widgetDefinitions.find(
           (definition) => definition.type === WIDGET_TYPE_CUSTOM_FIELDS,
         );
+        const availableCustomFieldValues = customFieldsWidgetData.customFieldValues;
+        // Get custom fields with set values from shared widget localStorage entry.
+        const cachedCustomFieldValues =
+          sharedCacheWidgets[WIDGET_TYPE_CUSTOM_FIELDS]?.customFieldValues;
+        // Get custom fields with set values from type-specific localStorage entry.
+        const typeSpecificCustomFieldValues =
+          workItemTypeSpecificWidgets[WIDGET_TYPE_CUSTOM_FIELDS]?.customFieldValues || [];
+
+        // Set fallback custom fields value.
+        let customFieldValues = workItemTypeSpecificWidgets[WIDGET_TYPE_CUSTOM_FIELDS]
+          ? typeSpecificCustomFieldValues
+          : customFieldsWidgetData?.customFieldValues ?? [];
+
+        if (cachedCustomFieldValues && availableCustomFieldValues) {
+          // Create a merged list of custom fields and its values from shared cache & type-specific cache
+          customFieldValues = availableCustomFieldValues.map((availableField) => {
+            const cachedField = cachedCustomFieldValues.find(
+              (cached) => cached.customField.id === availableField.customField.id,
+            );
+            const typeSpecificField = typeSpecificCustomFieldValues.find(
+              (typeField) => typeField.customField.id === availableField.customField.id,
+            );
+
+            // Grab appropriate field value
+            let fieldValue = {};
+            if (cachedField?.selectedOptions || typeSpecificField?.selectedOptions) {
+              fieldValue = {
+                selectedOptions: cachedField?.selectedOptions || typeSpecificField?.selectedOptions,
+              };
+            } else if (cachedField?.value || typeSpecificField?.value) {
+              fieldValue = { value: cachedField?.value || typeSpecificField?.value };
+            }
+
+            // Set field value only if present, return empty field otherwise
+            if (Object.keys(fieldValue).length) {
+              return {
+                ...availableField,
+                ...fieldValue,
+              };
+            }
+            return { ...availableField };
+          });
+        }
 
         widgets.push({
           type: WIDGET_TYPE_CUSTOM_FIELDS,
-          // We're not using `sharedCacheWidgets` for custom fields as
-          // each work item type can have its own allowed custom fields.
-          customFieldValues: workItemTypeSpecificWidgets[WIDGET_TYPE_CUSTOM_FIELDS]
-            ? workItemTypeSpecificWidgets[WIDGET_TYPE_CUSTOM_FIELDS]?.customFieldValues || []
-            : customFieldsWidgetData?.customFieldValues ?? [],
+          customFieldValues,
           __typename: 'WorkItemWidgetCustomFields',
         });
       }
@@ -566,10 +626,12 @@ export const getNewWorkItemSharedCache = ({
 
 export const setNewWorkItemCache = async ({
   fullPath,
+  context,
   widgetDefinitions,
   workItemType,
   workItemTypeId,
   workItemTypeIconName,
+  relatedItemId,
   workItemTitle = '',
   workItemDescription = '',
   confidential = false,
@@ -598,259 +660,30 @@ export const setNewWorkItemCache = async ({
   }
 
   const workItemTitleCase = convertEachWordToTitleCase(workItemType.split('_').join(' '));
-  const availableWidgets = widgetDefinitions?.flatMap((i) => i.type) || [];
   const currentUserId = convertToGraphQLId(TYPENAME_USER, gon?.current_user_id);
   const baseURL = getBaseURL();
   const isValidWorkItemTitle = workItemTitle.trim().length > 0;
   const isValidWorkItemDescription = workItemDescription.trim().length > 0;
 
-  const autosaveKey = getNewWorkItemAutoSaveKey({ fullPath, workItemType });
+  const autosaveKey = getNewWorkItemAutoSaveKey({ fullPath, context, workItemType, relatedItemId });
   const getStorageDraftString = getDraft(autosaveKey);
 
   const draftData = JSON.parse(getDraft(autosaveKey));
   const widgets = [];
-  let draftTitle = '';
-  let draftDescription = '';
 
-  // Experimental support for shared widget data across work item types
-  if (gon.features.workItemsAlpha) {
-    const sharedCache = getNewWorkItemSharedCache({
-      workItemAttributesWrapperOrder,
-      widgetDefinitions,
-      fullPath,
-      workItemType,
-      isValidWorkItemDescription,
-      workItemDescription,
-    });
+  const sharedCache = getNewWorkItemSharedCache({
+    workItemAttributesWrapperOrder,
+    widgetDefinitions,
+    fullPath,
+    context,
+    workItemType,
+    isValidWorkItemDescription,
+    workItemDescription,
+    relatedItemId,
+  });
 
-    draftTitle = sharedCache.draftTitle;
-    draftDescription = sharedCache.draftDescription;
-    widgets.push(...sharedCache.widgets);
-  } else {
-    const draftDescriptionWidget = findDescriptionWidget(draftData?.workspace?.workItem) || {};
-    draftTitle = draftData?.workspace?.workItem?.title || '';
-    draftDescription = draftDescriptionWidget?.description || null;
-
-    widgets.push({
-      type: WIDGET_TYPE_DESCRIPTION,
-      description: isValidWorkItemDescription ? workItemDescription : draftDescription,
-      descriptionHtml: '',
-      lastEditedAt: null,
-      lastEditedBy: null,
-      taskCompletionStatus: null,
-      __typename: 'WorkItemWidgetDescription',
-    });
-
-    workItemAttributesWrapperOrder.forEach((widgetName) => {
-      if (availableWidgets.includes(widgetName)) {
-        if (widgetName === WIDGET_TYPE_ASSIGNEES) {
-          const assigneesWidgetData = widgetDefinitions.find(
-            (definition) => definition.type === WIDGET_TYPE_ASSIGNEES,
-          );
-          widgets.push({
-            type: 'ASSIGNEES',
-            allowsMultipleAssignees: assigneesWidgetData.allowsMultipleAssignees || false,
-            canInviteMembers: assigneesWidgetData.canInviteMembers || false,
-            assignees: {
-              nodes: draftData
-                ? findAssigneesWidget(draftData?.workspace?.workItem)?.assignees.nodes || []
-                : [],
-              __typename: 'UserCoreConnection',
-            },
-            __typename: 'WorkItemWidgetAssignees',
-          });
-        }
-
-        if (widgetName === WIDGET_TYPE_LINKED_ITEMS) {
-          widgets.push({
-            type: WIDGET_TYPE_LINKED_ITEMS,
-            blockingCount: 0,
-            blockedByCount: 0,
-            linkedItems: {
-              nodes: [],
-            },
-            __typename: 'WorkItemWidgetLinkedItems',
-          });
-        }
-
-        if (widgetName === WIDGET_TYPE_CRM_CONTACTS) {
-          widgets.push({
-            type: 'CRM_CONTACTS',
-            contactsAvailable: false,
-            contacts: {
-              nodes: draftData
-                ? findCrmContactsWidget(draftData?.workspace?.workItem)?.contacts.nodes || []
-                : [],
-              __typename: 'CustomerRelationsContactConnection',
-            },
-            __typename: 'WorkItemWidgetCrmContacts',
-          });
-        }
-
-        if (widgetName === WIDGET_TYPE_LABELS) {
-          const labelsWidgetData = widgetDefinitions.find(
-            (definition) => definition.type === WIDGET_TYPE_LABELS,
-          );
-          widgets.push({
-            type: 'LABELS',
-            allowsScopedLabels: labelsWidgetData.allowsScopedLabels,
-            labels: {
-              nodes: draftData
-                ? findLabelsWidget(draftData?.workspace?.workItem)?.labels.nodes || []
-                : [],
-              __typename: 'LabelConnection',
-            },
-            __typename: 'WorkItemWidgetLabels',
-          });
-        }
-
-        if (widgetName === WIDGET_TYPE_WEIGHT) {
-          const weightWidgetData = widgetDefinitions.find(
-            (definition) => definition.type === WIDGET_TYPE_WEIGHT,
-          );
-
-          widgets.push({
-            type: 'WEIGHT',
-            weight: draftData
-              ? findWeightWidget(draftData?.workspace?.workItem)?.weight || null
-              : null,
-            rolledUpWeight: 0,
-            rolledUpCompletedWeight: 0,
-            widgetDefinition: {
-              editable: weightWidgetData?.editable,
-              rollUp: weightWidgetData?.rollUp,
-            },
-            __typename: 'WorkItemWidgetWeight',
-          });
-        }
-
-        if (widgetName === WIDGET_TYPE_MILESTONE) {
-          widgets.push({
-            type: 'MILESTONE',
-            milestone: draftData
-              ? findMilestoneWidget(draftData?.workspace?.workItem)?.milestone || null
-              : null,
-            projectMilestone: false,
-            __typename: 'WorkItemWidgetMilestone',
-          });
-        }
-
-        if (widgetName === WIDGET_TYPE_ITERATION) {
-          widgets.push({
-            iteration: draftData
-              ? findIterationWidget(draftData?.workspace?.workItem)?.iteration || null
-              : null,
-            type: 'ITERATION',
-            __typename: 'WorkItemWidgetIteration',
-          });
-        }
-
-        if (widgetName === WIDGET_TYPE_START_AND_DUE_DATE) {
-          const startDueDateDraft = draftData
-            ? findStartAndDueDateWidget(draftData?.workspace?.workItem)
-            : {};
-
-          widgets.push({
-            type: 'START_AND_DUE_DATE',
-            dueDate: startDueDateDraft?.dueDate || null,
-            startDate: startDueDateDraft?.startDate || null,
-            isFixed: startDueDateDraft?.isFixed || false,
-            rollUp: false,
-            __typename: 'WorkItemWidgetStartAndDueDate',
-          });
-        }
-
-        if (widgetName === WIDGET_TYPE_PROGRESS) {
-          widgets.push({
-            type: 'PROGRESS',
-            progress: null,
-            updatedAt: null,
-            __typename: 'WorkItemWidgetProgress',
-          });
-        }
-
-        if (widgetName === WIDGET_TYPE_HEALTH_STATUS) {
-          widgets.push({
-            type: 'HEALTH_STATUS',
-            healthStatus: draftData
-              ? findHealthStatusWidget(draftData?.workspace?.workItem)?.healthStatus || null
-              : null,
-            rolledUpHealthStatus: [],
-            __typename: 'WorkItemWidgetHealthStatus',
-          });
-        }
-
-        if (widgetName === WIDGET_TYPE_COLOR) {
-          widgets.push({
-            type: 'COLOR',
-            color: draftData
-              ? findColorWidget(draftData?.workspace?.workItem)?.color || '#1068bf'
-              : '#1068bf',
-            textColor: '#FFFFFF',
-            __typename: 'WorkItemWidgetColor',
-          });
-        }
-
-        if (widgetName === WIDGET_TYPE_STATUS) {
-          const { defaultOpenStatus } = widgetDefinitions.find(
-            (widget) => widget.type === WIDGET_TYPE_STATUS,
-          );
-          widgets.push({
-            type: 'STATUS',
-            status: draftData
-              ? findStatusWidget(draftData?.workspace?.workItem)?.status || defaultOpenStatus
-              : defaultOpenStatus,
-            __typename: 'WorkItemWidgetStatus',
-          });
-        }
-
-        if (widgetName === WIDGET_TYPE_HIERARCHY) {
-          widgets.push({
-            type: 'HIERARCHY',
-            hasChildren: false,
-            hasParent: false,
-            parent: draftData
-              ? findHierarchyWidget(draftData?.workspace?.workItem)?.parent || null
-              : null,
-            depthLimitReachedByType: [],
-            rolledUpCountsByType: [],
-            children: {
-              nodes: [],
-              __typename: 'WorkItemConnection',
-            },
-            __typename: 'WorkItemWidgetHierarchy',
-          });
-        }
-
-        if (widgetName === WIDGET_TYPE_TIME_TRACKING) {
-          widgets.push({
-            type: 'TIME_TRACKING',
-            timeEstimate: 0,
-            timelogs: {
-              nodes: [],
-              __typename: 'WorkItemTimelogConnection',
-            },
-            totalTimeSpent: 0,
-            __typename: 'WorkItemWidgetTimeTracking',
-          });
-        }
-
-        if (widgetName === WIDGET_TYPE_CUSTOM_FIELDS) {
-          const customFieldsWidgetData = widgetDefinitions.find(
-            (definition) => definition.type === WIDGET_TYPE_CUSTOM_FIELDS,
-          );
-
-          widgets.push({
-            type: WIDGET_TYPE_CUSTOM_FIELDS,
-            customFieldValues: draftData
-              ? findCustomFieldsWidget(draftData?.workspace?.workItem)?.customFieldValues || []
-              : customFieldsWidgetData?.customFieldValues ?? [],
-            __typename: 'WorkItemWidgetCustomFields',
-          });
-        }
-      }
-    });
-  }
+  const { draftTitle } = sharedCache;
+  widgets.push(...sharedCache.widgets);
 
   const cacheProvider = await getApolloProvider();
 
@@ -891,6 +724,8 @@ export const setNewWorkItemCache = async ({
           id: newWorkItemId(workItemType),
           iid: NEW_WORK_ITEM_IID,
           archived: false,
+          hidden: false,
+          imported: false,
           title: isValidWorkItemTitle ? workItemTitle : draftTitle,
           titleHtml: null,
           state: 'OPEN',
@@ -905,6 +740,7 @@ export const setNewWorkItemCache = async ({
           movedToWorkItemUrl: null,
           duplicatedToWorkItemUrl: null,
           promotedToEpicUrl: null,
+          showPlanUpgradePromotion: false,
           project: null,
           namespace: {
             id: newWorkItemPath,

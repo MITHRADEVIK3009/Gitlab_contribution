@@ -8,7 +8,7 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
   let_it_be(:user) { create(:user) }
   let_it_be(:job) { create(:ci_build, :running, namespace: namespace, user: user) }
   let_it_be(:sub_job) { create(:ci_build, :running, namespace: sub_namespace, user: user) }
-  let_it_be(:code_suggestion_add_on) { create(:gitlab_subscription_add_on) }
+  let_it_be(:code_suggestion_add_on) { create(:gitlab_subscription_add_on, :duo_pro) }
   let_it_be(:cloud_connector_keys) { create(:cloud_connector_keys) }
 
   let(:ai_gateway_token) { 'ai gateway token' }
@@ -40,15 +40,16 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
       {
         "X-Gitlab-Authentication-Type" => ["oidc"],
         "Authorization" => ["Bearer #{ai_gateway_token}"],
-        "X-Gitlab-Feature-Enabled-By-Namespace-Ids" => [enabled_by_namespace_ids.join(',')],
-        'X-Gitlab-Feature-Enablement-Type' => [enablement_type],
+        "x-gitlab-feature-enabled-by-namespace-ids" => [enabled_by_namespace_ids.join(',')],
+        'x-gitlab-feature-enablement-type' => [enablement_type],
         "Content-Type" => ["application/json"],
-        "X-Gitlab-Host-Name" => [hostname],
-        "X-Gitlab-Instance-Id" => [instance_uuid],
+        "x-gitlab-host-name" => [hostname],
+        "x-gitlab-instance-id" => [instance_uuid],
         "X-Gitlab-Is-Team-Member" => [gitlab_team_member.to_s],
-        "X-Gitlab-Realm" => [gitlab_realm],
-        "X-Gitlab-Global-User-Id" => [global_user_id],
-        "X-Gitlab-Version" => [Gitlab.version_info.to_s],
+        "x-gitlab-realm" => [gitlab_realm],
+        "x-gitlab-global-user-id" => [global_user_id],
+        "x-gitlab-user-id" => [user.id.to_s],
+        "x-gitlab-version" => [Gitlab.version_info.to_s],
         "X-Request-ID" => [an_instance_of(String)],
         "X-Gitlab-Rails-Send-Start" => [an_instance_of(String)],
         "x-gitlab-enabled-feature-flags" => [""],
@@ -131,16 +132,6 @@ RSpec.describe API::Internal::Ai::XRay::Scan, feature_category: :code_suggestion
 
         context 'with Duo Pro add-on' do
           before_all { create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: code_suggestion_add_on) }
-
-          context 'when cloud connector access token is missing' do
-            let(:ai_gateway_token) { nil }
-
-            it 'returns UNAUTHORIZED status' do
-              post_api
-
-              expect(response).to have_gitlab_http_status(:unauthorized)
-            end
-          end
 
           context 'when cloud connector access token is valid' do
             before do

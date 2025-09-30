@@ -1,6 +1,6 @@
 <!-- eslint-disable vue/multi-word-component-names -->
 <script>
-import { GlDiscreteScatterChart } from '@gitlab/ui/dist/charts';
+import { GlDiscreteScatterChart } from '@gitlab/ui/src/charts';
 import { dateFormats } from '~/analytics/shared/constants';
 import dateFormat from '~/lib/dateformat';
 import { scatterChartLineProps } from '../constants';
@@ -107,8 +107,8 @@ export default {
     </template>
     <template #tooltip-content>
       <div class="gl-flex">
-        <div class="flex-grow-1">{{ yAxisTitle }}:&nbsp;</div>
-        <div class="font-weight-bold">{{ tooltipContent }}</div>
+        <div class="!gl-grow">{{ yAxisTitle }}:&nbsp;</div>
+        <div class="!gl-font-bold">{{ tooltipContent }}</div>
       </div>
     </template>
   </gl-discrete-scatter-chart>

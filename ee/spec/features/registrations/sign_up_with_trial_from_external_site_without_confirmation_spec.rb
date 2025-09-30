@@ -2,8 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Sign up with trial from external site without confirmation', :saas, :js, :with_current_organization,
-  feature_category: :onboarding do
+RSpec.describe 'Sign up with trial from external site without confirmation', :with_trial_types, :saas, :js, :with_current_organization, feature_category: :onboarding do
   include SaasRegistrationHelpers
 
   let_it_be(:glm_params) do
@@ -43,7 +42,8 @@ RSpec.describe 'Sign up with trial from external site without confirmation', :sa
       .and_call_original
 
     fill_in 'company_name', with: 'Company name'
-    select 'Australia', from: 'country'
+    select_from_listbox 'Australia', from: 'Select a country or region'
+
     click_on s_('Trial|Continue with trial')
 
     fill_in 'group_name', with: 'Group name'

@@ -8,7 +8,8 @@ module EE
         :prevent_forking_outside_group,
         :remove_dormant_members,
         :remove_dormant_members_period,
-        :allow_enterprise_bypass_placeholder_confirmation
+        :allow_enterprise_bypass_placeholder_confirmation,
+        :enterprise_bypass_expires_at
       ].freeze
 
       override :execute
@@ -40,6 +41,7 @@ module EE
         update_cascading_settings
         handle_pending_members
         update_amazon_q!
+        update_duo_workflow!
         publish_ai_settings_changed_event
         schedule_remove_dormant_users
       end
@@ -68,8 +70,12 @@ module EE
           params.delete(:insight_attributes) unless group_projects.exists?(insight_project_id) # rubocop:disable CodeReuse/ActiveRecord
         end
 
-        unless ::Gitlab::Saas.feature_available?(:repositories_web_based_commit_signing) && ::Feature.enabled?(:use_web_based_commit_signing_enabled, group)
+        unless ::Gitlab::Saas.feature_available?(:repositories_web_based_commit_signing) && ::Feature.enabled?(:configure_web_based_commit_signing, group)
           params.delete(:web_based_commit_signing_enabled)
+        end
+
+        unless group.auto_duo_code_review_settings_available?
+          params.delete(:auto_duo_code_review_enabled)
         end
 
         super
@@ -193,7 +199,15 @@ module EE
 
         return unless params[:duo_availability] == 'never_on'
 
-        ::Ai::AmazonQ::ServiceAccountMemberRemoveService.new(current_user, group).execute
+        amazon_q_service_account_user = ::Ai::Setting.instance.amazon_q_service_account_user
+        ::Ai::ServiceAccountMemberRemoveService.new(current_user, group, amazon_q_service_account_user).execute
+      end
+
+      def update_duo_workflow!
+        return unless ::Ai::DuoWorkflow.connected? && params[:duo_availability] == 'never_on'
+
+        duo_workflow_service_account_user = ::Ai::Setting.instance.duo_workflow_service_account_user
+        ::Ai::ServiceAccountMemberRemoveService.new(current_user, group, duo_workflow_service_account_user).execute
       end
 
       def publish_ai_settings_changed_event

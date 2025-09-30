@@ -2,13 +2,16 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Update project secret', :gitlab_secrets_manager, feature_category: :secrets_management do
+RSpec.describe 'Update project secret', :gitlab_secrets_manager, :freeze_time, feature_category: :secrets_management do
   include GraphqlHelpers
 
   let_it_be_with_reload(:project) { create(:project) }
   let_it_be(:current_user) { create(:user) }
   let_it_be(:owner_user) { create(:user) }
   let_it_be(:mutation_name) { :project_secret_update }
+  let(:error_message) do
+    "The resource that you are attempting to access does not exist or you don't have permission to perform this action"
+  end
 
   let(:secrets_manager) { create(:project_secrets_manager, project: project) }
 
@@ -18,7 +21,8 @@ RSpec.describe 'Update project secret', :gitlab_secrets_manager, feature_categor
       description: 'test description',
       branch: 'main',
       environment: 'prod',
-      value: 'test value'
+      value: 'test value',
+      rotation_interval_days: 10
     }
   end
 
@@ -28,7 +32,9 @@ RSpec.describe 'Update project secret', :gitlab_secrets_manager, feature_categor
       name: project_secret_attributes[:name],
       description: 'updated description',
       branch: 'feature',
-      environment: 'staging'
+      environment: 'staging',
+      metadata_cas: 1,
+      rotation_interval_days: 30
     }
   end
 
@@ -54,15 +60,21 @@ RSpec.describe 'Update project secret', :gitlab_secrets_manager, feature_categor
     it_behaves_like 'a mutation on an unauthorized resource'
   end
 
-  context 'when current user is not the project owner' do
+  context 'when current user is maintainer, but has no openbao policies' do
     before_all do
       project.add_maintainer(current_user)
     end
 
-    it_behaves_like 'a mutation on an unauthorized resource'
+    it 'returns permission error from Openbao' do
+      post_mutation
+
+      expect(response).to have_gitlab_http_status(:error)
+      expect(graphql_errors).to be_present
+      expect(graphql_errors.first['message']).to include("permission denied")
+    end
   end
 
-  context 'when current user is the project owner' do
+  context 'when current user is the project owner and has proper policies in Openbao' do
     before_all do
       project.add_owner(current_user)
     end
@@ -81,13 +93,25 @@ RSpec.describe 'Update project secret', :gitlab_secrets_manager, feature_categor
       expect(response).to have_gitlab_http_status(:success)
       expect(mutation_response['errors']).to be_empty
 
+      new_version = 2
+      rotation_info = secret_rotation_info_for_project_secret(project, params[:name], new_version)
+
       expect(graphql_data_at(mutation_name, :project_secret))
         .to match(a_graphql_entity_for(
           project: a_graphql_entity_for(project),
           name: project_secret_attributes[:name],
           description: 'updated description',
           branch: 'feature',
-          environment: 'staging'
+          environment: 'staging',
+          metadata_version: new_version,
+          rotation_info: a_graphql_entity_for(
+            rotation_interval_days: rotation_info.rotation_interval_days,
+            status: SecretsManagement::SecretRotationInfo::STATUSES[:ok],
+            updated_at: rotation_info.updated_at.iso8601,
+            created_at: rotation_info.created_at.iso8601,
+            next_reminder_at: rotation_info.next_reminder_at.iso8601,
+            last_reminder_at: nil
+          )
         ))
     end
 
@@ -96,11 +120,12 @@ RSpec.describe 'Update project secret', :gitlab_secrets_manager, feature_categor
         {
           project_path: project.full_path,
           name: project_secret_attributes[:name],
-          description: 'updated description'
+          description: 'updated description',
+          metadata_cas: 1
         }
       end
 
-      it 'updates only the specified fields', :aggregate_failures do
+      it 'updates only the specified fields but clears the rotation info', :aggregate_failures do
         post_mutation
 
         expect(response).to have_gitlab_http_status(:success)
@@ -111,7 +136,9 @@ RSpec.describe 'Update project secret', :gitlab_secrets_manager, feature_categor
             name: project_secret_attributes[:name],
             description: 'updated description',
             branch: project_secret_attributes[:branch],
-            environment: project_secret_attributes[:environment]
+            environment: project_secret_attributes[:environment],
+            metadata_version: 2,
+            rotation_info: nil
           ))
 
         # Can't check the value directly in GraphQL response, but we can verify it was updated
@@ -129,7 +156,8 @@ RSpec.describe 'Update project secret', :gitlab_secrets_manager, feature_categor
         {
           project_path: project.full_path,
           name: project_secret_attributes[:name],
-          secret: 'new-secret-value'
+          secret: 'new-secret-value',
+          metadata_cas: 1
         }
       end
 
@@ -138,6 +166,11 @@ RSpec.describe 'Update project secret', :gitlab_secrets_manager, feature_categor
 
         expect(response).to have_gitlab_http_status(:success)
         expect(mutation_response['errors']).to be_empty
+
+        expect(graphql_data_at(mutation_name, :project_secret))
+          .to match(a_graphql_entity_for(
+            metadata_version: 2
+          ))
 
         # Can't check the value directly in GraphQL response, but we can verify it was updated
         secret_path = secrets_manager.ci_data_path(project_secret_attributes[:name])
@@ -149,12 +182,33 @@ RSpec.describe 'Update project secret', :gitlab_secrets_manager, feature_categor
       end
     end
 
+    context 'when metadata_cas is not provided' do
+      let(:params) do
+        {
+          project_path: project.full_path,
+          name: project_secret_attributes[:name],
+          description: 'updated description',
+          branch: 'feature',
+          environment: 'staging'
+        }
+      end
+
+      it 'returns an error', :aggregate_failures do
+        post_mutation
+
+        expect_graphql_errors_to_include(
+          "ProjectSecretUpdateInput! was provided invalid value for metadataCas"
+        )
+      end
+    end
+
     context 'when secret does not exist' do
       let(:params) do
         {
           project_path: project.full_path,
           name: 'NON_EXISTENT_SECRET',
-          description: 'updated description'
+          description: 'updated description',
+          metadata_cas: 1
         }
       end
 
@@ -197,7 +251,7 @@ RSpec.describe 'Update project secret', :gitlab_secrets_manager, feature_categor
 
         post_mutation
 
-        expect_graphql_errors_to_include("`secrets_manager` feature flag is disabled.")
+        expect_graphql_errors_to_include(error_message)
       end
     end
   end

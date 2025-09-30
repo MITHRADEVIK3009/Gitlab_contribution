@@ -37,7 +37,7 @@ import { BRIDGE_KIND, RETRY_ACTION_TITLE, SINGLE_JOB, SKIP_RETRY_MODAL_KEY } fro
 export default {
   confirmationModalDocLink: helpPagePath('/ci/pipelines/downstream_pipelines'),
   i18n: {
-    bridgeBadgeText: __('Trigger job'),
+    bridgeBadgeText: __('trigger job'),
     bridgeRetryText: s__(
       'PipelineGraph|Downstream pipeline might not display in the graph while the new downstream pipeline is being created.',
     ),
@@ -87,11 +87,6 @@ export default {
       type: Boolean,
       required: false,
       default: false,
-    },
-    jobHovered: {
-      type: String,
-      required: false,
-      default: '',
     },
     pipelineExpanded: {
       type: Object,
@@ -326,7 +321,7 @@ export default {
 <template>
   <div
     :id="computedJobId"
-    class="ci-job-component gl-pipeline-job-width gl-flex gl-overflow-hidden"
+    class="ci-job-component gl-pipeline-job-width gl-flex gl-min-w-30 gl-overflow-hidden"
     data-testid="ci-job-item"
   >
     <component
@@ -344,7 +339,7 @@ export default {
         <ci-icon :status="job.status" :use-link="false" :show-tooltip="false" />
         <div class="gl-pipeline-job-width gl-flex gl-flex-col gl-pl-3 gl-pr-3">
           <div
-            class="gl-truncate gl-pr-6 gl-text-left gl-leading-normal gl-text-default"
+            class="gl-line-clamp-2 gl-pr-6 gl-text-left gl-leading-normal gl-text-default"
             :title="job.name"
           >
             {{ job.name }}

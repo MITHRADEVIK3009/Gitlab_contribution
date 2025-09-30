@@ -5,6 +5,7 @@ module Gitlab
     module Chat
       class ReactExecutor
         include Gitlab::Utils::StrongMemoize
+        include ::Ai::ModelSelection::SelectionApplicable
         include Langsmith::RunHelpers
         include ::Gitlab::Llm::Concerns::Logger
 
@@ -13,6 +14,7 @@ module Gitlab
         ExhaustedLoopError = Class.new(StandardError)
         AgentEventError = Class.new(StandardError)
         RetryableAgentEventError = Class.new(StandardError)
+        DefaultNamespaceNotFound = Class.new(StandardError)
 
         attr_reader :tools, :user_input, :context, :response_handler, :thread
         attr_accessor :iterations
@@ -152,6 +154,15 @@ module Gitlab
               source: "chat_v2",
               error_code: "A1006"
             )
+          when DefaultNamespaceNotFound
+            Gitlab::Llm::Chain::Answer.error_answer(
+              error: error,
+              context: context,
+              content: _("I'm sorry, you have not selected a default GitLab Duo namespace. " \
+                "Please select a default GitLab namespace for Duo in Preferences &gt Behaviour in GitLab."),
+              source: "chat_v2",
+              error_code: "G3002"
+            )
           when Gitlab::AiGateway::ForbiddenError
             Gitlab::Llm::Chain::Answer.error_answer(
               error: error,
@@ -226,7 +237,10 @@ module Gitlab
         end
 
         def step_executor
-          @step_executor ||= Gitlab::Duo::Chat::StepExecutor.new(context.current_user)
+          @step_executor ||= Gitlab::Duo::Chat::StepExecutor.new(
+            context.current_user,
+            chat_feature_setting
+          )
         end
 
         def step_forward
@@ -339,14 +353,22 @@ module Gitlab
         strong_memoize_attr :current_blob
 
         def chat_feature_setting
-          root_namespace = context.ai_request&.root_namespace
+          service_result = ::Ai::FeatureSettingSelectionService.new(
+            current_user,
+            :duo_chat,
+            context.ai_request&.root_namespace
+          ).execute
 
-          if Feature.enabled?(:ai_model_switching, root_namespace)
-            ::Ai::ModelSelection::NamespaceFeatureSetting.find_or_initialize_by_feature(root_namespace, :duo_chat)
-          else
-            ::Ai::FeatureSetting.find_by_feature(:duo_chat)
-          end
+          raise DefaultNamespaceNotFound if service_result.error?
+
+          service_result.payload
         end
+        strong_memoize_attr :chat_feature_setting
+
+        def current_user
+          context.current_user
+        end
+        strong_memoize_attr :current_user
 
         def record_first_token_apex
           return unless context.started_at

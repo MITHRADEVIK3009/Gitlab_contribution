@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Packages::Package, type: :model, feature_category: :package_registry do
+RSpec.describe Packages::Package, feature_category: :package_registry do
   include SortingHelper
   using RSpec::Parameterized::TableSyntax
 
@@ -23,7 +23,10 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
     let_it_be(:group) { create(:group, :public) }
     let_it_be(:project) { create(:project, :public, namespace: group, name: 'project A', path: 'project-a') }
 
-    let!(:package1) { create(:npm_package, project: project, version: '3.1.0', name: "@#{project.root_namespace.path}/foo1") }
+    let!(:package1) do
+      create(:npm_package, project: project, version: '3.1.0', name: "@#{project.root_namespace.path}/foo1")
+    end
+
     let!(:package2) { create(:nuget_package, project: project, version: '2.0.4') }
     let(:package3) { create(:maven_package, project: project, version: '1.1.1', name: 'zzz') }
 
@@ -34,18 +37,18 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
     end
 
     RSpec.shared_examples 'package sorting by attribute' do |order_by|
-      subject { described_class.where(id: packages.map(&:id)).sort_by_attribute("#{order_by}_#{sort}").to_a }
+      subject { described_class.where(id: packages.map(&:id)).sort_by_attribute("#{order_by}_#{sort}") }
 
       let(:packages_desc) { packages.reverse }
 
-      context "sorting by #{order_by}" do
-        context 'ascending order' do
+      context "when sorting by #{order_by}" do
+        context 'for ascending order' do
           let(:sort) { 'asc' }
 
           it { is_expected.to eq packages }
         end
 
-        context 'descending order' do
+        context 'for descending order' do
           let(:sort) { 'desc' }
 
           it { is_expected.to eq(packages_desc) }
@@ -69,9 +72,18 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
       let(:packages) { [package3, package1, package2] }
     end
 
+    it_behaves_like 'package sorting by attribute', 'project_name' do
+      let_it_be(:another_project) { create(:project, :public, namespace: group, name: 'project B') }
+      let_it_be(:package4) { create(:generic_package, project: another_project) }
+
+      let(:packages) { [package1, package4] }
+    end
+
     it_behaves_like 'package sorting by attribute', 'project_path' do
       let_it_be(:another_project) { create(:project, :public, namespace: group, name: 'project B', path: 'project-b') }
-      let_it_be(:package4) { create(:npm_package, project: another_project, version: '3.1.0', name: "@#{project.root_namespace.path}/bar") }
+      let_it_be(:package4) do
+        create(:npm_package, project: another_project, version: '3.1.0', name: "@#{project.root_namespace.path}/bar")
+      end
 
       let(:packages) { [package3, package2, package1, package4] }
       let(:packages_desc) { [package4, package3, package2, package1] }
@@ -85,12 +97,10 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
 
     let(:projects) { ::Project.id_in([package1.project_id, package2.project_id]) }
 
-    subject { described_class.for_projects(projects.select(:id)) }
+    subject(:for_projects) { described_class.for_projects(projects.select(:id)) }
 
     it 'returns package1 and package2' do
-      expect(projects).not_to receive(:any?)
-
-      expect(subject).to match_array([package1, package2])
+      expect(for_projects).to match_array([package1, package2])
     end
   end
 
@@ -100,11 +110,11 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
     it { is_expected.to validate_presence_of(:project) }
     it { is_expected.to validate_uniqueness_of(:name).scoped_to(:project_id, :version, :package_type) }
 
-    Packages::Package.package_types.keys.without('conan').each do |pt|
-      context "project id, name, version and package type uniqueness for package type #{pt}" do
+    Packages::Package.package_types.keys.without('conan', 'composer').each do |pt|
+      context "for project id, name, version and package type uniqueness for package type #{pt}" do
         let(:package) { create("#{pt}_package") }
 
-        it "will not allow a #{pt} package with same project, name, version and package_type" do
+        it "does not allow a #{pt} package with same project, name, version and package_type" do
           new_package = build("#{pt}_package", project: package.project, name: package.name, version: package.version)
           expect(new_package).not_to be_valid
           expect(new_package.errors.to_a).to include("Name has already been taken")
@@ -113,8 +123,33 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
         context 'with pending_destruction package' do
           let!(:package) { create("#{pt}_package", :pending_destruction) }
 
-          it "will allow a #{pt} package with same project, name, version and package_type" do
+          it "allows a #{pt} package with same project, name, version and package_type" do
             new_package = build("#{pt}_package", project: package.project, name: package.name, version: package.version)
+            expect(new_package).to be_valid
+          end
+        end
+      end
+    end
+
+    context 'when composer' do
+      context 'for project id, name, version and package type uniqueness for package composer type' do
+        let_it_be_with_reload(:package) { create(:composer_package_sti) }
+
+        let_it_be(:new_package) do
+          build(:composer_package_sti, project: package.project, name: package.name, version: package.version)
+        end
+
+        it 'does not allow a composer package with same project, name, version and package_type' do
+          expect(new_package).not_to be_valid
+          expect(new_package.errors.to_a).to include('Name has already been taken')
+        end
+
+        context 'with pending_destruction package' do
+          before_all do
+            package.pending_destruction!
+          end
+
+          it 'allows a composer package with same project, name, version and package_type' do
             expect(new_package).to be_valid
           end
         end
@@ -130,7 +165,8 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
     subject(:destroy!) { package.destroy! }
 
     it 'updates the project statistics' do
-      expect(project_statistics).to receive(:increment_counter).with(:packages_size, have_attributes(amount: -package_file.size))
+      expect(project_statistics).to receive(:increment_counter)
+        .with(:packages_size, have_attributes(amount: -package_file.size))
 
       destroy!
     end
@@ -140,17 +176,19 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
     let!(:package) { create(:npm_package) }
     let!(:package_file) { package.package_files.first }
 
-    subject { described_class }
-
-    it 'finds a package with correct arguiments' do
-      expect(subject.by_name_and_file_name(package.name, package_file.file_name)).to eq(package)
+    it 'finds a package with correct arguments' do
+      expect(described_class.by_name_and_file_name(package.name, package_file.file_name)).to eq(package)
     end
 
-    it 'will raise error if not found' do
-      expect { subject.by_name_and_file_name('foo', 'foo-5.5.5.tgz') }.to raise_error(ActiveRecord::RecordNotFound)
+    it 'raises error if not found' do
+      expect do
+        described_class.by_name_and_file_name('foo', 'foo-5.5.5.tgz')
+      end.to raise_error(ActiveRecord::RecordNotFound)
     end
   end
 
+  # TODO: Remove with the rollout of the FF packages_refactor_group_packages_finder
+  # https://gitlab.com/gitlab-org/gitlab/-/issues/568923
   describe '.with_package_type' do
     let!(:package1) { create(:terraform_module_package) }
     let!(:package2) { create(:npm_package) }
@@ -171,10 +209,10 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
     it { is_expected.to eq([package1]) }
   end
 
-  context 'version scopes' do
-    let!(:package1) { create(:npm_package, version: '1.0.0') }
-    let!(:package2) { create(:npm_package, version: '1.0.1') }
-    let!(:package3) { create(:npm_package, version: '1.0.1') }
+  context 'for version scopes' do
+    let_it_be(:package1) { create(:npm_package, version: '1.0.0') }
+    let_it_be(:package2) { create(:npm_package, version: '1.0.1') }
+    let_it_be(:package3) { create(:npm_package, version: '1.0.1') }
 
     describe '.has_version' do
       subject { described_class.has_version }
@@ -246,28 +284,29 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
     end
 
     describe '.with_name_like' do
-      subject { described_class.with_name_like(name_term) }
+      where(:name_term, :case_sensitive, :result) do
+        'foobar' | false | [ref(:package1), ref(:package2)]
+        '%ar'    | false | [ref(:package1), ref(:package2)]
+        'foo%'   | false | [ref(:package1), ref(:package2)]
+        '%ooba%' | false | [ref(:package1), ref(:package2)]
 
-      context 'with downcase name' do
-        let(:name_term) { 'foobar' }
-
-        it { is_expected.to match_array([package1, package2]) }
+        'foobar' | true  | [ref(:package2)]
+        '%ar'    | true  | [ref(:package1), ref(:package2)]
+        '%Bar'   | true  | [ref(:package1)]
+        'foo%'   | true  | [ref(:package2)]
+        '%ooba%' | true  | [ref(:package2)]
+        '%ooBa%' | true  | [ref(:package1)]
+        'Foo%'   | true  | [ref(:package1)]
       end
 
-      context 'with prefix wildcard' do
-        let(:name_term) { '%ar' }
+      with_them do
+        subject { described_class.with_name_like(name_term, case_sensitive:) }
 
-        it { is_expected.to match_array([package1, package2]) }
+        it { is_expected.to match_array(result) }
       end
 
-      context 'with suffix wildcard' do
-        let(:name_term) { 'foo%' }
-
-        it { is_expected.to match_array([package1, package2]) }
-      end
-
-      context 'with surrounding wildcards' do
-        let(:name_term) { '%ooba%' }
+      context 'when case_sensitive is not set' do
+        subject { described_class.with_name_like('foobar') }
 
         it { is_expected.to match_array([package1, package2]) }
       end
@@ -297,7 +336,7 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
       it { is_expected.to match_array([nuget_package]) }
     end
 
-    context 'status scopes' do
+    context 'for status scopes' do
       let_it_be(:default_package) { create(:maven_package, :default) }
       let_it_be(:hidden_package) { create(:maven_package, :hidden) }
       let_it_be(:processing_package) { create(:maven_package, :processing) }
@@ -331,21 +370,24 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
 
   describe '.select_distinct_name' do
     let_it_be(:nuget_package) { create(:nuget_package) }
-    let_it_be(:nuget_packages) { create_list(:nuget_package, 3, name: nuget_package.name, project: nuget_package.project) }
-    let_it_be(:maven_package) { create(:maven_package) }
-    let_it_be(:maven_packages) { create_list(:maven_package, 3, name: maven_package.name, project: maven_package.project) }
+    let_it_be(:nuget_packages) do
+      create_list(:nuget_package, 3, name: nuget_package.name, project: nuget_package.project)
+    end
 
-    subject { described_class.select_distinct_name }
+    let_it_be(:maven_package) { create(:maven_package) }
+    let_it_be(:maven_packages) do
+      create_list(:maven_package, 3, name: maven_package.name, project: maven_package.project)
+    end
+
+    subject(:packages) { described_class.select_distinct_name }
 
     it 'returns only distinct names' do
-      packages = subject
-
       expect(packages.size).to eq(2)
       expect(packages.pluck(:name)).to match_array([nuget_package.name, maven_package.name])
     end
   end
 
-  context 'sorting' do
+  context 'for sorting' do
     let_it_be(:project) { create(:project, path: 'aaa') }
     let_it_be(:project2) { create(:project, path: 'bbb') }
     let_it_be(:package1) { create(:generic_package, project: project) }
@@ -379,11 +421,15 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
     let_it_be(:package2) { create(:maven_package, project: project) }
 
     it 'orders packages their associated package_file\'s created_at date', :aggregate_failures do
-      expect(project.packages.order_by_package_file).to match_array([package1, package1, package1, package2, package2, package2])
+      expect(::Packages::Maven::Package.for_projects(project).order_by_package_file).to match_array(
+        [package1, package1, package1, package2, package2, package2]
+      )
 
       create(:package_file, :xml, package: package1)
 
-      expect(project.packages.order_by_package_file).to match_array([package1, package1, package1, package2, package2, package2, package1])
+      expect(::Packages::Maven::Package.for_projects(project).order_by_package_file).to match_array(
+        [package1, package1, package1, package2, package2, package2, package1]
+      )
     end
   end
 
@@ -391,10 +437,42 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
     let_it_be(:package) { create(:npm_package) }
     let_it_be(:tags) { create_list(:packages_tag, 2, package: package) }
 
-    subject { described_class.preload_tags }
+    subject(:packages) { described_class.preload_tags }
 
     it 'preloads tags' do
-      expect(subject.first.association(:tags)).to be_loaded
+      expect(packages.first.association(:tags)).to be_loaded
+    end
+  end
+
+  describe '.preload_project' do
+    let_it_be(:project) { create(:project) }
+    let_it_be(:package) { create_list(:npm_package, 2, project: project) }
+
+    subject(:packages) { described_class.preload_project }
+
+    it 'preloads project' do
+      expect(packages.first.association(:project)).to be_loaded
+    end
+  end
+
+  describe '.preload_pipelines_with_user_project_namespace_route' do
+    let_it_be(:project) { create(:project) }
+
+    let_it_be(:package) do
+      create(:generic_package, pipelines: [create(:ci_pipeline, project: project)], project: project)
+    end
+
+    subject(:execute) { described_class.preload_pipelines_with_user_project_namespace_route.id_in(package.id) }
+
+    it 'preloads pipelines with user, project, namespace and route' do
+      record = execute.first
+      pipeline = record.pipelines.first
+
+      expect(record.association(:pipelines)).to be_loaded
+      expect(pipeline.association(:user)).to be_loaded
+      expect(pipeline.association(:project)).to be_loaded
+      expect(pipeline.project.association(:namespace)).to be_loaded
+      expect(pipeline.project.namespace.association(:route)).to be_loaded
     end
   end
 
@@ -422,13 +500,13 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
   describe '#pipeline' do
     let_it_be_with_refind(:package) { create(:maven_package) }
 
-    context 'package without pipeline' do
+    context 'for package without pipeline' do
       it 'returns nil if there is no pipeline' do
         expect(package.pipeline).to be_nil
       end
     end
 
-    context 'package with pipeline' do
+    context 'for package with pipeline' do
       let_it_be(:pipeline) { create(:ci_pipeline) }
 
       before do
@@ -446,11 +524,11 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
 
     subject { package.pipelines }
 
-    context 'package without pipeline' do
+    context 'for package without pipeline' do
       it { is_expected.to be_empty }
     end
 
-    context 'package with pipeline' do
+    context 'for package with pipeline' do
       let_it_be(:pipeline) { create(:ci_pipeline) }
       let_it_be(:pipeline2) { create(:ci_pipeline) }
 
@@ -477,7 +555,7 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
         tags.each { |t| create(:packages_tag, name: t, package: package) }
       end
 
-      it { is_expected.to contain_exactly(*tags) }
+      it { is_expected.to match_array(tags) }
     end
   end
 
@@ -489,7 +567,7 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
                           "#{pt}_max_file_size"
                         end
 
-      context "File size limits for #{pt}" do
+      context "with file size limits for #{pt}" do
         let(:package) { create("#{pt}_package") }
 
         it "plan_limits includes column #{plan_limit_name}" do
@@ -532,13 +610,13 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
   describe '#mark_package_files_for_destruction' do
     let_it_be(:package) { create(:npm_package, :pending_destruction) }
 
-    subject { package.mark_package_files_for_destruction }
+    subject(:mark_package_files_for_destruction) { package.mark_package_files_for_destruction }
 
     it 'enqueues a sync worker job' do
       expect(::Packages::MarkPackageFilesForDestructionWorker)
         .to receive(:perform_async).with(package.id)
 
-      subject
+      mark_package_files_for_destruction
     end
 
     context 'for a package non pending destruction' do
@@ -548,7 +626,7 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
         expect(::Packages::MarkPackageFilesForDestructionWorker)
         .not_to receive(:perform_async).with(package.id)
 
-        subject
+        mark_package_files_for_destruction
       end
     end
   end
@@ -557,13 +635,13 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
     let_it_be(:package) { create(:generic_package) }
     let_it_be(:pipeline) { create(:ci_pipeline) }
 
-    let(:build) { double(pipeline: pipeline) }
+    let(:build) { instance_double(Ci::Build, pipeline:) }
 
-    subject { package.create_build_infos!(build) }
+    subject(:create_build_infos) { package.create_build_infos!(build) }
 
     context 'with a valid build' do
       it 'creates a build info' do
-        expect { subject }.to change { ::Packages::BuildInfo.count }.by(1)
+        expect { create_build_infos }.to change { ::Packages::BuildInfo.count }.by(1)
 
         last_build = ::Packages::BuildInfo.last
         expect(last_build.package).to eq(package)
@@ -574,7 +652,7 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
         let_it_be(:build_info) { create(:package_build_info, package: package, pipeline: pipeline) }
 
         it 'does not create a build info' do
-          expect { subject }.not_to change { ::Packages::BuildInfo.count }
+          expect { create_build_infos }.not_to change { ::Packages::BuildInfo.count }
         end
       end
     end
@@ -583,25 +661,32 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
       let(:build) { nil }
 
       it 'does not create a build info' do
-        expect { subject }.not_to change { ::Packages::BuildInfo.count }
+        expect { create_build_infos }.not_to change { ::Packages::BuildInfo.count }
       end
     end
 
     context 'with a build without a pipeline' do
-      let(:build) { double(pipeline: nil) }
+      let(:build) { instance_double(Ci::Build, pipeline: nil) }
 
       it 'does not create a build info' do
-        expect { subject }.not_to change { ::Packages::BuildInfo.count }
+        expect { create_build_infos }.not_to change { ::Packages::BuildInfo.count }
       end
     end
   end
 
   context 'with identical pending destruction package' do
-    described_class.package_types.keys.each do |package_format|
+    described_class.package_types.each_key do |package_format|
       context "for package format #{package_format}" do
         let_it_be(:package_pending_destruction) { create("#{package_format}_package", :pending_destruction) }
 
-        let(:new_package) { build("#{package_format}_package", name: package_pending_destruction.name, version: package_pending_destruction.version, project: package_pending_destruction.project) }
+        let(:new_package) do
+          build(
+            "#{package_format}_package",
+            name: package_pending_destruction.name,
+            version: package_pending_destruction.version,
+            project: package_pending_destruction.project
+          )
+        end
 
         it { expect(new_package).to be_valid }
       end
@@ -638,6 +723,7 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
     described_class
       .package_types
       .keys
+      .without('composer')
       .map(&:to_sym)
       .each do |package_format|
       if described_class.inheritance_column_to_class_map[package_format].nil?
@@ -656,6 +742,14 @@ RSpec.describe Packages::Package, type: :model, feature_category: :package_regis
             is_expected.to eq(described_class.inheritance_column_to_class_map[package_format].constantize)
           end
         end
+      end
+    end
+
+    context 'when composer' do
+      let(:package) { create(:composer_package_sti, project: project) }
+
+      it 'maps to the correct class' do
+        is_expected.to eq(Packages::Composer::Sti::Package)
       end
     end
   end

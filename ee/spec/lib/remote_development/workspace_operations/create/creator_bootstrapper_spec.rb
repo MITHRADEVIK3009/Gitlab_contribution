@@ -10,37 +10,35 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Create::CreatorBootstrapp
     instance_double("RemoteDevelopment::WorkspacesAgentConfig", shared_namespace: shared_namespace)
   end
 
-  let(:user) { instance_double("User", id: 1) }
-
   let(:agent) do
     instance_double("Clusters::Agent", id: 2, unversioned_latest_workspaces_agent_config: workspaces_agent_config)
   end
 
   let(:context) do
     {
-      user: user,
       params: {
         agent: agent
       }
     }
   end
 
-  let(:random_string) { "abcdef" }
-  let(:expected_unique_identifier) { "#{agent.id}-#{user.id}-#{random_string}" }
+  let(:expected_workspace_name) { 'peach-bluewhale-red' }
 
   subject(:returned_value) do
     described_class.bootstrap(context)
   end
 
-  before do
-    allow(SecureRandom).to receive(:alphanumeric) { random_string }
-  end
-
   describe "workspace_name" do
     let(:shared_namespace) { "" }
 
-    it "is set in context" do
-      expect(returned_value.fetch(:workspace_name)).to eq("workspace-#{expected_unique_identifier}")
+    context "when the generated workspace name is unique" do
+      it "is set in context" do
+        stub_const("RemoteDevelopment::WorkspaceOperations::Create::WorkspaceNameGenerator", Class.new)
+        allow(RemoteDevelopment::WorkspaceOperations::Create::WorkspaceNameGenerator)
+          .to receive(:generate).and_return("peach-bluewhale-red")
+
+        expect(returned_value.fetch(:workspace_name)).to eq(expected_workspace_name)
+      end
     end
   end
 
@@ -49,8 +47,12 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Create::CreatorBootstrapp
       let(:shared_namespace) { "" }
 
       it "is set in context" do
+        stub_const("RemoteDevelopment::WorkspaceOperations::Create::WorkspaceNameGenerator", Class.new)
+        allow(RemoteDevelopment::WorkspaceOperations::Create::WorkspaceNameGenerator)
+          .to receive(:generate).and_return("peach-bluewhale-red")
+
         expect(returned_value.fetch(:workspace_namespace))
-          .to eq("#{create_constants_module::NAMESPACE_PREFIX}-#{agent.id}-#{user.id}-#{random_string}")
+          .to eq("#{create_constants_module::NAMESPACE_PREFIX}-#{expected_workspace_name}")
       end
     end
 
@@ -58,6 +60,10 @@ RSpec.describe RemoteDevelopment::WorkspaceOperations::Create::CreatorBootstrapp
       let(:shared_namespace) { "my-shared-namespace" }
 
       it "is set in context" do
+        stub_const("RemoteDevelopment::WorkspaceOperations::Create::WorkspaceNameGenerator", Class.new)
+        allow(RemoteDevelopment::WorkspaceOperations::Create::WorkspaceNameGenerator)
+          .to receive(:generate).and_return("peach-bluewhale-red")
+
         expect(returned_value.fetch(:workspace_namespace)).to eq(shared_namespace)
       end
     end

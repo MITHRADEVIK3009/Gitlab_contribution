@@ -15,15 +15,20 @@ export const PATTERN = 'pattern';
 export const SOURCE = 'source';
 export const TARGET = 'target';
 
+export const CUSTOM_ROLES = 'custom_roles';
 export const ROLES = 'roles';
 export const GROUPS = 'groups';
-export const ACCOUNTS = 'accounts';
-export const TOKENS = 'tokens';
+export const ACCOUNTS = 'service_accounts';
+export const TOKENS = 'access_tokens';
 export const SOURCE_BRANCH_PATTERNS = 'branches';
+export const USERS = 'users';
 
 export const EXCEPTIONS_FULL_OPTIONS_MAP = {
   [ROLES]: {
     header: s__('ScanResultPolicy|Roles'),
+    subHeader: s__(
+      'ScanResultPolicy|Select role exceptions. Choose which roles can bypass this policy.',
+    ),
     description: s__(
       'ScanResultPolicy|Grant bypass permissions to users based on their organizational role or custom role assignments.',
     ),
@@ -33,6 +38,9 @@ export const EXCEPTIONS_FULL_OPTIONS_MAP = {
   },
   [GROUPS]: {
     header: s__('ScanResultPolicy|Groups'),
+    subHeader: s__(
+      'ScanResultPolicy|Select group exceptions. Choose which groups can bypass this policy.',
+    ),
     description: s__(
       'ScanResultPolicy|Allow entire teams or departments to bypass policies for their specialized workflows.',
     ),
@@ -40,8 +48,21 @@ export const EXCEPTIONS_FULL_OPTIONS_MAP = {
       'ScanResultPolicy|If your DevOps Team frequently needs to push infrastructure configuration changes that trigger policy violations but are pre-approved through your change management process, add the DevOps Team group to bypass infrastructure policies.',
     ),
   },
+  [USERS]: {
+    header: s__('ScanResultPolicy|Users'),
+    subHeader: s__(
+      'ScanResultPolicy|Select users exceptions. Choose which users can bypass this policy.',
+    ),
+    description: s__(
+      'ScanResultPolicy|Allow specific users to bypass policies for their specialized workflows.',
+    ),
+    example: s__(
+      'ScanResultPolicy|If Team frequently needs to push infrastructure configuration changes that trigger policy violations but are pre-approved through your change management process, add specific users to bypass infrastructure policies.',
+    ),
+  },
   [ACCOUNTS]: {
     header: s__('AccountTokens|Service Account'),
+    subHeader: s__('ScanResultPolicy|Choose which service accounts can bypass this policy.'),
     description: s__(
       'ScanResultPolicy|Enable automated systems and bots to bypass policies for approved workflows.',
     ),
@@ -50,7 +71,10 @@ export const EXCEPTIONS_FULL_OPTIONS_MAP = {
     ),
   },
   [TOKENS]: {
-    header: s__('ScanResultPolicy|Personal Access Token'),
+    header: s__('ScanResultPolicy|Access Token'),
+    subHeader: s__(
+      'ScanResultPolicy|Select instance group or project level access tokens that can bypass this policy.',
+    ),
     description: s__(
       "ScanResultPolicy|Allow specific automation tokens to bypass policies when service accounts aren't available.",
     ),
@@ -60,6 +84,9 @@ export const EXCEPTIONS_FULL_OPTIONS_MAP = {
   },
   [SOURCE_BRANCH_PATTERNS]: {
     header: s__('SourceBranchPattern|Source Branch Patterns'),
+    subHeader: s__(
+      'ScanResultPolicy|Define branch patterns that can bypass policy requirements using wildcards and regex patterns. Use * for simple wildcards or regex patterns for advanced matching.',
+    ),
     description: s__(
       'ScanResultPolicy|Allow specific types of branches to bypass policies based on naming conventions.',
     ),
@@ -69,11 +96,12 @@ export const EXCEPTIONS_FULL_OPTIONS_MAP = {
   },
 };
 
-export const EXCEPTION_FULL_OPTIONS = Object.entries(EXCEPTIONS_FULL_OPTIONS_MAP).map(
-  ([key, { header, description, example }]) => ({
+export const mapOptions = (options) =>
+  Object.entries(options).map(([key, { header, description, example }]) => ({
     key,
     header,
     description,
     example,
-  }),
-);
+  }));
+
+export const EXCEPTION_FULL_OPTIONS = mapOptions(EXCEPTIONS_FULL_OPTIONS_MAP);

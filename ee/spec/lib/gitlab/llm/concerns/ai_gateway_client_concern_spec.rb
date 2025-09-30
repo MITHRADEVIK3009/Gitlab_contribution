@@ -52,7 +52,7 @@ RSpec.describe Gitlab::Llm::Concerns::AiGatewayClientConcern, feature_category: 
 
       private
 
-      def service_name
+      def unit_primitive_name
         'duo_chat'
       end
 
@@ -70,6 +70,30 @@ RSpec.describe Gitlab::Llm::Concerns::AiGatewayClientConcern, feature_category: 
 
   describe '#perform_ai_gateway_request!' do
     subject(:execute_request) { dummy_class.new(user, tracking_context).execute }
+
+    context 'when handling responses' do
+      let(:response) { instance_double(HTTParty::Response, body: body, success?: true) }
+
+      before do
+        allow(ai_gateway_client_double).to receive(:complete_prompt).and_return(response)
+      end
+
+      context 'when the response is a string' do
+        let(:body) { %("completion") }
+
+        it 'returns the string' do
+          expect(execute_request).to eq("completion")
+        end
+      end
+
+      context 'when the response is a hash' do
+        let(:body) { %({"content":"completion"}) }
+
+        it 'returns the content of the response' do
+          expect(execute_request).to eq("completion")
+        end
+      end
+    end
 
     context 'with default configuration (no namespace, no feature settings)' do
       it 'executes the ai gateway request with default values' do
@@ -118,7 +142,11 @@ RSpec.describe Gitlab::Llm::Concerns::AiGatewayClientConcern, feature_category: 
           prompt_name: 'duo_chat',
           inputs: { input: 'test_input' },
           prompt_version: '^1.0.0',
-          model_metadata: nil
+          model_metadata: {
+            provider: 'gitlab',
+            identifier: '',
+            feature_setting: 'duo_chat'
+          }
         )
 
         execute_request
@@ -177,7 +205,11 @@ RSpec.describe Gitlab::Llm::Concerns::AiGatewayClientConcern, feature_category: 
           prompt_name: 'duo_chat',
           inputs: { input: 'test_input' },
           prompt_version: '2.1.0',
-          model_metadata: nil
+          model_metadata: {
+            provider: 'gitlab',
+            identifier: '',
+            feature_setting: 'duo_chat'
+          }
         )
 
         execute_request
@@ -443,7 +475,7 @@ RSpec.describe Gitlab::Llm::Concerns::AiGatewayClientConcern, feature_category: 
       end
     end
 
-    [:service_name, :prompt_name, :inputs].each do |method|
+    [:unit_primitive_name, :prompt_name, :inputs].each do |method|
       it "raises NotImplementedError when #{method} is not implemented" do
         expect { incomplete_class.new(user, tracking_context).execute }.to raise_error(NotImplementedError)
       end
@@ -458,8 +490,8 @@ RSpec.describe Gitlab::Llm::Concerns::AiGatewayClientConcern, feature_category: 
 
           private
 
-          def service_name
-            'test_service'
+          def unit_primitive_name
+            'test_up'
           end
 
           def prompt_name

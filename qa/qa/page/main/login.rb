@@ -69,6 +69,9 @@ module QA
 
             test_user = user || Runtime::User::Store.test_user
 
+            # Requires refresh to get updated valid session cookie from server
+            page.refresh if QA::Runtime::Env.running_against_cell?
+
             if test_user.ldap_user?
               sign_in_using_ldap_credentials(user: test_user)
             else
@@ -79,6 +82,10 @@ module QA
               )
             end
           end
+
+          return unless Runtime::Env.project_studio_enabled? && !skip_page_validation
+
+          Page::Main::Menu.perform(&:enable_project_studio)
         end
 
         def sign_in_using_admin_credentials
@@ -88,6 +95,7 @@ module QA
           end
 
           Page::Main::Menu.perform(&:has_personal_area?)
+          Page::Main::Menu.perform(&:enable_project_studio) if Runtime::Env.project_studio_enabled?
         end
 
         def sign_in_using_ldap_credentials(user:)
@@ -106,6 +114,8 @@ module QA
           Page::Main::Menu.perform(&:signed_in?)
 
           dismiss_duo_chat_popup if respond_to?(:dismiss_duo_chat_popup)
+
+          Page::Main::Menu.perform(&:enable_project_studio) if Runtime::Env.project_studio_enabled?
         end
 
         def has_sign_in_tab?(wait: Capybara.default_max_wait_time)
@@ -191,6 +201,10 @@ module QA
           Profile::Password.perform do |new_password_page|
             password = user.password
             new_password_page.set_new_password(password, password)
+          end
+
+          Support::Waiter.wait_until(message: "on_login_page? failed") do
+            Page::Main::Login.perform(&:on_login_page?)
           end
         end
 

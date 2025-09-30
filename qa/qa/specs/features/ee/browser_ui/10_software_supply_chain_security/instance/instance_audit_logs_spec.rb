@@ -2,7 +2,7 @@
 
 module QA
   # Issue to enable this test in live environments: https://gitlab.com/gitlab-org/quality/team-tasks/-/issues/614
-  RSpec.describe 'Software Supply Chain Security', :skip_live_env, product_group: :compliance do
+  RSpec.describe 'Software Supply Chain Security', :skip_live_env, feature_category: :compliance_management do
     shared_examples 'audit event' do |expected_events|
       it 'logs audit events for UI operations' do
         sign_in
@@ -126,10 +126,18 @@ module QA
 
           Page::Admin::Overview::Users::Show.perform(&:click_impersonate_user)
 
-          Page::Main::Menu.perform(&:click_stop_impersonation_link)
+          Page::Main::Menu.perform(&:stop_impersonation)
         end
 
-        it_behaves_like 'audit event', ["Started Impersonation", "Stopped Impersonation"]
+        it 'logs audit events for impersonation operations' do
+          Page::Main::Menu.perform(&:go_to_admin_area)
+          QA::Page::Admin::Menu.perform(&:go_to_monitoring_audit_events)
+          EE::Page::Admin::Monitoring::AuditLog.perform do |audit_log_page|
+            ["Started Impersonation", "Stopped Impersonation"].each do |expected_event|
+              expect(audit_log_page).to have_audit_log_table_with_text(expected_event)
+            end
+          end
+        end
       end
 
       def sign_in

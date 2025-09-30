@@ -9,31 +9,26 @@ module RemoteDevelopment
     include RemoteDevelopment::WorkspaceStateHelpers
     include ::Gitlab::InternalEventsTracking
     include ::Gitlab::Utils::StrongMemoize
-    include SafelyChangeColumnDefault
-
-    columns_changing_default :desired_config_generator_version
-    columns_changing_default :actual_state_updated_at
 
     belongs_to :user, inverse_of: :workspaces
     belongs_to :project, inverse_of: :workspaces
     belongs_to :agent, class_name: "Clusters::Agent", foreign_key: "cluster_agent_id", inverse_of: :workspaces
     belongs_to :personal_access_token, inverse_of: :workspace
 
-    attribute :desired_config_generator_version,
-      default: ::RemoteDevelopment::WorkspaceOperations::DesiredConfigGeneratorVersion::LATEST_VERSION
-
     has_many :workspace_variables, class_name: "RemoteDevelopment::WorkspaceVariable", inverse_of: :workspace
     # Currently we only support :environment type for user provided variables
     has_many :user_provided_workspace_variables, -> {
       user_provided.with_variable_type_environment.order_id_desc
     }, class_name: "RemoteDevelopment::WorkspaceVariable", inverse_of: :workspace
-    has_one :agentk_state, inverse_of: :workspace, class_name: 'RemoteDevelopment::WorkspaceAgentkState'
-    has_one :workspace_token, inverse_of: :workspace, class_name: 'RemoteDevelopment::WorkspaceToken'
+    has_one :workspace_agentk_state, inverse_of: :workspace, class_name: "RemoteDevelopment::WorkspaceAgentkState"
+    has_one :workspace_token, inverse_of: :workspace, class_name: "RemoteDevelopment::WorkspaceToken"
+
+    ignore_column :desired_config_generator_version, remove_with: '18.7', remove_after: '2025-11-15'
 
     validates :user, presence: true
     validates :agent, presence: true
     validates :personal_access_token, presence: true
-    validates :desired_config_generator_version, presence: true
+
     validates :workspaces_agent_config_version, presence: true, if: -> do
       agent&.unversioned_latest_workspaces_agent_config
     end
@@ -101,6 +96,14 @@ module RemoteDevelopment
       new_record? || actual_state_changed?
     end
 
+    after_save :delete_workspace_token, if: -> do
+      saved_change_to_desired_state? && !desired_state_running?
+    end
+
+    after_save :do_create_workspace_token, if: -> do
+      saved_change_to_desired_state? && desired_state_running?
+    end
+
     after_save :track_started_workspace, if: -> do
       saved_change_to_desired_state? && desired_state_running?
     end
@@ -154,9 +157,12 @@ module RemoteDevelopment
 
     # @return [String]
     def url
-      URI::HTTPS.build(host: "#{url_prefix}.#{workspaces_agent_config.dns_zone}",
-        path: "/",
-        query: url_query_string).to_s
+      RemoteDevelopment::WorkspaceOperations::WorkspaceUrlHelper.url(
+        url_prefix,
+        url_query_string,
+        workspaces_agent_config.dns_zone,
+        workspaces_agent_config.gitlab_workspaces_proxy_http_enabled
+      )
     end
 
     # TODO: https://gitlab.com/gitlab-org/gitlab/-/issues/503465 - Remove in 19.0
@@ -314,6 +320,27 @@ module RemoteDevelopment
     end
 
     # @return [void]
+    def do_create_workspace_token
+      delete_workspace_token # rotate (delete) the token if it already exists (fail-safe, normally should never happen)
+
+      # NOTE: This is a convenience method provided by Rails for has_one associations. This is also why we have to
+      #       name the method do_..., in order to not conflict with the convenience method.
+      create_workspace_token!
+
+      nil
+    end
+
+    # @return [void]
+    def delete_workspace_token
+      return unless workspace_token.present?
+
+      workspace_token.destroy
+      self.workspace_token = nil # ActiveRecord doesn't automatically set the instance state for the attribute to nil.
+
+      nil
+    end
+
+    # @return [void]
     def track_started_workspace
       track_internal_event(
         "track_started_workspaces",
@@ -323,6 +350,7 @@ module RemoteDevelopment
           label: previously_new_record? ? "new" : "existing"
         }
       )
+
       nil
     end
   end

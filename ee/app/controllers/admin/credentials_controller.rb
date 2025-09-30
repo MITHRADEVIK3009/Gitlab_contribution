@@ -66,7 +66,7 @@ class Admin::CredentialsController < Admin::ApplicationController
 
   override :users
   def users
-    User.human
+    User.human.or(User.service_account)
   end
 
   override :bot_users
@@ -76,6 +76,10 @@ class Admin::CredentialsController < Admin::ApplicationController
 
   override :revocable
   def revocable
+    nil
+  end
+
+  def group
     nil
   end
 end

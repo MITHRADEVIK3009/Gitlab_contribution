@@ -8,8 +8,15 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
   specify do
     expected_ee_fields = [
       :add_on_purchases,
+      :ai_catalog_agent_flow_config,
+      :ai_catalog_built_in_tools,
+      :ai_catalog_configured_items,
+      :ai_catalog_item_consumer,
+      :ai_catalog_item,
+      :ai_catalog_items,
       :ai_messages,
       :ai_conversation_threads,
+      :ai_chat_available_models,
       :ai_chat_context_presets,
       :blob_search,
       :ci_catalog_resources,
@@ -57,7 +64,9 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
       :cloud_connector_status,
       :project_secrets_manager,
       :project_secrets,
+      :project_secrets_needing_rotation,
       :secret_permissions,
+      :security_policies_sync_status,
       :project_secret,
       :ai_feature_settings,
       :ai_slash_commands,
@@ -66,7 +75,13 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
       :custom_field,
       :ldap_admin_role_links,
       :ai_model_selection_namespace_settings,
-      :dependency
+      :dependency,
+      :semantic_code_search,
+      :project_compliance_violation,
+      :maven_virtual_registry,
+      :namespace_security_projects,
+      :maven_upstream_registry,
+      :work_item_allowed_statuses
     ]
 
     all_expected_fields = expected_foss_fields + expected_ee_fields
@@ -81,6 +96,31 @@ RSpec.describe GitlabSchema.types['Query'], feature_category: :shared do
       is_expected.to have_graphql_arguments(:id, :epic_filters)
       is_expected.to have_graphql_type(Types::Boards::EpicListType)
       is_expected.to have_graphql_resolver(Resolvers::Boards::EpicListResolver)
+    end
+  end
+
+  describe 'aiCatalogBuiltInTools field' do
+    subject(:field) { described_class.fields['aiCatalogBuiltInTools'] }
+
+    it 'has custom max_page_size' do
+      expect(field.max_page_size).to eq(1000)
+    end
+  end
+
+  describe '.authorization_scopes' do
+    it 'includes :ai_workflows' do
+      expect(described_class.authorization_scopes).to include(:ai_workflows)
+    end
+  end
+
+  describe 'field scopes' do
+    {
+      'vulnerabilities' => %i[api read_api ai_workflows],
+      'vulnerability' => %i[api read_api ai_workflows]
+    }.each do |field, scopes|
+      it "includes the correct scopes for #{field}" do
+        expect(described_class.fields[field].instance_variable_get(:@scopes)).to include(*scopes)
+      end
     end
   end
 end

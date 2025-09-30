@@ -2,22 +2,142 @@
 
 # Constants for the default values
 DEFAULT_TOTAL_COUNT = 50
-DEFAULT_PROJECT_PATH = 'gitlab-org/gitlab-test'
+DEFAULT_PROJECT_PATH = 'gitlab-duo/test'
 DEFAULT_CURRENT_USER_COUNT_LIMIT = 24
+DEFAULT_ENVIRONMENT_TYPE = 'web'
 
 namespace :gitlab do
   namespace :duo_workflow do
     desc "GitLab | Duo Workflows | Populate fake workflow data"
-    # Example usage: bundle exec rake "gitlab:duo_workflow:populate[50,20,user@example.com,gitlab-org/gitlab-test]"
+    # Example usage: bundle exec rake "gitlab:duo_workflow:populate[50,20,1,gitlab-duo/test]"
     # total_count: Total workflows to create (default: 50)
     # current_user_count: Workflows for target user (default: min(total_count, 24))
-    # user_id: User ID or email (default: first available user)
-    # project_path: Project path like 'gitlab-org/gitlab' (default: gitlab-org/gitlab-test)
+    # user_id: User ID (default: first available user)
+    # project_path: Project path like 'gitlab-org/gitlab' (default: gitlab-duo/test)
+    # environment_type: Environment type like 'web' (default: 'web')
     # Note: This task cannot be run in production.
     # Note: this current_user_count cannot be greater than total_count
 
-    task :populate, [:total_count, :current_user_count, :user_id, :project_path] => :environment do |_t, args|
+    # Helper method to create workflow checkpoint data structures
+
+    task :populate, [
+      :total_count,
+      :current_user_count,
+      :user_id,
+      :project_path,
+      :environment_type
+    ] => :environment do |_t, args|
       raise 'This task cannot be run in production' if Rails.env.production?
+
+      # rubocop:disable Rake/TopLevelMethodDefinition -- Instance metods withing task scope do not leak
+      def create_checkpoint_data(workflow_goal, workflow_status, step = 0)
+        # rubocop:enable Rake/TopLevelMethodDefinition
+        timestamp = Time.current.iso8601(6)
+
+        # Create checkpoint JSONB data
+        checkpoint_data = {
+          "v" => 1,
+          "id" => Gitlab::Utils.uuid_v7,
+          "ts" => timestamp,
+          "pending_sends" => [],
+          "versions_seen" => {
+            "__input__" => {},
+            "__start__" => { "__start__" => 1 }
+          },
+          "channel_values" => {
+            "plan" => { "steps" => [] },
+            "status" => workflow_status,
+            "handover" => [],
+            "ui_chat_log" => [
+              {
+                "status" => "success",
+                "content" => "Starting workflow with goal: #{workflow_goal}",
+                "timestamp" => timestamp,
+                "tool_info" => nil,
+                "message_type" => "tool",
+                "correlation_id" => nil
+              },
+              {
+                "status" => "success",
+                "content" => "Reading files from repo...",
+                "timestamp" => timestamp,
+                "tool_info" => { name: 'read_file' },
+                "message_type" => "tool",
+                "correlation_id" => nil
+              },
+              {
+                "status" => "success",
+                "content" => "Read issue #123",
+                "timestamp" => timestamp,
+                "tool_info" => { name: 'get_issue' },
+                "message_type" => "tool",
+                "correlation_id" => nil
+              },
+              {
+                "status" => "success",
+                "content" => "Can you tell me more about your project?",
+                "timestamp" => timestamp,
+                "tool_info" => nil,
+                "message_type" => "request",
+                "correlation_id" => nil
+              },
+              {
+                "status" => "success",
+                "content" => "Yes, please add test coverage please.",
+                "timestamp" => timestamp,
+                "tool_info" => nil,
+                "message_type" => "user",
+                "correlation_id" => nil
+              },
+              {
+                "status" => "success",
+                "content" => "I've successfully done all that you asked me and more! Please like and subscribe!",
+                "timestamp" => timestamp,
+                "tool_info" => nil,
+                "message_type" => "agent",
+                "correlation_id" => nil
+              },
+              {
+                "status" => "success",
+                "content" => "Summary of my task and other really cool insights.",
+                "timestamp" => timestamp,
+                "tool_info" => nil,
+                "message_type" => "workflow_end",
+                "correlation_id" => nil
+              }
+            ],
+            "last_human_input" => nil,
+            "start:build_context" => "__start__",
+            "conversation_history" => {}
+          },
+          "channel_versions" => {
+            "plan" => 2,
+            "status" => 2,
+            "handover" => 2,
+            "__start__" => 2,
+            "ui_chat_log" => 2,
+            "last_human_input" => 2,
+            "start:build_context" => 2,
+            "conversation_history" => 2
+          }
+        }
+
+        # Create metadata JSONB data
+        metadata = {
+          "step" => step,
+          "source" => "loop",
+          "writes" => nil,
+          "parents" => {},
+          "thread_id" => SecureRandom.random_number(1000000).to_s
+        }
+
+        {
+          parent_ts: step > 0 ? Gitlab::Utils.uuid_v7 : nil,
+          thread_ts: Gitlab::Utils.uuid_v7,
+          checkpoint: checkpoint_data,
+          metadata: metadata
+        }
+      end
 
       # Parse and validate total_count argument
       if args.total_count.blank?
@@ -80,7 +200,7 @@ namespace :gitlab do
           exit 1
         end
       else
-        # Default to gitlab-org/gitlab-test
+        # Default to gitlab-duo/test
         default_path = DEFAULT_PROJECT_PATH
         target_project = Project.find_by_full_path(default_path)
 
@@ -99,6 +219,9 @@ namespace :gitlab do
         end
       end
 
+      # Set environment type
+      environment_type = args.environment_type.presence || DEFAULT_ENVIRONMENT_TYPE
+
       # Validate arguments
       if current_user_count > total_count
         puts Rainbow("Error: current_user_count (#{current_user_count})
@@ -115,6 +238,7 @@ namespace :gitlab do
       puts "Creating #{total_count} fake Ai::DuoWorkflows::Workflow entities..."
       puts "#{current_user_count} will be assigned to user: #{target_user.username} (#{target_user.email})"
       puts "All workflows will be assigned to project: #{target_project.full_path}"
+      puts "All workflows will use environment type: #{environment_type}"
 
       # Sample goals for workflows
       sample_goals = [
@@ -173,6 +297,9 @@ namespace :gitlab do
       end
 
       workflows_created = 0
+      checkpoints_created = 0
+      pipelines_created = 0
+      workloads_created = 0
       errors = []
 
       total_count.times do |i|
@@ -198,18 +325,97 @@ namespace :gitlab do
                     users.sample
                   end
 
-        Ai::DuoWorkflows::Workflow.create!(
-          user_id: user_id,
-          project_id: target_project.id,
-          goal: "#{sample_goals.sample} (Workflow ##{i + 1})",
-          status: statuses.sample,
-          workflow_definition: workflow_definitions.sample,
-          agent_privileges: agent_privileges,
-          pre_approved_agent_privileges: pre_approved_privileges,
-          allow_agent_to_request_user: [true, false].sample
-        )
+        goal = "#{sample_goals.sample} (Workflow ##{i + 1})"
+        workflow_status = statuses.sample
+
+        workflow = Gitlab::Database::QueryAnalyzers::PreventCrossDatabaseModification
+          .allow_cross_database_modification_within_transaction(
+            url: 'gitlab-issue'
+          ) do
+            workflow = Ai::DuoWorkflows::Workflow.create!(
+              user_id: user_id,
+              project_id: target_project.id,
+              goal: goal,
+              status: workflow_status,
+              workflow_definition: workflow_definitions.sample,
+              agent_privileges: agent_privileges,
+              pre_approved_agent_privileges: pre_approved_privileges,
+              allow_agent_to_request_user: [true, false].sample,
+              environment: environment_type
+            )
+
+            # Create a fake pipeline and workload for the workflow to provide lastExecutorLogsUrl
+            pipeline = Ci::Pipeline.create!(
+              project: target_project,
+              user: User.find(user_id),
+              ref: target_project.default_branch || 'main',
+              sha: target_project.repository.commit&.sha || 'fake_sha',
+              status: 'success',
+              source: 'web'
+            )
+
+            workload = Ci::Workloads::Workload.create!(
+              project: target_project,
+              pipeline: pipeline
+            )
+
+            Ai::DuoWorkflows::WorkflowsWorkload.create!(
+              workflow: workflow,
+              workload: workload,
+              project: target_project
+            )
+
+            workflow
+          end
 
         workflows_created += 1
+        pipelines_created += 1
+        workloads_created += 1
+
+        # Create workflow checkpoints based on workflow status
+        # Map workflow status to checkpoint configurations
+        checkpoint_configs = case workflow_status
+                             # created, running
+                             when 0, 1
+                               [
+                                 { workflow_status: 'STARTED' }
+                               ]
+                             # paused, finished, failed
+                             when 2, 3, 4
+                               [
+                                 { workflow_status: 'STARTED' },
+                                 { workflow_status: 'IN_PROGRESS' }
+                               ]
+                             # stopped, input_required, plan_approval_required, tool_call_approval_required
+                             when 5, 6, 7, 8
+                               [
+                                 { workflow_status: 'STARTED' },
+                                 { workflow_status: 'IN_PROGRESS' },
+                                 { workflow_status: 'FINISHED' }
+                               ]
+                             else
+                               # Default case for any unexpected status values
+                               [
+                                 { workflow_status: 'IN_PROGRESS' }
+                               ]
+                             end
+
+        # Create workflow checkpoints
+        checkpoint_configs.each_with_index do |config, checkpoint_index|
+          checkpoint_data = create_checkpoint_data(goal, config[:workflow_status], checkpoint_index)
+
+          Ai::DuoWorkflows::Checkpoint.create!(
+            workflow: workflow,
+            project: target_project,
+            thread_ts: checkpoint_data[:thread_ts],
+            parent_ts: checkpoint_data[:parent_ts],
+            checkpoint: checkpoint_data[:checkpoint],
+            metadata: checkpoint_data[:metadata]
+          )
+
+          checkpoints_created += 1
+        end
+
         print "." if (i + 1) % 10 == 0
 
       rescue StandardError => e
@@ -217,9 +423,13 @@ namespace :gitlab do
       end
 
       puts "\n\nSuccessfully created #{workflows_created} Ai::DuoWorkflows::Workflow entities!"
+      puts "Successfully created #{checkpoints_created} Ai::DuoWorkflows::Checkpoint entities!"
+      puts "Successfully created #{pipelines_created} Ci::Pipeline entities!"
+      puts "Successfully created #{workloads_created} Ci::Workloads::Workload entities!"
       puts "#{current_user_count} workflows assigned to target user (#{target_user.username})"
       puts "#{workflows_created - current_user_count} workflows assigned to other users"
       puts "Total workflows in database: #{Ai::DuoWorkflows::Workflow.count}"
+      puts "Total workflow checkpoints in database: #{Ai::DuoWorkflows::Checkpoint.count}"
 
       if errors.any?
         puts "\nErrors encountered:"

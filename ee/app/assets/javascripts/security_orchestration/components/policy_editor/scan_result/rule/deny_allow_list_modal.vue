@@ -57,7 +57,6 @@ export default {
   data() {
     return {
       items: this.mapLicenses(this.licenses),
-      selectedExceptionType: NO_EXCEPTION_KEY,
     };
   },
   computed: {
@@ -160,6 +159,7 @@ export default {
     mapLicenses(licenses) {
       return licenses.length > 0 ? licenses.map(createLicenseObject) : [createLicenseObject()];
     },
+    // eslint-disable-next-line vue/no-unused-properties -- called via $refs from DenyAllowList.vue
     showModalWindow() {
       this.$refs.modal.show();
     },
@@ -219,6 +219,7 @@ export default {
           :disabled="!hasSelectedLicense(item)"
           :exception-type="item.exceptionsType"
           :exceptions="item.exceptions"
+          :is-denied-list="isDeniedList"
           @select-exception-type="selectExceptionType($event, item)"
           @input="setExceptions($event, item)"
         />

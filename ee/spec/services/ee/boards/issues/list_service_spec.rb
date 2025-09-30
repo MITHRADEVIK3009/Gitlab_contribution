@@ -61,8 +61,9 @@ RSpec.describe Boards::Issues::ListService, :services, feature_category: :portfo
       let!(:user_list) { create(:user_list, board: board, position: 2) }
       let!(:milestone_list) { create(:milestone_list, board: board, position: 3, milestone: milestone) }
       let!(:iteration_list) { create(:iteration_list, board: board, position: 4, iteration: iteration) }
-      let(:system_defined_status_list) { create(:status_list, board: board, position: 5, system_defined_status: system_defined_status) }
-      let(:custom_status_list) { create(:status_list, board: board, position: 5, custom_status: custom_status) }
+      let(:system_defined_status_list) { create(:status_list, :with_system_defined_status, board: board, position: 5, system_defined_status: system_defined_status) }
+      let(:custom_status_list) { create(:status_list, :with_custom_status, board: board, position: 5, custom_status: custom_status) }
+
       let!(:backlog)   { board.lists.backlog.first }
       let!(:list1)     { create(:list, board: board, label: development, position: 0) }
       let!(:list2)     { create(:list, board: board, label: testing, position: 1) }
@@ -125,11 +126,21 @@ RSpec.describe Boards::Issues::ListService, :services, feature_category: :portfo
       end
 
       context 'status lists' do
+        shared_examples_for 'includes status issue' do
+          it 'includes issues from the status list' do
+            expect(issues).to include(status_issue)
+          end
+        end
+
+        shared_examples_for 'excludes status issue' do
+          it 'does not include issues from the status list' do
+            expect(issues).not_to include(status_issue)
+          end
+        end
+
         shared_examples_for 'status list' do |status_type|
           context 'with only status mapping' do
-            it 'returns issues based on the status' do
-              expect(issues).to include(status_issue)
-            end
+            it_behaves_like 'includes status issue'
           end
 
           context 'with statuses set explicitly' do
@@ -137,18 +148,28 @@ RSpec.describe Boards::Issues::ListService, :services, feature_category: :portfo
               create(:work_item_current_status, status_type => send(status_type), work_item_id: status_issue.id)
             end
 
-            it 'returns issues based on the status' do
-              expect(issues).to include(status_issue)
-            end
+            it_behaves_like 'includes status issue'
           end
 
           context 'with open/backlog list' do
             let(:params) { { board_id: board.id, id: backlog.id } }
 
-            # TODO: Exclude issues from open/backlog lists
-            # https://gitlab.com/gitlab-org/gitlab/-/issues/532474
-            it 'includes issues from the status list' do
-              expect(issues).to include(status_issue)
+            it_behaves_like 'excludes status issue'
+
+            context 'when board_status_lists feature is not available' do
+              before do
+                stub_licensed_features(board_status_lists: false, work_item_status: true)
+              end
+
+              it_behaves_like 'includes status issue'
+            end
+
+            context 'when work_item_status feature is not available' do
+              before do
+                stub_licensed_features(board_status_lists: true, work_item_status: false)
+              end
+
+              it_behaves_like 'includes status issue'
             end
           end
 
@@ -156,8 +177,22 @@ RSpec.describe Boards::Issues::ListService, :services, feature_category: :portfo
             let(:status_issue) { create(:issue, :closed, project: project) }
             let(:params) { { board_id: board.id, id: closed.id } }
 
-            it 'includes issues from the status list' do
-              expect(issues).to include(status_issue)
+            it_behaves_like 'includes status issue'
+
+            context 'when board_status_lists feature is not available' do
+              before do
+                stub_licensed_features(board_status_lists: false, work_item_status: true)
+              end
+
+              it_behaves_like 'includes status issue'
+            end
+
+            context 'when work_item_status feature is not available' do
+              before do
+                stub_licensed_features(board_status_lists: true, work_item_status: false)
+              end
+
+              it_behaves_like 'includes status issue'
             end
           end
         end
@@ -169,11 +204,19 @@ RSpec.describe Boards::Issues::ListService, :services, feature_category: :portfo
         context 'with a system-defined status list' do
           let(:params) { { board_id: board.id, id: system_defined_status_list.id } }
 
+          before do
+            system_defined_status_list
+          end
+
           it_behaves_like 'status list', :system_defined_status
         end
 
         context 'with a custom status list' do
           let(:params) { { board_id: board.id, id: custom_status_list.id } }
+
+          before do
+            custom_status_list
+          end
 
           it_behaves_like 'status list', :custom_status
         end
@@ -278,7 +321,7 @@ RSpec.describe Boards::Issues::ListService, :services, feature_category: :portfo
               issues = described_class.new(parent, user, params).execute
 
               expect(issues).to match_array([opened_issue1, list1_issue1,
-                                             list1_issue3, list2_issue1, closed_issue3])
+                list1_issue3, list2_issue1, closed_issue3])
             end
           end
         end

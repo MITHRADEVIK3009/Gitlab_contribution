@@ -1,7 +1,7 @@
 <script>
 import { GlFormGroup, GlFormInput, GlTooltipDirective, GlFormCheckbox } from '@gitlab/ui';
 
-import { GlBreakpointInstance as bp } from '@gitlab/ui/dist/utils';
+import { GlBreakpointInstance } from '@gitlab/ui/src/utils';
 import { debounce } from 'lodash';
 // eslint-disable-next-line no-restricted-imports
 import { mapState, mapActions } from 'vuex';
@@ -74,7 +74,7 @@ export default {
   computed: {
     ...mapState(['storeGroupName', 'storeGroupPath']),
     placement() {
-      return bp.getBreakpointSize() === 'xs' ? 'bottom' : 'right';
+      return GlBreakpointInstance.getBreakpointSize() === 'xs' ? 'bottom' : 'right';
     },
     urlGroupPath() {
       // for persisted group we should not show suggestions but just slugify group name
@@ -153,7 +153,9 @@ export default {
   },
   i18n: {
     groupNameLabel: s__('ProjectsNew|Group name'),
+    groupNameRequired: __('Enter a name for your group.'),
     projectNameLabel: s__('ProjectsNew|Project name'),
+    projectNameRequired: __('Enter a name for your project.'),
     tooltipTitle: s__('ProjectsNew|Projects are organized into groups'),
     urlHeader: s__('ProjectsNew|Your project will be created at:'),
     urlFooter: s__('ProjectsNew|You can always change your URL later'),
@@ -167,7 +169,7 @@ export default {
   <div>
     <div class="row">
       <gl-form-group
-        class="group-name-holder col-sm-12"
+        class="group-name-holder gl-col-sm-12"
         :label="$options.i18n.groupNameLabel"
         :label-for="groupInputAttr('group_name')"
       >
@@ -199,6 +201,7 @@ export default {
           data-testid="group-name"
           data-placement="right"
           data-show="true"
+          :title="$options.i18n.groupNameRequired"
           :data-track-action-for-errors="trackActionForErrors"
           :value="groupName || storeGroupName"
           @update="onGroupUpdate"
@@ -217,7 +220,7 @@ export default {
 
     <div v-if="!importGroup" id="blank-project-name" class="row">
       <gl-form-group
-        class="project-name col-sm-12"
+        class="project-name gl-col-sm-12"
         :label="$options.i18n.projectNameLabel"
         label-for="blank_project_name"
       >
@@ -231,6 +234,7 @@ export default {
           data-track-action="activate_form_input"
           data-track-property="project_name"
           data-track-value=""
+          :title="$options.i18n.projectNameRequired"
           :data-track-action-for-errors="trackActionForErrors"
           :value="projectName"
           @update="onProjectUpdate"

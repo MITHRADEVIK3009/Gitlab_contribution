@@ -462,4 +462,129 @@ RSpec.describe Note, feature_category: :team_planning do
       end
     end
   end
+
+  describe '#human_max_access' do
+    let_it_be(:user) { create(:user) }
+
+    subject { note.human_max_access }
+
+    context 'when parent is a group' do
+      let_it_be(:group) { create(:group) }
+      let(:noteable) { create(:wiki_page_meta, container: group) }
+      let(:note) { create(:note, author: user, noteable: noteable, namespace: group, project: nil) }
+
+      before_all do
+        group.add_owner(user)
+      end
+
+      it { is_expected.to be('Owner') }
+    end
+  end
+
+  describe '#noteable_ability_name' do
+    it 'returns compliance_violations_report for a compliance violation note' do
+      expect(build(:note_on_compliance_violation).noteable_ability_name).to eq('compliance_violations_report')
+    end
+  end
+
+  describe '.with_noteable_type' do
+    let_it_be(:issue) { create(:issue, project: create(:project)) }
+    let_it_be(:epic) { create(:epic) }
+
+    let_it_be(:note1) { create(:note, noteable: issue, project: issue.project) }
+    let_it_be(:note2) { create(:note, noteable: epic, project: nil) }
+
+    subject { described_class.with_noteable_type(noteable_type) }
+
+    context 'when noteable_type matches some notes' do
+      let(:noteable_type) { 'Issue' }
+
+      it { is_expected.to contain_exactly(note1) }
+    end
+
+    context 'when noteable_type matches no notes' do
+      let(:noteable_type) { 'MergeRequest' }
+
+      it { is_expected.to be_empty }
+    end
+  end
+
+  describe '.with_noteable_ids' do
+    let_it_be(:issue1) { create(:issue, project: create(:project)) }
+    let_it_be(:issue2) { create(:issue, project: create(:project)) }
+
+    let_it_be(:note1) { create(:note, noteable: issue1, project: issue1.project) }
+    let_it_be(:note2) { create(:note, noteable: issue2, project: issue2.project) }
+    let_it_be(:note3) { create(:note, noteable: issue2, project: issue2.project) }
+
+    subject { described_class.with_noteable_ids(ids) }
+
+    context 'when some ids match notes' do
+      let(:ids) { [issue2.id] }
+
+      it { is_expected.to contain_exactly(note2, note3) }
+    end
+
+    context 'when no ids match notes' do
+      let(:ids) { [9999] }
+
+      it { is_expected.to be_empty }
+    end
+  end
+
+  describe '.with_note' do
+    let_it_be(:issue) { create(:issue, project: create(:project)) }
+    let_it_be(:note1) { create(:note, noteable: issue, project: issue.project, note: 'some specific text') }
+    let_it_be(:note2) { create(:note, noteable: issue, project: issue.project, note: 'another note') }
+
+    subject { described_class.with_note(search_text) }
+
+    context 'when note text matches' do
+      let(:search_text) { 'some specific text' }
+
+      it { is_expected.to contain_exactly(note1) }
+    end
+
+    context 'when note text does not match' do
+      let(:search_text) { 'not existing' }
+
+      it { is_expected.to be_empty }
+    end
+  end
+
+  describe '.distinct_on_noteable_id' do
+    let_it_be(:issue) { create(:issue, project: create(:project)) }
+    let_it_be(:note1) { create(:note, noteable: issue, project: issue.project, created_at: 2.days.ago) }
+    let_it_be(:note2) { create(:note, noteable: issue, project: issue.project, created_at: 1.day.ago) }
+    let_it_be(:epic) { create(:epic, id: non_existing_record_id) } # Making sure epic id doesn't match issue id
+    let_it_be(:note3) { create(:note, noteable: epic, project: nil) }
+
+    subject(:distinct_notes) { described_class.distinct_on_noteable_id }
+
+    it 'returns one note per noteable_id' do
+      noteable_ids = distinct_notes.map(&:noteable_id)
+
+      expect(noteable_ids).to contain_exactly(issue.id, epic.id)
+    end
+
+    it 'returns any one note for noteable_id' do
+      notes_for_issue = distinct_notes.select { |note| note.noteable_id == issue.id }
+
+      expect(notes_for_issue.size).to eq(1)
+      expect([note1.id, note2.id]).to include(notes_for_issue.first.id)
+    end
+  end
+
+  describe '.order_by_noteable_latest_first' do
+    let_it_be(:issue) { create(:issue, project: create(:project)) }
+    let_it_be(:note1) { create(:note, noteable: issue, project: issue.project, created_at: 3.days.ago) }
+    let_it_be(:note2) { create(:note, noteable: issue, project: issue.project, created_at: 1.day.ago) }
+    let_it_be(:note3) { create(:note, noteable: issue, project: issue.project, created_at: 1.day.ago) }
+
+    subject(:ordered_notes) { described_class.order_by_noteable_latest_first }
+
+    it 'orders notes by noteable_id ascending and created_at descending' do
+      expect(ordered_notes).to eq([note3, note2, note1])
+    end
+  end
 end

@@ -567,10 +567,8 @@ offers a method to retry the operations with different `lock_timeout` settings
 and wait time between the attempts. Multiple shorter attempts to acquire the necessary
 lock allow the database to process other statements.
 
-Lock retries are controlled by two different helpers:
-
-1. `enable_lock_retries!`: enabled by default for all `transactional` migrations.
-1. `with_lock_retries`: enabled manually for a block within `non-transactional` migrations.
+When working with `non_transactional` migrations, the `with_lock_retries` method enables explicit control over lock
+acquisition retries and timeout configuration for code blocks executed within the migration.
 
 ### Transactional migrations
 
@@ -679,6 +677,18 @@ def down
   end
 end
 ```
+
+#### Minimizing lock contention with 2-step foreign key validation
+
+For high-traffic tables or when adding foreign keys that might cause lock contention during deployment, consider separating the foreign key creation and validation into different migrations. **This is especially important for partitioned tables**, where foreign keys must be added to each partition individually before being added to the parent table.
+
+1. **First migration**: Add the foreign key with `validate: false` to avoid blocking writes during deployment
+1. **Second migration**: Validate the foreign key asynchronously using `prepare_async_foreign_key_validation`
+1. **Third migration**: Add the parent foreign key (for partitioned tables) after validation is complete
+
+While `add_concurrent_foreign_key` already performs 2-step validation (add without validation, then validate) internally, separating these steps across different migrations provides deployment flexibility by allowing validation to happen outside the deployment window, reducing deployment time and risk.
+
+This approach minimizes deployment blocking due to lock contention, as seen in production incidents like [this one](https://gitlab.com/gitlab-com/gl-infra/production/-/issues/20468) where foreign key validation took longer than expected during critical deployment windows.
 
 ### Usage with non-transactional migrations
 
@@ -863,6 +873,11 @@ combining it with other operations that don't require `disable_ddl_transaction!`
 ## Adding indexes
 
 Before adding an index, consider if one is necessary. The [Adding Database indexes](database/adding_database_indexes.md) guide contains more details to help you decide if an index is necessary and provides best practices for adding indexes.
+
+## Unique indexes
+
+For more information about unique index requirements in a Cells architecture,
+see [Unique constraints in Cells](cells/_index.md#unique-constraints).
 
 ## Testing for existence of indexes
 
@@ -1277,7 +1292,7 @@ By default hash keys will be strings. Optionally you can add a custom data type 
 
 ```ruby
 class BuildMetadata
-  attribute :config_options, ::Gitlab::Database::Type::IndifferentJsonb.new # for indifferent accesss or ::Gitlab::Database::Type::SymbolizedJsonb.new if you need symbols only as keys.
+  attribute :config_options, ::Gitlab::Database::Type::IndifferentJsonb.new # for indifferent access or ::Gitlab::Database::Type::SymbolizedJsonb.new if you need symbols only as keys.
 end
 ```
 
@@ -1342,7 +1357,7 @@ efficient:
 ```ruby
 class AddSecretToSomething < Gitlab::Database::Migration[2.1]
   def change
-    add_column :something, :secret, :jsonb
+    add_column :something, :secret, :jsonb, null: true
   end
 end
 ```
@@ -1357,6 +1372,32 @@ class Something < ApplicationRecord
   validates :secret, length: { maximum: 510 }
 end
 ```
+
+## Enhanced validation with type safety
+
+For additional data integrity, validate both the format and type of the plain value before encryption:
+
+```ruby
+class Something < ApplicationRecord
+  encrypts :secret
+
+  validates :secret,
+            length: { maximum: 510 },
+            format: { with: /\A[a-zA-Z]+\z/, allow_nil: true }
+
+  validate :ensure_string_type
+
+  private
+
+  def ensure_string_type
+    unless secret.is_a?(String) || secret.nil?
+      errors.add(:secret, "must be a string")
+    end
+  end
+end
+```
+
+This approach validates the plain value (not the underlying JSONB value) using Rails' format validator and ensures type safety by asserting that the attribute is a `String` or `nil`.
 
 ## Testing
 

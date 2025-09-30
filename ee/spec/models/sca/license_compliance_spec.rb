@@ -6,15 +6,9 @@ RSpec.describe SCA::LicenseCompliance, feature_category: :software_composition_a
   let(:license_compliance) { described_class.new(project, pipeline) }
   let_it_be(:mit_spdx_identifier) { 'MIT' }
   let_it_be(:mit_name) { 'MIT License' }
-
   let_it_be(:project) { create(:project, :repository, :private) }
-
-  let_it_be(:mit) { create(:software_license, :mit) }
-  let_it_be(:bsd_3_license) { create(:software_license, spdx_identifier: "BSD-3-Clause", name: 'BSD-3-Clause') }
   let_it_be(:bsd_3_spdx_identifier) { 'BSD-3-Clause' }
   let_it_be(:bsd_3_name) { 'BSD 3-Clause "New" or "Revised" License' }
-  let_it_be(:other_license) { create(:software_license, name: "SOFTWARE-LICENSE", spdx_identifier: "Other-Id") }
-  let_it_be(:custom_denied_license) { create(:software_license, spdx_identifier: 'CUSTOM_DENIED_LICENSE', name: 'CUSTOM_DENIED_LICENSE') }
 
   before_all do
     create(:pm_package, name: "activesupport", purl_type: "gem",
@@ -64,17 +58,6 @@ RSpec.describe SCA::LicenseCompliance, feature_category: :software_composition_a
           { id: 'Apache-2.0', name: 'Apache-2.0 License', classification: 'allowed', approval_policy: true },
           { id: 'MS-PL', name: 'Microsoft Public License', classification: 'denied', approval_policy: true }
         ]
-      end
-
-      let(:license_map) do
-        {
-          'MIT' => mit,
-          'AML' => create(:software_license, name: 'Apple MIT License', spdx_identifier: 'AML'),
-          'MS-PL' => create(:software_license, name: 'Microsoft Public License', spdx_identifier: 'MS-PL'),
-          'Apache-2.0' => create(:software_license, name: 'Apache-2.0 License', spdx_identifier: 'Apache-2.0'),
-          'GPL-3-Clause' => create(:software_license, name: 'GPL-3-Clause', spdx_identifier: 'GPL-3-Clause'),
-          'unknown' => create(:software_license, name: 'unknown', spdx_identifier: 'unknown')
-        }
       end
 
       using RSpec::Parameterized::TableSyntax
@@ -160,7 +143,11 @@ RSpec.describe SCA::LicenseCompliance, feature_category: :software_composition_a
           let(:builds) { [create(:ee_ci_build, :cyclonedx)] }
 
           let!(:mit_policy) { create(:software_license_policy, :denied, software_license_spdx_identifier: mit_spdx_identifier, project: project) }
-          let!(:other_license_policy) { create(:software_license_policy, :allowed, custom_software_license: create(:custom_software_license, name: 'SOFTWARE-LICENSE'), project: project) }
+          let!(:other_license_policy) do
+            create(:software_license_policy, :allowed,
+              custom_software_license: create(:custom_software_license, name: 'SOFTWARE-LICENSE'),
+              software_license_spdx_identifier: nil, project: project)
+          end
 
           it 'includes a policy for each detected license and classified license' do
             expect(policies.count).to eq(4)
@@ -205,7 +192,7 @@ RSpec.describe SCA::LicenseCompliance, feature_category: :software_composition_a
     context "with license_scanning report" do
       let!(:pipeline) { create(:ci_pipeline, :success, project: project, builds: [create(:ee_ci_build, :success, :license_scan_v2_1)]) }
       let!(:mit_policy) { create(:software_license_policy, :denied, software_license_spdx_identifier: mit_spdx_identifier, project: project) }
-      let!(:other_license_policy) { create(:software_license_policy, :allowed, custom_software_license: create(:custom_software_license, name: 'SOFTWARE-LICENSE'), project: project) }
+      let!(:other_license_policy) { create(:software_license_policy, :allowed, custom_software_license: create(:custom_software_license, name: 'SOFTWARE-LICENSE'), software_license_spdx_identifier: nil, project: project) }
       let(:results) { license_compliance.find_policies(detected_only: true) }
 
       it 'does not process the report' do
@@ -293,7 +280,10 @@ RSpec.describe SCA::LicenseCompliance, feature_category: :software_composition_a
         context "with denied license without spdx identifier" do
           let!(:pipeline) { create(:ee_ci_pipeline, :with_cyclonedx_report, project: project) }
           let_it_be(:custom_denied_license) { create(:custom_software_license, name: 'CUSTOM_DENIED_LICENSE') }
-          let!(:custom_license_policy) { create(:software_license_policy, :denied, custom_software_license: custom_denied_license, project: project) }
+          let!(:custom_license_policy) do
+            create(:software_license_policy, :denied, custom_software_license: custom_denied_license,
+              software_license_spdx_identifier: nil, project: project)
+          end
 
           let(:results) { license_compliance.find_policies(detected_only: true) }
 
@@ -484,7 +474,7 @@ RSpec.describe SCA::LicenseCompliance, feature_category: :software_composition_a
 
             create(:software_license_policy, :denied,
               project: project,
-              software_license: nil,
+              software_license_spdx_identifier: nil,
               custom_software_license: custom_license,
               scan_result_policy_read: create(:scan_result_policy_read, match_on_inclusion_license: true)
             )
@@ -498,6 +488,34 @@ RSpec.describe SCA::LicenseCompliance, feature_category: :software_composition_a
             expect(added[1].classification).to eq('denied')
             expect(added[2].spdx_identifier).to eq(mspl_spdx_identifier)
             expect(added[2].classification).to eq('denied')
+          end
+        end
+
+        context 'when the project contains a software license with an unknown spdx id' do
+          let!(:software_license_policy_non_spdx_id) do
+            create(:software_license_policy, :denied,
+              project: project,
+              software_license_spdx_identifier: 'non-spdx-identifier',
+              scan_result_policy_read: create(:scan_result_policy_read, match_on_inclusion_license: true)
+            )
+          end
+
+          it 'tracks the missing license' do
+            expect(Gitlab::ErrorTracking).to receive(:track_exception).with(
+              kind_of(described_class::LicenseNotFoundError), license_spdx_id: software_license_policy_non_spdx_id.software_license_spdx_identifier,
+              project_id: software_license_policy_non_spdx_id.project_id
+            )
+
+            diff
+          end
+
+          it 'returns differences with denied status' do
+            added = diff[:added]
+
+            expect(added[0].spdx_identifier).to eq(aml_spdx_identifier)
+            expect(added[0].classification).to eq('denied')
+            expect(added[1].spdx_identifier).to eq(mspl_spdx_identifier)
+            expect(added[1].classification).to eq('denied')
           end
         end
       end

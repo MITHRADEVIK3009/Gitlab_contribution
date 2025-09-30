@@ -25,6 +25,10 @@ export default {
       type: Object,
       required: true,
     },
+    hasDependencyPaths: {
+      type: Boolean,
+      required: true,
+    },
   },
   computed: {
     ancestors() {
@@ -64,9 +68,6 @@ export default {
     hasPaths() {
       return this.location.path && this.location.blobPath;
     },
-    hasDependencyPaths() {
-      return this.location.dependencyPaths?.length > 0;
-    },
   },
   methods: {
     target() {
@@ -93,19 +94,19 @@ export default {
         <component
           :is="locationComponent"
           v-if="hasPaths"
-          class="md:gl-whitespace-nowrap"
+          class="@md/panel:gl-whitespace-nowrap"
           data-testid="dependency-path"
           :href="location.blobPath"
         >
           <gl-icon v-if="isContainerImageDependency" name="container-image" />
           <gl-icon v-else name="doc-text" />
           <gl-truncate
-            class="gl-hidden md:gl-inline-flex"
+            class="gl-hidden @md/panel:gl-inline-flex"
             position="start"
             :text="locationPath"
             with-tooltip
           />
-          <span class="md:gl-hidden">{{ locationPath }}</span>
+          <span class="@md/panel:gl-hidden">{{ locationPath }}</span>
         </component>
         <span v-else>{{ $options.i18n.unknown }}</span>
         <span v-if="isTopLevelDependency">{{ s__('Dependencies|(top level)') }}</span>
@@ -121,7 +122,7 @@ export default {
         <gl-link ref="moreLink" class="gl-whitespace-nowrap">{{ nMoreMessage }}</gl-link>
 
         <gl-popover :target="target" placement="top" :title="s__('Dependencies|Direct dependents')">
-          <direct-descendant-viewer :dependencies="ancestors" />
+          <direct-descendant-viewer :dependencies="ancestors" data-testid="popover-body" />
         </gl-popover>
       </span>
     </gl-intersperse>

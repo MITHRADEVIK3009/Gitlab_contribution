@@ -6,7 +6,7 @@
       "annotations": {
         "environment": "production",
         "team": "engineering",
-        "workspaces.gitlab.com/host-template": "3000-workspace-991-990-fedcba.workspaces.localdev.me",
+        "workspaces.gitlab.com/host-template": "{{.port}}-workspace-991-990-fedcba.workspaces.dev.test",
         "workspaces.gitlab.com/id": "993",
         "workspaces.gitlab.com/max-resources-per-workspace-sha256": "24aefc317e11db538ede450d1773e273966b9801b988d49e1219f2a9bf8e7f66"
       },
@@ -28,7 +28,7 @@
         "environment": "production",
         "team": "engineering",
         "config.k8s.io/owning-inventory": "workspace-991-990-fedcba-workspace-inventory",
-        "workspaces.gitlab.com/host-template": "3000-workspace-991-990-fedcba.workspaces.localdev.me",
+        "workspaces.gitlab.com/host-template": "{{.port}}-workspace-991-990-fedcba.workspaces.dev.test",
         "workspaces.gitlab.com/id": "993",
         "workspaces.gitlab.com/max-resources-per-workspace-sha256": "24aefc317e11db538ede450d1773e273966b9801b988d49e1219f2a9bf8e7f66"
       },
@@ -59,7 +59,7 @@
             "environment": "production",
             "team": "engineering",
             "config.k8s.io/owning-inventory": "workspace-991-990-fedcba-workspace-inventory",
-            "workspaces.gitlab.com/host-template": "3000-workspace-991-990-fedcba.workspaces.localdev.me",
+            "workspaces.gitlab.com/host-template": "{{.port}}-workspace-991-990-fedcba.workspaces.dev.test",
             "workspaces.gitlab.com/id": "993",
             "workspaces.gitlab.com/max-resources-per-workspace-sha256": "24aefc317e11db538ede450d1773e273966b9801b988d49e1219f2a9bf8e7f66"
           },
@@ -149,7 +149,7 @@
                     "command": [
                       "/bin/sh",
                       "-c",
-                      "#!/bin/sh\n\nmkdir -p \"${GL_WORKSPACE_LOGS_DIR}\"\nln -sf \"${GL_WORKSPACE_LOGS_DIR}\" /tmp\n\n{\n    echo \"$(date -Iseconds): ----------------------------------------\"\n    echo \"$(date -Iseconds): Running poststart commands for workspace...\"\n\n    echo \"$(date -Iseconds): ----------------------------------------\"\n    echo \"$(date -Iseconds): Running internal blocking poststart commands script...\"\n} >> \"${GL_WORKSPACE_LOGS_DIR}/poststart-stdout.log\"\n\n\"/workspace-scripts/gl-run-internal-blocking-poststart-commands.sh\" 1>>\"${GL_WORKSPACE_LOGS_DIR}/poststart-stdout.log\" 2>>\"${GL_WORKSPACE_LOGS_DIR}/poststart-stderr.log\"\n\n{\n    echo \"$(date -Iseconds): ----------------------------------------\"\n    echo \"$(date -Iseconds): Running non-blocking poststart commands script...\"\n} >> \"${GL_WORKSPACE_LOGS_DIR}/poststart-stdout.log\"\n\n\"/workspace-scripts/gl-run-non-blocking-poststart-commands.sh\" 1>>\"${GL_WORKSPACE_LOGS_DIR}/poststart-stdout.log\" 2>>\"${GL_WORKSPACE_LOGS_DIR}/poststart-stderr.log\" &\n"
+                      "#!/bin/sh\n\nmkdir -p \"${GL_WORKSPACE_LOGS_DIR}/tooling-container\"\nln -sf \"${GL_WORKSPACE_LOGS_DIR}/tooling-container\" /tmp\n\n{\n    echo \"$(date -Iseconds): ----------------------------------------\"\n    echo \"$(date -Iseconds): Running poststart commands for workspace...\"\n\n    echo \"$(date -Iseconds): ----------------------------------------\"\n    echo \"$(date -Iseconds): Running internal blocking poststart commands script...\"\n} >> \"${GL_WORKSPACE_LOGS_DIR}/tooling-container/poststart-stdout.log\"\n\n\"/workspace-scripts/tooling-container/gl-run-internal-blocking-poststart-commands.sh\" 1>>\"${GL_WORKSPACE_LOGS_DIR}/tooling-container/poststart-stdout.log\" 2>>\"${GL_WORKSPACE_LOGS_DIR}/tooling-container/poststart-stderr.log\"\n\n{\n    echo \"$(date -Iseconds): ----------------------------------------\"\n    echo \"$(date -Iseconds): Running non-blocking poststart commands script...\"\n} >> \"${GL_WORKSPACE_LOGS_DIR}/tooling-container/poststart-stdout.log\"\n\n\"/workspace-scripts/tooling-container/gl-run-non-blocking-poststart-commands.sh\" 1>>\"${GL_WORKSPACE_LOGS_DIR}/tooling-container/poststart-stdout.log\" 2>>\"${GL_WORKSPACE_LOGS_DIR}/tooling-container/poststart-stderr.log\" &\n"
                     ]
                   }
                 }
@@ -268,7 +268,7 @@
         "environment": "production",
         "team": "engineering",
         "config.k8s.io/owning-inventory": "workspace-991-990-fedcba-workspace-inventory",
-        "workspaces.gitlab.com/host-template": "3000-workspace-991-990-fedcba.workspaces.localdev.me",
+        "workspaces.gitlab.com/host-template": "{{.port}}-workspace-991-990-fedcba.workspaces.dev.test",
         "workspaces.gitlab.com/id": "993",
         "workspaces.gitlab.com/max-resources-per-workspace-sha256": "24aefc317e11db538ede450d1773e273966b9801b988d49e1219f2a9bf8e7f66"
       },
@@ -307,7 +307,7 @@
         "environment": "production",
         "team": "engineering",
         "config.k8s.io/owning-inventory": "workspace-991-990-fedcba-workspace-inventory",
-        "workspaces.gitlab.com/host-template": "3000-workspace-991-990-fedcba.workspaces.localdev.me",
+        "workspaces.gitlab.com/host-template": "{{.port}}-workspace-991-990-fedcba.workspaces.dev.test",
         "workspaces.gitlab.com/id": "993",
         "workspaces.gitlab.com/max-resources-per-workspace-sha256": "24aefc317e11db538ede450d1773e273966b9801b988d49e1219f2a9bf8e7f66"
       },
@@ -318,6 +318,39 @@
         "agent.gitlab.com/id": "991"
       },
       "name": "workspace-991-990-fedcba-gl-workspace-data",
+      "namespace": "gl-rd-ns-991-990-fedcba"
+    },
+    "spec": {
+      "accessModes": [
+        "ReadWriteOnce"
+      ],
+      "resources": {
+        "requests": {
+          "storage": "50Gi"
+        }
+      }
+    },
+    "status": {}
+  },
+  {
+    "apiVersion": "v1",
+    "kind": "PersistentVolumeClaim",
+    "metadata": {
+      "annotations": {
+        "environment": "production",
+        "team": "engineering",
+        "config.k8s.io/owning-inventory": "workspace-991-990-fedcba-workspace-inventory",
+        "workspaces.gitlab.com/host-template": "{{.port}}-workspace-991-990-fedcba.workspaces.dev.test",
+        "workspaces.gitlab.com/id": "993",
+        "workspaces.gitlab.com/max-resources-per-workspace-sha256": "24aefc317e11db538ede450d1773e273966b9801b988d49e1219f2a9bf8e7f66"
+      },
+      "creationTimestamp": null,
+      "labels": {
+        "app": "workspace",
+        "tier": "development",
+        "agent.gitlab.com/id": "991"
+      },
+      "name": "workspace-991-990-fedcba-gl-workspace-custom-pvc",
       "namespace": "gl-rd-ns-991-990-fedcba"
     },
     "spec": {
@@ -346,7 +379,7 @@
         "environment": "production",
         "team": "engineering",
         "config.k8s.io/owning-inventory": "workspace-991-990-fedcba-workspace-inventory",
-        "workspaces.gitlab.com/host-template": "3000-workspace-991-990-fedcba.workspaces.localdev.me",
+        "workspaces.gitlab.com/host-template": "{{.port}}-workspace-991-990-fedcba.workspaces.dev.test",
         "workspaces.gitlab.com/id": "993",
         "workspaces.gitlab.com/max-resources-per-workspace-sha256": "24aefc317e11db538ede450d1773e273966b9801b988d49e1219f2a9bf8e7f66"
       },
@@ -367,7 +400,7 @@
         "environment": "production",
         "team": "engineering",
         "config.k8s.io/owning-inventory": "workspace-991-990-fedcba-workspace-inventory",
-        "workspaces.gitlab.com/host-template": "3000-workspace-991-990-fedcba.workspaces.localdev.me",
+        "workspaces.gitlab.com/host-template": "{{.port}}-workspace-991-990-fedcba.workspaces.dev.test",
         "workspaces.gitlab.com/id": "993",
         "workspaces.gitlab.com/max-resources-per-workspace-sha256": "24aefc317e11db538ede450d1773e273966b9801b988d49e1219f2a9bf8e7f66"
       },
@@ -450,7 +483,7 @@
         "environment": "production",
         "team": "engineering",
         "config.k8s.io/owning-inventory": "workspace-991-990-fedcba-workspace-inventory",
-        "workspaces.gitlab.com/host-template": "3000-workspace-991-990-fedcba.workspaces.localdev.me",
+        "workspaces.gitlab.com/host-template": "{{.port}}-workspace-991-990-fedcba.workspaces.dev.test",
         "workspaces.gitlab.com/id": "993",
         "workspaces.gitlab.com/max-resources-per-workspace-sha256": "24aefc317e11db538ede450d1773e273966b9801b988d49e1219f2a9bf8e7f66"
       },
@@ -471,7 +504,7 @@
       "annotations": {
         "environment": "production",
         "team": "engineering",
-        "workspaces.gitlab.com/host-template": "3000-workspace-991-990-fedcba.workspaces.localdev.me",
+        "workspaces.gitlab.com/host-template": "{{.port}}-workspace-991-990-fedcba.workspaces.dev.test",
         "workspaces.gitlab.com/id": "993",
         "workspaces.gitlab.com/max-resources-per-workspace-sha256": "24aefc317e11db538ede450d1773e273966b9801b988d49e1219f2a9bf8e7f66"
       },
@@ -493,7 +526,7 @@
         "environment": "production",
         "team": "engineering",
         "config.k8s.io/owning-inventory": "workspace-991-990-fedcba-workspace-inventory",
-        "workspaces.gitlab.com/host-template": "3000-workspace-991-990-fedcba.workspaces.localdev.me",
+        "workspaces.gitlab.com/host-template": "{{.port}}-workspace-991-990-fedcba.workspaces.dev.test",
         "workspaces.gitlab.com/id": "993",
         "workspaces.gitlab.com/max-resources-per-workspace-sha256": "24aefc317e11db538ede450d1773e273966b9801b988d49e1219f2a9bf8e7f66"
       },
@@ -523,7 +556,7 @@
         "environment": "production",
         "team": "engineering",
         "config.k8s.io/owning-inventory": "workspace-991-990-fedcba-secrets-inventory",
-        "workspaces.gitlab.com/host-template": "3000-workspace-991-990-fedcba.workspaces.localdev.me",
+        "workspaces.gitlab.com/host-template": "{{.port}}-workspace-991-990-fedcba.workspaces.dev.test",
         "workspaces.gitlab.com/id": "993",
         "workspaces.gitlab.com/max-resources-per-workspace-sha256": "24aefc317e11db538ede450d1773e273966b9801b988d49e1219f2a9bf8e7f66"
       },
@@ -545,7 +578,7 @@
         "environment": "production",
         "team": "engineering",
         "config.k8s.io/owning-inventory": "workspace-991-990-fedcba-secrets-inventory",
-        "workspaces.gitlab.com/host-template": "3000-workspace-991-990-fedcba.workspaces.localdev.me",
+        "workspaces.gitlab.com/host-template": "{{.port}}-workspace-991-990-fedcba.workspaces.dev.test",
         "workspaces.gitlab.com/id": "993",
         "workspaces.gitlab.com/max-resources-per-workspace-sha256": "24aefc317e11db538ede450d1773e273966b9801b988d49e1219f2a9bf8e7f66"
       },

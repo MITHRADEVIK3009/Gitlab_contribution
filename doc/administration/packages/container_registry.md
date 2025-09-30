@@ -3,6 +3,7 @@ stage: Package
 group: Container Registry
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: GitLab container registry administration
+description: Manage your GitLab container registry, which enables each project to store its own Docker images in your preferred backend storage.
 ---
 
 {{< details >}}
@@ -100,7 +101,7 @@ A Registry init file is not shipped with GitLab if you install it from source.
 Hence, [restarting GitLab](../restart_gitlab.md#self-compiled-installations) does not restart the Registry should
 you modify its settings. Read the upstream documentation on how to achieve that.
 
-At the **absolute** minimum, make sure your Registry configuration
+At the absolute minimum, make sure your Registry configuration
 has `container_registry` as the service and `https://gitlab.example.com/jwt/auth`
 as the realm:
 
@@ -388,7 +389,7 @@ In GitLab, tokens for the container registry expire every five minutes.
 To increase the token duration:
 
 1. On the left sidebar, at the bottom, select **Admin**.
-1. Select **Settings > CI/CD**.
+1. Select **Settings** > **CI/CD**.
 1. Expand **Container Registry**.
 1. For the **Authorization token duration (minutes)**, update the value.
 1. Select **Save changes**.
@@ -509,22 +510,6 @@ To configure object storage for your container registry:
 {{< tab title="S3" >}}
 
 The S3 storage driver integrates with Amazon S3 or any S3-compatible object storage service.
-
-<!--- start_remove The following content will be removed on remove_date: '2025-08-15' -->
-
-{{< alert type="warning" >}}
-
-The S3 storage driver that uses AWS SDK v1 was [deprecated](https://gitlab.com/gitlab-org/gitlab/-/issues/523095) in GitLab 17.10 and is planned for removal in GitLab 19.0.
-
-Use the `s3_v2` driver (in Beta) instead when it becomes available in May 2025. This driver offers improved performance, reliability, and compatibility with AWS authentication requirements. While this is a breaking change, the new driver has been thoroughly tested and is designed to be a drop-in replacement for most configurations.
-
-Make sure to test the new driver in non-production environments before deploying to production to ensure compatibility with your specific setup and usage patterns. This allows you to identify and address any edge cases unique to your environment.
-
-Report any issues or feedback using [issue 525855](https://gitlab.com/gitlab-org/gitlab/-/issues/525855).
-
-{{< /alert >}}
-
-<!--- end_remove -->
 
 The `s3_v2` driver (in Beta) uses AWS SDK v2 and only supports Signature Version 4 for authentication.
 This driver improves performance and reliability while ensuring compatibility with AWS authentication requirements,
@@ -739,7 +724,7 @@ to read-only mode. On large instances, this may require the container registry
 to be in read-only mode for a while. During this time,
 you can pull from the container registry, but you cannot push.
 
-1. Optional: To reduce the amount of data to be migrated, run the [garbage collection tool without downtime](#performing-garbage-collection-without-downtime).
+1. Optional. To reduce the amount of data to be migrated, run the [garbage collection tool without downtime](#performing-garbage-collection-without-downtime).
 1. This example uses the `aws` CLI. If you haven't configured the
    CLI before, you have to configure your credentials by running `sudo aws configure`.
    Because a non-administrator user likely can't access the container registry folder,
@@ -1018,7 +1003,7 @@ container registry may be unavailable or have [inherent risks](../../user/packag
 For the integration to work, the external registry must be configured to
 use a JSON Web Token to authenticate with GitLab. The
 [external registry's runtime configuration](https://distribution.github.io/distribution/about/configuration/#token)
-**must** have the following entries:
+must have the following entries:
 
 ```yaml
 auth:
@@ -1324,7 +1309,7 @@ Prerequisites:
 
 {{< alert type="note" >}}
 
-Retention policies in your object storage provider, such as Amazon S3 Lifecycle, may prevent
+Retention policies in an object storage provider, such as Amazon S3 Lifecycle, may prevent
 objects from being properly deleted.
 
 {{< /alert >}}
@@ -1340,7 +1325,7 @@ delete unreferenced layers and (optionally) untagged manifests.
 To start the garbage collector, run the following `gitlab-ctl` command:
 
 ```shell
-`registry-garbage-collect`
+sudo gitlab-ctl registry-garbage-collect
 ```
 
 The time required to perform garbage collection is proportional to the container registry data size.
@@ -1351,8 +1336,8 @@ The `registry-garbage-collect` command shuts down the container registry prior t
 only starts it again after garbage collection completes. If you prefer to avoid downtime,
 you can manually set the container registry to [read-only mode and bypass `gitlab-ctl`](#performing-garbage-collection-without-downtime).
 
-This command proceeds only if the metadata is in object storage. This command does not proceed
-if the [container registry metadata database](#container-registry-metadata-database) is enabled. 
+This command proceeds only if legacy metadata is in use. This command does not proceed
+if the [container registry metadata database](#container-registry-metadata-database) is enabled.
 
 {{< /alert >}}
 
@@ -1530,19 +1515,19 @@ and there are no scaling guides which target number of seats or requests per sec
 
 ### Database
 
-1. **Move to a separate database**: As database load increases, scale vertically by moving the registry metadata database
+1. Move to a separate database: As database load increases, scale vertically by moving the registry metadata database
    to a separate physical database. A separate database can increase the amount of resources available
    to the registry database while isolating the traffic produced by the registry.
-1. **Move to a HA PostgreSQL third-party solution**: Similar to [Praefect](../reference_architectures/5k_users.md#praefect-ha-postgresql-third-party-solution),
+1. Move to a HA PostgreSQL third-party solution: Similar to [Praefect](../reference_architectures/5k_users.md#praefect-ha-postgresql-third-party-solution),
    moving to a reputable provider or solution enables HA and is suitable for multi-node registry deployments.
    You must pick a provider that supports native Postgres partitioning, triggers, and functions,
    as the registry makes heavy use of these.
 
 ### Registry server
 
-1. **Move to a separate node**: A [separate node](#configure-gitlab-and-registry-on-separate-nodes-linux-package-installations)
+1. Move to a separate node: A [separate node](#configure-gitlab-and-registry-on-separate-nodes-linux-package-installations)
    is one way to scale vertically to increase the resources available to the container registry server process.
-1. **Run multiple registry nodes behind a load balancer**: While the registry can handle
+1. Run multiple registry nodes behind a load balancer: While the registry can handle
    a high amount of traffic with a single large node, the registry is generally intended to
    scale horizontally with multiple deployments. Configuring multiple smaller nodes
    also enables techniques such as autoscaling.
@@ -1552,26 +1537,26 @@ and there are no scaling guides which target number of seats or requests per sec
 Enabling the [Redis](https://gitlab.com/gitlab-org/container-registry/-/blob/master/docs/configuration.md?ref_type=heads#redis)
 cache improves performance, but also enables features such as renaming repositories.
 
-1. **Redis Server**: A single Redis instance is supported and is the simplest way
+1. Redis Server: A single Redis instance is supported and is the simplest way
    to access the benefits of the Redis caching.
-1. **Redis Sentinel**: Redis Sentinel is also supported and enables the cache to be HA.
-1. **Redis Cluster**: Redis Cluster can also be used for further scaling as deployments grow.
+1. Redis Sentinel: Redis Sentinel is also supported and enables the cache to be HA.
+1. Redis Cluster: Redis Cluster can also be used for further scaling as deployments grow.
 
 ### Storage
 
-1. **Local file system**: A local file system is the default and is relatively performant,
+1. Local file system: A local file system is the default and is relatively performant,
    but not suitable for multi-node deployments or a large amount of registry data.
-1. **Object storage**: [Use object storage](#use-object-storage) to enable the practical storage
+1. Object storage: [Use object storage](#use-object-storage) to enable the practical storage
    of a larger amount of registry data. Object storage is also suitable for multi-node registry deployments.
 
 ### Online garbage collection
 
-1. **Adjust defaults**: If online garbage collection is not reliably clearing the [review queues](container_registry_metadata_database.md#queue-monitoring),
+1. Adjust defaults: If online garbage collection is not reliably clearing the [review queues](container_registry_metadata_database.md#queue-monitoring),
    you can adjust the `interval` settings in the `manifests` and `blobs` sections under the
    [`gc`](https://gitlab.com/gitlab-org/container-registry/-/blob/master/docs/configuration.md?ref_type=heads#gc)
    configuration section. The default is `5s`, and these can be configured with milliseconds as well,
    for example `500ms`.
-1. **Scale horizontally with the registry server**: If you are scaling the registry application horizontally
+1. Scale horizontally with the registry server: If you are scaling the registry application horizontally
    with multi-node deployments, online garbage collection automatically scales without
    the need for configuration changes.
 
@@ -1677,52 +1662,59 @@ To configure GitLab and the container registry on separate nodes:
    1. Ensure file permissions are correct.
    1. Run `sudo gitlab-ctl reconfigure` on both nodes.
 
-## Architecture of GitLab container registry
+## Container registry architecture
 
-The GitLab registry is what users use to store their own Docker images.
-Because of that the Registry is client facing, meaning that we expose it directly
-on the web server (or load balancers, LB for short).
+Users can store their own Docker images in the container registry. Because the registry
+is client facing, the registry is directly exposed
+on the web server or load balancer (LB).
 
 ```mermaid
 %%{init: { "fontFamily": "GitLab Sans" }}%%
 flowchart LR
-    A[User] --->|1: Docker login<br>on port 443| C{Frontend load<br>balancer}
-    C --->|2: connection attempt<br>without token fails| D[Registry]
-    C --->|5: connect with <br>token succeeds| D[Registry]
-    C --->|3: Docker<br>requests token| E[API frontend]
-    E --->|4:API returns<br>signed token| C
+    accTitle: Container registry authentication flow
+    accDescr: Shows how users authenticate with the container registry with GitLab API to push and pull Docker images
+
+    A[User] --->|1: Docker loginon port 443| C{Frontend loadbalancer}
+    C --->|2: connection attemptwithout token fails| D[Container registry]
+    C --->|5: connect with token succeeds| D[Container registry]
+    C --->|3: Dockerrequests token| E[API frontend]
+    E --->|4:API returnssigned token| C
 
     linkStyle 1 stroke-width:4px,stroke:red
     linkStyle 2 stroke-width:4px,stroke:green
 ```
 
-The flow described by the previous diagram:
+The authentication flow includes these steps:
 
-1. A user runs `docker login registry.gitlab.example` on their client. This reaches the web server (or LB) on port 443.
-1. Web server connects to the Registry backend pool (by default, using port 5000). Because the user
-   didn't provide a valid token, the Registry returns a 401 HTTP code and the URL (`token_realm` from
-   Registry configuration) where to get one. This points to the GitLab API.
-1. The Docker client then connects to the GitLab API and obtains a token.
-1. The API signs the token with the registry key and hands it to the Docker client
-1. The Docker client now logs in again with the token received from the API. It can now push and pull Docker images.
+1. A user runs `docker login registry.gitlab.example` on their client. This request reaches the web server (or LB) on port 443.
+1. The web server connects to the registry backend pool (port 5000 by default). Because the user does not have a valid token, the registry returns a `401 Unauthorized` HTTP code and a URL to get a token. The URL is defined by the [`token_realm`](#registry-node-settings) setting in the registry configuration and points to the GitLab API.
+1. The Docker client connects to the GitLab API and obtains a token.
+1. The API signs the token with the registry key and sends it to the Docker client.
+1. The Docker client logs in again with the token received from the API. The authenticated client can now push and pull Docker images.
 
 Reference: <https://distribution.github.io/distribution/spec/auth/token/>
 
-### Communication between GitLab and Registry
+### Communication between GitLab and the container registry
 
-Registry doesn't have a way to authenticate users internally so it relies on
-GitLab to validate credentials. The connection between Registry and GitLab is
-TLS encrypted. The key is used by GitLab to sign the tokens while the certificate
-is used by Registry to validate the signature. By default, a self-signed certificate key pair is generated
-for all installations. This can be overridden as needed.
+The container registry cannot authenticate users internally, so it validates credentials through GitLab.
+The connection between the registry and GitLab is
+TLS encrypted.
 
-GitLab interacts with the Registry using the Registry private key. When a Registry
-request goes out, a new short-living (10 minutes) namespace limited token is generated
+GitLab uses the private key to sign tokens, and the registry uses the public key provided
+by the certificate to validate the signature.
+
+By default, a self-signed certificate key pair is generated
+for all installations. You can override this behavior using the [`internal_key`](#registry-node-settings) setting in the registry configuration.
+
+The following steps describe the communication flow:
+
+1. GitLab interacts with the registry using the registry's private key. When a registry
+request is sent, a short-lived (10 minutes), namespace-limited token is generated
 and signed with the private key.
-The Registry then verifies that the signature matches the registry certificate
+1. The registry verifies that the signature matches the registry certificate
 specified in its configuration and allows the operation.
-GitLab background jobs processing (through Sidekiq) also interacts with Registry.
-These jobs talk directly to Registry to handle image deletion.
+1. GitLab processes background jobs through Sidekiq, which also interacts with the registry.
+These jobs communicate directly with the registry to handle image deletion.
 
 ## Migrate from a third-party registry
 

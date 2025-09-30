@@ -227,8 +227,8 @@ RSpec.describe OmniauthCallbacksController, :with_current_organization, type: :c
   end
 
   describe '#saml' do
-    let(:mock_saml_response) { File.read('spec/fixtures/authentication/saml_response.xml') }
     let(:provider) { 'saml_okta' }
+    let(:mock_saml_response) { File.read('spec/fixtures/authentication/saml_response.xml') }
 
     controller(described_class) do
       alias_method :saml_okta, :handle_omniauth
@@ -255,6 +255,41 @@ RSpec.describe OmniauthCallbacksController, :with_current_organization, type: :c
       it 'fails to authenticate' do
         post :saml_okta, params: { SAMLResponse: mock_saml_response }
         expect(request.env['warden']).not_to be_authenticated
+      end
+    end
+
+    context 'with session_not_on_or_after attribute in response' do
+      let(:provider) { 'saml' }
+      let(:last_request_id) { 'ONELOGIN_4fee3b046395c4e751011e97f8900b5273d56685' }
+      let(:user) { create(:omniauth_user, :two_factor, extern_uid: 'my-uid', provider: 'saml') }
+      let(:saml_config) { mock_saml_config_with_upstream_two_factor_authn_contexts }
+
+      def stub_last_request_id(id)
+        session['last_authn_request_id'] = id
+      end
+
+      before do
+        allow(routes).to receive(:generate_extras).and_return(['/users/auth/saml/callback', []])
+
+        stub_last_request_id(last_request_id)
+        stub_omniauth_saml_config(
+          enabled: true,
+          auto_link_saml_user: true,
+          allow_single_sign_on: ['saml'],
+          providers: [saml_config]
+        )
+        mock_auth_hash_with_saml_xml('saml', +'my-uid', user.email, mock_saml_response)
+        request.env['devise.mapping'] = Devise.mappings[:user]
+        request.env['omniauth.auth'] = Rails.application.env_config['omniauth.auth']
+      end
+
+      it 'sets the SSO session expiration time in session store' do
+        sso_state = instance_double(::Gitlab::Auth::Saml::SsoState)
+        allow(::Gitlab::Auth::Saml::SsoState).to receive(:new).and_return(sso_state)
+
+        expect(sso_state).to receive(:update_active)
+          .with(session_not_on_or_after: Time.parse('2024-07-17T09:01:48Z'))
+        post :saml, params: { SAMLResponse: mock_saml_response }
       end
     end
   end
@@ -345,6 +380,189 @@ RSpec.describe OmniauthCallbacksController, :with_current_organization, type: :c
         end
 
         it_behaves_like 'identity verification required'
+      end
+    end
+  end
+
+  describe 'restricted country login prevention' do
+    let(:provider) { :github }
+    let(:error_message) { "It looks like you are visiting GitLab from Mainland China, Macau, or Hong Kong" }
+
+    before do
+      stub_omniauth_provider(provider, context: request)
+      stub_omniauth_setting(
+        {
+          enabled: true,
+          allow_single_sign_on: [provider.to_s],
+          auto_link_user: true,
+          block_auto_created_users: false
+        }
+      )
+    end
+
+    shared_examples "restricted country message" do
+      it 'prevents login and redirects to signin page with error' do
+        post provider
+
+        expect(request.env['warden']).not_to be_authenticated
+        expect(response).to redirect_to(new_user_session_path)
+        expect(flash[:alert]).to include(error_message)
+      end
+
+      it 'does not create a new user account' do
+        expect { post provider }.not_to change { User.count }
+      end
+    end
+
+    context 'when new user attempts signing-up from restricted country' do
+      before do
+        user.destroy!
+
+        request.env['HTTP_CF_IPCOUNTRY'] = 'CN'
+      end
+
+      it_behaves_like 'restricted country message'
+
+      context 'when user is invited to a paid/trial group', :saas do
+        let(:user) { create(:user) }
+
+        before do
+          mock_auth_hash(provider.to_s, extern_uid, user.email)
+        end
+
+        context 'with paid group invitation' do
+          let(:paid_group) do
+            group = create(:group)
+            create(:gitlab_subscription, :ultimate, namespace: group) # if using subscriptions
+            group
+          end
+
+          let(:member) { create(:group_member, :invited, group: paid_group, invite_email: user.email) }
+
+          before do
+            session[:originating_member_id] = member.id
+          end
+
+          it 'allows signup for invited users in paid groups' do
+            post provider
+
+            expect(request.env['warden']).to be_authenticated
+            expect(User.find_by_email(user.email)).to be_present
+          end
+        end
+
+        context 'with trial group invitation' do
+          let(:ultimate_group_trial) do
+            create(:group_with_plan, :public, plan: :ultimate_plan, trial_ends_on: Time.current + 30.days)
+          end
+
+          let(:member) { create(:group_member, :invited, group: ultimate_group_trial, invite_email: user.email) }
+
+          before do
+            session[:originating_member_id] = member.id
+          end
+
+          it 'allows signup for invited users in trial groups' do
+            post provider
+
+            expect(request.env['warden']).to be_authenticated
+            expect(User.find_by_email(user.email)).to be_present
+          end
+        end
+
+        context 'with free group invitation' do
+          let!(:free_group) { create(:group) }
+          let!(:member) { create(:group_member, :invited, group: free_group, invite_email: user.email) }
+
+          before do
+            session[:originating_member_id] = member.id
+          end
+
+          it_behaves_like 'restricted country message'
+        end
+
+        context 'with no invitation' do
+          it_behaves_like 'restricted country message'
+        end
+      end
+    end
+
+    context 'when existing user attempts login from restricted country' do
+      before do
+        request.env['HTTP_CF_IPCOUNTRY'] = 'CN'
+      end
+
+      it 'allows existing user login' do
+        post provider
+
+        expect(request.env['warden']).to be_authenticated
+      end
+    end
+
+    context 'when user attempts login from allowed country' do
+      let(:user_email) { user.email }
+
+      before do
+        user.destroy!
+
+        request.env['HTTP_CF_IPCOUNTRY'] = 'US'
+        mock_auth_hash(provider.to_s, extern_uid, user_email)
+      end
+
+      it 'allows new user signup and login' do
+        post provider
+
+        expect(request.env['warden']).to be_authenticated
+
+        created_user = User.find_by_email(user_email)
+        expect(created_user).to be_present
+        expect(created_user.identities.first.extern_uid).to eq(extern_uid)
+      end
+    end
+
+    context 'when existing user attempts login from allowed country' do
+      before do
+        request.env['HTTP_CF_IPCOUNTRY'] = 'US'
+        mock_auth_hash(provider.to_s, extern_uid, user.email)
+      end
+
+      it 'allows existing user login' do
+        expect { post provider }.not_to change { User.count }
+        expect(request.env['warden']).to be_authenticated
+        expect(request.env['warden'].user).to eq(user)
+      end
+    end
+
+    context 'when country header is missing' do
+      before do
+        request.env.delete('HTTP_CF_IPCOUNTRY')
+        mock_auth_hash(provider.to_s, extern_uid, user.email)
+      end
+
+      it 'allows login (treats as non-restricted)' do
+        post provider
+
+        expect(request.env['warden']).to be_authenticated
+      end
+    end
+
+    context 'with different OAuth providers' do
+      let(:providers_to_test) { [:github, :google_oauth2] }
+
+      before do
+        request.env['HTTP_CF_IPCOUNTRY'] = 'CN'
+      end
+
+      it 'blocks login for all OAuth providers from restricted countries' do
+        providers_to_test.each do |test_provider|
+          mock_auth_hash(test_provider.to_s, "uid-#{test_provider}", "user-#{test_provider}@example.com")
+          stub_omniauth_provider(test_provider, context: request)
+
+          post test_provider
+
+          expect(request.env['warden']).not_to be_authenticated
+          expect(response).to redirect_to(new_user_session_path)
+        end
       end
     end
   end

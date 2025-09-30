@@ -6,15 +6,27 @@ module API
       module Maven
         class Upstreams < ::API::Base
           include ::API::Concerns::VirtualRegistries::Packages::Maven::SharedSetup
+          include ::API::Concerns::VirtualRegistries::SharedAuthentication
+          include ::API::PaginationParams
 
           helpers do
             include ::Gitlab::Utils::StrongMemoize
 
-            delegate :group, to: :registry
-
             def target_group
-              request.path.include?('/registries') ? group : upstream.group
+              case route.origin
+              when %r{groups/:id}
+                group
+              when %r{registries/:id}
+                registry.group
+              when %r{upstreams/:id}
+                upstream.group
+              end
             end
+
+            def group
+              find_group!(params[:id])
+            end
+            strong_memoize_attr :group
 
             def registry
               ::VirtualRegistries::Packages::Maven::Registry.find(params[:id])
@@ -27,11 +39,82 @@ module API
             strong_memoize_attr :upstream
           end
 
+          resource :groups, requirements: API::NAMESPACE_OR_PROJECT_REQUIREMENTS do
+            params do
+              requires :id, types: [String, Integer], desc: 'The group ID or full group path. Must be a top-level group'
+              use :pagination
+            end
+
+            namespace ':id/-/virtual_registries/packages/maven/upstreams' do
+              after_validation do
+                bad_request!(_('only available on top-level groups.')) unless group.root?
+                authorize! :read_virtual_registry, group.virtual_registry_policy_subject
+              end
+
+              desc 'List all maven virtual registry upstreams for a group' do
+                detail 'This feature was introduced in GitLab 18.3. \
+                    This feature is currently in experiment state. \
+                    This feature is behind the `maven_virtual_registry` feature flag.'
+                success code: 200, model: Entities::VirtualRegistries::Packages::Maven::Upstream
+                failure [
+                  { code: 400, message: 'Bad Request' },
+                  { code: 401, message: 'Unauthorized' },
+                  { code: 403, message: 'Forbidden' },
+                  { code: 404, message: 'Not found' }
+                ]
+                tags %w[maven_virtual_registries]
+                hidden true
+              end
+              params do
+                optional :upstream_name, type: String, desc: 'Return upstreams with this name'
+              end
+              get do
+                upstreams = ::VirtualRegistries::Packages::Maven::UpstreamsFinder.new(
+                  group, declared_params.slice(:upstream_name)
+                ).execute
+
+                present paginate(upstreams), with: Entities::VirtualRegistries::Packages::Maven::Upstream
+              end
+
+              desc 'Test connection to a maven virtual registry upstream with provided parameters' do
+                detail 'This feature was introduced in GitLab 18.3. \
+                        This feature is currently in experiment state. \
+                        This feature is behind the `maven_virtual_registry` feature flag.'
+                success code: 200
+                failure [
+                  { code: 400, message: 'Bad Request' },
+                  { code: 401, message: 'Unauthorized' },
+                  { code: 403, message: 'Forbidden' },
+                  { code: 404, message: 'Not found' }
+                ]
+                tags %w[maven_virtual_registries]
+                hidden true
+              end
+              params do
+                requires :url, type: String, desc: 'The URL of the maven virtual registry upstream',
+                  allow_blank: false
+                optional :username, type: String, desc: 'The username of the maven virtual registry upstream'
+                optional :password, type: String, desc: 'The password of the maven virtual registry upstream'
+                all_or_none_of :username, :password
+              end
+              post :test do
+                upstream = ::VirtualRegistries::Packages::Maven::Upstream.new(
+                  declared_params(include_missing: false).merge(group: group, name: 'test')
+                )
+
+                render_validation_error!(upstream) if upstream.invalid?
+
+                status :ok
+                upstream.test
+              end
+            end
+          end
+
           namespace 'virtual_registries/packages/maven' do
             namespace :registries do
               route_param :id, type: Integer, desc: 'The ID of the maven virtual registry' do
                 namespace :upstreams do
-                  desc 'List all maven virtual registry upstreams' do
+                  desc 'List all maven virtual registry upstreams for a registry' do
                     detail 'This feature was introduced in GitLab 17.4. \
                         This feature is currently in experiment state. \
                         This feature behind the `maven_virtual_registry` feature flag.'
@@ -77,12 +160,16 @@ module API
                     optional :username, type: String, desc: 'The username of the maven virtual registry upstream'
                     optional :password, type: String, desc: 'The password of the maven virtual registry upstream'
                     optional :cache_validity_hours, type: Integer, desc: 'The cache validity in hours. Defaults to 24'
+                    optional :metadata_cache_validity_hours, type: Integer,
+                      desc: 'The metadata cache validity period in hours. Defaults to 24'
                     all_or_none_of :username, :password
                   end
                   post do
                     authorize! :create_virtual_registry, registry
 
-                    new_upstream = registry.upstreams.create(declared_params(include_missing: false).merge(group:))
+                    new_upstream = registry.upstreams.create(
+                      declared_params(include_missing: false).merge(group: registry.group)
+                    )
 
                     render_validation_error!(new_upstream) unless new_upstream.persisted?
 
@@ -139,8 +226,11 @@ module API
                   optional :username, type: String, desc: 'The username of the maven virtual registry upstream'
                   optional :password, type: String, desc: 'The password of the maven virtual registry upstream'
                   optional :cache_validity_hours, type: Integer, desc: 'The validity of the cache in hours'
+                  optional :metadata_cache_validity_hours, type: Integer,
+                    desc: 'The metadata cache validity period in hours.'
 
-                  at_least_one_of :name, :description, :url, :username, :password, :cache_validity_hours
+                  at_least_one_of :name, :description, :url, :username, :password, :cache_validity_hours,
+                    :metadata_cache_validity_hours
                 end
                 patch do
                   authorize! :update_virtual_registry, upstream
@@ -174,6 +264,46 @@ module API
                       upstream.destroy
                     end
                   end
+                end
+
+                desc 'Purge cache for a maven virtual registry upstream' do
+                  detail 'This feature was introduced in GitLab 18.2. \
+                        This feature is currently in experiment state. \
+                        This feature behind the `maven_virtual_registry` feature flag.'
+                  success code: 204
+                  failure [
+                    { code: 400, message: 'Bad Request' },
+                    { code: 401, message: 'Unauthorized' },
+                    { code: 403, message: 'Forbidden' },
+                    { code: 404, message: 'Not found' }
+                  ]
+                  tags %w[maven_virtual_registries]
+                  hidden true
+                end
+                delete :cache do
+                  authorize! :destroy_virtual_registry, upstream
+
+                  destroy_conditionally!(upstream) { upstream.purge_cache! }
+                end
+
+                desc 'Test connection to an existing maven virtual registry upstream' do
+                  detail 'This feature was introduced in GitLab 18.3. \
+                        This feature is currently in experiment state. \
+                        This feature is behind the `maven_virtual_registry` feature flag.'
+                  success code: 200
+                  failure [
+                    { code: 400, message: 'Bad Request' },
+                    { code: 401, message: 'Unauthorized' },
+                    { code: 403, message: 'Forbidden' },
+                    { code: 404, message: 'Not found' }
+                  ]
+                  tags %w[maven_virtual_registries]
+                  hidden true
+                end
+                get :test do
+                  authorize! :read_virtual_registry, upstream
+
+                  upstream.test
                 end
               end
             end

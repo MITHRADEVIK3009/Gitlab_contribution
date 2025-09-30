@@ -12,6 +12,8 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
     it { is_expected.to have_many(:projects).through(:security_policy_project_links) }
     it { is_expected.to have_one(:security_pipeline_execution_policy_config_link) }
     it { is_expected.to have_many(:security_pipeline_execution_project_schedules) }
+    it { is_expected.to have_many(:approval_policy_merge_request_bypass_events) }
+    it { is_expected.to have_many(:policy_dismissals) }
 
     it do
       is_expected.to validate_uniqueness_of(:security_orchestration_policy_configuration_id).scoped_to(%i[type
@@ -325,6 +327,19 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
 
           it 'does not overwrite the metadata' do
             expect { upsert! }.not_to change { existing_policy.reload.metadata }.from('enforced_scans' => ['sast'])
+          end
+        end
+      end
+
+      unless Security::PolicyRule::SUPPORTED_POLICY_TYPES.include?(policy_type.to_sym)
+        context 'when upserting with unsupported rules in policy hash' do
+          let(:upserted_policy) { policy_configuration.security_policies.last }
+          let(:policy_hash) { super().merge(rules: [{ type: 'pipeline', branches: [] }]) }
+
+          it 'creates the policy without policy rules and does not raise' do
+            expect { upsert! }.to change { policies.count }.by(1)
+            expect(upserted_policy.name).to eq(policy_hash[:name])
+            expect(upserted_rules.count).to be_zero
           end
         end
       end
@@ -985,6 +1000,28 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
     end
   end
 
+  describe '#enforcement_type' do
+    let(:policy) { build(:security_policy, content: content) }
+
+    subject(:enforcement_type) { policy.enforcement_type }
+
+    context 'when enforcement_type is defined in the policy content' do
+      let(:content) { { enforcement_type: 'warn' } }
+
+      it 'returns the defined enforcement type' do
+        expect(enforcement_type).to eq('warn')
+      end
+    end
+
+    context 'when enforcement_type is not defined in the policy content' do
+      let(:content) { { actions: [] } }
+
+      it 'returns the default enforcement type' do
+        expect(enforcement_type).to eq(described_class::DEFAULT_ENFORCEMENT_TYPE)
+      end
+    end
+  end
+
   describe '#warn_mode?' do
     subject(:warn_mode) { policy.warn_mode? }
 
@@ -994,53 +1031,42 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
       it { is_expected.to be false }
     end
 
-    context 'when actions are not present' do
-      let(:policy) { build(:security_policy, content: {}) }
+    context 'when enforcement_type is present' do
+      let(:policy) { build(:security_policy, content: { enforcement_type: enforcement_type }) }
 
-      it { is_expected.to be false }
+      context 'when enforcement_type is warn' do
+        let(:enforcement_type) { 'warn' }
+
+        it { is_expected.to be true }
+      end
+
+      context 'when enforcement_type is enforce' do
+        let(:enforcement_type) { 'enforce' }
+
+        it { is_expected.to be false }
+      end
     end
 
-    context 'when actions are present' do
-      context 'with no require_approval actions' do
-        let(:policy) { build(:security_policy, content: { actions: [{ type: 'other_action' }] }) }
+    context 'when enforcement_type is not present' do
+      context 'when actions are not present' do
+        let(:policy) { build(:security_policy, content: {}) }
 
         it { is_expected.to be false }
       end
 
-      context 'with require_approval actions' do
-        context 'when all require_approval actions have approvals_required set to 0' do
-          let(:policy) do
-            build(:security_policy, content: {
-              actions: [
-                { type: 'require_approval', approvals_required: 0 },
-                { type: 'require_approval', approvals_required: 0 }
-              ]
-            })
-          end
-
-          it { is_expected.to be true }
-        end
-
-        context 'when at least one require_approval action has approvals_required greater than 0' do
-          let(:policy) do
-            build(:security_policy, content: {
-              actions: [
-                { type: 'require_approval', approvals_required: 0 },
-                { type: 'require_approval', approvals_required: 1 }
-              ]
-            })
-          end
+      context 'when actions are present' do
+        context 'with no require_approval actions' do
+          let(:policy) { build(:security_policy, content: { actions: [{ type: 'other_action' }] }) }
 
           it { is_expected.to be false }
         end
 
-        context 'when mixed with other action types' do
+        context 'with require_approval actions' do
           context 'when all require_approval actions have approvals_required set to 0' do
             let(:policy) do
               build(:security_policy, content: {
                 actions: [
                   { type: 'require_approval', approvals_required: 0 },
-                  { type: 'other_action' },
                   { type: 'require_approval', approvals_required: 0 }
                 ]
               })
@@ -1054,7 +1080,6 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
               build(:security_policy, content: {
                 actions: [
                   { type: 'require_approval', approvals_required: 0 },
-                  { type: 'other_action' },
                   { type: 'require_approval', approvals_required: 1 }
                 ]
               })
@@ -1062,19 +1087,49 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
 
             it { is_expected.to be false }
           end
-        end
 
-        context 'when only other action types are present' do
-          let(:policy) do
-            build(:security_policy, content: {
-              actions: [
-                { type: 'other_action' },
-                { type: 'another_action' }
-              ]
-            })
+          context 'when mixed with other action types' do
+            context 'when all require_approval actions have approvals_required set to 0' do
+              let(:policy) do
+                build(:security_policy, content: {
+                  actions: [
+                    { type: 'require_approval', approvals_required: 0 },
+                    { type: 'other_action' },
+                    { type: 'require_approval', approvals_required: 0 }
+                  ]
+                })
+              end
+
+              it { is_expected.to be true }
+            end
+
+            context 'when at least one require_approval action has approvals_required greater than 0' do
+              let(:policy) do
+                build(:security_policy, content: {
+                  actions: [
+                    { type: 'require_approval', approvals_required: 0 },
+                    { type: 'other_action' },
+                    { type: 'require_approval', approvals_required: 1 }
+                  ]
+                })
+              end
+
+              it { is_expected.to be false }
+            end
           end
 
-          it { is_expected.to be false }
+          context 'when only other action types are present' do
+            let(:policy) do
+              build(:security_policy, content: {
+                actions: [
+                  { type: 'other_action' },
+                  { type: 'another_action' }
+                ]
+              })
+            end
+
+            it { is_expected.to be false }
+          end
         end
       end
     end
@@ -1194,6 +1249,10 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
     subject(:upsert!) { policy.upsert_rule(rule_index, rule_hash) }
 
     context 'when rule does not exist' do
+      before do
+        Security::ApprovalPolicyRule.delete_all
+      end
+
       it 'creates a new rule' do
         expect { upsert! }.to change { Security::ApprovalPolicyRule.count }.by(1)
         expect(upsert!).to have_attributes(security_policy_id: policy.id, rule_index: rule_index, type: 'scan_finding')
@@ -1201,13 +1260,9 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
     end
 
     context 'when rule exists' do
-      let_it_be(:existing_rule) do
-        create(:approval_policy_rule, :scan_finding, security_policy: policy, rule_index: rule_index)
-      end
-
       it 'updates the existing rule' do
         expect { upsert! }.not_to change { Security::ApprovalPolicyRule.count }
-        expect(upsert!).to have_attributes(id: existing_rule.id, security_policy_id: policy.id, rule_index: rule_index)
+        expect(upsert!).to have_attributes(security_policy_id: policy.id, rule_index: rule_index)
       end
     end
   end
@@ -1257,6 +1312,297 @@ RSpec.describe Security::Policy, feature_category: :security_policy_management d
       expect(policy.policy_content).to eq({
         actions: [{ type: 'require_approval', approvals_required: 1, user_approvers: %w[owner] }]
       })
+    end
+  end
+
+  describe '.with_bypass_settings' do
+    let_it_be(:policy_with_bypass) do
+      create(:security_policy, bypass_access_token_ids: [1])
+    end
+
+    let_it_be(:policy_without_bypass) do
+      create(:security_policy, :require_approval)
+    end
+
+    let_it_be(:policy_with_empty_bypass) { create(:security_policy, content: { bypass_settings: {} }) }
+
+    it 'returns only policies with non-empty bypass_settings' do
+      result = described_class.with_bypass_settings
+      expect(result).to contain_exactly(policy_with_bypass)
+    end
+  end
+
+  describe '.with_warn_mode' do
+    let_it_be(:policy_with_warn_mode) { create(:security_policy, :enforcement_type_warn) }
+    let_it_be(:policy_without_warn_mode) { create(:security_policy, :require_approval) }
+    let_it_be(:policy_with_enforce_type) do
+      create(:security_policy, content: { enforcement_type: described_class::DEFAULT_ENFORCEMENT_TYPE })
+    end
+
+    it 'returns only policies with non-empty warn_mode' do
+      result = described_class.with_warn_mode
+      expect(result).to contain_exactly(policy_with_warn_mode)
+    end
+  end
+
+  describe '#bypass_settings' do
+    let(:access_token_id) { 42 }
+    let(:service_account_id) { 99 }
+
+    context 'when bypass_settings is nil' do
+      let(:policy) { build(:security_policy, content: {}) }
+
+      it 'returns a BypassSettings object with empty arrays' do
+        expect(policy.bypass_settings.access_token_ids).to be_empty
+        expect(policy.bypass_settings.service_account_ids).to be_empty
+      end
+    end
+
+    context 'when bypass_settings is empty' do
+      let(:policy) { build(:security_policy, content: { bypass_settings: {} }) }
+
+      it 'returns a BypassSettings object with empty arrays' do
+        expect(policy.bypass_settings.access_token_ids).to be_empty
+        expect(policy.bypass_settings.service_account_ids).to be_empty
+      end
+    end
+
+    context 'when bypass_settings has access_tokens and service_accounts' do
+      let(:policy) do
+        build(:security_policy,
+          bypass_access_token_ids: [access_token_id],
+          bypass_service_account_ids: [service_account_id]
+        )
+      end
+
+      it 'returns the correct ids' do
+        expect(policy.bypass_settings.access_token_ids).to contain_exactly(access_token_id)
+        expect(policy.bypass_settings.service_account_ids).to contain_exactly(service_account_id)
+      end
+    end
+  end
+
+  describe '#security_report_time_window' do
+    subject(:security_report_time_window) { policy.security_report_time_window }
+
+    context 'when policy_tuning is present in content' do
+      let(:policy) do
+        build(:security_policy, content: {
+          policy_tuning: {
+            security_report_time_window: 1440
+          }
+        })
+      end
+
+      it 'returns the security_report_time_window value from policy_tuning' do
+        expect(security_report_time_window).to eq(1440)
+      end
+    end
+
+    context 'when policy_tuning is empty in content' do
+      let(:policy) { build(:security_policy, content: { policy_tuning: {} }) }
+
+      it 'returns nil' do
+        expect(security_report_time_window).to be_nil
+      end
+    end
+  end
+
+  describe '#create_merge_request_bypass_event!' do
+    let_it_be(:project) { create(:project) }
+    let_it_be(:user) { create(:user) }
+    let_it_be(:merge_request) { create(:merge_request, source_project: project) }
+    let_it_be(:policy) { create(:security_policy, :approval_policy) }
+    let_it_be(:reason) { 'Security policy bypassed due to emergency' }
+
+    subject(:create_bypass_event!) do
+      policy.create_merge_request_bypass_event!(
+        project: project,
+        user: user,
+        reason: reason,
+        merge_request: merge_request
+      )
+    end
+
+    it 'creates the bypass event with correct attributes' do
+      bypass_event = create_bypass_event!
+
+      expect(bypass_event).to have_attributes(
+        project: project,
+        user: user,
+        reason: reason,
+        merge_request: merge_request,
+        security_policy: policy
+      )
+    end
+
+    context 'when creating multiple bypass events for the same merge request and policy' do
+      before do
+        create(:approval_policy_merge_request_bypass_event,
+          security_policy: policy,
+          project: project,
+          merge_request: merge_request
+        )
+      end
+
+      it 'raises a validation error due to uniqueness constraint' do
+        expect { create_bypass_event! }.to raise_error(ActiveRecord::RecordInvalid)
+      end
+    end
+
+    context 'when creating bypass events for different policies on the same merge request' do
+      let_it_be(:other_policy) { create(:security_policy, :approval_policy) }
+
+      before do
+        create(:approval_policy_merge_request_bypass_event,
+          security_policy: policy,
+          project: project,
+          merge_request: merge_request
+        )
+      end
+
+      it 'allows creating bypass events for different policies' do
+        expect do
+          other_policy.create_merge_request_bypass_event!(
+            project: project,
+            user: user,
+            reason: reason,
+            merge_request: merge_request
+          )
+        end.to change { Security::ApprovalPolicyMergeRequestBypassEvent.count }.by(1)
+      end
+    end
+  end
+
+  describe '#merge_request_bypassed?' do
+    let_it_be(:project) { create(:project) }
+    let_it_be(:merge_request) { create(:merge_request, source_project: project) }
+    let_it_be(:policy) { create(:security_policy, :approval_policy) }
+
+    subject(:merge_request_bypassed?) { policy.merge_request_bypassed?(merge_request) }
+
+    context 'when feature flag is disabled' do
+      before do
+        stub_feature_flags(security_policies_bypass_options_mr_widget: false)
+      end
+
+      it { is_expected.to be false }
+    end
+
+    context 'when policy is not an approval policy' do
+      let(:policy) { create(:security_policy, :scan_execution_policy) }
+
+      it { is_expected.to be false }
+    end
+
+    context 'when policy is approval policy' do
+      context 'when no bypass events exist for the merge request' do
+        it { is_expected.to be false }
+      end
+
+      context 'when bypass events exist for the merge request' do
+        before do
+          create(:approval_policy_merge_request_bypass_event,
+            security_policy: policy,
+            project: project,
+            merge_request: merge_request
+          )
+        end
+
+        it { is_expected.to be true }
+      end
+
+      context 'when bypass events exist for other merge requests' do
+        let_it_be(:other_project) { create(:project) }
+        let_it_be(:other_merge_request) { create(:merge_request, source_project: other_project) }
+
+        before do
+          create(:approval_policy_merge_request_bypass_event,
+            security_policy: policy,
+            project: other_project,
+            merge_request: other_merge_request
+          )
+        end
+
+        it { is_expected.to be false }
+      end
+
+      context 'when bypass events exist for other policies' do
+        let_it_be(:other_policy) { create(:security_policy, :approval_policy) }
+
+        before do
+          create(:approval_policy_merge_request_bypass_event,
+            security_policy: other_policy,
+            project: project,
+            merge_request: merge_request
+          )
+        end
+
+        it { is_expected.to be false }
+      end
+    end
+  end
+
+  describe '#merge_request_bypass_allowed?' do
+    let_it_be(:project) { create(:project) }
+    let_it_be(:user) { create(:user) }
+    let_it_be(:merge_request) { create(:merge_request, source_project: project) }
+    let_it_be(:policy) { create(:security_policy, :approval_policy) }
+
+    subject(:merge_request_bypass_allowed?) { policy.merge_request_bypass_allowed?(merge_request, user) }
+
+    context 'when feature flag is disabled' do
+      before do
+        stub_feature_flags(security_policies_bypass_options_mr_widget: false)
+      end
+
+      it { is_expected.to be false }
+    end
+
+    context 'when bypass_settings is empty' do
+      let(:policy) do
+        create(:security_policy, :approval_policy, content: {
+          bypass_settings: {}
+        })
+      end
+
+      it { is_expected.to be false }
+    end
+
+    context 'when policy is not an approval policy' do
+      let(:policy) { create(:security_policy, :scan_execution_policy) }
+
+      it { is_expected.to be false }
+    end
+
+    context 'when bypass_settings has users configured' do
+      let(:policy) do
+        create(:security_policy, :approval_policy, content: {
+          bypass_settings: {
+            users: [{ id: user.id }]
+          }
+        })
+      end
+
+      context 'when user has bypass scope via user bypass checker' do
+        before do
+          allow_next_instance_of(Security::ScanResultPolicies::UserBypassChecker) do |instance|
+            allow(instance).to receive(:bypass_scope).and_return(:user)
+          end
+        end
+
+        it { is_expected.to be true }
+      end
+
+      context 'when user does not have bypass scope via user bypass checker' do
+        before do
+          allow_next_instance_of(Security::ScanResultPolicies::UserBypassChecker) do |instance|
+            allow(instance).to receive(:bypass_scope).and_return(nil)
+          end
+        end
+
+        it { is_expected.to be false }
+      end
     end
   end
 end

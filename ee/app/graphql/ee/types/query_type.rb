@@ -11,6 +11,25 @@ module EE
           description: 'Retrieve all active add-on purchases. ' \
                        'This query can be used in GitLab.com and self-managed environments.',
           resolver: ::Resolvers::GitlabSubscriptions::AddOnPurchasesResolver
+        field :ai_catalog_agent_flow_config,
+          resolver: ::Resolvers::Ai::Catalog::AgentFlowConfigResolver,
+          null: true,
+          description: 'Get flow configuration for an AI Catalog agent.',
+          experiment: { milestone: '18.4' }
+        field :ai_catalog_built_in_tools, ::Types::Ai::Catalog::BuiltInToolType.connection_type,
+          max_page_size: 1_000,
+          null: false,
+          description: 'List of AI Catalog built-in tools.',
+          experiment: { milestone: '18.3' }
+        field :ai_catalog_item,
+          resolver: ::Resolvers::Ai::Catalog::ItemResolver,
+          null: true,
+          experiment: { milestone: '18.2' }
+        field :ai_catalog_items,
+          resolver: ::Resolvers::Ai::Catalog::ItemsResolver,
+          null: false,
+          experiment: { milestone: '18.2' },
+          description: 'List of AI Catalog items.'
         field :blob_search, ::Types::Search::Blob::BlobSearchType,
           null: true,
           resolver: ::Resolvers::Search::Blob::BlobSearchResolver,
@@ -50,6 +69,16 @@ module EE
             required: false,
             description: 'Runner ID to retrieve data for.'
         end
+        field :ai_catalog_configured_items,
+          resolver: ::Resolvers::Ai::Catalog::ConfiguredItemsResolver,
+          null: false,
+          description: 'AI Catalog items configured for use.',
+          experiment: { milestone: '18.2' }
+        field :ai_catalog_item_consumer,
+          resolver: ::Resolvers::Ai::Catalog::ItemConsumerResolver,
+          null: true,
+          description: 'Find a single AI Catalog item consumer by ID.',
+          experiment: { milestone: '18.5' }
         field :current_license, ::Types::Admin::CloudLicenses::CurrentLicenseType,
           null: true,
           resolver: ::Resolvers::Admin::CloudLicenses::CurrentLicenseResolver,
@@ -90,7 +119,8 @@ module EE
           null: true,
           extras: [:lookahead],
           description: "Vulnerabilities reported on projects on the current user's instance security dashboard.",
-          resolver: ::Resolvers::VulnerabilitiesResolver
+          resolver: ::Resolvers::VulnerabilitiesResolver,
+          scopes: [:api, :read_api, :ai_workflows]
         field :vulnerabilities_count_by_day,
           ::Types::VulnerabilitiesCountByDayType.connection_type,
           null: true,
@@ -100,6 +130,7 @@ module EE
         field :vulnerability,
           ::Types::VulnerabilityType,
           null: true,
+          scopes: [:api, :read_api, :ai_workflows],
           description: "Find a vulnerability." do
           argument :id, ::Types::GlobalIDType[::Vulnerability],
             required: true,
@@ -145,17 +176,17 @@ module EE
         field :duo_workflow_events, ::Types::Ai::DuoWorkflows::WorkflowEventType.connection_type,
           resolver: ::Resolvers::Ai::DuoWorkflows::WorkflowEventsResolver,
           experiment: { milestone: '17.2' },
-          description: 'List the events for a Duo Workflow.'
+          description: 'List the events for a Duo Agent Platform.'
 
         field :duo_workflow_workflows, ::Types::Ai::DuoWorkflows::WorkflowType.connection_type,
           resolver: ::Resolvers::Ai::DuoWorkflows::WorkflowsResolver,
+          scopes: [:api, :read_api, :ai_features, :ai_workflows],
           experiment: { milestone: '17.2' },
           description: 'List the workflows owned by the current user.'
 
         field :ci_queueing_history,
           ::Types::Ci::QueueingHistoryType,
           null: true,
-          experiment: { milestone: '16.4' },
           description: 'Time taken for CI jobs to be picked up by runner by percentile. ' \
             'Enable the ClickHouse database backend to use this query.',
           resolver: ::Resolvers::Ci::InstanceQueueingHistoryResolver,
@@ -255,6 +286,13 @@ module EE
               description: "Global ID of a self-hosted model."
           end
 
+        field :semantic_code_search,
+          [::Types::Ai::SemanticSearch::CodeSnippet],
+          null: true,
+          description: 'Semantically search for code in provided repositories.',
+          resolver: ::Resolvers::Ai::SemanticSearch::CodeResolver,
+          experiment: { milestone: '18.4' }
+
         field :cloud_connector_status,
           ::Types::CloudConnector::StatusType,
           null: true,
@@ -273,6 +311,12 @@ module EE
           experiment: { milestone: '17.8' },
           description: 'List project secrets.',
           resolver: ::Resolvers::SecretsManagement::ProjectSecretsResolver
+
+        field :project_secrets_needing_rotation, ::Types::SecretsManagement::ProjectSecretType.connection_type,
+          null: true,
+          experiment: { milestone: '18.5' },
+          description: 'List project secrets that need to be rotated.',
+          resolver: ::Resolvers::SecretsManagement::ProjectSecrets::ListNeedingRotationResolver
 
         field :project_secret, ::Types::SecretsManagement::ProjectSecretType,
           null: true,
@@ -296,6 +340,11 @@ module EE
         field :ai_slash_commands, [::Types::Ai::SlashCommandType], null: true,
           resolver: ::Resolvers::Ai::SlashCommandsResolver,
           description: 'Get available GitLab Duo Chat slash commands for the current user for a specific URL'
+
+        field :ai_chat_available_models, ::Types::Ai::Chat::AvailableModelsType, null: true,
+          resolver: ::Resolvers::Ai::Chat::AvailableModelsResolver,
+          description: "Get available models for Duo Agentic Chat",
+          experiment: { milestone: '18.4' }
 
         field :ai_chat_context_presets, ::Types::Ai::Chat::ContextPresetsType, null: true,
           resolver: ::Resolvers::Ai::Chat::ContextPresetsResolver,
@@ -332,6 +381,55 @@ module EE
           description: 'List of configurable AI features for namespace Model Selection.',
           resolver: ::Resolvers::Ai::ModelSelection::Namespaces::FeatureSettingsResolver,
           experiment: { milestone: '18.1' }
+
+        field :project_compliance_violation,
+          ::Types::ComplianceManagement::Projects::ComplianceViolationType,
+          null: true,
+          description: "Find a project compliance violation." do
+          argument :id, ::Types::GlobalIDType[::ComplianceManagement::Projects::ComplianceViolation],
+            required: true,
+            description: 'Global ID of the project compliance violation.'
+        end
+
+        field :maven_virtual_registry, EE::Types::VirtualRegistries::Packages::Maven::MavenVirtualRegistryType,
+          null: true,
+          description: 'Find a Maven virtual registry. ' \
+            'Returns null if the `maven_virtual_registry` feature flag is disabled.',
+          experiment: { milestone: '18.3' } do
+          argument :id,
+            type: ::Types::GlobalIDType[::VirtualRegistries::Packages::Maven::Registry],
+            required: true,
+            description: 'Global ID of the Maven virtual registry.'
+        end
+
+        field :namespace_security_projects,
+          connection_extension: ::Gitlab::Graphql::Extensions::ExternallyPaginatedArrayExtension,
+          null: true,
+          description: 'Security-filtered projects for a namespace',
+          resolver: ::Resolvers::Security::NamespaceSecurityProjectsResolver
+
+        field :maven_upstream_registry, EE::Types::VirtualRegistries::Packages::Maven::MavenUpstreamType,
+          null: true,
+          description: 'Find a Maven upstream registry. ' \
+            'Returns null if the `maven_virtual_registry` feature flag is disabled.',
+          experiment: { milestone: '18.4' } do
+          argument :id,
+            type: ::Types::GlobalIDType[::VirtualRegistries::Packages::Maven::Upstream],
+            required: true,
+            description: 'Global ID of the Maven upstream registry.'
+        end
+
+        field :work_item_allowed_statuses, ::Types::WorkItems::StatusType.connection_type,
+          null: true,
+          description: 'Allowed work item statuses from the root groups the current user belongs to.',
+          experiment: { milestone: '18.4' },
+          resolver: ::Resolvers::WorkItems::AllowedStatusesResolver
+
+        field :security_policies_sync_status, ::Types::GitlabSubscriptions::Security::PoliciesSyncUpdated,
+          null: true,
+          resolver: ::Resolvers::SecurityOrchestration::PoliciesSyncStatusResolver,
+          description: 'Get the current security policy synchronization status.',
+          experiment: { milestone: '18.4' }
       end
 
       def vulnerability(id:)
@@ -377,10 +475,28 @@ module EE
         get_enabled_permissions(MemberRole.all_customizable_admin_permission_keys)
       end
 
+      def project_compliance_violation(id:)
+        ::GitlabSchema.find_by_gid(id)
+      end
+
+      def ai_catalog_built_in_tools
+        return [] unless ::Feature.enabled?(:global_ai_catalog, current_user)
+
+        ::Ai::Catalog::BuiltInTool.all.sort_by(&:name)
+      end
+
+      def maven_virtual_registry(id:)
+        find_maven_registry_by_id(id)
+      end
+
+      def maven_upstream_registry(id:)
+        find_maven_registry_by_id(id)
+      end
+
       private
 
       def get_enabled_permissions(permission_keys)
-        permission_keys.select { |key| ::MemberRole.permission_enabled?(key, current_user) }
+        permission_keys.select { |key| ::MemberRole.permission_enabled?(key) }
       end
 
       def find_root_namespace(namespace_id)
@@ -390,6 +506,21 @@ module EE
         return unless namespace&.root?
 
         namespace
+      end
+
+      def find_maven_registry_by_id(id)
+        return unless ::Gitlab.config.dependency_proxy.enabled
+
+        ::Gitlab::Graphql::Lazy.with_value(::GitlabSchema.find_by_gid(id)) do |registry_object|
+          registry_object if maven_registry_available?(registry_object)
+        end
+      end
+
+      def maven_registry_available?(registry_object)
+        return false unless registry_object&.group
+
+        ::Feature.enabled?(:maven_virtual_registry, registry_object.group) &&
+          registry_object.group.licensed_feature_available?(:packages_virtual_registry)
       end
     end
   end

@@ -3,8 +3,15 @@
 module GitlabSubscriptions
   module Trials
     module Ultimate
-      class TopPageComponent < ViewComponent::Base
-        delegate :page_title, to: :helpers
+      class TopPageComponent < Trials::TopPageComponent
+        extend ::Gitlab::Utils::Override
+
+        private
+
+        override :title
+        def title
+          s_('Trial|Start your free Ultimate and GitLab Duo Enterprise trial')
+        end
       end
     end
   end

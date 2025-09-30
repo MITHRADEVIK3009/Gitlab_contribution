@@ -3,25 +3,17 @@
 require 'spec_helper'
 
 RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_management do
-  describe '.track_event', :freeze_time, :click_house do
-    subject(:track_event) { described_class.track_event(event_name, **event_context) }
-
-    let(:current_user) { build_stubbed(:user) }
-
+  describe '.track_event', :freeze_time, :click_house, :clean_gitlab_redis_shared_state do
+    let_it_be(:group) { create(:group, path: 'group') }
+    let_it_be(:organization) { create(:organization) }
+    let_it_be(:current_user) { create(:user, organizations: [organization]) }
     let(:event_context) do
-      {
-        user: current_user,
-        branch_name: 'main',
-        language: 'cobol',
-        suggestion_size: 10,
-        unique_tracking_id: "AB1"
-      }
+      { user: current_user }
     end
 
-    let(:event_name) { 'some_unknown_event' }
-
-    let_it_be(:group) { create(:group, path: 'group') }
     let_it_be(:project) { create(:project, namespace: group, path: 'project') }
+
+    subject(:track_event) { described_class.track_event(event_name, **event_context) }
 
     before do
       allow(Gitlab::ClickHouse).to receive(:globally_enabled_for_analytics?).and_return(true)
@@ -33,186 +25,263 @@ RSpec.describe Gitlab::Tracking::AiTracking, feature_category: :value_stream_man
       it { is_expected.to be_nil }
     end
 
-    shared_examples 'basic event tracking for' do |model_class|
-      let(:base_event_hash) do
-        {
-          user: current_user,
-          event: event_name,
-          namespace_path: nil
-        }.merge(event_payload_hash).with_indifferent_access
-      end
-
-      let(:expected_event_hash) { base_event_hash }
-
-      context 'with clickhouse not available' do
-        before do
-          allow(Gitlab::ClickHouse).to receive(:globally_enabled_for_analytics?).and_return(false)
-        end
-
-        it 'stores event to postgres' do
-          expect_next_instance_of(model_class, expected_event_hash) do |instance|
-            expect(instance).to receive(:store_to_pg).and_call_original
-          end
-
-          track_event
-        end
-      end
-
-      context 'when clickhouse is disabled for analytics' do
-        before do
-          allow(Gitlab::ClickHouse).to receive(:globally_enabled_for_analytics?).and_return(false)
-        end
-
-        it 'does not store new event to clickhouse' do
-          expect_next_instance_of(model_class, expected_event_hash) do |instance|
-            expect(instance).not_to receive(:store_to_clickhouse)
-          end
-
-          track_event
-        end
-      end
-
-      context 'when event_name is nil' do
-        let(:event_name) { nil }
-
-        it 'does not track the event' do
-          expect(model_class).not_to receive(:new)
-          track_event
-        end
-      end
-
-      it 'stores new event' do
-        expect_next_instance_of(model_class, expected_event_hash) do |instance|
-          expect(instance).to receive(:store_to_clickhouse).and_call_original
-        end
-
-        track_event
-      end
-
-      it 'creates an event with correct attributes' do
-        expect(model_class).to receive(:new).with(expected_event_hash)
-        track_event
-      end
-
-      it 'triggers last_duo_activity_on update' do
-        expect(Ai::UserMetrics).to receive(:refresh_last_activity_on).with(current_user).and_call_original
-
-        track_event
-      end
-    end
-
-    shared_examples 'namespace path handling for' do |model_class|
-      context 'when building traversal path' do
-        context 'when a project ID is provided' do
-          let(:event_context) { super().merge(project_id: project.id) }
-          let(:expected_event_hash) do
-            base_event_hash.merge(namespace_path: project.reload.project_namespace.traversal_path)
-          end
-
-          it 'loads the project and includes the correct namespace path' do
-            expect(model_class).to receive(:new).with(expected_event_hash).and_call_original
-            track_event
-          end
-        end
-
-        context 'when a project object is provided' do
-          let(:event_context) { super().merge(project: project) }
-          let(:expected_event_hash) do
-            base_event_hash.merge(namespace_path: project.reload.project_namespace.traversal_path)
-          end
-
-          it 'uses the provided project and includes the correct namespace path' do
-            expect(model_class).to receive(:new).with(expected_event_hash).and_call_original
-            track_event
-          end
-        end
-
-        context 'when a namespace_id is provided' do
-          let(:event_context) { super().merge(namespace_id: project.namespace.id) }
-          let(:expected_event_hash) do
-            base_event_hash.merge(namespace_path: project.namespace.traversal_path)
-          end
-
-          it 'loads the namespace and includes the correct namespace path' do
-            expect(model_class).to receive(:new).with(expected_event_hash).and_call_original
-            track_event
-          end
-        end
-
-        context 'when a namespace object is provided' do
-          let(:event_context) { super().merge(namespace: project.namespace) }
-          let(:expected_event_hash) do
-            base_event_hash.merge(namespace_path: project.namespace.traversal_path)
-          end
-
-          it 'uses the provided namespace and includes the correct namespace path' do
-            expect(model_class).to receive(:new).with(expected_event_hash).and_call_original
-            track_event
-          end
-        end
-
-        context 'when both project and namespace objects are provided' do
-          let(:event_context) { super().merge(project: project, namespace: project.namespace) }
-          let(:expected_event_hash) do
-            base_event_hash.merge(namespace_path: project.reload.project_namespace.traversal_path)
-          end
-
-          it 'prefers project namespace path over namespace path' do
-            expect(model_class).to receive(:new).with(expected_event_hash).and_call_original
-            track_event
-          end
-        end
-      end
-    end
-
-    context 'for code suggestion event' do
-      let(:event_name) { 'code_suggestion_shown_in_ide' }
-      let(:event_payload_hash) do
-        {
-          payload: {
-            branch_name: 'main',
-            language: 'cobol',
-            suggestion_size: 10,
-            unique_tracking_id: "AB1"
-          }
-        }
-      end
-
-      include_examples 'basic event tracking for', Ai::CodeSuggestionEvent
-      include_examples 'namespace path handling for', Ai::CodeSuggestionEvent
-    end
-
-    context 'for chat event' do
+    describe 'guessing namespace ID' do
       let(:event_name) { 'request_duo_chat_response' }
-      let(:event_payload_hash) do
+      let(:expected_event_hash) do
+        { user: current_user, event: event_name, extras: {} }
+      end
+
+      context 'with project ID provided' do
+        let(:event_context) { super().merge(project_id: project.id, namespace_id: nil) }
+
+        let(:expected_event_hash) do
+          super().merge(namespace_id: project.project_namespace_id)
+        end
+
+        it 'includes project namespace id' do
+          expect(Ai::UsageEvent).to receive(:new).with(expected_event_hash).and_call_original
+          track_event
+        end
+      end
+
+      context 'with project object is provided' do
+        let(:event_context) { super().merge(project: project, namespace_id: nil) }
+
+        let(:expected_event_hash) do
+          super().merge(namespace_id: project.project_namespace_id)
+        end
+
+        it 'includes project namespace id' do
+          expect(Ai::UsageEvent).to receive(:new).with(expected_event_hash).and_call_original
+          track_event
+        end
+      end
+
+      context 'with namespace ID provided' do
+        let(:event_context) { super().merge(namespace_id: group.id) }
+
+        let(:expected_event_hash) do
+          super().merge(namespace_id: group.id)
+        end
+
+        it 'includes namespace id' do
+          expect(Ai::UsageEvent).to receive(:new).with(expected_event_hash).and_call_original
+          track_event
+        end
+      end
+
+      context 'with namespace object is provided' do
+        let(:event_context) { super().merge(namespace: group, namespace_id: nil) }
+
+        let(:expected_event_hash) do
+          super().merge(namespace_id: group.id)
+        end
+
+        it 'includes namespace id' do
+          expect(Ai::UsageEvent).to receive(:new).with(expected_event_hash).and_call_original
+          track_event
+        end
+      end
+
+      context 'with namespace ID and project ID is provided' do
+        let(:event_context) { super().merge(namespace_id: group.id, project_id: project.id) }
+
+        let(:expected_event_hash) do
+          super().merge(namespace_id: project.project_namespace_id)
+        end
+
+        it 'takes project namespace id' do
+          expect(Ai::UsageEvent).to receive(:new).with(expected_event_hash).and_call_original
+          track_event
+        end
+      end
+    end
+
+    describe 'deprecated events' do
+      events = %w[code_suggestions_requested code_suggestion_direct_access_token_refresh]
+
+      events.each do |e|
+        it "declares `#{e} as deprecated" do
+          expect(described_class.deprecated_event?(e)).to be_truthy
+        end
+      end
+    end
+
+    %w[code_suggestion_shown_in_ide code_suggestion_accepted_in_ide code_suggestion_rejected_in_ide].each do |e|
+      context "for `#{e}` event" do
+        let(:event_name) { e }
+        let(:event_context) { super().merge(extras) }
+        let(:extras) do
+          {
+            unique_tracking_id: "AB1",
+            suggestion_size: 10,
+            language: 'cobol',
+            branch_name: 'main',
+            ide_name: 'VSCode',
+            ide_vendor: 'Microsoft',
+            ide_version: '2',
+            extension_name: 'cobol-vscode',
+            extension_version: '1',
+            language_server_version: '3.11',
+            model_name: 'ModelName',
+            model_engine: 'ModelEngine'
+          }
+        end
+
+        let(:expected_pg_attributes) do
+          {
+            user_id: current_user.id,
+            event: event_name,
+            extras: extras
+          }
+        end
+
+        let(:expected_ch_attributes) do
+          {
+            user_id: current_user.id,
+            event: Ai::UsageEvent.events[event_name],
+            extras: extras.to_json
+          }
+        end
+
+        it_behaves_like 'standard ai usage event tracking'
+      end
+    end
+
+    context 'for `request_duo_chat_response` event' do
+      let(:event_name) { 'request_duo_chat_response' }
+
+      let(:expected_pg_attributes) do
         {
-          payload: {}
+          user_id: current_user.id,
+          event: event_name,
+          extras: {}
         }
       end
 
-      include_examples 'basic event tracking for', Ai::DuoChatEvent
-      include_examples 'namespace path handling for', Ai::DuoChatEvent
+      let(:expected_ch_attributes) do
+        {
+          user_id: current_user.id,
+          event: Ai::UsageEvent.events[event_name],
+          extras: {}.to_json
+        }
+      end
+
+      it_behaves_like 'standard ai usage event tracking'
     end
 
-    context 'for troubleshoot job event' do
+    context 'for `troubleshoot_job` event' do
       let(:event_name) { 'troubleshoot_job' }
       let_it_be(:merge_request) { create(:merge_request, source_project: project) }
       let_it_be(:pipeline) { create(:ci_pipeline, project: project, merge_request: merge_request) }
       let(:job) { create(:ci_build, pipeline: pipeline, project: project, user_id: current_user.id) }
 
-      let(:event_context) { super().merge(job: job) }
+      let(:event_context) { super().merge({ job: job }) }
 
-      let(:base_event_hash) { super().merge(namespace_path: project.reload.project_namespace.traversal_path) }
-
-      let(:event_payload_hash) do
+      let(:extras) do
         {
-          job: job,
-          user: current_user,
-          payload: {}
+          job_id: job.id,
+          project_id: project.id,
+          pipeline_id: pipeline.id,
+          merge_request_id: merge_request.id
         }
       end
 
-      include_examples 'basic event tracking for', Ai::TroubleshootJobEvent
+      let(:expected_pg_attributes) do
+        {
+          user_id: current_user.id,
+          event: event_name,
+          namespace_id: project.project_namespace_id,
+          extras: extras
+        }
+      end
+
+      let(:expected_ch_attributes) do
+        {
+          user_id: current_user.id,
+          event: Ai::UsageEvent.events[event_name],
+          namespace_path: project.project_namespace.reload.traversal_path,
+          extras: extras.to_json
+        }
+      end
+
+      it_behaves_like 'standard ai usage event tracking'
+    end
+
+    %w[agent_platform_session_created agent_platform_session_started agent_platform_session_finished].each do |e|
+      context "for `#{e}` event" do
+        let(:event_name) { e }
+        let(:event_context) do
+          super().merge({ project: project, value: 1, label: "software_development", property: "ide" })
+        end
+
+        let(:expected_pg_attributes) do
+          {
+            user_id: current_user.id,
+            event: event_name,
+            namespace_id: project.project_namespace_id,
+            extras: {
+              project_id: project.id,
+              environment: "ide",
+              flow_type: "software_development",
+              session_id: 1
+            }
+          }
+        end
+
+        let(:expected_ch_attributes) do
+          {
+            user_id: current_user.id,
+            event: Ai::UsageEvent.events[event_name],
+            namespace_path: project.project_namespace.reload.traversal_path,
+            extras: {
+              project_id: project.id,
+              session_id: 1,
+              flow_type: "software_development",
+              environment: "ide"
+            }.to_json
+          }
+        end
+
+        it_behaves_like 'standard ai usage event tracking'
+      end
+    end
+
+    %w[
+      encounter_duo_code_review_error_during_review
+      find_no_issues_duo_code_review_after_review
+      find_nothing_to_review_duo_code_review_on_mr
+      post_comment_duo_code_review_on_diff
+      react_thumbs_up_on_duo_code_review_comment
+      react_thumbs_down_on_duo_code_review_comment
+      request_review_duo_code_review_on_mr_by_author
+      request_review_duo_code_review_on_mr_by_non_author
+      excluded_files_from_duo_code_review
+    ].each do |e|
+      context "for `#{e}` event" do
+        let(:event_name) { e }
+        let(:event_context) { super().merge({ project: project }) }
+
+        let(:expected_pg_attributes) do
+          {
+            user_id: current_user.id,
+            event: event_name,
+            namespace_id: project.project_namespace_id,
+            extras: {}
+          }
+        end
+
+        let(:expected_ch_attributes) do
+          {
+            user_id: current_user.id,
+            event: Ai::UsageEvent.events[event_name],
+            namespace_path: project.project_namespace.reload.traversal_path,
+            extras: {}.to_json
+          }
+        end
+
+        it_behaves_like 'standard ai usage event tracking'
+      end
     end
   end
 

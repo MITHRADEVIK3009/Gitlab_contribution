@@ -1,6 +1,6 @@
 ---
 stage: GitLab Delivery
-group: Self Managed
+group: Operate
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 description: Linux, Helm, Docker, Operator, source, or scripts.
 title: Installation methods
@@ -27,6 +27,7 @@ For more information, see:
 - [Linux package](package/_index.md)
 - [Reference architectures](../administration/reference_architectures/_index.md)
 - [System requirements](requirements.md)
+- [Supported Linux operating systems](package/_index.md#supported-platforms)
 
 ## Helm chart
 

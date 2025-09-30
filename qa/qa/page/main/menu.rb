@@ -30,12 +30,19 @@ module QA
           element 'preferences-item'
         end
 
+        view 'app/assets/javascripts/super_sidebar/components/user_menu_project_studio_section.vue' do
+          element 'toggle-project-studio-link'
+        end
+
         view 'app/assets/javascripts/super_sidebar/components/user_menu_profile_item.vue' do
           element 'user-profile-link'
         end
 
         view 'app/assets/javascripts/super_sidebar/components/user_bar.vue' do
           element 'stop-impersonation-btn'
+        end
+
+        view 'app/assets/javascripts/super_sidebar/components/user_counts.vue' do
           element 'issues-shortcut-button', required: !Runtime::Env.phone_layout?
           element 'merge-requests-shortcut-button', required: !Runtime::Env.phone_layout?
           element 'todos-shortcut-button', required: !Runtime::Env.phone_layout?
@@ -100,6 +107,22 @@ module QA
           click_element 'user-avatar-content' if has_element?('user-profile-link', wait: 0)
         end
 
+        def enable_project_studio
+          click_element 'user-avatar-content'
+
+          if find_element('toggle-project-studio-link').find('button[role="switch"]')['aria-checked'] == 'false'
+            QA::Runtime::Logger.info("Enabling Project Studio UI")
+            click_element 'toggle-project-studio-link'
+            expand_sidebar_if_collapsed
+          else
+            QA::Runtime::Logger.info("Project Studio UI already enabled!")
+          end
+
+          # Close user menu
+          click_element 'user-avatar-content' if has_element?('user-profile-link', wait: 0)
+          wait_for_requests
+        end
+
         def not_signed_in?
           return true if Page::Main::Login.perform(&:on_login_page?)
 
@@ -156,8 +179,11 @@ module QA
           has_no_element?('user-avatar-content', wait: wait)
         end
 
-        def click_stop_impersonation_link
+        def stop_impersonation
           click_element('stop-impersonation-btn')
+          wait_until(max_duration: 10, reload: false) do
+            has_no_element?('stop-impersonation-btn')
+          end
         end
 
         # To verify whether the user has been directed to a canary web node
@@ -173,11 +199,9 @@ module QA
         private
 
         def within_user_menu(&block)
-          within_element('super-sidebar') do
-            click_element 'user-avatar-content' unless has_element?('user-profile-link', wait: 1)
+          click_element 'user-avatar-content' unless has_element?('user-profile-link', wait: 1)
 
-            within_element('user-dropdown', &block)
-          end
+          within_element('user-dropdown', &block)
         end
       end
     end

@@ -80,12 +80,10 @@ export default {
   computed: {
     ...mapState([
       'projects',
-      'projectTokens',
       'isLoadingProjects',
       'selectedProjects',
       'projectSearchResults',
       'searchCount',
-      'searchQuery',
       'messages',
       'pageInfo',
       'projectsPage',
@@ -140,13 +138,8 @@ export default {
       'toggleSelectedProject',
       'setSearchQuery',
       'removeProject',
-      'clearProjectsEtagPoll',
-      'stopProjectsPolling',
       'paginateDashboard',
     ]),
-    addProjects() {
-      this.addProjectsToDashboard();
-    },
     onModalHidden() {
       this.clearSearchResults();
     },
@@ -191,7 +184,7 @@ export default {
       <div v-if="projects.length">
         <div v-for="project in projects" :key="project.id">
           <project-header :project="project" @remove="removeProject" />
-          <div class="gl-grid gl-gap-5 md:gl-grid-cols-3">
+          <div class="gl-grid gl-gap-5 @md/panel:gl-grid-cols-3">
             <environment
               v-for="environment in project.environments"
               :key="environment.id"

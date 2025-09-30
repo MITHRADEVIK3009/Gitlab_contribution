@@ -1,10 +1,13 @@
 <script>
 import { clamp } from 'lodash';
 import { fetchPolicies } from '~/lib/graphql';
+import { HTTP_STATUS_SERVICE_UNAVAILABLE } from '~/lib/utils/http_status';
+import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { QUERIES } from '../constants';
 import eventHub from '../event_hub';
 
 const PER_PAGE = 20;
+const RETRY_COUNT = 3;
 
 export default {
   apollo: {
@@ -18,13 +21,22 @@ export default {
       variables() {
         return {
           perPage: PER_PAGE,
-          ...this.variables,
+          ...this.mergeRequestQueryVariables,
         };
       },
-      error() {
-        this.error = true;
+      error(error) {
+        if (
+          error.networkError?.statusCode === HTTP_STATUS_SERVICE_UNAVAILABLE &&
+          this.retryCount <= RETRY_COUNT
+        ) {
+          this.retryCount += 1;
+
+          this.$apollo.queries.mergeRequests.refetch();
+        } else {
+          this.error = true;
+        }
       },
-      result({ data }) {
+      result({ data, error }) {
         if (this.fromSubscription) {
           this.newMergeRequestIds = data?.currentUser?.mergeRequests?.nodes.reduce(
             (acc, mergeRequest) => {
@@ -39,9 +51,38 @@ export default {
           this.fromSubscription = false;
         } else {
           this.updateCurrentMergeRequestIds();
+
+          if (!data?.currentUser?.mergeRequests?.pageInfo?.hasNextPage) {
+            const countWatcher = this.$watch(
+              'count',
+              () => {
+                if (this.count !== null) {
+                  if (this.count > this.mergeRequests?.nodes?.length) {
+                    // eslint-disable-next-line @gitlab/require-i18n-strings
+                    Sentry.captureException(new Error('Count mismatch - possible SAML issue'), {
+                      tags: {
+                        samlBannerVisible: Boolean(
+                          document.querySelector('.js-saml-reauth-notice'),
+                        ).toString(),
+                      },
+                    });
+                  }
+
+                  this.$nextTick(() => countWatcher());
+                }
+              },
+              { immediate: true },
+            );
+          }
         }
 
-        this.loading = false;
+        if (
+          (this.retryCount === RETRY_COUNT &&
+            error?.networkError?.statusCode === HTTP_STATUS_SERVICE_UNAVAILABLE) ||
+          !error
+        ) {
+          this.loading = false;
+        }
       },
     },
     count: {
@@ -52,11 +93,27 @@ export default {
         return d.currentUser?.mergeRequests?.count;
       },
       variables() {
-        return this.variables;
+        return this.mergeRequestQueryVariables;
       },
       fetchPolicy: fetchPolicies.CACHE_ONLY,
       skip() {
         return this.hideCount;
+      },
+    },
+    draftsCount: {
+      fetchPolicy: fetchPolicies.NO_CACHE,
+      query() {
+        return QUERIES[this.query].countQuery;
+      },
+      update: (d) => d.currentUser?.mergeRequests?.count,
+      skip() {
+        return this.variables.draft == null || this.variables.draft === true;
+      },
+      variables() {
+        return {
+          ...this.variables,
+          draft: true,
+        };
       },
     },
   },
@@ -90,11 +147,22 @@ export default {
       currentMergeRequestIds: [],
       newMergeRequestIds: [],
       fromSubscription: false,
+      draftsCount: null,
+      retryCount: 0,
     };
   },
   computed: {
     hasNextPage() {
       return this.mergeRequests?.pageInfo?.hasNextPage;
+    },
+    mergeRequestQueryVariables() {
+      const variables = { ...this.variables };
+
+      if (variables.draft) {
+        delete variables.draft;
+      }
+
+      return variables;
     },
   },
   watch: {
@@ -137,7 +205,7 @@ export default {
 
       await this.$apollo.queries.mergeRequests.fetchMore({
         variables: {
-          ...this.variables,
+          ...this.mergeRequestQueryVariables,
           perPage: PER_PAGE,
           afterCursor: this.mergeRequests?.pageInfo?.endCursor,
         },
@@ -162,6 +230,7 @@ export default {
       loading: this.loading,
       error: this.error,
       resetNewMergeRequestIds: this.resetNewMergeRequestIds,
+      draftsCount: this.draftsCount,
     });
   },
 };

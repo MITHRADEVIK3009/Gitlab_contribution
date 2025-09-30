@@ -19,6 +19,7 @@ module RemoteDevelopment
     WorkspaceModelCreateFailed = Class.new(Gitlab::Fp::Message)
     WorkspaceVariablesModelCreateFailed = Class.new(Gitlab::Fp::Message)
     WorkspaceCreateFailed = Class.new(Gitlab::Fp::Message)
+    WorkspaceAgentkStateCreateFailed = Class.new(Gitlab::Fp::Message)
 
     # Workspace update errors
     WorkspaceUpdateFailed = Class.new(Gitlab::Fp::Message)
@@ -43,9 +44,13 @@ module RemoteDevelopment
     OrganizationClusterAgentMappingNotFound = Class.new(Gitlab::Fp::Message)
 
     # Devfile errors
+    DevfileSizeLimitExceeded = Class.new(Gitlab::Fp::Message)
     DevfileYamlParseFailed = Class.new(Gitlab::Fp::Message)
     DevfileRestrictionsFailed = Class.new(Gitlab::Fp::Message)
     DevfileFlattenFailed = Class.new(Gitlab::Fp::Message)
+
+    # Workspace Authorize User Access errors
+    WorkspaceAuthorizeUserAccessFailed = Class.new(Gitlab::Fp::Message)
 
     #---------------------------------------------------------
     # Domain Events - message name should describe the outcome
@@ -73,5 +78,11 @@ module RemoteDevelopment
 
     # Devfile domain events
     DevfileValidateSuccessful = Class.new(Gitlab::Fp::Message)
+
+    # Workspaces Server Operations domain events
+    WorkspacesServerConfigSuccessful = Class.new(Gitlab::Fp::Message)
+
+    # Workspace Authorize User Access domain events
+    WorkspaceAuthorizeUserAccessSuccessful = Class.new(Gitlab::Fp::Message)
   end
 end

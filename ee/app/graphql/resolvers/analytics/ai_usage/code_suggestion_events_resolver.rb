@@ -3,7 +3,7 @@
 module Resolvers
   module Analytics
     module AiUsage
-      class CodeSuggestionEventsResolver < BaseResolver
+      class CodeSuggestionEventsResolver < UsageEventsResolver
         type ::Types::Analytics::AiUsage::CodeSuggestionEventType.connection_type, null: true
 
         def ready?(**args)
@@ -12,10 +12,13 @@ module Resolvers
           raise Gitlab::Graphql::Errors::ArgumentError, 'Not available for this resource.'
         end
 
-        def resolve
-          ::Ai::CodeSuggestionEventsFinder
-            .new(current_user, resource: object)
-            .execute
+        def resolve(**args)
+          params = params_with_defaults(args)
+
+          ::Ai::CodeSuggestionEventsFinder.new(current_user,
+            namespace: namespace,
+            from: params[:start_date],
+            to: params[:end_date]).execute
         end
 
         private
@@ -25,7 +28,9 @@ module Resolvers
         # way to filter data in a reliable way.
         # We can remove this check after namespace_path is populated into ai_code_suggestion_events table,
         # for more information check https://gitlab.com/gitlab-org/gitlab/-/issues/490601#note_2122055518.
+        # Remove with use_ai_events_namespace_path_filter feature flag.
         def should_raise_error?
+          return false if Feature.enabled?(:use_ai_events_namespace_path_filter, object)
           return true if object.is_a?(Project)
           return true unless object.root?
 

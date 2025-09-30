@@ -9,7 +9,7 @@ module API
 
         helpers ::API::Helpers::DuoWorkflowHelpers
 
-        feature_category :duo_workflow
+        feature_category :agent_foundations
 
         before do
           authenticate!
@@ -17,19 +17,27 @@ module API
         end
 
         helpers do
+          def find_root_namespace
+            # The IDE sends namespace data via the header, while the web agentic chat UI
+            # sends it as a query param.
+            # The IDE only sends the namespace_id of the project's
+            # immediate group, so we have to find the root_ancestor separately.
+            namespace_id = params[:root_namespace_id].presence || headers['X-Gitlab-Namespace-Id'].presence
+            return unless namespace_id
+
+            namespace = find_namespace(namespace_id)
+            namespace&.root_ancestor
+          end
+
+          def find_user_selected_model_identifier
+            # Currently, only the web agentic chat UI sends this attribute, as a query param.
+            # The IDE does not yet send this attribute.
+            params[:user_selected_model_identifier].presence
+          end
+
           def find_workflow!(id)
             workflow = ::Ai::DuoWorkflows::Workflow.for_user_with_id!(current_user.id, id)
             return workflow if current_user.can?(:read_duo_workflow, workflow)
-
-            forbidden!
-          end
-
-          def authorize_run_workflows!(project, workflow_definition)
-            if workflow_definition == 'chat'
-              return if can?(current_user, :access_duo_agentic_chat, project)
-            elsif can?(current_user, :duo_workflow, project)
-              return
-            end
 
             forbidden!
           end
@@ -49,57 +57,81 @@ module API
           end
 
           def start_workflow_params(workflow_id)
-            oauth_token = params[:use_service_account] ? composite_identity_token : gitlab_oauth_token
+            token_service = token_generation_service
+
+            oauth_token_result = token_service.generate_oauth_token_with_composite_identity_support
+            if oauth_token_result.error?
+              render_api_error!(oauth_token_result[:message], oauth_token_result[:http_status] || :forbidden)
+            end
+
+            workflow_token_result = token_service.generate_workflow_token
+            bad_request!(workflow_token_result[:message]) if workflow_token_result.error?
+
             {
               goal: params[:goal],
               workflow_definition: params[:workflow_definition],
               workflow_id: workflow_id,
-              workflow_oauth_token: oauth_token.plaintext_token,
-              workflow_service_token: duo_workflow_token[:token],
-              use_service_account: params[:use_service_account]
+              workflow_oauth_token: oauth_token_result[:oauth_access_token].plaintext_token,
+              workflow_service_token: workflow_token_result[:token],
+              use_service_account: token_service.use_service_account?,
+              source_branch: params[:source_branch],
+              additional_context: params[:additional_context],
+              workflow_metadata: Gitlab::DuoWorkflow::Client.metadata(current_user).to_json
             }
           end
 
-          def gitlab_oauth_token
-            gitlab_oauth_token_result = ::Ai::DuoWorkflows::CreateOauthAccessTokenService.new(
+          def token_generation_service
+            ::Ai::DuoWorkflows::TokenGenerationService.new(
               current_user: current_user,
               organization: ::Current.organization,
               workflow_definition: params[:workflow_definition]
-            ).execute
-
-            if gitlab_oauth_token_result[:status] == :error
-              render_api_error!(gitlab_oauth_token_result[:message], gitlab_oauth_token_result[:http_status])
-            end
-
-            gitlab_oauth_token_result[:oauth_access_token]
+            )
           end
 
-          def composite_identity_token
-            composite_oauth_token_result = ::Ai::DuoWorkflows::CreateCompositeOauthAccessTokenService.new(
-              current_user: current_user,
-              organization: ::Current.organization
-            ).execute
+          def gitlab_oauth_token
+            token_service = token_generation_service
+            oauth_token_result = token_service.generate_oauth_token
 
-            composite_oauth_token_result[:oauth_access_token]
+            if oauth_token_result.error?
+              render_api_error!(oauth_token_result[:message], oauth_token_result[:http_status] || :forbidden)
+            end
+
+            oauth_token_result[:oauth_access_token]
           end
 
           def duo_workflow_token
-            duo_workflow_token_result = ::Ai::DuoWorkflow::DuoWorkflowService::Client.new(
-              duo_workflow_service_url: Gitlab::DuoWorkflow::Client.url,
+            token_service = token_generation_service
+            workflow_token_result = token_service.generate_workflow_token
+            bad_request!(workflow_token_result[:message]) if workflow_token_result.error?
+
+            workflow_token_result
+          end
+
+          def duo_workflow_list_tools
+            duo_workflow_list_tools_result = ::Ai::DuoWorkflow::DuoWorkflowService::Client.new(
+              duo_workflow_service_url: Gitlab::DuoWorkflow::Client.url(user: current_user),
               current_user: current_user,
               secure: Gitlab::DuoWorkflow::Client.secure?
-            ).generate_token
-            bad_request!(duo_workflow_token_result[:message]) if duo_workflow_token_result[:status] == :error
+            ).list_tools
+            bad_request!(duo_workflow_list_tools_result[:message]) if duo_workflow_list_tools_result[:status] == :error
 
-            duo_workflow_token_result
+            duo_workflow_list_tools_result
           end
 
           def create_workflow_params
-            declared_params(include_missing: false).except(:start_workflow, :use_service_account)
+            wrkf_params = declared_params(include_missing: false).except(:start_workflow, :source_branch,
+              :additional_context)
+            return wrkf_params unless wrkf_params[:ai_catalog_item_version_id]
+
+            wrkf_params[:ai_catalog_item_version] = ::Ai::Catalog::ItemVersion
+                                                      .find(wrkf_params.delete(:ai_catalog_item_version_id))
+            wrkf_params
           end
 
           params :workflow_params do
-            requires :project_id, type: String, desc: 'The ID or path of the workflow project',
+            optional :project_id, type: String, desc: 'The ID or path of the workflow project',
+              documentation: { example: '1' }
+            optional :namespace_id, type: String, desc: 'The ID or path of the workflow namespace',
               documentation: { example: '1' }
             optional :start_workflow, type: Boolean,
               desc: 'Optional parameter to start workflow in a CI pipeline.' \
@@ -115,22 +147,44 @@ module API
             optional :workflow_definition, type: String, desc: 'workflow type based on its capability',
               documentation: { example: 'software_developer' }
             optional :allow_agent_to_request_user, type: Boolean,
-              desc: 'When this is enabled Duo Workflow may stop to ask the user questions before proceeding. ' \
-                'When it is disabled Duo Workflow will always just run through the workflow without ever asking ' \
-                'for user input. Defaults to true.',
-              documentation: { example: true }
-            optional :use_service_account, type: Boolean,
-              desc: 'Optional parameter to start the workflow CI pipeline using a service account.',
+              desc: 'When this is enabled Duo Agent Platform may stop to ask the user questions before proceeding. ' \
+                'When it is disabled Duo Agent Platform will always just run through the workflow without ever ' \
+                'asking for user input. Defaults to true.',
               documentation: { example: true }
             optional :image, type: String, desc: 'Container image to use for running the workflow in CI pipeline.',
               documentation: { example: 'registry.gitlab.com/gitlab-org/duo-workflow/custom-image:latest' }
+            optional :source_branch, type: String,
+              desc: 'Source branch for the CI pipeline. Uses default branch when not specified.',
+              documentation: { example: 'main' }
+            optional :environment, type: String,
+              values: ::Ai::DuoWorkflows::Workflow.environments.keys.map(&:to_s),
+              desc: 'Environment for the workflow.',
+              documentation: { example: 'web' }
+            optional :ai_catalog_item_version_id, type: Integer,
+              desc: 'The ID of AI Catalog ItemVersion that sourced flow config used by the workflow.',
+              documentation: { example: 1 }
+            optional :additional_context, type: Array[Hash],
+              values: ->(array_entry) {
+                array_entry.is_a?(Hash) &&
+                  array_entry.key?('Category') &&
+                  array_entry.key?('Content') &&
+                  array_entry['Category'].is_a?(String) &&
+                  array_entry['Content'].is_a?(String)
+              },
+              desc: 'Additional Context required by the Flow, in JSON format. Contains an array of context details, ' \
+                'where each detail is a Hash with a minimum of "Category" and "Content" keys.',
+              documentation: {
+                example: '[{"Category": "agent_user_environment", "Content": "{\"merge_request_url\": ' \
+                  'https://gitlab.com/project/-/merge_requests/1\"}", "Metadata": "{}"}]'
+              }
+            exactly_one_of :project_id, :namespace_id
           end
         end
 
         namespace :ai do
           namespace :duo_workflows do
             resources :direct_access do
-              desc 'Connection details for accessing Duo Workflow Service directly' do
+              desc 'Connection details for accessing Duo Agent Platform Service directly' do
                 detail 'This feature is experimental.'
                 success code: 201
                 failure [
@@ -162,7 +216,7 @@ module API
                     token_expires_at: oauth_token.expires_at
                   },
                   duo_workflow_service: {
-                    base_url: Gitlab::DuoWorkflow::Client.url,
+                    base_url: Gitlab::DuoWorkflow::Client.url(user: current_user),
                     token: workflow_token[:token],
                     token_expires_at: workflow_token[:expires_at],
                     headers: Gitlab::DuoWorkflow::Client.headers(user: current_user),
@@ -173,20 +227,43 @@ module API
                     executor_binary_urls: Gitlab::DuoWorkflow::Executor.executor_binary_urls,
                     version: Gitlab::DuoWorkflow::Executor.version
                   },
-                  workflow_metadata: {
-                    extended_logging: Feature.enabled?(:duo_workflow_extended_logging, current_user),
-                    is_team_member:
-                      ::Gitlab::Tracking::StandardContext.new.gitlab_team_member?(current_user&.id)
-                  }
+                  workflow_metadata: Gitlab::DuoWorkflow::Client.metadata(current_user)
                 }
 
                 present access, with: Grape::Presenters::Presenter
               end
             end
 
-            get :ws do
-              forbidden! if Feature.disabled?(:duo_workflow_workhorse, current_user)
+            resources :list_tools do
+              desc 'List Duo Agent Platform tools' do
+                detail 'This feature is experimental.'
+                success code: 200
+                failure [
+                  { code: 401, message: 'Unauthorized' },
+                  { code: 404, message: 'Not found' },
+                  { code: 429, message: 'Too many requests' }
+                ]
+              end
 
+              params do
+                optional :workflow_definition, type: String, desc: 'workflow type based on its capability',
+                  documentation: { example: 'software_developer' }
+              end
+
+              get do
+                authorize_feature_flag!
+
+                check_rate_limit!(:duo_workflow_direct_access, scope: current_user) do
+                  render_api_error!(_('This endpoint has been requested too many times. Try again later.'), 429)
+                end
+
+                result = duo_workflow_list_tools
+
+                present(result.payload, with: Grape::Presenters::Presenter)
+              end
+            end
+
+            get :ws do
               authorize_feature_flag!
 
               require_gitlab_workhorse!
@@ -196,14 +273,21 @@ module API
 
               push_feature_flags
 
+              model_metadata_headers = ::Ai::DuoWorkflows::DuoAgentPlatformModelMetadataService.new(
+                root_namespace: find_root_namespace,
+                current_user: current_user,
+                user_selected_model_identifier: find_user_selected_model_identifier
+              ).execute
+
               headers = Gitlab::DuoWorkflow::Client.cloud_connector_headers(user: current_user).merge(
-                'x-gitlab-oauth-token' => gitlab_oauth_token.plaintext_token
-              )
+                'x-gitlab-oauth-token' => gitlab_oauth_token.plaintext_token,
+                'x-gitlab-unidirectional-streaming' => 'enabled'
+              ).merge(model_metadata_headers)
 
               {
                 DuoWorkflow: {
                   Headers: headers,
-                  ServiceURI: Gitlab::DuoWorkflow::Client.url,
+                  ServiceURI: Gitlab::DuoWorkflow::Client.url(user: current_user),
                   Secure: Gitlab::DuoWorkflow::Client.secure?
                 }
               }
@@ -224,14 +308,23 @@ module API
                 use :workflow_params
               end
               post do
-                project = find_project!(params[:project_id])
-                authorize_run_workflows!(project, params[:workflow_definition])
+                ::Gitlab::QueryLimiting.disable!(
+                  'https://gitlab.com/gitlab-org/gitlab/-/issues/566195', new_threshold: 105
+                )
 
-                service = ::Ai::DuoWorkflows::CreateWorkflowService.new(project: project, current_user: current_user,
-                  params: create_workflow_params)
+                container = if params[:project_id]
+                              find_project!(params[:project_id])
+                            elsif params[:namespace_id]
+                              find_namespace!(params[:namespace_id])
+                            end
+
+                service = ::Ai::DuoWorkflows::CreateWorkflowService.new(
+                  container: container, current_user: current_user, params: create_workflow_params)
 
                 result = service.execute
 
+                forbidden!(result.message) if result.error? && result.http_status == :forbidden
+                not_found!(result.message) if result.error? && result.http_status == :not_found
                 bad_request!(result[:message]) if result[:status] == :error
 
                 push_ai_gateway_headers

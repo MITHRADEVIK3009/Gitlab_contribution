@@ -16,7 +16,7 @@ module API
 
         allow_access_with_scope :ai_workflows
 
-        feature_category :duo_workflow
+        feature_category :agent_foundations
 
         before { authenticate! }
 
@@ -29,9 +29,6 @@ module API
           end
 
           def human_user
-            identity = ::Gitlab::Auth::Identity.fabricate(current_user)
-            return identity.scoped_user if identity&.composite? && identity.linked?
-
             current_user
           end
 
@@ -51,6 +48,26 @@ module API
 
         namespace :ai do
           namespace :duo_workflows do
+            desc 'Revoke ai_workflows token' do
+              success code: 200
+              failure [
+                { code: 401, message: 'Unauthorized' },
+                { code: 403, message: 'Forbidden' },
+                { code: 422, message: 'Unprocessable Entity' }
+              ]
+            end
+            params do
+              requires :token, type: String, desc: 'The access token to revoke'
+            end
+            post :revoke_token do
+              service = ::Ai::DuoWorkflows::RevokeTokenService.new(
+                token: params[:token],
+                current_user: current_user
+              )
+
+              render_response(service.execute)
+            end
+
             namespace :workflows do
               namespace '/:id' do
                 params do
@@ -95,13 +112,13 @@ module API
                   post do
                     workflow = find_workflow!(params[:id])
                     checkpoint_params = declared_params(include_missing: false).except(:id)
-                    service = ::Ai::DuoWorkflows::CreateCheckpointService.new(project: workflow.project,
+                    service = ::Ai::DuoWorkflows::CreateCheckpointService.new(
                       workflow: workflow, params: checkpoint_params)
                     result = service.execute
 
                     bad_request!(result[:message]) if result[:status] == :error
 
-                    present result[:checkpoint], with: ::API::Entities::Ai::DuoWorkflows::Checkpoint
+                    present result[:checkpoint], with: ::API::Entities::Ai::DuoWorkflows::BasicCheckpoint
                   end
 
                   get do
@@ -164,7 +181,6 @@ module API
                     workflow = find_workflow!(params[:id])
                     event_params = declared_params(include_missing: false).except(:id)
                     service = ::Ai::DuoWorkflows::CreateEventService.new(
-                      project: workflow.project,
                       workflow: workflow,
                       params: event_params.merge(event_status: :queued)
                     )

@@ -8,11 +8,7 @@ RSpec.describe Geo::MetricsUpdateService, :geo, :prometheus, feature_category: :
   let_it_be(:primary) { create(:geo_node, :primary) }
   let_it_be(:secondary) { create(:geo_node) }
   let_it_be(:another_secondary) { create(:geo_node) }
-
-  subject { described_class.new }
-
   let(:event_date) { Time.current.utc }
-
   let(:data) do
     {
       status_message: nil,
@@ -42,6 +38,8 @@ RSpec.describe Geo::MetricsUpdateService, :geo, :prometheus, feature_category: :
       event_log_max_id: 555
     }
   end
+
+  subject { described_class.new }
 
   before do
     # We disable the transaction_open? check because Gitlab::Database::BatchCounter.batch_count
@@ -107,7 +105,7 @@ RSpec.describe Geo::MetricsUpdateService, :geo, :prometheus, feature_category: :
         subject.execute
       end
 
-      it 'updates metrics for all sites' do
+      it 'updates metrics for all sites', quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/548147' do
         allow(GeoNodeStatus).to receive(:current_node_status).and_return(GeoNodeStatus.new(primary_data))
 
         secondary.update!(status: GeoNodeStatus.new(data))
@@ -177,7 +175,7 @@ RSpec.describe Geo::MetricsUpdateService, :geo, :prometheus, feature_category: :
     end
 
     def metric_value(metric_name, geo_site: secondary)
-      Gitlab::Metrics.registry.get(metric_name)&.get({ name: geo_site.name, url: geo_site.name })
+      Gitlab::Metrics.client.get(metric_name)&.get({ name: geo_site.name, url: geo_site.name })
     end
   end
 

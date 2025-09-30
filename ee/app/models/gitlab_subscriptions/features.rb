@@ -41,10 +41,10 @@ module GitlabSubscriptions
       seat_usage_quotas
       pipelines_usage_quotas
       transfer_usage_quotas
-      product_analytics_usage_quotas
       zoekt_code_search
       disable_private_profiles
       observability_alerts
+      usage_billing
     ].freeze
 
     STARTER_FEATURES = %i[
@@ -75,14 +75,16 @@ module GitlabSubscriptions
       seat_usage_quotas
       pipelines_usage_quotas
       transfer_usage_quotas
-      product_analytics_usage_quotas
       wip_limits
       zoekt_code_search
       seat_control
+      usage_billing
     ].freeze
 
     PREMIUM_FEATURES = %i[
       ai_chat
+      ai_catalog
+      ai_workflows
       admin_audit_log
       agent_managed_resources
       agentic_chat
@@ -100,6 +102,7 @@ module GitlabSubscriptions
       commit_committer_check
       commit_committer_name_check
       compliance_framework
+      container_virtual_registry
       custom_compliance_frameworks
       custom_fields
       custom_file_templates
@@ -127,6 +130,7 @@ module GitlabSubscriptions
       group_allowed_email_domains
       group_coverage_reports
       group_forking_protection
+      group_level_analytics_dashboard
       group_level_compliance_dashboard
       group_milestone_project_releases
       group_project_templates
@@ -155,6 +159,7 @@ module GitlabSubscriptions
       pages_multiple_versions
       productivity_analytics
       project_aliases
+      project_level_analytics_dashboard
       protected_environments
       reject_non_dco_commits
       reject_unsigned_commits
@@ -200,13 +205,13 @@ module GitlabSubscriptions
       board_status_lists
       disable_invite_members
       self_hosted_models
+      native_secrets_management
     ].freeze
 
     ULTIMATE_FEATURES = %i[
       ai_agents
       ai_config_chat
       ai_features
-      ai_workflows
       amazon_q
       api_discovery
       api_fuzzing
@@ -214,7 +219,6 @@ module GitlabSubscriptions
       cluster_receptive_agents
       cluster_image_scanning
       external_status_checks
-      combined_project_analytics_dashboards
       compliance_pipeline_configuration
       container_registry_immutable_tag_rules
       container_scanning
@@ -231,7 +235,6 @@ module GitlabSubscriptions
       external_audit_events
       experimental_features
       generate_test_file
-      ai_generate_cube_query
       git_abuse_rate_limit
       group_ci_cd_analytics
       group_level_compliance_adherence_report
@@ -239,7 +242,6 @@ module GitlabSubscriptions
       project_level_compliance_dashboard
       project_level_compliance_adherence_report
       project_level_compliance_violations_report
-      group_level_analytics_dashboard
       incident_management
       inline_codequality
       insights
@@ -250,13 +252,11 @@ module GitlabSubscriptions
       jira_issue_association_enforcement
       kubernetes_cluster_vulnerabilities
       license_scanning
-      native_secrets_management
       okrs
       personal_access_token_expiration_policy
       secret_push_protection
       product_analytics
       project_quality_summary
-      project_level_analytics_dashboard
       quality_management
       release_evidence_test_artifacts
       report_approver_rules
@@ -274,6 +274,7 @@ module GitlabSubscriptions
       sast_custom_rulesets
       sast_fp_reduction
       secret_detection
+      security_attributes
       security_configuration_in_ui
       security_dashboard
       security_inventory
@@ -290,10 +291,12 @@ module GitlabSubscriptions
       unique_project_download_limit
       vulnerability_finding_signatures
       container_scanning_for_registry
+      secret_detection_validity_checks
       security_exclusions
       security_scans_api
       observability_alerts
       measure_comment_temperature
+      license_information_source
     ].freeze
 
     STARTER_FEATURES_WITH_USAGE_PING = %i[
@@ -372,6 +375,16 @@ module GitlabSubscriptions
       'GitLab_FileLocks' => :file_locks,
       'GitLab_Geo' => :geo
     }.freeze
+
+    # These features require configuration at the group level
+    # and should not be available for personal namespaces.
+    GROUP_ONLY_LICENSED_FEATURES = [
+      :custom_fields,
+      :iterations,
+      :board_iteration_lists,
+      :work_item_status,
+      :board_status_lists
+    ].freeze
 
     class << self
       def features(plan:, add_ons:)

@@ -107,6 +107,35 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
       end
     end
 
+    context 'allow enforce_pipl_compliance in application settings' do
+      let(:params) { { enforce_pipl_compliance: true } }
+
+      it_behaves_like 'PUT request permissions for admin mode'
+
+      subject(:api_request) do
+        put api(path, admin, admin_mode: true), params: params
+      end
+
+      it 'sets setting when licensed feature is available' do
+        stub_saas_features(pipl_compliance: true)
+
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['enforce_pipl_compliance']).to eq(true)
+      end
+
+      it 'does not set the value when licensed feature is not available' do
+        params[:enforce_pipl_compliance] = false
+        stub_saas_features(pipl_compliance: false)
+
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response['enforce_pipl_compliance']).to eq(false)
+      end
+    end
+
     context 'with duo_features_enabled settings' do
       let(:params) { { duo_features_enabled: false, lock_duo_features_enabled: true } }
 
@@ -148,9 +177,9 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
 
       it 'sets setting when code suggestions are available' do
         allow(GitlabSubscriptions::AddOnPurchase)
-          .to receive(:find_for_unit_primitive)
+          .to receive(:exists_for_unit_primitive?)
           .with(:complete_code, :instance)
-          .and_return(build_list(:gitlab_subscription_add_on_purchase, 1))
+          .and_return(true)
 
         api_request
 
@@ -556,5 +585,45 @@ RSpec.describe API::Settings, 'EE Settings', :aggregate_failures, feature_catego
     end
 
     it_behaves_like 'settings for licensed features'
+  end
+
+  describe 'auto_duo_code_review_enabled' do
+    using RSpec::Parameterized::TableSyntax
+
+    let!(:duo_enterprise_add_on) { create(:gitlab_subscription_add_on, :duo_enterprise) }
+    let(:application_setting) { create(:application_setting) }
+
+    where(:feature_enabled, :duo_features_enabled, :has_add_on, :param, :value, :result) do
+      false | false | false | 'auto_duo_code_review_enabled' | false | nil
+      false | true  | true  | 'auto_duo_code_review_enabled' | false | nil
+      true  | false | false | 'auto_duo_code_review_enabled' | false | nil
+      true  | false | true  | 'auto_duo_code_review_enabled' | false | nil
+      true  | true  | false | 'auto_duo_code_review_enabled' | false | nil
+      true  | true  | true  | 'auto_duo_code_review_enabled' | false | false
+      true  | true  | true  | 'auto_duo_code_review_enabled' | true  | true
+    end
+
+    with_them do
+      let(:params) { { param => value } }
+
+      before do
+        if feature_enabled
+          stub_feature_flags(cascading_auto_duo_code_review_settings: true)
+        else
+          stub_feature_flags(cascading_auto_duo_code_review_settings: false)
+        end
+
+        application_setting.update!(duo_features_enabled: duo_features_enabled)
+
+        create(:gitlab_subscription_add_on_purchase, :self_managed, add_on: duo_enterprise_add_on) if has_add_on
+      end
+
+      it 'updates the attribute as expected' do
+        put api('/application/settings', admin, admin_mode: true), params: params
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response[param]).to eq(result)
+      end
+    end
   end
 end

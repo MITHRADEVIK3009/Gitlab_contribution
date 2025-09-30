@@ -1,6 +1,6 @@
 <script>
 import { GlButton, GlIcon, GlBadge, GlTooltipDirective } from '@gitlab/ui';
-import { getTimeago, duration } from '~/lib/utils/datetime_utility';
+import { getTimeago, duration, localeDateFormat, newDate } from '~/lib/utils/datetime_utility';
 import { s__, __, sprintf } from '~/locale';
 
 const TIME_AGO = getTimeago();
@@ -63,7 +63,7 @@ export default {
         case SYNC_STATUS.FAILED:
           return { variant: 'danger', icon: 'status_failed', text: __('Failed') };
         default:
-          return { variant: 'muted', icon: 'question', text: this.roleLink.syncStatus };
+          return { variant: 'neutral', icon: 'question', text: this.roleLink.syncStatus };
       }
     },
   },
@@ -72,7 +72,7 @@ export default {
       return TIME_AGO.format(timestamp, undefined, { relativeDate: this.currentTimestamp });
     },
     getDateString(timestamp) {
-      const dateTime = new Date(timestamp).toLocaleString(undefined, { timeZoneName: 'short' });
+      const dateTime = localeDateFormat.asDateTimeFull.format(newDate(timestamp));
       const timeAgo = this.formatTimeago(timestamp);
 
       return sprintf(s__('LDAP|%{dateTime} (%{timeAgo})'), { dateTime, timeAgo });
@@ -84,7 +84,7 @@ export default {
 </script>
 
 <template>
-  <li class="gl-flex-row-reverse gl-items-center sm:!gl-flex">
+  <li class="gl-flex-row-reverse gl-items-center @sm/panel:!gl-flex">
     <gl-button
       variant="danger"
       category="secondary"
@@ -94,7 +94,7 @@ export default {
       @click="$emit('delete')"
     />
 
-    <dl class="gl-mb-0 gl-flex-1 gl-grid-cols-[auto_1fr] gl-gap-x-5 sm:gl-grid">
+    <dl class="gl-mb-0 gl-flex-1 gl-grid-cols-[auto_1fr] gl-gap-x-5 @sm/panel:gl-grid">
       <dt :class="$options.dtClass">{{ s__('MemberRole|Server:') }}</dt>
       <dd :class="{ ...$options.ddClass, 'gl-text-warning': isUnknownLdapServer }">
         {{ roleLink.provider.label || roleLink.provider.id }}
@@ -124,7 +124,9 @@ export default {
         {{ roleLink.adminMemberRole.name }}
       </dd>
 
-      <dt :class="$options.dtClass" class="md:gl-mt-1">{{ s__('MemberRole|Sync status:') }}</dt>
+      <dt :class="$options.dtClass" class="@md/panel:gl-mt-1">
+        {{ s__('MemberRole|Sync status:') }}
+      </dt>
       <dd :class="$options.ddClass">
         <gl-badge :icon="badgeProps.icon" :variant="badgeProps.variant" class="gl-align-middle">
           {{ badgeProps.text }}

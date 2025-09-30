@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Getting a collection of blobs', :zoekt_settings_enabled, feature_category: :global_search do
+RSpec.describe 'Getting a collection of blobs', :zoekt_settings_enabled, :zoekt_cache_disabled, feature_category: :global_search do
   include GraphqlHelpers
 
   let_it_be(:current_user) { create(:user) }
@@ -15,13 +15,8 @@ RSpec.describe 'Getting a collection of blobs', :zoekt_settings_enabled, feature
 
   let(:query) { graphql_query_for(:blobSearch, arguments, fields) }
 
-  before do
-    stub_licensed_features(zoekt_code_search: true)
-  end
-
   context 'when zoekt is enabled for a group' do
     before_all do
-      zoekt_truncate_index!
       zoekt_ensure_project_indexed!(project)
     end
 
@@ -31,9 +26,7 @@ RSpec.describe 'Getting a collection of blobs', :zoekt_settings_enabled, feature
       end
     end
 
-    after(:all) do
-      zoekt_truncate_index!
-    end
+    it_behaves_like 'search rate is limitable'
 
     describe 'validation for verify_repository_ref!' do
       let(:existing_project_id) { "gid://gitlab/Project/#{project.id}" }
@@ -54,7 +47,8 @@ RSpec.describe 'Getting a collection of blobs', :zoekt_settings_enabled, feature
           post_graphql(query, current_user: current_user)
         end
 
-        it 'raises exception with message Search is only allowed in project default branch when error is true' do
+        it 'raises exception with message Search is only allowed in project default branch when error is true',
+          quarantine: 'https://gitlab.com/gitlab-org/gitlab/-/issues/565119' do
           if error
             expect_graphql_errors_to_include(/Search is only allowed in project default branch/)
           else
@@ -153,34 +147,58 @@ RSpec.describe 'Getting a collection of blobs', :zoekt_settings_enabled, feature
     end
 
     context 'when project is archived' do
-      before do
-        project.update!(archived: true)
+      RSpec.shared_examples 'does not return archived projects' do
+        it 'archived projects are not included in the response' do
+          post_graphql(query, current_user: current_user)
+          expect(graphql_data_at(:blobSearch, :files).pluck('projectPath')).not_to include(archived_project.full_path)
+        end
       end
 
-      it 'does not return archived projects by default' do
-        post_graphql(query, current_user: current_user)
-        expect(graphql_data_at(:blobSearch, :fileCount)).to eq(0)
-        expect(graphql_data_at(:blobSearch, :files)).to be_empty
+      RSpec.shared_examples 'returns archived projects' do
+        it 'archived projects are included in the response' do
+          post_graphql(query, current_user: current_user)
+          expect(graphql_data_at(:blobSearch, :files).pluck('projectPath')).to include(archived_project.full_path)
+        end
       end
+
+      let_it_be(:archived_project) { create(:project, :public, :archived, :small_repo, group: group) }
+
+      before_all do
+        zoekt_ensure_project_indexed!(archived_project)
+      end
+
+      context 'when traversal id feature flag is disabled' do
+        before do
+          stub_feature_flags(zoekt_traversal_id_queries: false)
+        end
+
+        it_behaves_like 'does not return archived projects'
+
+        context 'when include_archived is true' do
+          let(:arguments) { { search: 'test', group_id: "gid://gitlab/Group/#{group.id}", include_archived: true } }
+
+          it_behaves_like 'returns archived projects'
+        end
+
+        context 'when include_archived is false' do
+          let(:arguments) { { search: 'test', group_id: "gid://gitlab/Group/#{group.id}", include_archived: false } }
+
+          it_behaves_like 'does not return archived projects'
+        end
+      end
+
+      it_behaves_like 'does not return archived projects'
 
       context 'when include_archived is true' do
         let(:arguments) { { search: 'test', group_id: "gid://gitlab/Group/#{group.id}", include_archived: true } }
 
-        it 'returns archived projects' do
-          post_graphql(query, current_user: current_user)
-          expect(graphql_data_at(:blobSearch, :fileCount)).to be > 0
-          expect(graphql_data_at(:blobSearch, :files)).not_to be_empty
-        end
+        it_behaves_like 'returns archived projects'
       end
 
       context 'when include_archived is false' do
         let(:arguments) { { search: 'test', group_id: "gid://gitlab/Group/#{group.id}", include_archived: false } }
 
-        it 'does not return archived projects' do
-          post_graphql(query, current_user: current_user)
-          expect(graphql_data_at(:blobSearch, :fileCount)).to eq(0)
-          expect(graphql_data_at(:blobSearch, :files)).to be_empty
-        end
+        it_behaves_like 'does not return archived projects'
       end
     end
 
@@ -191,8 +209,34 @@ RSpec.describe 'Getting a collection of blobs', :zoekt_settings_enabled, feature
       let_it_be(:forked_project) { fork_project(project, nil, repository: true, namespace: group2) }
       let(:arguments) { { search: 'test', group_id: "gid://gitlab/Group/#{group2.id}" } }
 
-      before do
+      before_all do
         zoekt_ensure_project_indexed!(forked_project)
+      end
+
+      context 'when traversal id feature flag is disabled' do
+        before do
+          stub_feature_flags(zoekt_traversal_id_queries: false)
+        end
+
+        context 'when exclude_forks is false' do
+          let(:arguments) { { search: 'test', group_id: "gid://gitlab/Group/#{group2.id}", exclude_forks: false } }
+
+          it 'returns forked projects' do
+            post_graphql(query, current_user: current_user)
+            expect(graphql_data_at(:blobSearch, :fileCount)).to be > 0
+            expect(graphql_data_at(:blobSearch, :files)).not_to be_empty
+          end
+        end
+
+        context 'when exclude_forks is true' do
+          let(:arguments) { { search: 'test', group_id: "gid://gitlab/Group/#{group2.id}", exclude_forks: true } }
+
+          it 'does not return forked projects' do
+            post_graphql(query, current_user: current_user)
+            expect(graphql_data_at(:blobSearch, :fileCount)).to eq(0)
+            expect(graphql_data_at(:blobSearch, :files)).to be_empty
+          end
+        end
       end
 
       it 'does not return forked projects by default' do

@@ -9,21 +9,34 @@ title: Gitaly on Kubernetes
 
 - Tier: Free, Premium, Ultimate
 - Offering: GitLab.com, GitLab Self-Managed, GitLab Dedicated
-- Status: Beta
+- Status: Limited availability
 
 {{< /details >}}
 
 {{< history >}}
 
-- Introduced in GitLab 17.3 as an [experiment](../../policy/development_stages_support.md#experiment).
-- Promoted to [beta](../../policy/development_stages_support.md#beta) status in GitLab 17.10.
+- Introduced in GitLab 17.3 as an [experiment](../../policy/development_stages_support.md).
+- Changed from experiment to beta in GitLab 17.10.
+- Changed from beta to limited availability in GitLab 18.2.
 
 {{< /history >}}
+
+{{< alert type="disclaimer" />}}
 
 Running Gitaly on Kubernetes has availability trade-offs, so consider these trade-offs when planing a production environment and set expectations accordingly.
 This document describes and provides guidance on how to minimize, and plan for existing limitations.
 
-Gitaly Cluster (Praefect) is unsupported. For more information on running Gitaly on Kubernetes, see [epic 6127](https://gitlab.com/groups/gitlab-org/-/epics/6127).
+### Timeline
+
+Gitaly on Kubernetes has been evaluated by the Gitaly team and determined to be a safe
+way to deploy Gitaly. The rest of this document details best practices for doing
+so.
+
+Internally, we are in the process of dogfooding Gitaly on Kubernetes to ensure it can
+handle production level workloads before moving the feature to be [Generally Available (GA)](../../policy/development_stages_support.md#generally-available).
+
+We expect to finish dogfooding in FY26Q4, and move Gitaly on Kubernetes to GA in
+FY27Q1.
 
 ## Context
 
@@ -38,8 +51,8 @@ masks the problem by:
 
 The same approach doesn't fit a container-based lifecycle where a container or pod needs to fully shutdown and start as a new container or pod.
 
-Gitaly Cluster (Praefect) solves the data and service high-availability aspect by replicating data across instances. However, Gitaly Cluster is unsuited to run in Kubernetes
-because of [existing issues and design constraints](_index.md#known-issues) that are augmented by a container-based platform.
+Gitaly Cluster (Praefect) solves the data and service high-availability aspect by replicating data across instances. However, Gitaly Cluster (Praefect) is unsuited to run in Kubernetes
+because of [existing issues and design constraints](praefect/_index.md#known-issues) that are augmented by a container-based platform.
 
 To support a Cloud Native deployment, Gitaly (non-Cluster) is the only option.
 By leveraging the right Kubernetes and Gitaly features and configuration, you can minimize service disruption and provide a good user experience.
@@ -54,9 +67,9 @@ The information on this page assumes:
   [`systemd`-style cgroup structure](https://kubernetes.io/docs/setup/production-environment/container-runtimes/#systemd-cgroup-driver) is supported (Kubernetes default).
 - Pod access to node mountpoint `/sys/fs/cgroup`.
 - Containerd version 2.1.0 or later.
-- Pod init container (`init-cgroups`) access to `root` user filesystem permissions on `/sys/fs/cgroup`. Used to delegate the pod cgroup to the Gitaly container
+- Pod init container (`init-cgroups`) access to `root` user file system permissions on `/sys/fs/cgroup`. Used to delegate the pod cgroup to the Gitaly container
   (user `git`, UID `1000`).
-- The cgroups filesystem is not mounted with the `nsdelegate` flag. For more information, see Gitaly issue [6480](https://gitlab.com/gitlab-org/gitaly/-/issues/6480).
+- The cgroups file system is not mounted with the `nsdelegate` flag. For more information, see Gitaly issue [6480](https://gitlab.com/gitlab-org/gitaly/-/issues/6480).
 
 ## Guidance
 
@@ -65,10 +78,11 @@ When running Gitaly in Kubernetes, you must:
 - [Address pod disruption](#address-pod-disruption).
 - [Address resource contention and saturation](#address-resource-contention-and-saturation).
 - [Optimize pod rotation time](#optimize-pod-rotation-time).
+- [Monitor disk usage](#monitor-disk-usage)
 
 ### Enable cgroup_writable field in Containerd
 
-Cgroup support in Gitaly requires writable access to cgroups for unprivileged containers. Containerd v2.1.0 introduced the `cgroup_writable` configuration option. When enabled, this option ensures that the cgroups filesystem is mounted with read/write permissions.
+Cgroup support in Gitaly requires writable access to cgroups for unprivileged containers. Containerd v2.1.0 introduced the `cgroup_writable` configuration option. When enabled, this option ensures that the cgroups file system is mounted with read/write permissions.
 
 To enable this field, perform the following steps on the nodes where Gitaly will be deployed. If Gitaly is already deployed, then the pods must be recreated after the configuration is modified.
 
@@ -295,3 +309,8 @@ gitlab:
   gitaly:
     gracefulRestartTimeout: 1
 ```
+
+### Monitor disk usage
+
+Monitor disk usage regularly for long-running Gitaly containers because log file growth can cause storage issues if
+[log rotation is not enabled](https://docs.gitlab.com/charts/charts/globals/#log-rotation).

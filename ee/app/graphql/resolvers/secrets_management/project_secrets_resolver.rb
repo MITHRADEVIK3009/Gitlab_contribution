@@ -7,20 +7,21 @@ module Resolvers
       include ResolvesProject
 
       type [::Types::SecretsManagement::ProjectSecretType], null: true
+      extras [:lookahead]
 
       argument :project_path, GraphQL::Types::ID,
         required: true,
         description: 'Project the secrets belong to.'
 
-      authorize :admin_project_secrets_manager
+      authorize :read_project_secrets
 
-      def resolve(project_path:)
+      def resolve(lookahead:, project_path:)
         project = authorized_find!(project_path: project_path)
 
         result = ::SecretsManagement::ProjectSecrets::ListService.new(
           project,
           current_user
-        ).execute
+        ).execute(include_rotation_info: include_rotation_info?(lookahead))
 
         if result.success?
           result.payload[:project_secrets]
@@ -30,6 +31,11 @@ module Resolvers
       end
 
       private
+
+      def include_rotation_info?(lookahead)
+        lookahead.selection(:nodes).selects?(:rotation_info) ||
+          lookahead.selection(:edges).selection(:node).selects?(:rotation_info)
+      end
 
       def find_object(project_path:)
         resolve_project(full_path: project_path)

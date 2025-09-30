@@ -4,7 +4,6 @@ module Security
   module ScanResultPolicy
     extend ActiveSupport::Concern
 
-    RULES_LIMIT = 5
     # Maximum limit that can be set via ApplicationSetting
     POLICIES_LIMIT = 20
 
@@ -13,6 +12,7 @@ module Security
 
     APPROVAL_RULES_BATCH_SIZE = 5000
 
+    POLICY_TYPE_NAME = 'Merge request approval policy'
     SCAN_FINDING = 'scan_finding'
     LICENSE_SCANNING = 'license_scanning'
     LICENSE_FINDING = 'license_finding'
@@ -108,7 +108,7 @@ module Security
       end
 
       def approval_policies_limit
-        Gitlab::CurrentSettings.security_approval_policies_limit
+        limit_service.approval_policies_per_configuration_limit
       end
 
       def applicable_scan_result_policies_for_project(project)

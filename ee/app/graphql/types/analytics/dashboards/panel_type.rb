@@ -3,14 +3,20 @@
 module Types
   module Analytics
     module Dashboards
-      class PanelType < BaseObject # rubocop:disable Graphql/AuthorizeTypes,Style/InlineDisableAnnotation
+      class PanelType < BaseObject
         graphql_name 'CustomizableDashboardPanel'
         description 'Represents a customizable dashboard panel.'
+        authorize :read_customizable_dashboards
 
         field :title,
           type: GraphQL::Types::String,
           null: true,
           description: 'Title of the panel.'
+
+        field :tooltip,
+          type: Types::Analytics::Dashboards::PanelTooltipType,
+          null: true,
+          description: 'Tooltip for the panel containing descriptive text and an optional link.'
 
         field :grid_attributes,
           type: GraphQL::Types::JSON,

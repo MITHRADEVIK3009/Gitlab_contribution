@@ -37,7 +37,6 @@ class Iteration < ApplicationRecord
 
   has_many :issues, foreign_key: 'sprint_id'
   has_many :labels, -> { distinct.reorder('labels.title') }, through: :issues
-  has_many :merge_requests, foreign_key: 'sprint_id'
 
   has_internal_id :iid, scope: :group
 
@@ -251,10 +250,6 @@ class Iteration < ApplicationRecord
     "#{self.class.reference_prefix}#{format_reference}"
   end
 
-  def merge_requests_enabled?
-    false
-  end
-
   private
 
   def last_iteration_in_cadence?
@@ -291,7 +286,7 @@ class Iteration < ApplicationRecord
   # ensure dates do not overlap with other Iterations in the same cadence tree
   def dates_do_not_overlap
     return unless iterations_cadence
-    return unless iterations_cadence.iterations.where.not(id: self.id).within_timeframe(start_date, due_date).exists?
+    return unless iterations_cadence.iterations.id_not_in(self.id).within_timeframe(start_date, due_date).exists?
 
     errors.add(:base, s_("Iteration|Dates cannot overlap with other existing Iterations within this iterations cadence"))
   end

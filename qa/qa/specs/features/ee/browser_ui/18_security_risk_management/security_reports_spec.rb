@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module QA
-  RSpec.describe 'Security Risk Management', :external_api_calls, product_group: :security_insights do
+  RSpec.describe 'Security Risk Management', :external_api_calls, feature_category: :vulnerability_management do
     describe 'Security Reports' do
       let(:number_of_dependencies_dependency_scanning) { 9 }
       let(:dependency_scan_example_vuln) { 'Prototype pollution attack in mixin-deep' }
@@ -109,35 +109,39 @@ module QA
       end
 
       it 'displays security reports in the project security dashboard',
-        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348037' do
+        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/348037',
+        quarantine: {
+          issue: 'https://gitlab.com/gitlab-org/quality/e2e-test-issues/-/issues/1008',
+          type: :flaky
+        } do
         push_security_reports
         project.visit!
         wait_for_pipeline_success
         Page::Project::Menu.perform(&:click_project)
         Page::Project::Menu.perform(&:go_to_vulnerability_report)
 
-        EE::Page::Project::Secure::SecurityDashboard.perform(&:wait_for_vuln_report_to_load)
+        EE::Page::Project::Secure::SecurityDashboard.perform(&:wait_for_vuln_report_to_ingest)
 
         EE::Page::Project::Secure::Show.perform do |dashboard|
-          filter_report_and_perform(page: dashboard, filter_report: "gemnasium") do
+          dashboard.filter_by(token_name: 'Scanner', token_value: 'gemnasium') do
             expect(dashboard).to have_vulnerability dependency_scan_example_vuln
           end
 
-          filter_report_and_perform(page: dashboard, filter_report: "Trivy") do
+          dashboard.filter_by(token_name: 'Scanner', token_value: 'Trivy') do
             expect(dashboard).to have_vulnerability container_scan_example_vuln
           end
 
-          filter_report_and_perform(page: dashboard, filter_report: "Brakeman") do
+          dashboard.filter_by(token_name: 'Scanner', token_value: 'Brakeman') do
             expect(dashboard).to have_vulnerability sast_scan_example_vuln
             expect(dashboard).to have_vulnerability sast_scan_fp_example_vuln
             expect(dashboard).to have_false_positive_vulnerability
           end
 
-          filter_report_and_perform(page: dashboard, filter_report: "GitLab API Security") do
+          dashboard.filter_by(token_name: 'Scanner', token_value: 'GitLab API Security') do
             expect(dashboard).to have_vulnerability dast_scan_example_vuln
           end
 
-          filter_report_and_perform(page: dashboard, filter_report: "Gitleaks") do
+          dashboard.filter_by(token_name: 'Scanner', token_value: 'Gitleaks') do
             expect(dashboard).to have_vulnerability secret_detection_vuln
           end
         end
@@ -154,7 +158,7 @@ module QA
         Page::Group::Menu.perform(&:go_to_security_dashboard)
 
         # Check if new dashboard is being used by looking for the test-id element
-        is_new_dashboard = has_element?('data-testid': 'security-dashboard-new')
+        is_new_dashboard = has_element?('data-testid': 'group-security-dashboard-new')
 
         if is_new_dashboard
           # Handle the new dashboard implementation
@@ -185,23 +189,23 @@ module QA
         EE::Page::Group::Secure::Show.perform do |dashboard|
           dashboard.filter_project(project_id: project.id, project_name: project.name)
 
-          filter_report_and_perform(page: dashboard, filter_report: "Dependency Scanning") do
+          dashboard.filter_by(token_name: 'Report type', token_value: "Dependency Scanning") do
             expect(dashboard).to have_vulnerability dependency_scan_example_vuln
           end
 
-          filter_report_and_perform(page: dashboard, filter_report: "Container Scanning") do
+          dashboard.filter_by(token_name: 'Report type', token_value: "Container Scanning") do
             expect(dashboard).to have_vulnerability container_scan_example_vuln
           end
 
-          filter_report_and_perform(page: dashboard, filter_report: "SAST") do
+          dashboard.filter_by(token_name: 'Report type', token_value: "SAST") do
             expect(dashboard).to have_vulnerability sast_scan_example_vuln
           end
 
-          filter_report_and_perform(page: dashboard, filter_report: "DAST") do
+          dashboard.filter_by(token_name: 'Report type', token_value: "DAST") do
             expect(dashboard).to have_vulnerability dast_scan_example_vuln
           end
 
-          filter_report_and_perform(page: dashboard, filter_report: "Secret Detection") do
+          dashboard.filter_by(token_name: 'Report type', token_value: "Secret Detection") do
             expect(dashboard).to have_vulnerability secret_detection_vuln
           end
         end
@@ -219,7 +223,7 @@ module QA
 
         Page::Project::Menu.perform(&:go_to_vulnerability_report)
 
-        EE::Page::Project::Secure::SecurityDashboard.perform(&:wait_for_vuln_report_to_load)
+        EE::Page::Project::Secure::SecurityDashboard.perform(&:wait_for_vuln_report_to_ingest)
 
         EE::Page::Project::Secure::Show.perform do |security_dashboard|
           security_dashboard.filter_report_type("Brakeman") do
@@ -275,21 +279,11 @@ module QA
 
       def filter_report_and_perform(page:, filter_report:)
         Support::Retrier.retry_on_exception(sleep_interval: 1,
-          reload_page: page, message: 'Tool Dropdown selection') do
+          reload_page: page, message: 'Report type dropdown selection') do
           page.filter_report_type(filter_report)
         end
 
         yield
-
-        if page.has_text?('Development vulnerabilities') # If vulnerability report page
-          if page.has_selector?('[data-testid="scanner-token"]', wait: 1)
-            page.clear_filter_token('scanner') # vulnerability_report_type_scanner_filter feature flag
-          else
-            page.clear_filter_token('tool')
-          end
-        else
-          page.filter_report_type(filter_report)
-        end
       end
 
       def push_security_reports

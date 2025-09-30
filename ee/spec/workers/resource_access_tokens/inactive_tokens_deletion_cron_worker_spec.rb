@@ -12,7 +12,7 @@ RSpec.describe ResourceAccessTokens::InactiveTokensDeletionCronWorker, feature_c
         create(
           :resource_access_token,
           resource: resource,
-          expires_at: ApplicationSetting::INACTIVE_RESOURCE_ACCESS_TOKENS_DELETE_AFTER_DAYS.days.ago - 1.day
+          expires_at: Gitlab::CurrentSettings.inactive_resource_access_tokens_delete_after_days.days.ago - 1.day
         ).user
       end
 
@@ -26,7 +26,7 @@ RSpec.describe ResourceAccessTokens::InactiveTokensDeletionCronWorker, feature_c
 
         audit_event = AuditEvent.where("details LIKE ?", "%user_destroyed%").last
 
-        author = Users::Internal.admin_bot
+        author = Users::Internal.for_organization(resource.organization).admin_bot
         expect(audit_event.author_id).to eq(author.id)
         expect(audit_event.entity).to eq(resource)
         expect(audit_event.details).to eq({

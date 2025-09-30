@@ -8,7 +8,6 @@ module IdentityVerificationHelpers
   def stub_arkose_token_verification(
     risk: :low, token_verification_response: :success, challenge_shown: false, service_down: false
   )
-
     response_body = case token_verification_response
                     when :error
                       nil
@@ -20,6 +19,8 @@ module IdentityVerificationHelpers
                         session_details: { suppressed: !challenge_shown }
                       }
                     end
+
+    allow(::AntiAbuse::IdentityVerification::Settings).to receive(:arkose_enabled?).and_return(true)
 
     stub_request(:post, 'https://verify-api.arkoselabs.com/api/v4/verify/')
     .to_return(

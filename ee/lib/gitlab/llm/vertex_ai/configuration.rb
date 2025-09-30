@@ -30,20 +30,13 @@ module Gitlab
           default_payload_parameters.merge(params)
         end
 
-        def service
-          ::CloudConnector::AvailableServices.find_by_name(:vertex_ai_proxy)
-        end
-
-        def access_token
-          service.access_token(user)
-        end
-
         def headers
           {
             "Accept" => "application/json",
             "Host" => model_config.host,
             'X-Gitlab-Unit-Primitive' => unit_primitive
-          }.merge(Gitlab::AiGateway.headers(user: user, service: service))
+          }.merge(Gitlab::AiGateway.headers(user: user, unit_primitive_name: unit_primitive,
+            ai_feature_name: :vertex_ai_proxy))
         end
 
         private

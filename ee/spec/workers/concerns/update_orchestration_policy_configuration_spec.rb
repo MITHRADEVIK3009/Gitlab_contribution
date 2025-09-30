@@ -16,15 +16,6 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
     )
   end
 
-  before do
-    allow_next_instance_of(Repository) do |repository|
-      allow(repository).to receive(:blob_data_at).and_return(active_policies.to_yaml)
-      allow(repository).to receive(:last_commit_for_path)
-    end
-
-    allow(configuration).to receive(:policy_last_updated_by).and_return(project.owner)
-  end
-
   let(:worker) do
     Class.new do
       def self.name
@@ -33,6 +24,15 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
 
       include UpdateOrchestrationPolicyConfiguration
     end.new
+  end
+
+  before do
+    allow_next_instance_of(Repository) do |repository|
+      allow(repository).to receive(:blob_data_at).and_return(active_policies.to_yaml)
+      allow(repository).to receive(:last_commit_for_path)
+    end
+
+    allow(configuration).to receive(:policy_last_updated_by).and_return(project.owner)
   end
 
   describe '.update_policy_configuration' do
@@ -249,6 +249,72 @@ RSpec.describe UpdateOrchestrationPolicyConfiguration, feature_category: :securi
 
         expect { execute }.to change(Security::OrchestrationPolicyRuleSchedule, :count).by(-1)
         expect(configuration.reload.configured_at).to be_like_time(Time.current)
+      end
+
+      describe 'auditing invalid policy yaml' do
+        let(:audit_service) do
+          Security::SecurityOrchestrationPolicies::CollectPolicyYamlInvalidatedAuditEventService.new(
+            configuration
+          )
+        end
+
+        before do
+          allow(Security::SecurityOrchestrationPolicies::CollectPolicyYamlInvalidatedAuditEventService)
+          .to receive(:new).with(configuration).and_return(audit_service)
+        end
+
+        it 'audits the invalid policy yaml' do
+          expect(audit_service).to receive(:execute)
+
+          execute
+        end
+
+        context 'when there is an error' do
+          before do
+            allow(audit_service).to receive(:execute).and_raise(StandardError)
+            allow(Gitlab::ErrorTracking).to receive(:track_exception).and_call_original
+          end
+
+          it 'tracks the error error and proceeds' do
+            expect(Gitlab::ErrorTracking).to receive(:track_exception).with(
+              an_instance_of(StandardError),
+              security_policy_management_project_id: configuration.security_policy_management_project.id,
+              configuration_id: configuration.id
+            )
+
+            expect { execute }.not_to raise_error
+          end
+        end
+
+        context 'when policy project is linked to multiple projects' do
+          let_it_be(:policy_project) { create(:project) }
+          let_it_be(:policy_configuration) do
+            create(:security_orchestration_policy_configuration,
+              created_at: 5.minutes.ago,
+              security_policy_management_project: policy_project)
+          end
+
+          let_it_be(:another_policy_configuration) do
+            create(:security_orchestration_policy_configuration,
+              created_at: 10.minutes.ago,
+              security_policy_management_project: policy_project)
+          end
+
+          subject(:execute) do
+            worker.update_policy_configuration(policy_configuration)
+            worker.update_policy_configuration(another_policy_configuration)
+          end
+
+          it 'collects invalid policy yaml event for the first policy configuration only' do
+            expect(Security::SecurityOrchestrationPolicies::CollectPolicyYamlInvalidatedAuditEventService)
+              .to receive(:new).once.with(another_policy_configuration)
+
+            expect(Security::SecurityOrchestrationPolicies::CollectPolicyYamlInvalidatedAuditEventService)
+              .not_to receive(:new).with(policy_configuration)
+
+            execute
+          end
+        end
       end
 
       context 'with existing policy reads' do

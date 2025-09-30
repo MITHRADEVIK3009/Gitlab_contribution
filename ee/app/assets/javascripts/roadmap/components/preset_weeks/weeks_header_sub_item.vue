@@ -16,6 +16,7 @@ export default {
   },
   data() {
     return {
+      // eslint-disable-next-line vue/no-unused-properties -- presetType() used by the `CommonMixin()` mixin
       presetType: PRESET_TYPES.WEEKS,
       indicatorStyle: {},
     };
@@ -69,7 +70,7 @@ export default {
     <span
       v-if="hasToday"
       :style="indicatorStyle"
-      class="current-day-indicator-header preset-weeks position-absolute"
+      class="current-day-indicator-header preset-weeks !gl-absolute"
     ></span>
   </div>
 </template>

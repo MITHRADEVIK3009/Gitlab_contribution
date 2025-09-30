@@ -8,7 +8,8 @@ module EE
     prepended do
       DORMANT_REVIEW_PERIOD = 18.hours.ago
 
-      cascading_attr :duo_features_enabled, :model_prompt_cache_enabled
+      cascading_attr :duo_features_enabled, :model_prompt_cache_enabled, :auto_duo_code_review_enabled,
+        :duo_remote_flows_enabled
 
       scope :requiring_dormant_member_review, ->(limit) do
         # look for settings that have not been reviewed in more than
@@ -65,12 +66,29 @@ module EE
 
       attribute :security_policies, default: -> { {} }
       validates :security_policies, json_schema: { filename: "application_setting_security_policies" }
+
       validates :pipeline_execution_policies_per_configuration_limit,
+        numericality: {
+          only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20, allow_nil: true
+        }
+      validates :scan_execution_policies_per_configuration_limit,
+        numericality: {
+          only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20, allow_nil: true
+        }
+      validates :approval_policies_per_configuration_limit,
+        numericality: {
+          only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20, allow_nil: true
+        }
+      validates :vulnerability_management_policies_per_configuration_limit,
         numericality: {
           only_integer: true, greater_than_or_equal_to: 0, less_than_or_equal_to: 20, allow_nil: true
         }
 
       jsonb_accessor :security_policies, pipeline_execution_policies_per_configuration_limit: [:integer, { default: 0 }]
+      jsonb_accessor :security_policies, scan_execution_policies_per_configuration_limit: [:integer, { default: 0 }]
+      jsonb_accessor :security_policies, approval_policies_per_configuration_limit: [:integer, { default: 0 }]
+      jsonb_accessor :security_policies,
+        vulnerability_management_policies_per_configuration_limit: [:integer, { default: 0 }]
 
       before_save :clear_new_user_signups_cap, unless: -> { seat_control_user_cap? }
       before_save :set_prevent_sharing_groups_outside_hierarchy
@@ -140,6 +158,19 @@ module EE
         seat_control_user_cap? && namespace.root?
       end
 
+      def duo_remote_flows_availability
+        duo_remote_flows_enabled
+      end
+
+      def duo_remote_flows_availability=(value)
+        self.duo_remote_flows_enabled = value
+        self.lock_duo_remote_flows_enabled = if value
+                                               false
+                                             else
+                                               true
+                                             end
+      end
+
       def duo_availability
         if duo_features_enabled && !duo_features_enabled_locked?(include_self: true)
           :default_on
@@ -162,6 +193,14 @@ module EE
           self.lock_duo_features_enabled = true
           self.experiment_features_enabled = false
         end
+      end
+
+      def duo_default_on?
+        duo_availability == :default_on
+      end
+
+      def duo_default_off?
+        duo_availability == :default_off
       end
 
       private
@@ -239,6 +278,10 @@ module EE
         duo_core_features_enabled
         duo_features_enabled
         lock_duo_features_enabled
+        lock_duo_remote_flows_enabled
+        auto_duo_code_review_enabled
+        duo_remote_flows_enabled
+        duo_remote_flows_availability
         enterprise_users_extensions_marketplace_opt_in_status
         allow_enterprise_bypass_placeholder_confirmation
         web_based_commit_signing_enabled

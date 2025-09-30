@@ -9,6 +9,7 @@ module VirtualRegistries
           include Gitlab::SQL::Pattern
           include ::UpdateNamespaceStatistics
           include ShaAttribute
+          include CounterAttribute
 
           self.primary_key = %i[upstream_id relative_path status]
 
@@ -28,6 +29,8 @@ module VirtualRegistries
           sha_attribute :file_sha1
           sha_attribute :file_md5
 
+          counter_attribute :downloads_count, touch: :downloaded_at
+
           validates :group, top_level_group: true, presence: true
           validates :relative_path,
             :object_storage_key,
@@ -41,7 +44,7 @@ module VirtualRegistries
           validates :relative_path,
             uniqueness: { scope: [:upstream_id, :status] },
             if: :default?
-          validates :object_storage_key, uniqueness: { scope: :relative_path }
+          validates :object_storage_key, uniqueness: { scope: %i[relative_path group_id] }
           validates :file, presence: true
 
           mount_file_store_uploader ::VirtualRegistries::Cache::EntryUploader
@@ -55,6 +58,7 @@ module VirtualRegistries
           scope :for_group, ->(group) { where(group: group) }
           scope :order_created_desc, -> { reorder(arel_table['created_at'].desc) }
           scope :for_upstream, ->(upstream) { where(upstream:) }
+          scope :requiring_cleanup, ->(n_days_to_keep) { where(downloaded_at: ...(Time.current - n_days_to_keep.days)) }
 
           def self.next_pending_destruction
             pending_destruction.lock('FOR UPDATE SKIP LOCKED').take
@@ -88,9 +92,16 @@ module VirtualRegistries
 
           def stale?
             return true unless upstream
-            return false if upstream.cache_validity_hours == 0
 
-            (upstream_checked_at + upstream.cache_validity_hours.hours).past?
+            validity_hours = if relative_path.end_with?('maven-metadata.xml')
+                               upstream.metadata_cache_validity_hours
+                             else
+                               upstream.cache_validity_hours
+                             end
+
+            return false if validity_hours == 0
+
+            (upstream_checked_at + validity_hours.hours).past?
           end
 
           def mark_as_pending_destruction
@@ -99,6 +110,10 @@ module VirtualRegistries
               relative_path: "#{relative_path}/deleted/#{SecureRandom.uuid}",
               updated_at: Time.current
             )
+          end
+
+          def bump_downloads_count
+            increment_downloads_count(1)
           end
 
           private

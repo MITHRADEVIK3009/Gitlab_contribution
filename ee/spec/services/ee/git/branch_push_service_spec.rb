@@ -144,6 +144,56 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
       end
     end
 
+    context 'with knowledge graph indexing', feature_category: :knowledge_graph do
+      let(:use_duo) { [:addon] }
+
+      before do
+        allow(GitlabSubscriptions::AddOnPurchase).to receive(:for_active_add_ons).and_return(use_duo)
+      end
+
+      it 'schedules IndexingTaskWorker' do
+        expect(::Ai::KnowledgeGraph::IndexingTaskWorker)
+          .to receive(:perform_async).with(project.project_namespace.id, :index_graph_repo)
+
+        branch_push_service.execute
+      end
+
+      context 'when pushing to a non-default branch' do
+        let(:ref) { 'refs/heads/other' }
+
+        it 'does not schedule IndexingTaskWorker' do
+          expect(::Ai::KnowledgeGraph::IndexingTaskWorker)
+            .not_to receive(:perform_async).with(project.project_namespace.id, :index_graph_repo)
+
+          branch_push_service.execute
+        end
+      end
+
+      context 'when zoekt_indexing_enabled flag is disabled' do
+        before do
+          stub_feature_flags(knowledge_graph_indexing: false)
+        end
+
+        it 'does not schedule IndexingTaskWorker' do
+          expect(::Ai::KnowledgeGraph::IndexingTaskWorker)
+            .not_to receive(:perform_async).with(project.project_namespace.id, :index_graph_repo)
+
+          branch_push_service.execute
+        end
+      end
+
+      context 'when duo features are not enabled for the project' do
+        let(:use_duo) { [] }
+
+        it 'does not schedule IndexingTaskWorker' do
+          expect(::Ai::KnowledgeGraph::IndexingTaskWorker)
+            .not_to receive(:perform_async).with(project.project_namespace.id, :index_graph_repo)
+
+          branch_push_service.execute
+        end
+      end
+    end
+
     context 'with external pull requests' do
       it 'runs UpdateExternalPullRequestsWorker' do
         expect(UpdateExternalPullRequestsWorker).to receive(:perform_async).with(project.id, user.id, ref)
@@ -256,6 +306,56 @@ RSpec.describe Git::BranchPushService, feature_category: :source_code_management
         let(:newrev) { Gitlab::Git::SHA1_BLANK_SHA }
 
         it_behaves_like 'does not enqueue the X-Ray worker'
+      end
+    end
+
+    describe 'trigger enqueue_code_embedding_indexing', feature_category: :code_suggestions do
+      shared_examples 'does not trigger enqueue_code_embedding_indexing' do
+        it 'does not schedule a RepositoryIndexWorker' do
+          expect(::Ai::ActiveContext::Code::RepositoryIndexWorker).not_to receive(:perform_async)
+
+          branch_push_service.execute
+        end
+      end
+
+      shared_examples 'does trigger enqueue_code_embedding_indexing' do
+        it 'does schedule a RepositoryIndexWorker' do
+          expect(::Ai::ActiveContext::Code::RepositoryIndexWorker).to receive(:perform_async).with(repository.id)
+
+          branch_push_service.execute
+        end
+      end
+
+      context 'when ff active_context_code_incremental_index_project is disabled' do
+        before do
+          stub_feature_flags(active_context_code_incremental_index_project: false)
+        end
+
+        it_behaves_like 'does not trigger enqueue_code_embedding_indexing'
+      end
+
+      context 'when pushing to a non-default branch' do
+        let(:ref) { 'refs/heads/other' }
+
+        it_behaves_like 'does not trigger enqueue_code_embedding_indexing'
+      end
+
+      context 'when there is no Ai::ActiveContext::Code::Repository' do
+        it_behaves_like 'does not trigger enqueue_code_embedding_indexing'
+      end
+
+      context 'with a code repository' do
+        let_it_be(:repository) { create(:ai_active_context_code_repository, state: :ready, project: project) }
+
+        it_behaves_like 'does trigger enqueue_code_embedding_indexing'
+
+        context 'when the Ai::ActiveContext::Code::Repository is not ready' do
+          before do
+            repository.update!(state: :pending)
+          end
+
+          it_behaves_like 'does not trigger enqueue_code_embedding_indexing'
+        end
       end
     end
 

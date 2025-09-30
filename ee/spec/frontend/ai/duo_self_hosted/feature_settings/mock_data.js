@@ -1,40 +1,56 @@
 export const mockSelfHostedModels = [
   {
-    id: 1,
+    id: 'gid://gitlab/Ai::SelfHostedModel/1',
     name: 'Model 1',
     model: 'mistral',
     modelDisplayName: 'Mistral',
     releaseState: 'GA',
   },
   {
-    id: 2,
+    id: 'gid://gitlab/Ai::SelfHostedModel/2',
     name: 'Model 2',
     model: 'codellama',
     modelDisplayName: 'Code Llama',
     releaseState: 'BETA',
   },
   {
-    id: 3,
+    id: 'gid://gitlab/Ai::SelfHostedModel/3',
     name: 'Model 3',
     model: 'codegemma',
     modelDisplayName: 'CodeGemma',
     releaseState: 'BETA',
   },
   {
-    id: 4,
+    id: 'gid://gitlab/Ai::SelfHostedModel/4',
     name: 'Model 4',
     model: 'gpt',
     modelDisplayName: 'GPT',
     releaseState: 'GA',
   },
   {
-    id: 5,
+    id: 'gid://gitlab/Ai::SelfHostedModel/5',
     name: 'Model 5',
     model: 'claude_3',
-    modelDisplayName: 'Claude 3',
+    modelDisplayName: 'Claude',
     releaseState: 'GA',
   },
 ];
+
+export const mockGitlabManagedModels = [
+  {
+    name: 'Claude Sonnet 4.0 - Anthropic',
+    ref: 'claude_sonnet_4_20250514',
+  },
+  {
+    name: 'Claude Sonnet 3.7 - Vertex',
+    ref: 'claude_sonnet_3_7_20250219_vertex',
+  },
+];
+
+export const mockDefaultGitlabModel = {
+  name: 'Claude Sonnet 4.0 - Anthropic',
+  ref: 'claude_sonnet_4_20250514',
+};
 
 export const mockCodeSuggestionsFeatureSettings = [
   {
@@ -45,6 +61,9 @@ export const mockCodeSuggestionsFeatureSettings = [
     provider: 'vendored',
     selfHostedModel: null,
     validModels: { nodes: mockSelfHostedModels },
+    gitlabModel: null,
+    defaultGitlabModel: null,
+    validGitlabModels: { nodes: [] },
   },
   {
     feature: 'code_completions',
@@ -54,6 +73,9 @@ export const mockCodeSuggestionsFeatureSettings = [
     provider: 'disabled',
     selfHostedModel: null,
     validModels: { nodes: mockSelfHostedModels },
+    gitlabModel: null,
+    defaultGitlabModel: null,
+    validGitlabModels: { nodes: [] },
   },
 ];
 
@@ -65,10 +87,13 @@ export const mockDuoChatFeatureSettings = [
     releaseState: 'EXPERIMENT',
     provider: 'self_hosted',
     selfHostedModel: {
-      id: 1,
+      id: 'gid://gitlab/Ai::SelfHostedModel/1',
       releaseState: 'GA',
     },
     validModels: { nodes: mockSelfHostedModels },
+    gitlabModel: null,
+    defaultGitlabModel: null,
+    validGitlabModels: { nodes: [] },
   },
   {
     feature: 'duo_chat',
@@ -77,10 +102,13 @@ export const mockDuoChatFeatureSettings = [
     releaseState: 'GA',
     provider: 'self_hosted',
     selfHostedModel: {
-      id: 1,
+      id: 'gid://gitlab/Ai::SelfHostedModel/1',
       releaseState: 'GA',
     },
     validModels: { nodes: mockSelfHostedModels },
+    gitlabModel: null,
+    defaultGitlabModel: null,
+    validGitlabModels: { nodes: [] },
   },
   {
     feature: 'duo_chat_explain_code',
@@ -89,39 +117,99 @@ export const mockDuoChatFeatureSettings = [
     releaseState: 'BETA',
     provider: 'self_hosted',
     selfHostedModel: {
-      id: 1,
+      id: 'gid://gitlab/Ai::SelfHostedModel/1',
       releaseState: 'GA',
     },
     validModels: { nodes: mockSelfHostedModels },
+    gitlabModel: null,
+    defaultGitlabModel: null,
+    validGitlabModels: { nodes: [] },
+  },
+];
+
+export const mockMergeRequestFeatureSettings = [
+  {
+    feature: 'summarize_review',
+    title: 'Code Review Summary',
+    mainFeature: 'GitLab Duo for merge requests',
+    releaseState: 'BETA',
+    provider: 'disabled',
+    selfHostedModel: null,
+    validModels: { nodes: mockSelfHostedModels },
+    gitlabModel: null,
+    defaultGitlabModel: null,
+    validGitlabModels: { nodes: [] },
+  },
+  {
+    feature: 'generate_commit_message',
+    title: 'Merge Commit Message Generation',
+    mainFeature: 'GitLab Duo for merge requests',
+    releaseState: 'BETA',
+    provider: 'self_hosted',
+    selfHostedModel: {
+      id: 'gid://gitlab/Ai::SelfHostedModel/1',
+      releaseState: 'GA',
+    },
+    validModels: { nodes: mockSelfHostedModels },
+    gitlabModel: null,
+    defaultGitlabModel: null,
+    validGitlabModels: { nodes: [] },
+  },
+];
+
+export const mockIssueFeatureSettings = [
+  {
+    feature: 'duo_chat_summarize_comments',
+    title: 'Discussion Summary',
+    mainFeature: 'GitLab Duo for issues',
+    releaseState: 'BETA',
+    provider: 'disabled',
+    selfHostedModel: null,
+    validModels: { nodes: mockSelfHostedModels },
+    gitlabModel: null,
+    defaultGitlabModel: null,
+    validGitlabModels: { nodes: [] },
+  },
+];
+
+export const mockDuoAgentPlatformFeatureSettings = [
+  {
+    feature: 'duo_agent_platform',
+    title: 'GitLab Duo Agent Platform - all agents',
+    mainFeature: 'GitLab Duo Agent Platform',
+    releaseState: 'EXPERIMENT',
+    provider: 'self_hosted',
+    selfHostedModel: {
+      id: 'gid://gitlab/Ai::SelfHostedModel/1',
+      releaseState: 'GA',
+    },
+    validModels: { nodes: mockSelfHostedModels },
+    gitlabModel: null,
+    defaultGitlabModel: null,
+    validGitlabModels: { nodes: [] },
   },
 ];
 
 export const mockOtherDuoFeaturesSettings = [
   {
-    feature: 'summarize_review',
-    title: 'Summarize Review',
-    mainFeature: 'Other GitLab Duo features',
-    releaseState: 'EXPERIMENT',
-    provider: 'self_hosted',
-    selfHostedModel: null,
-    validModels: { nodes: mockSelfHostedModels },
-  },
-  {
-    feature: 'generate_commit_message',
-    title: 'Generate Commit Message',
+    feature: 'glab_ask_git_command',
+    title: 'GitLab Duo for CLI',
     mainFeature: 'Other GitLab Duo features',
     releaseState: 'BETA',
-    provider: 'self_hosted',
-    selfHostedModel: {
-      id: 1,
-      releaseState: 'GA',
-    },
+    provider: 'disabled',
+    selfHostedModel: null,
     validModels: { nodes: mockSelfHostedModels },
+    gitlabModel: null,
+    defaultGitlabModel: null,
+    validGitlabModels: { nodes: [] },
   },
 ];
 
 export const mockAiFeatureSettings = [
   ...mockCodeSuggestionsFeatureSettings,
   ...mockDuoChatFeatureSettings,
+  ...mockMergeRequestFeatureSettings,
+  ...mockIssueFeatureSettings,
+  ...mockDuoAgentPlatformFeatureSettings,
   ...mockOtherDuoFeaturesSettings,
 ];

@@ -49,11 +49,20 @@ namespace :admin do
   namespace :gitlab_duo do
     resources :seat_utilization, only: [:index]
     resources :configuration, only: [:index]
+    resources :self_hosted, only: [:index]
+
+    scope :usage do
+      get '/', action: :index, controller: 'usage', as: :usage
+      resources :users, only: [:show], controller: 'usage/users', param: :user_id, as: :usage_users
+    end
+
+    get 'self_hosted(/*vueroute)', to: 'self_hosted#index'
   end
   get '/code_suggestions', to: redirect('admin/gitlab_duo/seat_utilization')
 
   namespace :ai do
-    get 'duo_self_hosted(/*vueroute)', to: 'duo_self_hosted#index', as: :duo_self_hosted
+    ## Support redirection until next major release https://docs.gitlab.com/development/routing/#changing-existing-routes
+    get 'duo_self_hosted(/*vueroute)', to: redirect('admin/gitlab_duo/self_hosted', status: 301)
     post 'duo_self_hosted/toggle_beta_models', to: 'terms_and_conditions#toggle_beta_models'
 
     resources :duo_workflow_settings, only: [:create] do
@@ -76,6 +85,7 @@ namespace :admin do
     get :advanced_search, to: redirect('admin/application_settings/search')
     get :geo, to: "geo/settings#show"
     put :update_microsoft_application
+    put :update_duo_agent_platform
 
     resource :scim_oauth, only: [:create], controller: :scim_oauth, module: 'application_settings'
 
@@ -121,4 +131,10 @@ namespace :admin do
   end
 
   resources :targeted_messages, only: [:index, :new, :create, :edit, :update]
+
+  resource :data_management do
+    get '/', to: 'data_management#index'
+    get '/:model_name', to: 'data_management#index'
+    get '/:model_name/:id', to: 'data_management#show'
+  end
 end

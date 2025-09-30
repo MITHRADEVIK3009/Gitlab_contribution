@@ -33,14 +33,12 @@ Vue.use(VueApollo);
 jest.mock('~/sentry/sentry_browser_wrapper');
 
 describe('Add On Eligible User List', () => {
-  let enableAddOnUsersFiltering = false;
-  let enableAddOnUsersPagesizeSelection = false;
   let wrapper;
 
   const fullPath = 'namespace/full-path';
   const duoProAddOnPurchaseId = 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/1';
   const duoEnterpriseAddOnPurchaseId = 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/2';
-  const duoTier = DUO_PRO;
+  const activeDuoTier = DUO_PRO;
   const error = new Error('Error');
 
   const defaultPaginationParams = {
@@ -109,15 +107,11 @@ describe('Add On Eligible User List', () => {
       ),
       propsData: {
         addOnPurchaseId: duoProAddOnPurchaseId,
-        duoTier,
+        activeDuoTier,
         ...props,
       },
       provide: {
         fullPath,
-        glFeatures: {
-          enableAddOnUsersFiltering,
-          enableAddOnUsersPagesizeSelection,
-        },
         addDuoProHref: 'http://customers.gitlab.com/namespaces/0/duo_pro_seats',
         groupId: 1,
         subscriptionName: null,
@@ -142,7 +136,7 @@ describe('Add On Eligible User List', () => {
         mockPaginatedAddOnEligibleUsers.data.namespace.addOnEligibleUsers;
       const expectedProps = {
         addOnPurchaseId: duoProAddOnPurchaseId,
-        duoTier,
+        activeDuoTier,
         isLoading: false,
         pageInfo,
         pageSize: DEFAULT_PER_PAGE,
@@ -160,7 +154,7 @@ describe('Add On Eligible User List', () => {
     describe('with Duo Enterprise add-on tier', () => {
       beforeEach(() => {
         return createComponent({
-          props: { duoTier: DUO_ENTERPRISE, addOnPurchaseId: duoEnterpriseAddOnPurchaseId },
+          props: { activeDuoTier: DUO_ENTERPRISE, addOnPurchaseId: duoEnterpriseAddOnPurchaseId },
         });
       });
 
@@ -169,10 +163,6 @@ describe('Add On Eligible User List', () => {
           defaultDuoEnterpriseQueryVariables,
         );
       });
-    });
-
-    it('passes the correct sort options to <search-and-sort-bar>', () => {
-      expect(findSearchAndSortBar().props('sortOptions')).toStrictEqual([]);
     });
 
     it('does not the membership type badge', () => {
@@ -190,32 +180,25 @@ describe('Add On Eligible User List', () => {
       });
     });
 
-    describe('when enableAddOnUsersFiltering is enabled', () => {
-      beforeEach(() => {
-        enableAddOnUsersFiltering = true;
-        return createComponent();
-      });
+    it('passes the correct sort options to <search-and-sort-bar>', () => {
+      expect(findSearchAndSortBar().props('sortOptions')).toStrictEqual(SORT_OPTIONS);
+    });
 
-      it('passes the correct sort options to <search-and-sort-bar>', () => {
-        expect(findSearchAndSortBar().props('sortOptions')).toStrictEqual(SORT_OPTIONS);
-      });
-
-      it('passes the correct tokens to <search-and-sort-bar>', () => {
-        expect(findSearchAndSortBar().props('tokens')).toStrictEqual([
-          {
-            options: [
-              { value: 'true', title: 'Yes' },
-              { value: 'false', title: 'No' },
-            ],
-            icon: 'user',
-            operators: OPERATORS_IS,
-            title: TOKEN_TITLE_ASSIGNED_SEAT,
-            token: BaseToken,
-            type: TOKEN_TYPE_ASSIGNED_SEAT,
-            unique: true,
-          },
-        ]);
-      });
+    it('passes the correct tokens to <search-and-sort-bar>', () => {
+      expect(findSearchAndSortBar().props('tokens')).toStrictEqual([
+        {
+          options: [
+            { value: 'true', title: 'Yes' },
+            { value: 'false', title: 'No' },
+          ],
+          icon: 'user',
+          operators: OPERATORS_IS,
+          title: TOKEN_TITLE_ASSIGNED_SEAT,
+          token: BaseToken,
+          type: TOKEN_TYPE_ASSIGNED_SEAT,
+          unique: true,
+        },
+      ]);
     });
 
     describe('when there is an error fetching add on eligible users', () => {
@@ -321,7 +304,6 @@ describe('Add On Eligible User List', () => {
 
   describe('with page size selection', () => {
     beforeEach(() => {
-      enableAddOnUsersPagesizeSelection = true;
       return createComponent();
     });
 

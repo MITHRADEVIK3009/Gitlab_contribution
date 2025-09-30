@@ -30,7 +30,7 @@ RSpec.describe Authn::SyncScimGroupMembersWorker, feature_category: :system_acce
   end
 
   it_behaves_like 'an idempotent worker' do
-    let(:job_args) { [scim_group_uid, user1.id, 'add'] }
+    let(:job_args) { [scim_group_uid, [user1.id], 'add'] }
   end
 
   describe '#perform' do
@@ -53,7 +53,7 @@ RSpec.describe Authn::SyncScimGroupMembersWorker, feature_category: :system_acce
       end
 
       context 'with multiple group links having different access levels' do
-        before do
+        let_it_be(:maintainer_link) do
           create(:saml_group_link,
             group: group,
             saml_group_name: 'engineering-leads',
@@ -61,11 +61,14 @@ RSpec.describe Authn::SyncScimGroupMembersWorker, feature_category: :system_acce
             access_level: Gitlab::Access::MAINTAINER)
         end
 
-        it 'adds users with the highest access level' do
+        it 'adds users with the highest access level from available links' do
+          expect(SamlGroupLink.by_scim_group_uid(scim_group_uid).map(&:access_level))
+            .to contain_exactly(Gitlab::Access::DEVELOPER, Gitlab::Access::DEVELOPER, Gitlab::Access::MAINTAINER)
+
           worker.perform(scim_group_uid, [user1.id], 'add')
 
           member = group.members.find_by(user_id: user1.id)
-          expect(member.access_level).to eq(Gitlab::Access::MAINTAINER)
+          expect(member.access_level).to eq(maintainer_link.access_level)
         end
       end
 
@@ -93,7 +96,7 @@ RSpec.describe Authn::SyncScimGroupMembersWorker, feature_category: :system_acce
         end
 
         context 'when another group link with higher access exists' do
-          before do
+          let_it_be(:higher_access_link) do
             create(:saml_group_link,
               group: group,
               saml_group_name: 'engineering-leads',
@@ -101,19 +104,116 @@ RSpec.describe Authn::SyncScimGroupMembersWorker, feature_category: :system_acce
               access_level: Gitlab::Access::MAINTAINER)
           end
 
-          it 'upgrades existing lower access level' do
+          it 'upgrades existing lower access level to match the higher access link' do
+            expect(higher_access_link.access_level).to eq(Gitlab::Access::MAINTAINER)
+
             worker.perform(scim_group_uid, [user1.id], 'add')
 
             member = group.members.find_by(user_id: user1.id)
-            expect(member.access_level).to eq(Gitlab::Access::MAINTAINER)
+            expect(member.access_level).to eq(higher_access_link.access_level)
           end
         end
       end
 
-      context 'with non-existent user IDs' do
-        it 'handles non-existent user IDs' do
-          expect { worker.perform(scim_group_uid, [non_existing_record_id], 'add') }
-            .not_to change { [group.members.count, another_group.members.count] }
+      context 'with BSO (Block Seat Overages) enabled' do
+        before do
+          stub_feature_flags(bso_minimal_access_fallback: true)
+          stub_licensed_features(minimal_access_role: true)
+        end
+
+        subject(:execute_worker) { worker.perform(scim_group_uid, [user1.id], 'add') }
+
+        context 'without available seats' do
+          before do
+            allow(GitlabSubscriptions::MemberManagement::BlockSeatOverages)
+              .to receive_messages(
+                block_seat_overages?: true,
+                seats_available_for?: false
+              )
+          end
+
+          it 'adds users with MINIMAL_ACCESS instead of the desired access level' do
+            execute_worker
+
+            member = group.all_group_members.find_by(user_id: user1.id)
+            expect(member.access_level).to eq(Gitlab::Access::MINIMAL_ACCESS)
+          end
+
+          it 'applies BSO adjustment to all groups linked to the SCIM group' do
+            execute_worker
+
+            group_member = group.all_group_members.find_by(user_id: user1.id)
+            another_group_member = another_group.all_group_members.find_by(user_id: user1.id)
+
+            expect(group_member.access_level).to eq(Gitlab::Access::MINIMAL_ACCESS)
+            expect(another_group_member.access_level).to eq(Gitlab::Access::MINIMAL_ACCESS)
+          end
+
+          it 'logs BSO adjustment when access level is downgraded' do
+            expect(Gitlab::AppLogger).to receive(:info).with(
+              hash_including(
+                message: 'SCIM group membership access level adjusted due to BSO seat limits',
+                scim_group_uid: scim_group_uid,
+                user_id: user1.id,
+                desired_access_level: Gitlab::Access::DEVELOPER,
+                effective_access_level: Gitlab::Access::MINIMAL_ACCESS
+              )
+            ).twice # Once for each group linked to the same SCIM group UID
+
+            execute_worker
+          end
+        end
+
+        context 'with available seats' do
+          before do
+            allow(GitlabSubscriptions::MemberManagement::BlockSeatOverages)
+              .to receive_messages(
+                block_seat_overages?: true,
+                seats_available_for?: true
+              )
+          end
+
+          it 'adds users with the original desired access level' do
+            execute_worker
+
+            member = group.members.find_by(user_id: user1.id)
+            expect(member.access_level).to eq(Gitlab::Access::DEVELOPER)
+          end
+
+          it 'does not log BSO adjustment' do
+            expect(Gitlab::AppLogger).not_to receive(:info).with(
+              hash_including(message: 'SCIM group membership access level adjusted due to BSO seat limits')
+            )
+
+            execute_worker
+          end
+        end
+
+        context 'when feature flag is disabled' do
+          before do
+            stub_feature_flags(bso_minimal_access_fallback: false)
+          end
+
+          it 'adds users with the original access level (bypasses BSO)' do
+            execute_worker
+
+            member = group.members.find_by(user_id: user1.id)
+            expect(member.access_level).to eq(Gitlab::Access::DEVELOPER)
+          end
+        end
+
+        context 'when BSO is not enabled' do
+          before do
+            allow(GitlabSubscriptions::MemberManagement::BlockSeatOverages)
+              .to receive(:block_seat_overages?).and_return(false)
+          end
+
+          it 'adds users with the original access level' do
+            execute_worker
+
+            member = group.members.find_by(user_id: user1.id)
+            expect(member.access_level).to eq(Gitlab::Access::DEVELOPER)
+          end
         end
       end
     end
@@ -164,6 +264,137 @@ RSpec.describe Authn::SyncScimGroupMembersWorker, feature_category: :system_acce
       end
     end
 
+    context 'with replace operation' do
+      let_it_be(:user3) { create(:user) }
+
+      before do
+        create(:scim_group_membership, user: user1, scim_group_uid: scim_group_uid)
+        create(:scim_group_membership, user: user2, scim_group_uid: scim_group_uid)
+
+        group.add_member(user1, Gitlab::Access::DEVELOPER)
+        group.add_member(user2, Gitlab::Access::DEVELOPER)
+      end
+
+      it 'replaces all members (removes user1, keeps user2, adds user3)' do
+        worker.perform(scim_group_uid, [user2.id, user3.id], 'replace')
+
+        expect(Authn::ScimGroupMembership.by_scim_group_uid(scim_group_uid).map(&:user_id))
+          .to match_array([user2.id, user3.id])
+
+        group.reload
+        group_users = group.users
+
+        expect(group_users.include?(user1)).to be_falsey
+        expect(group_users.include?(user2)).to be_truthy
+        expect(group_users.include?(user3)).to be_truthy
+      end
+
+      context 'when user being removed belongs to multiple SCIM groups' do
+        let_it_be(:another_scim_group_uid) { SecureRandom.uuid }
+        let_it_be(:another_group_for_replace) { create(:group) }
+        let_it_be(:another_group_link_for_replace) do
+          create(:saml_group_link, group: another_group_for_replace, scim_group_uid: another_scim_group_uid)
+        end
+
+        before do
+          create(:scim_group_membership, user: user1, scim_group_uid: another_scim_group_uid)
+          another_group_for_replace.add_member(user1, Gitlab::Access::DEVELOPER)
+
+          sync_service_double = instance_double(Groups::SyncService)
+          allow(Groups::SyncService).to receive(:new).and_return(sync_service_double)
+          allow(sync_service_double).to receive(:execute)
+        end
+
+        it 'preserves group membership for users who belong to other SCIM groups' do
+          worker.perform(scim_group_uid, [user3.id], 'replace')
+
+          expect(Groups::SyncService).to have_received(:new).with(
+            group,
+            user1,
+            hash_including(
+              group_links: [another_group_link_for_replace],
+              manage_group_ids: [group.id]
+            )
+          )
+
+          expect(Groups::SyncService).to have_received(:new).with(
+            group,
+            user2,
+            hash_including(
+              group_links: [],
+              manage_group_ids: [group.id]
+            )
+          )
+
+          expect(Authn::ScimGroupMembership.by_scim_group_uid(scim_group_uid).map(&:user_id))
+            .to contain_exactly(user3.id)
+        end
+      end
+
+      context 'with empty target list' do
+        it 'removes all members' do
+          worker.perform(scim_group_uid, [], 'replace')
+
+          expect(Authn::ScimGroupMembership.by_scim_group_uid(scim_group_uid)).to be_empty
+
+          group.reload
+          expect(group.users.include?(user1)).to be_falsey
+          expect(group.users.include?(user2)).to be_falsey
+        end
+      end
+
+      context 'with multiple users having different SCIM group memberships' do
+        let_it_be(:user4) { create(:user) }
+        let_it_be(:user5) { create(:user) }
+        let_it_be(:scim_group_uid_2) { SecureRandom.uuid }
+        let_it_be(:scim_group_uid_3) { SecureRandom.uuid }
+
+        before do
+          create(:scim_group_membership, user: user1, scim_group_uid: scim_group_uid_2)
+          create(:scim_group_membership, user: user4, scim_group_uid: scim_group_uid)
+          create(:scim_group_membership, user: user4, scim_group_uid: scim_group_uid_3)
+          create(:scim_group_membership, user: user5, scim_group_uid: scim_group_uid)
+
+          group.add_member(user4, Gitlab::Access::DEVELOPER)
+          group.add_member(user5, Gitlab::Access::DEVELOPER)
+
+          create(:saml_group_link, group: group, scim_group_uid: scim_group_uid_2)
+          create(:saml_group_link, group: group, scim_group_uid: scim_group_uid_3)
+
+          sync_service_double = instance_double(Groups::SyncService)
+          allow(Groups::SyncService).to receive(:new).and_return(sync_service_double)
+          allow(sync_service_double).to receive(:execute)
+        end
+
+        it 'handles multiple users with batched queries' do
+          worker.perform(scim_group_uid, [user3.id], 'replace')
+
+          expect(Groups::SyncService).to have_received(:new).with(
+            group,
+            user4,
+            hash_including(
+              group_links: array_including(
+                have_attributes(scim_group_uid: scim_group_uid_3)
+              ),
+              manage_group_ids: [group.id]
+            )
+          )
+
+          expect(Groups::SyncService).to have_received(:new).with(
+            group,
+            user5,
+            hash_including(
+              group_links: [],
+              manage_group_ids: [group.id]
+            )
+          )
+
+          expect(Authn::ScimGroupMembership.by_scim_group_uid(scim_group_uid).map(&:user_id))
+            .to contain_exactly(user3.id)
+        end
+      end
+    end
+
     context 'with empty arrays' do
       it 'handles empty user IDs' do
         expect { worker.perform(scim_group_uid, [], 'add') }
@@ -180,6 +411,16 @@ RSpec.describe Authn::SyncScimGroupMembersWorker, feature_category: :system_acce
       it 'does nothing for nil operation type' do
         expect { worker.perform(scim_group_uid, user_ids, nil) }
           .not_to change { [group.members.count, another_group.members.count] }
+      end
+
+      it 'logs a warning for unsupported operation types' do
+        expect(Gitlab::AppLogger).to receive(:warn).with(
+          message: 'Unsupported SCIM group membership operation',
+          operation_type: 'invalid_op',
+          scim_group_uid: scim_group_uid
+        )
+
+        worker.perform(scim_group_uid, user_ids, 'invalid_op')
       end
     end
   end

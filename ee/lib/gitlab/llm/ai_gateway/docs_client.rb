@@ -34,8 +34,8 @@ module Gitlab
           timeout = options.delete(:timeout) || DEFAULT_TIMEOUT
 
           response = Gitlab::HTTP.post(
-            "#{Gitlab::AiGateway.url}/v1/search/gitlab-docs",
-            headers: Gitlab::AiGateway.headers(user: user, service: service),
+            "#{base_url}/v1/search/gitlab-docs",
+            headers: Gitlab::AiGateway.headers(user: user, unit_primitive_name: :duo_chat, ai_feature_name: :duo_chat),
             body: request_body(query: query).to_json,
             timeout: timeout,
             allow_local_requests: true
@@ -50,13 +50,13 @@ module Gitlab
           response
         end
 
-        def service
-          chat_feature_setting = ::Ai::FeatureSetting.find_by_feature(:duo_chat)
-          feature_name = chat_feature_setting&.self_hosted? ? :self_hosted_models : :duo_chat
-
-          ::CloudConnector::AvailableServices.find_by_name(feature_name)
+        def base_url
+          feature_setting&.base_url || Gitlab::AiGateway.url
         end
-        strong_memoize_attr :service
+
+        def feature_setting
+          ::Ai::FeatureSetting.find_by_feature(:duo_chat)
+        end
 
         def request_body(query:)
           {

@@ -424,6 +424,61 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
           end
         end
 
+        context 'with custom role approvers' do
+          let_it_be(:guest_role_admin_mr) { create(:member_role, :guest, :admin_merge_request, namespace: nil) }
+          let!(:guest_with_role) do
+            if container.is_a?(Group)
+              create(:group_member, :guest, source: container, member_role: guest_role_admin_mr).user
+            else
+              create(:project_member, :guest, source: container, member_role: guest_role_admin_mr).user
+            end
+          end
+
+          let(:action) do
+            {
+              type: 'require_approval',
+              role_approvers: [guest_role_admin_mr.id]
+            }
+          end
+
+          before do
+            stub_licensed_features(custom_roles: true)
+          end
+
+          context 'with exceeding approvals_required' do
+            before do
+              skip if container.is_a?(Group)
+
+              action[:approvals_required] = 2
+            end
+
+            it_behaves_like 'fails validation'
+          end
+
+          context 'with sufficient approvals_required' do
+            before do
+              action[:approvals_required] = 1
+            end
+
+            it_behaves_like 'passes validation'
+          end
+
+          context 'with sufficient approvals_required through membership inheritance' do
+            before do
+              skip if container.is_a?(Group)
+              container.update!(group: parent_group)
+              action[:approvals_required] = 1
+            end
+
+            let(:parent_group) { create(:group) }
+            let!(:guest_with_role) do
+              create(:group_member, :guest, source: parent_group, member_role: guest_role_admin_mr).user
+            end
+
+            it_behaves_like 'passes validation'
+          end
+        end
+
         context 'with compound approvals' do
           let(:group) { create(:group) }
           let(:other_user) { create(:user) }
@@ -618,6 +673,117 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
             end
           end
         end
+      end
+    end
+
+    shared_examples 'checks if security_report_time_window is valid' do
+      context "when policy_type is approval_policy" do
+        let(:policy_type) { 'approval_policy' }
+
+        before do
+          stub_feature_flags(approval_policy_time_window: true)
+        end
+
+        context 'when security_report_time_window is not provided' do
+          it { expect(result[:status]).to eq(:success) }
+        end
+
+        context 'when security_report_time_window is provided' do
+          let(:policy) do
+            {
+              type: policy_type,
+              name: name,
+              enabled: enabled,
+              rules: rules,
+              policy_tuning: {
+                security_report_time_window: security_report_time_window
+              }
+            }
+          end
+
+          context 'when security_report_time_window is valid' do
+            where(:security_report_time_window, :status) do
+              1      | :success
+              60     | :success
+              1440   | :success
+              10080  | :success
+            end
+
+            with_them do
+              it { expect(result[:status]).to eq(status) }
+            end
+          end
+
+          context 'when security_report_time_window is invalid' do
+            where(:security_report_time_window, :status) do
+              0      | :error
+              -1     | :error
+              10081  | :error
+              20000  | :error
+            end
+
+            with_them do
+              it { expect(result[:status]).to eq(status) }
+              it { expect(result[:message]).to eq('Invalid policy') }
+              it { expect(result[:details]).to match_array(['Invalid security report time window']) }
+
+              it_behaves_like 'sets validation errors', field: :security_report_time_window, message: 'Invalid security report time window'
+            end
+          end
+
+          context 'when security_report_time_window is nil' do
+            let(:security_report_time_window) { nil }
+
+            it { expect(result[:status]).to eq(:success) }
+          end
+
+          context 'when security_report_time_window is empty string' do
+            let(:security_report_time_window) { '' }
+
+            it { expect(result[:status]).to eq(:success) }
+          end
+        end
+
+        context 'when feature flag is disabled' do
+          before do
+            stub_feature_flags(approval_policy_time_window: false)
+          end
+
+          let(:policy) do
+            {
+              type: policy_type,
+              name: name,
+              enabled: enabled,
+              rules: rules,
+              policy_tuning: {
+                security_report_time_window: 0
+              }
+            }
+          end
+
+          it { expect(result[:status]).to eq(:success) }
+        end
+      end
+
+      context "when policy_type is not approval_policy" do
+        let(:policy_type) { 'scan_execution_policy' }
+        let(:policy) do
+          {
+            type: policy_type,
+            name: name,
+            enabled: enabled,
+            rules: rules,
+            policy_tuning: {
+              security_report_time_window: 0
+            }
+          }
+        end
+
+        before do
+          stub_feature_flags(approval_policy_time_window: true)
+        end
+
+        it { expect(result[:status]).to eq(:success) }
       end
     end
 
@@ -824,6 +990,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
       it_behaves_like 'checks if branches are provided in rule'
       it_behaves_like 'checks if timezone is valid'
       it_behaves_like 'checks if vulnerability_age is valid'
+      it_behaves_like 'checks if security_report_time_window is valid'
       it_behaves_like 'checks if cadence is valid'
       it_behaves_like 'checks scan execution policy action limit'
       it_behaves_like 'checks scan execution policy schedule limit'
@@ -883,6 +1050,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
         it_behaves_like 'checks if timezone is valid'
         it_behaves_like 'checks if cadence is valid'
         it_behaves_like 'checks if vulnerability_age is valid'
+        it_behaves_like 'checks if security_report_time_window is valid'
         it_behaves_like 'checks scan execution policy action limit'
         it_behaves_like 'checks scan execution policy schedule limit'
         it_behaves_like 'checks pipeline execution schedule policy schedule limit'
@@ -918,6 +1086,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
         it_behaves_like 'checks if timezone is valid'
         it_behaves_like 'checks if cadence is valid'
         it_behaves_like 'checks if vulnerability_age is valid'
+        it_behaves_like 'checks if security_report_time_window is valid'
         it_behaves_like 'checks if branches exist for the provided branch_type' do
           where(:policy_type, :branch_type, :status, :expected_error_message) do
             :scan_execution_policy | 'all' | :success | nil
@@ -984,6 +1153,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
       it_behaves_like 'checks if timezone is valid'
       it_behaves_like 'checks if cadence is valid'
       it_behaves_like 'checks if vulnerability_age is valid'
+      it_behaves_like 'checks if security_report_time_window is valid'
       it_behaves_like 'checks scan execution policy action limit'
       it_behaves_like 'checks scan execution policy schedule limit'
       it_behaves_like 'checks pipeline execution schedule policy schedule limit'
@@ -1042,6 +1212,146 @@ RSpec.describe Security::SecurityOrchestrationPolicies::ValidatePolicyService, f
           end
 
           it_behaves_like 'sets validation errors', field: :compliance_frameworks, message: 'Invalid Compliance Framework ID(s)'
+        end
+
+        context 'with CSP namespace functionality' do
+          include Security::PolicyCspHelpers
+
+          let(:container) { create(:group) }
+          let_it_be(:csp_group) { create(:group) }
+          let_it_be(:csp_framework_1) { create(:compliance_framework, namespace: csp_group) }
+          let_it_be(:csp_framework_2) { create(:compliance_framework, namespace: csp_group, name: 'CSP SOX') }
+
+          let_it_be(:invalid_group) { create(:group) }
+          let_it_be(:invalid_framework) { create(:compliance_framework, namespace: invalid_group) }
+
+          let!(:framework_1) { create(:compliance_framework, namespace: container.root_ancestor) }
+          let!(:framework_2) { create(:compliance_framework, namespace: container.root_ancestor, name: 'SOX') }
+
+          before do
+            stub_csp_group(csp_group)
+          end
+
+          context 'when include_csp_frameworks feature flag is disabled' do
+            before do
+              stub_feature_flags(include_csp_frameworks: false)
+            end
+
+            context 'when using framework IDs that exist in CSP namespace' do
+              let(:policy_scope) do
+                {
+                  compliance_frameworks: [
+                    { id: csp_framework_1.id }
+                  ]
+                }
+              end
+
+              it { expect(result[:status]).to eq(:error) }
+
+              it_behaves_like 'sets validation errors', field: :compliance_frameworks, message: 'Invalid Compliance Framework ID(s)'
+            end
+          end
+
+          context 'when CSP namespace is nil' do
+            before do
+              stub_csp_group(nil)
+            end
+
+            context 'when using framework IDs that do not exist in current namespace' do
+              let(:policy_scope) do
+                {
+                  compliance_frameworks: [
+                    { id: invalid_framework.id }
+                  ]
+                }
+              end
+
+              it { expect(result[:status]).to eq(:error) }
+
+              it_behaves_like 'sets validation errors', field: :compliance_frameworks, message: 'Invalid Compliance Framework ID(s)'
+            end
+          end
+
+          context 'when CSP namespace is the same' do
+            before do
+              stub_csp_group(container.root_ancestor)
+            end
+
+            context 'when using valid framework IDs' do
+              it { expect(result[:status]).to eq(:success) }
+            end
+          end
+
+          context 'when CSP namespace is different from current namespace' do
+            context 'when CSP namespace has no compliance frameworks' do
+              let(:empty_csp_group) { create(:group) }
+
+              before do
+                stub_csp_group(empty_csp_group)
+              end
+
+              context 'when using framework IDs that only exist in current namespace' do
+                it { expect(result[:status]).to eq(:success) }
+              end
+
+              context 'when using invalid framework IDs' do
+                let(:policy_scope) do
+                  {
+                    compliance_frameworks: [
+                      { id: invalid_framework.id }
+                    ]
+                  }
+                end
+
+                it { expect(result[:status]).to eq(:error) }
+
+                it_behaves_like 'sets validation errors', field: :compliance_frameworks, message: 'Invalid Compliance Framework ID(s)'
+              end
+            end
+
+            context 'when CSP namespace has compliance frameworks' do
+              context 'when using framework IDs that exist only in CSP namespace' do
+                let(:policy_scope) do
+                  {
+                    compliance_frameworks: [
+                      { id: csp_framework_1.id }
+                    ]
+                  }
+                end
+
+                it { expect(result[:status]).to eq(:success) }
+              end
+
+              context 'when using framework IDs from both namespaces' do
+                let(:policy_scope) do
+                  {
+                    compliance_frameworks: [
+                      { id: framework_1.id },
+                      { id: csp_framework_1.id }
+                    ]
+                  }
+                end
+
+                it { expect(result[:status]).to eq(:success) }
+              end
+
+              context 'when using mix of valid and invalid framework IDs' do
+                let(:policy_scope) do
+                  {
+                    compliance_frameworks: [
+                      { id: framework_1.id },
+                      { id: csp_framework_1.id },
+                      { id: invalid_framework.id }
+                    ]
+                  }
+                end
+
+                it { expect(result[:status]).to eq(:error) }
+
+                it_behaves_like 'sets validation errors', field: :compliance_frameworks, message: 'Invalid Compliance Framework ID(s)'
+              end
+            end
+          end
         end
       end
     end

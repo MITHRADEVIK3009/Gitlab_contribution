@@ -7,12 +7,6 @@ module WorkItems
 
     NotAvailableError = StandardError.new('This feature is currently behind a feature flag and it is not available.')
 
-    def csv_data
-      raise NotAvailableError unless Feature.enabled?(:import_export_work_items_csv, resource_parent)
-
-      super
-    end
-
     def email(mail_to_user)
       Notify.export_work_items_csv_email(mail_to_user, resource_parent, csv_data, csv_builder.status).deliver_now
     end
@@ -52,7 +46,7 @@ module WorkItems
       {
         'State' => ->(work_item) { work_item.closed? ? 'Closed' : 'Open' },
         'Confidential' => ->(work_item) { work_item.confidential? ? 'Yes' : 'No' },
-        'Locked' => ->(work_item) { widget_value_for(work_item, :notes, :discussion_locked?) },
+        'Locked' => ->(work_item) { widget_value_for(work_item, :notes, :discussion_locked?) ? 'Yes' : 'No' },
         'Milestone' => ->(work_item) { widget_value_for(work_item, :milestone)&.title },
         'Labels' => ->(work_item) { widget_value_for(work_item, :labels)&.map(&:title)&.join(', ') }
       }
@@ -62,8 +56,8 @@ module WorkItems
       {
         'Author' => 'author_name',
         'Author Username' => ->(work_item) { work_item.author&.username },
-        'Assignee(s)' => ->(work_item) { widget_value_for(work_item, :assignees)&.map(&:name)&.join(', ') },
-        'Assignee(s) Username(s)' => ->(work_item) do
+        'Assignee' => ->(work_item) { widget_value_for(work_item, :assignees)&.map(&:name)&.join(', ') },
+        'Assignee Username' => ->(work_item) do
           widget_value_for(work_item, :assignees)&.map(&:username)&.join(', ')
         end
       }
@@ -71,9 +65,9 @@ module WorkItems
 
     def dates_data
       {
-        'Created At' => ->(work_item) { work_item.created_at&.to_fs(:csv) },
-        'Updated At' => ->(work_item) { work_item.updated_at&.to_fs(:csv) },
-        'Closed At' => ->(work_item) { work_item.closed_at&.to_fs(:csv) },
+        'Created At (UTC)' => ->(work_item) { work_item.created_at&.to_fs(:csv) },
+        'Updated At (UTC)' => ->(work_item) { work_item.updated_at&.to_fs(:csv) },
+        'Closed At (UTC)' => ->(work_item) { work_item.closed_at&.to_fs(:csv) },
         'Due Date' => ->(work_item) { widget_value_for(work_item, :start_and_due_date, :due_date)&.to_fs(:csv) },
         'Start Date' => ->(work_item) { widget_value_for(work_item, :start_and_due_date, :start_date)&.to_fs(:csv) }
       }

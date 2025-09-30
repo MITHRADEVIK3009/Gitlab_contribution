@@ -13,6 +13,7 @@ module Search
       enable_search_with_elasticsearch
       estimate_cluster_size
       estimate_shard_sizes
+      index_and_search_validation
       index_epics
       index_work_items
       index_group_entities
@@ -22,6 +23,7 @@ module Search
       index_projects_status
       index_snippets
       index_users
+      index_vulnerabilities
       info
       list_pending_migrations
       mark_reindex_failed
@@ -32,8 +34,27 @@ module Search
       resume_indexing
     ].freeze
 
-    # Vulnerability is not available for onpremise and rake tasks can be revisited from https://gitlab.com/gitlab-org/gitlab/-/issues/525484
-    CLASSES_TO_COUNT = Gitlab::Elastic::Helper::ES_SEPARATE_CLASSES - [Repository, Commit, ::Wiki, Vulnerability].freeze
+    REPOSITORY_CLASSES = [Repository, Commit, ::Wiki].freeze
+    DB_CLASSES = Gitlab::Elastic::Helper::ES_SEPARATE_CLASSES - REPOSITORY_CLASSES
+
+    REPOSITORY_CLASS_TO_SIZE_CALCULATION_MAP = {
+      Repository: :repository_size,
+      Commit: :repository_size,
+      Wiki: :wiki_size
+    }.freeze
+
+    REPOSITORY_SIZE_MULTIPLIER = {
+      Repository: 0.5,
+      Commit: 0.05,
+      Wiki: 0.5
+    }.freeze
+
+    REPOSITORY_SHARD_DIVISOR = {
+      Repository: 30.gigabytes,
+      Commit: 5.gigabytes,
+      Wiki: 5.gigabytes
+    }.freeze
+
     SHARDS_MIN = 5
     SHARDS_DIVISOR = 5_000_000
     REPOSITORY_MULTIPLIER = 0.5
@@ -179,36 +200,45 @@ module Search
     def estimate_shard_sizes
       estimates = {}
 
-      klasses = CLASSES_TO_COUNT
-
-      counts = ::Gitlab::Database::Count.approximate_counts(klasses)
-
-      klasses.each do |klass|
-        shards = (counts[klass] / SHARDS_DIVISOR) + SHARDS_MIN
-        formatted_doc_count = number_with_delimiter(counts[klass], delimiter: ',')
+      db_counts = ::Gitlab::Database::Count.approximate_counts(DB_CLASSES)
+      DB_CLASSES.each do |klass|
+        shards = [(db_counts[klass] / SHARDS_DIVISOR).to_i, SHARDS_MIN].max
+        formatted_doc_count = number_with_delimiter(db_counts[klass], delimiter: ',')
         estimates[helper.klass_to_alias_name(klass: klass)] = { document_count: formatted_doc_count, shards: shards }
+      end
+
+      REPOSITORY_CLASSES.each do |klass|
+        key = klass.name.to_sym
+        total_repo_size = Namespace::RootStorageStatistics.sum(REPOSITORY_CLASS_TO_SIZE_CALCULATION_MAP[key]).to_i
+        calculated_shards = (total_repo_size * REPOSITORY_SIZE_MULTIPLIER[key] / REPOSITORY_SHARD_DIVISOR[key]).to_i
+        shards = [calculated_shards, SHARDS_MIN].max
+        estimates[helper.klass_to_alias_name(klass: klass)] = { shards: shards }
       end
 
       sizing_url = Rails.application.routes.url_helpers
         .help_page_url('integration/advanced_search/elasticsearch.md', anchor: 'number-of-elasticsearch-shards')
-      logger.info('Using approximate counts to estimate shard counts for data indexed from database. ' \
-        "This does not include repository data. For single-node cluster recommendations, see #{sizing_url}.\n" \
-        'The approximate document counts, recommended shard size, and replica size for each index are:')
+      limit_indexing_url = Rails.application.routes.url_helpers
+        .help_page_url('integration/advanced_search/elasticsearch.md',
+          anchor: 'limit-the-amount-of-namespace-and-project-data-to-index')
+
+      logger.info('Using database and storage statistics to estimate shard counts and approximate document counts. ' \
+        'Approximate document counts are not available for repository data. ' \
+        "This estimate does not take into account advanced search indexing restrictions, see #{limit_indexing_url}." \
+        "For single-node cluster recommendations, see #{sizing_url}.\n" \
+        "\nThe approximate document counts, recommended shard size, and replica size for each index are:\n")
 
       estimates.each do |index_name, estimate|
-        estimate = <<~ESTIMATE
+        estimate_text = <<~ESTIMATE
           - #{index_name}:
-            document count: #{estimate[:document_count]}
             recommended shards: #{estimate[:shards]}
             recommended replicas: 1
+            #{estimate[:document_count] ? "document count: #{estimate[:document_count]}" : ''}
         ESTIMATE
 
-        logger.info(estimate)
-      end
+        estimate_text = estimate_text.lines.reject(&:blank?).join
 
-      logger.info('Please note that it is possible to index only selected namespaces/projects by using ' \
-        'Advanced search indexing restrictions. This estimate does not take into account indexing ' \
-        'restrictions.')
+        logger.info(estimate_text)
+      end
     end
 
     def estimate_cluster_size
@@ -419,17 +449,74 @@ module Search
       logger.info("Indexing group wikis... #{Rainbow('done').green}")
     end
 
-    # rubocop: disable Metrics/AbcSize -- existing violations to be refactored in followup work
+    def index_vulnerabilities
+      logger.info('Indexing vulnerabilities...')
+
+      # Skip for GitLab self-managed, to be revisited with https://gitlab.com/gitlab-org/gitlab/-/issues/525484
+      indexing_allowed = Rails.env.development? ||
+        ::Search::Elastic::VulnerabilityIndexingHelper.vulnerability_indexing_allowed?
+
+      unless indexing_allowed
+        logger.info(Rainbow('Skipping vulnerability indexing as it is not allowed.').orange)
+
+        return
+      end
+
+      vulnerability_reads = ::Vulnerabilities::Read.all
+
+      vulnerability_reads.each_batch do |batch|
+        ::Elastic::ProcessInitialBookkeepingService.track!(*batch)
+      end
+
+      logger.info("Indexing vulnerabilities... #{Rainbow('done').green}")
+    end
+
+    def index_and_search_validation
+      logger.info('Running index and search validation...')
+
+      result = ::Search::ClusterHealthCheck::IndexValidationService.execute(logger: logger)
+
+      if result
+        logger.info(Rainbow('Index and search validation completed successfully').green)
+      else
+        logger.error(Rainbow('Index and search validation failed').red)
+      end
+    end
+
     def info
+      logger.info("\nGitLab version:\t\t\t#{Gitlab.version_info}")
+
+      display_search_server_info
+
+      display_search_application_settings
+
+      display_indexing_queues
+
+      check_handler do
+        display_pending_migrations
+      end
+
+      check_handler do
+        display_current_migration
+      end
+
+      check_handler do
+        display_current_reindexing_tasks
+      end
+
+      display_index_settings
+    end
+
+    def check_handler
+      yield
+    rescue StandardError => e
+      logger.error(Rainbow("An exception occurred during the retrieval of the data: #{e.class}: #{e.message}").red)
+    end
+
+    def display_search_application_settings
       setting = ::ApplicationSetting.current
       current_index_version = helper.get_meta&.dig('created_by')
 
-      server_info = helper.server_info(skip_cache: true)
-      logger.info(Rainbow("\nAdvanced Search").yellow)
-      logger.info("Server version:\t\t\t" \
-        "#{server_info[:version] || Rainbow('unknown').red}")
-      logger.info("Server distribution:\t\t" \
-        "#{server_info[:distribution] || Rainbow('unknown').red}")
       logger.info("Indexing enabled:\t\t#{setting.elasticsearch_indexing? ? Rainbow('yes').green : 'no'}")
       logger.info("Search enabled:\t\t\t#{setting.elasticsearch_search? ? Rainbow('yes').green : 'no'}")
       logger.info("Requeue Indexing workers:\t" \
@@ -444,26 +531,17 @@ module Search
         "#{::Elastic::ProcessBookkeepingService.active_number_of_shards}")
       logger.info("Max code indexing concurrency:\t" \
         "#{setting.elasticsearch_max_code_indexing_concurrency}")
-
-      display_indexing_queues
-
-      check_handler do
-        display_pending_migrations
-      end
-
-      check_handler do
-        display_current_migration
-      end
-
-      display_index_settings
+      logger.info("Prefix:\t\t\t\t#{setting.elasticsearch_prefix}")
+      logger.info("Client adapter:\t\t\t\t#{setting.elasticsearch_client_adapter}")
     end
 
-    # rubocop:enable Metrics/AbcSize
-
-    def check_handler
-      yield
-    rescue StandardError => e
-      logger.error(Rainbow("An exception occurred during the retrieval of the data: #{e.class}: #{e.message}").red)
+    def display_search_server_info
+      logger.info(Rainbow("\nAdvanced Search").yellow)
+      server_info = helper.server_info(skip_cache: true)
+      logger.info("Server version:\t\t\t" \
+        "#{server_info[:version] || Rainbow('unknown').red}")
+      logger.info("Server distribution:\t\t" \
+        "#{server_info[:distribution] || Rainbow('unknown').red}")
     end
 
     def display_current_migration
@@ -494,9 +572,22 @@ module Search
       logger.info("Concurrency limit code queue:\t#{queue_size}")
     end
 
+    def display_current_reindexing_tasks
+      logger.info(Rainbow("\nCurrent Zero-downtime Reindexing Tasks").yellow)
+
+      current_task = ::Search::Elastic::ReindexingTask.current
+      unless current_task
+        logger.info('There is no current reindexing task.')
+        return
+      end
+
+      targets = current_task.target_classes.map(&:name).join(', ')
+      logger.info("Reindexing task started at: #{current_task.created_at} with targets: [#{targets}]")
+    end
+
     def display_index_settings
       logger.info(Rainbow("\nIndices").yellow)
-      indices = ::Elastic::IndexSetting.order_by_name.pluck(:alias_name) # rubocop:disable CodeReuse/ActiveRecord, Database/AvoidUsingPluckWithoutLimit -- table contains small dataset
+      indices = ::Elastic::IndexSetting.every_alias.map(&:alias_name).sort
       indices.each do |alias_name|
         index_setting = {}
 

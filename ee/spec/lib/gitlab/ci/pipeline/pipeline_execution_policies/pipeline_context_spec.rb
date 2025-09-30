@@ -5,8 +5,28 @@ require 'spec_helper'
 RSpec.describe Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext, feature_category: :security_policy_management do
   subject(:context) { execution_policies_pipeline_context.pipeline_execution_context }
 
+  let(:sha_context) do
+    Gitlab::Ci::Pipeline::ShaContext.new(
+      before: command.before_sha,
+      after: command.after_sha,
+      source: command.source_sha,
+      checkout: command.checkout_sha,
+      target: command.target_sha
+    )
+  end
+
   let(:execution_policies_pipeline_context) do
-    Gitlab::Ci::Pipeline::ExecutionPolicies::PipelineContext.new(project: project, command: command)
+    Gitlab::Ci::Pipeline::ExecutionPolicies::PipelineContext.new(
+      project: project,
+      source: command.source,
+      current_user: command.current_user,
+      ref: command.ref,
+      sha_context: sha_context,
+      variables_attributes: command.variables_attributes,
+      chat_data: command.chat_data,
+      merge_request: command.merge_request,
+      schedule: command.schedule
+    )
   end
 
   let_it_be(:project) { create(:project, :repository) }
@@ -633,17 +653,134 @@ RSpec.describe Gitlab::Ci::Pipeline::PipelineExecutionPolicies::PipelineContext,
           execution_policy_variables_override: { allowed: false })
       end
 
-      context 'when the feature flag "security_policies_optional_variables_control" is disabled' do
-        before do
-          stub_feature_flags(security_policies_optional_variables_control: false)
-        end
+      describe 'experiments' do
+        it 'adds ensure_reserved_pre_succeeds option when experiment enabled' do
+          allow(current_policy)
+            .to receive(:experiment_enabled?).with(:ensure_pipeline_policy_pre_succeeds).and_return(true)
 
-        it { is_expected.to eq({ execution_policy_job: true, execution_policy_name: 'My policy' }) }
+          expect(job_options).to match(a_hash_including(execution_policy_pre_succeeds: true))
+        end
       end
     end
 
     context 'when building project pipeline' do
       it { is_expected.to eq({}) }
+    end
+  end
+
+  describe '#enforce_stages!' do
+    subject(:config) { context.enforce_stages!(config: ci_config) }
+
+    let(:default_stages) { %w[.pre build test deploy .post] }
+    let(:ci_config) { Gitlab::Ci::Config.new(ci_yml, user: user).to_hash }
+    let(:ci_yml) do
+      YAML.dump(
+        stages: %w[build test deploy],
+        rspec: {
+          script: 'rspec'
+        }
+      )
+    end
+
+    it 'does not inject the reserved stages by default' do
+      expect(config[:stages]).to match_array(default_stages)
+    end
+
+    shared_examples_for 'injects reserved policy stages' do
+      it 'injects reserved stages into yaml_processor_result' do
+        expect(config[:stages]).to eq(['.pipeline-policy-pre', *default_stages, '.pipeline-policy-post'])
+      end
+
+      context 'when the config already specifies reserved stages' do
+        let(:ci_yml) do
+          YAML.dump(
+            stages: ['.pipeline-policy-pre', *default_stages, '.pipeline-policy-post'],
+            rspec: {
+              script: 'rspec'
+            }
+          )
+        end
+
+        it 'does not inject the reserved stages multiple times' do
+          expect(config[:stages]).to eq(['.pipeline-policy-pre', *default_stages, '.pipeline-policy-post'])
+        end
+      end
+    end
+
+    include_context 'with mocked current_policy'
+    include_context 'with mocked policy_pipelines'
+
+    context 'when building policy pipeline' do
+      let(:current_policy) { build(:pipeline_execution_policy_config) }
+
+      it_behaves_like 'injects reserved policy stages'
+    end
+
+    context 'with policy_pipelines' do
+      let(:policy_pipelines) { build_list(:pipeline_execution_policy_pipeline, 2) }
+
+      it_behaves_like 'injects reserved policy stages'
+
+      describe 'custom policy stages' do
+        let(:policy_stages) { %w[.pipeline-policy-pre .pre test policy-test deploy .post .pipeline-policy-post] }
+
+        before do
+          allow(context).to receive(:injected_policy_stages).and_return([policy_stages])
+        end
+
+        it 'injects policy stages' do
+          expect(config[:stages])
+            .to eq(%w[.pipeline-policy-pre .pre build test policy-test deploy .post .pipeline-policy-post])
+        end
+
+        context 'when custom stage is injected at the beginning of the pipeline' do
+          let(:policy_stages) { %w[.pipeline-policy-pre policy-test .pre test] }
+
+          it 'allows policy stages to be injected before .pre' do
+            expect(config[:stages])
+              .to eq(%w[.pipeline-policy-pre policy-test .pre build test deploy .post .pipeline-policy-post])
+          end
+        end
+
+        context 'when the config specifies a policy stage in incorrect order' do
+          let(:ci_yml) do
+            YAML.dump(
+              stages: %w[build policy-test test],
+              rspec: {
+                script: 'rspec'
+              }
+            )
+          end
+
+          it 'raises an error' do
+            expect { config[:stages] }
+              .to raise_error(Gitlab::Ci::Config::StagesMerger::InvalidStageConditionError, /Cyclic dependencies/)
+          end
+        end
+      end
+
+      describe 'overriding policies' do
+        let(:policy_pipelines) { build_list(:pipeline_execution_policy_pipeline, 2, :override_project_ci) }
+
+        before do
+          allow(context).to receive(:override_policy_stages)
+                              .and_return(%w[.pipeline-policy-pre .pre policy-test .post .pipeline-policy-post])
+        end
+
+        it 'overrides the stages' do
+          expect(config[:stages])
+            .to eq(%w[.pipeline-policy-pre .pre policy-test .post .pipeline-policy-post])
+        end
+
+        context 'when creating a policy pipeline' do
+          let(:current_policy) { build(:pipeline_execution_policy_config) }
+
+          it 'only injects reserved stages but does not override the project stages' do
+            expect(config[:stages])
+              .to eq(['.pipeline-policy-pre', *default_stages, '.pipeline-policy-post'])
+          end
+        end
+      end
     end
   end
 end

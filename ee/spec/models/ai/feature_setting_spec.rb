@@ -10,6 +10,76 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
   it { is_expected.to validate_uniqueness_of(:feature).ignoring_case_sensitivity }
   it { is_expected.to validate_presence_of(:provider) }
 
+  describe 'when ::Ai::FeatureConfigurable is included' do
+    let(:feature_setting) { create(:ai_feature_setting) }
+
+    it_behaves_like '#metadata is defined for AI configurable features'
+
+    context 'with request model info' do
+      context 'when model info should be resolved' do
+        it_behaves_like 'configurable AI features resolves model info correctly' do
+          # results for #model_metadata_params and #model_request_params
+          # are expected to be different
+          let(:expected_params_for_metadata) do
+            {
+              api_key: "token",
+              endpoint: "http://localhost:11434/v1",
+              identifier: "provider/some-model",
+              name: "mistral",
+              provider: :openai
+            }
+          end
+
+          let(:expected_params_for_request) do
+            {
+              provider: :litellm,
+              model: "mistral",
+              model_endpoint: "http://localhost:11434/v1",
+              model_api_key: "token",
+              model_identifier: "provider/some-model"
+            }
+          end
+        end
+      end
+
+      context 'when the feature setting has no self-hosted model' do
+        it_behaves_like 'configurable AI features resolves model info correctly' do
+          let(:feature_setting) { create(:ai_feature_setting, provider: :disabled, self_hosted_model: nil) }
+          let(:expected_params_for_metadata) { nil }
+          let(:expected_params_for_request) { nil }
+        end
+      end
+
+      context 'when self_hosted? returns false' do
+        before do
+          allow(feature_setting).to receive(:self_hosted?).and_return(false)
+        end
+
+        it_behaves_like 'configurable AI features resolves model info correctly' do
+          let(:feature_setting) { create(:ai_feature_setting) }
+          let(:expected_params_for_metadata) { nil }
+          let(:expected_params_for_request) { nil }
+        end
+      end
+
+      context 'when feature setting is vendored' do
+        it_behaves_like 'configurable AI features resolves model info correctly' do
+          let(:feature_setting) { create(:ai_feature_setting, provider: :vendored, feature: :duo_chat) }
+          let(:expected_params_as_if_gitlab_default_model) do
+            {
+              provider: 'gitlab',
+              identifier: '',
+              feature_setting: 'duo_chat'
+            }
+          end
+
+          let(:expected_params_for_metadata) { expected_params_as_if_gitlab_default_model }
+          let(:expected_params_for_request) { expected_params_as_if_gitlab_default_model }
+        end
+      end
+    end
+  end
+
   context 'when feature setting is self hosted' do
     let(:feature_setting) { build(:ai_feature_setting) }
 
@@ -20,7 +90,7 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
   context 'when feature setting is vendored' do
     let(:feature_setting) { build(:ai_feature_setting, provider: :vendored) }
 
-    it { expect(feature_setting.provider_title).to eq('AI vendor') }
+    it { expect(feature_setting.provider_title).to eq('GitLab AI vendor model') }
   end
 
   context 'when feature setting is disabled' do
@@ -92,14 +162,12 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
     let_it_be(:feature_flagged_features) { Ai::FeatureSetting::FLAGGED_FEATURES.dup.stringify_keys }
 
     before do
-      allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(true)
+      # Set testing terms to false by default to make sure we catch
+      # undesirable mutations https://gitlab.com/gitlab-org/gitlab/-/issues/560746
+      allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(false)
     end
 
     context 'when GitLab testing terms have not been accepted' do
-      before do
-        allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(false)
-      end
-
       it 'returns only stable features' do
         expect(described_class.allowed_features).to eq(stable_features)
       end
@@ -110,6 +178,10 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
     end
 
     context 'when GitLab testing terms have been accepted' do
+      before do
+        allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(true)
+      end
+
       it 'returns both stable and flagged features' do
         expect(described_class.allowed_features).to eq(stable_features.merge(feature_flagged_features))
       end
@@ -120,20 +192,77 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
         allow(::License).to receive(:current).and_return(instance_double(License, premium?: true))
       end
 
-      it 'excludes restricted features for premium users' do
-        expected_features = stable_features.merge(feature_flagged_features)
-        expected_features.except!(
-          'duo_chat_explain_vulnerability',
-          'resolve_vulnerability'
-        )
+      context 'when GitLab testing terms have been accepted' do
+        before do
+          allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(true)
+        end
 
-        expect(described_class.allowed_features).to eq(expected_features)
+        it 'excludes restricted features for premium users' do
+          expected_features = stable_features.merge(feature_flagged_features)
+          expected_features.except!(
+            'duo_chat_explain_vulnerability',
+            'resolve_vulnerability'
+          )
+
+          expect(described_class.allowed_features).to eq(expected_features)
+        end
+      end
+
+      context 'when GitLab testing terms have not been accepted' do
+        it 'returns only stable features' do
+          expect(described_class.allowed_features).to eq(stable_features)
+        end
+
+        it 'does not include flagged features' do
+          expect(described_class.allowed_features.keys).not_to include(*feature_flagged_features.keys)
+        end
+      end
+    end
+
+    context 'when features are controlled by feature flags' do
+      before do
+        allow(::Ai::TestingTermsAcceptance).to receive(:has_accepted?).and_return(true)
+      end
+
+      context 'when `self_hosted_agent_platform` feature flag is disabled' do
+        before do
+          stub_feature_flags(self_hosted_agent_platform: false)
+        end
+
+        it 'does not include duo_agent_platform' do
+          expect(described_class.allowed_features.keys).not_to include('duo_agent_platform')
+        end
+      end
+
+      context 'when `self_hosted_agent_platform` feature flag is enabled' do
+        it 'includes duo_agent_platform when its flag is enabled' do
+          expect(described_class.allowed_features.keys).to include('duo_agent_platform')
+        end
+      end
+
+      context 'when premium license restrictions also apply' do
+        before do
+          allow(::License).to receive(:current).and_return(instance_double(License, premium?: true))
+          stub_feature_flags(self_hosted_agent_platform: false)
+        end
+
+        it 'applies both feature flag and license restrictions' do
+          expected_features = stable_features.merge(feature_flagged_features)
+          expected_features.except!(
+            'duo_chat_explain_vulnerability', # excluded by premium license
+            'resolve_vulnerability', # excluded by premium license
+            'duo_agent_platform' # excluded by disabled feature flag
+          )
+
+          expect(described_class.allowed_features).to eq(expected_features)
+        end
       end
     end
   end
 
   describe '#base_url' do
     let(:url) { "http://localhost:5000" }
+    let(:cloud_connector_url) { "http://staging.cloud.gitlab.com/ai" }
 
     it 'returns Gitlab::AiGateway.url for self hosted features' do
       expect(Gitlab::AiGateway).to receive(:url).and_return(url)
@@ -141,53 +270,14 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
       expect(build(:ai_feature_setting, provider: :self_hosted).base_url).to eq(url)
     end
 
-    it 'returns `nil` for vendored features' do
-      expect(build(:ai_feature_setting, provider: :vendored).base_url).to be_nil
+    it 'returns `Gitlab::AiGateway.cloud_connector_url` for vendored features' do
+      expect(Gitlab::AiGateway).to receive(:cloud_connector_url).and_return(cloud_connector_url)
+
+      expect(build(:ai_feature_setting, provider: :vendored).base_url).to eq(cloud_connector_url)
     end
 
     it 'returns `nil` for disabled features' do
       expect(build(:ai_feature_setting, provider: :disabled).base_url).to be_nil
-    end
-  end
-
-  describe '#metadata' do
-    let(:feature_setting) { create(:ai_feature_setting) }
-
-    before do
-      allow(Ai::FeatureSetting::FEATURE_METADATA)
-        .to receive(:[]).with(feature_setting.feature.to_s)
-        .and_return(feature_metadata)
-    end
-
-    context 'when feature metadata exists' do
-      let(:feature_metadata) do
-        { 'title' => 'Duo Chat', 'main_feature' => 'duo_chat', 'compatible_llms' => ['codellama'],
-          'release_state' => 'BETA' }
-      end
-
-      it 'returns a FeatureMetadata object with correct attributes' do
-        metadata = feature_setting.metadata
-
-        expect(metadata).to be_an_instance_of(Ai::FeatureSetting::FeatureMetadata)
-        expect(metadata.title).to eq('Duo Chat')
-        expect(metadata.main_feature).to eq('duo_chat')
-        expect(metadata.compatible_llms).to eq(['codellama'])
-        expect(metadata.release_state).to eq('BETA')
-      end
-    end
-
-    context 'when feature metadata does not exist' do
-      let(:feature_metadata) { nil }
-
-      it 'returns a FeatureMetadata object with nil attributes' do
-        metadata = feature_setting.metadata
-
-        expect(metadata).to be_an_instance_of(Ai::FeatureSetting::FeatureMetadata)
-        expect(metadata.title).to be_nil
-        expect(metadata.main_feature).to be_nil
-        expect(metadata.compatible_llms).to be_nil
-        expect(metadata.release_state).to be_nil
-      end
     end
   end
 
@@ -202,7 +292,7 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
     let(:feature_setting) { create(:ai_feature_setting, feature: :code_generations) }
 
     before do
-      allow(Ai::FeatureSetting::FEATURE_METADATA)
+      allow(::Ai::FeatureConfigurable::FEATURE_METADATA)
         .to receive(:[]).with(feature_setting.feature.to_s)
         .and_return(feature_metadata)
     end
@@ -297,10 +387,10 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
     shared_examples_for 'feature metadata validation' do |features, expected_release_states|
       it 'has valid metadata for all features', :aggregate_failures do
         features.each_key do |feature|
-          expect(described_class::FEATURE_METADATA.keys).to include(feature.to_s),
+          expect(::Ai::FeatureConfigurable::FEATURE_METADATA.keys).to include(feature.to_s),
             "Expected #{feature} to have valid metadata in `feature_metadata.yml`, but it does not exist. " \
               "Please add it."
-          metadata = described_class::FEATURE_METADATA.fetch(feature.to_s, {})
+          metadata = ::Ai::FeatureConfigurable::FEATURE_METADATA.fetch(feature.to_s, {})
           expect(metadata).to include('title', 'main_feature', 'compatible_llms', 'release_state')
           expect(metadata.fetch('release_state', 'no value')).to be_in(expected_release_states),
             "Expected #{feature} to have one of #{expected_release_states} release state," \
@@ -318,7 +408,8 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
           duo_chat_explain_code: 3,
           duo_chat_write_tests: 4,
           duo_chat_refactor_code: 5,
-          duo_chat_fix_code: 6
+          duo_chat_fix_code: 6,
+          review_merge_request: 15
         }.freeze)
       end
 
@@ -335,7 +426,8 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
           resolve_vulnerability: 11,
           summarize_review: 12,
           glab_ask_git_command: 13,
-          duo_chat_summarize_comments: 14
+          duo_chat_summarize_comments: 14,
+          duo_agent_platform: 16
         }.freeze)
       end
 
@@ -345,10 +437,10 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
     describe 'feature metadata completeness' do
       # certain features are added in feature_metadata.yml for use in
       # model switching, and they may not be available in self-hosted Duo yet.
-      let(:features_only_for_model_switching) { %w[review_merge_request] }
+      let(:features_only_for_model_switching) { %w[] }
 
       it 'includes all features defined in feature_metadata.yml', :aggregate_failures do
-        metadata_features = described_class::FEATURE_METADATA.keys
+        metadata_features = ::Ai::FeatureConfigurable::FEATURE_METADATA.keys
         features_in_code = described_class::FEATURES.keys.map(&:to_s)
 
         metadata_features.each do |feature|
@@ -403,17 +495,23 @@ RSpec.describe Ai::FeatureSetting, feature_category: :"self-hosted_models" do
     it 'returns the feature' do
       expect(described_class.unit_primitive_to_feature_name_map).to eq(
         {
+          "duo_workflow_execute_workflow" => "duo_agent_platform",
+          "duo_agent_platform" => "duo_agent_platform",
           "complete_code" => "code_completions",
+          "code_suggestions" => "code_completions",
           "generate_code" => "code_generations",
           "duo_chat" => "duo_chat",
           "chat" => "duo_chat",
           "include_file_context" => "duo_chat",
           "include_snippet_context" => "duo_chat",
           "include_merge_request_context" => "duo_chat",
-          "include_issue_context" => "duo_chat", "include_dependency_context" => "duo_chat",
+          "include_issue_context" => "duo_chat",
+          "include_dependency_context" => "duo_chat",
           "include_local_git_context" => "duo_chat",
           "include_terminal_context" => "duo_chat",
+          "include_user_rule_context" => "duo_chat",
           "include_repository_context" => "duo_chat",
+          "include_agent_user_environment_context" => "duo_chat",
           "explain_code" => "duo_chat_explain_code",
           "write_tests" => "duo_chat_write_tests",
           "refactor_code" => "duo_chat_refactor_code",

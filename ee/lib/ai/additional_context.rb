@@ -28,7 +28,10 @@ module Ai
       dependency: 'dependency',
       local_git: 'local_git',
       terminal: 'terminal',
-      repository: 'repository'
+      user_rule: 'user_rule',
+      repository: 'repository',
+      directory: 'directory',
+      agent_user_environment: 'agent_user_environment'
     }.freeze
 
     MAX_BODY_SIZE = ::API::CodeSuggestions::MAX_BODY_SIZE

@@ -1,6 +1,8 @@
 package upstream
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -14,11 +16,14 @@ import (
 	"gitlab.com/gitlab-org/gitlab/workhorse/internal/ai_assist/duoworkflow"
 	apipkg "gitlab.com/gitlab-org/gitlab/workhorse/internal/api"
 	"gitlab.com/gitlab-org/gitlab/workhorse/internal/artifacts"
+	"gitlab.com/gitlab-org/gitlab/workhorse/internal/bodylimit"
 	"gitlab.com/gitlab-org/gitlab/workhorse/internal/builds"
 	"gitlab.com/gitlab-org/gitlab/workhorse/internal/channel"
+	"gitlab.com/gitlab-org/gitlab/workhorse/internal/circuitbreaker"
 	"gitlab.com/gitlab-org/gitlab/workhorse/internal/config"
 	"gitlab.com/gitlab-org/gitlab/workhorse/internal/dependencyproxy"
 	"gitlab.com/gitlab-org/gitlab/workhorse/internal/git"
+	"gitlab.com/gitlab-org/gitlab/workhorse/internal/gitaly"
 	gobpkg "gitlab.com/gitlab-org/gitlab/workhorse/internal/gob"
 	"gitlab.com/gitlab-org/gitlab/workhorse/internal/helper"
 	"gitlab.com/gitlab-org/gitlab/workhorse/internal/imageresizer"
@@ -55,6 +60,8 @@ type routeOptions struct {
 	isGeoProxyRoute bool
 	matchers        []matcherFunc
 	allowOrigins    *regexp.Regexp
+	bodyLimit       int64
+	bodyLimitMode   bodylimit.Mode
 }
 
 const (
@@ -120,17 +127,42 @@ func withAllowOrigins(pattern string) func(*routeOptions) {
 	}
 }
 
+func withBodyLimit(bodyLimit int64) func(*routeOptions) {
+	return func(options *routeOptions) {
+		options.bodyLimit = bodyLimit
+	}
+}
+
+func withBodyLimitMode(bodyLimitMode bodylimit.Mode) func(*routeOptions) {
+	return func(options *routeOptions) {
+		if bodyLimitMode < bodylimit.ModeDisabled || bodyLimitMode > bodylimit.ModeEnforced {
+			panic(fmt.Sprintf("invalid body limit mode: %d", bodyLimitMode))
+		}
+		options.bodyLimitMode = bodyLimitMode
+	}
+}
+
 func (u *upstream) observabilityMiddlewares(handler http.Handler, method string, metadata routeMetadata, opts *routeOptions) http.Handler {
 	handler = log.AccessLogger(
 		handler,
 		log.WithAccessLogger(u.accessLogger),
 		log.WithTrustedProxies(u.TrustedCIDRsForXForwardedFor),
-		log.WithExtraFields(func(_ *http.Request) log.Fields {
-			return log.Fields{
+		log.WithExtraFields(func(r *http.Request) log.Fields {
+			fields := log.Fields{
 				"route":      metadata.regexpStr, // This field matches the `route` label in Prometheus metrics
 				"route_id":   metadata.routeID,
 				"backend_id": metadata.backendID,
 			}
+
+			if opts != nil {
+				fields["body_limit"] = opts.bodyLimit
+			}
+
+			if correlationID := r.Header.Get(git.XGitalyCorrelationID); correlationID != "" {
+				fields[string(gitaly.GitalyCorrelationIDKey)] = correlationID
+			}
+
+			return fields
 		}),
 	)
 
@@ -156,7 +188,9 @@ func (u *upstream) observabilityMiddlewares(handler http.Handler, method string,
 func (u *upstream) route(method string, metadata routeMetadata, handler http.Handler, opts ...func(*routeOptions)) routeEntry {
 	// Instantiate a route with the defaults
 	options := routeOptions{
-		tracing: true,
+		tracing:       true,
+		bodyLimit:     100 * 1024 * 1024,       // 100MB
+		bodyLimitMode: bodylimit.ModeUseGlobal, // use global mode without redefining
 	}
 
 	for _, f := range opts {
@@ -171,6 +205,10 @@ func (u *upstream) route(method string, metadata routeMetadata, handler http.Han
 	}
 	if options.allowOrigins != nil {
 		handler = corsMiddleware(handler, options.allowOrigins)
+	}
+
+	if options.bodyLimit > 0 {
+		handler = withBodyLimitContext(options.bodyLimit, options.bodyLimitMode, handler)
 	}
 
 	return routeEntry{
@@ -340,6 +378,13 @@ func configureRoutes(u *upstream) {
 		// whether they are accelerated by Workhorse or not.  See
 		// https://gitlab.com/gitlab-org/gitlab/-/merge_requests/56731.
 
+		// Terraform State
+		u.route("POST",
+			newRoute(apiProjectPattern+`/terraform/state/[^/]+/lock`, "projects_api_terraform_state_lock", railsBackend), proxy),
+
+		u.route("POST",
+			newRoute(apiProjectPattern+`/terraform/state/.*`, "projects_api_terraform_state", railsBackend), requestBodyUploader),
+
 		// Maven Artifact Repository
 		u.route("PUT",
 			newRoute(apiProjectPattern+`/packages/maven/`, "projects_api_packages_maven", railsBackend), requestBodyUploader),
@@ -398,7 +443,10 @@ func configureRoutes(u *upstream) {
 		u.route("POST",
 			newRoute(apiGroupPattern+`/wikis/attachments\z`, "api_groups_wikis_attachments", railsBackend), tempfileMultipartProxy),
 		u.route("POST",
-			newRoute(apiPattern+`graphql\z`, "api_graphql", railsBackend), tempfileMultipartProxy),
+			newRoute(apiPattern+`graphql\z`, "api_graphql", railsBackend), tempfileMultipartProxy, withBodyLimit(20*1024*1024)), // 20 Mb
+		// See https://gitlab.com/gitlab-org/gitlab/-/issues/535366
+		u.route("POST",
+			newRoute(apiProjectPattern+`/remote_mirrors\z`, "api_projects_remote_mirrors", railsBackend), proxy, withBodyLimit(100*1024), withBodyLimitMode(bodylimit.ModeEnforced)), // 100 Kb
 		u.route("POST",
 			newRoute(apiTopicPattern, "api_topics", railsBackend), tempfileMultipartProxy),
 		u.route("PUT",
@@ -466,6 +514,10 @@ func configureRoutes(u *upstream) {
 		u.route("PUT",
 			newRoute(apiPattern+`v4/users/[0-9]+\z`, "api_users", railsBackend), tempfileMultipartProxy),
 
+		// SBOM Vulnerability Scans
+		u.route("POST",
+			newRoute(apiPattern+`v4/jobs/[0-9]+/sbom_scans\z`, "api_jobs_sbom_scans", railsBackend), mimeMultipartUploader),
+
 		// GitLab Observability Backend (GOB). Write paths are versioned with v1 to align with
 		// OpenTelemetry compatibility, where SDKs POST to /v1/traces, /v1/logs and /v1/metrics.
 		u.route("POST", newRoute(apiProjectPattern+`/observability/v1/traces`, "api_observability_traces", railsBackend), gob.WithProjectAuth("/write/traces")),
@@ -479,6 +531,8 @@ func configureRoutes(u *upstream) {
 		u.route("GET", newRoute(apiProjectPattern+`/observability/v1/services`, "api_observability_services", railsBackend), gob.WithProjectAuth("/read/services")),
 
 		// Explicitly proxy API requests
+		u.route("POST", newRoute(apiPattern+`v4/internal/allowed`, "api_internal_allowed", railsBackend), allowedProxy(proxy, dependencyProxyInjector, u)),
+
 		u.route("",
 			newRoute(apiPattern, "api", railsBackend), proxy),
 
@@ -615,6 +669,32 @@ func corsMiddleware(next http.Handler, allowOriginRegex *regexp.Regexp) http.Han
 			w.Header().Set("Vary", "Origin")
 		}
 
+		next.ServeHTTP(w, r)
+	})
+}
+
+func allowedProxy(proxy http.Handler, dependencyProxyInjector *dependencyproxy.Injector, u *upstream) http.Handler {
+	if u.CircuitBreakerConfig.Enabled {
+		roundTripperCircuitBreaker := circuitbreaker.NewRoundTripper(u.RoundTripper, &u.CircuitBreakerConfig, u.rdb)
+
+		return buildProxy(u.Backend, u.Version, roundTripperCircuitBreaker, u.Config, dependencyProxyInjector)
+	}
+
+	return proxy
+}
+
+// Define a context key with a body limit value for route
+func withBodyLimitContext(bodyLimit int64, bodyLimitMode bodylimit.Mode, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		ctx = context.WithValue(ctx, bodylimit.BodyLimitKey, bodyLimit)
+
+		// if mode is redefined for the route
+		if bodyLimitMode != bodylimit.ModeUseGlobal {
+			ctx = context.WithValue(ctx, bodylimit.BodyLimitMode, bodyLimitMode)
+		}
+
+		r = r.WithContext(ctx)
 		next.ServeHTTP(w, r)
 	})
 }

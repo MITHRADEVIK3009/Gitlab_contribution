@@ -1,61 +1,49 @@
 <script>
-// eslint-disable-next-line no-restricted-imports
-import { mapActions, mapState } from 'vuex';
-import { AgenticDuoChat } from '@gitlab/duo-ui';
-import { renderGFM } from '~/behaviors/markdown/render_gfm';
+import { DuoLayout, SideRail } from '@gitlab/duo-ui';
 import { duoChatGlobalState } from '~/super_sidebar/constants';
-import { clearDuoChatCommands } from 'ee/ai/utils';
-import duoWorkflowMutation from 'ee/ai/graphql/duo_workflow.mutation.graphql';
-import { parseGid } from '~/graphql_shared/utils';
-import {
-  GENIE_CHAT_RESET_MESSAGE,
-  GENIE_CHAT_MODEL_ROLES,
-  GENIE_CHAT_CLEAR_MESSAGE,
-  GENIE_CHAT_NEW_MESSAGE,
-  DUO_WORKFLOW_CHAT_DEFINITION,
-  DUO_WORKFLOW_CLIENT_VERSION,
-  DUO_WORKFLOW_AGENT_PRIVILEGES,
-  DUO_WORKFLOW_PRE_APPROVED_AGENT_PRIVILEGES,
-} from 'ee/ai/constants';
-import getAiChatContextPresets from 'ee/ai/graphql/get_ai_chat_context_presets.query.graphql';
+
+import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
+import { __ } from '~/locale';
+import { logError } from '~/lib/logger';
 import { WIDTH_OFFSET } from '../../tanuki_bot/constants';
 
 export default {
-  name: 'DuoAgenticChatApp',
+  name: 'DuoAgenticLayoutApp',
   components: {
-    AgenticDuoChat,
+    DuoLayout,
+    SideRail,
   },
-  provide() {
-    return {
-      renderGFM,
-    };
-  },
+  mixins: [glFeatureFlagsMixin()],
   props: {
     projectId: {
       type: String,
       required: false,
       default: null,
     },
-  },
-  apollo: {
-    contextPresets: {
-      query: getAiChatContextPresets,
-      skip() {
-        return !this.duoChatGlobalState.isAgenticChatShown;
-      },
-      variables() {
-        return {
-          projectId: this.projectId,
-          url: typeof window !== 'undefined' && window.location ? window.location.href : '',
-          questionCount: 4,
-        };
-      },
-      update(data) {
-        return data?.aiChatContextPresets?.questions || [];
-      },
-      error(err) {
-        this.onError(err);
-      },
+    namespaceId: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    rootNamespaceId: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    resourceId: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    metadata: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    userModelSelectionEnabled: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   data() {
@@ -70,13 +58,19 @@ export default {
       top: null,
       maxHeight: null,
       maxWidth: null,
-      contextPresets: [],
-      socket: null,
-      workflowId: null,
     };
   },
   computed: {
-    ...mapState(['loading', 'messages']),
+    baseProps() {
+      return {
+        projectId: this.projectId,
+        namespaceId: this.namespaceId,
+        resourceId: this.resourceId,
+        metadata: this.metadata,
+        rootNamespaceId: this.rootNamespaceId,
+        userModelSelectionEnabled: this.userModelSelectionEnabled,
+      };
+    },
     dimensions() {
       return {
         width: this.width,
@@ -89,31 +83,43 @@ export default {
         left: this.left,
       };
     },
-    predefinedPrompts() {
-      return this.contextPresets;
-    },
-  },
-  watch: {
-    'duoChatGlobalState.isAgenticChatShown': {
-      handler(newVal) {
-        if (!newVal) {
-          // we reset chat when it gets closed, to avoid flickering the previously opened thread
-          // information when it's opened again
-          this.onNewChat();
-        }
-      },
+    siderail() {
+      return {
+        current: { render: true, avatar: 'GitLab Duo Agentic Chat', title: __('Current Chat') },
+        new: { render: true, icon: 'plus', title: __('New Chat') },
+        history: { render: true, icon: 'history', title: __('History') },
+        sessions: {
+          render: true,
+          icon: 'session-ai',
+          dividerBefore: true,
+          title: __('Sessions'),
+          classes: 'gl-p-3',
+        },
+      };
     },
   },
   mounted() {
     this.setDimensions();
     window.addEventListener('resize', this.onWindowResize);
+    this.loadDuoNextIfNeeded();
+    if (this.$route?.path !== '/current') {
+      this.$router.push('/current');
+    }
   },
   beforeDestroy() {
     // Remove the event listener when the component is destroyed
     window.removeEventListener('resize', this.onWindowResize);
   },
   methods: {
-    ...mapActions(['addDuoChatMessage', 'setMessages', 'setLoading']),
+    async loadDuoNextIfNeeded() {
+      if (this.glFeatures.duoUiNext) {
+        try {
+          await import('fe_islands/duo_next/dist/duo_next');
+        } catch (err) {
+          logError('Failed to load frontend islands duo_next module', err);
+        }
+      }
+    },
     setDimensions() {
       this.updateDimensions();
     },
@@ -132,125 +138,12 @@ export default {
     onWindowResize() {
       this.updateDimensions();
     },
-    shouldStartNewChat(question) {
-      return [GENIE_CHAT_NEW_MESSAGE, GENIE_CHAT_CLEAR_MESSAGE, GENIE_CHAT_RESET_MESSAGE].includes(
-        question,
-      );
-    },
-    onNewChat() {
-      clearDuoChatCommands();
-      this.setMessages([]);
-      this.setLoading(false);
-      this.workflowId = null;
-    },
-    onChatCancel() {
-      // pushing last requestId of messages to canceled Request Id's
-      this.setLoading(false);
-      this.socket?.close();
-      this.workflowId = null;
-    },
-    startWorkflow(goal) {
-      if (this.socket) {
-        this.socket.close();
+    onClick(route) {
+      const targetPath = `/${route}`;
+      if (this.$route?.path !== targetPath) {
+        this.$router.push(targetPath);
       }
-
-      this.socket = new WebSocket(`/api/v4/ai/duo_workflows/ws`);
-      this.socket.onopen = () => {
-        const startRequest = {
-          startRequest: {
-            workflowID: this.workflowId,
-            clientVersion: DUO_WORKFLOW_CLIENT_VERSION,
-            workflowDefinition: DUO_WORKFLOW_CHAT_DEFINITION,
-            goal,
-          },
-        };
-
-        this.socket.send(JSON.stringify(startRequest));
-      };
-
-      this.socket.onclose = this.onSocketClose;
-      this.socket.onerror = this.onError;
-      this.socket.onmessage = this.onMessageReceived;
-    },
-    onSocketClose() {
-      this.socket = null;
-      this.setLoading(false);
-    },
-    onMessageReceived(event) {
-      event.data
-        .text()
-        .then((data) => {
-          const action = JSON.parse(data);
-
-          if (action.newCheckpoint) {
-            const messages = JSON.parse(
-              action.newCheckpoint.checkpoint,
-            ).channel_values.ui_chat_log.map((msg, i) => {
-              const requestId = `${this.workflowId}-${i}`;
-
-              return {
-                content: msg.content,
-                requestId,
-                role: GENIE_CHAT_MODEL_ROLES.assistant,
-              };
-            });
-
-            this.setMessages(messages);
-
-            this.socket.send(JSON.stringify({ actionResponse: { requestID: action.requestID } }));
-          }
-        })
-        .catch((err) => {
-          this.onError(err);
-        });
-    },
-    async onSendChatPrompt(question) {
-      if (this.shouldStartNewChat(question)) {
-        this.onNewChat();
-        return;
-      }
-
-      if (!this.loading) {
-        this.setLoading(true);
-      }
-
-      if (!this.workflowId) {
-        try {
-          const { data: { aiDuoWorkflowCreate: { workflow = {} } = {} } = {} } =
-            await this.$apollo.mutate({
-              mutation: duoWorkflowMutation,
-              variables: {
-                projectId: this.projectId,
-                goal: question,
-                workflowDefinition: DUO_WORKFLOW_CHAT_DEFINITION,
-                agentPrivileges: DUO_WORKFLOW_AGENT_PRIVILEGES,
-                preApprovedAgentPrivileges: DUO_WORKFLOW_PRE_APPROVED_AGENT_PRIVILEGES,
-              },
-              context: {
-                headers: {
-                  'X-GitLab-Interface': 'duo_chat',
-                  'X-GitLab-Client-Type': 'web_browser',
-                },
-              },
-            });
-          this.workflowId = parseGid(workflow.id).id;
-        } catch (err) {
-          this.onError(err);
-        }
-      }
-
-      const requestId = this.messages?.length || 0;
-      const userMessage = { content: question, role: 'user', requestId };
-
-      this.startWorkflow(question);
-
-      this.addDuoChatMessage(userMessage);
-    },
-    onChatClose() {
-      this.duoChatGlobalState.isAgenticChatShown = false;
-    },
-    onError(err) {
-      this.addDuoChatMessage({ errors: [err.toString()] });
+      this.$root.$emit('bv::hide::tooltip');
     },
   },
 };
@@ -259,23 +152,38 @@ export default {
 <template>
   <div>
     <div v-if="duoChatGlobalState.isAgenticChatShown">
-      <agentic-duo-chat
-        id="duo-chat"
-        :title="s__('DuoAgenticChat|GitLab Duo Agentic Chat')"
-        :messages="messages"
-        :is-loading="loading"
-        :predefined-prompts="predefinedPrompts"
-        :enable-code-insertion="false"
-        :should-render-resizable="true"
-        :with-feedback="false"
-        :show-header="true"
+      <div
+        v-if="glFeatures.duoUiNext"
+        class="gl-border-l gl-absolute gl-bg-white"
+        :style="{
+          position: 'fixed',
+          width: `${dimensions.width}px`,
+          height: `${dimensions.height}px`,
+          top: `${dimensions.top}px`,
+          left: `${dimensions.left}px`,
+          zIndex: 1071, // should be 1 higher than the tooltip's z-index, which is 1070 (https://gitlab.com/gitlab-org/gitlab-services/design.gitlab.com/-/blob/ea8ca5370dd45fda0a71906c3460ba2353d27c6e/packages/gitlab-ui/src/vendor/bootstrap/scss/_variables.scss#L695)
+        }"
+      >
+        <fe-island-duo-next />
+      </div>
+      <duo-layout
+        v-else
         :dimensions="dimensions"
-        @new-chat="onNewChat"
-        @send-chat-prompt="onSendChatPrompt"
-        @chat-cancel="onChatCancel"
-        @chat-hidden="onChatClose"
-        @chat-resize="onChatResize"
-      />
+        :should-render-resizable="true"
+        class="duo-chat duo-chat-layout"
+      >
+        <template v-if="glFeatures.duoSideRail" #siderail>
+          <side-rail :buttons="siderail" @click="onClick" />
+        </template>
+        <template #mainview>
+          <router-view
+            v-bind="baseProps"
+            class="gl-flex gl-overflow-auto"
+            :class="siderail.classes"
+            @chat-resize="onChatResize"
+          />
+        </template>
+      </duo-layout>
     </div>
   </div>
 </template>

@@ -10,9 +10,11 @@ RSpec.describe GitlabSchema.types['Epic'], feature_category: :portfolio_manageme
     stub_licensed_features(epics: true)
   end
 
+  let_it_be(:group) { create(:group) }
+
   let(:fields) do
     %i[
-      id iid title titleHtml description descriptionHtml confidential state group
+      id iid work_item_id title titleHtml description descriptionHtml confidential state group
       parent author labels start_date start_date_is_fixed start_date_fixed
       start_date_from_milestones start_date_from_inherited_source due_date
       due_date_is_fixed due_date_fixed due_date_from_milestones due_date_from_inherited_source
@@ -50,6 +52,57 @@ RSpec.describe GitlabSchema.types['Epic'], feature_category: :portfolio_manageme
   it { expect(described_class).to have_graphql_field(:award_emoji) }
 
   it { expect(described_class).to have_graphql_field(:linked_work_items, complexity: 5) }
+
+  context 'for work_item_id' do
+    let_it_be(:epic) { create(:epic, group: group) }
+
+    it 'resolves correct work item ID' do
+      expect(resolve_field(:work_item_id, epic)).to eq(epic.work_item.to_gid)
+    end
+  end
+
+  describe 'relation_path' do
+    let_it_be(:parent_epic) { create(:epic, group: group) }
+
+    context 'when the epic has a parent' do
+      shared_examples 'relation path when epic has a parent' do
+        it 'returns the correct URL' do
+          expect(resolve_field(:relation_path, object)).to eq(
+            "#{::Gitlab::Routing.url_helpers.group_epic_path(object.parent.group, object.parent.iid)}/links/" \
+              "#{object.id}"
+          )
+        end
+      end
+
+      context 'when epic is in same group' do
+        let_it_be(:object) { create(:epic, parent: parent_epic, group: group) }
+
+        it_behaves_like 'relation path when epic has a parent'
+      end
+
+      context 'when epic is in a subgroup' do
+        let_it_be(:subgroup) { create(:group, parent: group) }
+        let_it_be(:object) { create(:epic, parent: parent_epic, group: subgroup) }
+
+        it_behaves_like 'relation path when epic has a parent'
+      end
+
+      context 'when epic is in different group hierarchy' do
+        let_it_be(:group2) { create(:group) }
+        let_it_be(:object) { create(:epic, parent: parent_epic, group: group2) }
+
+        it_behaves_like 'relation path when epic has a parent'
+      end
+    end
+
+    context 'when the epic has no parent' do
+      let_it_be(:object) { create(:epic, group: group) }
+
+      it 'returns the correct URL' do
+        expect(resolve_field(:relation_path, object)).to be_nil
+      end
+    end
+  end
 
   describe 'healthStatus' do
     let_it_be(:object) { create(:epic) }

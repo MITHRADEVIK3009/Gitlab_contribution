@@ -23,10 +23,9 @@ To set up a merge request approval policy:
 
 ## Before you begin
 
-The namespace used for this tutorial must:
-
-- Contain a minimum of three users, including your own. If you don't have two other users, you must first
-  create them. For details, see [Creating users](../../user/profile/account/create_accounts.md).
+- The namespace you use for this tutorial must contain a minimum of three users, including your own. If you don't have two other
+users, you must first create them. For details, see [Creating users](../../user/profile/account/create_accounts.md).
+- You need permission to create new projects in an existing group.
 
 ## Create a test project
 
@@ -43,7 +42,7 @@ The namespace used for this tutorial must:
 Next, you'll add a merge request approval policy to your test project:
 
 1. On the left sidebar, select **Search or go to** and find the `sast-scan-result-policy` project.
-1. Select **Secure > Policies**.
+1. Select **Secure** > **Policies**.
 1. Select **New policy**.
 1. In **Merge request approval policy**, select **Select policy**.
 1. Complete the fields.
@@ -68,7 +67,7 @@ Next, you'll add a merge request approval policy to your test project:
 
 1. Select **Merge**.
 1. On the left sidebar, select **Search or go to** and find the `sast-scan-result-policy` project.
-1. Select **Secure > Policies**.
+1. Select **Secure** > **Policies**.
 
    You can see the list of policies added in the previous steps.
 
@@ -77,7 +76,7 @@ Next, you'll add a merge request approval policy to your test project:
 Nice work, you've created a merge request approval policy. To test it, create some vulnerabilities and check the result:
 
 1. On the left sidebar, select **Search or go to** and find the `sast-scan-result-policy` project.
-1. Select **Code > Repository**.
+1. Select **Code** > **Repository**.
 1. From the **Add** ({{< icon name="plus" >}}) dropdown list, select **New file**.
 1. In the **Filename** field enter `main.ts`.
 1. In the file's content, copy the following:

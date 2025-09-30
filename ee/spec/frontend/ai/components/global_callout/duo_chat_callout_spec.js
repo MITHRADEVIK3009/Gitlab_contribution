@@ -17,6 +17,7 @@ describe('DuoChatCallout', () => {
   const findPopoverWithinDismisser = () => findCalloutDismisser().findComponent(GlPopover);
   const findLinkWithinDismisser = () => findCalloutDismisser().findComponent(GlButton);
   const findLearnHowLink = () => wrapper.findComponent(GlLink);
+
   const findTargetElements = () =>
     document.querySelectorAll(`.${DUO_CHAT_GLOBAL_BUTTON_CSS_CLASS}`);
   const findFirstTargetElement = () => findTargetElements()[0];
@@ -43,6 +44,7 @@ describe('DuoChatCallout', () => {
 
   beforeEach(() => {
     setHTMLFixture(`<button class="${DUO_CHAT_GLOBAL_BUTTON_CSS_CLASS}"></button>`);
+
     createComponent();
   });
 
@@ -83,11 +85,12 @@ describe('DuoChatCallout', () => {
     expect(wrapper.text()).toBe('');
   });
 
-  describe('popover target', () => {
+  describe('popover props', () => {
     it('passes the correct target to the popover when there is only one potential target element', () => {
       const el = findFirstTargetElement();
       expect(findPopoverWithinDismisser().props('target')).toEqual(el);
     });
+
     it('passes the correct target to the popover when there are several potentiaL target elements', () => {
       setHTMLFixture(`
         <button class="${DUO_CHAT_GLOBAL_BUTTON_CSS_CLASS}" style="display: none"></button>
@@ -97,6 +100,10 @@ describe('DuoChatCallout', () => {
       const expectedElement = findTargetElements()[2];
       createComponent();
       expect(findPopoverWithinDismisser().props('target')).toEqual(expectedElement);
+    });
+
+    it('passes the correct triggers', () => {
+      expect(findPopoverWithinDismisser().props('triggers')).toEqual('manual');
     });
   });
 
@@ -155,11 +162,11 @@ describe('DuoChatCallout', () => {
     });
   });
 
-  describe('tracking', () => {
-    it('should track render', async () => {
+  describe('with tracking', () => {
+    it('tracks render', () => {
       const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
 
-      await findPopoverWithinDismisser().vm.$emit('shown');
+      findPopoverWithinDismisser().vm.$emit('shown');
 
       expect(trackEventSpy).toHaveBeenCalledWith('render_duo_chat_callout', {}, undefined);
     });
@@ -170,10 +177,10 @@ describe('DuoChatCallout', () => {
       expect(trackEventSpy).not.toHaveBeenCalled();
     });
 
-    it('should track click learn how link', async () => {
+    it('tracks click learn how link', () => {
       const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
 
-      await findLearnHowLink().vm.$emit('click');
+      findLearnHowLink().vm.$emit('click');
 
       expect(trackEventSpy).toHaveBeenCalledWith(
         'click_learn_how_link_duo_chat_callout',
@@ -182,12 +189,22 @@ describe('DuoChatCallout', () => {
       );
     });
 
-    it('should track dismiss', async () => {
+    it('tracks dismiss', () => {
       const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
 
-      await findLinkWithinDismisser().vm.$emit('click');
+      findPopoverWithinDismisser().vm.$emit('close-button-clicked');
 
       expect(trackEventSpy).toHaveBeenCalledWith('dismiss_duo_chat_callout', {}, undefined);
+    });
+  });
+
+  describe('beforeDestroy', () => {
+    it('removes event listeners', () => {
+      const removeTargetSpy = jest.spyOn(findFirstTargetElement(), 'removeEventListener');
+
+      wrapper.destroy();
+
+      expect(removeTargetSpy).toHaveBeenCalledWith('click', expect.any(Function));
     });
   });
 });

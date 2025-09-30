@@ -19,7 +19,6 @@ RSpec.describe Milestone, :elastic_helpers, feature_category: :shared do
 
     context 'when epic indexing is enabled' do
       before do
-        stub_feature_flags(work_item_epics_ssot: false)
         stub_ee_application_setting(elasticsearch_indexing: true)
         Epics::UpdateDatesService.new([epic, another_epic]).execute
         epic.reload
@@ -56,8 +55,7 @@ RSpec.describe Milestone, :elastic_helpers, feature_category: :shared do
         expect(described_class.elastic_index_dependants).to contain_exactly(
           {
             association_name: :issues,
-            on_change: :title,
-            depends_on_finished_migration: :add_work_item_milestone_data
+            on_change: :title
           },
           {
             association_name: :issues,
@@ -68,6 +66,11 @@ RSpec.describe Milestone, :elastic_helpers, feature_category: :shared do
             association_name: :issues,
             on_change: :start_date,
             depends_on_finished_migration: :add_extra_fields_to_work_items
+          },
+          {
+            association_name: :issues,
+            on_change: :state,
+            depends_on_finished_migration: :index_work_items_milestone_state
           }
         )
       end
@@ -96,15 +99,6 @@ RSpec.describe Milestone, :elastic_helpers, feature_category: :shared do
           allow(Gitlab::CurrentSettings).to receive(:elasticsearch_indexing?).and_return(true)
         end
 
-        context 'when add_work_item_milestone_data migration finished' do
-          before do
-            set_elasticsearch_migration_to(:add_work_item_milestone_data, including: true)
-          end
-
-          include_examples 'tracks ES changes', :title, 'new title'
-          include_examples 'does not track ES changes', :description, 'new description'
-        end
-
         context 'when add_extra_fields_to_work_items migration finished' do
           before do
             set_elasticsearch_migration_to(:add_extra_fields_to_work_items, including: true)
@@ -113,6 +107,14 @@ RSpec.describe Milestone, :elastic_helpers, feature_category: :shared do
           include_examples 'tracks ES changes', :start_date, Date.tomorrow
           include_examples 'tracks ES changes', :due_date, 1.week.from_now
           include_examples 'does not track ES changes', :description, 'new description'
+        end
+
+        context 'when index_work_items_milestone_state migration finished' do
+          before do
+            set_elasticsearch_migration_to(:index_work_items_milestone_state, including: true)
+          end
+
+          include_examples 'tracks ES changes', :state, 'closed'
         end
       end
 
@@ -124,14 +126,7 @@ RSpec.describe Milestone, :elastic_helpers, feature_category: :shared do
         include_examples 'does not track ES changes', :title, 'new title'
         include_examples 'does not track ES changes', :start_date, Date.tomorrow
         include_examples 'does not track ES changes', :due_date, 1.week.from_now
-      end
-
-      context 'when add_work_item_milestone_data migration has not finished' do
-        before do
-          set_elasticsearch_migration_to(:add_work_item_milestone_data, including: false)
-        end
-
-        include_examples 'does not track ES changes', :title, 'new title'
+        include_examples 'does not track ES changes', :state, 'closed'
       end
 
       context 'when add_extra_fields_to_work_items migration has not finished' do

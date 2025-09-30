@@ -8,7 +8,7 @@
 
 .row.gl-grow
   .gl-flex.gl-flex-col.gl-items-center.gl-w-full.gl-px-5.gl-pb-5
-    .new-project.gl-flex.gl-flex-col.gl-items-center.gl-w-full.sm:gl-w-auto
+    .new-project.gl-flex.gl-flex-col.gl-items-center.gl-w-full{ class: "@sm/panel:gl-w-auto" }
       %h2.gl-text-center= _('Create or import your first project')
 
       %p.gl-text-center= _('Projects help you organize your work. They contain your file repository, issues, merge requests, and so much more.')
@@ -16,13 +16,15 @@
       .js-toggle-container.gl-w-full
         %ul.nav.nav-tabs.nav-links.gitlab-tabs.js-group-project-tabs{ role: 'tablist' }
           %li.nav-item{ role: 'presentation' }
-            %a#blank-project-tab.nav-link.active{ href: '#blank-project-pane',
+            %a#blank-project-tab.nav-link.active{ class: 'focus-visible:!gl-focus-inset !gl-rounded-none', href: '#blank-project-pane',
               role: 'tab',
+              'aria-selected': 'true',
               data: { toggle: 'tab', track_action: 'click_tab', track_label: 'blank_project' } }
               %span= s_('ProjectsNew|Create')
           %li.nav-item{ role: 'presentation' }
-            %a#import-project-tab.nav-link{ href: '#import-project-pane',
+            %a#import-project-tab.nav-link{ class: 'focus-visible:!gl-focus-inset !gl-rounded-none', href: '#import-project-pane',
               role: 'tab',
+              'aria-selected': 'false',
               data: { toggle: 'tab', track_action: 'click_tab', track_label: 'import_project' } }
               %span= s_('ProjectsNew|Import')
 

@@ -14,7 +14,6 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
 
   before do
     stub_ee_application_setting(elasticsearch_search: true, elasticsearch_indexing: true)
-    stub_feature_flags(search_uses_match_queries: false)
   end
 
   context 'when a single project provided' do
@@ -211,36 +210,6 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
         expect(service.use_zoekt?).to be(true)
         expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
       end
-
-      context 'when zoekt_search_api is disabled' do
-        before do
-          stub_feature_flags(zoekt_search_api: false)
-        end
-
-        it 'does not search with Zoekt' do
-          expect(service.use_zoekt?).to be(false)
-          expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
-        end
-
-        context 'when search_type is zoekt' do
-          let(:service) do
-            described_class.new(
-              (anonymous_user ? nil : user),
-              project,
-              search: 'foobar',
-              scope: scope,
-              advanced_search: advanced_search,
-              source: source,
-              search_type: 'zoekt'
-            )
-          end
-
-          it 'searches with Zoekt' do
-            expect(service.use_zoekt?).to be(true)
-            expect(service.execute).to be_kind_of(::Search::Zoekt::SearchResults)
-          end
-        end
-      end
     end
 
     context 'when feature flag disable_zoekt_search_for_saas is enabled' do
@@ -252,16 +221,6 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
         expect(service.use_zoekt?).to be(false)
         expect(service.execute).not_to be_kind_of(::Search::Zoekt::SearchResults)
       end
-    end
-  end
-
-  context 'when a multiple projects provided' do
-    it_behaves_like 'EE search service shared examples', ::Gitlab::ProjectSearchResults,
-      ::Gitlab::Elastic::SearchResults do
-      let_it_be(:scope) { create_list(:project, 3, namespace: group) }
-
-      let(:user) { group.owner }
-      let(:service) { described_class.new(user, scope, params) }
     end
   end
 
@@ -325,185 +284,6 @@ RSpec.describe Search::ProjectService, feature_category: :global_search do
         expect(service).to receive(:use_default_branch?).and_return(false)
 
         is_expected.to be_a(::Gitlab::ProjectSearchResults)
-      end
-    end
-  end
-
-  context 'for visibility', :elastic_delete_by_query do
-    include_context 'ProjectPolicyTable context'
-
-    let_it_be(:public_project) { create(:project, :wiki_repo, :public) }
-    let_it_be_with_reload(:project) { create(:project, namespace: group) }
-    let_it_be_with_reload(:project2) { create(:project) }
-
-    let(:user) { create_user_from_membership(project, membership) }
-    let(:projects) { [project, project2] }
-    let(:search_level) { project }
-
-    context 'for merge request' do
-      let!(:merge_request) { create :merge_request, target_project: project, source_project: project }
-      let!(:merge_request2) do
-        create :merge_request, target_project: project2, source_project: project2, title: merge_request.title
-      end
-
-      let(:scope) { 'merge_requests' }
-      let(:search) { merge_request.title }
-
-      where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
-        permission_table_for_reporter_feature_access
-      end
-
-      with_them do
-        it_behaves_like 'search respects visibility'
-      end
-    end
-
-    context 'for note' do
-      let(:scope) { 'notes' }
-      let(:search) { note.note }
-
-      context 'on issues' do
-        let!(:note) { create :note_on_issue, project: project }
-        let!(:note2) { create :note_on_issue, project: project2, note: note.note }
-        let!(:confidential_note) do
-          note_author_and_assignee = user || project.creator
-          issue = create(:issue, project: project, assignees: [note_author_and_assignee])
-          create(:note, note: note.note, confidential: true, project: project, noteable: issue,
-            author: note_author_and_assignee)
-        end
-
-        where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
-          permission_table_for_notes_feature_access
-        end
-
-        with_them do
-          it_behaves_like 'search respects visibility'
-        end
-      end
-
-      context 'on merge requests' do
-        let!(:note) { create :note_on_merge_request, project: project }
-        let!(:note2) { create :note_on_merge_request, project: project2, note: note.note }
-
-        where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
-          permission_table_for_reporter_feature_access
-        end
-
-        with_them do
-          it_behaves_like 'search respects visibility'
-        end
-      end
-
-      context 'on commits' do
-        let_it_be_with_reload(:project) { create(:project, :repository, namespace: group) }
-        let_it_be_with_reload(:project2) { create(:project, :repository) }
-
-        let!(:note) { create :note_on_commit, project: project }
-        let!(:note2) { create :note_on_commit, project: project2, note: note.note }
-
-        where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
-          permission_table_for_guest_feature_access_and_non_private_project_only
-        end
-
-        with_them do
-          before do
-            project.repository.index_commits_and_blobs
-            project2.repository.index_commits_and_blobs
-          end
-
-          it_behaves_like 'search respects visibility'
-        end
-      end
-
-      context 'on snippets' do
-        let!(:note) { create :note_on_project_snippet, project: project }
-        let!(:note2) { create :note_on_project_snippet, project: project2, note: note.note }
-
-        where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
-          permission_table_for_guest_feature_access
-        end
-
-        with_them do
-          it_behaves_like 'search respects visibility'
-        end
-      end
-    end
-
-    context 'for issues', :sidekiq_inline do # sidekiq needed for ElasticAssociationIndexerWorker
-      let_it_be(:work_item) { create :work_item, project: project }
-
-      let(:scope) { 'issues' }
-      let(:search) { work_item.title }
-
-      where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
-        permission_table_for_guest_feature_access
-      end
-
-      with_them do
-        before do
-          Elastic::ProcessInitialBookkeepingService.track!(work_item)
-          ensure_elasticsearch_index!
-        end
-
-        it_behaves_like 'search respects visibility'
-      end
-    end
-
-    context 'for wiki', :sidekiq_inline do
-      let_it_be_with_reload(:project) { create(:project, :wiki_repo) }
-
-      let(:projects) { [project] }
-      let(:scope) { 'wiki_blobs' }
-      let(:search) { 'term' }
-
-      before do
-        project.wiki.create_page('test.md', "# term")
-        project.wiki.index_wiki_blobs
-      end
-
-      where(:project_level, :feature_access_level, :membership, :admin_mode, :expected_count) do
-        permission_table_for_guest_feature_access
-      end
-
-      with_them do
-        it_behaves_like 'search respects visibility'
-      end
-
-      it 'adds correct routing field in the elasticsearch request' do
-        public_project.wiki.create_page('test.md', "# term")
-        described_class.new(nil, public_project, search: search).execute.objects(scope)
-        assert_routing_field("n_#{public_project.root_ancestor.id}")
-      end
-    end
-
-    context 'for milestone' do
-      let_it_be_with_reload(:milestone) { create :milestone, project: project }
-
-      before do
-        Elastic::ProcessInitialBookkeepingService.track!(milestone)
-        ensure_elasticsearch_index!
-      end
-
-      where(:project_level, :issues_access_level, :merge_requests_access_level, :membership, :admin_mode,
-        :expected_count) do
-        permission_table_for_milestone_access
-      end
-
-      with_them do
-        it 'respects visibility' do
-          enable_admin_mode!(user) if admin_mode
-          project.update!(
-            visibility_level: Gitlab::VisibilityLevel.level_value(project_level.to_s),
-            issues_access_level: issues_access_level,
-            merge_requests_access_level: merge_requests_access_level
-          )
-
-          ensure_elasticsearch_index!
-
-          expect_search_results(user, 'milestones', expected_count: expected_count) do |user|
-            described_class.new(user, project, search: milestone.title).execute
-          end
-        end
       end
     end
   end

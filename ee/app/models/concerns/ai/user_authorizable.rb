@@ -13,21 +13,24 @@ module Ai
     DUO_PRO_ADD_ON_CACHE_KEY = 'user-%{user_id}-code-suggestions-add-on-cache'
     # refers to add-ons listed in GitlabSubscriptions::AddOn::DUO_ADD_ONS
     DUO_ADD_ONS_CACHE_KEY = 'user-%{user_id}-duo-add-ons-cache'
-    AMAZON_Q_FEATURES = [:duo_chat, :code_suggestions, :troubleshoot_job, :explain_vulnerability,
-      :resolve_vulnerability, :summarize_comments].freeze
+    AMAZON_Q_FEATURES = [
+      :code_suggestions,
+      :duo_chat,
+      :explain_vulnerability,
+      :generate_commit_message,
+      :glab_ask_git_command,
+      :resolve_vulnerability,
+      :review_merge_request,
+      :summarize_comments,
+      :troubleshoot_job,
+      :generate_description,
+      :summarize_review,
+      :summarize_new_merge_request
+    ].freeze
 
     Response = Struct.new(:allowed?, :namespace_ids, :enablement_type, :authorized_by_duo_core, keyword_init: true)
 
     included do
-      def duo_pro_add_on_available_namespace_ids
-        cache_key = format(DUO_PRO_ADD_ON_CACHE_KEY, user_id: id)
-
-        Rails.cache.fetch(cache_key, expires_in: 1.hour) do
-          GitlabSubscriptions::UserAddOnAssignment.by_user(self).for_active_gitlab_duo_pro_purchase
-            .pluck('subscription_add_on_purchases.namespace_id') # rubocop: disable Database/AvoidUsingPluckWithoutLimit -- limited to a single user's purchases
-        end
-      end
-
       def duo_available_namespace_ids
         cache_key = duo_addons_cache_key_formatted
 
@@ -36,6 +39,17 @@ module Ai
             .pluck('subscription_add_on_purchases.namespace_id') # rubocop: disable Database/AvoidUsingPluckWithoutLimit -- limited to a single user's purchases
             .uniq
         end
+      end
+
+      # Returns namespace IDs where user has Duo Core
+      # access through namespace-level settings.
+      # We currently provide an alternative pathway to Duo Core features beyond add-on purchase
+      # assignments, enabling organizations
+      # to grant Duo Core access at the namespace level
+      # without requiring individual user purchases.
+      def duo_core_ids_via_namespace_settings
+        groups = groups_with_duo_core_enabled
+        groups.present? ? groups.ids : []
       end
 
       def duo_addons_cache_key_formatted
@@ -60,7 +74,7 @@ module Ai
           ['users', id, BILLABLE_DUO_PRO_ROOT_GROUP_IDS_CACHE_KEY],
           expires_in: BILLABLE_DUO_PRO_ROOT_GROUP_IDS_CACHE_PERIOD
         ) do
-          group_ids_from_project_authorizaton = Project.where(id: project_authorizations.non_guests.select(:project_id))
+          group_ids_from_project_authorizaton = Project.id_in(project_authorizations.non_guests.select(:project_id))
             .pluck(:namespace_id)
           group_ids_from_memberships = GroupMember.with_user(self).active.non_guests.pluck(:source_id)
           group_ids_from_linked_groups = GroupGroupLink.non_guests
@@ -87,48 +101,69 @@ module Ai
         end
       end
 
-      def allowed_to_use?(ai_feature, service_name: nil, licensed_feature: :ai_features)
-        return true if amazon_q_connected?(ai_feature)
-
-        allowed_to_use(ai_feature, service_name: service_name, licensed_feature: licensed_feature).allowed?
+      def allowed_to_use?(ai_feature, unit_primitive_name: nil, licensed_feature: :ai_features)
+        allowed_to_use(ai_feature, unit_primitive_name: unit_primitive_name, licensed_feature: licensed_feature)
+          .allowed?
       end
 
       def allowed_by_namespace_ids(...)
         allowed_to_use(...).namespace_ids
       end
 
-      def allowed_to_use(ai_feature, service_name: nil, licensed_feature: :ai_features)
-        # Check if feature and service are valid and available
+      def allowed_to_use(ai_feature, unit_primitive_name: nil, licensed_feature: :ai_features)
+        amazon_q_response = check_amazon_q_feature(ai_feature)
+        return amazon_q_response if amazon_q_response
+
+        # Check if feature and unit primitive are valid and available
         feature_data = Gitlab::Llm::Utils::AiFeaturesCatalogue.search_by_name(ai_feature)
         return denied_response unless feature_data
 
-        service = CloudConnector::AvailableServices.find_by_name(service_name || ai_feature)
-        return denied_response if service.name == :missing_service
+        unit_primitive = get_unit_primitive_model(unit_primitive_name || ai_feature)
+        return denied_response unless unit_primitive
 
         # Access through Duo Pro and Duo Enterprise
-        add_on_response = check_add_on_purchases(service)
+        add_on_response = check_add_on_purchases(unit_primitive)
         return add_on_response if add_on_response
 
         # Access through Duo Core
-        duo_core_response = check_duo_core_features(service)
+        duo_core_response = check_duo_core_features(unit_primitive)
         return duo_core_response if duo_core_response
 
         # If the user doesn't have access through Duo add-ons
-        # and the service isn't free, they don't have access
-        return denied_response unless service.free_access?
+        # and the unit_primitive isn't free, they don't have access
+        return denied_response unless unit_primitive_free_access?(unit_primitive)
 
         check_free_access(feature_data, licensed_feature)
       end
 
       private
 
-      def check_add_on_purchases(service)
+      def unit_primitive_is_self_hosted?(unit_primitive_name)
+        return false if ::Gitlab::Saas.feature_available?(:cloud_connector_static_catalog)
+
+        ::Ai::FeatureSetting.feature_for_unit_primitive(unit_primitive_name)&.self_hosted?
+      end
+
+      def get_unit_primitive_model(unit_primitive_name)
+        # Override unit_primitive_name for self-hosted models.
+        unit_primitive_name = :self_hosted_models if unit_primitive_is_self_hosted?(unit_primitive_name)
+
+        Gitlab::CloudConnector::DataModel::UnitPrimitive.find_by_name(unit_primitive_name)
+      end
+
+      def unit_primitive_free_access?(unit_primitive)
+        unit_primitive.cut_off_date.nil? || unit_primitive.cut_off_date&.future?
+      end
+
+      def check_add_on_purchases(unit_primitive)
+        add_ons = unit_primitive[:add_ons] || []
+
         # NOTE: We are passing `nil` as the resource to avoid filtering by namespace.
         # This is _not_ a good use of this API, and we should separate filtering by namespace
         # from filtering by user seat assignments. While this works, it will actually join
         # all add-on purchases in all tenant namespaces, which is not ideal.
-        purchases = GitlabSubscriptions::AddOnPurchase.for_active_add_ons(service.add_on_names, nil)
-                                                      .assigned_to_user(self)
+        purchases = GitlabSubscriptions::AddOnPurchase.for_active_add_ons(add_ons, nil).assigned_to_user(self)
+
         return unless purchases.any?
 
         Response.new(
@@ -139,11 +174,14 @@ module Ai
         )
       end
 
-      def check_duo_core_features(service)
+      def check_duo_core_features(unit_primitive)
         return unless active? && !bot?
-        return unless service.add_on_names.include?("duo_core") && duo_core_add_on?
 
-        if saas? && Feature.enabled?(:duo_core_saas, self)
+        add_ons = unit_primitive[:add_ons] || []
+
+        return unless add_ons.include?("duo_core") && duo_core_add_on?
+
+        if saas?
           groups = groups_with_duo_core_enabled
           return unless groups.any?
 
@@ -153,7 +191,7 @@ module Ai
             enablement_type: duo_core_add_on_purchase.normalized_add_on_name,
             authorized_by_duo_core: true
           )
-        elsif !saas? && ::Ai::Setting.instance.duo_core_features_enabled?
+        elsif ::Ai::Setting.instance.duo_core_features_enabled?
           Response.new(
             allowed?: true,
             namespace_ids: [],
@@ -191,7 +229,7 @@ module Ai
       end
 
       def groups_with_duo_core_enabled
-        Namespace.where(id: billable_gitlab_duo_pro_root_group_ids)
+        Namespace.id_in(billable_gitlab_duo_pro_root_group_ids)
           .namespace_settings_with_duo_core_features_enabled
       end
 
@@ -203,8 +241,16 @@ module Ai
         @duo_core_add_on_purchase ||= GitlabSubscriptions::AddOnPurchase.for_duo_core.for_user(self).active.first
       end
 
-      def amazon_q_connected?(ai_feature)
-        ::Ai::AmazonQ.connected? && AMAZON_Q_FEATURES.include?(ai_feature)
+      def check_amazon_q_feature(ai_feature)
+        return unless ::Ai::AmazonQ.connected?
+        return unless AMAZON_Q_FEATURES.include?(ai_feature)
+
+        Response.new(
+          allowed?: true,
+          namespace_ids: [],
+          enablement_type: 'duo_amazon_q',
+          authorized_by_duo_core: false
+        )
       end
 
       def namespaces_allowed_in_com(maturity)

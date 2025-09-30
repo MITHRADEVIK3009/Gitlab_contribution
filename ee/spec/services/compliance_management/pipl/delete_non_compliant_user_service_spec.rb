@@ -27,6 +27,10 @@ RSpec.describe ComplianceManagement::Pipl::DeleteNonCompliantUserService,
   end
 
   describe '#execute' do
+    before do
+      stub_ee_application_setting(enforce_pipl_compliance: true)
+    end
+
     context 'when admin_mode is disabled', :do_not_mock_admin_mode_setting do
       context 'when checks fail' do
         context 'when the feature is not available on the instance' do
@@ -48,14 +52,6 @@ RSpec.describe ComplianceManagement::Pipl::DeleteNonCompliantUserService,
             "perform this action or this feature is disabled"
         end
 
-        context 'when the feature flag delete_pipl_non_compliant_users' do
-          before do
-            stub_feature_flags(delete_pipl_non_compliant_users: false)
-          end
-
-          it_behaves_like 'does not delete the user'
-        end
-
         context 'when the pipl_user is not blocked' do
           before do
             pipl_user.user.update!(state: :active)
@@ -63,6 +59,16 @@ RSpec.describe ComplianceManagement::Pipl::DeleteNonCompliantUserService,
 
           it_behaves_like 'does not delete the user'
           it_behaves_like 'has a validation error', "User is not blocked"
+        end
+
+        context 'when the pipl_user is recently blocked' do
+          before do
+            pipl_user.user.update!(last_activity_on: Time.current - 1.day)
+            pipl_user.user.update!(state: :blocked)
+          end
+
+          it_behaves_like 'does not delete the user'
+          it_behaves_like 'has a validation error', "User has activity which is more recent than 60 days"
         end
 
         context 'when the deleting user is not an admin' do
@@ -111,68 +117,6 @@ RSpec.describe ComplianceManagement::Pipl::DeleteNonCompliantUserService,
 
           expect(result.error?).to be(false)
           expect(pipl_user.user.reload.ghost_user_migration.present?).to be(true)
-        end
-
-        context 'when user has public projects', :enable_admin_mode do
-          let(:user_namespace) { pipl_user.user.reload.namespace }
-          let(:public_user_project_no_repository) { create(:project, namespace: user_namespace) }
-
-          before do
-            public_user_project_no_repository.visibility_level = Gitlab::VisibilityLevel::PUBLIC
-            public_user_project_no_repository.save!
-
-            stub_container_registry_config(enabled: false)
-          end
-
-          context 'when project has no repository associated' do
-            it 'schedules user deletion', :sidekiq_inline do
-              result = execute
-
-              expect(result.error?).to be(false)
-              expect(pipl_user.user.reload.ghost_user_migration.present?).to be(true)
-              expect(pipl_user.user.reload.ghost_user_migration.hard_delete?).to be(false)
-            end
-          end
-
-          context 'when project has commits less than 5' do
-            let(:repository) { instance_double(Repository, root_ref: 'master', empty?: false) }
-
-            before do
-              allow(public_user_project_no_repository).to receive(:repository).and_return(repository)
-            end
-
-            it 'schedules user deletion', :sidekiq_inline do
-              result = execute
-
-              expect(result.error?).to be(false)
-              expect(pipl_user.user.reload.ghost_user_migration.present?).to be(true)
-              expect(pipl_user.user.reload.ghost_user_migration.hard_delete?).to be(false)
-            end
-          end
-
-          context 'when project has commits greater than 5' do
-            let(:public_user_project_with_repository) do
-              create(:project, :repository, namespace: user_namespace)
-            end
-
-            before do
-              public_user_project_with_repository.statistics.refresh!
-
-              public_user_project_with_repository.visibility_level = Gitlab::VisibilityLevel::PUBLIC
-              public_user_project_with_repository.save!
-            end
-
-            it_behaves_like 'does not delete the user'
-
-            it "returns an error with a descriptive message" do
-              result = execute
-
-              expect(result.error?).to be(true)
-              expect(result.message).to include("User has active public projects and cannot be deleted." \
-                "Please unlink the public projects or move the user the paid namespace")
-              expect(pipl_user.state).to eq("deletion_needs_to_be_reviewed")
-            end
-          end
         end
       end
     end

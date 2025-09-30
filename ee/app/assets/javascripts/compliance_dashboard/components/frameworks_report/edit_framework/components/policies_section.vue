@@ -55,6 +55,11 @@ export default {
       type: Number,
       required: true,
     },
+    isInherited: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
 
   data() {
@@ -265,11 +270,12 @@ export default {
     },
 
     openPolicyDrawerFromRow(rows) {
-      if (rows.length === 0) return;
+      if (this.isInherited || rows.length === 0) return;
       this.openPolicyDrawer(rows[0]);
     },
 
     openPolicyDrawer(policy) {
+      if (this.isInherited) return;
       this.selectedPolicy = policy;
     },
 
@@ -292,20 +298,20 @@ export default {
       key: 'name',
       label: i18n.policiesTableFields.name,
       thClass: '!gl-border-t-0',
-      tdClass: '!gl-bg-default md:gl-w-2/5 !gl-border-b-white',
+      tdClass: '!gl-bg-default @md/panel:gl-w-2/5 !gl-border-b-white',
     },
     {
       key: 'description',
       label: i18n.policiesTableFields.desc,
       thClass: '!gl-border-t-0',
-      tdClass: '!gl-bg-default md:gl-w-2/5 !gl-border-b-white',
+      tdClass: '!gl-bg-default @md/panel:gl-w-2/5 !gl-border-b-white',
     },
     {
       key: 'action',
       label: i18n.policiesTableFields.action,
       thAlignRight: true,
       thClass: '!gl-border-t-0',
-      tdClass: 'gl-text-right md:gl-w-1/5 !gl-bg-default !gl-border-b-white',
+      tdClass: 'gl-text-right @md/panel:gl-w-1/5 !gl-bg-default !gl-border-b-white',
     },
   ],
   i18n,
@@ -328,7 +334,7 @@ export default {
       responsive
       stacked="md"
       hover
-      selectable
+      :selectable="!isInherited"
       select-mode="single"
       selected-variant="primary"
       class="gl-mb-6"
@@ -336,21 +342,22 @@ export default {
     >
       <template #cell(name)="{ item }">
         <span>{{ item.name }}</span>
-        <gl-badge v-if="!item.enabled" variant="muted" class="gl-ml-2">
+        <gl-badge v-if="!item.enabled" variant="neutral" class="gl-ml-2">
           {{ __('Disabled') }}
         </gl-badge>
       </template>
       <template #cell(action)="{ item }">
-        <gl-button variant="link" @click="openPolicyDrawer(item)">
+        <gl-button v-if="!isInherited" variant="link" @click="openPolicyDrawer(item)">
           {{ __('View details') }}
         </gl-button>
       </template>
 
       <template #table-busy>
-        <gl-skeleton-loader :lines="count" equal-width-lines class="gl-mb-6" />
+        <gl-skeleton-loader :lines="count" equal-width-lines />
       </template>
     </gl-table>
     <drawer-wrapper
+      v-if="!isInherited"
       container-class=".content-wrapper"
       :open="Boolean(selectedPolicy)"
       :policy="selectedPolicy"

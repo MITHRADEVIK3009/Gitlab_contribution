@@ -6,7 +6,6 @@ import createDefaultClient from '~/lib/graphql';
 import axios from '~/lib/utils/axios_utils';
 import { HTTP_STATUS_FORBIDDEN } from '~/lib/utils/http_status';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
-import vulnerabilitiesOverTimeResolvers from './resolvers/vulnerabilities_over_time_resolvers';
 
 Vue.use(VueApollo);
 
@@ -19,6 +18,9 @@ export const cacheConfig = {
     Group: {
       fields: {
         projects: relayStylePagination(['includeSubgroups', 'ids', 'search']),
+        securityMetrics: {
+          merge: true,
+        },
       },
     },
     InstanceSecurityDashboard: {
@@ -61,12 +63,15 @@ export const cacheConfig = {
             return containerScanningForRegistry();
           },
         },
+        securityMetrics: {
+          merge: true,
+        },
       },
     },
   },
 };
 
 // Create Apollo client with cache config and security dashboard local resolvers
-export const defaultClient = createDefaultClient(vulnerabilitiesOverTimeResolvers, { cacheConfig });
+export const defaultClient = createDefaultClient({}, { cacheConfig });
 
 export default new VueApollo({ defaultClient });

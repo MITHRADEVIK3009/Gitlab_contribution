@@ -2,37 +2,6 @@
 
 require 'spec_helper'
 
-RSpec.shared_examples 'tracks successful workspace creation event' do
-  it "tracks creation event" do
-    expect { response }
-      .to trigger_internal_events('create_workspace_result')
-      .with(
-        category: 'RemoteDevelopment::WorkspaceOperations::Create::WorkspaceObserver',
-        user: user,
-        project: project,
-        additional_properties: { label: 'succeed' }
-      )
-      .and increment_usage_metrics("counts.count_total_succeed_workspaces_created")
-  end
-end
-
-RSpec.shared_examples 'tracks failed workspace creation event' do |error_message|
-  it "tracks failed creation event with proper error details" do
-    expect { response }
-      .to trigger_internal_events('create_workspace_result')
-      .with(
-        category: 'RemoteDevelopment::WorkspaceOperations::Create::WorkspaceErrorsObserver',
-        user: user,
-        project: project,
-        additional_properties: {
-          label: 'failed',
-          property: error_message
-        }
-      )
-      .and increment_usage_metrics("counts.count_total_failed_workspaces_created")
-  end
-end
-
 # NOTE: This spec cannot use let_it_be because, because that doesn't work when using the `custom_repo` trait of
 #       the project factory and subsequently modifying it, because it's a real on-disk repo at `tmp/tests/gitlab-test/`,
 #       and any changes made to it are not reverted by let it be (even with reload). This means we also cannot use
@@ -44,12 +13,14 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
 
   let(:user) { create(:user) }
   let(:group) { create(:group, name: 'test-group', developers: user) }
-  let(:random_string) { 'abcdef' }
+  let(:random_string) { "miraclefruit-camel-slategrey" }
   let(:project_ref) { 'master' }
   let(:devfile_path) { '.devfile.yaml' }
   let(:devfile_fixture_name) { 'example.devfile.yaml.erb' }
+  let(:gitlab_kas_external_url) { "ws://kas.example.com/-/external/namespace/path" }
   let(:devfile_yaml) { read_devfile_yaml(devfile_fixture_name) }
   let(:expected_processed_devfile) { example_processed_devfile }
+  let(:logger) { instance_double(Logger) }
   let(:variables) do
     [
       { key: 'VAR1', value: 'value 1', type: 'ENVIRONMENT' },
@@ -102,9 +73,9 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
 
   let(:settings) do
     {
-      project_cloner_image: 'alpine/git:2.45.2',
       tools_injector_image: tools_injector_image_from_settings,
-      default_devfile_yaml: default_devfile_yaml
+      default_devfile_yaml: default_devfile_yaml,
+      gitlab_kas_external_url: gitlab_kas_external_url
     }
   end
 
@@ -117,8 +88,40 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
       internal_events_class: Gitlab::InternalEvents,
       settings: settings,
       vscode_extension_marketplace: vscode_extension_marketplace,
-      vscode_extension_marketplace_metadata: { enabled: vscode_extension_marketplace_metadata_enabled }
+      vscode_extension_marketplace_metadata: { enabled: vscode_extension_marketplace_metadata_enabled },
+      logger: logger
     }
+  end
+
+  shared_examples 'tracks successful workspace creation event' do
+    it "tracks creation event" do
+      expect { response }
+        .to trigger_internal_events('create_workspace_result')
+        .with(
+          category: 'RemoteDevelopment::WorkspaceOperations::Create::WorkspaceObserver',
+          user: user,
+          project: project,
+          additional_properties: { label: 'succeed' }
+        )
+        .and increment_usage_metrics("counts.count_total_succeed_workspaces_created")
+    end
+  end
+
+  shared_examples 'tracks failed workspace creation event' do |error_message|
+    it "tracks failed creation event with proper error details" do
+      expect { response }
+        .to trigger_internal_events('create_workspace_result')
+        .with(
+          category: 'RemoteDevelopment::WorkspaceOperations::Create::WorkspaceErrorsObserver',
+          user: user,
+          project: project,
+          additional_properties: {
+            label: 'failed',
+            property: error_message
+          }
+        )
+        .and increment_usage_metrics("counts.count_total_failed_workspaces_created")
+    end
   end
 
   subject(:response) do
@@ -128,7 +131,9 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
   context 'when params are valid' do
     before do
       allow(project.repository).to receive_message_chain(:blob_at_branch, :data) { devfile_yaml }
-      allow(SecureRandom).to receive(:alphanumeric) { random_string }
+      allow(FFaker::Food).to receive(:fruit).and_return("Miracle Fruit")
+      allow(FFaker::AnimalUS).to receive(:common_name).and_return("Camel")
+      allow(FFaker::Color).to receive(:name).and_return("Slategrey")
     end
 
     context 'when devfile is valid' do
@@ -155,9 +160,9 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
         expect(workspace.desired_state_updated_at).to eq(Time.current)
         expect(workspace.actual_state).to eq(states_module::CREATION_REQUESTED)
         expect(workspace.actual_state_updated_at).to eq(Time.current)
-        expect(workspace.name).to eq("workspace-#{agent.id}-#{user.id}-#{random_string}")
+        expect(workspace.name).to eq(random_string)
         expect(workspace.namespace)
-          .to eq("#{create_constants_module::NAMESPACE_PREFIX}-#{agent.id}-#{user.id}-#{random_string}")
+          .to eq("#{create_constants_module::NAMESPACE_PREFIX}-#{random_string}")
         expect(workspace.workspaces_agent_config_version).to eq(expected_workspaces_agent_config_version)
         expect(workspace.url).to eq(URI::HTTPS.build({
           host: "#{create_constants_module::WORKSPACE_EDITOR_PORT}-#{workspace.name}." \
@@ -183,6 +188,9 @@ RSpec.describe ::RemoteDevelopment::WorkspaceOperations::Create::Main, :freeze_t
             ).first&.value
           ).to eq(variable[:value])
         end
+
+        expect(workspace.workspace_agentk_state).to be_present
+        expect(workspace.workspace_agentk_state.desired_config).to be_an(Array)
       end
 
       it_behaves_like 'tracks successful workspace creation event'

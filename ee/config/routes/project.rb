@@ -26,8 +26,16 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
           end
         end
 
-        scope :agents do
-          get '/(*vueroute)' => 'duo_agents_platform#show', as: :duo_agents_platform, format: false
+        # Read doc/development/ai_features/duo_agent_platform.md before updating the automate routes
+        scope :automate do
+          get '/(*vueroute)' => 'duo_agents_platform#show', as: :automate, format: false
+          # Additional named routes for helpers
+          # Used as hardcoded path in
+          # https://gitlab.com/gitlab-org/gitlab/-/blob/e9b59c5de32c6ce4e14665681afbf95cf001c044/ee/app/assets/javascripts/ai/components/duo_workflow_action.vue#L76.
+          get 'agent-sessions', to: 'duo_agents_platform#show', as: :automate_agent_sessions, format: false
+          get 'agents', to: 'duo_agents_platform#show', as: :automate_agents, format: false
+          get 'flow-triggers', to: 'duo_agents_platform#show', as: :automate_flow_triggers, format: false
+          get 'flows', to: 'duo_agents_platform#show', as: :automate_flows, format: false
         end
 
         namespace :quality do
@@ -116,8 +124,6 @@ constraints(::Constraints::ProjectUrlConstrainer.new) do
           end
         end
 
-        resources :approvers, only: :destroy
-        resources :approver_groups, only: :destroy
         resources :push_rules, constraints: { id: /\d+/ }, only: [:update]
         resources :vulnerability_feedback, only: [:index, :create, :update, :destroy], constraints: { id: /\d+/ }
         namespace :vulnerability_feedback do

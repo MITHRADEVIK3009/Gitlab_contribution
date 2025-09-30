@@ -38,6 +38,7 @@ module EE
         feature_category :consumables_cost_management, [:namespace_storage]
         feature_category :product_analytics, [:analytics]
         feature_category :system_access, [:update_microsoft_application]
+        feature_category :activation, [:update_duo_agent_platform]
         urgency :low, [:search, :seat_link_payload]
 
         def elasticsearch_reindexing_task
@@ -97,6 +98,20 @@ module EE
           @scim_token_url = scim_token.as_entity_json[:scim_api_url] if scim_token
         end
 
+        def update_duo_agent_platform
+          duo_agent_platform_params = params.permit(
+            :duo_availability, :instance_level_ai_beta_features_enabled, :duo_core_features_enabled
+          )
+
+          response = ::Ai::Agents::UpdatePlatformService.new(current_user, duo_agent_platform_params).execute
+
+          if response.success?
+            head :ok
+          else
+            render json: { message: response.message }, status: :unprocessable_entity
+          end
+        end
+
         def update_microsoft_application
           params = microsoft_application_params.dup
           params.delete(:client_secret) if params[:client_secret].blank?
@@ -118,7 +133,7 @@ module EE
           @incremental_queue_size = ::Elastic::ProcessBookkeepingService.queue_size
 
           # This code cannot be run on GitLab.com due to performance issues
-          return if ::Gitlab::Saas.feature_available?(:search_indexing_status)
+          return if ::Gitlab::Saas.feature_available?(:advanced_search)
 
           @projects_not_indexed_count = ::Search::ElasticProjectsNotIndexedFinder.execute.count
           @projects_not_indexed = ::Search::ElasticProjectsNotIndexedFinder
@@ -161,7 +176,10 @@ module EE
             :allow_top_level_group_owners_to_create_service_accounts],
           security_orchestration_policies: [
             :scan_execution_policies_action_limit,
-            :pipeline_execution_policies_per_configuration_limit
+            :pipeline_execution_policies_per_configuration_limit,
+            :scan_execution_policies_per_configuration_limit,
+            :security_approval_policies_limit,
+            :vulnerability_management_policies_per_configuration_limit
           ],
           disable_personal_access_tokens: :disable_personal_access_tokens,
           integrations_allow_list: :allowed_integrations_raw,
@@ -214,9 +232,11 @@ module EE
           defaults[:default_branch_protection_defaults] << :code_owner_approval_required
         end
 
-        if ::GitlabSubscriptions::AddOnPurchase.find_for_unit_primitive(:complete_code, :instance).any?
+        if ::GitlabSubscriptions::AddOnPurchase.exists_for_unit_primitive?(:complete_code, :instance)
           attrs << :disabled_direct_code_suggestions
         end
+
+        attrs << :auto_duo_code_review_enabled if ::ApplicationSetting.current.auto_duo_code_review_settings_available?
 
         attrs
       end

@@ -1,8 +1,6 @@
 <script>
-import { GlDiscreteScatterChart, GlChartLegend } from '@gitlab/ui/dist/charts';
+import { GlDiscreteScatterChart, GlChartLegend } from '@gitlab/ui/src/charts';
 import { isNil } from 'lodash';
-import { GlAlert } from '@gitlab/ui';
-import ChartSkeletonLoader from '~/vue_shared/components/resizable_chart/skeleton_loader.vue';
 import { DURATION_STAGE_TIME_LABEL } from 'ee/analytics/cycle_analytics/constants';
 import { capitalizeFirstCharacter } from '~/lib/utils/text_utility';
 import { sprintf, __, s__ } from '~/locale';
@@ -11,18 +9,16 @@ import {
   TYPENAME_MERGE_REQUEST,
   TYPENAME_WORK_ITEM,
 } from '~/graphql_shared/constants';
-import { localeDateFormat } from '~/lib/utils/datetime/locale_dateformat';
 import {
   getDatesInRange,
   millisecondsToSeconds,
-  newDate,
 } from '~/lib/utils/datetime/date_calculation_utility';
 import { humanizeTimeInterval } from '~/lib/utils/datetime/date_format_utility';
+import { formatDurationChartDate } from 'ee/analytics/cycle_analytics/utils';
 import NoDataAvailableState from '../no_data_available_state.vue';
 
 const formatChartValue = (value) =>
   humanizeTimeInterval(millisecondsToSeconds(value), { abbreviated: true });
-const formatDate = (date) => localeDateFormat.asDate.format(newDate(date));
 
 export default {
   name: 'StageScatterChart',
@@ -30,8 +26,6 @@ export default {
     NoDataAvailableState,
     GlDiscreteScatterChart,
     GlChartLegend,
-    GlAlert,
-    ChartSkeletonLoader,
   },
   props: {
     stageTitle: {
@@ -45,20 +39,10 @@ export default {
       validator: (value) =>
         [TYPENAME_ISSUE, TYPENAME_MERGE_REQUEST, TYPENAME_WORK_ITEM].includes(value),
     },
-    isLoading: {
-      type: Boolean,
-      required: false,
-      default: false,
-    },
     plottableData: {
       type: Array,
       required: false,
       default: () => [],
-    },
-    errorMessage: {
-      type: String,
-      required: false,
-      default: '',
     },
     startDate: {
       type: Date,
@@ -106,7 +90,7 @@ export default {
         {
           type: 'scatter',
           name: this.timeInStageSeriesName,
-          data: this.plottableData.map(([date, value]) => [formatDate(date), value]),
+          data: this.plottableData.map(([date, value]) => [formatDurationChartDate(date), value]),
         },
       ];
     },
@@ -130,7 +114,7 @@ export default {
         },
         xAxis: {
           type: 'category',
-          data: getDatesInRange(this.startDate, this.endDate, formatDate),
+          data: getDatesInRange(this.startDate, this.endDate, formatDurationChartDate),
         },
       };
     },
@@ -160,13 +144,9 @@ export default {
 </script>
 
 <template>
-  <chart-skeleton-loader v-if="isLoading && !hasPlottableData" />
-  <div v-else data-testid="vsa-duration-chart">
+  <div data-testid="vsa-duration-chart">
     <h2 class="gl-heading-3">{{ chartTitle }}</h2>
-    <gl-alert v-if="errorMessage" variant="danger" :dismissible="false">{{
-      errorMessage
-    }}</gl-alert>
-    <div v-else-if="hasPlottableData">
+    <div v-if="hasPlottableData">
       <gl-discrete-scatter-chart
         :data="chartData"
         :x-axis-title="$options.i18n.xAxisTitle"

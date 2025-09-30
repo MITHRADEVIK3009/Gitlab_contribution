@@ -42,7 +42,7 @@ export const FIELDS = [
     key: 'actions',
     label: '',
     thClass: 'gl-w-2/20',
-    tdClass: '!gl-align-middle text-right',
+    tdClass: '!gl-align-middle gl-text-right',
   },
 ];
 
@@ -104,10 +104,10 @@ export const SORT_OPTIONS = [
   },
 ];
 export const EXPLORE_PAID_PLANS_CLICKED = 'explore_paid_plans_clicked';
-export const seatsInUseLink = helpPagePath('subscriptions/gitlab_com/_index', {
-  anchor: 'how-seat-usage-is-determined',
+export const seatsInUseLink = helpPagePath('subscriptions/manage_users_and_seats', {
+  anchor: 'gitlabcom-billing-and-usage',
 });
-export const seatsOwedLink = helpPagePath('subscriptions/gitlab_com/_index', {
+export const seatsOwedLink = helpPagePath('subscriptions/manage_users_and_seats', {
   anchor: 'seats-owed',
 });
 export const seatsUsedLink = helpPagePath('subscriptions/manage_subscription', {

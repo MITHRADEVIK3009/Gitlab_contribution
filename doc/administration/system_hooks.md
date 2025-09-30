@@ -1,9 +1,10 @@
 ---
-stage: Foundations
-group: Import and Integrate
+stage: Create
+group: Import
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 gitlab_dedicated: yes
 title: System hooks
+description: "Use system hooks to trigger HTTP POST requests from GitLab events. Includes JSON payload examples."
 ---
 
 {{< details >}}
@@ -13,8 +14,7 @@ title: System hooks
 
 {{< /details >}}
 
-System hooks (not to be confused with [server hooks](server_hooks.md) or [file hooks](file_hooks.md)) perform HTTP POST
-requests and are triggered on the following events:
+System hooks perform HTTP POST requests and are triggered on the following events:
 
 - `group_create`
 - `group_destroy`
@@ -55,7 +55,7 @@ and `object_attributes`:
 The triggers for most of these are self-explanatory, but `project_update` and `project_rename` require clarification:
 
 - `project_update` triggers when an attribute of a project is changed (including name, description, and tags)
-  **except** when the `path` attribute is also changed.
+  except when the `path` attribute is also changed.
 - `project_rename` triggers when an attribute of a project (including `path`) is changed. If you only care about the
   repository URL, just listen for `project_rename`.
 
@@ -100,15 +100,23 @@ To create a system hook:
    to disable [SSL verification](../user/project/integrations/_index.md#ssl-verification).
 1. Select **Add system hook**.
 
+## System hook limits
+
+System hooks are subject to the same push event limits as project webhooks. By default, system hooks are not triggered when a single push includes more than 3 branches or tags.
+
+This limit is controlled by the `push_event_hooks_limit` setting
+(default: `3`). For GitLab Self-Managed instances, administrators can modify this limit using the
+[Application Settings API](../api/settings.md#available-settings).
+
 ## Hooks request example
 
-**Request header**:
+Request header:
 
 ```plaintext
 X-Gitlab-Event: System Hook
 ```
 
-**Project created**:
+Project created:
 
 ```json
 {
@@ -130,7 +138,7 @@ X-Gitlab-Event: System Hook
 }
 ```
 
-**Project destroyed**:
+Project destroyed:
 
 ```json
 {
@@ -152,7 +160,7 @@ X-Gitlab-Event: System Hook
 }
 ```
 
-**Project renamed**:
+Project renamed:
 
 ```json
 {
@@ -178,7 +186,7 @@ X-Gitlab-Event: System Hook
 `project_rename` is not triggered if the namespace changes.
 Refer to `group_rename` and `user_rename` for that case.
 
-**Project transferred**:
+Project transferred:
 
 ```json
 {
@@ -201,7 +209,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**Project updated**:
+Project updated:
 
 ```json
 {
@@ -223,7 +231,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**Access request for group removed**:
+Access request for group removed:
 
 ```json
 {
@@ -241,7 +249,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**Access request for project removed**:
+Access request for project removed:
 
 ```json
 {
@@ -261,7 +269,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**Access request for group created**:
+Access request for group created:
 
 ```json
 {
@@ -279,7 +287,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**Access request for project created**:
+Access request for project created:
 
 ```json
 {
@@ -299,7 +307,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**New Team Member**:
+New team member:
 
 ```json
 {
@@ -319,7 +327,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**Team Member Removed**:
+Team member removed:
 
 ```json
 {
@@ -339,7 +347,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**Team Member Updated**:
+Team member updated:
 
 ```json
 {
@@ -359,7 +367,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**User created**:
+User created:
 
 ```json
 {
@@ -373,7 +381,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**User removed**:
+User removed:
 
 ```json
 {
@@ -387,7 +395,7 @@ Refer to `group_rename` and `user_rename` for that case.
 }
 ```
 
-**User failed login**:
+User failed login:
 
 ```json
 {
@@ -404,7 +412,7 @@ Refer to `group_rename` and `user_rename` for that case.
 
 If the user is blocked through LDAP, `state` is `ldap_blocked`.
 
-**User renamed**:
+User renamed:
 
 ```json
 {
@@ -419,7 +427,7 @@ If the user is blocked through LDAP, `state` is `ldap_blocked`.
 }
 ```
 
-**Key added**
+Key added:
 
 ```json
 {
@@ -432,7 +440,7 @@ If the user is blocked through LDAP, `state` is `ldap_blocked`.
 }
 ```
 
-**Key removed**
+Key removed:
 
 ```json
 {
@@ -445,7 +453,7 @@ If the user is blocked through LDAP, `state` is `ldap_blocked`.
 }
 ```
 
-**Group created**:
+Group created:
 
 ```json
 {
@@ -458,7 +466,7 @@ If the user is blocked through LDAP, `state` is `ldap_blocked`.
 }
 ```
 
-**Group removed**:
+Group removed:
 
 ```json
 {
@@ -471,7 +479,7 @@ If the user is blocked through LDAP, `state` is `ldap_blocked`.
 }
 ```
 
-**Group renamed**:
+Group renamed:
 
 ```json
 {
@@ -487,7 +495,7 @@ If the user is blocked through LDAP, `state` is `ldap_blocked`.
 }
 ```
 
-**New Group Member**:
+New group member:
 
 ```json
 {
@@ -505,7 +513,7 @@ If the user is blocked through LDAP, `state` is `ldap_blocked`.
 }
 ```
 
-**Group Member Removed**:
+Group member removed:
 
 ```json
 {
@@ -523,7 +531,7 @@ If the user is blocked through LDAP, `state` is `ldap_blocked`.
 }
 ```
 
-**Group Member Updated**:
+Group member updated:
 
 ```json
 {
@@ -546,13 +554,13 @@ If the user is blocked through LDAP, `state` is `ldap_blocked`.
 Triggered when you push to the repository, except when pushing tags.
 It generates one event per modified branch.
 
-**Request header**:
+Request header:
 
 ```plaintext
 X-Gitlab-Event: System Hook
 ```
 
-**Request body**:
+Request body:
 
 ```json
 {
@@ -612,13 +620,13 @@ X-Gitlab-Event: System Hook
 Triggered when you create (or delete) tags to the repository.
 It generates one event per modified tag.
 
-**Request header**:
+Request header:
 
 ```plaintext
 X-Gitlab-Event: System Hook
 ```
 
-**Request body**:
+Request body:
 
 ```json
 {
@@ -666,7 +674,7 @@ X-Gitlab-Event: System Hook
 Triggered when a new merge request is created, an existing merge request was
 updated/merged/closed or a commit is added in the source branch.
 
-**Request header**:
+Request header:
 
 ```plaintext
 X-Gitlab-Event: System Hook
@@ -828,13 +836,13 @@ X-Gitlab-Event: System Hook
 
 Triggered only once when you push to the repository (including tags).
 
-**Request header**:
+Request header:
 
 ```plaintext
 X-Gitlab-Event: System Hook
 ```
 
-**Request body**:
+Request body:
 
 ```json
 {
@@ -875,13 +883,13 @@ X-Gitlab-Event: System Hook
 
 These events are triggered if [administrator approval for role promotions](settings/sign_up_restrictions.md#turn-on-administrator-approval-for-role-promotions) is turned on.
 
-**Request header**:
+Request header:
 
 ```plaintext
 X-Gitlab-Event: System Hook
 ```
 
-**Member queued for promotion management**:
+Member queued for promotion management:
 
 ```json
 {
@@ -900,7 +908,7 @@ X-Gitlab-Event: System Hook
 }
 ```
 
-**User approved on a billable role by instance admin**:
+User approved on a billable role by instance administrator:
 
 ```json
 {
@@ -916,7 +924,7 @@ X-Gitlab-Event: System Hook
 }
 ```
 
-**User denied on a billable role by instance admin**:
+User denied on a billable role by instance admin:
 
 ```json
 {
@@ -935,3 +943,8 @@ X-Gitlab-Event: System Hook
 
 [Requests to local network by system hooks](../security/webhooks.md) can be allowed
 or blocked by an administrator.
+
+## Related topics
+
+- [Server hooks](server_hooks.md)
+- [File hooks](file_hooks.md)

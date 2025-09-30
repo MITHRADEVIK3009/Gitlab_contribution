@@ -1,3 +1,4 @@
+import { within } from '@testing-library/dom';
 import initSecurityDashboard from 'ee/security_dashboard/security_dashboard_init';
 import {
   DASHBOARD_TYPE_GROUP,
@@ -31,6 +32,11 @@ describe('Security Dashboard', () => {
     window.gon.features = {
       groupSecurityDashboardNew: false,
     };
+
+    // Set up abilities
+    window.gon.abilities = {
+      accessAdvancedVulnerabilityManagement: false,
+    };
   });
 
   afterEach(() => {
@@ -40,66 +46,139 @@ describe('Security Dashboard', () => {
     root.remove();
   });
 
-  const createComponent = ({ data, type }) => {
+  const createComponent = async ({ data, type }) => {
     const el = document.createElement('div');
     Object.assign(el.dataset, { ...TEST_DATASET, ...data });
     root.appendChild(el);
-    vm = initSecurityDashboard(el, type);
+    vm = await initSecurityDashboard(el, type);
   };
 
-  const createEmptyComponent = () => {
-    vm = initSecurityDashboard(null, null);
+  const createEmptyComponent = async () => {
+    vm = await initSecurityDashboard(null, null);
   };
 
-  describe('default states', () => {
-    it('sets up group-level', () => {
-      createComponent({ data: { groupFullPath: '/test/' }, type: DASHBOARD_TYPE_GROUP });
+  const getByTestId = (testId) => within(root).getByTestId(testId);
 
-      expect(root).toMatchSnapshot();
+  const findNewGroupDashboard = () => getByTestId('group-security-dashboard-new');
+  const findNewProjectDashboard = () => getByTestId('project-security-dashboard-new');
+  const findSecurityDashboard = () => getByTestId('security-dashboard');
+  const findProjectDashboard = () => getByTestId('project-security-dashboard');
+  const findNotConfiguredGroup = () => getByTestId('report-not-configured-group');
+  const findNotConfiguredProject = () => getByTestId('report-not-configured-project');
+  const findNotConfiguredInstance = () => getByTestId('report-not-configured-instance');
+  const findUnavailableState = () => getByTestId('security-dashboard-unavailable-state');
+
+  describe('group level', () => {
+    const GROUP_OPTIONS = { data: { groupFullPath: '/test/' }, type: DASHBOARD_TYPE_GROUP };
+
+    it('shows not configured component if there are no projects', async () => {
+      await createComponent({
+        ...GROUP_OPTIONS,
+        data: { ...GROUP_OPTIONS.data, hasProjects: 'false' },
+      });
+      expect(findNotConfiguredGroup()).toBeInstanceOf(HTMLElement);
     });
 
-    it('sets up group-level with `groupSecurityDashboardNew` feature flag set to `true`', () => {
-      window.gon.features.groupSecurityDashboardNew = true;
-
-      createComponent({ data: { groupFullPath: '/test/' }, type: DASHBOARD_TYPE_GROUP });
-
-      expect(root).toMatchSnapshot();
+    it('shows security dashboard if there are projects', async () => {
+      await createComponent(GROUP_OPTIONS);
+      expect(findSecurityDashboard()).toBeInstanceOf(HTMLElement);
     });
 
-    it('sets up instance-level', () => {
-      createComponent({
-        data: { instanceDashboardSettingsPath: '/instance/settings_page' },
-        type: DASHBOARD_TYPE_INSTANCE,
+    describe('`groupSecurityDashboardNew` feature flag enabled', () => {
+      beforeEach(() => {
+        window.gon.features.groupSecurityDashboardNew = true;
       });
 
-      expect(root).toMatchSnapshot();
-    });
-
-    it('sets up project-level', () => {
-      createComponent({
-        data: {
-          projectFullPath: '/test/project',
-          hasVulnerabilities: 'true',
-          securityConfigurationPath: '/test/configuration',
-        },
-        type: DASHBOARD_TYPE_PROJECT,
+      it('sets up old dashboard when advanced search is disabled', async () => {
+        await createComponent(GROUP_OPTIONS);
+        expect(findSecurityDashboard()).toBeInstanceOf(HTMLElement);
       });
 
-      expect(root).toMatchSnapshot();
+      it('sets up new dashboard when advanced search is enabled', async () => {
+        window.gon.abilities.accessAdvancedVulnerabilityManagement = true;
+        await createComponent(GROUP_OPTIONS);
+        expect(findNewGroupDashboard()).toBeInstanceOf(HTMLElement);
+      });
+    });
+  });
+
+  describe('project level', () => {
+    const PROJECT_OPTIONS = {
+      data: {
+        projectFullPath: '/test/project',
+        hasVulnerabilities: 'true',
+        securityConfigurationPath: '/test/configuration',
+        newVulnerabilityPath: '/vulnerabilities/new',
+        canAdminVulnerability: 'true',
+      },
+      type: DASHBOARD_TYPE_PROJECT,
+    };
+
+    it('shows not configured component if there are no vulnerabilities', async () => {
+      await createComponent({
+        ...PROJECT_OPTIONS,
+        data: { ...PROJECT_OPTIONS.data, hasVulnerabilities: false },
+      });
+      expect(findNotConfiguredProject()).toBeInstanceOf(HTMLElement);
+    });
+
+    it('shows security dashboard if there are vulnerabilities', async () => {
+      await createComponent(PROJECT_OPTIONS);
+      expect(findProjectDashboard()).toBeInstanceOf(HTMLElement);
+    });
+
+    describe('`projectSecurityDashboardNew` feature flag enabled', () => {
+      beforeEach(() => {
+        window.gon.features.projectSecurityDashboardNew = true;
+      });
+
+      it('sets up old dashboard when advanced search is disabled', async () => {
+        await createComponent(PROJECT_OPTIONS);
+
+        expect(findProjectDashboard()).toBeInstanceOf(HTMLElement);
+      });
+
+      it('sets up new dashboard when advanced search is enabled', async () => {
+        window.gon.abilities.accessAdvancedVulnerabilityManagement = true;
+
+        await createComponent(PROJECT_OPTIONS);
+
+        expect(findNewProjectDashboard()).toBeInstanceOf(HTMLElement);
+      });
+    });
+  });
+
+  describe('instance level', () => {
+    const INSTANCE_OPTIONS = {
+      data: { instanceDashboardSettingsPath: '/instance/settings_page' },
+      type: DASHBOARD_TYPE_INSTANCE,
+    };
+
+    it('shows not configured component if there are no projects', async () => {
+      await createComponent({
+        ...INSTANCE_OPTIONS,
+        data: { ...INSTANCE_OPTIONS.data, hasProjects: false },
+      });
+      expect(findNotConfiguredInstance()).toBeInstanceOf(HTMLElement);
+    });
+
+    it('shows security dashboard if there are projects', async () => {
+      await createComponent(INSTANCE_OPTIONS);
+      expect(findSecurityDashboard()).toBeInstanceOf(HTMLElement);
     });
   });
 
   describe('error states', () => {
-    it('does not have an element', () => {
-      createEmptyComponent();
+    it('does not have an element', async () => {
+      await createEmptyComponent();
 
       expect(root).toStrictEqual(EMPTY_DIV);
     });
 
-    it('has unavailable pages', () => {
-      createComponent({ data: { isUnavailable: true } });
+    it('has unavailable pages', async () => {
+      await createComponent({ data: { isUnavailable: true } });
 
-      expect(root).toMatchSnapshot();
+      expect(findUnavailableState()).toBeInstanceOf(HTMLElement);
     });
   });
 });

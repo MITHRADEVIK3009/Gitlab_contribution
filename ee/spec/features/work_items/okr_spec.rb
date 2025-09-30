@@ -6,10 +6,9 @@ RSpec.describe 'OKR', :js, feature_category: :portfolio_management do
   include DragTo
   include ListboxHelpers
 
-  let_it_be(:organization) { create(:organization) }
   let(:user) { create(:user, name: 'Sherlock Holmes') }
   let(:user2) { create(:user, name: 'John') }
-  let(:group) { create(:group, :public, organization: organization) }
+  let(:group) { create(:group, :public) }
   let(:project) { create(:project, :public, namespace: group) }
   let(:label) { create(:label, project: project, title: "testing-label") }
   let(:label2) { create(:label, project: project, title: "another-label") }
@@ -38,10 +37,10 @@ RSpec.describe 'OKR', :js, feature_category: :portfolio_management do
       visit project_issues_path(project)
     end
 
-    it 'creates an objective from the "New issue" toggle button' do
-      click_button _('Issue type')
-      click_link s_('OKR|New objective')
-      send_keys 'I object!'
+    it 'creates an objective from the "New item" toggle button' do
+      click_link 'New item'
+      select 'Objective', from: 'Type'
+      fill_in 'Title', with: 'I object!'
       click_button 'Create objective'
 
       expect(page).to have_link 'I object!'

@@ -1,20 +1,20 @@
 <script>
-import { GlIcon } from '@gitlab/ui';
+import { GlIcon, GlButton } from '@gitlab/ui';
 import fuzzaldrinPlus from 'fuzzaldrin-plus';
 import { s__, __, sprintf } from '~/locale';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
 import { InternalEvents } from '~/tracking';
+import { getAdaptiveStatusColor } from '~/lib/utils/color_utils';
 import {
   I18N_WORK_ITEM_ERROR_UPDATING,
   NAME_TO_TEXT_LOWERCASE_MAP,
   WIDGET_TYPE_STATUS,
 } from '~/work_items/constants';
 import WorkItemSidebarDropdownWidget from '~/work_items/components/shared/work_item_sidebar_dropdown_widget.vue';
-
 import namespaceWorkItemTypesQuery from '~/work_items/graphql/namespace_work_item_types.query.graphql';
+import groupWorkspacePermissionsQuery from '~/work_items/graphql/group_workspace_permissions.query.graphql';
 import workItemByIidQuery from '~/work_items/graphql/work_item_by_iid.query.graphql';
 import updateWorkItemMutation from '~/work_items/graphql/update_work_item.mutation.graphql';
-import updateNewWorkItemMutation from '~/work_items/graphql/update_new_work_item.mutation.graphql';
 import { findStatusWidget, newWorkItemId, newWorkItemFullPath } from '~/work_items/utils';
 import WorkItemStatusBadge from './shared/work_item_status_badge.vue';
 
@@ -28,9 +28,10 @@ export default {
     GlIcon,
     WorkItemStatusBadge,
     WorkItemSidebarDropdownWidget,
+    GlButton,
   },
   mixins: [InternalEvents.mixin()],
-  inject: ['hasStatusFeature'],
+  inject: ['hasStatusFeature', 'issuesSettings'],
   props: {
     fullPath: {
       type: String,
@@ -61,6 +62,7 @@ export default {
       shouldFetch: false,
       updateInProgress: false,
       localStatus: {},
+      workspacePermissions: {},
     };
   },
   computed: {
@@ -74,15 +76,6 @@ export default {
     },
     hasStatus() {
       return Boolean(this.localStatus?.id);
-    },
-    name() {
-      return this.localStatus?.name;
-    },
-    color() {
-      return this.localStatus?.color;
-    },
-    iconName() {
-      return this.localStatus?.iconName;
     },
     noStatusDefaultText() {
       return this.canUpdate ? this.$options.i18n.statusPlaceholder : this.$options.i18n.none;
@@ -125,6 +118,13 @@ export default {
           value: item.id,
         })) || []
       );
+    },
+    adminWorkItemLifecycle() {
+      return this.workspacePermissions?.adminWorkItemLifecycle;
+    },
+    issuesSettingsLink() {
+      // null handling in case of old backend node
+      return this.issuesSettings ? `${this.issuesSettings}/#statuses` : null;
     },
   },
   apollo: {
@@ -170,8 +170,27 @@ export default {
         );
       },
     },
+    workspacePermissions: {
+      query: groupWorkspacePermissionsQuery,
+      variables() {
+        return {
+          fullPath: this.fullPath.split('/')[0], // get group full path
+        };
+      },
+      skip() {
+        return this.isLoading || !this.fullPath;
+      },
+      update(data) {
+        return data.workspace?.userPermissions ?? {};
+      },
+      error(error) {
+        Sentry.captureException(error);
+        this.$emit('error', s__('WorkItem|Something went wrong when fetching user permissions'));
+      },
+    },
   },
   methods: {
+    getAdaptiveStatusColor,
     search(searchTerm) {
       this.searchTerm = searchTerm;
     },
@@ -185,23 +204,10 @@ export default {
 
       try {
         if (this.createFlow) {
-          this.updateInProgress = true;
-          this.$apollo.mutate({
-            mutation: updateNewWorkItemMutation,
-            variables: {
-              input: {
-                workItemType: this.workItemType,
-                fullPath: this.fullPath,
-                status: this.localStatus
-                  ? {
-                      ...this.localStatus,
-                    }
-                  : null,
-              },
-            },
+          this.$emit('updateWidgetDraft', {
+            status: this.localStatus ? { ...this.localStatus } : null,
           });
-
-          this.updateInProgress = false;
+          this.updateInProgress = true;
           return;
         }
 
@@ -227,9 +233,11 @@ export default {
           throw new Error(errors.join('\n'));
         }
       } catch (error) {
-        const msg = sprintf(I18N_WORK_ITEM_ERROR_UPDATING, {
-          workItemType: NAME_TO_TEXT_LOWERCASE_MAP[this.workItemType],
-        });
+        const msg =
+          error.message ||
+          sprintf(I18N_WORK_ITEM_ERROR_UPDATING, {
+            workItemType: NAME_TO_TEXT_LOWERCASE_MAP[this.workItemType],
+          });
         this.localStatus = this.workItemStatus.status || {};
         this.$emit('error', msg);
         Sentry.captureException(error);
@@ -257,6 +265,7 @@ export default {
     :header-text="__('Select status')"
     data-testid="work-item-status"
     no-reset-button
+    :show-footer="adminWorkItemLifecycle"
     @searchStarted="search"
     @dropdownShown="shouldFetch = true"
     @dropdownHidden="search('')"
@@ -264,12 +273,28 @@ export default {
   >
     <template #list-item="{ item }">
       <div class="gl-truncate">
-        <gl-icon :name="item.iconName" :size="12" class="gl-mr-2" :style="{ color: item.color }" />
+        <gl-icon
+          :name="item.iconName"
+          :size="12"
+          class="gl-mr-2"
+          :style="{ color: getAdaptiveStatusColor(item.color) }"
+        />
         <span>{{ item.text }}</span>
       </div>
     </template>
     <template #readonly>
-      <work-item-status-badge v-if="hasStatus" :name="name" :icon-name="iconName" :color="color" />
+      <work-item-status-badge v-if="hasStatus" :item="localStatus" class="gl-mt-2" />
+    </template>
+    <template #footer>
+      <gl-button
+        class="!gl-mt-2 !gl-justify-start"
+        block
+        category="tertiary"
+        :href="issuesSettingsLink"
+        data-testid="manage-statuses"
+      >
+        {{ __('Manage statuses') }}
+      </gl-button>
     </template>
   </work-item-sidebar-dropdown-widget>
 </template>

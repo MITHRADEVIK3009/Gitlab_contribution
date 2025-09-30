@@ -60,16 +60,25 @@ export const MOCK_BULK_ACTIONS = [
   },
 ];
 
+export const MOCK_ADDITIONAL_BULK_ACTION = {
+  id: 'nested_action',
+  text: 'Nested bulk action',
+  action: 'NESTED_TEST_ACTION',
+  modal: MOCK_MODAL_DEFINITION,
+};
+
 export const MOCK_STATUSES = [
   {
     tooltip: 'Status: A',
     icon: 'status_preparing',
     variant: 'warning',
+    label: 'Label A',
   },
   {
     tooltip: 'Status: B',
     icon: 'status_success',
     variant: 'success',
+    label: 'Label B',
   },
 ];
 
@@ -93,4 +102,32 @@ export const MOCK_EMPTY_STATE = {
   description: 'No %{itemTitle} were found. Click %{linkStart}this link%{linkEnd} to learn more.',
   itemTitle: 'Test Items',
   helpLink: '/help/link',
+  hasFilters: false,
 };
+
+export const MOCK_ERRORS = [
+  {
+    label: 'Error type A',
+    message: 'There was an error',
+  },
+  {
+    label: 'Error type B',
+    message: 'There was another error',
+  },
+];
+
+export const MOCK_SORT = {
+  value: 'sort_value',
+  direction: 'asc',
+};
+
+export const MOCK_SORT_OPTIONS = [
+  {
+    text: 'Sort value',
+    value: 'sort_value',
+  },
+  {
+    text: 'Another sort value',
+    value: 'another_sort_value',
+  },
+];

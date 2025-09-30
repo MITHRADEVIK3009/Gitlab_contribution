@@ -225,8 +225,9 @@ describe('Dependency Location Count component', () => {
       const dependencyPathsLocationsData = {
         locations: [
           {
-            location: { dependency_paths: [{ path: [{ name: 'eslint', version: '9.17.0' }] }] },
+            location: {},
             project: { name: projectName },
+            has_dependency_paths: true,
           },
         ],
       };
@@ -263,7 +264,13 @@ describe('Dependency Location Count component', () => {
 
       it('does not show the dependency path button', async () => {
         const noDependencyPathsLocationsData = {
-          locations: [{ location: { dependency_paths: [] }, project: { name: projectName } }],
+          locations: [
+            {
+              location: {},
+              project: { name: projectName },
+              has_dependency_paths: false,
+            },
+          ],
         };
 
         mockAxios.onGet(endpoint).reply(HTTP_STATUS_OK, noDependencyPathsLocationsData);

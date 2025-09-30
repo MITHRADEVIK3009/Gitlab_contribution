@@ -5,8 +5,8 @@ import { __, s__ } from '~/locale';
 import complianceFrameworksInGroupQuery from '../../graphql/queries/compliance_frameworks_in_group.query.graphql';
 import { GROUP_BY } from '../../constants';
 
+import FrameworkToken from '../../../shared/filter_tokens/compliance_framework_token.vue';
 import ProjectToken from './tokens/project_token.vue';
-import FrameworkToken from './tokens/framework_token.vue';
 import RequirementToken from './tokens/requirement_token.vue';
 
 export const FILTERS = {
@@ -161,13 +161,13 @@ export default {
 };
 </script>
 <template>
-  <div v-if="frameworks.length" class="row-content-block gl-flex gl-border-0 md:gl-flex-row">
+  <div v-if="frameworks.length" class="row-content-block gl-flex gl-border-0 @md/panel:gl-flex-row">
     <div v-if="withGroupBy" class="gl-flex gl-flex-col">
       <label data-testid="dropdown-label" class="gl-leading-normal">
         {{ $options.i18n.groupByText }}
       </label>
       <gl-disclosure-dropdown
-        class="gl-mr-6 lg:gl-mb-0"
+        class="gl-mr-6 @lg/panel:gl-mb-0"
         :items="dropdownItems"
         :toggle-text="dropdownText"
         @action="onGroupSelected"

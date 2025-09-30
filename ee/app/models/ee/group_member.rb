@@ -34,9 +34,16 @@ module EE
       scope :non_owners, -> { where("members.access_level < ?", ::Gitlab::Access::OWNER) }
       scope :by_user_id, ->(user_id) { where(user_id: user_id) }
 
-      scope :eligible_approvers_by_groups, ->(groups) do
+      scope :eligible_approvers_ids_by_groups, ->(groups) do
         where(source_id: groups.pluck(:id), access_level: ::Gitlab::Access::DEVELOPER...)
+          .select(:user_id)
           .limit(::Security::ScanResultPolicy::APPROVERS_LIMIT)
+      end
+
+      scope :eligible_approvers_ids_by_group_ids_and_custom_roles, ->(group_ids, custom_roles) do
+        where(source_id: group_ids, member_role_id: custom_roles)
+          .select(:user_id)
+          .limit(Security::ScanResultPolicy::APPROVERS_LIMIT)
       end
 
       attr_accessor :ignore_user_limits
@@ -45,6 +52,13 @@ module EE
     class_methods do
       def member_of_group?(group, user)
         exists?(group: group, user: user)
+      end
+
+      def direct_member_of_groups?(group_ids, user)
+        active_without_invites_and_requests
+          .non_minimal_access
+          .where(source_id: group_ids)
+          .exists?(user_id: user.id)
       end
 
       def filter_by_enterprise_users(value)
@@ -68,40 +82,6 @@ module EE
 
     def enterprise_user_of_this_group?
       user&.user_detail&.enterprise_group_id == source_id
-    end
-
-    override :prevent_role_assignement?
-    def prevent_role_assignement?(current_user, params)
-      return false if current_user.can_admin_all_resources?
-
-      assigning_access_level ||= params[:access_level] || access_level
-      member_role_id = params[:member_role_id]
-      current_access_level = params[:current_access_level]
-
-      # first we need to check if there are possibly more custom abilities than current user has
-      return true if custom_role_abilities_too_high?(current_user, member_role_id)
-
-      # it is awlays allowed to downgrade member access level
-      # if there are not more custom abilities than current user has
-      return false if current_access_level && assigning_access_level < current_access_level
-
-      # prevent assignement in case the role access level is higher than current user's role
-      group.assigning_role_too_high?(current_user, assigning_access_level)
-    end
-
-    def custom_role_abilities_too_high?(current_user, member_role_id)
-      return false unless member_role_id
-      return false if ::Gitlab::Access::OWNER == group.max_member_access_for_user(current_user)
-
-      current_member = group.highest_group_member(current_user)
-
-      current_member_role = current_member.member_role
-      current_member_role_abilities = member_role_abilities(current_member_role, current_user)
-
-      new_member_role = MemberRole.find_by_id(member_role_id)
-      new_member_role_abilities = member_role_abilities(new_member_role, current_user)
-
-      (new_member_role_abilities - current_member_role_abilities).present?
     end
 
     private
@@ -144,12 +124,6 @@ module EE
       return unless user&.security_policy_bot?
 
       errors.add(:member_user_type, _("Security policy bot cannot be added as a group member"))
-    end
-
-    def member_role_abilities(member_role, current_user)
-      return [] unless member_role
-
-      member_role.enabled_permissions(current_user).keys
     end
   end
 end

@@ -26,7 +26,7 @@ import blobControlsQuery from '~/repository/queries/blob_controls.query.graphql'
 import userGitpodInfo from '~/repository/queries/user_gitpod_info.query.graphql';
 import applicationInfoQuery from '~/repository/queries/application_info.query.graphql';
 import { getRefType } from '~/repository/utils/ref_type';
-import OpenMrBadge from '~/repository/components/header_area/open_mr_badge.vue';
+import OpenMrBadge from '~/badges/components/open_mr_badge/open_mr_badge.vue';
 import BlobOverflowMenu from 'ee_else_ce/repository/components/header_area/blob_overflow_menu.vue';
 import ForkSuggestionModal from '~/repository/components/header_area/fork_suggestion_modal.vue';
 import { TEXT_FILE_TYPE, EMPTY_FILE, DEFAULT_BLOB_INFO } from '../../constants';
@@ -39,7 +39,7 @@ export default {
     archivedProjectTooltip: __('You cannot edit files in archived projects'),
     lfsFileTooltip: __('You cannot edit files stored in LFS'),
   },
-  buttonClassList: 'sm:gl-w-auto gl-w-full sm:gl-mt-0 gl-mt-3',
+  buttonClassList: '@sm/panel:gl-w-auto gl-w-full @sm/panel:gl-mt-0 gl-mt-3',
   components: {
     OpenMrBadge,
     GlButton,
@@ -136,6 +136,12 @@ export default {
     };
   },
   computed: {
+    controlsCollapseClass() {
+      const breakpoint = this.glFeatures.repositoryFileTreeBrowser
+        ? '@md/panel:gl-inline-flex'
+        : '@sm/panel:gl-inline-flex';
+      return `gl-hidden ${breakpoint}`;
+    },
     isLoadingRepositoryBlob() {
       return this.$apollo.queries.project.loading;
     },
@@ -267,17 +273,13 @@ export default {
     class="gl-flex gl-flex-wrap gl-items-center gl-gap-3 gl-self-end"
     data-testid="blob-controls"
   >
-    <open-mr-badge
-      v-if="glFeatures.filterBlobPath"
-      :project-path="projectPath"
-      :blob-path="filePath"
-    />
+    <open-mr-badge :project-path="projectPath" :blob-path="filePath" :current-ref="currentRef" />
     <gl-button
       v-gl-tooltip.html="findFileTooltip"
       :title="findFileTooltip"
       :aria-keyshortcuts="shortcuts.findFile"
       data-testid="find"
-      :class="[$options.buttonClassList, 'gl-hidden sm:gl-inline-flex']"
+      :class="[$options.buttonClassList, controlsCollapseClass]"
       @click="handleFindFile"
     >
       {{ $options.i18n.findFile }}
@@ -286,7 +288,7 @@ export default {
       v-if="showBlameButton"
       data-testid="blame"
       :href="blobInfo.blamePath"
-      :class="[$options.buttonClassList, 'gl-hidden sm:gl-inline-flex']"
+      :class="[$options.buttonClassList, controlsCollapseClass]"
       class="js-blob-blame-link"
       @click="handleBlameClick"
     >

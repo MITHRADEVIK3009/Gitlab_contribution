@@ -1,6 +1,6 @@
 export const mockDoraMetricsResponse = (values = []) =>
   values.reduce(
-    (acc, { deploymentFrequency, changeFailureRate }) =>
+    (acc, { deploymentFrequency, changeFailureRate, leadTimeForChanges, timeToRestoreService }) =>
       acc.mockResolvedValueOnce({
         data: {
           project: null,
@@ -12,6 +12,8 @@ export const mockDoraMetricsResponse = (values = []) =>
                   date: null,
                   deployment_frequency: deploymentFrequency,
                   change_failure_rate: changeFailureRate,
+                  lead_time_for_changes: leadTimeForChanges,
+                  time_to_restore_service: timeToRestoreService,
                   __typename: 'DoraMetric',
                 },
               ],
@@ -25,7 +27,7 @@ export const mockDoraMetricsResponse = (values = []) =>
 
 export const mockFlowMetricsResponse = (values = []) =>
   values.reduce(
-    (acc, { cycleTime, leadTime }) =>
+    (acc, { cycleTime, leadTime, issues, issuesCompleted, deploys, medianTimeToMerge }) =>
       acc.mockResolvedValueOnce({
         data: {
           project: null,
@@ -63,6 +65,53 @@ export const mockFlowMetricsResponse = (values = []) =>
                 title: 'Lead time',
                 __typename: 'ValueStreamAnalyticsMetric',
               },
+              issues: {
+                unit: 'count',
+                value: issues,
+                identifier: 'issues',
+                links: [],
+                title: 'Issues created',
+                __typename: 'ValueStreamAnalyticsMetric',
+              },
+              issues_completed: {
+                unit: 'count',
+                value: issuesCompleted,
+                identifier: 'issues_completed',
+                links: [],
+                title: 'Issues completed',
+                __typename: 'ValueStreamAnalyticsMetric',
+              },
+              deploys: {
+                unit: 'count',
+                value: deploys,
+                identifier: 'deploys',
+                links: [],
+                title: 'Deploys',
+                __typename: 'ValueStreamAnalyticsMetric',
+              },
+              median_time_to_merge: {
+                unit: 'days',
+                value: medianTimeToMerge,
+                identifier: 'median_time_to_merge',
+                links: [
+                  {
+                    label: 'Dashboard',
+                    name: 'Median time to merge',
+                    docsLink: null,
+                    url: '/groups/test-graphql-dora/-/issues_analytics',
+                    __typename: 'ValueStreamMetricLinkType',
+                  },
+                  {
+                    label: 'Go to docs',
+                    name: 'Median time to merge',
+                    docsLink: true,
+                    url: '/help/user/analytics/index#definitions',
+                    __typename: 'ValueStreamMetricLinkType',
+                  },
+                ],
+                title: 'Median time to merge',
+                __typename: 'ValueStreamAnalyticsMetric',
+              },
               __typename: 'GroupValueStreamAnalyticsFlowMetrics',
             },
           },
@@ -73,7 +122,7 @@ export const mockFlowMetricsResponse = (values = []) =>
 
 export const mockVulnerabilityMetricsResponse = (values = []) =>
   values.reduce(
-    (acc, { criticalVulnerabilities }) =>
+    (acc, { criticalVulnerabilities, highVulnerabilities }) =>
       acc.mockResolvedValueOnce({
         data: {
           project: null,
@@ -84,6 +133,7 @@ export const mockVulnerabilityMetricsResponse = (values = []) =>
                 {
                   date: null,
                   critical: criticalVulnerabilities,
+                  high: highVulnerabilities,
                 },
               ],
             },
@@ -99,9 +149,9 @@ export const mockAiMetricsResponse = (values = []) =>
       acc,
       {
         codeContributorsCount,
-        codeSuggestionsContributorsCount,
-        codeSuggestionsAcceptedCount,
-        codeSuggestionsShownCount,
+        contributorsCount,
+        acceptedCount,
+        shownCount,
         duoChatContributorsCount,
         rootCauseAnalysisUsersCount,
         duoAssignedUsersCount,
@@ -114,15 +164,44 @@ export const mockAiMetricsResponse = (values = []) =>
           group: {
             id: 'fake-ai-metrics-request',
             aiMetrics: {
+              codeSuggestions: {
+                contributorsCount,
+                acceptedCount,
+                shownCount,
+              },
               codeContributorsCount,
-              codeSuggestionsContributorsCount,
-              codeSuggestionsAcceptedCount,
-              codeSuggestionsShownCount,
               duoChatContributorsCount,
               rootCauseAnalysisUsersCount,
               duoAssignedUsersCount,
               duoUsedCount,
               __typename: 'AiMetrics',
+            },
+          },
+        },
+      }),
+    jest.fn(),
+  );
+
+export const mockAggregatedPipelineMetricsResponse = (values = []) =>
+  values.reduce(
+    (acc, { pipelineCount, pipelineSuccessCount, pipelineFailedCount, pipelineDurationMedian }) =>
+      acc.mockResolvedValueOnce({
+        data: {
+          project: null,
+          group: {
+            id: 'fake-pipeline-metrics',
+            pipelineAnalytics: {
+              aggregate: {
+                pipelineCount,
+                pipelineSuccessCount,
+                pipelineFailedCount,
+                durationStatistics: {
+                  pipelineDurationMedian,
+                  __typename: 'CiDurationStatistics',
+                },
+                __typename: 'PipelineAnalyticsPeriod',
+              },
+              __typename: 'PipelineAnalytics',
             },
           },
         },

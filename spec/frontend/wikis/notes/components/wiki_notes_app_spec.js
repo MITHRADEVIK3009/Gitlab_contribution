@@ -9,8 +9,6 @@ import PlaceholderNote from '~/wikis/wiki_notes/components/placeholder_note.vue'
 import SkeletonNote from '~/vue_shared/components/notes/skeleton_note.vue';
 import WikiDiscussion from '~/wikis/wiki_notes/components/wiki_discussion.vue';
 import wikiPageQuery from '~/wikis/graphql/wiki_page.query.graphql';
-import WikiNotesActivityHeader from '~/wikis/wiki_notes/components/wiki_notes_activity_header.vue';
-import eventHub, { EVENT_EDIT_WIKI_DONE, EVENT_EDIT_WIKI_START } from '~/wikis/event_hub';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import { noteableId, queryVariables } from '../mock_data';
 
@@ -25,6 +23,9 @@ const mockDiscussion = (...children) => {
     resolved: false,
     resolvedAt: null,
     resolvedBy: null,
+    userPermissions: {
+      resolveNote: false,
+    },
     notes: {
       nodes: children.map((c) => ({
         __typename: 'Note',
@@ -38,6 +39,7 @@ const mockDiscussion = (...children) => {
         lastEditedBy: null,
         url: 'https://path/to/2/',
         awardEmoji: null,
+        internal: false,
         userPermissions: {
           adminNote: true,
           awardEmoji: true,
@@ -71,6 +73,10 @@ describe('WikiNotesApp', () => {
             wikiPage: {
               id: 'gid://gitlab/WikiPage/1',
               title: 'home',
+              userPermissions: {
+                markNoteAsInternal: true,
+              },
+              subscribed: false,
               discussions: {
                 nodes: [mockDiscussion('Discussion 1')],
               },
@@ -96,6 +102,10 @@ describe('WikiNotesApp', () => {
           wikiPage: {
             id: 'gid://gitlab/WikiPage/1',
             title: 'home',
+            userPermissions: {
+              markNoteAsInternal: true,
+            },
+            subscribed: false,
             discussions: {
               nodes: [mockDiscussion('Discussion 1')],
             },
@@ -133,31 +143,11 @@ describe('WikiNotesApp', () => {
     wrapper.vm.$options.apollo.wikiPage.result.call(wrapper.vm, { data: {} });
   });
 
-  describe('when editing a wiki page', () => {
-    beforeEach(async () => {
-      eventHub.$emit(EVENT_EDIT_WIKI_START);
-
-      await nextTick();
-    });
-
-    it('should hide notes when editing a wiki page', () => {
-      expect(wrapper.findComponent(WikiNotesActivityHeader).exists()).toBe(false);
-    });
-
-    it('should show notes when editing a wiki page is done', async () => {
-      eventHub.$emit(EVENT_EDIT_WIKI_DONE);
-
-      await nextTick();
-
-      expect(wrapper.findComponent(WikiNotesActivityHeader).exists()).toBe(true);
-    });
-  });
-
   it('should render skeleton notes before content loads', () => {
     createWrapper();
     const skeletonNotes = wrapper.findAllComponents(SkeletonNote);
 
-    expect(skeletonNotes.length).toBe(5);
+    expect(skeletonNotes).toHaveLength(5);
   });
 
   it('should render Comment Form correctly', () => {
@@ -202,12 +192,12 @@ describe('WikiNotesApp', () => {
 
     it('should not render any discussions', () => {
       const wikiDiscussions = wrapper.findAllComponents(WikiDiscussion);
-      expect(wikiDiscussions.length).toBe(0);
+      expect(wikiDiscussions).toHaveLength(0);
     });
 
     it('should not render any skeleton notes', () => {
       const skeletonNotes = wrapper.findAllComponents(SkeletonNote);
-      expect(skeletonNotes.length).toBe(0);
+      expect(skeletonNotes).toHaveLength(0);
     });
 
     it('should attempt to fetch Discussions when retry button is clicked', async () => {
@@ -235,6 +225,10 @@ describe('WikiNotesApp', () => {
           wikiPage: {
             id: 'gid://gitlab/WikiPage/1',
             title: 'home',
+            userPermissions: {
+              markNoteAsInternal: true,
+            },
+            subscribed: false,
             discussions,
           },
         },
@@ -244,20 +238,26 @@ describe('WikiNotesApp', () => {
     it('should render discussions correctly', () => {
       const wikiDiscussions = wrapper.findAllComponents(WikiDiscussion);
 
-      expect(wikiDiscussions.length).toBe(3);
+      expect(wikiDiscussions).toHaveLength(3);
       expect(wikiDiscussions.at(0).props('noteableId')).toEqual('gid://gitlab/WikiPage/1');
       expect(wikiDiscussions.at(1).props('noteableId')).toEqual('gid://gitlab/WikiPage/1');
       expect(wikiDiscussions.at(2).props('noteableId')).toEqual('gid://gitlab/WikiPage/1');
 
-      expect(wikiDiscussions.at(0).props('discussion')).toHaveLength(1);
-      expect(wikiDiscussions.at(1).props('discussion')).toHaveLength(1);
-      expect(wikiDiscussions.at(2).props('discussion')).toHaveLength(3);
+      expect(wikiDiscussions.at(0).props('discussion').notes.nodes).toHaveLength(1);
+      expect(wikiDiscussions.at(1).props('discussion').notes.nodes).toHaveLength(1);
+      expect(wikiDiscussions.at(2).props('discussion').notes.nodes).toHaveLength(3);
 
-      expect(wikiDiscussions.at(0).props('discussion')[0].body).toEqual('Discussion 1');
-      expect(wikiDiscussions.at(1).props('discussion')[0].body).toEqual('Discussion 2');
-      expect(wikiDiscussions.at(2).props('discussion')[0].body).toEqual('Discussion 3 Note 1');
-      expect(wikiDiscussions.at(2).props('discussion')[1].body).toEqual('Discussion 3 Note 2');
-      expect(wikiDiscussions.at(2).props('discussion')[2].body).toEqual('Discussion 3 Note 3');
+      expect(wikiDiscussions.at(0).props('discussion').notes.nodes[0].body).toEqual('Discussion 1');
+      expect(wikiDiscussions.at(1).props('discussion').notes.nodes[0].body).toEqual('Discussion 2');
+      expect(wikiDiscussions.at(2).props('discussion').notes.nodes[0].body).toEqual(
+        'Discussion 3 Note 1',
+      );
+      expect(wikiDiscussions.at(2).props('discussion').notes.nodes[1].body).toEqual(
+        'Discussion 3 Note 2',
+      );
+      expect(wikiDiscussions.at(2).props('discussion').notes.nodes[2].body).toEqual(
+        'Discussion 3 Note 3',
+      );
     });
 
     it('should not render error alert', () => {
@@ -282,6 +282,10 @@ describe('WikiNotesApp', () => {
           wikiPage: {
             id: 'gid://gitlab/WikiPage/1',
             title: 'home',
+            userPermissions: {
+              markNoteAsInternal: true,
+            },
+            subscribed: false,
             discussions,
           },
         },
@@ -313,7 +317,7 @@ describe('WikiNotesApp', () => {
       wikiDiscussions.at(2).vm.$emit('note-deleted', discussions.nodes[2].notes.nodes[0].id);
       await nextTick();
 
-      const findNotes = () => wikiDiscussions.at(2).props('discussion');
+      const findNotes = () => wikiDiscussions.at(2).props('discussion').notes.nodes;
       expect(findNotes()).toHaveLength(2);
       expect(findNotes()).not.toContainEqual({
         id: discussions.nodes[2].notes.nodes[0].id,

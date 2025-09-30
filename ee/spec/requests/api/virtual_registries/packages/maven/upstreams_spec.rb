@@ -6,6 +6,203 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
   using RSpec::Parameterized::TableSyntax
   include_context 'for maven virtual registry api setup'
 
+  describe 'GET /api/v4/groups/:id/-/virtual_registries/packages/maven/upstreams' do
+    let(:group_id) { group.id }
+    let(:url) { "/groups/#{group_id}/-/virtual_registries/packages/maven/upstreams" }
+
+    subject(:api_request) { get api(url), headers: headers }
+
+    shared_examples 'successful response' do
+      it 'returns a successful response' do
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(Gitlab::Json.parse(response.body)).to contain_exactly(upstream.as_json)
+      end
+    end
+
+    it { is_expected.to have_request_urgency(:low) }
+
+    it_behaves_like 'disabled maven_virtual_registry feature flag'
+    it_behaves_like 'virtual registry disabled dependency proxy'
+    it_behaves_like 'virtual registry not authenticated user'
+    it_behaves_like 'maven virtual registry feature not licensed'
+
+    context 'with valid group_id' do
+      it_behaves_like 'successful response'
+
+      context 'when upstream_name is given' do
+        let_it_be(:upstream2) do
+          create(:virtual_registries_packages_maven_upstream, registries: [registry], name: 'foo-name')
+        end
+
+        let(:params) { { upstream_name: 'foo' } }
+
+        subject(:api_request) { get api(url), params: params, headers: headers }
+
+        it 'returns upstreams that have name match to the given upstream name to' do
+          api_request
+
+          expect(Gitlab::Json.parse(response.body)).to contain_exactly(upstream2.as_json)
+        end
+
+        context 'when no upstream is found' do
+          let(:params) { { upstream_name: 'bar' } }
+
+          it 'returns empty array' do
+            api_request
+
+            expect(Gitlab::Json.parse(response.body)).to be_empty
+          end
+        end
+      end
+    end
+
+    context 'with invalid group_id' do
+      where(:group_id, :status) do
+        non_existing_record_id | :not_found
+        'foo'                  | :not_found
+        ''                     | :not_found
+      end
+
+      with_them do
+        it_behaves_like 'returning response status', params[:status]
+      end
+    end
+
+    context 'with a non top level group' do
+      let(:group) { create(:group, :nested) }
+
+      before do
+        group.parent.add_maintainer(user)
+      end
+
+      it_behaves_like 'returning response status', :bad_request
+    end
+
+    context 'with a non member user' do
+      let_it_be(:user) { create(:user) }
+
+      where(:group_access_level, :status) do
+        'PUBLIC'   | :forbidden
+        'INTERNAL' | :forbidden
+        'PRIVATE'  | :not_found
+      end
+
+      with_them do
+        before do
+          group.update!(visibility_level: Gitlab::VisibilityLevel.const_get(group_access_level, false))
+        end
+
+        it_behaves_like 'returning response status', params[:status]
+      end
+    end
+
+    it_behaves_like 'an authenticated virtual registry REST API'
+  end
+
+  describe 'POST /api/v4/groups/:id/-/virtual_registries/packages/maven/upstreams/test' do
+    let(:group_id) { group.id }
+    let(:url) { "/groups/#{group_id}/-/virtual_registries/packages/maven/upstreams/test" }
+    let(:params) { { url: 'http://example.com', username: 'user', password: 'test' } }
+
+    subject(:api_request) { post api(url), params: params, headers: headers }
+
+    it_behaves_like 'disabled maven_virtual_registry feature flag'
+    it_behaves_like 'virtual registry disabled dependency proxy'
+    it_behaves_like 'virtual registry not authenticated user'
+    it_behaves_like 'maven virtual registry feature not licensed'
+
+    context 'with valid params' do
+      before_all do
+        group.add_maintainer(user)
+      end
+
+      before do
+        allow_next_instance_of(::VirtualRegistries::Packages::Maven::Upstream) do |upstream_instance|
+          allow(upstream_instance).to receive(:test).and_return({ success: true })
+        end
+      end
+
+      it { is_expected.to have_request_urgency(:low) }
+
+      it 'returns a successful response' do
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response).to eq({ 'success' => true })
+      end
+    end
+
+    context 'with invalid group_id' do
+      where(:group_id, :status) do
+        non_existing_record_id | :not_found
+        'foo'                  | :not_found
+        ''                     | :not_found
+      end
+
+      with_them do
+        it_behaves_like 'returning response status', params[:status]
+      end
+    end
+
+    context 'with a non top level group' do
+      let(:group) { create(:group, :nested) }
+
+      before do
+        group.parent.add_maintainer(user)
+      end
+
+      it_behaves_like 'returning response status', :bad_request
+    end
+
+    context 'with invalid params' do
+      before_all do
+        group.add_maintainer(user)
+      end
+
+      where(:params, :status) do
+        { url: '' }                                     | :bad_request
+        { url: 'invalid-url' }                          | :bad_request
+        {}                                              | :bad_request
+        { username: 'user' }                            | :bad_request
+        { password: 'test' }                            | :bad_request
+        { url: 'http://example.com', username: 'user' } | :bad_request
+        { url: 'http://example.com', password: 'test' } | :bad_request
+      end
+
+      with_them do
+        it_behaves_like 'returning response status', params[:status]
+      end
+    end
+
+    context 'with a non member user' do
+      let_it_be(:user) { create(:user) }
+
+      where(:group_access_level, :status) do
+        'PUBLIC'   | :forbidden
+        'INTERNAL' | :forbidden
+        'PRIVATE'  | :not_found
+      end
+
+      with_them do
+        before do
+          group.update!(visibility_level: Gitlab::VisibilityLevel.const_get(group_access_level, false))
+        end
+
+        it_behaves_like 'returning response status', params[:status]
+      end
+    end
+
+    it_behaves_like 'an authenticated virtual registry REST API' do
+      before do
+        allow_next_instance_of(::VirtualRegistries::Packages::Maven::Upstream) do |instance|
+          allow(instance).to receive(:test)
+        end
+      end
+    end
+  end
+
   describe 'GET /api/v4/virtual_registries/packages/maven/registries/:id/upstreams' do
     let(:registry_id) { registry.id }
     let(:url) { "/virtual_registries/packages/maven/registries/#{registry_id}/upstreams" }
@@ -29,8 +226,8 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
     it { is_expected.to have_request_urgency(:low) }
 
     it_behaves_like 'disabled maven_virtual_registry feature flag'
-    it_behaves_like 'maven virtual registry disabled dependency proxy'
-    it_behaves_like 'maven virtual registry not authenticated user'
+    it_behaves_like 'virtual registry disabled dependency proxy'
+    it_behaves_like 'virtual registry not authenticated user'
     it_behaves_like 'maven virtual registry feature not licensed'
 
     context 'with valid registry' do
@@ -67,19 +264,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
       end
     end
 
-    context 'for authentication' do
-      where(:token, :sent_as, :status) do
-        :personal_access_token | :header     | :ok
-        :deploy_token          | :header     | :ok
-        :job_token             | :header     | :ok
-      end
-
-      with_them do
-        let(:headers) { token_header(token) }
-
-        it_behaves_like 'returning response status', params[:status]
-      end
-    end
+    it_behaves_like 'an authenticated virtual registry REST API'
   end
 
   describe 'POST /api/v4/virtual_registries/packages/maven/registries/:id/upstreams' do
@@ -103,8 +288,10 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
 
         expect(response).to have_gitlab_http_status(:created)
         expect(Gitlab::Json.parse(response.body)).to eq(upstream_as_json)
-        expect(upstream_model.last.cache_validity_hours).to eq(
-          params[:cache_validity_hours] || upstream_model.new.cache_validity_hours
+        expect(upstream_model.last).to have_attributes(
+          cache_validity_hours: params[:cache_validity_hours] || upstream_model.new.cache_validity_hours,
+          metadata_cache_validity_hours: params[:metadata_cache_validity_hours] ||
+            upstream_model.new.metadata_cache_validity_hours
         )
       end
     end
@@ -112,8 +299,8 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
     it { is_expected.to have_request_urgency(:low) }
 
     it_behaves_like 'disabled maven_virtual_registry feature flag'
-    it_behaves_like 'maven virtual registry disabled dependency proxy'
-    it_behaves_like 'maven virtual registry not authenticated user'
+    it_behaves_like 'virtual registry disabled dependency proxy'
+    it_behaves_like 'virtual registry not authenticated user'
     it_behaves_like 'maven virtual registry feature not licensed'
 
     context 'with valid params' do
@@ -152,13 +339,21 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
     end
 
     context 'for params' do
+      let(:params) do
+        { url: test_url }.merge(
+          name:, description:, username:, password:, cache_validity_hours:, metadata_cache_validity_hours:
+        ).compact
+      end
+
       # rubocop:disable Layout/LineLength -- splitting the table syntax affects readability
-      where(:params, :status) do
-        { name: 'foo', description: 'bar', url: 'http://example.com', username: 'test', password: 'test', cache_validity_hours: 3 } | :created
-        { name: 'foo', url: 'http://example.com', username: 'test', password: 'test' }                                              | :created
-        { url: '', username: 'test', password: 'test' }                                                                             | :bad_request
-        { url: 'http://example.com', username: 'test' }                                                                             | :bad_request
-        {}                                                                                                                          | :bad_request
+      where(:name, :description, :test_url, :username, :password, :cache_validity_hours, :metadata_cache_validity_hours, :status) do
+        'foo' | 'bar' | 'http://example.com' | 'test' | 'test' | 3   | 5   | :created
+        'foo' | nil   | 'http://example.com' | 'test' | 'test' | nil | 5   | :created
+        'foo' | nil   | 'http://example.com' | 'test' | 'test' | nil | nil | :created
+        nil   | nil   | ''                   | 'test' | 'test' | nil | nil | :bad_request
+        nil   | nil   | 'http://example.com' | 'test' | nil    | nil | nil | :bad_request
+        nil   | nil   | 'http://example.com' | 'test' | 'test' | nil | 0   | :bad_request
+        nil   | nil   | nil                  | nil    | nil    | nil | nil | :bad_request
       end
       # rubocop:enable Layout/LineLength
 
@@ -195,7 +390,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
         message: { 'registry_upstreams.position' => ['must be less than or equal to 20'] }
     end
 
-    context 'for authentication' do
+    it_behaves_like 'an authenticated virtual registry REST API', with_successful_status: :created do
       before_all do
         group.add_maintainer(user)
       end
@@ -203,22 +398,21 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
       before do
         registry.upstreams.each(&:destroy!)
       end
+    end
 
-      where(:token, :sent_as, :status) do
-        :personal_access_token | :header     | :created
-        :deploy_token          | :header     | :forbidden
-        :job_token             | :header     | :created
+    context 'with existing duplicate credentials' do
+      before_all do
+        group.add_maintainer(user)
+        registry.upstreams.delete_all
       end
 
-      with_them do
-        let(:headers) { token_header(token) }
-
-        if params[:status] == :created
-          it_behaves_like 'successful response'
-        else
-          it_behaves_like 'returning response status', params[:status]
-        end
+      before do
+        create(:virtual_registries_packages_maven_upstream, **params.merge(group:))
       end
+
+      it_behaves_like 'returning response status with message',
+        status: :bad_request,
+        message: { 'group' => ['already has an upstream with the same credentials'] }
     end
   end
 
@@ -244,8 +438,8 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
     it { is_expected.to have_request_urgency(:low) }
 
     it_behaves_like 'disabled maven_virtual_registry feature flag'
-    it_behaves_like 'maven virtual registry disabled dependency proxy'
-    it_behaves_like 'maven virtual registry not authenticated user'
+    it_behaves_like 'virtual registry disabled dependency proxy'
+    it_behaves_like 'virtual registry not authenticated user'
     it_behaves_like 'maven virtual registry feature not licensed'
 
     context 'with valid params' do
@@ -270,19 +464,7 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
       end
     end
 
-    context 'for authentication' do
-      where(:token, :sent_as, :status) do
-        :personal_access_token | :header     | :ok
-        :deploy_token          | :header     | :ok
-        :job_token             | :header     | :ok
-      end
-
-      with_them do
-        let(:headers) { token_header(token) }
-
-        it_behaves_like 'returning response status', params[:status]
-      end
-    end
+    it_behaves_like 'an authenticated virtual registry REST API'
   end
 
   describe 'PATCH /api/v4/virtual_registries/packages/maven/upstreams/:id' do
@@ -296,8 +478,8 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
       it { is_expected.to have_request_urgency(:low) }
 
       it_behaves_like 'disabled maven_virtual_registry feature flag'
-      it_behaves_like 'maven virtual registry disabled dependency proxy'
-      it_behaves_like 'maven virtual registry not authenticated user'
+      it_behaves_like 'virtual registry disabled dependency proxy'
+      it_behaves_like 'virtual registry not authenticated user'
       it_behaves_like 'maven virtual registry feature not licensed'
 
       where(:user_role, :status) do
@@ -316,21 +498,9 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
         it_behaves_like 'returning response status', params[:status]
       end
 
-      context 'for authentication' do
+      it_behaves_like 'an authenticated virtual registry REST API' do
         before_all do
           group.add_maintainer(user)
-        end
-
-        where(:token, :sent_as, :status) do
-          :personal_access_token | :header     | :ok
-          :deploy_token          | :header     | :forbidden
-          :job_token             | :header     | :ok
-        end
-
-        with_them do
-          let(:headers) { token_header(token) }
-
-          it_behaves_like 'returning response status', params[:status]
         end
       end
     end
@@ -341,31 +511,49 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
       end
 
       let(:params) do
-        { name: name, description: description, url: param_url, username: username, password: password,
-          cache_validity_hours: cache_validity_hours }.compact
+        { url: param_url }.merge(
+          name:, description:, username:, password:, cache_validity_hours:, metadata_cache_validity_hours:
+        ).compact
       end
 
-      where(:name, :description, :param_url, :username, :password, :cache_validity_hours, :status) do
-        nil   | 'bar' | 'http://example.com' | 'test' | 'test' | 3   | :ok
-        'foo' | nil   | 'http://example.com' | 'test' | 'test' | 3   | :ok
-        'foo' | 'bar' | nil                  | 'test' | 'test' | 3   | :ok
-        'foo' | 'bar' | 'http://example.com' | nil    | 'test' | 3   | :ok
-        'foo' | 'bar' | 'http://example.com' | 'test' | nil    | 3   | :ok
-        'foo' | 'bar' | 'http://example.com' | 'test' | 'test' | nil | :ok
-        nil   | nil   | nil                  | nil    | nil    | 3   | :ok
-        'foo' | 'bar' | 'http://example.com' | 'test' | 'test' | 3   | :ok
-        'foo' | ''    | 'http://example.com' | 'test' | 'test' | 3   | :ok
-        ''    | 'bar' | 'http://example.com' | 'test' | 'test' | 3   | :bad_request
-        'foo' | 'bar' | ''                   | 'test' | 'test' | 3   | :bad_request
-        'foo' | 'bar' | 'http://example.com' | ''     | 'test' | 3   | :bad_request
-        'foo' | 'bar' | 'http://example.com' | 'test' | ''     | 3   | :bad_request
-        'foo' | 'bar' | 'http://example.com' | 'test' | 'test' | -1  | :bad_request
-        nil   | nil   | nil                  | nil    | nil    | nil | :bad_request
+      # rubocop:disable Layout/LineLength -- splitting the table syntax affects readability
+      where(:name, :description, :param_url, :username, :password, :cache_validity_hours, :metadata_cache_validity_hours, :status) do
+        nil | 'bar' | 'http://example.com' | 'test' | 'test'   | 3   | 5   | :ok
+        'foo' | nil   | 'http://example.com' | 'test' | 'test' | 3   | 5   | :ok
+        'foo' | 'bar' | nil                  | 'test' | 'test' | 3   | 5   | :ok
+        'foo' | 'bar' | 'http://example.com' | nil    | 'test' | 3   | 5   | :ok
+        'foo' | 'bar' | 'http://example.com' | 'test' | nil    | 3   | 5   | :ok
+        'foo' | 'bar' | 'http://example.com' | 'test' | 'test' | nil | 5   | :ok
+        'foo' | 'bar' | 'http://example.com' | 'test' | 'test' | 3   | nil | :ok
+        nil   | nil   | nil                  | nil    | nil    | 3   | 5   | :ok
+        'foo' | 'bar' | 'http://example.com' | 'test' | 'test' | 3   | 5   | :ok
+        'foo' | ''    | 'http://example.com' | 'test' | 'test' | 3   | 5   | :ok
+        ''    | 'bar' | 'http://example.com' | 'test' | 'test' | 3   | 5   | :bad_request
+        'foo' | 'bar' | ''                   | 'test' | 'test' | 3   | 5   | :bad_request
+        'foo' | 'bar' | 'http://example.com' | ''     | 'test' | 3   | 5   | :bad_request
+        'foo' | 'bar' | 'http://example.com' | 'test' | ''     | 3   | 5   | :bad_request
+        'foo' | 'bar' | 'http://example.com' | 'test' | 'test' | -1  | 5   | :bad_request
+        'foo' | 'bar' | 'http://example.com' | 'test' | 'test' | 3   | 0   | :bad_request
+        nil   | nil   | nil                  | nil    | nil    | nil | nil | :bad_request
       end
+      # rubocop:enable Layout/LineLength
 
       with_them do
         it_behaves_like 'returning response status', params[:status]
       end
+    end
+
+    context 'with existing duplicate credentials' do
+      let_it_be(:existing_upstream) { create(:virtual_registries_packages_maven_upstream, group:) }
+      let(:params) { existing_upstream.attributes.slice('url', 'username', 'password') }
+
+      before_all do
+        group.add_maintainer(user)
+      end
+
+      it_behaves_like 'returning response status with message',
+        status: :bad_request,
+        message: { 'group' => ['already has an upstream with the same credentials'] }
     end
   end
 
@@ -384,8 +572,8 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
     it { is_expected.to have_request_urgency(:low) }
 
     it_behaves_like 'disabled maven_virtual_registry feature flag'
-    it_behaves_like 'maven virtual registry disabled dependency proxy'
-    it_behaves_like 'maven virtual registry not authenticated user'
+    it_behaves_like 'virtual registry disabled dependency proxy'
+    it_behaves_like 'virtual registry not authenticated user'
     it_behaves_like 'maven virtual registry feature not licensed'
 
     context 'for different user roles' do
@@ -410,25 +598,9 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
       end
     end
 
-    context 'for authentication' do
+    it_behaves_like 'an authenticated virtual registry REST API', with_successful_status: :no_content do
       before_all do
         group.add_maintainer(user)
-      end
-
-      where(:token, :sent_as, :status) do
-        :personal_access_token | :header     | :no_content
-        :deploy_token          | :header     | :forbidden
-        :job_token             | :header     | :no_content
-      end
-
-      with_them do
-        let(:headers) { token_header(token) }
-
-        if params[:status] == :no_content
-          it_behaves_like 'successful response'
-        else
-          it_behaves_like 'returning response status', params[:status]
-        end
       end
     end
 
@@ -443,5 +615,137 @@ RSpec.describe API::VirtualRegistries::Packages::Maven::Upstreams, :aggregate_fa
         expect { api_request }.to change { upstream_2.registry_upstreams.take.position }.by(-1)
       end
     end
+  end
+
+  describe 'DELETE /api/v4/virtual_registries/packages/maven/upstreams/:id/cache', :sidekiq_inline do
+    let(:url) { "/virtual_registries/packages/maven/upstreams/#{upstream.id}/cache" }
+
+    subject(:api_request) { delete api(url), headers: headers }
+
+    before_all do
+      create_list(:virtual_registries_packages_maven_cache_entry, 2, upstream:) # 2 default
+      create(:virtual_registries_packages_maven_cache_entry, :pending_destruction, upstream:) # 1 pending destruction
+      create(:virtual_registries_packages_maven_cache_entry) # 1 default in another upstream
+    end
+
+    shared_examples 'successful response' do
+      it 'returns a successful response' do
+        expect { api_request }.to change {
+          ::VirtualRegistries::Packages::Maven::Cache::Entry.pending_destruction.count
+        }.by(3) # 2 created in before_all + 1 from 'for maven virtual registry api setup' shared context
+
+        expect(response).to have_gitlab_http_status(:no_content)
+      end
+    end
+
+    it { is_expected.to have_request_urgency(:low) }
+
+    it_behaves_like 'disabled maven_virtual_registry feature flag'
+    it_behaves_like 'virtual registry disabled dependency proxy'
+    it_behaves_like 'virtual registry not authenticated user'
+    it_behaves_like 'maven virtual registry feature not licensed'
+
+    context 'for different user roles' do
+      where(:user_role, :status) do
+        :owner      | :no_content
+        :maintainer | :no_content
+        :developer  | :forbidden
+        :reporter   | :forbidden
+        :guest      | :forbidden
+      end
+
+      with_them do
+        before do
+          group.send(:"add_#{user_role}", user)
+        end
+
+        if params[:status] == :no_content
+          it_behaves_like 'successful response'
+        else
+          it_behaves_like 'returning response status', params[:status]
+        end
+      end
+    end
+
+    it_behaves_like 'an authenticated virtual registry REST API', with_successful_status: :no_content do
+      before_all do
+        group.add_maintainer(user)
+      end
+    end
+  end
+
+  describe 'GET /api/v4/virtual_registries/packages/maven/upstreams/:id/test' do
+    let(:url) { "/virtual_registries/packages/maven/upstreams/#{upstream.id}/test" }
+
+    subject(:api_request) { get api(url), headers: headers }
+
+    before do
+      allow_next_found_instance_of(::VirtualRegistries::Packages::Maven::Upstream) do |instance|
+        allow(instance).to receive(:test).and_return({ success: true })
+      end
+    end
+
+    shared_examples 'successful response' do
+      it 'returns a successful response' do
+        api_request
+
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response).to eq({ 'success' => true })
+      end
+    end
+
+    it { is_expected.to have_request_urgency(:low) }
+
+    it_behaves_like 'disabled maven_virtual_registry feature flag'
+    it_behaves_like 'virtual registry disabled dependency proxy'
+    it_behaves_like 'virtual registry not authenticated user'
+    it_behaves_like 'maven virtual registry feature not licensed'
+
+    context 'with valid upstream' do
+      before_all do
+        group.add_maintainer(user)
+      end
+
+      it_behaves_like 'successful response'
+    end
+
+    context 'for different user roles' do
+      where(:user_role, :status) do
+        :owner      | :ok
+        :maintainer | :ok
+        :developer  | :ok
+        :reporter   | :ok
+        :guest      | :ok
+      end
+
+      with_them do
+        before do
+          group.send(:"add_#{user_role}", user)
+          allow(upstream).to receive(:test) if status == :ok
+        end
+
+        it_behaves_like 'returning response status', params[:status]
+      end
+    end
+
+    context 'with a non member user' do
+      let_it_be(:user) { create(:user) }
+
+      where(:group_access_level, :status) do
+        'PUBLIC'   | :forbidden
+        'INTERNAL' | :forbidden
+        'PRIVATE'  | :forbidden
+      end
+
+      with_them do
+        before do
+          group.update!(visibility_level: Gitlab::VisibilityLevel.const_get(group_access_level, false))
+        end
+
+        it_behaves_like 'returning response status', params[:status]
+      end
+    end
+
+    it_behaves_like 'an authenticated virtual registry REST API'
   end
 end

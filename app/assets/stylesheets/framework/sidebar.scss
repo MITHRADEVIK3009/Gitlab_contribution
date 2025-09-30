@@ -1,11 +1,14 @@
+@use "sass:map";
+
 .content-wrapper {
   width: 100%;
 
   .container-fluid {
-    padding: 0 $container-margin;
+    --container-padding-x: #{$container-margin};
+    padding: 0 var(--container-padding-x);
 
-    @include media-breakpoint-up(xl) {
-      padding: 0 $container-margin-xl;
+    @include gl-container-width-up(xl, panel) {
+      --container-padding-x: #{$container-margin-xl};
     }
 
     &.container-blank {
@@ -24,7 +27,9 @@
   padding-right: 0;
 
   &:not(.is-merge-request) {
-    @include media-breakpoint-up(sm) {
+    @include gl-container-width-up(sm, panel) {
+      @apply gl-border-l;
+
       &:not(.wiki-sidebar):not(.build-sidebar):not(.issuable-bulk-update-sidebar) .content-wrapper {
         padding-right: $right-sidebar-collapsed-width;
       }
@@ -67,7 +72,7 @@
   &.right-sidebar-merge-requests {
     width: $right-sidebar-width;
 
-    @include media-breakpoint-up(md) {
+    @include gl-container-width-up(md, panel) {
       z-index: auto;
     }
 
@@ -83,15 +88,7 @@
   }
 
   &:not(.is-merge-request):not(.build-sidebar) {
-    @include media-breakpoint-up(md) {
-      .content-wrapper {
-        padding-right: $right-sidebar-width;
-      }
-    }
-  }
-
-  &.build-sidebar {
-    @include media-breakpoint-up(lg) {
+    @include gl-container-width-up(md, panel) {
       .content-wrapper {
         padding-right: $right-sidebar-width;
       }
@@ -100,10 +97,12 @@
 }
 
 .right-sidebar {
-  @apply gl-border-l;
+  &:where(.right-sidebar-expanded) {
+    @apply gl-border-l;
+  }
 
   &.right-sidebar-merge-requests {
-    @include media-breakpoint-up(lg) {
+    @include gl-container-width-up(lg, panel) {
       border-left: 0;
     }
   }
@@ -209,18 +208,18 @@
       position: absolute;
       top: $gl-padding;
       bottom: $gl-padding;
-      left: map-get($spacers, 2) - px-to-rem(1px);
+      left: map.get($spacers, 2) - px-to-rem(1px);
     }
 
     &-row {
-      margin-top: map-get($spacers, 3);
+      margin-top: map.get($spacers, 3);
 
       &:nth-child(1) {
         margin-top: 0;
       }
     }
 
-    $line-height: map-get($spacers, 4);
+    $line-height: map.get($spacers, 4);
 
     &-icon {
       height: $line-height;
@@ -306,7 +305,7 @@
 
 @mixin right-sidebar {
   position: fixed;
-  bottom: calc(#{$calc-application-footer-height} + var(--mr-review-bar-height));
+  bottom: $calc-application-footer-height;
   right: 0;
   @apply gl-bg-default;
   z-index: 200;
@@ -319,19 +318,19 @@
     @include right-sidebar;
     top: $calc-application-header-height;
 
-    @include media-breakpoint-down(md) {
+    @include gl-container-width-down(lg, panel) {
       z-index: 251;
     }
   }
 
   &.right-sidebar-merge-requests {
-    @include media-breakpoint-down(md) {
+    @include gl-container-width-down(lg, panel) {
       @include right-sidebar;
       top: $calc-application-bars-height;
       z-index: 251;
     }
 
-    @include media-breakpoint-down(sm) {
+    @include gl-container-width-down(md, panel) {
       top: $calc-application-header-height;
     }
   }
@@ -379,7 +378,7 @@
     }
 
     .block {
-      @include media-breakpoint-up(lg) {
+      @include gl-container-width-up(lg, panel) {
         padding: $gl-spacing-scale-4 0 $gl-spacing-scale-5;
       }
 
@@ -453,7 +452,7 @@
     }
 
     &.is-merge-request {
-      @include media-breakpoint-down(sm) {
+      @include gl-container-width-down(md, panel) {
         overflow-y: scroll;
         overflow-x: hidden;
         -webkit-overflow-scrolling: touch;
@@ -479,15 +478,15 @@
       padding: 0 20px;
 
       &.is-merge-request {
-        @include media-breakpoint-up(lg) {
+        @include gl-container-width-up(lg, panel) {
           padding: 0;
 
           .issuable-context-form {
             top: calc(#{$calc-application-header-height} + #{$mr-sticky-header-height});
-            height: calc(#{$calc-application-viewport-height} - #{$mr-sticky-header-height} - var(--mr-review-bar-height));
+            height: calc(#{$calc-application-viewport-height} - #{$mr-sticky-header-height});
             position: sticky;
             padding: 0 $gl-spacing-scale-3;
-            margin-bottom: calc((#{$content-wrapper-padding} * -1) + var(--mr-review-bar-height));
+            margin-bottom: calc((#{$content-wrapper-padding} * -1));
             overflow-y: auto;
             overscroll-behavior: contain;
           }
@@ -536,13 +535,13 @@
     /* Small devices (tablets, 768px and up) */
 
     &:not(.right-sidebar-merge-requests) {
-      @include media-breakpoint-up(sm) {
+      @include gl-container-width-up(sm, panel) {
         display: block;
       }
     }
 
     &.right-sidebar-merge-requests {
-      @include media-breakpoint-up(lg) {
+      @include gl-container-width-up(lg, panel) {
         display: block;
       }
     }
@@ -762,7 +761,10 @@
   position: absolute;
   bottom: -3px;
   right: -3px;
-  filter: drop-shadow(0 0 0.5px $white) drop-shadow(0 0 1px $white) drop-shadow(0 0 2px $white);
+  filter: drop-shadow(1px 0 0 var(--gl-background-color-default))
+          drop-shadow(-1px 0 0 var(--gl-background-color-default))
+          drop-shadow(0 -1px 0 var(--gl-background-color-default))
+          drop-shadow(0 1px 0 var(--gl-background-color-default));
 }
 
 .sidebar-help-wrap {
@@ -815,5 +817,21 @@
 
   .compare-display-container {
     font-size: 13px;
+  }
+}
+
+.duo-agent-platform-sidebar-widget {
+  @apply gl-mt-3 gl-mx-3 gl-p-4 gl-bg-default gl-rounded-base;
+}
+
+:where(.application-chrome) {
+  .duo-agent-platform-sidebar-widget {
+    @apply gl-mt-4;
+
+    border: solid 2px transparent;
+    border-radius: 1rem;
+    background:
+      linear-gradient(var(--gl-background-color-default), var(--gl-background-color-default)) padding-box,
+      linear-gradient(200deg, var(--_shade-4), var(--_shade-3)) border-box;
   }
 }

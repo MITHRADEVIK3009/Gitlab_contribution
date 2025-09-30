@@ -8,6 +8,8 @@
 # @param deduplicate [Boolean] attribute to force running deduplication logic.
 module Security
   class StoreScanService
+    include Gitlab::Utils::StrongMemoize
+
     DEDUPLICATE_BATCH_SIZE = 50
     SCAN_INGESTION_ERROR = {
       type: 'ScanIngestionError',
@@ -27,6 +29,9 @@ module Security
     def execute
       override_finding_uuids! if override_uuids?
       set_security_scan_non_latest! if job.retried?
+
+      store_security_scan
+      store_partial_scan
 
       return deduplicate if !security_scan.latest? || security_scan.report_error? || security_scan.job_failed?
 
@@ -52,12 +57,35 @@ module Security
     end
 
     def security_scan
-      @security_scan ||= Security::Scan.safe_find_or_create_by!(build: job, scan_type: security_report.type) do |scan|
-        scan.created_at = pipeline.created_at # to make sure retried jobs does not extend the retention period of security findings related to the pipeline.
-        scan.processing_errors = security_report.errors.map(&:stringify_keys) if security_report.errored?
-        scan.processing_warnings = security_report.warnings.map(&:stringify_keys) if security_report.warnings?
-        scan.status = initial_scan_status
-        scan.findings_partition_number = security_findings_partition_number
+      # rubocop:disable CodeReuse/ActiveRecord -- A class method would just be an alias of find_by
+      # and would not offer any value in terms of code deduplication.
+      scan = Security::Scan.find_or_initialize_by(build: job, scan_type: security_report.type)
+      # rubocop:enable CodeReuse/ActiveRecord
+      scan.created_at = pipeline.security_scans_created_at
+      scan.processing_errors = security_report.errors.map(&:stringify_keys) if security_report.errored?
+      scan.processing_warnings = security_report.warnings.map(&:stringify_keys) if security_report.warnings?
+      scan.status = initial_scan_status
+      scan.findings_partition_number = security_findings_partition_number
+      scan.save!
+      scan
+    rescue ActiveRecord::RecordNotUnique
+      # A record was created after `find_or_initialize_by` executed, but before the record was saved.
+      # Try again, which should find the record.
+      security_scan
+    end
+    strong_memoize_attr :security_scan
+    alias_method :store_security_scan, :security_scan
+
+    def store_partial_scan
+      return unless ::Feature.enabled?(:vulnerability_partial_scans, project)
+
+      # If we have a dependency scanning report then `scan` will return nil
+      mode = security_report.scan&.partial_scan_mode
+
+      return unless mode
+
+      Vulnerabilities::PartialScan.safe_find_or_create_by!(scan: security_scan) do |partial_scan|
+        partial_scan.mode = mode
       end
     end
 
@@ -125,8 +153,8 @@ module Security
     end
 
     def vulnerability_scanner
-      project.vulnerability_scanners.safe_find_or_create_by!(external_id: security_report.primary_scanner.external_id) do |scanner|
-        scanner.assign_attributes(security_report.primary_scanner.to_hash)
+      project.vulnerability_scanners.safe_find_or_create_by!(external_id: security_report.scanner.external_id) do |scanner|
+        scanner.assign_attributes(security_report.scanner.to_hash)
       end
     end
   end

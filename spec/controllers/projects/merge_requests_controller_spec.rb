@@ -145,13 +145,13 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :code_review
               w: '0',
               page: '0',
               per_page: '5',
-              ck: merge_request.merge_head_diff.patch_id_sha))
+              ck: merge_request.diffs_batch_cache_key))
         end
 
         it 'sets diffs_batch_cache_key' do
           go
 
-          expect(assigns['diffs_batch_cache_key']).to eq(merge_request.merge_head_diff.patch_id_sha)
+          expect(assigns['diffs_batch_cache_key']).to eq(merge_request.diffs_batch_cache_key)
         end
 
         context 'when diffs_batch_cache_with_max_age feature flag is disabled' do
@@ -610,6 +610,23 @@ RSpec.describe Projects::MergeRequestsController, feature_category: :code_review
           end
 
           merge_with_sha(squash: '1', squash_commit_message: message, sha: merge_request.diff_head_sha)
+        end
+      end
+
+      context 'when the merge when checks strategy is passed' do
+        let!(:head_pipeline) do
+          create(:ci_empty_pipeline, project: project, sha: merge_request.diff_head_sha, ref: merge_request.source_branch, head_pipeline_of: merge_request)
+        end
+
+        def set_auto_merge
+          post :merge, params: base_params.merge(sha: merge_request.diff_head_sha, auto_merge_strategy:
+                                                 'merge_when_checks_pass')
+        end
+
+        it_behaves_like 'api merge with auto merge' do
+          let(:service_class) { AutoMerge::MergeWhenChecksPassService }
+          let(:status) { 'merge_when_checks_pass' }
+          let(:not_current_pipeline_status) { 'merge_when_checks_pass' }
         end
       end
 

@@ -25,6 +25,7 @@ import PathNavigation from '~/analytics/cycle_analytics/components/path_navigati
 import StageTable from '~/analytics/cycle_analytics/components/stage_table.vue';
 import ValueStreamFilters from '~/analytics/cycle_analytics/components/value_stream_filters.vue';
 import UrlSync from '~/vue_shared/components/url_sync.vue';
+import { useMockInternalEventsTracking } from 'helpers/tracking_internal_events_helper';
 import {
   valueStreams,
   customizableStagesAndEvents,
@@ -48,7 +49,15 @@ describe('EE Value Stream Analytics component', () => {
   const setPredefinedDateRange = jest.fn();
   const updateStageTablePagination = jest.fn();
 
-  const createWrapper = ({ props = {}, state = {}, getters = {}, actions = {} } = {}) => {
+  const { bindInternalEventDocument } = useMockInternalEventsTracking();
+
+  const createWrapper = ({
+    props = {},
+    state = {},
+    getters = {},
+    actions = {},
+    glLicensedFeatures = {},
+  } = {}) => {
     const store = new Vuex.Store({
       actions: {
         setSelectedProjects,
@@ -75,12 +84,12 @@ describe('EE Value Stream Analytics component', () => {
       state: {
         isLoading: false,
         isLoadingStage: false,
+        isFetchingGroupStages: false,
         selectedProjects: [],
         selectedStageEvents: [],
         isLoadingValueStreams: false,
         selectedStageError: '',
         pagination: {},
-        features: {},
         canEdit: false,
         predefinedDateRange: null,
         enableVsdLink: false,
@@ -100,6 +109,12 @@ describe('EE Value Stream Analytics component', () => {
 
     wrapper = shallowMount(Component, {
       store,
+      provide: {
+        glLicensedFeatures: {
+          groupLevelAnalyticsDashboard: false,
+          ...glLicensedFeatures,
+        },
+      },
       propsData: {
         emptyStateSvgPath,
         noDataSvgPath: 'path/to/no/data',
@@ -138,6 +153,7 @@ describe('EE Value Stream Analytics component', () => {
   describe('with no value streams', () => {
     beforeEach(() => {
       createWrapper({
+        state: { selectedValueStream: null },
         getters: {
           hasValueStreams: () => false,
         },
@@ -162,6 +178,12 @@ describe('EE Value Stream Analytics component', () => {
       ${'Type of work chart'}  | ${findTypeOfWorkCharts}  | ${false} | ${'not render'}
     `(`will $result the $component`, ({ componentFinder, exists }) => {
       expect(componentFinder().exists()).toBe(exists);
+    });
+
+    it('does not track any events', () => {
+      const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
+
+      expect(trackEventSpy).not.toHaveBeenCalled();
     });
   });
 
@@ -226,6 +248,19 @@ describe('EE Value Stream Analytics component', () => {
 
     it('does not render a link to the value streams dashboard', () => {
       expect(findOverviewMetrics().props('dashboardsPath')).toBeNull();
+    });
+
+    it('tracks `view_value_stream_analytics` event`', () => {
+      const { trackEventSpy } = bindInternalEventDocument(wrapper.element);
+
+      expect(trackEventSpy).toHaveBeenCalledWith(
+        'view_value_stream_analytics',
+        {
+          label: selectedValueStream.name,
+          value: selectedValueStream.id,
+        },
+        undefined,
+      );
     });
 
     describe('without the overview stage selected', () => {
@@ -334,6 +369,18 @@ describe('EE Value Stream Analytics component', () => {
 
       expect(setDefaultSelectedStage).toHaveBeenCalled();
     });
+
+    it('shows loading state when fetching value stream', () => {
+      createWrapper({ state: { isLoading: true } });
+
+      expect(findPathNavigation().props('loading')).toBe(true);
+    });
+
+    it('shows loading state when fetching stages', () => {
+      createWrapper({ state: { isFetchingGroupStages: true } });
+
+      expect(findPathNavigation().props('loading')).toBe(true);
+    });
   });
 
   describe('Url parameters', () => {
@@ -409,9 +456,11 @@ describe('EE Value Stream Analytics component', () => {
   describe('with`groupLevelAnalyticsDashboard=true`', () => {
     it('renders a link to the value streams dashboard', () => {
       createWrapper({
+        glLicensedFeatures: {
+          groupLevelAnalyticsDashboard: true,
+        },
         state: {
           enableVsdLink: true,
-          features: { groupLevelAnalyticsDashboard: true },
         },
       });
 
@@ -438,9 +487,11 @@ describe('EE Value Stream Analytics component', () => {
   describe('with `enableCustomizableStages=false`', () => {
     beforeEach(() => {
       createWrapper({
+        glLicensedFeatures: {
+          groupLevelAnalyticsDashboard: true,
+        },
         state: {
           enableCustomizableStages: false,
-          features: { groupLevelAnalyticsDashboard: true },
         },
       });
     });
@@ -453,9 +504,11 @@ describe('EE Value Stream Analytics component', () => {
   describe('with `enableProjectsFilter=false`', () => {
     beforeEach(() => {
       createWrapper({
+        glLicensedFeatures: {
+          groupLevelAnalyticsDashboard: true,
+        },
         state: {
           enableProjectsFilter: false,
-          features: { groupLevelAnalyticsDashboard: true },
         },
       });
     });
@@ -468,12 +521,14 @@ describe('EE Value Stream Analytics component', () => {
   describe('with a project namespace', () => {
     beforeEach(() => {
       createWrapper({
+        glLicensedFeatures: {
+          groupLevelAnalyticsDashboard: true,
+        },
         state: {
           enableProjectsFilter: false,
           enableVsdLink: true,
           namespace: projectNamespace,
           project: 'fake-id',
-          features: { groupLevelAnalyticsDashboard: true },
         },
         getters: {
           isProjectNamespace: () => true,
@@ -491,12 +546,14 @@ describe('EE Value Stream Analytics component', () => {
   describe('when dashboard link is disabled for the project namespace`', () => {
     beforeEach(() => {
       createWrapper({
+        glLicensedFeatures: {
+          groupLevelAnalyticsDashboard: true,
+        },
         state: {
           enableProjectsFilter: false,
           enableVsdLink: false,
           namespace: projectNamespace,
           project: 'fake-id',
-          features: { groupLevelAnalyticsDashboard: true },
         },
         getters: {
           isProjectNamespace: () => true,

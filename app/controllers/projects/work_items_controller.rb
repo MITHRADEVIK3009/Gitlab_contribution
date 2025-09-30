@@ -2,6 +2,7 @@
 
 class Projects::WorkItemsController < Projects::ApplicationController
   include WorkhorseAuthorization
+  include WorkItemsCollections
   extend Gitlab::Utils::Override
 
   EXTENSION_ALLOWLIST = %w[csv].map(&:downcase).freeze
@@ -12,12 +13,16 @@ class Projects::WorkItemsController < Projects::ApplicationController
     push_force_frontend_feature_flag(:work_items, !!project&.work_items_feature_flag_enabled?)
     push_force_frontend_feature_flag(:work_items_beta, !!project&.work_items_beta_feature_flag_enabled?)
     push_force_frontend_feature_flag(:work_items_alpha, !!project&.work_items_alpha_feature_flag_enabled?)
-    push_force_frontend_feature_flag(:glql_integration, !!project&.glql_integration_feature_flag_enabled?)
     push_force_frontend_feature_flag(:glql_load_on_click, !!project&.glql_load_on_click_feature_flag_enabled?)
-    push_force_frontend_feature_flag(:continue_indented_text, !!project&.continue_indented_text_feature_flag_enabled?)
-    push_frontend_feature_flag(:work_item_status_feature_flag, project&.root_ancestor)
     push_frontend_feature_flag(:work_item_planning_view, project&.group)
   end
+
+  before_action :check_search_rate_limit!, if: ->(c) do
+    c.action_name.to_sym == :calendar || c.action_name.to_sym == :rss
+  end
+
+  prepend_before_action(only: [:calendar]) { authenticate_sessionless_user!(:ics) }
+  prepend_before_action(only: [:rss]) { authenticate_sessionless_user!(:rss) }
 
   feature_category :team_planning
   urgency :high, [:authorize]
@@ -43,8 +48,25 @@ class Projects::WorkItemsController < Projects::ApplicationController
   def show
     return if show_params[:iid] == 'new'
 
-    @work_item = ::WorkItems::WorkItemsFinder.new(current_user, project_id: project.id)
-      .execute.with_work_item_type.find_by_iid(show_params[:iid])
+    @work_item = issuable
+  end
+
+  def calendar
+    @work_items = work_items_for_calendar
+
+    respond_to do |format|
+      format.ics do
+        response.headers['Content-Type'] = 'text/plain' if request.referer&.start_with?(::Settings.gitlab.base_url)
+      end
+    end
+  end
+
+  def rss
+    @work_items = work_items_for_rss
+
+    respond_to do |format|
+      format.atom { render layout: 'xml' }
+    end
   end
 
   private
@@ -58,9 +80,7 @@ class Projects::WorkItemsController < Projects::ApplicationController
   end
 
   def authorize_import_access!
-    can_import = can?(current_user, :import_work_items, project)
-    import_csv_feature_available = Feature.enabled?(:import_export_work_items_csv, project)
-    return if can_import && import_csv_feature_available
+    return if can?(current_user, :import_work_items, project)
 
     if current_user || action_name == 'authorize'
       render_404
@@ -85,6 +105,12 @@ class Projects::WorkItemsController < Projects::ApplicationController
 
   def file_extension_allowlist
     EXTENSION_ALLOWLIST
+  end
+
+  def issuable
+    @issuable ||= ::WorkItems::WorkItemsFinder.new(current_user, project_id: project.id)
+      .execute.with_work_item_type
+      .find_by_iid(show_params[:iid])
   end
 end
 

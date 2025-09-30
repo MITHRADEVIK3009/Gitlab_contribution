@@ -244,6 +244,8 @@ module MergeRequestsHelper
   def common_merge_request_list_data(current_user)
     {
       autocomplete_award_emojis_path: autocomplete_award_emojis_path,
+      merge_request_target_branches_path: autocomplete_merge_request_target_branches_path,
+      merge_request_source_branches_path: autocomplete_merge_request_source_branches_path,
       initial_sort: default_merge_request_sort || current_user&.user_preference&.merge_requests_sort,
       is_public_visibility_restricted:
         Gitlab::CurrentSettings.restricted_visibility_levels&.include?(Gitlab::VisibilityLevel::PUBLIC).to_s,
@@ -262,6 +264,7 @@ module MergeRequestsHelper
     merge_project = merge_request_source_project_for_project(project)
 
     common_merge_request_list_data(current_user).merge({
+      namespace_id: project.id,
       full_path: project.full_path,
       has_any_merge_requests: project_merge_requests(project).exists?.to_s,
       new_merge_request_path: merge_project && project_new_merge_request_path(merge_project),
@@ -277,7 +280,7 @@ module MergeRequestsHelper
 
   def group_merge_requests_list_data(group, current_user)
     common_merge_request_list_data(current_user).merge({
-      group_id: group.id,
+      namespace_id: group.id,
       full_path: group.full_path,
       show_new_resource_dropdown: (current_user.presence && any_projects?(@projects)).to_s,
       has_any_merge_requests: group_merge_requests(group).exists?.to_s,
@@ -292,13 +295,10 @@ module MergeRequestsHelper
     { identity_verification_required: 'false' }
   end
 
-  def merge_request_dashboard_enabled?(current_user)
-    current_user.merge_request_dashboard_enabled?
-  end
-
   def sticky_header_data(project, merge_request)
     data = {
       iid: merge_request.iid,
+      canResolveDiscussion: merge_request.resolvable_discussions.first&.can_resolve_discussion?(current_user).to_s,
       defaultBranchName: project.default_branch,
       projectPath: project.full_path,
       sourceProjectPath: merge_request.source_project_path,
@@ -306,6 +306,7 @@ module MergeRequestsHelper
       isFluidLayout: fluid_layout.to_s,
       blocksMerge: project.only_allow_merge_if_all_discussions_are_resolved?.to_s,
       imported: merge_request.imported?.to_s,
+      isDraft: merge_request.draft.to_s,
       tabs: [
         [
           'show',
@@ -335,13 +336,18 @@ module MergeRequestsHelper
 
   def show_mr_dashboard_banner?
     request.query_string.present? &&
-      merge_request_dashboard_enabled?(current_user) &&
       current_page?(merge_requests_search_dashboard_path) &&
       show_new_mr_dashboard_banner?
   end
 
   def merge_request_squash_option?(merge_request)
     merge_request.persisted? ? merge_request.squash : merge_request.squash_enabled_by_default?
+  end
+
+  def merge_request_dashboard_show_drafts?
+    return true if Feature.disabled?(:mr_dashboard_drafts_toggle, current_user)
+
+    current_user.merge_request_dashboard_show_drafts
   end
 
   private
@@ -461,9 +467,6 @@ module MergeRequestsHelper
   end
 
   def merge_request_dashboard_role_based_data
-    is_author_or_assignee = ::Feature.enabled?(:merge_request_dashboard_author_or_assignee, current_user,
-      type: :gitlab_com_derisk)
-
     {
       tabs: [
         {
@@ -473,7 +476,7 @@ module MergeRequestsHelper
             [
               {
                 id: 'reviews',
-                title: _('Reviewer (Active)'),
+                title: _('Review requested'),
                 helpContent: _('Merge requests awaiting your review.'),
                 query: 'reviewRequestedMergeRequests',
                 variables: {
@@ -482,48 +485,23 @@ module MergeRequestsHelper
                 }
               },
               {
+                id: 'assigned',
+                title: _('Your merge requests'),
+                helpContent: _("Your merge requests"),
+                query: 'authorOrAssigneeMergeRequests',
+                variables: {
+                  draft: merge_request_dashboard_show_drafts?,
+                  perPage: 10
+                }
+              },
+              {
                 id: 'reviews_inactive',
-                title: _('Reviewer (Inactive)'),
+                title: _('Reviewed'),
                 hideCount: true,
                 helpContent: _("Merge requests you've reviewed."),
                 query: 'reviewRequestedMergeRequests',
                 variables: {
                   reviewStates: %w[APPROVED REQUESTED_CHANGES REVIEWED],
-                  perPage: 10
-                }
-              },
-              {
-                id: 'assigned',
-                title: _('Your merge requests (Active)'),
-                helpContent: _(
-                  "Your merge requests that need reviewers assigned, " \
-                    "or has feedback to address."
-                ),
-                query: is_author_or_assignee ? 'authorOrAssigneeMergeRequests' : 'assignedMergeRequests',
-                variables: {
-                  or: {
-                    reviewerWildcard: "NONE",
-                    onlyReviewerUsername: duo_code_review_bot.username,
-                    reviewStates: %w[REVIEWED REQUESTED_CHANGES]
-                  },
-                  perPage: 10
-                }
-              },
-              {
-                id: 'assigned_inactive',
-                title: _('Your merge requests (Inactive)'),
-                hideCount: true,
-                helpContent: _(
-                  "Your merge requests awaiting approvals, " \
-                    "or has been approved by all assigned reviewers."
-                ),
-                query: is_author_or_assignee ? 'authorOrAssigneeMergeRequests' : 'assignedMergeRequests',
-                variables: {
-                  reviewStates: %w[APPROVED UNAPPROVED UNREVIEWED REVIEW_STARTED],
-                  not: {
-                    reviewStates: %w[REQUESTED_CHANGES REVIEWED]
-                  },
-                  ignoredReviewerUsername: duo_code_review_bot.username,
                   perPage: 10
                 }
               }
@@ -550,7 +528,7 @@ module MergeRequestsHelper
                 id: 'merged_recently_assigned',
                 title: _('Assigned'),
                 helpContent: _('Your merge requests that have been merged.'),
-                query: is_author_or_assignee ? 'authorOrAssigneeMergeRequests' : 'assignedMergeRequests',
+                query: 'authorOrAssigneeMergeRequests',
                 variables: {
                   state: 'merged',
                   mergedAfter: 2.weeks.ago.to_time.iso8601,
@@ -565,9 +543,6 @@ module MergeRequestsHelper
   end
 
   def merge_request_dashboard_data
-    is_author_or_assignee = ::Feature.enabled?(:merge_request_dashboard_author_or_assignee, current_user,
-      type: :gitlab_com_derisk)
-
     return merge_request_dashboard_role_based_data if current_user.user_preference.role_based?
 
     {
@@ -581,7 +556,7 @@ module MergeRequestsHelper
                 id: 'returned_to_you',
                 title: _('Returned to you'),
                 helpContent: _('Reviewers left feedback, or requested changes from you, on these merge requests.'),
-                query: is_author_or_assignee ? 'authorOrAssigneeMergeRequests' : 'assignedMergeRequests',
+                query: 'authorOrAssigneeMergeRequests',
                 variables: {
                   reviewStates: %w[REVIEWED REQUESTED_CHANGES],
                   ignoredReviewerUsername: duo_code_review_bot.username
@@ -598,17 +573,11 @@ module MergeRequestsHelper
               },
               {
                 id: 'assigned_to_you',
-                title: is_author_or_assignee ? _('Your merge requests') : _('Assigned to you'),
-
-                helpContent: if is_author_or_assignee
-                               _("Merge requests you authored or are assigned to, " \
-                                 "without reviewers.")
-                             else
-                               _("You're assigned to these merge requests, but they don't have reviewers yet.")
-                             end,
-
-                query: is_author_or_assignee ? 'authorOrAssigneeMergeRequests' : 'assignedMergeRequests',
+                title: _('Your merge requests'),
+                helpContent: _("Merge requests you authored or are assigned to, without reviewers."),
+                query: 'authorOrAssigneeMergeRequests',
                 variables: {
+                  draft: merge_request_dashboard_show_drafts?,
                   or: {
                     reviewerWildcard: 'NONE',
                     onlyReviewerUsername: duo_code_review_bot.username
@@ -619,7 +588,7 @@ module MergeRequestsHelper
             [
               {
                 id: 'waiting_for_assignee',
-                title: is_author_or_assignee ? _('Waiting for author or assignee') : _('Waiting for assignee'),
+                title: _('Waiting for author or assignee'),
                 hideCount: true,
                 helpContent: _(
                   "Your reviews you've requested changes for " \
@@ -635,7 +604,7 @@ module MergeRequestsHelper
                 title: _('Waiting for approvals'),
                 hideCount: true,
                 helpContent: _('Your merge requests that are waiting for approvals.'),
-                query: is_author_or_assignee ? 'authorOrAssigneeMergeRequests' : 'assignedMergeRequests',
+                query: 'authorOrAssigneeMergeRequests',
                 variables: {
                   ignoredReviewerUsername: duo_code_review_bot.username,
                   reviewStates: %w[UNREVIEWED UNAPPROVED REVIEW_STARTED],
@@ -659,7 +628,7 @@ module MergeRequestsHelper
                 title: _('Approved by others'),
                 hideCount: true,
                 helpContent: _('Your merge requests with approvals by all assigned reviewers.'),
-                query: is_author_or_assignee ? 'authorOrAssigneeMergeRequests' : 'assignedMergeRequests',
+                query: 'authorOrAssigneeMergeRequests',
                 variables: {
                   ignoredReviewerUsername: duo_code_review_bot.username,
                   reviewState: 'APPROVED',
@@ -692,6 +661,14 @@ module MergeRequestsHelper
         }
       ]
     }
+  end
+
+  def dashboard_list_title(list_id)
+    merge_request_dashboard_data[:tabs]
+      .flat_map { |tab| tab[:lists] }
+      .flatten
+      .find { |list| list[:id] == list_id }
+      &.dig(:title) || ''
   end
 
   def duo_code_review_bot

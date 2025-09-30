@@ -1,4 +1,5 @@
 import { UNITS } from '~/analytics/shared/constants';
+import { formatBigInt } from '~/analytics/shared/utils';
 import { s__, __ } from '~/locale';
 import {
   formatDate,
@@ -9,7 +10,7 @@ import {
   nSecondsBefore,
   nDaysBefore,
 } from '~/lib/utils/datetime_utility';
-import { days, percentHundred } from '~/lib/utils/unit_format';
+import { days, percentHundred, minutes } from '~/lib/utils/unit_format';
 import {
   TABLE_METRICS,
   SUPPORTED_DORA_METRICS,
@@ -84,6 +85,12 @@ export const formatMetric = (value, units) => {
     case UNITS.PERCENT:
       formatted = percentHundred(value, fractionDigits(value));
       break;
+    case UNITS.MINUTES:
+      formatted = minutes(value, fractionDigits(value), { unitSeparator: ' ' });
+      break;
+    case UNITS.BIGINT_COUNT:
+      formatted = formatBigInt(value);
+      break;
     default:
       formatted = value;
   }
@@ -103,8 +110,8 @@ export const percentChange = ({ current, previous }) =>
 export const generateSkeletonTableData = (excludeMetrics = []) =>
   Object.entries(TABLE_METRICS)
     .filter(([identifier]) => !excludeMetrics.includes(identifier))
-    .map(([identifier, { label, invertTrendColor, valueLimit }]) => ({
-      invertTrendColor,
+    .map(([identifier, { label, trendStyle, valueLimit }]) => ({
+      trendStyle,
       metric: { identifier, value: label },
       valueLimit,
     }));
@@ -198,7 +205,7 @@ export const generateMetricComparisons = (timePeriods) =>
  * @param {Number|'-'|null|undefined} value
  * @returns {Number|null}
  */
-const sanitizeSparklineData = (value) => {
+export const sanitizeSparklineData = (value) => {
   if (!value) return 0;
 
   // The API returns '-' when it's unable to calculate the metric.

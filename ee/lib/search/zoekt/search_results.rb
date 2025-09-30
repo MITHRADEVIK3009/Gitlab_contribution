@@ -14,32 +14,33 @@ module Search
       attr_accessor :file_count
 
       attr_reader :current_user, :query, :public_and_internal_projects, :order_by, :sort, :filters, :modes,
-        :search_level, :projects, :node_id, :multi_match
+        :source, :projects, :node_id, :multi_match, :options
 
-      # rubocop: disable Metrics/ParameterLists -- Might consider to refactor later
-      def initialize(
-        current_user, query, projects, search_level:, node_id: nil, order_by: nil, sort: nil,
-        multi_match_enabled: false, chunk_count: nil, filters: {}, modes: {})
+      def initialize(current_user, query, projects = nil, **options)
+        if options[:search_level].present?
+          raise 'Specifying search level is not supported. Pass group_id or project_id instead.'
+        end
+
         @current_user = current_user
         @query = query
-        @search_level = search_level
-        @filters = filters
+        @source = options[:source]&.to_sym
+        @filters = options.fetch(:filters, {})
         @projects = filtered_projects(projects)
-        @node_id = node_id
-        @order_by = order_by
-        @sort = sort
-        @modes = modes
-        @multi_match = MultiMatch.new(chunk_count) if multi_match_enabled
+        @node_id = options[:node_id]
+        @order_by = options[:order_by]
+        @sort = options[:sort]
+        @modes = options.fetch(:modes, {})
+        @multi_match = MultiMatch.new(options[:chunk_count]) if options.fetch(:multi_match_enabled, false)
+        @options = options
       end
-      # rubocop: enable Metrics/ParameterLists
 
       def limit_project_ids
         @limit_project_ids ||= projects.pluck_primary_key
       end
 
       def objects(_scope = 'blobs', page: 1, per_page: DEFAULT_PER_PAGE, preload_method: nil)
-        blobs, @file_count = blobs_and_file_count(page: page, per_page: per_page, preload_method: preload_method)
-        blobs
+        @blobs, @file_count = blobs_and_file_count(page: page, per_page: per_page, preload_method: preload_method)
+        @blobs
       end
 
       def formatted_count(_scope = 'blobs')
@@ -47,7 +48,7 @@ module Search
       end
 
       def blobs_count
-        @blobs_count ||= blobs_and_file_count[0].total_count
+        @blobs_count ||= @blobs&.total_count || blobs_and_file_count(count_only: true)[0].total_count
       end
 
       # These aliases act as an adapter to the Gitlab::SearchResults
@@ -149,22 +150,15 @@ module Search
       # @param page_limit [Integer] maximum number of pages we parse
       # @return [Array<Hash, Integer>] the results and total count
       def zoekt_search(query, per_page:, page_limit:)
-        response = if node_id
-                     ::Gitlab::Search::Zoekt::Client.search(
-                       query,
-                       num: ZOEKT_COUNT_LIMIT,
-                       node_id: node_id,
-                       project_ids: limit_project_ids,
-                       search_mode: search_mode
-                     )
-                   else
-                     ::Gitlab::Search::Zoekt::Client.search_zoekt_proxy(
-                       query,
-                       num: ZOEKT_COUNT_LIMIT,
-                       targets: zoekt_targets,
-                       search_mode: search_mode
-                     )
-                   end
+        response = ::Gitlab::Search::Zoekt::Client.search_zoekt_proxy(
+          query,
+          num: ZOEKT_COUNT_LIMIT,
+          search_mode: search_mode,
+          current_user: current_user,
+          targets: use_traversal_id_queries? ? nil : zoekt_targets,
+          multi_match: multi_match,
+          **options
+        )
 
         if response.failure?
           @blobs_count = 0
@@ -232,7 +226,8 @@ module Search
           current_user: current_user,
           page: page,
           per_page: per_page,
-          project_ids: limit_project_ids,
+          project_id: options[:project_id],
+          group_id: options[:group_id],
           max_per_page: DEFAULT_PER_PAGE * 2,
           search_mode: search_mode,
           multi_match: multi_match
@@ -281,10 +276,13 @@ module Search
       end
 
       def search_mode
+        return :regex if modes[:regex].nil? && source == :api
+
         Gitlab::Utils.to_boolean(modes[:regex]) ? :regex : :exact
       end
 
       def filtered_projects(projects)
+        return Project.none if projects.blank?
         return Project.all if projects == :any
 
         filtered_projects = projects.without_order
@@ -313,10 +311,10 @@ module Search
       end
 
       def empty_results_preflight_check?
-        return true if query.blank? || limit_project_ids.empty?
+        return true if query.blank? || (!use_traversal_id_queries? && limit_project_ids.empty?)
 
         if node_id.nil? && search_level == :project
-          project = Project.find_by_id(limit_project_ids.first)
+          project = Project.find_by_id(options[:project_id])
 
           # Trigger async indexing if repository exists and isn't empty
           unless project&.empty_repo?
@@ -334,8 +332,24 @@ module Search
         false
       end
 
+      def use_traversal_id_queries?
+        ::Search::Zoekt.feature_available?(
+          :traversal_id_search, current_user, group_id: options[:group_id], project_id: options[:project_id]
+        )
+      end
+
       def logger
         @logger ||= ::Search::Zoekt::Logger.build
+      end
+
+      def search_level
+        @search_level ||= if options[:group_id].present?
+                            :group
+                          elsif options[:project_id].present?
+                            :project
+                          else
+                            :global
+                          end
       end
     end
   end

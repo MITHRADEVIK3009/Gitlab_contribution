@@ -80,7 +80,6 @@ module Gitlab
         batch_table:, batch_column:, sub_batch_size:, pause_ms:, connection:, job_arguments: [],
         start_id: nil, end_id: nil, start_cursor: nil, end_cursor: nil, sub_batch_exception: nil
       )
-
         @start_id = start_id
         @end_id = end_id
         @start_cursor = start_cursor
@@ -153,7 +152,7 @@ module Gitlab
 
       def base_relation
         if cursor?
-          model_class = define_batchable_model(batch_table, connection: connection)
+          model_class = define_batchable_model(batch_table, primary_key: fetch_primary_key, connection: connection)
 
           cursor_expression = Arel::Nodes::Grouping.new(
             cursor_columns.map { |column| model_class.arel_table[column] }
@@ -198,6 +197,10 @@ module Gitlab
         end
 
         sub_batch_relation
+      end
+
+      def fetch_primary_key
+        connection.primary_keys(batch_table)
       end
 
       def operation_name

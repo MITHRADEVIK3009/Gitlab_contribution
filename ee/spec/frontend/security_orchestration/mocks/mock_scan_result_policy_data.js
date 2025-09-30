@@ -34,6 +34,39 @@ actions:
     enabled: true
 `;
 
+export const mockPolicyExceptionsScanResultManifest = `type: approval_policy
+name: policy with bypass options
+description: This policy enforces critical vulnerability CS approvals
+enabled: true
+rules:
+  - type: scan_finding
+    branches: []
+    scanners:
+      - container_scanning
+    vulnerabilities_allowed: 1
+    severity_levels:
+      - critical
+    vulnerability_states:
+      - newly_detected
+actions:
+  - type: require_approval
+    approvals_required: 1
+    user_approvers:
+      - the.one
+  - type: send_bot_message
+    enabled: true
+bypass_settings:
+  branches:
+    - source:
+        pattern: master
+      target:
+        name: '*test'
+    - source:
+        pattern: main
+      target:
+        name: '*test2'
+`;
+
 export const mockNoFallbackScanResultManifestNewFormat = `name: critical vulnerability CS approvals
 description: This policy enforces critical vulnerability CS approvals
 enabled: true
@@ -264,6 +297,7 @@ export const mockDeprecatedScanResultObject = {
 
 export const mockProjectScanResultPolicy = {
   __typename: 'ScanResultPolicy',
+  csp: false,
   name: `${mockDefaultBranchesScanResultObject.name}-project`,
   updatedAt: new Date('2021-06-07T00:00:00.000Z'),
   yaml: mockDefaultBranchesScanResultManifest,
@@ -282,6 +316,7 @@ export const mockProjectScanResultPolicy = {
 
 export const mockProjectScanResultPolicyCombinedList = {
   __typename: 'ScanResultPolicy',
+  csp: false,
   policyAttributes: {
     __typename: 'ApprovalPolicyAttributesType',
     actionApprovers: [],
@@ -312,6 +347,7 @@ export const mockProjectScanResultPolicyCombinedList = {
 
 export const mockGroupScanResultPolicy = {
   __typename: 'ScanResultPolicy',
+  csp: false,
   name: `${mockDefaultBranchesScanResultObject.name}-group`,
   updatedAt: new Date('2021-06-07T00:00:00.000Z'),
   yaml: mockDefaultBranchesScanResultManifest,
@@ -334,6 +370,7 @@ export const mockGroupScanResultPolicy = {
 
 export const mockGroupScanResultPolicyCombinedList = {
   __typename: 'ScanResultPolicy',
+  csp: false,
   name: `${mockDefaultBranchesScanResultObject.name}-group`,
   policyAttributes: {
     __typename: 'ApprovalPolicyAttributesType',
@@ -499,6 +536,7 @@ actions:
 
 export const mockProjectWithBranchesScanResultPolicy = {
   __typename: 'ScanResultPolicy',
+  csp: false,
   name: 'low vulnerability SAST approvals',
   updatedAt: new Date('2021-06-07T00:00:00.000Z'),
   yaml: mockWithBranchesScanResultManifest,
@@ -518,6 +556,7 @@ export const mockProjectWithBranchesScanResultPolicy = {
 
 export const mockProjectWithAllApproverTypesScanResultPolicy = {
   __typename: 'ScanResultPolicy',
+  csp: false,
   name: mockDefaultBranchesScanResultObject.name,
   updatedAt: new Date('2021-06-07T00:00:00.000Z'),
   yaml: mockDefaultBranchesScanResultManifest,
@@ -646,6 +685,7 @@ export const mockWarnActionScanResultObject = {
 
 const defaultScanResultPolicy = {
   __typename: 'ScanResultPolicy',
+  csp: false,
   updatedAt: new Date('2021-06-07T00:00:00.000Z'),
   editPath: '/policies/policy-name/edit?type="approval_policy"',
   enabled: true,

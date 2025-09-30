@@ -2,12 +2,15 @@
 
 require 'spec_helper'
 
-RSpec.describe 'Create project secret', :gitlab_secrets_manager, feature_category: :secrets_management do
+RSpec.describe 'Create project secret', :gitlab_secrets_manager, :freeze_time, feature_category: :secrets_management do
   include GraphqlHelpers
 
   let_it_be_with_reload(:project) { create(:project) }
   let_it_be(:current_user) { create(:user) }
   let_it_be(:mutation_name) { :project_secret_create }
+  let(:error_message) do
+    "The resource that you are attempting to access does not exist or you don't have permission to perform this action"
+  end
 
   let(:secrets_manager) { create(:project_secrets_manager, project: project) }
 
@@ -18,7 +21,8 @@ RSpec.describe 'Create project secret', :gitlab_secrets_manager, feature_categor
       description: 'test description',
       secret: 'the-secret-value',
       branch: 'main',
-      environment: 'prod'
+      environment: 'prod',
+      rotation_interval_days: 30
     }
   end
 
@@ -36,15 +40,21 @@ RSpec.describe 'Create project secret', :gitlab_secrets_manager, feature_categor
     it_behaves_like 'a mutation on an unauthorized resource'
   end
 
-  context 'when current user is not the project owner' do
+  context 'when current user is project maintainer, but has no openbao policies' do
     before_all do
       project.add_maintainer(current_user)
     end
 
-    it_behaves_like 'a mutation on an unauthorized resource'
+    it 'returns permission error from Openbao' do
+      post_mutation
+
+      expect(response).to have_gitlab_http_status(:error)
+      expect(graphql_errors).to be_present
+      expect(graphql_errors.first['message']).to include("permission denied")
+    end
   end
 
-  context 'when current user is the project owner' do
+  context 'when current user is the project owner and has proper openbao policies' do
     before_all do
       project.add_owner(current_user)
     end
@@ -63,13 +73,24 @@ RSpec.describe 'Create project secret', :gitlab_secrets_manager, feature_categor
       expect(response).to have_gitlab_http_status(:success)
       expect(mutation_response['errors']).to be_empty
 
+      rotation_info = secret_rotation_info_for_project_secret(project, params[:name])
+
       expect(graphql_data_at(mutation_name, :project_secret))
         .to match(a_graphql_entity_for(
           project: a_graphql_entity_for(project),
           name: params[:name],
           description: params[:description],
           branch: params[:branch],
-          environment: params[:environment]
+          environment: params[:environment],
+          metadata_version: 1,
+          rotation_info: a_graphql_entity_for(
+            rotation_interval_days: rotation_info.rotation_interval_days,
+            status: SecretsManagement::SecretRotationInfo::STATUSES[:ok],
+            updated_at: rotation_info.updated_at.iso8601,
+            created_at: rotation_info.created_at.iso8601,
+            next_reminder_at: rotation_info.next_reminder_at.iso8601,
+            last_reminder_at: nil
+          )
         ))
     end
 
@@ -142,7 +163,7 @@ RSpec.describe 'Create project secret', :gitlab_secrets_manager, feature_categor
 
         post_mutation
 
-        expect_graphql_errors_to_include("`secrets_manager` feature flag is disabled.")
+        expect_graphql_errors_to_include(error_message)
       end
     end
   end

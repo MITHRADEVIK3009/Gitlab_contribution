@@ -63,12 +63,10 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
         headers: response_headers
       )
 
-    allow(CloudConnector::AvailableServices).to receive(:find_by_name).and_return(service)
-    allow(service).to receive(:access_token).and_return(expected_access_token)
     allow(user).to receive(:allowed_to_use).and_return(auth_response)
   end
 
-  subject(:ai_client) { described_class.new(user, service_name: :test, tracking_context: tracking_context) }
+  subject(:ai_client) { described_class.new(user, unit_primitive_name: :test, tracking_context: tracking_context) }
 
   describe '#complete' do
     subject(:complete) { ai_client.complete(url: url, body: expected_body) }
@@ -130,7 +128,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
           url: url, stream: false))
       expect(logger).to have_received(:conditional_info)
         .with(user, a_hash_including(message: "Received response from AI Gateway",
-          response_from_llm: expected_response))
+          response_from_llm: response_body))
     end
 
     context 'when request is a 500 error with text body' do
@@ -192,11 +190,30 @@ RSpec.describe Gitlab::Llm::AiGateway::Client, feature_category: :ai_abstraction
         'prompt_version' => '5.0.0',
         'model_metadata' => { name: 'mistral' }
       }
-      expected_url = "#{::Gitlab::AiGateway.url}/v1/prompts/test_prompt_name"
+      expected_url = "#{::Gitlab::AiGateway.url}/v2/prompts/test_prompt_name"
 
       expect(ai_client).to receive(:complete).with(url: expected_url, body: expected_body, timeout: 10)
 
       complete_prompt
+    end
+
+    context 'when ai_prompts_v2 is disabled' do
+      before do
+        stub_feature_flags(ai_prompts_v2: false)
+      end
+
+      it 'completes with the correct values' do
+        expected_body = {
+          'inputs' => { 'test' => 'Hello' },
+          'prompt_version' => '5.0.0',
+          'model_metadata' => { name: 'mistral' }
+        }
+        expected_url = "#{::Gitlab::AiGateway.url}/v1/prompts/test_prompt_name"
+
+        expect(ai_client).to receive(:complete).with(url: expected_url, body: expected_body, timeout: 10)
+
+        complete_prompt
+      end
     end
   end
 

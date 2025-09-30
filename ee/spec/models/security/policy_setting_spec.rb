@@ -3,9 +3,14 @@
 require 'spec_helper'
 
 RSpec.describe Security::PolicySetting, feature_category: :security_policy_management, type: :model do
-  subject(:settings) { build(:security_policy_settings) }
+  let_it_be(:organization) { create(:organization) }
+  let_it_be(:group) { create(:group) }
+
+  subject(:settings) { build(:security_policy_settings, organization: organization) }
 
   describe 'associations' do
+    it { is_expected.to belong_to(:organization).class_name('Organizations::Organization') }
+    it { is_expected.to validate_uniqueness_of(:organization) }
     it { is_expected.to belong_to(:csp_namespace).optional.class_name('Group') }
   end
 
@@ -13,12 +18,6 @@ RSpec.describe Security::PolicySetting, feature_category: :security_policy_manag
     describe 'csp_namespace' do
       let_it_be(:parent_group) { create(:group) }
       let_it_be(:child_group) { create(:group, parent: parent_group) }
-
-      it_behaves_like 'cleanup by a loose foreign key' do
-        let_it_be(:parent) { create(:group) }
-        let_it_be(:model) { create(:security_policy_settings, csp_namespace: parent) }
-        let(:lfk_column) { :csp_namespace_id }
-      end
 
       it 'can be assigned a top level group' do
         settings.update!(csp_namespace: parent_group)
@@ -41,45 +40,70 @@ RSpec.describe Security::PolicySetting, feature_category: :security_policy_manag
       end
     end
 
-    it_behaves_like 'singleton record validation' do
-      it 'allows updating the existing record' do
-        setting = described_class.create!
+    describe 'csp_namespace duration-locking' do
+      let_it_be(:settings) { create(:security_policy_settings, organization: organization, csp_namespace: group) }
+      let_it_be(:other_group) { create(:group) }
 
-        setting.csp_namespace = build(:group)
+      context 'when locked' do
+        before do
+          settings.update!(csp_namespace_locked_until: ::Security::PolicySetting::CSP_NAMESPACE_LOCK_DURATION.from_now)
+        end
 
-        expect(setting).to be_valid
+        it 'is invalid' do
+          settings.csp_namespace = other_group
+          settings.validate
+
+          expect(settings.errors[:csp_namespace_id]).to include(/locked until/)
+        end
+      end
+
+      context 'when unlocked' do
+        before do
+          settings.update!(csp_namespace_locked_until: 1.minute.ago)
+        end
+
+        it 'is valid' do
+          settings.csp_namespace = other_group
+          settings.validate
+
+          expect(settings).to be_valid
+        end
       end
     end
   end
 
-  describe '.instance' do
+  describe '.for_organization' do
+    subject(:for_organization) { described_class.for_organization(organization) }
+
     context 'when an entry does not exist' do
       it 'creates an entry' do
-        expect { described_class.instance }.to change { described_class.count }.by(1)
+        expect { for_organization }.to change { described_class.count }.by(1)
       end
 
       it 'sets default attributes' do
-        expect(described_class.instance).to have_attributes(csp_namespace_id: nil)
+        expect(for_organization).to have_attributes(csp_namespace_id: nil)
       end
     end
 
     context 'when an entry exists' do
-      let_it_be(:settings) { create(:security_policy_settings, csp_namespace: create(:group)) }
+      let_it_be(:settings) do
+        create(:security_policy_settings, organization: organization, csp_namespace: create(:group))
+      end
 
       it 'does not create a new entry' do
-        expect { described_class.instance }.not_to change { described_class.count }
+        expect { for_organization }.not_to change { described_class.count }
       end
 
       it 'returns the existing entry' do
-        expect(described_class.instance).to eq(settings)
+        expect(for_organization).to eq(settings)
       end
     end
   end
 
-  describe '.csp_enabled?' do
+  describe '#csp_enabled?' do
     include Security::PolicyCspHelpers
 
-    subject { described_class.csp_enabled?(group) }
+    subject { settings.csp_enabled?(group) }
 
     let(:group) { top_level_group }
     let_it_be(:top_level_group) { create(:group) }
@@ -89,7 +113,7 @@ RSpec.describe Security::PolicySetting, feature_category: :security_policy_manag
 
     context 'when the group is designated as a CSP group' do
       before do
-        stub_csp_group(group)
+        settings.update!(csp_namespace: top_level_group)
       end
 
       it { is_expected.to be(true) }
@@ -114,6 +138,186 @@ RSpec.describe Security::PolicySetting, feature_category: :security_policy_manag
         end
 
         it { is_expected.to be(true) }
+      end
+
+      context 'with feature flag "security_policies_csp" enabled for :instance' do
+        before do
+          stub_feature_flags(security_policies_csp: Feature::FlipperGitlabInstance.new)
+        end
+
+        it { is_expected.to be(true) }
+      end
+    end
+  end
+
+  describe '#csp_namespace_locked?', :freeze_time do
+    subject(:csp_namespace_locked?) { settings.csp_namespace_locked? }
+
+    context 'without csp_namespace_locked_until' do
+      before do
+        settings.csp_namespace_locked_until = nil
+      end
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when csp_namespace_locked_until is in the past' do
+      before do
+        settings.csp_namespace_locked_until = 1.minute.ago
+      end
+
+      it { is_expected.to be(false) }
+    end
+
+    context 'when csp_namespace_locked_until is in the future' do
+      before do
+        settings.csp_namespace_locked_until = 1.minute.from_now
+      end
+
+      it { is_expected.to be(true) }
+    end
+  end
+
+  describe 'callbacks' do
+    describe '#set_csp_namespace_lock' do
+      it 'sets the lock time when csp_namespace_id changes' do
+        freeze_time do
+          expect { settings.update!(csp_namespace: group) }.to change { settings.csp_namespace_locked_until }
+            .to(Security::PolicySetting::CSP_NAMESPACE_LOCK_DURATION.from_now)
+        end
+      end
+
+      it 'does not set the lock time when csp_namespace_id does not change' do
+        settings.update!(csp_namespace: group)
+
+        expect { settings.touch }.not_to change { settings.csp_namespace_locked_until }
+      end
+    end
+  end
+
+  describe '#trigger_security_policies_updates' do
+    subject(:policy_settings) { create(:security_policy_settings, organization: organization) }
+
+    let_it_be(:old_group) { create(:group) }
+    let_it_be(:new_group) { create(:group) }
+    let_it_be(:old_configuration) do
+      create(:security_orchestration_policy_configuration, :namespace, namespace: old_group)
+    end
+
+    let_it_be(:new_configuration) do
+      create(:security_orchestration_policy_configuration, :namespace, namespace: new_group)
+    end
+
+    context 'when csp_namespace_id changes from nil to a group' do
+      it 'schedules SyncScanPoliciesWorker for the new group' do
+        expect(Security::RecreateOrchestrationConfigurationWorker).not_to receive(:perform_async)
+        expect(ComplianceManagement::ProjectSettingsDestroyWorker).not_to receive(:perform_async)
+        expect(Security::SyncScanPoliciesWorker).to receive(:perform_async)
+          .with(new_configuration.id, { 'force_resync' => true })
+
+        policy_settings.update!(csp_namespace: new_group)
+      end
+
+      context 'when new group has no security orchestration policy configuration' do
+        let(:group_without_config) { create(:group) }
+
+        it 'does not schedule any workers' do
+          expect(Security::RecreateOrchestrationConfigurationWorker).not_to receive(:perform_async)
+          expect(Security::SyncScanPoliciesWorker).not_to receive(:perform_async)
+
+          policy_settings.update!(csp_namespace: group_without_config)
+        end
+      end
+    end
+
+    context 'when csp_namespace_id changes from one group to another' do
+      before do
+        policy_settings.update_column(:csp_namespace_id, old_group.id)
+      end
+
+      it 'schedules all three workers for old and new groups' do
+        expect(Security::RecreateOrchestrationConfigurationWorker).to receive(:perform_async)
+          .with(old_configuration.id)
+        expect(ComplianceManagement::ProjectSettingsDestroyWorker).to receive(:perform_async)
+          .with(old_group.id)
+        expect(Security::SyncScanPoliciesWorker).to receive(:perform_async)
+          .with(new_configuration.id, { 'force_resync' => true })
+
+        policy_settings.update!(csp_namespace: new_group)
+      end
+
+      context 'when old group has no security orchestration policy configuration' do
+        let(:old_group_without_config) { create(:group) }
+
+        before do
+          policy_settings.update_column(:csp_namespace_id, old_group_without_config.id)
+        end
+
+        it 'only schedules SyncScanPoliciesWorker for the new group' do
+          expect(Security::RecreateOrchestrationConfigurationWorker).not_to receive(:perform_async)
+          expect(Security::SyncScanPoliciesWorker).to receive(:perform_async)
+            .with(new_configuration.id, { 'force_resync' => true })
+
+          policy_settings.update!(csp_namespace: new_group)
+        end
+      end
+
+      context 'when new group has no security orchestration policy configuration' do
+        let(:new_group_without_config) { create(:group) }
+
+        it 'only schedules RecreateOrchestrationConfigurationWorker for the old group' do
+          expect(Security::RecreateOrchestrationConfigurationWorker).to receive(:perform_async)
+            .with(old_configuration.id)
+          expect(Security::SyncScanPoliciesWorker).not_to receive(:perform_async)
+
+          policy_settings.update!(csp_namespace: new_group_without_config)
+        end
+      end
+    end
+
+    context 'when csp_namespace_id changes from a group to nil' do
+      before do
+        policy_settings.update_column(:csp_namespace_id, old_group.id)
+      end
+
+      it 'schedules RecreateOrchestrationConfigurationWorker and ProjectSettingsDestroyWorker for the old group' do
+        expect(Security::RecreateOrchestrationConfigurationWorker).to receive(:perform_async)
+          .with(old_configuration.id)
+        expect(ComplianceManagement::ProjectSettingsDestroyWorker).to receive(:perform_async)
+          .with(old_group.id)
+        expect(Security::SyncScanPoliciesWorker).not_to receive(:perform_async)
+
+        policy_settings.update!(csp_namespace: nil)
+      end
+
+      context 'when old group has no security orchestration policy configuration' do
+        let(:old_group_without_config) { create(:group) }
+
+        before do
+          policy_settings.update_column(:csp_namespace_id, old_group_without_config.id)
+        end
+
+        it 'does not schedule any workers' do
+          expect(Security::RecreateOrchestrationConfigurationWorker).not_to receive(:perform_async)
+          expect(Security::SyncScanPoliciesWorker).not_to receive(:perform_async)
+
+          policy_settings.update!(csp_namespace: nil)
+        end
+      end
+    end
+
+    context 'when csp_namespace_id does not change' do
+      before do
+        policy_settings.update_column(:csp_namespace_id, old_group.id)
+      end
+
+      it 'does not schedule any workers when updating other attributes' do
+        expect(Security::RecreateOrchestrationConfigurationWorker).not_to receive(:perform_async)
+        expect(ComplianceManagement::ProjectSettingsDestroyWorker).not_to receive(:perform_async)
+        expect(Security::SyncScanPoliciesWorker).not_to receive(:perform_async)
+
+        # Trigger an update without changing csp_namespace_id
+        policy_settings.touch
       end
     end
   end

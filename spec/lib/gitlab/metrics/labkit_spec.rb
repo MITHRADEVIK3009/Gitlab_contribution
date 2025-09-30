@@ -11,10 +11,6 @@ RSpec.describe ::Gitlab::Metrics::Labkit, :prometheus, feature_category: :scalab
 
   let(:client) { all_metrics.client }
 
-  after do
-    all_metrics.clear_errors!
-  end
-
   describe '#reset_registry!' do
     it 'clears existing metrics' do
       counter = client.counter(:test, 'test metric')
@@ -28,17 +24,37 @@ RSpec.describe ::Gitlab::Metrics::Labkit, :prometheus, feature_category: :scalab
     end
   end
 
+  describe '#prometheus_metrics_enabled?' do
+    it 'memoizes true values' do
+      stub_application_setting(prometheus_metrics_enabled: true)
+      expect(client).to receive(:enabled?).once.and_return(true)
+
+      2.times { expect(all_metrics.prometheus_metrics_enabled?).to be_truthy }
+    end
+
+    it 'memoizes false values' do
+      stub_application_setting(prometheus_metrics_enabled: false)
+      expect(client).to receive(:enabled?).once.and_return(true)
+
+      2.times { expect(all_metrics.prometheus_metrics_enabled?).to be_falsey }
+    end
+  end
+
   describe '#error_detected!' do
+    after do
+      Labkit::Metrics::Client.enable!
+    end
+
     it 'disables Prometheus metrics' do
       stub_application_setting(prometheus_metrics_enabled: true)
 
-      expect(all_metrics.error?).to be_falsey
+      expect(client.enabled?).to be_truthy
       expect(all_metrics.prometheus_metrics_enabled?).to be_truthy
 
       all_metrics.error_detected!
 
+      expect(client.enabled?).to be_falsey
       expect(all_metrics.prometheus_metrics_enabled?).to be_falsey
-      expect(all_metrics.error?).to be_truthy
     end
   end
 end

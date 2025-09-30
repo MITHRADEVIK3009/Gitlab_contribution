@@ -54,9 +54,7 @@ export default {
       }
     },
     stopListeningToPopover() {
-      if (this.popoverTarget) {
-        this.popoverTarget.removeEventListener('click', this.handleButtonClick);
-      }
+      this.popoverTarget?.removeEventListener('click', this.handleButtonClick);
     },
     dismissCallout(dismissFn) {
       this.stopListeningToPopover();

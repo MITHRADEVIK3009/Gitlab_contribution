@@ -5,6 +5,13 @@ module Elastic
     class NoteClassProxy < ApplicationClassProxy
       extend ::Gitlab::Utils::Override
 
+      NOTEABLE_TYPE_TO_FEATURE = {
+        Issue: :issues,
+        MergeRequest: :merge_requests,
+        Snippet: :snippets,
+        Commit: :repository
+      }.freeze
+
       def es_type
         'note'
       end
@@ -13,17 +20,16 @@ module Elastic
         options[:in] = ['note']
         options[:no_join_project] = true
         options[:project_id_field] = :project_id
+        @noteable_type_to_feature = filtered_noteable_types(options)
 
         query_hash = basic_query_hash(%w[note], query, options)
 
         context.name(:note) do
-          query_hash = context.name(:authorized) { project_ids_filter(query_hash, options) }
+          query_hash = get_authorization_filter(query_hash, options)
           query_hash = context.name(:confidentiality) { confidentiality_filter(query_hash, options) }
           query_hash = context.name(:archived) { archived_filter(query_hash) } if archived_filter_applicable?(options)
           query_hash = ::Search::Elastic::Filters.by_noteable_type(query_hash:, options:)
         end
-
-        query_hash[:highlight] = highlight_options(options[:in]) unless options[:count_only]
 
         search(query_hash, options)
       end
@@ -47,6 +53,22 @@ module Elastic
       # rubocop: enable CodeReuse/ActiveRecord
 
       private
+
+      attr_reader :noteable_type_to_feature
+
+      def get_authorization_filter(query_hash, options)
+        if use_new_auth?(options[:current_user])
+          options[:features] = noteable_type_to_feature.values
+          ::Search::Elastic::Filters.by_search_level_and_membership(query_hash: query_hash, options: options)
+        else
+          context.name(:authorized) { project_ids_filter(query_hash, options) }
+        end
+      end
+
+      def use_new_auth?(user)
+        ::Elastic::DataMigrationService.migration_has_finished?(:backfill_traversal_ids_in_notes) &&
+          Feature.enabled?(:search_notes_use_membership_filter, user)
+      end
 
       def confidentiality_filter(query_hash, options)
         current_user = options[:current_user]
@@ -139,15 +161,6 @@ module Elastic
 
         query_hash[:query][:bool][:filter] << filter
         query_hash
-      end
-
-      def noteable_type_to_feature
-        {
-          Issue: :issues,
-          MergeRequest: :merge_requests,
-          Snippet: :snippets,
-          Commit: :repository
-        }
       end
 
       def archived_filter_applicable?(options)
@@ -254,6 +267,15 @@ module Elastic
             { bool: { _name: context.name, filter: [condition, limit] }, noteable_type: noteable_type }
           end
         end
+      end
+
+      def filtered_noteable_types(options = {})
+        return NOTEABLE_TYPE_TO_FEATURE unless options[:noteable_type]
+
+        noteable_type_symbol = options[:noteable_type].to_sym
+        return {} unless NOTEABLE_TYPE_TO_FEATURE.key?(noteable_type_symbol)
+
+        NOTEABLE_TYPE_TO_FEATURE.slice(noteable_type_symbol)
       end
     end
   end

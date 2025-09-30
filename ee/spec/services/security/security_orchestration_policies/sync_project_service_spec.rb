@@ -13,7 +13,38 @@ RSpec.describe Security::SecurityOrchestrationPolicies::SyncProjectService, feat
     described_class.new(security_policy: security_policy, project: project, policy_changes: policy_changes)
   end
 
+  shared_examples 'with branch exceptions bypass settings for security policy' do
+    before do
+      security_policy.update!(content: {
+        bypass_settings: { branches: [{ source: { name: 'feature' }, target: { name: 'main' } }] }
+      })
+    end
+
+    it 'tracks internal event', :clean_gitlab_redis_shared_state do
+      expect { service.execute }
+        .to trigger_internal_events('check_branch_exceptions_bypass_settings_for_approval_policy')
+        .with(project: project)
+        .and increment_usage_metrics(
+          "redis_hll_counters." \
+            "count_distinct_project_id_from_check_branch_exceptions_bypass_settings_for_approval_policy_monthly"
+        )
+    end
+  end
+
   describe '#execute' do
+    describe 'policy sync state tracking' do
+      include_context 'with policy sync state'
+
+      before do
+        state.append_projects([project.id])
+      end
+
+      specify do
+        expect { service.execute }.to change { state.pending_projects }
+                                .from(contain_exactly(project.id.to_s)).to(be_empty)
+      end
+    end
+
     context 'when policy_changes is empty' do
       context 'when policy is disabled' do
         before do
@@ -53,16 +84,6 @@ RSpec.describe Security::SecurityOrchestrationPolicies::SyncProjectService, feat
               .and not_change { Security::ApprovalPolicyRuleProjectLink.count }
           end
         end
-
-        context 'when use_approval_policy_rules_for_approval_rules is disabled' do
-          before do
-            stub_feature_flags(use_approval_policy_rules_for_approval_rules: false)
-          end
-
-          it 'does not create project approval_rules' do
-            expect { service.execute }.not_to change { project.approval_rules.count }
-          end
-        end
       end
     end
 
@@ -78,16 +99,6 @@ RSpec.describe Security::SecurityOrchestrationPolicies::SyncProjectService, feat
 
         it 'deletes project approval_rules' do
           expect { service.execute }.to change { project.approval_rules.count }.by(-1)
-        end
-
-        context 'when use_approval_policy_rules_for_approval_rules is disabled' do
-          before do
-            stub_feature_flags(use_approval_policy_rules_for_approval_rules: false)
-          end
-
-          it 'does not delete project approval_rules' do
-            expect { service.execute }.not_to change { project.approval_rules.count }
-          end
         end
       end
 
@@ -134,6 +145,8 @@ RSpec.describe Security::SecurityOrchestrationPolicies::SyncProjectService, feat
                   .and not_change { Security::ApprovalPolicyRuleProjectLink.count }
               end
             end
+
+            include_examples 'with branch exceptions bypass settings for security policy'
           end
 
           context 'with updated policy rules' do
@@ -207,17 +220,7 @@ RSpec.describe Security::SecurityOrchestrationPolicies::SyncProjectService, feat
               end
             end
 
-            context 'when use_approval_policy_rules_for_approval_rules is disabled' do
-              before do
-                stub_feature_flags(use_approval_policy_rules_for_approval_rules: false)
-              end
-
-              it 'does not update project approval_rules' do
-                service.execute
-
-                expect(project_approval_rule.reload.scanners).not_to contain_exactly('dependency_scanning')
-              end
-            end
+            include_examples 'with branch exceptions bypass settings for security policy'
           end
         end
       end

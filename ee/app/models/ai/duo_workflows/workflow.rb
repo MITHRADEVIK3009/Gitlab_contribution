@@ -10,7 +10,9 @@ module Ai
       self.table_name = :duo_workflows_workflows
 
       belongs_to :user
-      belongs_to :project
+      belongs_to :project, optional: true
+      belongs_to :namespace, optional: true
+      belongs_to :ai_catalog_item_version, optional: true, class_name: 'Ai::Catalog::ItemVersion'
       has_many :checkpoints, class_name: 'Ai::DuoWorkflows::Checkpoint'
       has_many :checkpoint_writes, class_name: 'Ai::DuoWorkflows::CheckpointWrite'
       has_many :events, class_name: 'Ai::DuoWorkflows::Event'
@@ -25,18 +27,38 @@ module Ai
       validate :only_known_pre_approved_agent_privileges
       validate :pre_approved_privileges_included_in_agent_privileges, on: :create
 
+      enum :environment, { ide: 1, web: 2, chat_partial: 3 }
+
       scope :for_user_with_id!, ->(user_id, id) { find_by!(user_id: user_id, id: id) }
       scope :for_user, ->(user_id) { where(user_id: user_id) }
       scope :for_project, ->(project) { where(project: project) }
       scope :stale_since, ->(time) { where(updated_at: ...time).order(updated_at: :asc, id: :asc) }
 
       scope :with_workflow_definition, ->(definition) { where(workflow_definition: definition) }
+      scope :without_workflow_definition, ->(definition) { where.not(workflow_definition: definition) }
+      scope :with_environment, ->(environment) { where(environment: environment) }
+      scope :from_pipeline, -> { where.not(workflow_definition: :chat).with_environment(:web) }
+
+      TARGET_STATUSES = {
+        start: :running,
+        pause: :paused,
+        require_input: :input_required,
+        require_plan_approval: :plan_approval_required,
+        require_tool_call_approval: :tool_call_approval_required,
+        resume: :running,
+        retry: :running,
+        finish: :finished,
+        drop: :failed,
+        stop: :stopped
+      }.freeze
+
       class AgentPrivileges
         READ_WRITE_FILES  = 1
         READ_ONLY_GITLAB  = 2
         READ_WRITE_GITLAB = 3
         RUN_COMMANDS      = 4
         USE_GIT           = 5
+        RUN_MCP_TOOLS     = 6
 
         ALL_PRIVILEGES = {
           READ_WRITE_FILES => {
@@ -58,6 +80,10 @@ module Ai
           USE_GIT => {
             name: "use_git",
             description: "Allow git commits, push and other git commands"
+          }.freeze,
+          RUN_MCP_TOOLS => {
+            name: "run_mcp_tools",
+            description: "Allow running MCP tools"
           }.freeze
         }.freeze
 
@@ -65,6 +91,10 @@ module Ai
           READ_WRITE_FILES,
           READ_ONLY_GITLAB
         ].freeze
+      end
+
+      def self.target_status_for_event(status_event)
+        TARGET_STATUSES[status_event]
       end
 
       def only_known_agent_priviliges
@@ -79,6 +109,40 @@ module Ai
 
       def chat?
         workflow_definition == 'chat'
+      end
+
+      def archived?
+        created_at <= CHECKPOINT_RETENTION_DAYS.days.ago
+      end
+
+      def stalled?
+        !created? && !checkpoints.exists?
+      end
+
+      def last_executor_logs_url
+        last_workload&.logs_url
+      end
+
+      def last_workload
+        @last_workload ||= workloads.order(created_at: :desc).first
+      end
+
+      def project_level?
+        project_id.present?
+      end
+
+      def namespace_level?
+        namespace_id.present?
+      end
+
+      def resource_parent
+        project || namespace
+      end
+
+      def mcp_enabled?
+        return true if resource_parent.root_ancestor.duo_workflow_mcp_enabled
+
+        false
       end
 
       private
@@ -112,23 +176,23 @@ module Ai
 
       state_machine :status, initial: :created do
         event :start do
-          transition created: :running
+          transition created: ::Ai::DuoWorkflows::Workflow.target_status_for_event(:start)
         end
 
         event :pause do
-          transition running: :paused
+          transition running: ::Ai::DuoWorkflows::Workflow.target_status_for_event(:pause)
         end
 
         event :require_input do
-          transition running: :input_required
+          transition running: ::Ai::DuoWorkflows::Workflow.target_status_for_event(:require_input)
         end
 
         event :require_plan_approval do
-          transition running: :plan_approval_required
+          transition running: ::Ai::DuoWorkflows::Workflow.target_status_for_event(:require_plan_approval)
         end
 
         event :require_tool_call_approval do
-          transition running: :tool_call_approval_required
+          transition running: ::Ai::DuoWorkflows::Workflow.target_status_for_event(:require_tool_call_approval)
         end
 
         event :resume do
@@ -137,15 +201,15 @@ module Ai
             :input_required,
             :plan_approval_required,
             :tool_call_approval_required
-          ] => :running
+          ] => ::Ai::DuoWorkflows::Workflow.target_status_for_event(:resume)
         end
 
         event :retry do
-          transition [:running, :stopped, :failed] => :running
+          transition [:running, :stopped, :failed] => ::Ai::DuoWorkflows::Workflow.target_status_for_event(:retry)
         end
 
         event :finish do
-          transition running: :finished
+          transition running: ::Ai::DuoWorkflows::Workflow.target_status_for_event(:finish)
         end
 
         event :drop do
@@ -156,7 +220,7 @@ module Ai
             :input_required,
             :plan_approval_required,
             :tool_call_approval_required
-          ] => :failed
+          ] => ::Ai::DuoWorkflows::Workflow.target_status_for_event(:drop)
         end
 
         event :stop do
@@ -167,7 +231,7 @@ module Ai
             :input_required,
             :plan_approval_required,
             :tool_call_approval_required
-          ] => :stopped
+          ] => ::Ai::DuoWorkflows::Workflow.target_status_for_event(:stop)
         end
 
         state :created, value: 0

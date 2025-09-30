@@ -19,6 +19,7 @@ module EE
         cleanup_oncall_rotations(member)
         cleanup_escalation_rules(member) if member.user
         reset_seats_usage_callouts(member)
+        destroy_user_group_member_roles(member)
       end
 
       private
@@ -41,7 +42,8 @@ module EE
           additional_details: {
             remove: "user_access",
             as: member.human_access_labeled,
-            member_id: member.id
+            member_id: member.id,
+            member_role_id: member.member_role_id
           }
         }
 
@@ -145,6 +147,17 @@ module EE
         member.run_after_commit_or_now do
           ::Groups::ResetSeatCalloutsWorker.perform_async(namespace.id)
         end
+      end
+
+      def destroy_user_group_member_roles(member)
+        group = member.source
+
+        return unless group.is_a?(Group)
+
+        return unless member.member_role_id ||
+          Authz::UserGroupMemberRole.for_user_in_group_and_shared_groups(member.user, group).exists?
+
+        ::Authz::UserGroupMemberRoles::DestroyForGroupWorker.perform_async(member.user_id, member.source_id)
       end
     end
   end

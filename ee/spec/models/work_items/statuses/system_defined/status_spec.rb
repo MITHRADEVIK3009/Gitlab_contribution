@@ -48,14 +48,44 @@ RSpec.describe WorkItems::Statuses::SystemDefined::Status, feature_category: :te
     let(:work_item) { build_stubbed(:work_item, :task) }
     let(:status_name) { 'in progress' }
 
-    subject { described_class.find_by_name(status_name) }
+    context 'with exact matching' do
+      subject { described_class.find_by_name(status_name) }
 
-    it { is_expected.to have_attributes(id: 2, name: 'In progress') }
+      it { is_expected.to have_attributes(id: 2, name: 'In progress') }
 
-    context 'when status_name does not resolve to a valid status' do
-      let(:status_name) { 'invalid' }
+      context 'when status_name does not resolve to a valid status' do
+        let(:status_name) { 'invalid' }
 
-      it { is_expected.to be_nil }
+        it { is_expected.to be_nil }
+      end
+    end
+
+    context 'with partial matching' do
+      subject(:result) { described_class.find_by_name('do', partial_match: true) }
+
+      it 'returns all statuses containing the substring' do
+        expect(result.map(&:name)).to contain_exactly('To do', 'Done', "Won't do")
+      end
+
+      context 'when no status contains the substring' do
+        subject { described_class.find_by_name('invalid', partial_match: true) }
+
+        it { is_expected.to be_empty }
+      end
+    end
+  end
+
+  describe '.sort_order_by_id' do
+    it 'returns a hash mapping status IDs to their category values' do
+      expected_mapping = {
+        1 => 2,
+        2 => 3,
+        3 => 4,
+        4 => 5,
+        5 => 5
+      }
+
+      expect(described_class.sort_order_by_id).to eq(expected_mapping)
     end
   end
 
@@ -125,6 +155,43 @@ RSpec.describe WorkItems::Statuses::SystemDefined::Status, feature_category: :te
     end
   end
 
+  describe '#in_use_in_namespace?' do
+    let_it_be_with_reload(:group) { create(:group) }
+    let_it_be_with_reload(:project) { create(:project, group: group) }
+    let(:namespace) { group }
+
+    context 'when system-defined status is in use' do
+      context 'with group-level current status' do
+        let(:work_item) { create(:work_item, namespace: group) }
+        let!(:current_status) do
+          create(:work_item_current_status, system_defined_status: status, work_item: work_item, namespace: group)
+        end
+
+        it 'returns true' do
+          expect(status.in_use_in_namespace?(namespace)).to be_truthy
+        end
+      end
+
+      context 'with project-level current status' do
+        let(:work_item) { create(:work_item, project: project) }
+        let!(:current_status) do
+          create(:work_item_current_status, system_defined_status: status, work_item: work_item,
+            namespace: project.namespace)
+        end
+
+        it 'returns true' do
+          expect(status.in_use_in_namespace?(namespace)).to be_truthy
+        end
+      end
+    end
+
+    context 'when system-defined status is not in use' do
+      it 'returns false' do
+        expect(status.in_use_in_namespace?(namespace)).to be_falsy
+      end
+    end
+  end
+
   it 'has the correct attributes' do
     is_expected.to have_attributes(
       id: 1,
@@ -142,8 +209,6 @@ RSpec.describe WorkItems::Statuses::SystemDefined::Status, feature_category: :te
   describe 'included modules' do
     subject { described_class }
 
-    it { is_expected.to include(ActiveModel::Model) }
-    it { is_expected.to include(ActiveModel::Attributes) }
     # AR like methods are tested in this module
     it { is_expected.to include(ActiveRecord::FixedItemsModel::Model) }
     it { is_expected.to include(GlobalID::Identification) }

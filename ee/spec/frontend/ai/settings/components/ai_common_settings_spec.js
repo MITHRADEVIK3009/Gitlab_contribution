@@ -20,6 +20,7 @@ describe('AiCommonSettings', () => {
         experimentFeaturesEnabled: false,
         duoCoreFeaturesEnabled: false,
         promptCacheEnabled: true,
+        initialDuoRemoteFlowsAvailability: false,
         onGeneralSettingsPage: false,
         ...provide,
       },
@@ -36,6 +37,11 @@ describe('AiCommonSettings', () => {
           },
         },
       },
+      slots: {
+        'ai-common-settings-top': '<div data-testid="top-slot-content">Top slot content</div>',
+        'ai-common-settings-bottom':
+          '<div data-testid="bottom-slot-content">Bottom slot content</div>',
+      },
     });
   };
 
@@ -44,6 +50,8 @@ describe('AiCommonSettings', () => {
     wrapper.findByTestId('general-settings-subtitle');
   const findPageHeading = () => wrapper.findComponent(PageHeading);
   const findForm = () => wrapper.findComponent(AiCommonSettingsForm);
+  const findTopSettingsSlot = () => wrapper.findByTestId('top-slot-content');
+  const findBottomSettingsSlot = () => wrapper.findByTestId('bottom-slot-content');
 
   beforeEach(() => {
     createComponent();
@@ -61,6 +69,7 @@ describe('AiCommonSettings', () => {
     await findForm().vm.$emit('radio-changed', AVAILABILITY_OPTIONS.DEFAULT_OFF);
     await findForm().vm.$emit('experiment-checkbox-changed', true);
     await findForm().vm.$emit('duo-core-checkbox-changed', true);
+    await findForm().vm.$emit('duo-flow-checkbox-changed', true);
     findForm().vm.$emit('submit', {
       preventDefault: jest.fn(),
     });
@@ -70,6 +79,7 @@ describe('AiCommonSettings', () => {
       experimentFeaturesEnabled: true,
       duoCoreFeaturesEnabled: true,
       promptCacheEnabled: true,
+      duoRemoteFlowsAvailability: true,
     });
   });
 
@@ -95,6 +105,11 @@ describe('AiCommonSettings', () => {
         'Configure AI-native GitLab Duo features',
       );
     });
+
+    it('renders ai-common-settings slots', () => {
+      expect(findTopSettingsSlot().exists()).toBe(true);
+      expect(findBottomSettingsSlot().exists()).toBe(true);
+    });
   });
 
   describe('when not on general settings page', () => {
@@ -112,6 +127,11 @@ describe('AiCommonSettings', () => {
 
     it('renders correct subtitle in PageHeading', () => {
       expect(wrapper.findByTestId('configuration-page-subtitle').exists()).toBe(true);
+    });
+
+    it('renders ai-common-settings slots', () => {
+      expect(findTopSettingsSlot().exists()).toBe(true);
+      expect(findBottomSettingsSlot().exists()).toBe(true);
     });
   });
 });

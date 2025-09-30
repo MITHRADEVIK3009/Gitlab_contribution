@@ -1,14 +1,6 @@
 <script>
-import {
-  GlForm,
-  GlButton,
-  GlFormInput,
-  GlSprintf,
-  GlLink,
-  GlFormFields,
-  GlFormSelect,
-} from '@gitlab/ui';
-import { formValidators } from '@gitlab/ui/dist/utils';
+import { GlForm, GlButton, GlSprintf, GlLink, GlFormFields, GlFormInput } from '@gitlab/ui';
+import { formValidators } from '@gitlab/ui/src/utils';
 import csrf from '~/lib/utils/csrf';
 import { __, s__ } from '~/locale';
 import { trackSaasTrialLeadSubmit } from 'ee/google_tag_manager';
@@ -48,7 +40,6 @@ export default {
     GlSprintf,
     GlLink,
     GlFormFields,
-    GlFormSelect,
   },
   directives: {
     autofocusonshow,
@@ -70,21 +61,20 @@ export default {
       type: String,
       required: true,
     },
+    border: {
+      type: Boolean,
+      required: true,
+    },
+    canCreateGroup: {
+      type: Boolean,
+      default: false,
+      required: false,
+    },
   },
   data() {
     return {
       serverValidations: { new_group_name: this.namespaceData.createErrors },
-      selectedGroup: this.namespaceData.initialValue,
-      groupName: this.namespaceData.newGroupName,
-      initialFormValues: {
-        first_name: this.userData.firstName,
-        last_name: this.userData.lastName,
-        company_name: this.userData.companyName,
-        country: this.userData.country,
-        phone_number: this.userData.phoneNumber,
-      },
-      selectedCountry: this.userData.country,
-      selectedState: this.userData.state,
+      formValues: {},
       countries: [],
       states: [],
     };
@@ -99,39 +89,21 @@ export default {
     showNewGroupNameField() {
       return (
         !this.namespaceData.anyTrialEligibleNamespaces ||
-        this.selectedGroup === CREATE_GROUP_OPTION_VALUE
+        this.formValues.group === CREATE_GROUP_OPTION_VALUE
       );
     },
     showCreateGroupButton() {
-      return this.selectedGroup !== CREATE_GROUP_OPTION_VALUE;
-    },
-    countryOptionsWithDefault() {
-      return [
-        {
-          name: LEADS_COUNTRY_PROMPT,
-          id: '',
-        },
-        ...this.countries,
-      ];
+      return this.canCreateGroup && this.formValues.group !== CREATE_GROUP_OPTION_VALUE;
     },
     stateRequired() {
-      return COUNTRIES_WITH_STATES_ALLOWED.includes(this.selectedCountry);
+      return COUNTRIES_WITH_STATES_ALLOWED.includes(this.formValues.country);
     },
     showState() {
-      return !this.$apollo.queries.states.loading && this.selectedCountry && this.stateRequired;
-    },
-    stateOptionsWithDefault() {
-      return [
-        {
-          name: TRIAL_STATE_PROMPT,
-          id: '',
-        },
-        ...this.states,
-      ];
+      return !this.$apollo.queries.states.loading && this.formValues.country && this.stateRequired;
     },
     groupOptions() {
       return [
-        ...(this.selectedGroup === CREATE_GROUP_OPTION_VALUE ? [this.createGroupOption] : []),
+        ...(this.formValues.group === CREATE_GROUP_OPTION_VALUE ? [this.createGroupOption] : []),
         ...this.namespaceData.items,
       ];
     },
@@ -144,10 +116,11 @@ export default {
           groupAttrs: {
             labelDescription: __('Your trial will be applied to this group.'),
             class: 'gl-col-span-12',
+            'data-testid': 'group-dropdown-container',
           },
           validators: [
-            formValidators.factory(__('Please select a group for your trial.'), () => {
-              return this.selectedGroup || !this.namespaceData.anyTrialEligibleNamespaces;
+            formValidators.factory(__('Please select a group for your trial.'), (fieldValue) => {
+              return fieldValue || !this.namespaceData.anyTrialEligibleNamespaces;
             }),
           ],
         };
@@ -159,11 +132,7 @@ export default {
           groupAttrs: {
             class: 'gl-col-span-12',
           },
-          validators: [
-            formValidators.factory(__('You must enter a new group name.'), () => {
-              return this.groupName;
-            }),
-          ],
+          validators: [formValidators.required(__('You must enter a new group name.'))],
         };
       }
 
@@ -172,7 +141,7 @@ export default {
           first_name: {
             label: LEADS_FIRST_NAME_LABEL,
             groupAttrs: {
-              class: 'gl-col-span-12 md:gl-col-span-6',
+              class: 'gl-col-span-12 @md/panel:gl-col-span-6',
             },
             inputAttrs: {
               name: 'first_name',
@@ -183,7 +152,7 @@ export default {
           last_name: {
             label: LEADS_LAST_NAME_LABEL,
             groupAttrs: {
-              class: 'gl-col-span-12 md:gl-col-span-6',
+              class: 'gl-col-span-12 @md/panel:gl-col-span-6',
             },
             inputAttrs: {
               name: 'last_name',
@@ -202,6 +171,7 @@ export default {
           },
           inputAttrs: {
             name: 'company_name',
+            'data-testid': 'company-name-field',
           },
           validators: [formValidators.required(__('Company name is required.'))],
         },
@@ -212,12 +182,9 @@ export default {
           label: LEADS_COUNTRY_LABEL,
           groupAttrs: {
             class: 'gl-col-span-12',
+            'data-testid': 'country-dropdown-container',
           },
-          validators: [
-            formValidators.factory(__('Country or region is required.'), () => {
-              return this.selectedCountry;
-            }),
-          ],
+          validators: [formValidators.required(__('Country or region is required.'))],
         };
 
         if (this.showState) {
@@ -225,10 +192,11 @@ export default {
             label: TRIAL_STATE_LABEL,
             groupAttrs: {
               class: 'gl-col-span-12',
+              'data-testid': 'state-dropdown-container',
             },
             validators: [
-              formValidators.factory(__('State or province is required.'), () => {
-                return !this.stateRequired || (this.stateRequired && this.selectedState);
+              formValidators.factory(__('State or province is required.'), (fieldValue) => {
+                return !this.stateRequired || (this.stateRequired && fieldValue);
               }),
             ],
           };
@@ -243,6 +211,7 @@ export default {
         },
         inputAttrs: {
           name: 'phone_number',
+          'data-testid': 'phone-number-field',
         },
         validators: [
           formValidators.factory(TRIAL_PHONE_DESCRIPTION, (val) => {
@@ -261,6 +230,18 @@ export default {
       return { value: CREATE_GROUP_OPTION_VALUE, text: __('Create group') };
     },
   },
+  mounted() {
+    this.formValues = {
+      group: this.namespaceData.initialValue,
+      new_group_name: this.namespaceData.newGroupName,
+      first_name: this.userData.firstName,
+      last_name: this.userData.lastName,
+      company_name: this.userData.companyName,
+      country: this.userData.country,
+      state: this.userData.state,
+      phone_number: this.userData.phoneNumber,
+    };
+  },
   methods: {
     onSubmit() {
       trackSaasTrialLeadSubmit(this.gtmSubmitEventLabel, this.userData.emailDomain);
@@ -269,24 +250,39 @@ export default {
     handleCreateGroupClick(onSelect) {
       onSelect(CREATE_GROUP_OPTION_VALUE);
     },
-    resetSelectedState() {
+    onCountrySelect(value, formFieldsInput) {
       if (!this.showState) {
-        this.selectedState = '';
+        this.formValues.state = '';
       }
+
+      // On initialization this can be undefined
+      formFieldsInput?.(value);
     },
   },
   apollo: {
     countries: {
       query: countriesQuery,
+      update(data) {
+        return data.countries.map((country) => ({
+          value: country.id,
+          text: country.name,
+        }));
+      },
     },
     states: {
       query: statesQuery,
+      update(data) {
+        return data.states.map((state) => ({
+          value: state.id,
+          text: state.name,
+        }));
+      },
       skip() {
-        return !this.selectedCountry;
+        return !this.formValues.country;
       },
       variables() {
         return {
-          countryId: this.selectedCountry,
+          countryId: this.formValues.country,
         };
       },
     },
@@ -297,6 +293,8 @@ export default {
     companyNameLabel: LEADS_COMPANY_NAME_LABEL,
     phoneNumberLabel: LEADS_PHONE_NUMBER_LABEL,
     phoneNumberDescription: TRIAL_PHONE_DESCRIPTION,
+    countryPrompt: LEADS_COUNTRY_PROMPT,
+    statePrompt: TRIAL_STATE_PROMPT,
     buttonText: s__('Trial|Activate my trial'),
     termsText: TRIAL_TERMS_TEXT,
     gitlabSubscription: TRIAL_GITLAB_SUBSCRIPTION_AGREEMENT,
@@ -313,29 +311,31 @@ export default {
     ref="form"
     :action="submitPath"
     method="post"
-    class="gl-border-1 gl-border-solid gl-border-gray-100 gl-p-6"
+    :class="['gl-p-6', { 'gl-border-1 gl-border-solid gl-border-gray-100 gl-p-6': border }]"
     data-testid="trial-form"
   >
     <input :value="$options.csrf.token" type="hidden" name="authenticity_token" />
 
     <gl-form-fields
-      v-model="initialFormValues"
+      v-model="formValues"
       :form-id="$options.formId"
       :fields="fields"
-      class="gl-grid md:gl-gap-x-4"
+      class="gl-grid @md/panel:gl-gap-x-4"
       :server-validations="serverValidations"
       @submit="onSubmit"
     >
-      <template #input(group)>
+      <template #input(group)="{ value, input }">
         <listbox-input
-          ref="namespaceListbox"
-          v-model="selectedGroup"
+          :selected="value"
           name="namespace_id"
           label-for="namespace_id"
           :items="groupOptions"
           :default-toggle-text="__('Select a group')"
           :block="true"
           :fluid-width="true"
+          :aria-label="__('Select a group')"
+          data-testid="namespace-dropdown"
+          @select="(val) => input && input(val)"
         >
           <template v-if="showCreateGroupButton" #footer="{ onSelect }">
             <div
@@ -355,13 +355,15 @@ export default {
         </listbox-input>
       </template>
 
-      <template #input(new_group_name)>
+      <template #input(new_group_name)="{ id, value, input, validation }">
         <gl-form-input
+          :id="id"
           ref="newGroupNameInput"
-          v-model="groupName"
           v-autofocusonshow
+          :value="value"
+          :state="validation.state"
           name="new_group_name"
-          data-testid="new-group-name-input"
+          @input="input"
         />
       </template>
 
@@ -379,34 +381,35 @@ export default {
           data-testid="hidden-last-name"
         />
       </template>
-      <template #input(country)>
-        <gl-form-select
-          id="country"
-          v-model="selectedCountry"
+      <template #input(country)="{ value, input }">
+        <listbox-input
+          :selected="value"
           name="country"
-          :options="countryOptionsWithDefault"
-          value-field="id"
-          text-field="name"
+          :items="countries"
+          :default-toggle-text="$options.i18n.countryPrompt"
+          :block="true"
+          :aria-label="$options.i18n.countryPrompt"
           data-testid="country-dropdown"
-          @change="resetSelectedState"
+          @select="onCountrySelect($event, input)"
         />
       </template>
-      <template #input(state)>
-        <gl-form-select
-          id="state"
-          v-model="selectedState"
+      <template #input(state)="{ value, input }">
+        <listbox-input
+          :selected="value"
           name="state"
-          :options="stateOptionsWithDefault"
-          value-field="id"
-          text-field="name"
+          :items="states"
+          :default-toggle-text="$options.i18n.statePrompt"
+          :block="true"
+          :aria-label="$options.i18n.statePrompt"
           data-testid="state-dropdown"
+          @select="(val) => input && input(val)"
         />
       </template>
     </gl-form-fields>
     <gl-button
       type="submit"
       variant="confirm"
-      data-testid="continue-button"
+      data-testid="submit-button"
       class="js-no-auto-disable gl-w-full"
     >
       {{ $options.i18n.buttonText }}

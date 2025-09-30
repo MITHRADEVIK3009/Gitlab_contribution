@@ -1,13 +1,12 @@
 <script>
-import { compact } from 'lodash';
 import { GlAvatar, GlIcon, GlTooltipDirective } from '@gitlab/ui';
-import { s__, __, sprintf } from '~/locale';
-import dateFormat, { masks } from '~/lib/dateformat';
+import { __, sprintf } from '~/locale';
 import {
   BACKGROUND_AGGREGATION_DOCS_LINK,
   BACKGROUND_AGGREGATION_WARNING_TITLE,
   ENABLE_BACKGROUND_AGGREGATION_WARNING_TEXT,
 } from 'ee/analytics/dashboards/constants';
+import TooltipOnTruncate from '~/vue_shared/components/tooltip_on_truncate/tooltip_on_truncate.vue';
 import SingleStat from './single_stat.vue';
 
 export default {
@@ -19,6 +18,7 @@ export default {
     GlAvatar,
     GlIcon,
     SingleStat,
+    TooltipOnTruncate,
   },
   inject: {
     overviewCountsAggregationEnabled: {
@@ -30,6 +30,7 @@ export default {
       type: Object,
       required: true,
     },
+    // eslint-disable-next-line vue/no-unused-properties -- options prop is part of the standard visualizations API interface, required for consistency across all visualization components
     options: {
       type: Object,
       required: false,
@@ -37,25 +38,12 @@ export default {
     },
   },
   computed: {
-    recordedAt() {
-      const allRecordedAt = compact(this.data.metrics.map((metric) => metric.recordedAt));
-      const [mostRecentRecordedAt] = allRecordedAt.sort().slice(-1);
-
-      if (!mostRecentRecordedAt) return null;
-
-      return dateFormat(mostRecentRecordedAt, `${masks.isoDate} ${masks.shortTime}`);
-    },
     avatarAltText() {
       const { fullName } = this.data.namespace;
       return sprintf(__("%{name}'s avatar"), { name: fullName });
     },
   },
   mounted() {
-    const { recordedAt } = this;
-    const { tooltip, lastUpdated } = this.$options.i18n;
-    const tooltipText = `${tooltip}${recordedAt ? sprintf(lastUpdated, { recordedAt }) : ''}`;
-    this.$emit('showTooltip', { description: tooltipText });
-
     if (!this.overviewCountsAggregationEnabled) {
       const { description, descriptionLink, backgroundAggregationNoData } = this.$options.i18n;
       this.$emit('set-alerts', {
@@ -73,10 +61,6 @@ export default {
     },
   },
   i18n: {
-    tooltip: s__(
-      'Analytics|Statistics on namespace usage. Usage data is a cumulative count, and updated monthly.',
-    ),
-    lastUpdated: s__('Analytics| Last updated: %{recordedAt}'),
     backgroundAggregationWarningTitle: BACKGROUND_AGGREGATION_WARNING_TITLE,
     description: ENABLE_BACKGROUND_AGGREGATION_WARNING_TEXT,
     descriptionLink: BACKGROUND_AGGREGATION_DOCS_LINK,
@@ -89,7 +73,7 @@ export default {
     <div
       v-if="data.namespace"
       data-testid="usage-overview-namespace"
-      class="gl-flex gl-items-center gl-gap-3 gl-pr-9"
+      class="gl-mr-9 gl-flex gl-min-w-34 gl-max-w-75 gl-items-center gl-gap-3"
     >
       <gl-avatar
         shape="rect"
@@ -101,20 +85,26 @@ export default {
         :alt="avatarAltText"
       />
 
-      <div class="gl-leading-20">
+      <div class="gl-min-w-0 gl-leading-24">
         <span class="gl-mb-1 gl-block gl-text-base gl-font-normal gl-text-subtle">{{
           data.namespace.namespaceType
         }}</span>
         <div class="gl-flex gl-items-center gl-gap-2">
-          <span class="gl-truncate-end gl-text-size-h2 gl-font-bold gl-text-strong">{{
-            data.namespace.fullName
-          }}</span>
-          <gl-icon
+          <tooltip-on-truncate
+            :title="data.namespace.fullName"
+            class="gl-truncate gl-text-size-h2 gl-font-bold"
+            boundary="viewport"
+            >{{ data.namespace.fullName }}</tooltip-on-truncate
+          >
+          <button
             v-gl-tooltip.viewport
-            variant="subtle"
-            :name="data.namespace.visibilityLevelIcon"
+            data-testid="namespace-visibility-button"
+            class="gl-min-w-5 gl-border-0 gl-bg-transparent gl-p-0 gl-leading-0"
             :title="data.namespace.visibilityLevelTooltip"
-          />
+            :aria-label="data.namespace.visibilityLevelTooltip"
+          >
+            <gl-icon variant="subtle" :name="data.namespace.visibilityLevelIcon" />
+          </button>
         </div>
       </div>
     </div>
@@ -122,7 +112,7 @@ export default {
     <div
       v-for="metric in data.metrics"
       :key="metric.identifier"
-      class="gl-pr-9"
+      class="gl-flex-shrink-0 gl-pr-9"
       :data-testid="`usage-overview-metric-${metric.identifier}`"
     >
       <single-stat :data="displayValue(metric.value)" :options="metric.options" />

@@ -6,13 +6,19 @@ RSpec.describe Types::Namespaces::LinkPaths::ProjectNamespaceLinksType, feature_
   include GraphqlHelpers
   using RSpec::Parameterized::TableSyntax
 
-  let_it_be(:user) { create(:user) }
+  let_it_be(:user) { create(:user, :notification_email) }
 
   subject(:type) { described_class.resolve_type(namespace, {}) }
 
-  it_behaves_like "expose all link paths fields for the namespace"
+  it_behaves_like "expose all link paths fields for the namespace" do
+    let(:type_specific_fields) { %i[newWorkItemEmailAddress releasesPath projectImportJiraPath] }
+  end
 
   shared_examples "project namespace link paths values" do
+    before do
+      stub_incoming_email_setting(enabled: true, address: 'incoming+%{key}@localhost.com')
+    end
+
     it_behaves_like "common namespace link paths values"
 
     where(:field, :value) do
@@ -21,6 +27,13 @@ RSpec.describe Types::Namespaces::LinkPaths::ProjectNamespaceLinksType, feature_
       :new_project | lazy { "/projects/new?namespace_id=#{group.id}" }
       :new_comment_template | [{ href: "/-/profile/comment_templates", text: "Your comment templates" }]
       :contribution_guide_path | nil
+      :new_work_item_email_address | lazy do
+        "incoming+#{namespace.project.full_path_slug}-#{namespace.project.id}-" \
+          "#{user.incoming_email_token}-issue@localhost.com"
+      end
+      :user_export_email | lazy { user.notification_email_or_default }
+      :releases_path | lazy { "/#{namespace.full_path}/-/releases" }
+      :project_import_jira_path | lazy { "/#{namespace.full_path}/-/import/jira" }
     end
 
     with_them do

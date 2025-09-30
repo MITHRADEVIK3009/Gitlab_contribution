@@ -1,0 +1,15 @@
+fragment FlowFragment on DuoWorkflow {
+  id
+  status
+  humanStatus
+  updatedAt
+  workflowDefinition
+  project {
+    id
+    name
+    namespace {
+      id
+      name
+    }
+  }
+}

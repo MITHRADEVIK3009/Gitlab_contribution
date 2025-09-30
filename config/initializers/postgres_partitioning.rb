@@ -25,19 +25,30 @@ Gitlab::Database::Partitioning.register_models(
     Ci::JobAnnotation,
     Ci::JobArtifact,
     Ci::JobArtifactReport,
+    Ci::JobDefinition,
+    Ci::JobDefinitionInstance,
+    Ci::JobInput,
+    Ci::JobMessage,
     Ci::Pipeline,
-    Ci::PipelineConfig,
     Ci::PipelineVariable,
     Ci::RunnerManagerBuild,
     Ci::Stage,
     Ci::Workloads::Workload,
+    Ci::Workloads::VariableInclusions,
     CommitStatus,
     Gitlab::Database::BackgroundMigration::BatchedJobTransitionLog,
     LooseForeignKeys::DeletedRecord,
+    PartitionedSentNotification,
     Users::GroupVisit,
     Users::ProjectVisit,
     MergeRequest::CommitsMetadata,
-    WebHookLog
+    WebHookLog,
+    MergeRequests::GeneratedRefCommit,
+    MergeRequests::MergeData,
+    Gitlab::Database::BackgroundOperation::Worker,
+    Gitlab::Database::BackgroundOperation::Job,
+    Gitlab::Database::BackgroundOperation::WorkerCellLocal,
+    Gitlab::Database::BackgroundOperation::JobCellLocal
   ])
 
 if Gitlab.ee?
@@ -49,18 +60,31 @@ if Gitlab.ee?
       Analytics::ValueStreamDashboard::Count,
       Ci::FinishedBuildChSyncEvent,
       Search::Zoekt::Task,
-      Ai::CodeSuggestionEvent,
-      Ai::DuoChatEvent,
-      Ai::TroubleshootJobEvent,
       Ai::UsageEvent,
       Vulnerabilities::Archive,
       Vulnerabilities::ArchivedRecord,
       Vulnerabilities::ArchiveExport,
+      Vulnerabilities::Backups::Vulnerability,
+      Vulnerabilities::Backups::Finding,
+      Vulnerabilities::Backups::FindingEvidence,
+      Vulnerabilities::Backups::FindingFlag,
+      Vulnerabilities::Backups::FindingIdentifier,
+      Vulnerabilities::Backups::FindingLink,
+      Vulnerabilities::Backups::FindingRemediation,
+      Vulnerabilities::Backups::FindingSignature,
+      Vulnerabilities::Backups::VulnerabilityExternalIssueLink,
+      Vulnerabilities::Backups::VulnerabilityIssueLink,
+      Vulnerabilities::Backups::VulnerabilityMergeRequestLink,
+      Vulnerabilities::Backups::VulnerabilityRead,
+      Vulnerabilities::Backups::VulnerabilitySeverityOverride,
+      Vulnerabilities::Backups::VulnerabilityStateTransition,
+      Vulnerabilities::Backups::VulnerabilityUserMention,
       Ai::ActiveContext::Code::EnabledNamespace,
       Ai::ActiveContext::Code::Repository,
       Ai::KnowledgeGraph::EnabledNamespace,
       Ai::KnowledgeGraph::Replica,
-      Ai::KnowledgeGraph::Task
+      Ai::KnowledgeGraph::Task,
+      Ai::DuoWorkflows::Checkpoint
     ])
 else
   Gitlab::Database::Partitioning.register_tables(
@@ -92,13 +116,20 @@ unless Gitlab.jh?
     ])
 end
 
-# The following table will not be used with a model yet. Will just be backfilled for now.
+# Enable partition management for the backfill table during merge_request_diff_files
+# partitioning. This way new partitions will be created as the trigger syncs new
+# rows across to this table.
 Gitlab::Database::Partitioning.register_tables(
   [
     {
       limit_connection_names: %i[main],
-      table_name: 'sent_notifications_7abbf02cb6',
-      partitioned_column: :created_at, strategy: :monthly, retain_for: 1.year
+      table_name: 'merge_request_diff_files_99208b8fac',
+      partitioned_column: :merge_request_diff_id, strategy: :int_range, partition_size: 200_000_000
+    },
+    {
+      limit_connection_names: %i[main],
+      table_name: 'project_daily_statistics_b8088ecbd2',
+      partitioned_column: :date, strategy: :monthly, retain_for: 3.months
     }
   ]
 )

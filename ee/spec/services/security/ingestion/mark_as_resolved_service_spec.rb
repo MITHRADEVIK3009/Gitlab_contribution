@@ -4,6 +4,7 @@ require 'spec_helper'
 
 RSpec.describe Security::Ingestion::MarkAsResolvedService, feature_category: :vulnerability_management do
   let_it_be(:project) { create(:project) }
+  let_it_be(:pipeline) { create(:ee_ci_pipeline, project: project) }
 
   before do
     allow(Vulnerabilities::AutoResolveService).to receive(:new).and_call_original
@@ -11,7 +12,7 @@ RSpec.describe Security::Ingestion::MarkAsResolvedService, feature_category: :vu
 
   def expect_vulnerability_to_be_resolved(vulnerability)
     expect(Vulnerabilities::AutoResolveService).to have_received(:new).with(
-      project,
+      pipeline,
       array_including(vulnerability.id),
       anything
     )
@@ -20,7 +21,7 @@ RSpec.describe Security::Ingestion::MarkAsResolvedService, feature_category: :vu
 
   def expect_vulnerability_not_to_be_resolved(vulnerability)
     expect(Vulnerabilities::AutoResolveService).not_to have_received(:new).with(
-      project,
+      pipeline,
       array_including(vulnerability.id),
       anything
     )
@@ -34,8 +35,6 @@ RSpec.describe Security::Ingestion::MarkAsResolvedService, feature_category: :vu
       let_it_be(:scanner) do
         create(:vulnerabilities_scanner, project: project, name: 'SAST scanner', external_id: 'semgrep')
       end
-
-      let(:pipeline) { create(:ee_ci_pipeline) }
 
       context 'when there is a vulnerability to be resolved' do
         let_it_be(:vulnerability) do
@@ -51,6 +50,43 @@ RSpec.describe Security::Ingestion::MarkAsResolvedService, feature_category: :vu
           command.execute
 
           expect_vulnerability_to_be_resolved(vulnerability.reload)
+        end
+
+        context 'when there is a no longer detected vulnerability' do
+          let_it_be_with_reload(:no_longer_detected) do
+            create(:vulnerability, :sast,
+              project: project,
+              present_on_default_branch: true,
+              resolved_on_default_branch: false,
+              findings: [create(:vulnerabilities_finding, project: project, scanner: scanner)]
+            )
+          end
+
+          before do
+            # We must first create the record with `present_on_default_branch=true` in order to ensure
+            # that postgres triggers execute and create `vulnerability_reads`.
+            no_longer_detected.update!(present_on_default_branch: false, resolved_on_default_branch: true)
+          end
+
+          it 'transitions the no longer detected vulnerability to resolved' do
+            command.execute
+
+            expect_vulnerability_to_be_resolved(vulnerability.reload)
+            expect_vulnerability_to_be_resolved(no_longer_detected.reload)
+          end
+
+          it 'does not perform redundant database writes' do
+            recording = ActiveRecord::QueryRecorder.new { command.execute }
+
+            update_query = recording.occurrences.keys.find do |query|
+              query.start_with?('UPDATE "vulnerabilities" SET "resolved_on_default_branch" = TRUE')
+            end
+
+            tracing_comment_start = update_query.index('/*')
+            query_without_comment = update_query[0..(tracing_comment_start - 2)]
+
+            expect(query_without_comment).not_to include(no_longer_detected.id.to_s)
+          end
         end
 
         it 'does not call AutoResolveService when count of resolved vulnerabilities is over limit' do
@@ -94,7 +130,7 @@ RSpec.describe Security::Ingestion::MarkAsResolvedService, feature_category: :vu
             # twice then it will fail.
             # This expectation confirms that the first vulnerability is successfully passed on to the auto-resolve
             # service and the second is not.
-            expect_next_instance_of(Vulnerabilities::AutoResolveService, project, [vulnerability.id], 1) do |service|
+            expect_next_instance_of(Vulnerabilities::AutoResolveService, pipeline, [vulnerability.id], 1) do |service|
               expect(service).to receive(:execute).and_return(ServiceResponse.success(payload: { count: 1 }))
             end
 

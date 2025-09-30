@@ -25,7 +25,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::GenerateCommitMessage, featu
       it 'executes a completion request and calls the response chains' do
         expect(Gitlab::Llm::AiGateway::Client).to receive(:new).with(
           user,
-          service_name: :generate_commit_message,
+          unit_primitive_name: :generate_commit_message,
           tracking_context: tracking_context
         )
         expect(ai_client).to receive(:complete_prompt).with(
@@ -158,15 +158,28 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::GenerateCommitMessage, featu
         let(:expected_prompt_version) { '1.2.0' }
       end
     end
+  end
 
-    context 'when generate_commit_message_claude_4_0 is disabled' do
+  describe '#prompt_version' do
+    let(:completion_instance) { described_class.new(prompt_message, template_class, ai_options) }
+
+    context 'when Amazon Q is enabled' do
       before do
-        stub_feature_flags(generate_commit_message_claude_4_0: false)
+        allow(Ai::AmazonQ).to receive(:enabled?).and_return(true)
       end
 
-      it_behaves_like 'calls the AIGW client' do
-        let(:expected_identifier) { nil }
-        let(:expected_prompt_version) { '1.1.0' }
+      it 'returns the Amazon Q prompt version' do
+        expect(completion_instance.prompt_version).to eq('amazon_q/1.0.0')
+      end
+    end
+
+    context 'when Amazon Q is not enabled' do
+      before do
+        allow(Ai::AmazonQ).to receive(:enabled?).and_return(false)
+      end
+
+      it 'returns the default prompt version' do
+        expect(completion_instance.prompt_version).to eq('1.2.0')
       end
     end
   end

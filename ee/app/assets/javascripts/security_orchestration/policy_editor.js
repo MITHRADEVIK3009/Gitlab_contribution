@@ -8,7 +8,9 @@ export default (el, namespaceType) => {
   if (!el) return null;
 
   const {
+    accessTokens,
     assignedPolicyProject,
+    designatedAsCsp,
     disableScanPolicyUpdate,
     createAgentHelpPath,
     enabledExperiments,
@@ -45,6 +47,7 @@ export default (el, namespaceType) => {
 
   let parsedSoftwareLicenses;
   let parsedTimezones;
+  let parsedAccessTokens;
 
   try {
     parsedSoftwareLicenses = JSON.parse(softwareLicenses).map((license) => {
@@ -60,6 +63,12 @@ export default (el, namespaceType) => {
     parsedTimezones = [];
   }
 
+  try {
+    parsedAccessTokens = JSON.parse(accessTokens);
+  } catch {
+    parsedAccessTokens = [];
+  }
+
   const count = parseInt(maxScanExecutionPolicyActions, 10);
   const parsedMaxScanExecutionPolicyActions = Number.isNaN(count)
     ? MAX_SCAN_EXECUTION_ACTION_COUNT
@@ -69,7 +78,9 @@ export default (el, namespaceType) => {
     el,
     apolloProvider,
     provide: {
+      availableAccessTokens: parsedAccessTokens,
       createAgentHelpPath,
+      designatedAsCsp: parseBoolean(designatedAsCsp),
       disableScanPolicyUpdate: parseBoolean(disableScanPolicyUpdate),
       enabledExperiments,
       globalGroupApproversEnabled: parseBoolean(globalGroupApproversEnabled),

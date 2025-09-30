@@ -32,8 +32,6 @@ jest.mock('~/sentry/sentry_browser_wrapper');
 
 describe('Add On Eligible User List', () => {
   let wrapper;
-  let enableAddOnUsersFiltering = false;
-  let enableAddOnUsersPagesizeSelection = false;
 
   const duoProAddOnPurchaseId = 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/1';
   const duoEnterpriseAddOnPurchaseId = 'gid://gitlab/GitlabSubscriptions::AddOnPurchase/2';
@@ -58,7 +56,7 @@ describe('Add On Eligible User List', () => {
     sort: DEFAULT_SORT_OPTION,
   };
 
-  const duoTier = DUO_PRO;
+  const activeDuoTier = DUO_PRO;
   const duoProDefaultQueryVariables = {
     addOnType: DUO_PRO,
     addOnPurchaseIds: [duoProAddOnPurchaseId],
@@ -86,14 +84,8 @@ describe('Add On Eligible User List', () => {
       apolloProvider: createMockApolloProvider(handler),
       propsData: {
         addOnPurchaseId: duoProAddOnPurchaseId,
-        duoTier,
+        activeDuoTier,
         ...props,
-      },
-      provide: {
-        glFeatures: {
-          enableAddOnUsersFiltering,
-          enableAddOnUsersPagesizeSelection,
-        },
       },
     });
 
@@ -113,7 +105,7 @@ describe('Add On Eligible User List', () => {
     it('displays add-on eligible user list', () => {
       const expectedProps = {
         addOnPurchaseId: duoProAddOnPurchaseId,
-        duoTier: DUO_PRO,
+        activeDuoTier: DUO_PRO,
         isLoading: false,
         pageInfo: pageInfoWithMorePages,
         pageSize: DEFAULT_PER_PAGE,
@@ -129,50 +121,43 @@ describe('Add On Eligible User List', () => {
       expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith(duoProDefaultQueryVariables);
     });
 
-    describe('when enableAddOnUsersFiltering is enabled', () => {
-      beforeEach(() => {
-        enableAddOnUsersFiltering = true;
-        return createComponent();
-      });
+    it('passes the correct sort options to <search-and-sort-bar>', () => {
+      expect(findSearchAndSortBar().props('sortOptions')).toStrictEqual(SORT_OPTIONS);
+    });
 
-      it('passes the correct sort options to <search-and-sort-bar>', () => {
-        expect(findSearchAndSortBar().props('sortOptions')).toStrictEqual(SORT_OPTIONS);
-      });
+    it('passes the correct tokens to <search-and-sort-bar>', () => {
+      expect(findSearchAndSortBar().props('tokens')).toStrictEqual([
+        {
+          options: [
+            { value: 'true', title: 'Yes' },
+            { value: 'false', title: 'No' },
+          ],
+          icon: 'user',
+          operators: OPERATORS_IS,
+          title: TOKEN_TITLE_ASSIGNED_SEAT,
+          token: BaseToken,
+          type: TOKEN_TYPE_ASSIGNED_SEAT,
+          unique: true,
+        },
+      ]);
+    });
 
-      it('passes the correct tokens to <search-and-sort-bar>', () => {
-        expect(findSearchAndSortBar().props('tokens')).toStrictEqual([
-          {
-            options: [
-              { value: 'true', title: 'Yes' },
-              { value: 'false', title: 'No' },
-            ],
-            icon: 'user',
-            operators: OPERATORS_IS,
-            title: TOKEN_TITLE_ASSIGNED_SEAT,
-            token: BaseToken,
-            type: TOKEN_TYPE_ASSIGNED_SEAT,
-            unique: true,
-          },
-        ]);
-      });
+    it('fetches users list by assigned seats', async () => {
+      const filterOptions = { filterByAssignedSeat: 'true' };
 
-      it('fetches users list by assigned seats', async () => {
-        const filterOptions = { filterByAssignedSeat: 'true' };
+      findSearchAndSortBar().vm.$emit('onFilter', { filterByAssignedSeat: 'true' });
+      await waitForPromises();
 
-        findSearchAndSortBar().vm.$emit('onFilter', { filterByAssignedSeat: 'true' });
-        await waitForPromises();
-
-        expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
-          ...duoProDefaultQueryVariables,
-          ...filterOptions,
-        });
+      expect(addOnEligibleUsersDataHandler).toHaveBeenCalledWith({
+        ...duoProDefaultQueryVariables,
+        ...filterOptions,
       });
     });
 
     describe('with Duo Enterprise add-on tier', () => {
       beforeEach(() => {
         return createComponent({
-          props: { duoTier: DUO_ENTERPRISE, addOnPurchaseId: duoEnterpriseAddOnPurchaseId },
+          props: { activeDuoTier: DUO_ENTERPRISE, addOnPurchaseId: duoEnterpriseAddOnPurchaseId },
         });
       });
 
@@ -186,7 +171,7 @@ describe('Add On Eligible User List', () => {
     describe('with Duo with Amazon Q add-on tier', () => {
       beforeEach(() => {
         return createComponent({
-          props: { duoTier: DUO_AMAZON_Q, addOnPurchaseId: duoAmazonQAddOnPurchaseId },
+          props: { activeDuoTier: DUO_AMAZON_Q, addOnPurchaseId: duoAmazonQAddOnPurchaseId },
         });
       });
 
@@ -203,7 +188,7 @@ describe('Add On Eligible User List', () => {
       it('displays add-on eligible user list', () => {
         const expectedProps = {
           addOnPurchaseId: duoProAddOnPurchaseId,
-          duoTier: DUO_PRO,
+          activeDuoTier: DUO_PRO,
           isLoading: false,
           pageInfo: undefined,
           pageSize: DEFAULT_PER_PAGE,
@@ -284,7 +269,6 @@ describe('Add On Eligible User List', () => {
 
   describe('with page size selection', () => {
     beforeEach(() => {
-      enableAddOnUsersPagesizeSelection = true;
       return createComponent();
     });
 

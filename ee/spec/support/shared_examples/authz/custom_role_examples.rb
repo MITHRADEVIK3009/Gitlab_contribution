@@ -77,6 +77,9 @@ RSpec.shared_examples 'custom role creation' do
 
       role = role_class.last
       expect(role.name).to eq(role_name)
+      # TODO: remove the condition as part of https://gitlab.com/gitlab-org/gitlab/-/issues/553437
+      # as the shared_examples are used by admin_roles but they do not have organization yet
+      expect(role.organization).to eq(expected_organization) if role.respond_to?(:organization)
       expect(role.permissions.select { |_k, v| v }.symbolize_keys).to eq(abilities)
     end
 
@@ -122,7 +125,7 @@ RSpec.shared_examples 'custom role update' do
     it 'updates the provided (permitted) attributes' do
       expect { result }
         .to change { role.reload.name }.to(role_name)
-        .and change { role.reload.permissions[existing_abilities.each_key.first.to_s] }.to(false)
+        .and change { role.reload.permissions[existing_abilities.each_key.first.to_s] }.to(nil)
     end
 
     it 'does not update unpermitted attributes' do
@@ -241,6 +244,60 @@ RSpec.shared_examples 'deleting a role' do
           author_class: user.class.name
         }
       }
+    end
+  end
+end
+
+RSpec.shared_examples 'tracking custom role action' do |action|
+  it 'tracks internal event and increments the metrics', :clean_gitlab_redis_shared_state do
+    event_name = "#{action}_custom_role"
+
+    expect { subject }.to trigger_internal_events(event_name).with(
+      user: user,
+      namespace: namespace,
+      project: nil
+    ).and increment_usage_metrics(
+      "redis_hll_counters.count_distinct_user_id_from_#{event_name}_monthly",
+      "redis_hll_counters.count_distinct_user_id_from_#{event_name}_weekly",
+      "counts.count_total_#{event_name}_monthly",
+      "counts.count_total_#{event_name}_weekly",
+      "counts.count_total_#{event_name}"
+    )
+  end
+end
+
+RSpec.shared_examples 'does not call custom role query' do |roles|
+  before do
+    stub_licensed_features(custom_roles: true)
+
+    if defined?(licensed_features)
+      stub_licensed_features(licensed_features)
+    end
+  end
+
+  where(role: roles)
+
+  with_them do
+    let(:current_user) { create(:user, "#{role}_of": resource_parent) }
+
+    let(:allowed_ability) do
+      if defined?(member_role_abilities)
+        member_role_abilities.keys.last
+      else
+        ability
+      end
+    end
+
+    subject(:allowed) { Ability.allowed?(current_user, allowed_ability, resource, cache: {}) }
+
+    it 'detects zero queries to the projects & groups preloader', :use_sql_query_cache do
+      recorder = ActiveRecord::QueryRecorder.new(skip_cached: false) { allowed }
+
+      project_preloader_invocations = recorder.find_query(/.*user_member_roles_in_projects_preloader.rb.*/, 0)
+      group_preloader_invocations = recorder.find_query(/.*user_member_roles_in_groups_preloader.rb.*/, 0)
+
+      expect(project_preloader_invocations).to be_empty
+      expect(group_preloader_invocations).to be_empty
     end
   end
 end

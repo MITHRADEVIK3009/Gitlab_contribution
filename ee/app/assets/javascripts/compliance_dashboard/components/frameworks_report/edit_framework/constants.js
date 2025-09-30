@@ -89,7 +89,9 @@ export const i18n = {
   pipelineConfigurationInputDisabledPopoverContent: s__(
     'ComplianceFrameworks|Set compliance pipeline configuration for projects that use this framework. %{linkStart}How do I create the configuration?%{linkEnd}',
   ),
-  pipelineConfigurationInputDisabledPopoverLink: helpPagePath('user/group/compliance_pipelines'),
+  pipelineConfigurationInputDisabledPopoverLink: helpPagePath(
+    'user/compliance/compliance_pipelines',
+  ),
   pipelineConfigurationInputInvalidFormat: s__('ComplianceFrameworks|Invalid format'),
   pipelineConfigurationInputUnknownFile: s__('ComplianceFrameworks|Configuration not found'),
   colorInputLabel: s__('ComplianceFrameworks|Background color'),
@@ -139,7 +141,7 @@ continue to take precedence over the new pipeline execution policy.`),
     'ComplianceFrameworks|All selected projects will be covered by the framework’s selected requirements and the policies.',
   ),
   selectedCount: s__('ComplianceFrameworks|Selected projects'),
-  showOnlySelected: s__('ComplianceFrameworks|Show only selected'),
+  showOnlySelected: s__('ComplianceFrameworks|Show only currently selected'),
   projectsInfoText: s__(
     'ComplianceFrameworks|Go to the %{linkStart}compliance center / project page%{linkEnd} to apply projects for this framework.',
   ),

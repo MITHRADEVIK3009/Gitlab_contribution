@@ -1,0 +1,90 @@
+<script>
+import { GlButton, GlTooltipDirective } from '@gitlab/ui';
+import { BV_HIDE_TOOLTIP } from '~/lib/utils/constants';
+import { __ } from '~/locale';
+
+export default {
+  name: 'NavigationRail',
+  components: {
+    GlButton,
+  },
+  directives: {
+    GlTooltip: GlTooltipDirective,
+  },
+  i18n: {
+    duoChatLabel: __('GitLab Duo Chat'),
+    suggestionsLabel: __('GitLab Duo Suggestions'),
+    sessionsLabel: __('GitLab Duo Sessions'),
+  },
+  props: {
+    activeTab: {
+      type: String,
+      required: false,
+      default: null,
+    },
+    isExpanded: {
+      type: Boolean,
+      required: false,
+      default: true,
+    },
+  },
+  methods: {
+    toggleTab(tab) {
+      this.$emit('handleTabToggle', tab);
+    },
+    hideTooltips() {
+      this.$root.$emit(BV_HIDE_TOOLTIP);
+    },
+  },
+};
+</script>
+<template>
+  <div
+    class="gl-flex gl-gap-3 gl-bg-transparent gl-p-3 sm:gl-px-0 lg:gl-flex-col"
+    role="tablist"
+    aria-orientation="vertical"
+  >
+    <gl-button
+      v-gl-tooltip.left
+      icon="comment"
+      class="!gl-rounded-lg"
+      :class="['ai-nav-icon', { 'ai-nav-icon-active': activeTab === 'chat' }]"
+      category="tertiary"
+      :aria-selected="activeTab === 'chat'"
+      :aria-expanded="isExpanded"
+      :aria-label="$options.i18n.duoChatLabel"
+      :title="$options.i18n.duoChatLabel"
+      data-testid="ai-chat-toggle"
+      @mouseout="hideTooltips"
+      @click="toggleTab('chat')"
+    />
+    <gl-button
+      v-gl-tooltip.left
+      icon="session-ai"
+      class="!gl-rounded-lg"
+      :class="['ai-nav-icon', { 'ai-nav-icon-active': activeTab === 'sessions' }]"
+      category="tertiary"
+      :aria-selected="activeTab === 'sessions'"
+      :aria-expanded="isExpanded"
+      :aria-label="$options.i18n.sessionsLabel"
+      :title="$options.i18n.sessionsLabel"
+      data-testid="ai-sessions-toggle"
+      @mouseout="hideTooltips"
+      @click="toggleTab('sessions')"
+    />
+    <gl-button
+      v-gl-tooltip.left
+      icon="suggestion-ai"
+      class="!gl-rounded-lg"
+      :class="['ai-nav-icon', { 'ai-nav-icon-active': activeTab === 'suggestions' }]"
+      category="tertiary"
+      :aria-selected="activeTab === 'suggestions'"
+      :aria-expanded="isExpanded"
+      :aria-label="$options.i18n.suggestionsLabel"
+      :title="$options.i18n.suggestionsLabel"
+      data-testid="ai-suggestions-toggle"
+      @mouseout="hideTooltips"
+      @click="toggleTab('suggestions')"
+    />
+  </div>
+</template>

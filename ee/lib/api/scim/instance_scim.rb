@@ -3,7 +3,7 @@
 module API
   module Scim
     class InstanceScim < ::API::Base
-      feature_category :system_access
+      feature_category :user_management
 
       prefix 'api/scim'
       version 'v2'
@@ -36,7 +36,7 @@ module API
         end
 
         def patch_deprovision(identity)
-          ::EE::Gitlab::Scim::DeprovisioningService.new(identity).execute
+          ::Gitlab::Scim::DeprovisioningService.new(identity).execute
 
           true
         rescue StandardError => e
@@ -50,7 +50,7 @@ module API
         end
 
         def reprovision(identity)
-          ::EE::Gitlab::Scim::ReprovisioningService.new(identity).execute
+          ::Gitlab::Scim::ReprovisioningService.new(identity).execute
 
           true
         rescue StandardError => e
@@ -71,7 +71,7 @@ module API
           before { check_instance_requirements! }
 
           desc 'Get SCIM users' do
-            success ::EE::API::Entities::Scim::Users
+            success ::API::Entities::Scim::Users
           end
 
           get do
@@ -85,13 +85,13 @@ module API
               items_per_page: per_page(params[:count]),
               start_index: params[:startIndex]
             }
-            present result_set, with: ::EE::API::Entities::Scim::Users
+            present result_set, with: ::API::Entities::Scim::Users
           rescue ScimFinder::UnsupportedFilter
             scim_error!(message: 'Unsupported Filter')
           end
 
           desc 'Get a SCIM user' do
-            success ::EE::API::Entities::Scim::Users
+            success ::API::Entities::Scim::Users
           end
 
           get ':id', requirements: USER_ID_REQUIREMENTS do
@@ -100,16 +100,16 @@ module API
 
             status 200
 
-            present identity, with: ::EE::API::Entities::Scim::User
+            present identity, with: ::API::Entities::Scim::User
           end
 
           desc 'Create a SCIM user' do
-            success ::EE::API::Entities::Scim::Users
+            success ::API::Entities::Scim::Users
           end
 
           post do
-            parser = ::EE::Gitlab::Scim::ParamsParser.new(params)
-            result = ::EE::Gitlab::Scim::ProvisioningService.new(
+            parser = ::Gitlab::Scim::ParamsParser.new(params)
+            result = ::Gitlab::Scim::ProvisioningService.new(
               parser.post_params.merge(organization_id: ::Current.organization.id)
             ).execute
 
@@ -117,7 +117,7 @@ module API
             when :success
               status 201
 
-              present result.identity, with: ::EE::API::Entities::Scim::User
+              present result.identity, with: ::API::Entities::Scim::User
             when :conflict
               scim_conflict!(
                 message: "Error saving user with #{sanitize_request_parameters(params).inspect}: #{result.message}"
@@ -181,14 +181,14 @@ module API
 
           desc 'Create a SCIM group' do
             detail 'Associates SCIM group ID with existing SAML group link'
-            success ::EE::API::Entities::Scim::Group
+            success ::API::Entities::Scim::Group
           end
           params do
             requires :displayName, type: String, desc: 'Name of the group as configured in GitLab'
             optional :externalId, type: String, desc: 'SCIM group ID'
           end
           post do
-            result = ::EE::Gitlab::Scim::GroupSyncProvisioningService.new(
+            result = ::Gitlab::Scim::GroupSyncProvisioningService.new(
               saml_group_name: params[:displayName],
               scim_group_uid: params[:externalId] || SecureRandom.uuid
             ).execute
@@ -196,7 +196,7 @@ module API
             case result.status
             when :success
               status 201
-              present result.group_link, with: ::EE::API::Entities::Scim::Group
+              present result.group_link, with: ::API::Entities::Scim::Group
             when :error
               scim_error!(message: result.message)
             end
@@ -204,18 +204,18 @@ module API
 
           desc 'Get a SCIM group' do
             detail 'Retrieves a SCIM group by its ID'
-            success ::EE::API::Entities::Scim::Group
+            success ::API::Entities::Scim::Group
           end
           params do
             requires :id, type: String, desc: 'The SCIM group ID'
           end
           get ':id' do
             group_link = find_group_link(params[:id])
-            present group_link, with: ::EE::API::Entities::Scim::Group
+            present group_link, with: ::API::Entities::Scim::Group
           end
 
           desc 'Get SCIM groups' do
-            success ::EE::API::Entities::Scim::Groups
+            success ::API::Entities::Scim::Groups
           end
           params do
             optional :filter, type: String, desc: 'Filter string (e.g. displayName eq "Engineering")'
@@ -237,7 +237,7 @@ module API
             }
 
             status :ok
-            present result_set, with: ::EE::API::Entities::Scim::Groups, excluded_attributes: excluded_attributes
+            present result_set, with: ::API::Entities::Scim::Groups, excluded_attributes: excluded_attributes
           rescue Authn::ScimGroupFinder::UnsupportedFilter
             scim_error!(message: 'Unsupported Filter')
           end
@@ -258,7 +258,7 @@ module API
             saml_group_links = SamlGroupLink.by_scim_group_uid(params[:id])
             scim_not_found!(message: "Group #{params[:id]} not found") unless saml_group_links.exists?
 
-            ::EE::Gitlab::Scim::GroupSyncPatchService.new(
+            ::Gitlab::Scim::GroupSyncPatchService.new(
               scim_group_uid: params[:id],
               operations: params[:Operations]
             ).execute
@@ -277,13 +277,13 @@ module API
             saml_group_links = SamlGroupLink.by_scim_group_uid(params[:id])
             scim_not_found!(message: "Group #{params[:id]} not found") unless saml_group_links.exists?
 
-            ::EE::Gitlab::Scim::GroupSyncPutService.new(
+            ::Gitlab::Scim::GroupSyncPutService.new(
               scim_group_uid: params[:id],
               members: params[:members] || [],
               display_name: params[:displayName]
             ).execute
 
-            present saml_group_links.first, with: ::EE::API::Entities::Scim::Group, excluded_attributes: ['members']
+            present saml_group_links.first, with: ::API::Entities::Scim::Group, excluded_attributes: ['members']
           end
 
           desc 'Delete a SCIM group'
@@ -294,7 +294,7 @@ module API
             saml_group_links = SamlGroupLink.by_scim_group_uid(params[:id])
             scim_not_found!(message: "Group #{params[:id]} not found") unless saml_group_links.exists?
 
-            result = ::EE::Gitlab::Scim::GroupSyncDeletionService.new(scim_group_uid: params[:id]).execute
+            result = ::Gitlab::Scim::GroupSyncDeletionService.new(scim_group_uid: params[:id]).execute
             scim_error!(message: result.message) if result.error?
 
             no_content!

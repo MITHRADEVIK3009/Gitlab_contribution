@@ -15,6 +15,8 @@ module AuditEvents
       before_validation :assign_default_name
       before_validation :assign_secret_token_for_http
       before_validation :assign_default_log_id, if: :gcp?
+      before_validation :remove_empty_headers_from_config
+      before_validation :ensure_protected_header_not_modified
 
       enum :category, {
         http: 0,
@@ -48,7 +50,7 @@ module AuditEvents
         encode_iv: false
 
       scope :configs_of_parent, ->(record_id, category) {
-        where.not(id: record_id).where(category: category).limit(MAXIMUM_DESTINATIONS_PER_ENTITY).pluck(:config)
+        id_not_in(record_id).where(category: category).limit(MAXIMUM_DESTINATIONS_PER_ENTITY).pluck(:config)
       }
 
       def config
@@ -70,6 +72,13 @@ module AuditEvents
           .select { |_, h| h['active'] == true }
           .transform_values { |h| h['value'] }
           .merge(STREAMING_TOKEN_HEADER_KEY => secret_token)
+      end
+
+      def allowed_to_stream?(event_type, audit_event)
+        return true unless Feature.enabled?(:audit_events_fix_streaming_filters, :instance)
+
+        event_type_allowed_to_stream?(event_type) &&
+          namespace_allowed_to_stream?(audit_event)
       end
 
       private
@@ -111,6 +120,67 @@ module AuditEvents
         return unless http?
 
         self.secret_token ||= SecureRandom.base64(18)
+      end
+
+      def sync_helper?
+        (new_record? && legacy_destination_ref.present?) || (persisted? && changes.key?('secret_token'))
+      end
+
+      def ensure_protected_header_not_modified
+        return unless config_changed?
+
+        old_config = config_was || {}
+        new_config = config || {}
+
+        old_headers = old_config['headers'] || {}
+        new_headers = new_config['headers'] || {}
+
+        old_headers_upcase = old_headers.transform_keys(&:upcase)
+        new_headers_upcase = new_headers.transform_keys(&:upcase)
+        protected_key_upcase = STREAMING_TOKEN_HEADER_KEY.upcase
+
+        return unless !old_headers_upcase.key?(protected_key_upcase) && new_headers_upcase.key?(protected_key_upcase)
+        return if sync_helper?
+
+        errors.add(:config, "headers cannot contain #{STREAMING_TOKEN_HEADER_KEY}")
+      end
+
+      def remove_empty_headers_from_config
+        return unless http?
+        return unless config.is_a?(Hash)
+
+        config.delete('headers') if config['headers'] == {}
+      end
+
+      def event_type_allowed_to_stream?(audit_event_type)
+        return true unless audit_event_type.present?
+        return true unless event_type_filters.exists?
+
+        event_type_filters.audit_event_type_in(audit_event_type).exists?
+      end
+
+      def namespace_allowed_to_stream?(audit_event)
+        return true unless namespace_filters.exists?
+
+        namespace = audit_event.streamable_namespace if audit_event.respond_to?(:streamable_namespace)
+        return true if namespace.nil?
+
+        # For ProjectNamespace audit events - exact match only
+        if namespace.is_a?(::Namespaces::ProjectNamespace)
+          return namespace_filters.any? { |filter| filter.namespace_id == namespace.id }
+        end
+
+        ancestor_ids = namespace.self_and_ancestor_ids
+
+        namespace_filters.any? do |filter|
+          if filter.namespace.is_a?(::Namespaces::ProjectNamespace)
+            # Project filter matches exact namespace
+            namespace.id == filter.namespace_id
+          else
+            # Group filter matches if it's an ancestor
+            ancestor_ids.include?(filter.namespace_id)
+          end
+        end
       end
     end
   end

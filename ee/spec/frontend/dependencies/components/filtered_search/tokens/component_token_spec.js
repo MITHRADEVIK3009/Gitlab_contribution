@@ -39,6 +39,11 @@ const TEST_COMPONENTS = [
     name: 'websocket-extensions',
     __typename: 'Component',
   },
+  {
+    id: 'gid://gitlab/Sbom::Component/69',
+    name: 'Is',
+    __typename: 'Component',
+  },
 ];
 
 describe('ee/dependencies/components/filtered_search/tokens/component_token.vue', () => {
@@ -150,7 +155,7 @@ describe('ee/dependencies/components/filtered_search/tokens/component_token.vue'
 
   describe('when the component is initially rendered', () => {
     it('shows a loading indicator while fetching the list of licenses', async () => {
-      createComponent({ mountFn: mountExtended });
+      createComponent();
 
       // Initially is false because we're not searching
       expect(isLoadingSuggestions()).toBe(false);
@@ -201,6 +206,10 @@ describe('ee/dependencies/components/filtered_search/tokens/component_token.vue'
 
     describe('when a user selects components to be filtered', () => {
       it('displays a check-icon next to the selected component', async () => {
+        createComponent();
+        await searchForComponent('web');
+        await nextTick();
+
         expect(findFirstSearchSuggestionIcon().classes()).toContain('gl-invisible');
 
         await selectComponent(TEST_COMPONENTS[0]);
@@ -221,7 +230,7 @@ describe('ee/dependencies/components/filtered_search/tokens/component_token.vue'
 
   describe('when a user enters a search term', () => {
     beforeEach(() => {
-      createComponent({ mountFn: mountExtended });
+      createComponent({ mountFn: shallowMountExtended });
     });
 
     it('shows the filtered list of components', async () => {
@@ -237,6 +246,13 @@ describe('ee/dependencies/components/filtered_search/tokens/component_token.vue'
       await toggleDropdown(true);
 
       expect(findSuggestions()).toHaveLength(1);
+    });
+
+    it('allows searching for 2-character package names', async () => {
+      await searchForComponent('Is');
+
+      expect(findSuggestions()).toHaveLength(1);
+      expect(findSuggestions().at(0).text()).toBe('Is');
     });
   });
 
@@ -266,15 +282,15 @@ describe('ee/dependencies/components/filtered_search/tokens/component_token.vue'
   });
 
   describe('where there is a suggestion dropdown', () => {
-    it('displays when user types less than 3 characters', async () => {
-      createComponent({ mountFn: mountExtended });
+    it('displays when user types less than 2 characters', async () => {
+      createComponent();
 
-      const suggestionText = 'Enter at least 3 characters to view available components.';
+      const suggestionText = 'Enter at least 2 characters to view available components.';
 
-      await searchForComponent('we');
+      await searchForComponent('w');
       expect(wrapper.text()).toBe(suggestionText);
 
-      await searchForComponent('web');
+      await searchForComponent('we');
       expect(wrapper.text()).not.toBe(suggestionText);
     });
 

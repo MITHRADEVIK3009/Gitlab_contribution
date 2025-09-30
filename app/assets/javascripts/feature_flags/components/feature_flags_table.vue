@@ -19,7 +19,8 @@ export default {
     deleteLabel: __('Delete'),
     editLabel: __('Edit'),
     editAriaLabel: (name) => sprintf(__('Edit %{name}'), { name }),
-    toggleLabel: __('Feature flag status'),
+    statusAriaLabel: (name) => sprintf(__('%{name} feature flag status'), { name }),
+    deleteAriaLabel: (name) => sprintf(__('Delete %{name}'), { name }),
   },
   components: {
     GlBadge,
@@ -89,13 +90,6 @@ export default {
     },
   },
   methods: {
-    scopeTooltipText(scope) {
-      return !scope.active
-        ? sprintf(s__('FeatureFlags|Inactive flag for %{scope}'), {
-            scope: scope.environmentScope,
-          })
-        : '';
-    },
     strategyBadgeText(strategy) {
       return labelForStrategy(strategy);
     },
@@ -150,7 +144,7 @@ export default {
         <gl-toggle
           v-if="item.update_path"
           :value="item.active"
-          :label="$options.i18n.toggleLabel"
+          :label="$options.i18n.statusAriaLabel(item.name)"
           label-position="hidden"
           data-testid="feature-flag-status-toggle"
           data-track-action="click_button"
@@ -169,7 +163,9 @@ export default {
       <template #cell(name)="{ item = {} }">
         <div class="gl-flex" data-testid="feature-flag-title">
           <div class="gl-mt-2 gl-flex gl-items-center">
-            <div class="feature-flag-name text-monospace text-wrap gl-break-anywhere">
+            <div
+              class="feature-flag-name !gl-whitespace-normal !gl-font-monospace gl-break-anywhere"
+            >
               {{ item.name }}
             </div>
             <div :data-testid="`feature-flag-description-${item.id}`">
@@ -200,12 +196,12 @@ export default {
 
       <template #cell(actions)="{ item = {} }">
         <gl-button-group
-          class="gl-hidden md:gl-inline-flex"
+          class="gl-hidden @md/panel:gl-inline-flex"
           data-testid="flags-table-action-buttons"
         >
           <template v-if="item.edit_path">
             <gl-button
-              v-gl-tooltip.hover.bottom="$options.i18n.editLabel"
+              v-gl-tooltip="$options.i18n.editLabel"
               data-testid="feature-flag-edit-button"
               class="gl-flex-grow"
               icon="pencil"
@@ -215,24 +211,24 @@ export default {
           </template>
           <template v-if="item.destroy_path">
             <gl-button
-              v-gl-tooltip.hover.bottom="$options.i18n.deleteLabel"
+              v-gl-tooltip="$options.i18n.deleteLabel"
               class="gl-flex-grow"
               variant="danger"
               icon="remove"
               :disabled="!canDeleteFlag(item)"
-              :aria-label="$options.i18n.deleteLabel"
+              :aria-label="$options.i18n.deleteAriaLabel(item.name)"
               @click="setDeleteModalData(item)"
             />
           </template>
         </gl-button-group>
 
         <div
-          class="gl-flex gl-gap-4 md:gl-hidden md:gl-gap-0"
+          class="gl-flex gl-gap-4 @md/panel:gl-hidden @md/panel:gl-gap-0"
           data-testid="flags-table-action-buttons"
         >
           <template v-if="item.edit_path">
             <gl-button
-              v-gl-tooltip.hover.bottom="$options.i18n.editLabel"
+              v-gl-tooltip="$options.i18n.editLabel"
               data-testid="feature-flag-edit-button"
               class="gl-flex-grow"
               icon="pencil"
@@ -242,13 +238,13 @@ export default {
           </template>
           <template v-if="item.destroy_path">
             <gl-button
-              v-gl-tooltip.hover.bottom="$options.i18n.deleteLabel"
+              v-gl-tooltip="$options.i18n.deleteLabel"
               data-testid="feature-flag-delete-button"
               class="gl-flex-grow"
               variant="danger"
               icon="remove"
               :disabled="!canDeleteFlag(item)"
-              :aria-label="$options.i18n.deleteLabel"
+              :aria-label="$options.i18n.deleteAriaLabel(item.name)"
               @click="setDeleteModalData(item)"
             />
           </template>

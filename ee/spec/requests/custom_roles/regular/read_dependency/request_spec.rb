@@ -29,6 +29,14 @@ RSpec.describe 'User with read_dependency custom role', feature_category: :syste
         expect(response).to render_template(:index)
       end
     end
+
+    describe "#licenses" do
+      it 'user has access via a custom role' do
+        get licenses_project_dependencies_path(project)
+
+        expect(response).to have_gitlab_http_status(:ok)
+      end
+    end
   end
 
   describe Groups::DependenciesController do
@@ -44,23 +52,12 @@ RSpec.describe 'User with read_dependency custom role', feature_category: :syste
         expect(response).to render_template(:index)
       end
     end
-  end
 
-  describe Explore::DependenciesController, :enable_admin_mode do
-    let_it_be(:user) { create(:user, :admin) }
-    let_it_be(:role) { create(:member_role, :guest, namespace: project.group, read_dependency: true) }
+    describe "#licenses" do
+      it 'user has access via a custom role' do
+        get licenses_group_dependencies_path(group_id: project.group.full_path)
 
-    before do
-      stub_feature_flags(explore_dependencies: user)
-    end
-
-    describe "#index" do
-      subject { get explore_dependencies_path }
-
-      context "on a group level" do
-        let_it_be(:membership) { create(:group_member, :guest, source: project.group, member_role: role, user: user) }
-
-        include_examples 'returning response status', :ok
+        expect(response).to have_gitlab_http_status(:ok)
       end
     end
   end

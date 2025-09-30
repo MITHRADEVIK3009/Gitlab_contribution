@@ -6,8 +6,8 @@ module Mutations
       class Create < BaseMutation
         graphql_name 'AiDuoWorkflowCreate'
 
-        # The actual auth check is performed by authorize_workflow based on the workflow definition
-        authorize :developer_access
+        # Auth is checked in allowed? depending on the container type
+        # Further checks are performed by CreateWorkflowService based on the workflow definition
 
         def self.authorization_scopes
           super + [:ai_features]
@@ -16,6 +16,10 @@ module Mutations
         argument :project_id, ::Types::GlobalIDType[::Project],
           required: false,
           description: "Global ID of the project the user is acting on."
+
+        argument :namespace_id, ::Types::GlobalIDType[::Namespace],
+          required: false,
+          description: "Global ID of the namespace the user is acting on."
 
         argument :goal, GraphQL::Types::String,
           required: false,
@@ -35,7 +39,15 @@ module Mutations
 
         argument :allow_agent_to_request_user, GraphQL::Types::Boolean,
           required: false,
-          description: 'When enabled, Duo Workflow may stop to ask the user questions before proceeding.'
+          description: 'When enabled, Duo Agent Platform may stop to ask the user questions before proceeding.'
+
+        argument :environment, Types::Ai::DuoWorkflows::WorkflowEnvironmentEnum,
+          required: false,
+          description: 'Environment for the workflow.'
+
+        argument :ai_catalog_item_version_id, ::Types::GlobalIDType[::Ai::Catalog::ItemVersion],
+          required: false,
+          description: 'ID of the catalog item the workflow is triggered from.'
 
         field :workflow, Types::Ai::DuoWorkflows::WorkflowType,
           null: true,
@@ -45,28 +57,41 @@ module Mutations
           null: false,
           description: 'Errors encountered during the creation process.'
 
-        def resolve(**args)
-          project = authorized_find!(id: args[:project_id])
+        validates mutually_exclusive: [:project_id, :namespace_id]
 
-          authorize_workflow!(project, args[:workflow_definition])
+        def resolve(**args)
+          container = if args[:project_id]
+                        GitlabSchema.find_by_gid(args[:project_id]).sync
+                      elsif args[:namespace_id]
+                        GitlabSchema.find_by_gid(args[:namespace_id]).sync
+                      end
+
+          item_version = GitlabSchema.find_by_gid(args[:ai_catalog_item_version_id])&.sync
+
+          raise_resource_not_available_error! unless allowed?(container)
+
+          raise_resource_not_available_error! 'User is not authorized to use agent catalog item.' unless
+            item_version.nil? || Ability.allowed?(current_user, :read_ai_catalog_item, item_version)
 
           workflow_params = {
-            project_id: project.id,
             goal: args[:goal],
             agent_privileges: args[:agent_privileges],
             pre_approved_agent_privileges: args[:pre_approved_agent_privileges],
             workflow_definition: args[:workflow_definition],
-            allow_agent_to_request_user: args[:allow_agent_to_request_user]
+            allow_agent_to_request_user: args[:allow_agent_to_request_user],
+            environment: args[:environment],
+            ai_catalog_item_version_id: item_version&.id
           }.compact
 
           service = ::Ai::DuoWorkflows::CreateWorkflowService.new(
-            project: project,
+            container: container,
             current_user: current_user,
             params: workflow_params
           )
 
           result = service.execute
 
+          raise_resource_not_available_error!(result.message) if result.error? && result.http_status == :forbidden
           return { errors: [result[:message]], workflow: nil } if result[:status] == :error
 
           {
@@ -77,14 +102,10 @@ module Mutations
 
         private
 
-        def authorize_workflow!(project, workflow_definition)
-          if workflow_definition == 'chat'
-            return if current_user.can?(:access_duo_agentic_chat, project)
-          elsif current_user.can?(:duo_workflow, project)
-            return
-          end
+        def allowed?(container)
+          return Ability.allowed?(current_user, :read_project, container) if container.is_a?(Project)
 
-          raise_resource_not_available_error!
+          Ability.allowed?(current_user, :read_group, container)
         end
       end
     end

@@ -87,7 +87,7 @@ describe('burndown_chart', () => {
     });
     await waitForPromises();
 
-    expect(wrapper.emitted('updateTotal').length).toBe(1);
+    expect(wrapper.emitted('updateTotal')).toHaveLength(1);
   });
 
   it('passes loading through to charts', async () => {
@@ -108,8 +108,8 @@ describe('burndown_chart', () => {
     createComponent();
 
     expect(findFilterByControl().props('options')).toEqual([
-      { value: 'issues', text: 'Issue count', props: { 'data-testid': 'issue-button' } },
-      { value: 'issue_weight', text: 'Issue weight', props: { 'data-testid': 'weight-button' } },
+      { value: 'issues', text: 'Count', props: { 'data-testid': 'issue-button' } },
+      { value: 'issue_weight', text: 'Weight', props: { 'data-testid': 'weight-button' } },
     ]);
   });
 
@@ -132,7 +132,7 @@ describe('burndown_chart', () => {
   it('reduces width of burndown chart', () => {
     createComponent();
 
-    expect(findBurndownChart().classes()).toContain('col-md-6');
+    expect(findBurndownChart().classes()).toContain('gl-col-md-6');
   });
 
   it('sets section title and chart title correctly', () => {

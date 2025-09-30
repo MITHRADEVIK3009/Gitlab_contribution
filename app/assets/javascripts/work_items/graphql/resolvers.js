@@ -95,6 +95,8 @@ const updateCustomFieldsWidget = (sourceData, draftData, customField) => {
 
 export const updateNewWorkItemCache = (input, cache) => {
   const {
+    context,
+    relatedItemId,
     healthStatus,
     fullPath,
     workItemType,
@@ -198,14 +200,19 @@ export const updateNewWorkItemCache = (input, cache) => {
 
     const newData = cache.readQuery({ query, variables });
 
-    const autosaveKey = getNewWorkItemAutoSaveKey({ fullPath, workItemType });
+    const autosaveKey = getNewWorkItemAutoSaveKey({
+      fullPath,
+      context,
+      workItemType,
+      relatedItemId,
+    });
 
     const isQueryDataValid = !isEmpty(newData) && newData?.workspace?.workItem;
 
     if (isQueryDataValid && autosaveKey) {
       updateDraft(autosaveKey, JSON.stringify(newData));
       updateDraft(
-        getNewWorkItemWidgetsAutoSaveKey({ fullPath }),
+        getNewWorkItemWidgetsAutoSaveKey({ fullPath, context, relatedItemId }),
         JSON.stringify(getWorkItemWidgets(newData)),
       );
     }

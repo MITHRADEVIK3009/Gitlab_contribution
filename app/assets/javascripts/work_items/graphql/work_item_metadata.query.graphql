@@ -13,5 +13,24 @@ query workItemMetadata($fullPath: ID!) {
       hasLinkedItemsEpicsFeature
       hasIssueDateFilterFeature
     }
+    linkPaths {
+      issuesList
+      contributionGuidePath
+      labelsManage
+      newProject
+      register
+      reportAbuse
+      signIn
+      userExportEmail
+      emailsHelpPagePath
+      markdownHelpPath
+      quickActionsHelpPath
+      ... on ProjectNamespaceLinks {
+        newWorkItemEmailAddress
+      }
+    }
+    userPermissions {
+      createWorkItem
+    }
   }
 }

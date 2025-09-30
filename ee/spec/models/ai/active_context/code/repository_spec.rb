@@ -12,8 +12,7 @@ RSpec.describe Ai::ActiveContext::Code::Repository, feature_category: :code_sugg
   end
 
   let(:connection) { enabled_namespace.active_context_connection }
-
-  let(:enabled_namespace_id) { enabled_namespace['id'] }
+  let(:enabled_namespace_id) { enabled_namespace.id }
 
   subject(:repository) do
     create(:ai_active_context_code_repository,
@@ -35,8 +34,43 @@ RSpec.describe Ai::ActiveContext::Code::Repository, feature_category: :code_sugg
         expect(repository).to be_valid
       end
 
-      it 'is invalid for a random hash' do
+      it 'is valid when values follow expected types' do
+        repository.metadata = {
+          initial_indexing_last_queued_item: 'item_ref_123',
+          incremental_indexing_last_queued_item: 'item_ref_456',
+          last_error: 'Something went wrong'
+        }
+
+        expect(repository).to be_valid
+      end
+
+      it 'is valid when values are nil' do
+        repository.metadata = {
+          initial_indexing_last_queued_item: nil,
+          incremental_indexing_last_queued_item: nil,
+          last_error: nil
+        }
+
+        expect(repository).to be_valid
+      end
+
+      it 'is invalid for an unexpected key' do
         repository.metadata = { key: 'value' }
+        expect(repository).not_to be_valid
+      end
+
+      it 'is invalid with wrong type for initial_indexing_last_queued_item' do
+        repository.metadata = { initial_indexing_last_queued_item: 123 }
+        expect(repository).not_to be_valid
+      end
+
+      it 'is invalid with wrong type for incremental_indexing_last_queued_item' do
+        repository.metadata = { incremental_indexing_last_queued_item: 456 }
+        expect(repository).not_to be_valid
+      end
+
+      it 'is invalid with wrong type for last_error' do
+        repository.metadata = { last_error: false }
         expect(repository).not_to be_valid
       end
     end
@@ -73,6 +107,85 @@ RSpec.describe Ai::ActiveContext::Code::Repository, feature_category: :code_sugg
         )
 
         expect(repository2).to be_valid
+      end
+    end
+  end
+
+  describe 'scopes' do
+    describe '.for_connection_and_enabled_namespace' do
+      let_it_be(:connection1) { create(:ai_active_context_connection) }
+      let_it_be(:connection2) { create(:ai_active_context_connection, :inactive) }
+      let_it_be(:enabled_namespace1) do
+        create(:ai_active_context_code_enabled_namespace, active_context_connection: connection1)
+      end
+
+      let_it_be(:enabled_namespace2) do
+        create(:ai_active_context_code_enabled_namespace, active_context_connection: connection2)
+      end
+
+      let_it_be(:repository1) do
+        create(:ai_active_context_code_repository, enabled_namespace: enabled_namespace1,
+          active_context_connection: connection1)
+      end
+
+      let_it_be(:repository2) do
+        create(:ai_active_context_code_repository, enabled_namespace: enabled_namespace2,
+          active_context_connection: connection2)
+      end
+
+      let_it_be(:repository3) do
+        create(:ai_active_context_code_repository, enabled_namespace: enabled_namespace1,
+          active_context_connection: connection1)
+      end
+
+      it 'returns repositories for the specified connection and enabled namespace' do
+        result = described_class.for_connection_and_enabled_namespace(connection1, enabled_namespace1)
+
+        expect(result).to contain_exactly(repository1, repository3)
+      end
+    end
+
+    describe '.with_active_connection' do
+      let_it_be(:active_connection) { create(:ai_active_context_connection) }
+      let_it_be(:inactive_connection) { create(:ai_active_context_connection, :inactive) }
+      let_it_be(:repository_with_active_connection) do
+        create(:ai_active_context_code_repository, active_context_connection: active_connection)
+      end
+
+      let_it_be(:repository_with_inactive_connection) do
+        create(:ai_active_context_code_repository, active_context_connection: inactive_connection)
+      end
+
+      it 'returns repositories with active connections' do
+        result = described_class.with_active_connection
+
+        expect(result).to contain_exactly(repository_with_active_connection)
+      end
+    end
+
+    describe '.ready_with_active_connection' do
+      it 'does not return repositories with inactive connection' do
+        expect(described_class.ready_with_active_connection).to be_empty
+      end
+
+      context 'when connection is active' do
+        before do
+          repository.active_context_connection.update!(active: true)
+        end
+
+        it 'returns repositories with active connection' do
+          expect(described_class.ready_with_active_connection).to be_empty
+        end
+
+        context 'when connection is active and repository is ready' do
+          before do
+            repository.update!(state: :ready)
+          end
+
+          it 'returns repositories with active connection' do
+            expect(described_class.ready_with_active_connection).to contain_exactly(repository)
+          end
+        end
       end
     end
   end

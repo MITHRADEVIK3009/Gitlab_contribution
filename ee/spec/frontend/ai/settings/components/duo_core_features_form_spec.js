@@ -1,4 +1,4 @@
-import { GlLink, GlSprintf, GlFormGroup, GlFormCheckbox } from '@gitlab/ui';
+import { GlLink, GlSprintf, GlFormGroup, GlFormCheckbox, GlIcon } from '@gitlab/ui';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import PromoPageLink from '~/vue_shared/components/promo_page_link/promo_page_link.vue';
 import DuoCoreFeaturesForm from 'ee/ai/settings/components/duo_core_features_form.vue';
@@ -13,6 +13,7 @@ describe('DuoCoreFeaturesForm', () => {
   const createComponent = ({ props = {}, provide = {} } = {}) => {
     return shallowMountExtended(DuoCoreFeaturesForm, {
       propsData: {
+        disabledCheckbox: false,
         duoCoreFeaturesEnabled: false,
         ...props,
       },
@@ -30,6 +31,8 @@ describe('DuoCoreFeaturesForm', () => {
   };
 
   const findFormCheckbox = () => wrapper.findComponent(GlFormCheckbox);
+  const findButton = () => wrapper.find('button');
+  const findIcon = () => wrapper.findComponent(GlIcon);
 
   beforeEach(() => {
     wrapper = createComponent();
@@ -41,12 +44,12 @@ describe('DuoCoreFeaturesForm', () => {
 
   it('renders the subtitle', () => {
     expect(wrapper.text()).toMatch(
-      'When turned on, all billable users can access GitLab Duo Chat and Code Suggestions in supported IDEs.',
+      'When turned on, all billable users can access GitLab Duo Chat and Code Suggestions in Web and supported IDEs.',
     );
   });
 
   it('renders the checkbox with correct label', () => {
-    expect(findFormCheckbox().text()).toContain('Turn on IDE features');
+    expect(findFormCheckbox().text()).toContain('Turn on Web and IDE features');
   });
 
   it('sets initial checkbox state based on duoCoreFeaturesEnabled prop when unselected', () => {
@@ -63,6 +66,12 @@ describe('DuoCoreFeaturesForm', () => {
     expect(wrapper.findComponent(GlLink).props('href')).toBe(requirementsPath);
   });
 
+  it('renders the description', () => {
+    expect(wrapper.text()).toMatch(
+      'By turning this on, you accept the GitLab AI Functionality Terms unless your organization has a separate agreement with GitLab governing AI feature usage. Check the eligibility requirements',
+    );
+  });
+
   describe('on SaaS', () => {
     beforeEach(() => {
       wrapper = createComponent({ provide: { isSaaS: true } });
@@ -70,10 +79,6 @@ describe('DuoCoreFeaturesForm', () => {
 
     it('renders the namespace description', () => {
       expect(wrapper.text()).toMatch('This setting applies to the whole top-level group.');
-    });
-
-    it('renders the description', () => {
-      expect(wrapper.text()).toMatch('Subgroup and project access controls are coming soon.');
     });
   });
 
@@ -85,9 +90,38 @@ describe('DuoCoreFeaturesForm', () => {
     it('renders the instance description', () => {
       expect(wrapper.text()).toMatch('This setting applies to the whole instance.');
     });
+  });
 
-    it('renders the description', () => {
-      expect(wrapper.text()).toMatch('Group and project access controls are coming soon.');
+  it('does not render icon and tooltip initially', () => {
+    wrapper = createComponent();
+    expect(findButton().exists()).toBe(false);
+    expect(findIcon().exists()).toBe(false);
+  });
+
+  it('renders icon and tooltip after mounting', () => {
+    wrapper = createComponent({ props: { disabledCheckbox: true } });
+
+    expect(findButton().exists()).toBe(true);
+    expect(findIcon().exists()).toBe(true);
+  });
+
+  it('leaves the checkbox enabled', () => {
+    expect(findFormCheckbox().attributes('disabled')).not.toBeDefined();
+  });
+
+  describe('with Duo availability never on', () => {
+    it('disables the checkbox', () => {
+      wrapper = createComponent({ props: { disabledCheckbox: true } });
+
+      expect(findFormCheckbox().props('disabled')).toBeDefined();
     });
+  });
+
+  it('disables checkbox switching from enabled to disabled', async () => {
+    wrapper = createComponent({ props: { disabledCheckbox: false } });
+
+    await wrapper.setProps({ disabledCheckbox: true });
+
+    expect(findFormCheckbox().props('disabled')).toBeDefined();
   });
 });

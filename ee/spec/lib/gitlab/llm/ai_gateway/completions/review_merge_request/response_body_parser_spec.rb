@@ -13,7 +13,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
         let(:body) do
           <<~RESPONSE
           <review>
-          <comment file="example.rb" priority="3" old_line="1" new_line="2">
+          <comment file="example.rb" old_line="1" new_line="2">
           First line of comment
           Second line of comment
 
@@ -26,7 +26,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
         it 'returns the expected comment' do
           comment = parser.comments.sole
 
-          expect(comment.priority).to eq 3
           expect(comment.old_line).to eq 1
           expect(comment.new_line).to eq 2
           expect(comment.file).to eq "example.rb"
@@ -43,7 +42,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
         let(:body) do
           <<~RESPONSE
             <review>
-            <comment file="example.rb" priority="3" old_line="" new_line="2">
+            <comment file="example.rb" old_line="" new_line="2">
             Example comment
             </comment>
             </review>
@@ -53,7 +52,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
         it 'returns the expected comment' do
           comment = parser.comments.sole
 
-          expect(comment.priority).to be 3
           expect(comment.old_line).to be_nil
           expect(comment.new_line).to be 2
           expect(comment.file).to eq "example.rb"
@@ -67,7 +65,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
         let(:body) do
           <<~RESPONSE
             <review>
-            <comment file="example.rb" priority="3" old_line="1" new_line="">
+            <comment file="example.rb" old_line="1" new_line="">
             Example comment
             </comment>
             </review>
@@ -77,7 +75,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
         it 'returns the expected comment' do
           comment = parser.comments.sole
 
-          expect(comment.priority).to be 3
           expect(comment.old_line).to be 1
           expect(comment.new_line).to be_nil
           expect(comment.file).to eq "example.rb"
@@ -91,7 +88,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
         let(:body) do
           <<~RESPONSE
           <review>
-          <comment file="example.rb" priority="3" old_line="1" new_line="2">
+          <comment file="example.rb" old_line="1" new_line="2">
           First comment with suggestions
           <from>
               first offending line
@@ -121,7 +118,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
           let(:body) do
             <<~RESPONSE
             <review>
-            <comment file="example.rb" priority="3" old_line="1" new_line="2">
+            <comment file="example.rb" old_line="1" new_line="2">
             First comment with suggestions
             <from>    first offending line</from>
             <to>    first improved line</to>
@@ -148,7 +145,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
           let(:body) do
             <<~RESPONSE
             <review>
-            <comment file="example.rb" priority="3" old_line="1" new_line="2">
+            <comment file="example.rb" old_line="1" new_line="2">
             First comment with a suggestion
             <from>
                 first offending line
@@ -187,7 +184,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
           let(:body) do
             <<~RESPONSE
             <review>
-            <comment file="example.rb" priority="3" old_line="1" new_line="2">
+            <comment file="example.rb" old_line="1" new_line="2">
             First comment with a suggestion
             <from>
                 first offending line
@@ -196,7 +193,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
                 first improved line
             </to>
             </comment>
-            <comment file="other.rb" priority="2" old_line="" new_line="5">
+            <comment file="other.rb" old_line="" new_line="5">
             Second comment with a suggestion
             <from>
                 first offending line
@@ -217,7 +214,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
             expect(parser.comments.count).to eq 2
 
             first_comment = parser.comments[0]
-            expect(first_comment.priority).to eq 3
             expect(first_comment.old_line).to eq 1
             expect(first_comment.new_line).to eq 2
             expect(first_comment.file).to eq "example.rb"
@@ -229,7 +225,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
             NOTE_CONTENT
 
             second_comment = parser.comments[1]
-            expect(second_comment.priority).to be 2
             expect(second_comment.old_line).to be_nil
             expect(second_comment.new_line).to be 5
             expect(second_comment.file).to eq "other.rb"
@@ -249,7 +244,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
           let(:body) do
             <<~RESPONSE
             <review>
-            <comment file="example.rb" priority="3" old_line="1" new_line="2">
+            <comment file="example.rb" old_line="1" new_line="2">
             First comment with a suggestion
             <from>
                 first offending line
@@ -298,7 +293,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
           let(:body) do
             <<~RESPONSE
               <review>
-              <comment file="example.rb" priority="3" old_line="" new_line="2">
+              <comment file="example.rb" old_line="" new_line="2">
               <from>
                   <div>first offending line</div>
                     <p>second offending line</p>
@@ -328,7 +323,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
           let(:body) do
             <<~RESPONSE
               <review>
-              <comment file="example.rb" priority="3" old_line="" new_line="2">
+              <comment file="example.rb" old_line="" new_line="2">
               <from>
                   <from>first offending line</from>
                   <to>second offending line</to>
@@ -358,7 +353,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
           let(:body) do
             <<~RESPONSE
               <review>
-              <comment file="example.rb" priority="3" old_line="1" new_line="2">
+              <comment file="example.rb" old_line="1" new_line="2">
               Some comment including a <from> tag
               <from>
                   <from>
@@ -393,7 +388,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
           let(:body) do
             <<~RESPONSE
             <review>
-            <comment file="example.rb" priority="3" old_line="1" new_line="2">
+            <comment file="example.rb" old_line="1" new_line="2">
             First comment with suggestions
             <from>
               a && b
@@ -422,7 +417,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
           let(:body) do
             <<~RESPONSE
             <review>
-            <comment file="example.rb" priority="3" old_line="1" new_line="2">
+            <comment file="example.rb" old_line="1" new_line="2">
             Please remove extra lines
             <from>
 
@@ -453,7 +448,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
           let(:body) do
             <<~RESPONSE
               <review>
-              <comment file="example.rb" priority="3" old_line="" new_line="2">
+              <comment file="example.rb" old_line="" new_line="2">
               First comment with suggestions
               <to>
                   something random
@@ -483,7 +478,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
               Let me explain how awesome this review is.
 
               <review>
-              <comment file="example.rb" priority="3" old_line="" new_line="2">
+              <comment file="example.rb" old_line="" new_line="2">
               Example comment
               </comment>
               </review>
@@ -497,114 +492,6 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
               Example comment
             NOTE_CONTENT
           end
-        end
-      end
-
-      context 'when review has a description' do
-        let(:body) do
-          <<~RESPONSE
-          <review>
-          The changes in this MR update the security e2e test metadata by:
-
-          1. Renaming the test category from "Govern" to "Software Supply Chain Security" across multiple test files
-
-          <comment file="example.rb" priority="3" old_line="1" new_line="2">
-          First comment with suggestions
-          <from>
-              first offending line
-          </from>
-          <to>
-              first improved line
-          </to>
-          Some more comments
-          </comment>
-          </review>
-          RESPONSE
-        end
-
-        it 'returns the expected review description' do
-          review_description = parser.review_description
-          expect(review_description).to eq <<~REVIEW_DESCRIPTION.chomp
-          The changes in this MR update the security e2e test metadata by:
-
-          1. Renaming the test category from "Govern" to "Software Supply Chain Security" across multiple test files
-          REVIEW_DESCRIPTION
-        end
-      end
-
-      context 'when review is in a single line' do
-        let(:body) do
-          <<~RESPONSE
-          <review>Some text</review>
-          RESPONSE
-        end
-
-        it 'returns the expected review description' do
-          review_description = parser.review_description
-          expect(review_description).to eq "Some text"
-        end
-      end
-
-      context 'when review does not have content' do
-        let(:body) do
-          <<~RESPONSE
-          <review>
-          </review>
-          RESPONSE
-        end
-
-        it 'returns the expected review description' do
-          review_description = parser.review_description
-          expect(review_description).to be_nil
-        end
-      end
-
-      context 'when response does not have review tag' do
-        let(:body) do
-          <<~RESPONSE
-          RESPONSE
-        end
-
-        it 'returns the expected review description' do
-          review_description = parser.review_description
-          expect(review_description).to be_nil
-        end
-      end
-
-      context 'when response have content outside of review tag' do
-        let(:body) do
-          <<~RESPONSE
-          this is text without <review> tag
-          RESPONSE
-        end
-
-        it 'returns the expected review description' do
-          review_description = parser.review_description
-          expect(review_description).to be_nil
-        end
-      end
-
-      context 'when review does not have a description' do
-        let(:body) do
-          <<~RESPONSE
-          <review>
-          <comment file="example.rb" priority="3" old_line="1" new_line="2">
-          First comment with suggestions
-          <from>
-              first offending line
-          </from>
-          <to>
-              first improved line
-          </to>
-          Some more comments
-          </comment>
-          </review>
-          RESPONSE
-        end
-
-        it 'returns the expected review description' do
-          review_description = parser.review_description
-          expect(review_description).to be_nil
         end
       end
     end
@@ -657,27 +544,11 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
       end
     end
 
-    context 'when priority attribute is missing' do
-      let(:body) do
-        <<~RESPONSE
-          <review>
-          <comment file="example.rb" old_line="1" new_line="2">
-          Example comment
-          </comment>
-          </review>
-        RESPONSE
-      end
-
-      it 'returns expected output' do
-        expect(parser.comments).to be_empty
-      end
-    end
-
     context 'when line attributes are missing' do
       let(:body) do
         <<~RESPONSE
           <review>
-          <comment file="example.rb" old_line="1">
+          <comment file="example.rb">
           Example comment
           </comment>
           </review>
@@ -693,7 +564,7 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
       let(:body) do
         <<~RESPONSE
           <review>
-          <comment priority="3" old_line="1" new_line="2">
+          <comment old_line="1" new_line="2">
           Example comment
           </comment>
           </review>
@@ -701,6 +572,112 @@ RSpec.describe Gitlab::Llm::AiGateway::Completions::ReviewMergeRequest::Response
       end
 
       it 'returns expected output' do
+        expect(parser.comments).to be_empty
+      end
+    end
+
+    context 'when response contains thinking steps with review tags' do
+      let(:body) do
+        <<~RESPONSE
+        <step1>
+        Understanding the context: This code uses <review>example content</review> for parsing.
+        </step1>
+
+        <step2>
+        The regex pattern %r{^<review>(.+)</review>$}m is used to extract review content.
+        </step2>
+
+        <review>
+        <comment file="example.rb" old_line="1" new_line="2">
+        Actual review comment
+        </comment>
+        </review>
+        RESPONSE
+      end
+
+      it 'only parses the final review section, ignoring examples in thinking steps' do
+        expect(parser.comments.count).to eq 1
+        comment = parser.comments.sole
+        expect(comment.content.strip).to eq "Actual review comment"
+        expect(comment.file).to eq "example.rb"
+      end
+    end
+
+    context 'when response has multiple review sections' do
+      let(:body) do
+        <<~RESPONSE
+        Here's an example of a review: <review>example review content</review>
+
+        And here's the actual review:
+        <review>
+        <comment file="test.rb" old_line="5" new_line="10">
+        Real comment here
+        </comment>
+        </review>
+        RESPONSE
+      end
+
+      it 'extracts comments only from the last review section' do
+        expect(parser.comments.count).to eq 1
+        comment = parser.comments.sole
+        expect(comment.content.strip).to eq "Real comment here"
+        expect(comment.file).to eq "test.rb"
+      end
+    end
+
+    context 'when thinking steps contain comment examples' do
+      let(:body) do
+        <<~RESPONSE
+        <step1>
+        The test shows: <comment file="example.rb" old_line="1" new_line="2">example comment</comment>
+        </step1>
+
+        <review>
+        <comment file="real.rb" old_line="3" new_line="4">
+        This is the actual comment
+        </comment>
+        </review>
+        RESPONSE
+      end
+
+      it 'only parses comments from the actual review section' do
+        expect(parser.comments.count).to eq 1
+        comment = parser.comments.sole
+        expect(comment.file).to eq "real.rb"
+        expect(comment.content.strip).to eq "This is the actual comment"
+        expect(comment.old_line).to eq 3
+        expect(comment.new_line).to eq 4
+      end
+    end
+
+    context 'when response has no review tags' do
+      let(:body) do
+        <<~RESPONSE
+        <step1>
+        Some analysis here
+        </step1>
+
+        No review section present.
+        RESPONSE
+      end
+
+      it 'returns empty array for comments' do
+        expect(parser.comments).to be_empty
+      end
+    end
+
+    context 'when response has empty review section after thinking steps' do
+      let(:body) do
+        <<~RESPONSE
+        <step1>
+        Analyzing the code: <review>example analysis</review>
+        </step1>
+
+        <review></review>
+        RESPONSE
+      end
+
+      it 'correctly identifies the empty review section' do
         expect(parser.comments).to be_empty
       end
     end

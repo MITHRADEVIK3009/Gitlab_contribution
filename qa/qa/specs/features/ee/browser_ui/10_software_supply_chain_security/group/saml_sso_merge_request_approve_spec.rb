@@ -2,7 +2,7 @@
 
 module QA
   RSpec.describe 'Software Supply Chain Security', :skip_live_env, :orchestrated, :group_saml,
-    product_group: :compliance do
+    feature_category: :compliance_management do
     include Runtime::Fixtures
 
     # The core feature is tested in ee/spec/features/merge_request/user_approves_with_password_spec.rb
@@ -54,7 +54,10 @@ module QA
       end
 
       it 'can be approved when requiring a password',
-        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/440729' do
+        testcase: 'https://gitlab.com/gitlab-org/gitlab/-/quality/test_cases/440729', quarantine: {
+          issue: 'https://gitlab.com/gitlab-org/gitlab/-/issues/562556',
+          type: :investigating
+        } do
         merge_request.visit!
         expect(page).to have_text("Approve with SAML", wait: 10)
 

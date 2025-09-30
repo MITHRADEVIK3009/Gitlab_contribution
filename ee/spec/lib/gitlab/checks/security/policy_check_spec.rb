@@ -101,5 +101,54 @@ RSpec.describe Gitlab::Checks::Security::PolicyCheck, '#validate!', feature_cate
         expect { policy_check! }.not_to raise_error
       end
     end
+
+    context 'with bypass_settings' do
+      let_it_be(:user) { create(:user, :project_bot) }
+      let_it_be(:personal_access_token) { create(:personal_access_token, user: user) }
+
+      context 'when policies_bypass_applied? allows bypass with access token' do
+        before do
+          create(:security_policy, linked_projects: [project], bypass_access_token_ids: [personal_access_token.id])
+        end
+
+        it 'does not raise' do
+          expect { policy_check! }.not_to raise_error
+        end
+      end
+
+      context 'when policies_bypass_applied? does not allow bypass with access token' do
+        before do
+          # Create a policy with a different access token, so the current token is not allowed
+          another_token = create(:personal_access_token)
+          create(:security_policy, linked_projects: [project], bypass_access_token_ids: [another_token.id])
+        end
+
+        it 'raises error' do
+          expect { policy_check! }.to raise_error(
+            Gitlab::GitAccess::ForbiddenError, described_class::FORCE_PUSH_ERROR_MESSAGE
+          )
+        end
+      end
+
+      context 'when bypass is allowed but no bypass_reason is provided' do
+        let_it_be(:regular_user) { create(:user) }
+        let_it_be(:user_access) { Gitlab::UserAccess.new(regular_user, container: project) }
+
+        before do
+          # Create a policy that allows user bypass but requires a reason
+          create(:security_policy, linked_projects: [project], content: {
+            bypass_settings: {
+              users: [{ id: regular_user.id }]
+            }
+          })
+        end
+
+        it 'raises bypass reason error' do
+          expect { policy_check! }.to raise_error(
+            Gitlab::GitAccess::ForbiddenError, described_class::BYPASS_REASON_ERROR_MESSAGE
+          )
+        end
+      end
+    end
   end
 end

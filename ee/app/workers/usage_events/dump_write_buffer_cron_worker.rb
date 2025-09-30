@@ -13,42 +13,21 @@ module UsageEvents
     MAX_RUNTIME = 200.seconds
     BATCH_SIZE = 1000
 
-    MODELS = [Ai::DuoChatEvent, Ai::CodeSuggestionEvent, Ai::TroubleshootJobEvent, Ai::UsageEvent].freeze
-
-    def perform
-      total_inserted_rows = 0
-
-      @current_model = MODELS.first
-      current_model_index = 0
-
-      status = loop_with_runtime_limit(MAX_RUNTIME) do
-        inserted_rows = process_next_batch
-        if inserted_rows == 0
-          break :processed if current_model == MODELS.last
-
-          current_model_index += 1
-          @current_model = MODELS[current_model_index]
-        end
-
-        total_inserted_rows += inserted_rows
-      end
-
-      log_extra_metadata_on_done(:result, {
-        status: status,
-        inserted_rows: total_inserted_rows
-      })
+    def initialize(*)
+      super
+      @model = Ai::UsageEvent
+      @upsert_options = { unique_by: %i[namespace_id user_id event timestamp] }
     end
 
     private
 
-    def next_batch
-      Ai::UsageEventWriteBuffer.pop(current_model.name, BATCH_SIZE)
-    end
+    def prepare_attributes(valid_objects)
+      attributes = super
 
-    def upsert_options
-      {
-        unique_by: %i[id timestamp]
-      }
+      uniq_tuple = upsert_options[:unique_by].map(&:to_s)
+
+      # Deduplicate rows with the same uniqueness tuple.
+      attributes.group_by { |attr| attr.slice(*uniq_tuple) }.values.map(&:first)
     end
   end
 end

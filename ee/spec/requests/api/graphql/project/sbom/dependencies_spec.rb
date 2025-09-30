@@ -23,6 +23,11 @@ RSpec.describe 'Query.project(fullPath).dependencies', feature_category: :depend
         blobPath
         path
       }
+      licenses {
+        name
+        spdxIdentifier
+        url
+      }
     FIELDS
   end
 
@@ -59,13 +64,20 @@ RSpec.describe 'Query.project(fullPath).dependencies', feature_category: :depend
         'version' => occurrence.version,
         'componentVersion' => {
           'id' => occurrence.component_version.to_gid.to_s,
-          'version' => occurrence.version
+          'version' => occurrence.component_version.version
         },
         'packager' => package_manager_enum(occurrence.packager),
         'location' => {
           'blobPath' => "/#{project.full_path}/-/blob/#{occurrence.commit_sha}/#{occurrence.source.input_file_path}",
           'path' => occurrence.source.input_file_path
-        }
+        },
+        'licenses' => occurrence.licenses.map do |license|
+          {
+            'name' => license['name'],
+            'spdxIdentifier' => license['spdx_identifier'],
+            'url' => license['url']
+          }
+        end
       }
     end
 
@@ -89,13 +101,20 @@ RSpec.describe 'Query.project(fullPath).dependencies', feature_category: :depend
           'version' => occurrence.version,
           'componentVersion' => {
             'id' => occurrence.component_version.to_gid.to_s,
-            'version' => occurrence.version
+            'version' => occurrence.component_version.version
           },
           'packager' => nil,
           'location' => {
             'blobPath' => nil,
             'path' => nil
-          }
+          },
+          'licenses' => occurrence.licenses.map do |license|
+            {
+              'name' => license['name'],
+              'spdxIdentifier' => license['spdx_identifier'],
+              'url' => license['url']
+            }
+          end
         }
       end
 
@@ -120,11 +139,50 @@ RSpec.describe 'Query.project(fullPath).dependencies', feature_category: :depend
           'location' => {
             'blobPath' => "/#{project.full_path}/-/blob/#{occurrence.commit_sha}/#{occurrence.source.input_file_path}",
             'path' => occurrence.source.input_file_path
-          }
+          },
+          'licenses' => occurrence.licenses.map do |license|
+            {
+              'name' => license['name'],
+              'spdxIdentifier' => license['spdx_identifier'],
+              'url' => license['url']
+            }
+          end
         }
       end
 
       expect(actual).to match_array(expected)
+    end
+  end
+
+  describe "hasDependencyPaths field" do
+    let_it_be(:fields) do
+      <<~FIELDS
+        hasDependencyPaths
+      FIELDS
+    end
+
+    it 'avoids N+1 database queries' do
+      parent = occurrences.first
+
+      # create 1 occurrence and 1 graph path
+      occ = create(:sbom_occurrence, project: project)
+      create(:sbom_graph_path, descendant: occ, ancestor: parent, project: project)
+
+      # capture control query count the current set of occurrences
+      post_graphql(query, current_user: current_user, variables: variables)
+      control_count = ActiveRecord::QueryRecorder.new do
+        post_graphql(query, current_user: current_user, variables: variables)
+      end.count
+
+      # create multiple occurrences
+      occurrence_list = create_list(:sbom_occurrence, 5, project: project)
+      occurrence_list.each do |occ|
+        create(:sbom_graph_path, descendant: occ, ancestor: parent, project: project)
+      end
+
+      expect do
+        post_graphql(query, current_user: current_user, variables: variables)
+      end.not_to exceed_query_limit(control_count)
     end
   end
 

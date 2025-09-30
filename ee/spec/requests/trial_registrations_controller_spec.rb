@@ -2,8 +2,9 @@
 
 require 'spec_helper'
 
-RSpec.describe TrialRegistrationsController, :with_current_organization, feature_category: :onboarding do
+RSpec.describe TrialRegistrationsController, :with_trial_types, :with_current_organization, feature_category: :onboarding do
   include FullNameHelper
+  include IdentityVerificationHelpers
 
   let(:onboarding_enabled?) { true }
 
@@ -119,6 +120,21 @@ RSpec.describe TrialRegistrationsController, :with_current_organization, feature
         expect(created_user.onboarding_status_glm_content).to eq('_glm_content_')
         expect(created_user.onboarding_status_glm_source).to eq('_glm_source_')
       end
+
+      context 'when lightweight_trial_registration_redesign experiment' do
+        before do
+          stub_experiments(lightweight_trial_registration_redesign: :candidate)
+        end
+
+        it 'is candidate redirects to trial welcome path' do
+          post_create
+
+          expect(response).to redirect_to(new_users_sign_up_trial_welcome_path)
+
+          created_user = User.find_by_email(new_user_email)
+          expect(created_user.onboarding_status_step_url).to eq(new_users_sign_up_trial_welcome_path)
+        end
+      end
     end
 
     context 'when the saas feature onboarding is not available' do
@@ -230,6 +246,79 @@ RSpec.describe TrialRegistrationsController, :with_current_organization, feature
             label: 'failed_creating_user'
           )
         end
+      end
+    end
+
+    context 'with experiment lightweight_trial_registration_redesign' do
+      let(:username) { 'test_username' }
+      let(:user_params) { super().merge(username: username) }
+
+      before do
+        stub_experiments(lightweight_trial_registration_redesign: :candidate)
+      end
+
+      it 'sets name to username when in candidate group' do
+        expect_successful_post_create
+
+        created_user = User.find_by_email(user_params[:email])
+        expect(created_user.name).to eq(username)
+      end
+
+      context 'when in control group' do
+        before do
+          stub_experiments(lightweight_trial_registration_redesign: :control)
+        end
+
+        it 'sets name from first and last name' do
+          expect_successful_post_create
+
+          created_user = User.find_by_email(user_params[:email])
+          expect(created_user.name).to eq(full_name(user_params[:first_name], user_params[:last_name]))
+        end
+      end
+    end
+
+    context 'with tracking' do
+      let(:experiment) { instance_double(ApplicationExperiment) }
+
+      before do
+        allow_next_instance_of(described_class) do |controller|
+          # pre login
+          allow(controller).to receive(:experiment).with(:lightweight_trial_registration_redesign,
+            actor: nil).and_return(experiment)
+          # post login
+          allow(controller).to receive(:experiment).with(:lightweight_trial_registration_redesign,
+            actor: instance_of(User)).and_return(experiment)
+          allow(controller).to receive(:experiment).with(:premium_trial_positioning,
+            actor: instance_of(User)).and_call_original
+        end
+        allow(experiment).to receive(:run)
+      end
+
+      it 'tracks experiment registration completion' do
+        expect(experiment).to receive(:track).with(:completed_trial_registration_form)
+
+        post_create
+      end
+    end
+
+    context 'with premium_trial_positioning experiment' do
+      before do
+        stub_experiments(premium_trial_positioning: :control)
+      end
+
+      it 'calls the premium trial positioning experiment with the created user' do
+        expect_next_instance_of(described_class) do |instance|
+          allow(instance).to receive(:experiment)
+            .with(:lightweight_trial_registration_redesign, anything)
+            .and_call_original
+
+          expect(instance).to receive(:experiment)
+            .with(:premium_trial_positioning, actor: instance_of(User))
+            .and_call_original
+        end
+
+        expect_successful_post_create
       end
     end
   end

@@ -1,6 +1,6 @@
 <script>
 import { GlLoadingIcon } from '@gitlab/ui';
-import { GlColumnChart, GlChartLegend } from '@gitlab/ui/dist/charts';
+import { GlColumnChart, GlChartLegend } from '@gitlab/ui/src/charts';
 import { engineeringNotation, sum, average } from '@gitlab/ui/src/utils/number_utils';
 // eslint-disable-next-line no-restricted-imports
 import { mapGetters, mapActions, mapState } from 'vuex';

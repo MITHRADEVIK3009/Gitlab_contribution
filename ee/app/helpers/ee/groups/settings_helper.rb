@@ -22,9 +22,8 @@ module EE
       end
 
       def show_group_ai_settings_general?
-        GitlabSubscriptions::Trials::DuoProOrDuoEnterprise.any_add_on_purchased_or_trial?(@group.root_ancestor)
+        GitlabSubscriptions::Duo.duo_settings_available?(@group.root_ancestor)
       end
-      alias_method :should_show_duo_availability_general_settings?, :show_group_ai_settings_general?
 
       def show_group_ai_settings_page?
         @group.licensed_ai_features_available? && show_gitlab_duo_settings_app?(@group)
@@ -51,10 +50,13 @@ module EE
       end
 
       def group_ai_settings_helper_data
-        cascading_settings_data = cascading_namespace_settings_tooltip_data(:duo_features_enabled, @group, method(:edit_group_path))[:tooltip_data]
+        duo_availability_cascading_settings = cascading_namespace_settings_tooltip_data(:duo_features_enabled, @group, method(:edit_group_path))[:tooltip_data]
+        duo_remote_flows_cascading_settings = cascading_namespace_settings_tooltip_data(:duo_remote_flows_enabled, @group, method(:edit_group_path))[:tooltip_data]
+
         {
-          cascading_settings_data: cascading_settings_data,
+          duo_availability_cascading_settings: duo_availability_cascading_settings,
           duo_availability: @group.namespace_settings.duo_availability.to_s,
+          duo_remote_flows_cascading_settings: duo_remote_flows_cascading_settings,
           are_duo_settings_locked: @group.namespace_settings.duo_features_enabled_locked?.to_s,
           experiment_features_enabled: @group.namespace_settings.experiment_features_enabled.to_s,
           duo_core_features_enabled: @group.namespace_settings.duo_core_features_enabled.to_s,
@@ -64,15 +66,11 @@ module EE
           show_early_access_banner: show_early_access_program_banner?.to_s,
           early_access_path: group_early_access_opt_in_path(@group),
           update_id: @group.id,
-          duo_pro_or_duo_enterprise_tier: active_group_duo_pro_or_duo_enterprise_tier,
-          should_show_duo_availability: should_show_duo_availability_general_settings?.to_s,
-          duo_workflow_available: duo_workflow_available.to_s,
-          duo_workflow_mcp_enabled: @group.duo_workflow_mcp_enabled.to_s
+          duo_workflow_available: (@group.root? && current_user.can?(:admin_duo_workflow, @group)).to_s,
+          duo_workflow_mcp_enabled: @group.duo_workflow_mcp_enabled.to_s,
+          duo_remote_flows_availability: @group.namespace_settings.duo_remote_flows_availability.to_s,
+          is_saas: saas?.to_s
         }
-      end
-
-      def duo_workflow_available
-        ::Feature.enabled?(:duo_workflow_mcp_support, current_user) && current_user.can?(:admin_duo_workflow, @group)
       end
 
       def group_amazon_q_settings_view_model_data
@@ -81,7 +79,7 @@ module EE
           init_availability: @group.namespace_settings.duo_availability.to_s,
           init_auto_review_enabled: @group.amazon_q_integration&.auto_review_enabled.present?,
           are_duo_settings_locked: @group.namespace_settings.duo_features_enabled_locked?,
-          cascading_settings_data: cascading_namespace_settings_tooltip_raw_data(:duo_features_enabled, @group, method(:edit_group_path))
+          duo_availability_cascading_settings: cascading_namespace_settings_tooltip_raw_data(:duo_features_enabled, @group, method(:edit_group_path))
         }
       end
 
@@ -95,11 +93,8 @@ module EE
 
       private
 
-      def active_group_duo_pro_or_duo_enterprise_tier
-        add_on_purchase = GitlabSubscriptions::Trials::DuoProOrDuoEnterprise.any_add_on_purchase(@group.root_ancestor)
-        return unless add_on_purchase
-
-        add_on_purchase.add_on.name.upcase
+      def saas?
+        ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
       end
 
       def saas_user_caps_i18n_string(group)

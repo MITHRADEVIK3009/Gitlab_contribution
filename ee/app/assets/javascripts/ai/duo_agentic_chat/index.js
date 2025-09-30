@@ -1,15 +1,27 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
+import VueRouter from 'vue-router';
 import createDefaultClient from '~/lib/graphql';
-import { duoChatGlobalState } from '~/super_sidebar/constants';
+import { parseBoolean } from '~/lib/utils/common_utils';
+import { activeWorkItemIds } from '~/work_items/utils';
 import store from '../tanuki_bot/store';
-import DuoAgenticChatApp from './components/app.vue';
+import routes from './routes';
+import DuoAgenticLayoutApp from './components/app.vue';
 
 Vue.use(VueApollo);
 
 const apolloProvider = new VueApollo({
   defaultClient: createDefaultClient(),
 });
+
+export const createRouter = () => {
+  const router = new VueRouter({
+    routes,
+    mode: 'abstract',
+  });
+
+  return router;
+};
 
 export const initDuoAgenticChat = () => {
   const el = document.getElementById('js-duo-agentic-chat-app');
@@ -18,25 +30,36 @@ export const initDuoAgenticChat = () => {
     return false;
   }
 
-  const toggleEls = document.querySelectorAll('.js-duo-agentic-chat-toggle');
-  if (toggleEls.length) {
-    toggleEls.forEach((toggleEl) => {
-      toggleEl.addEventListener('click', () => {
-        duoChatGlobalState.isAgenticChatShown = !duoChatGlobalState.isAgenticChatShown;
-      });
-    });
-  }
+  Vue.use(VueRouter);
 
-  const { projectId } = el.dataset;
+  const {
+    projectId,
+    namespaceId,
+    rootNamespaceId,
+    resourceId,
+    metadata,
+    userModelSelectionEnabled,
+  } = el.dataset;
 
   return new Vue({
     el,
     store: store(),
+    router: createRouter(),
+    provide: {
+      isSidePanelView: true,
+      isFlyout: true,
+    },
     apolloProvider,
     render(createElement) {
-      return createElement(DuoAgenticChatApp, {
+      const latestActiveWorkItemId = activeWorkItemIds.value[activeWorkItemIds.value.length - 1];
+      return createElement(DuoAgenticLayoutApp, {
         props: {
           projectId,
+          namespaceId,
+          rootNamespaceId,
+          resourceId: latestActiveWorkItemId ?? resourceId,
+          metadata,
+          userModelSelectionEnabled: parseBoolean(userModelSelectionEnabled),
         },
       });
     },

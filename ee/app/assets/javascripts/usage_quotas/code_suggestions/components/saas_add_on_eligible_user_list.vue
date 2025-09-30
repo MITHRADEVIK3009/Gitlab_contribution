@@ -46,7 +46,7 @@ export default {
       type: String,
       required: true,
     },
-    duoTier: {
+    activeDuoTier: {
       type: String,
       required: true,
       validator: (val) => DUO_IDENTIFIERS.includes(val),
@@ -109,7 +109,6 @@ export default {
   },
   computed: {
     filterTokens() {
-      if (!this.isFilteringEnabled) return [];
       return [
         {
           options: [
@@ -125,17 +124,13 @@ export default {
         },
       ];
     },
-    isFilteringEnabled() {
-      return this.glFeatures.enableAddOnUsersFiltering;
-    },
     sortOptions() {
-      if (!this.isFilteringEnabled) return [];
       return SORT_OPTIONS;
     },
     addOnEligibleUsersQueryVariables() {
       return {
         fullPath: this.fullPath,
-        addOnType: this.duoTier,
+        addOnType: this.activeDuoTier,
         addOnPurchaseIds: [this.addOnPurchaseId],
         sort: this.sort,
         ...this.filterOptions,
@@ -224,7 +219,7 @@ export default {
     :page-info="pageInfo"
     :page-size="pageSize"
     :search="filterOptions.search"
-    :duo-tier="duoTier"
+    :active-duo-tier="activeDuoTier"
     :hide-add-button-seat-on-error-message="hideAddButtonSeatOnErrorMessage"
     @next="handleNext"
     @prev="handlePrev"
@@ -258,7 +253,7 @@ export default {
             :sub-label="item.usernameWithHandle"
           >
             <template #meta>
-              <gl-badge v-if="userMembershipType(item)" variant="muted">
+              <gl-badge v-if="userMembershipType(item)" variant="neutral">
                 {{ userMembershipType(item) }}
               </gl-badge>
             </template>

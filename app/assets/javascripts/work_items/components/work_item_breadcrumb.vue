@@ -52,8 +52,8 @@ export default {
     issueAsWorkItem() {
       return (
         !this.isGroup &&
-        (this.glFeatures.workItemViewForIssues || gon.current_user_use_work_items_view) &&
-        this.glFeatures.workItemsAlpha
+        this.glFeatures.workItemViewForIssues &&
+        this.glFeatures.workItemsProjectIssuesList
       );
     },
     crumbs() {

@@ -62,7 +62,9 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
         weight: object.weight,
         milestone_start_date: object.milestone&.start_date,
         milestone_due_date: object.milestone&.due_date,
-        label_names: object.label_names
+        milestone_state: object.milestone&.state,
+        label_names: object.label_names,
+        closed_at: object.closed_at
       }
     end
 
@@ -98,58 +100,28 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
         )
       end
 
-      context 'with running migrations' do
-        context 'when add_work_item_milestone_data migration has finished' do
-          context 'when add_extra_fields_to_work_items migration has finished' do
-            context 'when milestone is present' do
-              it 'serializes work_item as a hash' do
-                expect(indexed_json).to match(expected_hash)
-              end
-            end
+      it 'serializes work_item as a hash' do
+        expect(indexed_json).to match(expected_hash)
+      end
 
-            context 'when milestone is missing' do
-              let_it_be(:work_item_without_milestone) do
-                create(:work_item, :opened, labels: [label], namespace: group, health_status: :on_track,
-                  weight: 3)
-              end
-
-              let(:object) { work_item_without_milestone }
-
-              it 'serializes work_item as a hash without milestone references' do
-                expect(indexed_json).to match(expected_hash.except(
-                  :milestone_title, :milestone_id, :milestone_due_date, :milestone_start_date
-                ))
-              end
-            end
-
-            context 'when work_item is closed' do
-              let_it_be(:closed_work_item) do
-                create(:work_item, :closed, labels: [label], namespace: group, milestone: work_item.milestone,
-                  health_status: :on_track, weight: 3)
-              end
-
-              let(:object) { closed_work_item }
-
-              it 'serializes work_item as a hash with closed_at field' do
-                expect(indexed_json).to match(expected_hash.merge!(closed_at: closed_work_item.closed_at))
-              end
-            end
-          end
+      context 'when add_extra_fields_to_work_items migration is not finished' do
+        before do
+          set_elasticsearch_migration_to(:add_extra_fields_to_work_items, including: false)
         end
 
-        context 'when add_work_item_milestone_data migration has NOT finished' do
-          before do
-            set_elasticsearch_migration_to(:add_work_item_milestone_data, including: false)
-          end
+        it 'does not contain the gated fields' do
+          expect(indexed_json.keys).not_to include('milestone_start_date', 'milestone_due_date', 'closed_at',
+            'weight', 'health_status', 'label_names')
+        end
+      end
 
-          context 'when add_extra_fields_to_work_items migration has NOT finished' do
-            it 'serializes work_item as a hash without all new fields' do
-              expect(indexed_json).to match(expected_hash.except(
-                :milestone_id, :milestone_title, :milestone_due_date, :milestone_start_date,
-                :closed_at, :weight, :health_status, :label_names
-              ))
-            end
-          end
+      context 'when index_work_items_milestone_state migration is not finished' do
+        before do
+          set_elasticsearch_migration_to(:index_work_items_milestone_state, including: false)
+        end
+
+        it 'does not contain the milestone_state field' do
+          expect(indexed_json.keys).not_to include('milestone_state')
         end
       end
     end
@@ -168,6 +140,27 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
 
       it 'serializes work_item as a hash' do
         expect(indexed_json).to match(expected_hash)
+      end
+
+      context 'when add_extra_fields_to_work_items migration is not finished' do
+        before do
+          set_elasticsearch_migration_to(:add_extra_fields_to_work_items, including: false)
+        end
+
+        it 'does not contain the gated fields' do
+          expect(indexed_json.keys).not_to include('milestone_start_date', 'milestone_due_date', 'closed_at',
+            'weight', 'health_status', 'label_names')
+        end
+      end
+
+      context 'when index_work_items_milestone_state migration is not finished' do
+        before do
+          set_elasticsearch_migration_to(:index_work_items_milestone_state, including: false)
+        end
+
+        it 'does not contain the milestone_state field' do
+          expect(indexed_json.keys).not_to include('milestone_state')
+        end
       end
     end
   end
@@ -206,6 +199,13 @@ RSpec.describe ::Search::Elastic::References::WorkItem, :elastic_helpers, featur
 
     it 'returns correct environment based index name from instance method' do
       expect(described_class.new(work_item.id, work_item.es_parent).index_name).to eq('gitlab-test-work_items')
+    end
+
+    it 'uses custom elasticsearch_prefix setting' do
+      allow(Gitlab::CurrentSettings).to receive(:elasticsearch_prefix).and_return('custom-prefix')
+
+      expect(described_class.index).to eq('custom-prefix-test-work_items')
+      expect(described_class.new(work_item.id, work_item.es_parent).index_name).to eq('custom-prefix-test-work_items')
     end
   end
 

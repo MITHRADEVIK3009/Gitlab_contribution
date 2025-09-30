@@ -12,7 +12,8 @@ RSpec.describe CodeSuggestions::Tasks::Base, feature_category: :code_suggestions
         def model_details
           @model_details ||= CodeSuggestions::ModelDetails::Base.new(
             current_user: current_user,
-            feature_setting_name: :code_generations
+            feature_setting_name: :code_generations,
+            unit_primitive_name: :generate_code
           )
         end
       end
@@ -55,6 +56,42 @@ RSpec.describe CodeSuggestions::Tasks::Base, feature_category: :code_suggestions
 
         it 'returns the expected result' do
           expect(feature_disabled?).to eq(expected_result)
+        end
+      end
+    end
+  end
+
+  describe '#vendored?' do
+    subject(:vendored?) { klass.new(current_user: user).vendored? }
+
+    before do
+      stub_saas_features(gitlab_com_subscriptions: true)
+    end
+
+    it 'returns false' do
+      expect(vendored?).to eq(false)
+    end
+
+    context 'when the feature is self-hosted' do
+      include RSpec::Parameterized::TableSyntax
+
+      before do
+        stub_saas_features(gitlab_com_subscriptions: false)
+      end
+
+      where(:provider, :expected_result) do
+        [
+          [:self_hosted, false],
+          [:vendored, true],
+          [:disabled, false]
+        ]
+      end
+
+      with_them do
+        let!(:feature_setting) { create(:ai_feature_setting, provider: provider) }
+
+        it 'returns the expected result' do
+          expect(vendored?).to eq(expected_result)
         end
       end
     end

@@ -2,6 +2,9 @@
 
 module Ai
   class FeatureSetting < ApplicationRecord
+    include ::Ai::FeatureConfigurable
+    include ::Ai::ModelSelection::Concerns::GitlabDefaultModelParams
+
     self.table_name = "ai_feature_settings"
 
     STABLE_FEATURES = {
@@ -11,7 +14,8 @@ module Ai
       duo_chat_explain_code: 3,
       duo_chat_write_tests: 4,
       duo_chat_refactor_code: 5,
-      duo_chat_fix_code: 6
+      duo_chat_fix_code: 6,
+      review_merge_request: 15
     }.freeze
 
     FLAGGED_FEATURES = {
@@ -22,22 +26,15 @@ module Ai
       resolve_vulnerability: 11,
       summarize_review: 12,
       glab_ask_git_command: 13,
-      duo_chat_summarize_comments: 14
+      duo_chat_summarize_comments: 14,
+      duo_agent_platform: 16
     }.freeze
 
     FEATURES = STABLE_FEATURES.merge(FLAGGED_FEATURES)
 
-    FEATURE_METADATA_PATH = Rails.root.join('ee/lib/gitlab/ai/feature_settings/feature_metadata.yml')
-    FEATURE_METADATA = YAML.load_file(FEATURE_METADATA_PATH)
-
-    FeatureMetadata = Struct.new(
-      :title,
-      :main_feature,
-      :compatible_llms,
-      :release_state,
-      :unit_primitives,
-      keyword_init: true
-    )
+    FEATURES_UNDER_FLAGS = {
+      duo_agent_platform: :self_hosted_agent_platform
+    }.freeze
 
     belongs_to :self_hosted_model, foreign_key: :ai_self_hosted_model_id, inverse_of: :feature_settings
 
@@ -53,8 +50,9 @@ module Ai
     enum :provider, {
       disabled: 0,
       vendored: 1,
-      self_hosted: 2
-    }, default: :vendored
+      self_hosted: 2,
+      unassigned: 3
+    }, default: :unassigned
 
     enum :feature, STABLE_FEATURES.merge(FLAGGED_FEATURES)
 
@@ -70,13 +68,13 @@ module Ai
       def provider_titles
         {
           disabled: s_('AdminAiPoweredFeatures|Disabled'),
-          vendored: s_('AdminAiPoweredFeatures|AI vendor'),
+          vendored: s_('AdminAiPoweredFeatures|GitLab AI vendor model'),
           self_hosted: s_('AdminAiPoweredFeatures|Self-hosted model')
         }.with_indifferent_access.freeze
       end
 
       def allowed_features
-        allowed_features = STABLE_FEATURES
+        allowed_features = STABLE_FEATURES.dup
 
         if ::Ai::TestingTermsAcceptance.has_accepted?
           # FLAGGED_FEATURES are in beta status. We must ensure the GitLab Testing Terms
@@ -86,11 +84,19 @@ module Ai
         end
 
         if ::License.current&.premium?
-          allowed_features.except!(
+          allowed_features = allowed_features.except(
             :duo_chat_explain_vulnerability,
             :resolve_vulnerability
           )
         end
+
+        # rubocop: disable Gitlab/FeatureFlagKeyDynamic -- The whole goal of this method is to dynamically filter out disabled features
+        disabled_features = FEATURES_UNDER_FLAGS.filter_map do |feature, flag|
+          feature if ::Feature.disabled?(flag, :instance)
+        end
+        # rubocop: enable Gitlab/FeatureFlagKeyDynamic
+
+        allowed_features = allowed_features.except(*disabled_features)
 
         allowed_features.stringify_keys
       end
@@ -106,7 +112,7 @@ module Ai
       end
 
       def unit_primitive_to_feature_name_map
-        FEATURE_METADATA.each_with_object({}) do |(feature_name, metadata), result|
+        ::Ai::FeatureConfigurable::FEATURE_METADATA.each_with_object({}) do |(feature_name, metadata), result|
           metadata['unit_primitives'].each do |unit_primitive|
             result[unit_primitive] = feature_name
           end
@@ -123,13 +129,9 @@ module Ai
     end
 
     def base_url
+      return Gitlab::AiGateway.cloud_connector_url if vendored?
+
       Gitlab::AiGateway.url if self_hosted?
-    end
-
-    def metadata
-      feature_metadata = FEATURE_METADATA[feature.to_s] || {}
-
-      FeatureMetadata.new(feature_metadata)
     end
 
     def compatible_self_hosted_models
@@ -152,6 +154,36 @@ module Ai
         selected_model: selected_model.capitalize,
         title: title)
       errors.add(:base, message)
+    end
+
+    def ready_for_request?
+      self_hosted? && self_hosted_model
+    end
+
+    def model_metadata_params
+      return params_as_if_gitlab_default_model(feature) if vendored?
+      return unless ready_for_request?
+
+      {
+        provider: self_hosted_model.provider,
+        name: self_hosted_model.model,
+        endpoint: self_hosted_model.endpoint,
+        api_key: self_hosted_model.api_token,
+        identifier: self_hosted_model.identifier
+      }
+    end
+
+    def model_request_params
+      return params_as_if_gitlab_default_model(feature) if vendored?
+      return unless ready_for_request?
+
+      {
+        provider: :litellm,
+        model: self_hosted_model.model,
+        model_endpoint: self_hosted_model.endpoint,
+        model_api_key: self_hosted_model.api_token,
+        model_identifier: self_hosted_model.identifier
+      }
     end
   end
 end

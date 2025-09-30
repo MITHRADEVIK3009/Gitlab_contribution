@@ -1,17 +1,20 @@
 <script>
 import { GlLoadingIcon, GlSprintf, GlLink } from '@gitlab/ui';
-import { GlLineChart } from '@gitlab/ui/dist/charts';
+import { GlLineChart } from '@gitlab/ui/src/charts';
 import projectsHistoryQuery from 'ee/security_dashboard/graphql/queries/project_vulnerabilities_by_day_and_count.query.graphql';
 import severitiesCountQuery from 'ee/security_dashboard/graphql/queries/vulnerability_severities_count.query.graphql';
 import SecurityTrainingPromoBanner from 'ee/security_dashboard/components/project/security_training_promo_banner.vue';
-import { PROJECT_LOADING_ERROR_MESSAGE } from 'ee/security_dashboard/helpers';
-import { DOC_PATH_PROJECT_SECURITY_DASHBOARD } from 'ee/security_dashboard/constants';
+import { PROJECT_LOADING_ERROR_MESSAGE, PdfExportError } from 'ee/security_dashboard/helpers';
+import {
+  DOC_PATH_PROJECT_SECURITY_DASHBOARD,
+  EXPORT_ERROR_MESSAGE_CHART_LOADING,
+  EXPORT_ERROR_MESSAGE_CHART_FAILURE,
+} from 'ee/security_dashboard/constants';
 import { createAlert } from '~/alert';
 import PageHeading from '~/vue_shared/components/page_heading.vue';
 import { formatDate, getDateInPast } from '~/lib/utils/datetime_utility';
 import { s__, __ } from '~/locale';
 import PdfExportButton from 'ee/security_dashboard/components/shared/pdf_export_button.vue';
-import glFeatureFlagsMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
 
 const CHART_DEFAULT_DAYS = 30;
 const MAX_DAYS = 100;
@@ -35,7 +38,6 @@ export default {
     PageHeading,
     PdfExportButton,
   },
-  mixins: [glFeatureFlagsMixin()],
   props: {
     projectFullPath: {
       type: String,
@@ -172,6 +174,14 @@ export default {
       this.chart = chart;
     },
     getReportData() {
+      if (this.isLoading) {
+        throw new PdfExportError(EXPORT_ERROR_MESSAGE_CHART_LOADING);
+      }
+
+      if (!this.chart) {
+        throw new PdfExportError(EXPORT_ERROR_MESSAGE_CHART_FAILURE);
+      }
+
       return {
         project_vulnerabilities_history: {
           svg: this.chart.getDataURL({
@@ -194,7 +204,7 @@ export default {
 </script>
 
 <template>
-  <div>
+  <div data-testid="project-security-dashboard">
     <security-training-promo-banner v-if="shouldShowPromoBanner" />
 
     <page-heading :heading="s__('SecurityReports|Security dashboard')">
@@ -214,10 +224,7 @@ export default {
         </gl-sprintf>
       </template>
       <template #actions>
-        <pdf-export-button
-          v-if="glFeatures.vulnerabilitiesPdfExport"
-          :get-report-data="getReportData"
-        />
+        <pdf-export-button :get-report-data="getReportData" />
       </template>
     </page-heading>
 

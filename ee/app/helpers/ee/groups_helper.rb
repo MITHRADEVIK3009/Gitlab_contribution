@@ -21,6 +21,12 @@ module EE
       })
     end
 
+    def show_plan_indicator?(group)
+      ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions) &&
+        group.root? &&
+        group.trial?
+    end
+
     def show_discover_group_security?(group)
       !!current_user &&
         ::Gitlab.com? &&
@@ -62,7 +68,8 @@ module EE
         add_seats_href: add_seats_url(group),
         max_free_namespace_seats: ::Namespaces::FreeUserCap.dashboard_limit,
         explore_plans_path: group_billings_path(group),
-        enforcement_free_user_cap_enabled: ::Namespaces::FreeUserCap::Enforcement.new(group).enforce_cap?.to_s
+        enforcement_free_user_cap_enabled: ::Namespaces::FreeUserCap::Enforcement.new(group).enforce_cap?.to_s,
+        trial_duration: ::GitlabSubscriptions::TrialDurationService.new.execute
       }
     end
 
@@ -73,13 +80,15 @@ module EE
         duo_seat_utilization_path: group_settings_gitlab_duo_seat_utilization_index_path(group),
         duo_availability: settings.duo_availability.to_s,
         experiment_features_enabled: settings.experiment_features_enabled.to_s,
-        prompt_cache_enabled: group.namespace_settings.model_prompt_cache_enabled.to_s,
+        prompt_cache_enabled: settings.model_prompt_cache_enabled.to_s,
         are_experiment_settings_allowed: group.experiment_settings_allowed?.to_s,
         are_prompt_cache_settings_allowed: group.prompt_cache_settings_allowed?.to_s,
         duo_configuration_path: group_settings_gitlab_duo_configuration_index_path(group),
         are_duo_core_features_enabled: settings.duo_core_features_enabled.to_s,
+        duo_remote_flows_availability: @group.namespace_settings.duo_remote_flows_availability.to_s,
         model_switching_enabled: can?(current_user, :admin_group_model_selection, group).to_s,
-        model_switching_path: group_settings_gitlab_duo_model_selection_index_path(group)
+        model_switching_path: group_settings_gitlab_duo_model_selection_index_path(group),
+        usage_dashboard_path: (group_settings_gitlab_duo_usage_path(group) if usage_billing_feature_available?(group))
       }.merge(code_suggestions_usage_app_data(group))
     end
 
@@ -132,14 +141,6 @@ module EE
       }
     end
 
-    def product_analytics_usage_quota_app_data(group)
-      {
-        namespace_path: group.full_path,
-        empty_state_illustration_path: image_path('illustrations/empty-state/empty-dashboard-md.svg'),
-        product_analytics_enabled: ::Gitlab::CurrentSettings.product_analytics_enabled?.to_s
-      }
-    end
-
     def show_usage_quotas_tab?(group, tab)
       case tab
       when :seats
@@ -152,8 +153,6 @@ module EE
       when :transfer
         ::Feature.enabled?(:data_transfer_monitoring, group) &&
           License.feature_available?(:transfer_usage_quotas)
-      when :product_analytics
-        License.feature_available?(:product_analytics_usage_quotas)
       when :pages
         group.root_ancestor == group && License.feature_available?(:pages_multiple_versions)
       else
@@ -206,6 +205,13 @@ module EE
       end
 
       {}
+    end
+
+    def usage_billing_feature_available?(group)
+      return false unless ::Feature.enabled?(:usage_billing_dev, group)
+      return false unless ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+
+      true
     end
   end
 end

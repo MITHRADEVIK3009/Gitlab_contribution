@@ -3,6 +3,8 @@
 module Security
   module SecurityOrchestrationPolicies
     class SyncProjectService < BaseProjectPolicyService
+      include ::Security::SecurityOrchestrationPolicies::PolicySyncState::Callbacks
+
       def initialize(security_policy:, project:, policy_changes:)
         super(security_policy: security_policy, project: project)
         @policy_changes = policy_changes
@@ -16,6 +18,8 @@ module Security
           # Policy has just been created, link it.
           link_policy
         end
+
+        finish_project_policy_sync(project.id)
       end
 
       private
@@ -36,6 +40,7 @@ module Security
 
         if security_policy.type_approval_policy?
           sync_project_approval_policy_rules_service.sync_policy_diff(policy_diff)
+          track_branch_exceptions_bypass_settings
         elsif security_policy.type_pipeline_execution_schedule_policy?
           recreate_pipeline_execution_schedule_project_schedules(project, security_policy)
         end

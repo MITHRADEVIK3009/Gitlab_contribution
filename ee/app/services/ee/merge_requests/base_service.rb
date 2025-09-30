@@ -4,10 +4,11 @@ module EE
   module MergeRequests
     module BaseService
       extend ::Gitlab::Utils::Override
+      include ::Gitlab::InternalEventsTracking
 
       private
 
-      attr_accessor :blocking_merge_requests_params, :suggested_reviewer_ids
+      attr_accessor :blocking_merge_requests_params
 
       def assign_duo_as_reviewer(merge_request)
         project = merge_request.project
@@ -26,9 +27,9 @@ module EE
       def handle_reviewers_change(merge_request, old_reviewers)
         super
         new_reviewers = merge_request.reviewers - old_reviewers
-        capture_suggested_reviewers_accepted(merge_request)
         set_requested_changes(merge_request, new_reviewers) if new_reviewers.any?
         request_duo_code_review(merge_request) if new_reviewers.any?(&:duo_code_review_bot?)
+        execute_flow_triggers(merge_request, new_reviewers, :assign_reviewer)
       end
 
       override :execute_external_hooks
@@ -53,14 +54,6 @@ module EE
           ::MergeRequests::UpdateBlocksService.extract_params!(params)
 
         super
-      end
-
-      override :filter_suggested_reviewers
-      def filter_suggested_reviewers
-        suggested_reviewer_ids_from_params = params.delete(:suggested_reviewer_ids)
-        return if suggested_reviewer_ids_from_params.blank?
-
-        self.suggested_reviewer_ids = suggested_reviewer_ids_from_params & params[:reviewer_ids]
       end
 
       def set_requested_changes(merge_request, new_reviewers)
@@ -96,6 +89,14 @@ module EE
         approvals = filter_approvals(approvals, patch_id_sha) if patch_id_sha.present?
         approver_ids = approvals.map(&:user_id)
 
+        # Only return early if there are no approvals at all, not just empty approver_ids
+        return if approvals.empty?
+
+        # Check if merge request is approved BEFORE deleting any approvals
+        # We need to clear the approval state cache to get the current state
+        merge_request.reset_approval_cache!
+        was_approved = merge_request.approval_state.all_approval_rules_approved?
+
         approvals.delete_all
 
         # In case there is still a temporary flag on the MR
@@ -106,6 +107,22 @@ module EE
         trigger_merge_request_merge_status_updated(merge_request)
         trigger_merge_request_approval_state_updated(merge_request)
         publish_approvals_reset_event(merge_request, cause, approver_ids)
+
+        # Trigger webhook events for system-initiated approval resets
+        return unless cause == :new_push
+
+        # Check approval state AFTER deletion to determine correct webhook event
+        # Clear the approval state cache again to ensure we get the updated state after deletion
+        merge_request.reset_approval_cache!
+        is_currently_approved = merge_request.approval_state.all_approval_rules_approved?
+
+        # Only send 'unapproved' if the MR transitioned from approved to not approved
+        if was_approved && !is_currently_approved
+          execute_hooks(merge_request, 'unapproved', system: true, system_action: 'approvals_reset_on_push')
+        else
+          # Send 'unapproval' for individual approval removal that doesn't change overall approval state
+          execute_hooks(merge_request, 'unapproval', system: true, system_action: 'approvals_reset_on_push')
+        end
       end
 
       def filter_approvals(approvals, patch_id_sha)
@@ -132,11 +149,44 @@ module EE
         )
       end
 
-      def capture_suggested_reviewers_accepted(merge_request)
-        return if suggested_reviewer_ids.blank?
+      def audit_security_policy_branch_bypass(merge_request)
+        matching_policies = merge_request.security_policies_with_branch_exceptions
 
-        ::MergeRequests::CaptureSuggestedReviewersAcceptedWorker
-          .perform_async(merge_request.id, suggested_reviewer_ids)
+        return if matching_policies.empty?
+
+        track_internal_event('check_merge_request_branch_exceptions_bypass', project: merge_request.project,
+          additional_properties: {
+            value: merge_request.id
+          }
+        )
+
+        matching_policies.each do |policy|
+          log_audit_event_for_policy_bypass(merge_request, policy)
+        end
+      end
+
+      def log_audit_event_for_policy_bypass(merge_request, policy)
+        project = merge_request.project
+        message = <<~MSG.squish
+          Approvals in merge request (#{project.full_path}!#{merge_request.iid}) with source branch
+          '#{merge_request.source_branch}' and target branch '#{merge_request.target_branch}'
+          was bypassed by security policy
+        MSG
+
+        ::Gitlab::Audit::Auditor.audit({
+          name: 'merge_request_branch_bypassed_by_security_policy',
+          author: current_user,
+          scope: policy.security_policy_management_project,
+          target: policy,
+          message: message,
+          additional_details: {
+            merge_request_id: merge_request.id,
+            merge_request_iid: merge_request.iid,
+            source_branch: merge_request.source_branch,
+            target_branch: merge_request.target_branch,
+            project_id: project.id
+          }
+        })
       end
 
       def log_audit_event(merge_request, event_name, message)

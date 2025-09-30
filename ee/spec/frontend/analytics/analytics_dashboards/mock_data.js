@@ -1,5 +1,4 @@
 import { TEST_HOST } from 'spec/test_constants';
-import { getUniquePanelId } from '~/vue_shared/components/customizable_dashboard/utils';
 import {
   FILTERED_SEARCH_TERM,
   OPERATORS_IS,
@@ -21,6 +20,8 @@ import LabelToken from '~/vue_shared/components/filtered_search_bar/tokens/label
 import UserToken from '~/vue_shared/components/filtered_search_bar/tokens/user_token.vue';
 import { FILTERED_SEARCH_MAX_LABELS } from 'ee/analytics/analytics_dashboards/components/filters/constants';
 import { NULL_SERIES_ID } from 'ee/analytics/shared/constants';
+import { VISUALIZATION_SLUG_DORA_PERFORMERS_SCORE } from 'ee/analytics/analytics_dashboards/constants';
+import { getUniquePanelId } from 'ee/analytics/analytics_dashboards/components/utils';
 import BranchToken from '~/vue_shared/components/filtered_search_bar/tokens/branch_token.vue';
 
 export const TEST_TRACKING_KEY = 'gid://gitlab/Project/2';
@@ -60,6 +61,10 @@ export const getGraphQLDashboardWithPanels = (options = {}) => ({
     nodes: [
       {
         title: 'Daily Active Users',
+        tooltip: {
+          description: `Number of unique users per day. %{linkStart}Learn more%{linkEnd}`,
+          descriptionLink: 'https://gitlab.com',
+        },
         gridAttributes: {
           yPos: 1,
           xPos: 0,
@@ -180,8 +185,8 @@ export const TEST_AI_IMPACT_DASHBOARD_GRAPHQL_SUCCESS_RESPONSE = {
       customizableDashboards: {
         nodes: [
           getGraphQLDashboardWithPanels({
-            slug: 'ai_impact',
-            title: 'AI impact analytics',
+            slug: 'duo_and_sdlc_trends',
+            title: 'GitLab Duo and SDLC trends',
             userDefined: false,
           }),
         ],
@@ -208,6 +213,7 @@ export const TEST_DASHBOARD_GRAPHQL_EMPTY_SUCCESS_RESPONSE = {
 const mockUsageOverviewPanel = {
   __typename: 'CustomizableDashboardPanel',
   title: 'Usage overview',
+  tooltip: null,
   gridAttributes: { yPos: 0, xPos: 0, width: 12, height: 1 },
   queryOverrides: null,
   visualization: {
@@ -1018,6 +1024,22 @@ export const invalidVisualization = {
   ],
 };
 
+export const licensedVisualization = {
+  type: 'CoolLicensedVisualization',
+  slug: VISUALIZATION_SLUG_DORA_PERFORMERS_SCORE,
+  version: 1,
+  title: 'Licensed visualization',
+  data: {
+    type: 'cube_analytics',
+    query: {
+      users: {
+        measures: ['TrackedEvents.count'],
+        dimensions: ['TrackedEvents.eventType'],
+      },
+    },
+  },
+};
+
 export const mockPanel = {
   ...getGraphQLDashboardWithPanels({ slug: 'behavior', title: 'Behavior' }).panels.nodes[0],
   id: getUniquePanelId(),
@@ -1405,4 +1427,71 @@ export const mockRepositoryBranchNamesResponse = {
       },
     },
   },
+};
+
+export const TEST_EMPTY_DASHBOARD_SVG_PATH = 'illustration/empty-state/empty-dashboard-md';
+
+export const createVisualization = () => ({
+  version: 1,
+  type: 'LineChart',
+  slug: 'test_visualization',
+  data: {
+    type: 'cube_analytics',
+    query: {
+      measures: ['TrackedEvents.count'],
+      timeDimensions: [
+        {
+          dimension: 'TrackedEvents.utcTime',
+          granularity: 'day',
+        },
+      ],
+      limit: 100,
+      timezone: 'UTC',
+      filters: [],
+      dimensions: [],
+    },
+  },
+});
+
+export const dashboard = {
+  id: 'analytics_overview',
+  slug: 'analytics_overview',
+  title: 'Analytics Overview',
+  description: 'This is a dashboard',
+  userDefined: true,
+  panels: [
+    {
+      title: 'Test A',
+      gridAttributes: { width: 3, height: 3 },
+      visualization: createVisualization(),
+      queryOverrides: null,
+      id: getUniquePanelId(),
+    },
+    {
+      title: 'Test B',
+      gridAttributes: { width: 2, height: 4, minHeight: 2, minWidth: 2 },
+      visualization: createVisualization(),
+      queryOverrides: {
+        limit: 200,
+      },
+      id: getUniquePanelId(),
+    },
+  ],
+  status: null,
+  errors: null,
+};
+
+export const betaDashboard = {
+  title: 'Test Dashboard',
+  description: 'This dashboard is a work-in-progress',
+  status: 'beta',
+  panels: [
+    {
+      title: 'Test A',
+      gridAttributes: { width: 3, height: 3 },
+      visualization: createVisualization(),
+      queryOverrides: {},
+      id: getUniquePanelId(),
+    },
+  ],
 };

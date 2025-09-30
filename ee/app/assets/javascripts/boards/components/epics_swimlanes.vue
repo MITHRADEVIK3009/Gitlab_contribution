@@ -20,7 +20,6 @@ import IssuesLaneList from './issues_lane_list.vue';
 import SwimlanesLoadingSkeleton from './swimlanes_loading_skeleton.vue';
 
 export default {
-  EpicLane,
   epicLaneBaseHeight: EPIC_LANE_BASE_HEIGHT,
   draggableItemTypes: DraggableItemTypes,
   components: {
@@ -187,22 +186,6 @@ export default {
         behavior: 'smooth',
       });
     },
-    getEpicLaneProps(index) {
-      return {
-        key: this.epics[index].id,
-        props: {
-          epic: this.epics[index],
-          lists: this.lists,
-          disabled: this.disabled,
-          canAdminList: this.canAdminList,
-          boardId: this.boardId,
-          filterParams: this.filters,
-          highlightedLists: this.highlightedLists,
-          canAdminEpic: this.canAdminEpic,
-          totalIssuesCountByListId: this.totalIssuesCountByListId,
-        },
-      };
-    },
     toggleUnassignedLane() {
       this.isUnassignedCollapsed = !this.isUnassignedCollapsed;
     },
@@ -243,7 +226,7 @@ export default {
 <template>
   <div
     ref="scrollableContainer"
-    class="board-swimlanes gl-flex gl-grow gl-whitespace-nowrap gl-pb-5 gl-pr-5 xl:gl-pl-3 xl:gl-pr-6"
+    class="board-swimlanes gl-flex gl-grow gl-whitespace-nowrap gl-pb-5 gl-pr-5 @xl/panel:gl-pl-3 @xl/panel:gl-pr-6"
     data-testid="board-swimlanes"
   >
     <swimlanes-loading-skeleton v-if="isLoading" />

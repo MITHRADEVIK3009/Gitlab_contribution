@@ -11,7 +11,8 @@ module Ci
         :commands,
         :variables,
         :artifacts_paths,
-        :timeout
+        :timeout,
+        :cache
 
       def initialize
         self.timeout = DEFAULT_TIMEOUT
@@ -30,12 +31,14 @@ module Ci
 
         result = {
           image: image,
+          stage: 'build',
           timeout: "#{timeout} seconds",
           variables: variables_without_expand,
           script: commands
         }
 
         result[:artifacts] = { paths: artifacts_paths } if artifacts_paths.present?
+        result[:cache] = cache if cache.present?
 
         result
       end

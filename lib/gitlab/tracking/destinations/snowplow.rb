@@ -7,12 +7,15 @@ module Gitlab
     module Destinations
       class Snowplow
         SNOWPLOW_NAMESPACE = 'gl'
-        PRODUCT_USAGE_EVENT_COLLECT_ENDPOINT = 'events.gitlab.net'
-        PRODUCT_USAGE_EVENT_COLLECT_ENDPOINT_STG = 'events-stg.gitlab.net'
         DEDICATED_APP_ID = 'gitlab_dedicated'
         SELF_MANAGED_APP_ID = 'gitlab_sm'
 
-        def initialize
+        delegate :hostname, :uri, :protocol, to: :@destination_configuration
+
+        attr_reader :destination_configuration
+
+        def initialize(destination_configuration = DestinationConfiguration.snowplow_configuration)
+          @destination_configuration = destination_configuration
           @event_eligibility_checker = Gitlab::Tracking::EventEligibilityChecker.new
 
           return if batching_disabled?
@@ -42,25 +45,10 @@ module Gitlab
         end
 
         def frontend_client_options(group)
-          if Gitlab::CurrentSettings.snowplow_enabled? || ::Feature.disabled?(:collect_product_usage_events, :instance)
+          if Gitlab::CurrentSettings.snowplow_enabled?
             snowplow_options(group)
           else
             product_usage_events_options
-          end
-        end
-
-        def enabled?
-          Gitlab::CurrentSettings.snowplow_enabled? ||
-            ::Feature.enabled?(:collect_product_usage_events, :instance)
-        end
-
-        def hostname
-          if Gitlab::CurrentSettings.snowplow_enabled?
-            Gitlab::CurrentSettings.snowplow_collector_hostname
-          elsif Feature.enabled?(:use_staging_endpoint_for_product_usage_events, :instance)
-            PRODUCT_USAGE_EVENT_COLLECT_ENDPOINT_STG
-          else
-            PRODUCT_USAGE_EVENT_COLLECT_ENDPOINT
           end
         end
 
@@ -100,19 +88,17 @@ module Gitlab
         end
 
         def product_usage_event_app_id
-          if ::Gitlab::CurrentSettings.gitlab_dedicated_instance?
-            DEDICATED_APP_ID
-          else
-            SELF_MANAGED_APP_ID
-          end
+          app_id = if ::Gitlab::CurrentSettings.gitlab_dedicated_instance?
+                     DEDICATED_APP_ID
+                   else
+                     SELF_MANAGED_APP_ID
+                   end
+
+          Gitlab::Tracking::Destinations::DestinationConfiguration.non_production_environment? ? "#{app_id}_staging" : app_id
         end
 
         def disable_product_usage_event_logging?
           Gitlab::Utils.to_boolean(ENV['GITLAB_DISABLE_PRODUCT_USAGE_EVENT_LOGGING'], default: false)
-        end
-
-        def protocol
-          'https'
         end
 
         def cookie_domain
@@ -139,6 +125,8 @@ module Gitlab
           # Use test emitter in test environment to prevent HTTP requests
           return SnowplowTestEmitter if Rails.env.test?
 
+          sync_emitter = Feature.enabled?(:snowplow_sync_emitter, Feature.current_request) && ::Gitlab.staging?
+          return SnowplowTracker::Emitter if sync_emitter
           # snowplow_enabled? is true for gitlab.com and customers that configured their own Snowplow collector
           # In both bases we do not want to log the events being sent as the instance is controlled by the same company
           # controlling the Snowplow collector.
@@ -149,18 +137,24 @@ module Gitlab
         end
 
         def emitter_options
-          {
+          options = {
             protocol: protocol,
             on_success: method(:increment_successful_events_emissions),
             on_failure: method(:failure_callback),
             method: 'post',
             buffer_size: batching_disabled? ? 1 : 10
           }
+
+          return options if Feature.disabled?(:track_struct_event_logger, Feature.current_request)
+
+          options.merge(logger: Gitlab::AppLogger)
         end
 
         def batching_disabled?
           # disable batching to make local development and testing easier
-          Rails.env.development? || Rails.env.test?
+          Rails.env.development? ||
+            Rails.env.test? ||
+            (::Gitlab.staging? && ::Feature.enabled?(:snowplow_emitter_batching_off, :instance))
         end
 
         def failure_callback(success_count, failures)

@@ -3,6 +3,8 @@
 module Security
   class PersistSecurityPoliciesWorker
     include ApplicationWorker
+    include ::Gitlab::InternalEventsTracking
+    include ::Security::SecurityOrchestrationPolicies::PolicySyncState::Callbacks
 
     data_consistency :sticky
     idempotent!
@@ -11,6 +13,8 @@ module Security
 
     def perform(configuration_id, params = {})
       configuration = Security::OrchestrationPolicyConfiguration.find_by_id(configuration_id) || return
+
+      clear_policy_sync_state(configuration_id)
 
       configuration.invalidate_policy_yaml_cache
 
@@ -28,7 +32,9 @@ module Security
         force_resync
       )
 
-      Security::SecurityOrchestrationPolicies::SyncScanResultPoliciesService.new(configuration).execute
+      track_csp_usage(configuration)
+
+      Security::CollectPoliciesLimitAuditEventsWorker.perform_async(configuration.id)
     end
 
     private
@@ -40,6 +46,15 @@ module Security
         policy_type: policy_type,
         force_resync: force_resync
       ).execute
+    end
+
+    def track_csp_usage(configuration)
+      return unless configuration.designated_as_csp?
+
+      track_internal_event(
+        'sync_csp_configuration',
+        namespace: configuration.namespace
+      )
     end
   end
 end

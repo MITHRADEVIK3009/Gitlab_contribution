@@ -28,40 +28,44 @@ describe('ActionSection', () => {
   const findBotCommentAction = () => wrapper.findComponent(BotCommentAction);
   const findAllAlerts = () => wrapper.findAllComponents(GlAlert);
 
-  describe('general behavior', () => {
-    it('renders the action seperator when the action index is > 0', () => {
-      factory({ props: { actionIndex: 1 } });
-      expect(findActionSeperator().exists()).toBe(true);
-    });
-  });
-
-  describe('Approval Action', () => {
-    beforeEach(() => {
-      factory();
-    });
-
+  describe('rendering', () => {
     it('renders an approver action for that type of action', () => {
+      factory();
       expect(findApproverAction().exists()).toBe(true);
       expect(findBotCommentAction().exists()).toBe(false);
       expect(findActionSeperator().exists()).toBe(false);
     });
 
-    describe('events', () => {
-      it('passes through the "error" event', () => {
-        findApproverAction().vm.$emit('error');
-        expect(wrapper.emitted('error')).toEqual([[]]);
-      });
+    it('renders the action seperator when the action index is > 0', () => {
+      factory({ props: { actionIndex: 1 } });
+      expect(findActionSeperator().exists()).toBe(true);
+    });
 
-      it('passes through the "changed" event', () => {
-        const event = 'event';
-        findApproverAction().vm.$emit('changed', event);
-        expect(wrapper.emitted('changed')).toEqual([[event]]);
-      });
+    it('does not render the remove button when the action type is warn', () => {
+      factory({ props: { isWarnType: true } });
+      expect(findRemoveButton().exists()).toBe(false);
+    });
+  });
 
-      it('passes through the "remove" event', () => {
-        findRemoveButton().vm.$emit('click');
-        expect(wrapper.emitted('remove')).toEqual([[]]);
-      });
+  describe('events', () => {
+    beforeEach(() => {
+      factory();
+    });
+
+    it('passes through the "error" event', () => {
+      findApproverAction().vm.$emit('error');
+      expect(wrapper.emitted('error')).toEqual([[]]);
+    });
+
+    it('passes through the "changed" event', () => {
+      const event = 'event';
+      findApproverAction().vm.$emit('changed', event);
+      expect(wrapper.emitted('changed')).toEqual([[event]]);
+    });
+
+    it('passes through the "remove" event', () => {
+      findRemoveButton().vm.$emit('click');
+      expect(wrapper.emitted('remove')).toEqual([[]]);
     });
   });
 

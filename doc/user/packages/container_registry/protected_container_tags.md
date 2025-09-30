@@ -3,13 +3,13 @@ stage: Package
 group: Container Registry
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Protected container tags
+description: Control who can push or delete container tags with role-based protection rules using regex patterns.
 ---
 
 {{< details >}}
 
 - Tier: Free, Premium, Ultimate
 - Offering: GitLab.com, GitLab Self-Managed
-- Status: Experiment
 
 {{< /details >}}
 
@@ -20,14 +20,6 @@ title: Protected container tags
 - [Generally available](https://gitlab.com/gitlab-org/gitlab/-/issues/524076) in GitLab 17.11. Feature flag `container_registry_protected_tags` removed.
 
 {{< /history >}}
-
-{{< alert type="flag" >}}
-
-The availability of this feature is controlled by a feature flag.
-For more information, see the history.
-This feature is available for testing, but not ready for production use.
-
-{{< /alert >}}
 
 Control who can push and delete container tags in your project.
 
@@ -59,7 +51,7 @@ Prerequisites:
 To create a protection rule:
 
 1. On the left sidebar, select **Search or go to** and find your project.
-1. Select **Settings > Packages and registries**.
+1. Select **Settings** > **Packages and registries**.
 1. Expand **Container registry**.
 1. Under **Protected container tags**, select **Add protection rule**.
 1. Complete the fields:
@@ -92,7 +84,7 @@ Prerequisites:
 To delete a protection rule:
 
 1. On the left sidebar, select **Search or go to** and find your project.
-1. Select **Settings > Packages and registries**.
+1. Select **Settings** > **Packages and registries**.
 1. Expand **Container registry**.
 1. Under **Protected container tags**, next to the protection rule you want to delete, select **Delete** ({{< icon name="remove" >}}).
 1. When prompted for confirmation, select **Delete**.

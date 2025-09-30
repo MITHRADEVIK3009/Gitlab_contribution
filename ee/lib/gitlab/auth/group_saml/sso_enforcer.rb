@@ -8,11 +8,20 @@ module Gitlab
 
         class << self
           def sessions_time_remaining_for_expiry
-            SsoState.active_saml_sessions.map do |id, last_sign_in_at|
-              expires_at = last_sign_in_at + DEFAULT_SESSION_TIMEOUT
-              # expires_at is DateTime; convert to Time; Time - Time yields a Float
-              time_remaining_for_expiry = expires_at.to_time - Time.current
-              { provider_id: id, time_remaining: time_remaining_for_expiry }
+            active_sessions = SsoState.active_saml_sessions
+
+            active_sessions.filter_map do |key, last_sign_in_at|
+              # Skip session expiry keys - we only want provider sessions
+              next if key.to_s.end_with?(SsoState::SESSION_EXPIRY_SUFFIX)
+              next unless last_sign_in_at
+
+              # Check for SAML-specific session expiry
+              saml_expiry_key = "#{key}#{SsoState::SESSION_EXPIRY_SUFFIX}"
+              saml_expires_at = active_sessions[saml_expiry_key]
+
+              determine_time_remaining_with_session_not_on_or_after(
+                key, last_sign_in_at, saml_expires_at
+              )
             end
           end
 
@@ -55,6 +64,16 @@ module Gitlab
           def resource_member?(resource, user)
             user && user.is_a?(::User) && resource.member?(user)
           end
+
+          def determine_time_remaining_with_session_not_on_or_after(key, last_sign_in_at, saml_expires_at)
+            # If SessionNotOnOrAfter attribute is present use the same value to determine session expiry
+            expires_at = saml_expires_at.presence || (last_sign_in_at + DEFAULT_SESSION_TIMEOUT)
+
+            # expires_at is DateTime; convert to Time; Time - Time yields a Float
+            time_remaining_for_expiry = expires_at.to_time - Time.current
+
+            { provider_id: key, time_remaining: time_remaining_for_expiry }
+          end
         end
 
         attr_reader :saml_provider, :user, :session_timeout
@@ -65,8 +84,8 @@ module Gitlab
           @session_timeout = session_timeout
         end
 
-        def update_session
-          SsoState.new(saml_provider.id).update_active(DateTime.now)
+        def update_session(session_not_on_or_after: nil)
+          SsoState.new(saml_provider.id).update_active(DateTime.now, session_not_on_or_after: session_not_on_or_after)
         end
 
         def active_session?

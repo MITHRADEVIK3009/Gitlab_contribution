@@ -18,6 +18,11 @@ module EE
           def group_search_scopes
             ['wiki_blobs', 'blobs', 'commits', 'notes', *super]
           end
+
+          override :search_param_keys
+          def search_param_keys
+            [*super, :fields]
+          end
         end
       end
     end

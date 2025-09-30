@@ -217,8 +217,7 @@ describe('Projects section', () => {
 
     describe('project selection', () => {
       it('selects all projects when select all checkbox is clicked', async () => {
-        const selectAllCheckbox = findSelectAllCheckbox();
-        await selectAllCheckbox.setChecked(true);
+        await findSelectAllCheckbox().setChecked(true);
         await nextTick();
 
         const emittedEvents = wrapper.emitted('update:projects');
@@ -229,10 +228,9 @@ describe('Projects section', () => {
       });
 
       it('deselects all projects when select all checkbox is unchecked', async () => {
-        const selectAllCheckbox = findSelectAllCheckbox();
-        await selectAllCheckbox.setChecked(true);
+        await findSelectAllCheckbox().setChecked(true);
         await nextTick();
-        await selectAllCheckbox.setChecked(false);
+        await findSelectAllCheckbox().setChecked(false);
         await nextTick();
 
         const emittedEvents = wrapper.emitted('update:projects');
@@ -347,8 +345,8 @@ describe('Projects section', () => {
         const emittedEvents = wrapper.emitted('update:projects');
         const lastEvent = emittedEvents[emittedEvents.length - 1][0];
 
-        expect(lastEvent.addProjects.length).toBe(mockProjects.length);
-        expect(lastEvent.removeProjects.length).toBe(0);
+        expect(lastEvent.addProjects).toHaveLength(mockProjects.length);
+        expect(lastEvent.removeProjects).toHaveLength(0);
       });
 
       it('correctly handles toggling selection multiple times', async () => {
@@ -366,7 +364,7 @@ describe('Projects section', () => {
         await nextTick();
 
         const emittedEvents = wrapper.emitted('update:projects');
-        expect(emittedEvents.length).toBe(3);
+        expect(emittedEvents).toHaveLength(3);
 
         const lastEvent = emittedEvents[emittedEvents.length - 1][0];
         const projectId = getIdFromGraphQLId(mockProjects[1].id);

@@ -1,19 +1,26 @@
-import { mountExtended } from 'helpers/vue_test_utils_helper';
+import Vue from 'vue';
+import { PiniaVuePlugin } from 'pinia';
+import { createTestingPinia } from '@pinia/testing';
+import { useLegacyDiffs } from '~/diffs/stores/legacy_diffs';
+import { useNotes } from '~/notes/store/legacy_notes';
 import PreviewItem from '~/batch_comments/components/preview_item.vue';
-import store from '~/mr_notes/stores';
+import { mountExtended } from 'helpers/vue_test_utils_helper';
+import { globalAccessorPlugin } from '~/pinia/plugins';
 import { createDraft } from '../mock_data';
 
 jest.mock('~/behaviors/markdown/render_gfm');
-jest.mock('~/mr_notes/stores', () => jest.requireActual('helpers/mocks/mr_notes/stores'));
+
+Vue.use(PiniaVuePlugin);
 
 describe('Batch comments draft preview item component', () => {
   let wrapper;
+  let pinia;
   let draft;
 
   beforeEach(() => {
-    store.reset();
-
-    store.getters.getDiscussion = jest.fn(() => null);
+    pinia = createTestingPinia({ plugins: [globalAccessorPlugin] });
+    useLegacyDiffs();
+    useNotes();
   });
 
   function createComponent(extra = {}, improvedReviewExperience = false) {
@@ -23,9 +30,7 @@ describe('Batch comments draft preview item component', () => {
     };
 
     wrapper = mountExtended(PreviewItem, {
-      mocks: {
-        $store: store,
-      },
+      pinia,
       propsData: { draft },
       provide: {
         glFeatures: { improvedReviewExperience },
@@ -33,19 +38,21 @@ describe('Batch comments draft preview item component', () => {
     });
   }
 
+  const findTitle = () => wrapper.findByTestId('review-preview-item-header-text');
+  const findContent = () => wrapper.findByTestId('review-preview-item-content');
+  const findDraftResolution = () => wrapper.findByTestId('draft-note-resolution');
+
   it('renders text content', () => {
     createComponent({ note_html: '<img src="" /><p>Hello world</p>' });
 
-    expect(wrapper.find('.review-preview-item-content').element.innerHTML).toBe(
-      '<p>Hello world</p>',
-    );
+    expect(findContent().element.innerHTML).toContain('Hello world');
   });
 
   describe('for file', () => {
     it('renders file path', () => {
       createComponent({ file_path: 'index.js', file_hash: 'abc', position: {} });
 
-      expect(wrapper.find('.review-preview-item-header-text').text()).toContain('index.js');
+      expect(findTitle().text()).toContain('index.js');
     });
 
     it('renders new line position', () => {
@@ -93,29 +100,28 @@ describe('Batch comments draft preview item component', () => {
 
   describe('for thread', () => {
     beforeEach(() => {
-      store.getters.getDiscussion.mockReturnValue({
-        id: '1',
-        notes: [
-          {
-            author: {
-              name: "Author 'Nick' Name",
+      useNotes().discussions = [
+        {
+          id: '1',
+          notes: [
+            {
+              author: {
+                name: "Author 'Nick' Name",
+              },
             },
-          },
-        ],
-      });
-      store.getters.isDiscussionResolved = jest.fn().mockReturnValue(false);
+          ],
+        },
+      ];
 
       createComponent({ discussion_id: '1', resolve_discussion: true });
     });
 
     it('renders title', () => {
-      expect(wrapper.find('.review-preview-item-header-text').text()).toContain(
-        "Author 'Nick' Name's thread",
-      );
+      expect(findTitle().text()).toContain("Author 'Nick' Name's thread");
     });
 
     it('renders thread resolved text', () => {
-      expect(wrapper.find('.draft-note-resolution').text()).toContain('Thread will be resolved');
+      expect(findDraftResolution().text()).toContain('Thread will be resolved');
     });
   });
 
@@ -123,20 +129,7 @@ describe('Batch comments draft preview item component', () => {
     it('renders title', () => {
       createComponent();
 
-      expect(wrapper.find('.review-preview-item-header-text').text()).toContain('Your new comment');
+      expect(findTitle().text()).toContain('Your new comment');
     });
   });
-
-  it.each`
-    improvedReviewExperience | component
-    ${true}                  | ${'button'}
-    ${false}                 | ${'span'}
-  `(
-    'renders as $component when improvedReviewExperience is $improvedReviewExperience',
-    ({ improvedReviewExperience }) => {
-      createComponent({}, improvedReviewExperience);
-
-      expect(wrapper.findByTestId('preview-item-header').element).toMatchSnapshot();
-    },
-  );
 });

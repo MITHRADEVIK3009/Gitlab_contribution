@@ -8,7 +8,7 @@ module QA
     :requires_admin,
     :skip_live_env, # We need to enable local requests to use a local mock streaming server
     # and we can't create top-level groups in the paid tier on production
-    product_group: :compliance,
+    feature_category: :compliance_management,
     feature_flag: {
       name: 'use_consolidated_audit_event_stream_dest_api',
       scope: :group
@@ -25,6 +25,7 @@ module QA
 
       before do
         Runtime::Feature.disable(:disable_audit_event_streaming)
+        Runtime::Feature.enable(:audit_events_fix_streaming_filters)
       end
 
       context 'with no destination' do

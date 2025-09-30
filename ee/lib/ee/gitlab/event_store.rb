@@ -23,7 +23,6 @@ module EE
           ###
           # Add EE only subscriptions here:
 
-          store.subscribe ::Security::Scans::PurgeByJobIdWorker, to: ::Ci::JobArtifactsDeletedEvent
           store.subscribe ::Geo::CreateRepositoryUpdatedEventWorker,
             to: ::Repositories::KeepAroundRefsCreatedEvent,
             if: ->(_) { ::Gitlab::Geo.primary? }
@@ -76,10 +75,12 @@ module EE
           subscribe_to_external_issue_links_events(store)
           subscribe_to_work_item_events(store)
           subscribe_to_milestone_events(store)
+          subscribe_to_active_context_code_events(store)
           subscribe_to_zoekt_events(store)
           subscribe_to_members_added_event(store)
           subscribe_to_users_activity_events(store)
           subscribe_to_merge_events(store)
+          subscribe_to_ci_events(store)
           subscribe_to_analytics_events(store)
         end
 
@@ -104,6 +105,9 @@ module EE
             to: ::MergeRequests::ClosedEvent
           store.subscribe ::Security::ScanResultPolicies::CleanupMergeRequestViolationsWorker,
             to: ::MergeRequests::MergedEvent
+
+          store.subscribe ::Security::ScanResultPolicies::ProcessPipelineCompletionWorker,
+            to: ::Ci::PipelineFinishedEvent
         end
 
         def register_threat_insights_subscribers(store)
@@ -137,6 +141,11 @@ module EE
             to: ::Groups::GroupTransferedEvent
           store.subscribe ::Security::AnalyzersStatus::ProcessProjectTransferEventsWorker,
             to: ::Projects::ProjectTransferedEvent
+          store.subscribe ::Security::AnalyzerNamespaceStatuses::ProcessGroupDeletedEventsWorker,
+            to: ::Groups::GroupDeletedEvent
+
+          store.subscribe ::Security::Attributes::CleanupScheduleWorker,
+            to: ::Groups::GroupTransferedEvent
         end
 
         def subscribe_to_external_issue_links_events(store)
@@ -199,7 +208,27 @@ module EE
             }
         end
 
+        def subscribe_to_active_context_code_events(store)
+          store.subscribe ::Ai::ActiveContext::Code::MarkRepositoryAsReadyEventWorker,
+            to: ::Ai::ActiveContext::Code::MarkRepositoryAsReadyEvent
+
+          store.subscribe ::Ai::ActiveContext::Code::ProcessPendingEnabledNamespaceEventWorker,
+            to: ::Ai::ActiveContext::Code::ProcessPendingEnabledNamespaceEvent
+
+          store.subscribe ::Ai::ActiveContext::Code::SaasInitialIndexingEventWorker,
+            to: ::Ai::ActiveContext::Code::SaasInitialIndexingEvent
+        end
+
         def subscribe_to_zoekt_events(store)
+          store.subscribe ::Search::Zoekt::ProjectVisibilityChangedEventWorker,
+            to: ::Projects::ProjectVisibilityChangedEvent
+
+          store.subscribe ::Search::Zoekt::ProjectMarkedAsArchivedEventWorker,
+            to: ::Projects::ProjectArchivedEvent
+
+          store.subscribe ::Search::Zoekt::ProjectFeaturesChangedEventWorker,
+            to: ::Projects::ProjectFeaturesChangedEvent
+
           store.subscribe ::Search::Zoekt::ForceUpdateOverprovisionedIndexEventWorker,
             to: ::Search::Zoekt::ForceUpdateOverprovisionedIndexEvent
 
@@ -227,6 +256,9 @@ module EE
           store.subscribe ::Search::Zoekt::RepoToIndexEventWorker,
             to: ::Search::Zoekt::RepoToIndexEvent
 
+          store.subscribe ::Search::Zoekt::RepoToReindexEventWorker,
+            to: ::Search::Zoekt::RepoToReindexEvent
+
           store.subscribe ::Search::Zoekt::IndexToEvictEventWorker,
             to: ::Search::Zoekt::IndexToEvictEvent
 
@@ -253,6 +285,8 @@ module EE
           store.subscribe ::GitlabSubscriptions::Members::RecordLastActivityWorker,
             to: ::Users::ActivityEvent,
             if: ->(event) {
+              return unless ::Gitlab::Saas.feature_available?(:gitlab_com_subscriptions)
+
               namespace_id = event.data[:namespace_id]
 
               !GitlabSubscriptions::Members::ActivityService.lease_taken?(
@@ -299,13 +333,14 @@ module EE
         end
 
         def subscribe_to_analytics_events(store)
-          store.subscribe ::Analytics::DuoChatEventsBackfillWorker,
-            to: ::Analytics::ClickHouseForAnalyticsEnabledEvent,
-            if: ->(_) { ::Feature.enabled?(:ai_events_backfill_to_ch, :instance) }
+          store.subscribe ::Analytics::AiUsageEventsBackfillWorker, to: ::Analytics::ClickHouseForAnalyticsEnabledEvent
+        end
 
-          store.subscribe ::Analytics::CodeSuggestionsEventsBackfillWorker,
-            to: ::Analytics::ClickHouseForAnalyticsEnabledEvent,
-            if: ->(_) { ::Feature.enabled?(:ai_events_backfill_to_ch, :instance) }
+        def subscribe_to_ci_events(store)
+          store.subscribe ::Security::Scans::PurgeByJobIdWorker, to: ::Ci::JobArtifactsDeletedEvent
+          store.subscribe ::Security::Scans::IngestReportsWorker, to: ::Ci::JobSecurityScanCompletedEvent
+          store.subscribe ::Ai::DuoWorkflows::UpdateWorkflowStatusEventWorker,
+            to: ::Ci::Workloads::WorkloadFinishedEvent
         end
       end
     end

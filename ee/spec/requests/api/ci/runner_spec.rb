@@ -5,7 +5,7 @@ require 'spec_helper'
 RSpec.describe API::Ci::Runner, feature_category: :runner do
   let_it_be_with_reload(:project) { create(:project, :repository, :in_group, :allow_runner_registration_token) }
 
-  let_it_be(:user) { create(:user, developer_of: project) }
+  let_it_be_with_reload(:user) { create(:user, developer_of: project) }
   let_it_be(:ref) { 'master' }
   let_it_be(:runner) { create(:ci_runner, :project, projects: [project]) }
 
@@ -29,7 +29,17 @@ RSpec.describe API::Ci::Runner, feature_category: :runner do
           }
         end
 
-        let!(:ci_build) { create(:ci_build, :pending, :queued, pipeline: pipeline, secrets: secrets) }
+        let(:native_secrets) do
+          {
+            SERVER_PASSWORD: {
+              gitlab_secrets_manager: {
+                name: 'my_test_secret'
+              }
+            }
+          }
+        end
+
+        let!(:ci_build) { create(:ee_ci_build, :pending, :queued, pipeline: pipeline, secrets: secrets) }
 
         context 'when secrets management feature is available' do
           before do
@@ -49,39 +59,78 @@ RSpec.describe API::Ci::Runner, feature_category: :runner do
             end
 
             context 'when runner supports secrets' do
-              before do
-                create(:ci_variable, project: project, key: 'VAULT_SERVER_URL', value: 'https://vault.example.com')
-                create(:ci_variable, project: project, key: 'VAULT_AUTH_ROLE', value: 'production')
+              context 'Vault Secrets' do
+                before do
+                  create(:ci_variable, project: project, key: 'VAULT_SERVER_URL', value: 'https://vault.example.com')
+                  create(:ci_variable, project: project, key: 'VAULT_AUTH_ROLE', value: 'production')
+                end
+
+                it 'returns secrets configuration' do
+                  request_job_with_secrets_supported
+
+                  expect(response).to have_gitlab_http_status(:created)
+                  expect(json_response['secrets']).to eq(
+                    {
+                      'DATABASE_PASSWORD' => {
+                        'vault' => {
+                          'server' => {
+                            'url' => 'https://vault.example.com',
+                            'namespace' => nil,
+                            'auth' => {
+                              'name' => 'jwt',
+                              'path' => 'jwt',
+                              'data' => {
+                                'jwt' => '${CI_JOB_JWT}',
+                                'role' => 'production'
+                              }
+                            }
+                          },
+                          'engine' => { 'name' => 'kv-v2', 'path' => 'kv-v2' },
+                          'path' => 'production/db',
+                          'field' => 'password'
+                        },
+                        'file' => true
+                      }
+                    }
+                  )
+                end
               end
 
-              it 'returns secrets configuration' do
-                request_job_with_secrets_supported
+              context 'GitLab Secrets Manager secrets' do
+                let(:secrets) { native_secrets }
+                let!(:project_secrets_manager) { create(:project_secrets_manager, project: project, status: 1) }
 
-                expect(response).to have_gitlab_http_status(:created)
-                expect(json_response['secrets']).to eq(
-                  {
-                    'DATABASE_PASSWORD' => {
-                      'vault' => {
-                        'server' => {
-                          'url' => 'https://vault.example.com',
-                          'namespace' => nil,
-                          'auth' => {
-                            'name' => 'jwt',
-                            'path' => 'jwt',
-                            'data' => {
-                              'jwt' => '${CI_JOB_JWT}',
-                              'role' => 'production'
+                before do
+                  allow_any_instance_of(SecretsManagement::ProjectSecretsManager).to receive(:ci_jwt).and_return('jwt_token') # rubocop:disable RSpec/AnyInstanceOf -- It's not the next instance
+                end
+
+                it 'returns secrets configuration' do
+                  request_job_with_secrets_supported
+
+                  expect(response).to have_gitlab_http_status(:created)
+                  expect(json_response['secrets']).to eq(
+                    {
+                      "SERVER_PASSWORD" => {
+                        "gitlab_secrets_manager" => {
+                          "engine" => {
+                            "name" => "kv-v2",
+                            "path" => project_secrets_manager.ci_secrets_mount_path
+                          },
+                          "path" => "explicit/my_test_secret",
+                          "field" => 'value',
+                          "server" => {
+                            "url" => "http://localhost:8200",
+                            "inline_auth" => {
+                              "jwt" => 'jwt_token',
+                              "role" => project_secrets_manager.ci_auth_role,
+                              "auth_mount" => project_secrets_manager.ci_auth_mount
                             }
                           }
-                        },
-                        'engine' => { 'name' => 'kv-v2', 'path' => 'kv-v2' },
-                        'path' => 'production/db',
-                        'field' => 'password'
-                      },
-                      'file' => true
+                        }
+                      }
                     }
-                  }
-                )
+                  )
+                end
               end
             end
           end
@@ -177,30 +226,36 @@ RSpec.describe API::Ci::Runner, feature_category: :runner do
     end
 
     describe 'GET api/v4/jobs/:id/artifacts' do
-      let_it_be(:job) { create(:ci_build, :success, ref: ref, pipeline: pipeline, user: user, project: project) }
+      let_it_be_with_reload(:job_with_artifacts) do
+        create(:ee_ci_build, :success, ref: ref, pipeline: pipeline, user: user, project: project)
+      end
+
+      let(:job) { job_with_artifacts }
+      let(:token) { job.token }
 
       before_all do
-        create(:ci_job_artifact, :archive, job: job, project: project)
+        create(:ci_job_artifact, :archive, job: job_with_artifacts, project: project)
       end
 
       shared_examples 'successful artifact download' do
         before do
           project.group.root_ancestor.external_audit_event_destinations.create!(destination_url: 'http://example.com')
           stub_licensed_features(admin_audit_log: true, extended_audit_events: true, external_audit_events: true)
-          allow(::Gitlab::Audit::Auditor).to receive(:audit).and_call_original
-          allow(AuditEvents::AuditEventStreamingWorker).to receive(:perform_async).and_call_original
         end
 
-        it 'downloads artifacts' do
-          download_artifact
-
+        it 'downloads artifacts', :aggregate_failures do
           expect(::Gitlab::Audit::Auditor).to(
-            have_received(:audit).with(hash_including(name: 'job_artifact_downloaded'))
-          )
+            receive(:audit).with(hash_including(name: 'user_authenticated_using_job_token'))
+          ).and_call_original
+          expect(::Gitlab::Audit::Auditor).to(
+            receive(:audit).with(hash_including(name: 'job_artifact_downloaded'))
+          ).and_call_original
           expect(AuditEvents::AuditEventStreamingWorker).to(
-            have_received(:perform_async)
+            receive(:perform_async)
               .with('job_artifact_downloaded', nil, a_string_including("Downloaded artifact"))
-          )
+          ).and_call_original
+
+          download_artifact
 
           expect(response).to have_gitlab_http_status(:ok)
         end
@@ -214,6 +269,23 @@ RSpec.describe API::Ci::Runner, feature_category: :runner do
         end
       end
 
+      context 'with missing artifacts file', :aggregate_failures do
+        let(:job_without_artifacts) do
+          create(:ee_ci_build, :running, ref: ref, pipeline: pipeline, user: user, project: project)
+        end
+
+        it 'returns not_found and does not audit artifact download' do
+          expect(::Ci::ArtifactDownloadAuditor).not_to receive(:new)
+          expect(::Gitlab::Audit::Auditor).not_to receive(:audit)
+            .with(hash_including(name: 'job_artifact_downloaded'))
+
+          get api("/jobs/#{job_without_artifacts.id}/artifacts"),
+            params: { token: job_without_artifacts.token }
+
+          expect(response).to have_gitlab_http_status(:not_found)
+        end
+      end
+
       context 'when a job has a cross-project dependency' do
         let_it_be(:downstream_project) { create(:project) }
         let_it_be_with_reload(:downstream_project_dev) { create(:user) }
@@ -224,7 +296,7 @@ RSpec.describe API::Ci::Runner, feature_category: :runner do
               {
                 project: project.full_path,
                 ref: ref,
-                job: job.name,
+                job: job_with_artifacts.name,
                 artifacts: true
               }
             ]
@@ -233,10 +305,11 @@ RSpec.describe API::Ci::Runner, feature_category: :runner do
         end
 
         let_it_be_with_reload(:downstream_ci_build) do
-          create(:ci_build, :running, project: downstream_project, user: user, options: options)
+          create(:ee_ci_build, :running, project: downstream_project, user: user, options: options)
         end
 
         let(:token) { downstream_ci_build.token }
+        let(:job) { job_with_artifacts } # Use the job with artifacts for downloads
 
         before_all do
           downstream_project.add_developer(user)
@@ -314,10 +387,9 @@ RSpec.describe API::Ci::Runner, feature_category: :runner do
         end
       end
 
-      def download_artifact(params = {}, request_headers = headers)
-        params = params.merge(token: token)
+      def download_artifact(params: {}, request_headers: headers)
+        params[:token] = token unless params.key?(:token)
         job.reload
-
         get api("/jobs/#{job.id}/artifacts"), params: params, headers: request_headers
       end
     end

@@ -5,6 +5,8 @@ require 'spec_helper'
 RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab_redis_sessions,
   :clean_gitlab_redis_rate_limiting, feature_category: :instance_resiliency do
   include SessionHelpers
+  include IdentityVerificationHelpers
+
   using RSpec::Parameterized::TableSyntax
 
   let_it_be_with_reload(:unconfirmed_user) { create(:user, :unconfirmed, :low_risk) }
@@ -148,36 +150,6 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
 
       it 'deletes the verification_user_id from the session' do
         expect(request.session.has_key?(:verification_user_id)).to eq(false)
-      end
-    end
-
-    context 'with lightweight_trial_registration_redesign experiment' do
-      before do
-        stub_experiments(lightweight_trial_registration_redesign: :candidate)
-      end
-
-      context 'when user is not on trial registration' do
-        it 'does not set html_class and hide_empty_nav_bar' do
-          do_request
-
-          expect(assigns(:html_class)).to be_nil
-          expect(assigns(:hide_empty_navbar)).to be_nil
-        end
-      end
-
-      context 'when user is on trial registration' do
-        let(:user) { create(:user, :unconfirmed, onboarding_status_initial_registration_type: 'trial') }
-
-        before do
-          stub_session(session_data: { verification_user_id: user.id })
-        end
-
-        it 'sets html_class to gl-dark and hide_empty_navbar to true' do
-          do_request
-
-          expect(assigns(:html_class)).to eq('gl-dark')
-          expect(assigns(:hide_empty_navbar)).to be true
-        end
       end
     end
   end
@@ -387,7 +359,7 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
 
     before do
       stub_session(session_data: { verification_user_id: user.id })
-      mock_arkose_token_verification(success: true)
+      stub_arkose_token_verification(token_verification_response: :success)
     end
 
     it { is_expected.to have_request_urgency(:low) }
@@ -479,8 +451,6 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
 
     before do
       stub_session(session_data: { verification_user_id: user.id })
-
-      mock_arkose_token_verification(success: true)
     end
 
     it_behaves_like 'it requires a signed-in user', :redirect
@@ -489,7 +459,7 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
     describe 'token verification' do
       context 'when it fails' do
         it 'renders arkose_labs_challenge with the correct alert flash' do
-          mock_arkose_token_verification(success: false)
+          stub_arkose_token_verification(token_verification_response: :failed)
 
           do_request
 
@@ -499,7 +469,7 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
 
         context 'with tracking' do
           before do
-            mock_arkose_token_verification(success: false)
+            stub_arkose_token_verification(token_verification_response: :failed)
           end
 
           it_behaves_like 'internal event tracking' do
@@ -511,9 +481,11 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
         end
 
         context 'when Arkose is down' do
-          it 'marks the user as Arkose-verified', :aggregate_failures do
-            mock_arkose_token_verification(success: false, service_down: true)
+          before do
+            stub_arkose_token_verification(token_verification_response: :failed, service_down: true)
+          end
 
+          it 'marks the user as Arkose-verified', :aggregate_failures do
             expect { do_request }.to change { User.find(user.id).arkose_verified? }.from(false).to(true)
 
             expect(response).to redirect_to(signup_identity_verification_path)
@@ -522,15 +494,18 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
       end
 
       context 'when it succeeds' do
-        it 'redirects to show action' do
-          mock_arkose_token_verification(success: true)
+        before do
+          stub_arkose_token_verification(token_verification_response: :success)
+        end
 
+        it 'redirects to show action' do
           do_request
 
           expect(response).to redirect_to(signup_identity_verification_path)
         end
 
         it_behaves_like 'logs challenge solved event'
+
         it 'executes the phone verification limit check' do
           expect_next_found_instance_of(User) do |user|
             expect(user).to receive(:assume_high_risk_if_phone_verification_limit_exceeded!)
@@ -640,6 +615,23 @@ RSpec.describe Users::RegistrationsIdentityVerificationController, :clean_gitlab
         get success_signup_identity_verification_path
 
         expect(assigns(:tracking_label)).to eq(::Onboarding::TrialRegistration.tracking_label)
+      end
+    end
+
+    context 'with experiment lightweight_trial_registration_redesign' do
+      let(:experiment) { instance_double(ApplicationExperiment) }
+
+      before do
+        allow_next_instance_of(described_class) do |controller|
+          allow(controller).to receive(:experiment).with(:lightweight_trial_registration_redesign,
+            actor: user).and_return(experiment)
+        end
+      end
+
+      it 'tracks identity verification completion' do
+        expect(experiment).to receive(:track).with(:completed_identity_verification)
+
+        get success_signup_identity_verification_path
       end
     end
   end

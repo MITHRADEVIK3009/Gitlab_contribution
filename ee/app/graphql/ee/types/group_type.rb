@@ -53,7 +53,6 @@ module EE
         field :ci_queueing_history,
           ::Types::Ci::QueueingHistoryType,
           null: true,
-          experiment: { milestone: '16.11' },
           description: "Time taken for CI jobs to be picked up by this group's runners by percentile. " \
             "Available to users with Maintainer role for the group. " \
             'Enable the ClickHouse database backend to use this query.',
@@ -94,8 +93,7 @@ module EE
           null: true,
           description: 'Counts for each vulnerability severity in the group and its subgroups.',
           authorize: :read_vulnerability_statistics,
-          skip_type_authorization: :read_vulnerability_statistics,
-          experiment: { milestone: '18.0' }
+          skip_type_authorization: :read_vulnerability_statistics
 
         field :vulnerability_severities_count, ::Types::VulnerabilitySeveritiesCountType,
           null: true,
@@ -378,8 +376,13 @@ module EE
         field :analyzer_statuses, [::Types::Security::AnalyzerGroupStatusType],
           null: true,
           description: 'Status for all analyzers in the group.',
-          resolver: ::Resolvers::Security::AnalyzerGroupStatusResolver,
-          experiment: { milestone: '18.0' }
+          resolver: ::Resolvers::Security::AnalyzerGroupStatusResolver
+
+        field :security_categories, [::Types::Security::CategoryType],
+          null: true,
+          description: 'Security categories for the group.',
+          authorize: :admin_security_attributes,
+          resolver: ::Resolvers::Security::CategoryResolver
 
         field :compliance_requirement_control_coverage,
           ::Types::ComplianceManagement::ComplianceFramework::RequirementControlCoverageType,
@@ -404,6 +407,13 @@ module EE
             'Returns null if the `maven_virtual_registry` feature flag is disabled.',
           experiment: { milestone: '18.1' }
 
+        field :virtual_registries_setting,
+          Types::VirtualRegistries::SettingType,
+          null: true,
+          description: 'Virtual registries settings for the group. ' \
+            'Returns null if the `maven_virtual_registry` feature flag is disabled.',
+          experiment: { milestone: '18.5' }
+
         field :compliance_framework_coverage_summary,
           ::Types::ComplianceManagement::ComplianceFramework::FrameworkCoverageSummaryType,
           null: true,
@@ -412,6 +422,14 @@ module EE
           authorize: :read_compliance_dashboard,
           experiment: { milestone: '18.1' }
 
+        field :security_metrics,
+          ::Types::Security::SecurityMetricsType,
+          null: true,
+          description: 'Security metrics.' \
+          'This feature is currently under development and not yet available for general use.',
+          resolver: ::Resolvers::Security::SecurityMetricsResolver,
+          experiment: { milestone: '18.2' }
+
         field :project_compliance_violations,
           ::Types::ComplianceManagement::Projects::ComplianceViolationType.connection_type,
           null: true,
@@ -419,6 +437,28 @@ module EE
           resolver: ::Resolvers::ComplianceManagement::Projects::GroupViolationsResolver,
           authorize: :read_compliance_violations_report,
           experiment: { milestone: '18.1' }
+
+        field :compliance_requirement_coverage,
+          ::Types::ComplianceManagement::ComplianceFramework::RequirementCoverageType,
+          null: true,
+          description: 'Compliance requirement coverage statistics for the group.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::RequirementCoverageResolver,
+          authorize: :read_compliance_dashboard,
+          experiment: { milestone: '18.2' }
+
+        field :compliance_frameworks_needing_attention,
+          ::Types::ComplianceManagement::ComplianceFramework::FrameworksNeedingAttentionType.connection_type,
+          null: true,
+          description: 'Frameworks missing either project assignments or requirements definitions.',
+          resolver: ::Resolvers::ComplianceManagement::ComplianceFramework::FrameworksNeedingAttentionResolver,
+          authorize: :read_compliance_dashboard,
+          experiment: { milestone: '18.2' }
+
+        field :web_based_commit_signing_enabled,
+          GraphQL::Types::Boolean,
+          null: false,
+          description: 'Indicates whether web-based commit signing is enabled for the group.',
+          experiment: { milestone: '18.2' }
 
         def epics_enabled
           object.licensed_feature_available?(:epics)
@@ -459,9 +499,20 @@ module EE
         end
 
         def maven_virtual_registries
-          ::VirtualRegistries::Packages::Maven::Registry.for_group(object) if ::Feature.enabled?(
-            :maven_virtual_registry, current_user)
+          ::VirtualRegistries::Packages::Maven::Registry.for_group(object) if maven_virtual_registries_enabled?(object)
         end
+
+        def virtual_registries_setting
+          ::VirtualRegistries::Setting.find_for_group(object) if ::Feature.enabled?(:maven_virtual_registry, object) &&
+            object.licensed_feature_available?(:packages_virtual_registry)
+        end
+      end
+
+      private
+
+      def maven_virtual_registries_enabled?(object)
+        ::Gitlab.config.dependency_proxy.enabled && ::Feature.enabled?(:maven_virtual_registry, object) &&
+          object.licensed_feature_available?(:packages_virtual_registry)
       end
     end
   end

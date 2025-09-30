@@ -3,7 +3,7 @@ import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import createDefaultClient from '~/lib/graphql';
 import { InternalEvents } from '~/tracking';
-import { initPlannerRoleBanner } from '~/planner_role_banner';
+import { parseBoolean } from '~/lib/utils/common_utils';
 import RoleTabs from './components/role_tabs.vue';
 
 Vue.use(GlToast);
@@ -20,15 +20,15 @@ export const initCustomRolesApp = () => {
     return null;
   }
 
-  initPlannerRoleBanner();
-
   const {
     groupFullPath,
     groupId,
     newRolePath,
     currentUserEmail,
     ldapUsersPath,
+    isSaas,
     ldapServers = null,
+    signInRestrictionsSettingsPath,
   } = el.dataset;
 
   return new Vue({
@@ -48,7 +48,9 @@ export const initCustomRolesApp = () => {
       this.trackEvent('view_admin_application_settings_roles_and_permissions_pageload');
     },
     render(createElement) {
-      return createElement(RoleTabs);
+      return createElement(RoleTabs, {
+        props: { signInRestrictionsSettingsPath, isSaas: parseBoolean(isSaas) },
+      });
     },
   });
 };

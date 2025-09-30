@@ -87,6 +87,7 @@ RSpec.describe Groups::SecurityFeaturesHelper, feature_category: :user_managemen
       {
         projects_endpoint: "http://localhost/api/v4/groups/#{group.id}/projects",
         group_full_path: group.full_path,
+        group_security_vulnerabilities_path: helper.group_security_vulnerabilities_path(group),
         no_vulnerabilities_svg_path: helper.image_path('illustrations/empty-state/empty-search-md.svg'),
         empty_state_svg_path: helper.image_path('illustrations/empty-state/empty-dashboard-md.svg'),
         security_dashboard_empty_svg_path: helper.image_path('illustrations/empty-state/empty-secure-md.svg'),
@@ -167,6 +168,20 @@ RSpec.describe Groups::SecurityFeaturesHelper, feature_category: :user_managemen
 
     it 'builds correct hash' do
       expect(group_security_discover_data).to eq(expected_group_security_discover_data)
+    end
+  end
+
+  describe '#group_security_configuration_data' do
+    let_it_be(:group) { create(:group) }
+
+    subject(:group_security_configuration_data) do
+      helper.group_security_configuration_data(group)
+    end
+
+    it 'builds correct hash' do
+      expect(group_security_configuration_data).to eq({
+        group_full_path: group.full_path
+      })
     end
   end
 end

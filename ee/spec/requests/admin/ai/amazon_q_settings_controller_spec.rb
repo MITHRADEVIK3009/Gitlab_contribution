@@ -51,8 +51,9 @@ RSpec.describe Admin::Ai::AmazonQSettingsController, :enable_admin_mode, feature
 
   shared_examples 'success when there is a valid token' do
     before do
-      allow(::CloudConnector::Tokens).to receive(:get).with(unit_primitive: :amazon_q_integration)
-                                                      .and_return(active_token.token)
+      allow(::CloudConnector::Tokens).to receive(:get).with(
+        unit_primitive: :amazon_q_integration,
+        resource: :instance).and_return(active_token.token)
     end
 
     it 'renders the frontend entrypoint with view model' do
@@ -90,7 +91,9 @@ RSpec.describe Admin::Ai::AmazonQSettingsController, :enable_admin_mode, feature
 
     context 'when there is a problem retrieving the token' do
       before do
-        allow(::CloudConnector::Tokens).to receive(:get).with(unit_primitive: :amazon_q_integration).and_return(nil)
+        allow(::CloudConnector::Tokens).to receive(:get).with(
+          unit_primitive: :amazon_q_integration,
+          resource: :instance).and_return(nil)
       end
 
       it 'renders alert and empty identityProviderPayload' do
@@ -192,7 +195,29 @@ RSpec.describe Admin::Ai::AmazonQSettingsController, :enable_admin_mode, feature
           perform_request
 
           expect(response).to have_gitlab_http_status(:unprocessable_entity)
-          expect(json_response).to eq({ 'message' => 'Oops' })
+          expect(json_response).to eq({ 'error_type' => 'generic', 'message' => 'Oops' })
+        end
+      end
+
+      context 'when ::Ai::AmazonQ::DestroyService.execute returns UUID mismatch error' do
+        let(:service_response) do
+          ServiceResponse.error(
+            message: 'GitLab instance UUID does not match the registered Identity Provider UUID in AWS'
+          )
+        end
+
+        it 'returns unprocessable entity response with uuid_mismatch error type' do
+          expect_next_instance_of(::Ai::AmazonQ::DestroyService, admin) do |destroy_service|
+            expect(destroy_service).to receive(:execute).and_return(service_response)
+          end
+
+          perform_request
+
+          expect(response).to have_gitlab_http_status(:unprocessable_entity)
+          expect(json_response).to eq({
+            'message' => 'GitLab instance UUID does not match the registered Identity Provider UUID in AWS',
+            'error_type' => 'uuid_mismatch'
+          })
         end
       end
     end

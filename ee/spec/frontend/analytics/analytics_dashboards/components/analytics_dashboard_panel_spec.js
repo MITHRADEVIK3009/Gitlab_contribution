@@ -1,4 +1,4 @@
-import { GlButton, GlLink, GlSprintf } from '@gitlab/ui';
+import { GlButton, GlLink, GlSprintf, GlDashboardPanel } from '@gitlab/ui';
 import { nextTick } from 'vue';
 import { VARIANT_DANGER, VARIANT_WARNING, VARIANT_INFO } from '~/alert';
 import * as Sentry from '~/sentry/sentry_browser_wrapper';
@@ -9,8 +9,8 @@ import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 
 import waitForPromises from 'helpers/wait_for_promises';
 import AnalyticsDashboardPanel from 'ee/analytics/analytics_dashboards/components/analytics_dashboard_panel.vue';
-import PanelsBase from '~/vue_shared/components/customizable_dashboard/panels_base.vue';
-import { mockPanel, invalidVisualization } from '../mock_data';
+import ExtendedDashboardPanel from '~/vue_shared/components/customizable_dashboard/extended_dashboard_panel.vue';
+import { mockPanel, invalidVisualization, licensedVisualization } from '../mock_data';
 
 const mockFetch = jest.fn().mockResolvedValue([]);
 jest.mock('ee/analytics/analytics_dashboards/data_sources', () => ({
@@ -21,16 +21,20 @@ describe('AnalyticsDashboardPanel', () => {
   /** @type {import('helpers/vue_test_utils_helper').ExtendedWrapper} */
   let wrapper;
 
-  const findPanelsBase = () => wrapper.findComponent(PanelsBase);
+  const findExtendedDashboardPanel = () => wrapper.findComponent(ExtendedDashboardPanel);
   const findPanelRetryButton = () => wrapper.findComponent(GlButton);
   const findAlertMessages = () => wrapper.findByTestId('alert-messages').findAll('li');
   const findAlertDescriptionLink = () => wrapper.findComponent(GlLink);
   const findAlertBody = () => wrapper.findByTestId('alert-body');
+  const findDashboardPanel = () => wrapper.findComponent(GlDashboardPanel);
+  const findDashboardPanelPermissionsWarning = () =>
+    wrapper.findByTestId('dashboard-panel-access-warning');
   const findVisualization = () => wrapper.findComponent(LineChart);
 
   const createWrapper = ({ props = {}, provide = {} } = {}) => {
     wrapper = shallowMountExtended(AnalyticsDashboardPanel, {
       provide: {
+        hasUltimateLicense: true,
         namespaceId: '1',
         namespaceName: 'Namespace name',
         namespaceFullPath: 'namespace/full/path',
@@ -39,6 +43,12 @@ describe('AnalyticsDashboardPanel', () => {
         isProject: true,
         dataSourceClickhouse: true,
         overviewCountsAggregationEnabled: true,
+        glAbilities: {
+          readDora4Analytics: true,
+        },
+        glLicensedFeatures: {
+          dora4Analytics: true,
+        },
         ...provide,
       },
       propsData: {
@@ -48,7 +58,7 @@ describe('AnalyticsDashboardPanel', () => {
         ...props,
       },
       stubs: {
-        PanelsBase,
+        ExtendedDashboardPanel,
         GlSprintf,
         LineChart,
       },
@@ -58,14 +68,14 @@ describe('AnalyticsDashboardPanel', () => {
   afterEach(() => mockFetch.mockReset());
 
   const expectPanelLoaded = () => {
-    expect(findPanelsBase().props()).toMatchObject({
+    expect(findExtendedDashboardPanel().props()).toMatchObject({
       loading: false,
       showAlertState: false,
     });
   };
 
   const expectPanelErrored = () => {
-    expect(findPanelsBase().props()).toMatchObject({
+    expect(findExtendedDashboardPanel().props()).toMatchObject({
       loading: false,
       showAlertState: true,
       alertPopoverTitle: 'Failed to fetch data',
@@ -78,20 +88,12 @@ describe('AnalyticsDashboardPanel', () => {
     });
 
     it('renders the panel base component', () => {
-      expect(findPanelsBase().props()).toMatchObject({
+      expect(findExtendedDashboardPanel().props()).toMatchObject({
         title: mockPanel.title,
-        tooltip: null,
         loading: true,
         showAlertState: false,
         alertPopoverTitle: '',
-        actions: [
-          {
-            text: 'Delete',
-            action: expect.any(Function),
-            icon: 'remove',
-          },
-        ],
-        editing: false,
+        tooltip: {},
       });
     });
 
@@ -117,16 +119,54 @@ describe('AnalyticsDashboardPanel', () => {
     });
   });
 
-  describe('when editing', () => {
-    beforeEach(() => {
-      createWrapper({
-        props: { editing: true },
+  describe('when the visualization is licensed', () => {
+    describe('with the correct license', () => {
+      it('renders the visualization', () => {
+        createWrapper({
+          props: { visualization: licensedVisualization },
+        });
+
+        expect(findDashboardPanelPermissionsWarning().exists()).toBe(false);
+      });
+
+      it('renders insufficent permissions message without the correct abilities', () => {
+        createWrapper({
+          props: { visualization: licensedVisualization },
+          provide: {
+            glAbilities: {
+              readDora4Analytics: false,
+            },
+          },
+        });
+
+        expect(findDashboardPanelPermissionsWarning().text()).toBe(
+          'You have insufficient permissions to view this panel.',
+        );
       });
     });
 
-    it('sets editing to true on the panels base', () => {
-      expect(findPanelsBase().props()).toMatchObject({
-        editing: true,
+    describe('without the correct license', () => {
+      beforeEach(() => {
+        createWrapper({
+          props: { visualization: licensedVisualization },
+          provide: {
+            glLicensedFeatures: {
+              dora4Analytics: false,
+            },
+          },
+        });
+      });
+
+      it('renders the panel permissions state', () => {
+        expect(findDashboardPanel().props('titleIconClass')).toBe('gl-text-danger');
+        expect(findDashboardPanel().props('borderColorClass')).toBe('gl-border-t-red-500');
+        expect(findDashboardPanel().props('bodyContentClass')).toBe('gl-content-center');
+      });
+
+      it('renders the missing license message', () => {
+        expect(findDashboardPanelPermissionsWarning().text()).toBe(
+          'This feature requires an Ultimate plan Learn more.',
+        );
       });
     });
   });
@@ -139,7 +179,7 @@ describe('AnalyticsDashboardPanel', () => {
     });
 
     it('sets the error state on the panels base component', () => {
-      expect(findPanelsBase().props()).toMatchObject({
+      expect(findExtendedDashboardPanel().props()).toMatchObject({
         loading: false,
         showAlertState: true,
         alertPopoverTitle: 'Invalid visualization configuration',
@@ -179,7 +219,7 @@ describe('AnalyticsDashboardPanel', () => {
       createWrapper();
       await waitForPromises();
 
-      expect(findPanelsBase().props()).toMatchObject({
+      expect(findExtendedDashboardPanel().props()).toMatchObject({
         loading: true,
         loadingDelayed: false,
         showAlertState: false,
@@ -193,7 +233,7 @@ describe('AnalyticsDashboardPanel', () => {
       await nextTick();
       await nextTick();
 
-      expect(findPanelsBase().props()).toMatchObject({
+      expect(findExtendedDashboardPanel().props()).toMatchObject({
         loading: true,
         loadingDelayed: true,
         showAlertState: false,
@@ -222,186 +262,174 @@ describe('AnalyticsDashboardPanel', () => {
         });
       });
 
-      describe('and the visualization emits showTooltip', () => {
-        const tooltip = { description: 'This is a tooltip' };
+      describe('and the visualization emits an error', () => {
+        const error = 'test error';
+        let captureExceptionSpy;
 
         beforeEach(() => {
-          findVisualization().vm.$emit('showTooltip', tooltip);
+          captureExceptionSpy = jest.spyOn(Sentry, 'captureException');
         });
 
-        it('sets the tooltip on the panels base component', () => {
-          expect(findPanelsBase().props('tooltip')).toBe(tooltip);
+        afterEach(() => {
+          captureExceptionSpy.mockRestore();
         });
 
-        describe('and the visualization emits an error', () => {
-          const error = 'test error';
-          let captureExceptionSpy;
-
+        describe('with errors', () => {
           beforeEach(() => {
-            captureExceptionSpy = jest.spyOn(Sentry, 'captureException');
-          });
-
-          afterEach(() => {
-            captureExceptionSpy.mockRestore();
-          });
-
-          describe('with errors', () => {
-            beforeEach(() => {
-              findVisualization().vm.$emit('set-alerts', {
-                errors: [error],
-                warnings: [error],
-                alerts: [error],
-                canRetry: false,
-              });
-            });
-
-            it('sets the error state on the panels base component', () => {
-              expect(findPanelsBase().props()).toMatchObject({
-                loading: false,
-                showAlertState: true,
-                alertVariant: VARIANT_DANGER,
-              });
-            });
-
-            it('hides the visualization', () => {
-              expect(findVisualization().exists()).toBe(false);
-            });
-
-            it('shows the default error body', () => {
-              expect(findAlertBody().text()).toBe('Something went wrong.');
-            });
-
-            it('logs the error to Sentry', () => {
-              expect(captureExceptionSpy).toHaveBeenCalledWith(error);
+            findVisualization().vm.$emit('set-alerts', {
+              errors: [error],
+              warnings: [error],
+              alerts: [error],
+              canRetry: false,
             });
           });
 
-          describe('with warnings', () => {
-            beforeEach(() => {
-              findVisualization().vm.$emit('set-alerts', {
-                warnings: [error],
-                alerts: [error],
-                canRetry: false,
-              });
-            });
-
-            it('sets the error state on the panels base component', () => {
-              expect(findPanelsBase().props()).toMatchObject({
-                loading: false,
-                showAlertState: true,
-                alertVariant: VARIANT_WARNING,
-              });
-            });
-
-            it('shows visualization', () => {
-              expect(findVisualization().exists()).toBe(true);
-            });
-
-            it('does not show the error body', () => {
-              expect(findAlertBody().exists()).toBe(false);
-            });
-
-            it('does not log to Sentry', () => {
-              expect(captureExceptionSpy).not.toHaveBeenCalled();
+          it('sets the error state on the panels base component', () => {
+            expect(findExtendedDashboardPanel().props()).toMatchObject({
+              loading: false,
+              showAlertState: true,
+              alertVariant: VARIANT_DANGER,
             });
           });
 
-          describe('with alerts', () => {
-            beforeEach(() => {
-              findVisualization().vm.$emit('set-alerts', {
-                alerts: [error],
-                canRetry: false,
-              });
-            });
+          it('hides the visualization', () => {
+            expect(findVisualization().exists()).toBe(false);
+          });
 
-            it('sets the alert state on the panels base component', () => {
-              expect(findPanelsBase().props()).toMatchObject({
-                loading: false,
-                showAlertState: true,
-                alertVariant: VARIANT_INFO,
-              });
-            });
+          it('shows the default error body', () => {
+            expect(findAlertBody().text()).toBe('Something went wrong.');
+          });
 
-            it('shows visualization', () => {
-              expect(findVisualization().exists()).toBe(true);
-            });
+          it('logs the error to Sentry', () => {
+            expect(captureExceptionSpy).toHaveBeenCalledWith(error);
+          });
+        });
 
-            it('does not show the error body', () => {
-              expect(findAlertBody().exists()).toBe(false);
-            });
-
-            it('does not log to Sentry', () => {
-              expect(captureExceptionSpy).not.toHaveBeenCalled();
+        describe('with warnings', () => {
+          beforeEach(() => {
+            findVisualization().vm.$emit('set-alerts', {
+              warnings: [error],
+              alerts: [error],
+              canRetry: false,
             });
           });
 
-          describe('with only alert description', () => {
-            beforeEach(() => {
-              findVisualization().vm.$emit('set-alerts', {
-                description: 'This is just information',
-              });
-            });
-
-            it('sets the alert state on the panels base component', () => {
-              expect(findPanelsBase().props()).toMatchObject({
-                loading: false,
-                showAlertState: true,
-                alertVariant: VARIANT_INFO,
-              });
-            });
-
-            it('shows visualization', () => {
-              expect(findVisualization().exists()).toBe(true);
-            });
-
-            it('does not show the error body', () => {
-              expect(findAlertBody().exists()).toBe(false);
-            });
-
-            it('does not log to Sentry', () => {
-              expect(captureExceptionSpy).not.toHaveBeenCalled();
+          it('sets the error state on the panels base component', () => {
+            expect(findExtendedDashboardPanel().props()).toMatchObject({
+              loading: false,
+              showAlertState: true,
+              alertVariant: VARIANT_WARNING,
             });
           });
 
-          describe('with an alert description containing link placeholders', () => {
-            it('sets the default if there is no set', async () => {
-              findVisualization().vm.$emit('set-alerts', {
-                description: 'This is just information, %{linkStart}learn more%{linkEnd}',
-              });
+          it('shows visualization', () => {
+            expect(findVisualization().exists()).toBe(true);
+          });
 
-              await nextTick();
+          it('does not show the error body', () => {
+            expect(findAlertBody().exists()).toBe(false);
+          });
 
-              expect(findAlertDescriptionLink().attributes('href')).toBe(
-                '/help/user/analytics/analytics_dashboards#troubleshooting',
-              );
-            });
+          it('does not log to Sentry', () => {
+            expect(captureExceptionSpy).not.toHaveBeenCalled();
+          });
+        });
 
-            it('can override the default link', async () => {
-              findVisualization().vm.$emit('set-alerts', {
-                description: 'This is just information, %{linkStart}learn more%{linkEnd}',
-                descriptionLink: 'https://en.wikipedia.org/wiki/Macross_Plus',
-              });
-
-              await nextTick();
-
-              expect(findAlertDescriptionLink().attributes('href')).toBe(
-                'https://en.wikipedia.org/wiki/Macross_Plus',
-              );
+        describe('with alerts', () => {
+          beforeEach(() => {
+            findVisualization().vm.$emit('set-alerts', {
+              alerts: [error],
+              canRetry: false,
             });
           });
 
-          describe.each`
-            canRetry
-            ${false}
-            ${true}
-          `('canRetry: $canRetry', ({ canRetry }) => {
-            beforeEach(() => {
-              findVisualization().vm.$emit('set-alerts', { errors: [error], canRetry });
+          it('sets the alert state on the panels base component', () => {
+            expect(findExtendedDashboardPanel().props()).toMatchObject({
+              loading: false,
+              showAlertState: true,
+              alertVariant: VARIANT_INFO,
+            });
+          });
+
+          it('shows visualization', () => {
+            expect(findVisualization().exists()).toBe(true);
+          });
+
+          it('does not show the error body', () => {
+            expect(findAlertBody().exists()).toBe(false);
+          });
+
+          it('does not log to Sentry', () => {
+            expect(captureExceptionSpy).not.toHaveBeenCalled();
+          });
+        });
+
+        describe('with only alert description', () => {
+          beforeEach(() => {
+            findVisualization().vm.$emit('set-alerts', {
+              description: 'This is just information',
+            });
+          });
+
+          it('sets the alert state on the panels base component', () => {
+            expect(findExtendedDashboardPanel().props()).toMatchObject({
+              loading: false,
+              showAlertState: true,
+              alertVariant: VARIANT_INFO,
+            });
+          });
+
+          it('shows visualization', () => {
+            expect(findVisualization().exists()).toBe(true);
+          });
+
+          it('does not show the error body', () => {
+            expect(findAlertBody().exists()).toBe(false);
+          });
+
+          it('does not log to Sentry', () => {
+            expect(captureExceptionSpy).not.toHaveBeenCalled();
+          });
+        });
+
+        describe('with an alert description containing link placeholders', () => {
+          it('sets the default if there is no set', async () => {
+            findVisualization().vm.$emit('set-alerts', {
+              description: 'This is just information, %{linkStart}learn more%{linkEnd}',
             });
 
-            it(`${canRetry ? 'renders' : 'does not render'} a retry button`, () => {
-              expect(findPanelRetryButton().exists()).toBe(canRetry);
+            await nextTick();
+
+            expect(findAlertDescriptionLink().attributes('href')).toBe(
+              '/help/user/analytics/analytics_dashboards#troubleshooting',
+            );
+          });
+
+          it('can override the default link', async () => {
+            findVisualization().vm.$emit('set-alerts', {
+              description: 'This is just information, %{linkStart}learn more%{linkEnd}',
+              descriptionLink: 'https://en.wikipedia.org/wiki/Macross_Plus',
             });
+
+            await nextTick();
+
+            expect(findAlertDescriptionLink().attributes('href')).toBe(
+              'https://en.wikipedia.org/wiki/Macross_Plus',
+            );
+          });
+        });
+
+        describe.each`
+          canRetry
+          ${false}
+          ${true}
+        `('canRetry: $canRetry', ({ canRetry }) => {
+          beforeEach(() => {
+            findVisualization().vm.$emit('set-alerts', { errors: [error], canRetry });
+          });
+
+          it(`${canRetry ? 'renders' : 'does not render'} a retry button`, () => {
+            expect(findPanelRetryButton().exists()).toBe(canRetry);
           });
         });
       });
@@ -611,7 +639,7 @@ describe('AnalyticsDashboardPanel', () => {
       ${'title for %{rootNamespaceFullPath}'} | ${'title for namespace'}
     `('renders $renderedTitle for $inputTitle', ({ inputTitle, renderedTitle }) => {
       createWrapper({ props: { title: inputTitle } });
-      expect(findPanelsBase().props('title')).toBe(renderedTitle);
+      expect(findExtendedDashboardPanel().props('title')).toBe(renderedTitle);
     });
 
     it.each`
@@ -622,8 +650,86 @@ describe('AnalyticsDashboardPanel', () => {
       'renders $renderedTitle for namespaceType when isProject is $isProject',
       ({ isProject, renderedTitle }) => {
         createWrapper({ props: { title: 'title for %{namespaceType}' }, provide: { isProject } });
-        expect(findPanelsBase().props('title')).toBe(renderedTitle);
+        expect(findExtendedDashboardPanel().props('title')).toBe(renderedTitle);
       },
     );
+  });
+
+  describe('tooltip', () => {
+    it('sets the tooltip on the panels base component', () => {
+      createWrapper({ props: { tooltip: mockPanel.tooltip } });
+
+      expect(findExtendedDashboardPanel().props('tooltip')).toEqual(mockPanel.tooltip);
+    });
+
+    it('ignores tooltip without `description` property', () => {
+      createWrapper({ props: { tooltip: { descriptionLink: 'https://gitlab.com' } } });
+
+      expect(findExtendedDashboardPanel().props('tooltip')).toEqual({});
+    });
+
+    it('ignores empty tooltip object', () => {
+      createWrapper({ props: { tooltip: {} } });
+
+      expect(findExtendedDashboardPanel().props('tooltip')).toEqual({});
+    });
+
+    describe('visualization options includes a tooltip', () => {
+      const vizOptionsTooltip = { description: 'This is a tooltip' };
+
+      it('sets the visualization tooltip on the panels base component', () => {
+        createWrapper({
+          props: {
+            visualization: { ...mockPanel.visualization, options: { tooltip: vizOptionsTooltip } },
+          },
+        });
+
+        expect(findExtendedDashboardPanel().props('tooltip')).toEqual(vizOptionsTooltip);
+      });
+
+      it('ignores visualization tooltip without `description` property', () => {
+        createWrapper({
+          props: {
+            visualization: {
+              ...mockPanel.visualization,
+              options: { tooltip: { descriptionLink: 'https://gitlab.com' } },
+            },
+          },
+        });
+
+        expect(findExtendedDashboardPanel().props('tooltip')).toEqual({});
+      });
+
+      it('ignores empty visualization tooltip object', () => {
+        createWrapper({
+          props: {
+            visualization: {
+              ...mockPanel.visualization,
+              options: { tooltip: {} },
+            },
+          },
+        });
+
+        expect(findExtendedDashboardPanel().props('tooltip')).toEqual({});
+      });
+
+      describe('tooltip already defined at the panel level', () => {
+        beforeEach(() => {
+          createWrapper({
+            props: {
+              tooltip: mockPanel.tooltip,
+              visualization: {
+                ...mockPanel.visualization,
+                options: { tooltip: vizOptionsTooltip },
+              },
+            },
+          });
+        });
+
+        it('takes precedence over visualization tooltip', () => {
+          expect(findExtendedDashboardPanel().props('tooltip')).toEqual(mockPanel.tooltip);
+        });
+      });
+    });
   });
 });

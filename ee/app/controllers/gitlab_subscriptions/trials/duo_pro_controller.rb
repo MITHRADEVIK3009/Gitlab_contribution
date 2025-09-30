@@ -13,8 +13,16 @@ module GitlabSubscriptions
         if general_params[:step] == GitlabSubscriptions::Trials::CreateDuoProService::TRIAL
           track_event('render_duo_pro_trial_page')
 
-          render GitlabSubscriptions::Trials::DuoPro::TrialFormComponent
+          render GitlabSubscriptions::Trials::DuoPro::LegacyTrialFormComponent
                    .new(eligible_namespaces: eligible_namespaces, params: trial_params)
+        elsif ::Feature.enabled?(:duo_pro_trial_single_form, current_user)
+          track_event('render_duo_pro_trial_page')
+
+          render GitlabSubscriptions::Trials::DuoPro::TrialFormComponent.new(
+            user: current_user,
+            eligible_namespaces: eligible_namespaces,
+            params: form_params
+          )
         else
           track_event('render_duo_pro_lead_page')
 
@@ -26,6 +34,39 @@ module GitlabSubscriptions
       end
 
       def create
+        if [
+          GitlabSubscriptions::Trials::DuoProCreateService::FULL,
+          GitlabSubscriptions::Trials::DuoProCreateService::RESUBMIT_LEAD,
+          GitlabSubscriptions::Trials::DuoProCreateService::RESUBMIT_TRIAL
+        ].include?(general_params[:step])
+          new_create
+        else
+          legacy_create
+        end
+      end
+
+      private
+
+      def new_create
+        result = GitlabSubscriptions::Trials::DuoProCreateService.new(
+          step: general_params[:step], params: create_params, user: current_user
+        ).execute
+
+        if result.success?
+          # lead and trial created
+          flash[:success] = success_flash_message(result.payload[:add_on_purchase])
+
+          redirect_to group_settings_gitlab_duo_path(result.payload[:namespace])
+        elsif result.reason == GitlabSubscriptions::Trials::DuoProCreateService::NOT_FOUND
+          render_404
+        else
+          render GitlabSubscriptions::Trials::DuoPro::CreationFailureComponent.new(
+            params: form_params, result: result
+          )
+        end
+      end
+
+      def legacy_create
         @result = GitlabSubscriptions::Trials::CreateDuoProService.new(
           step: general_params[:step], lead_params: lead_params, trial_params: trial_params, user: current_user
         ).execute
@@ -52,15 +93,13 @@ module GitlabSubscriptions
           # trial creation failed
           params[:namespace_id] = @result.payload[:namespace_id] # rubocop:disable Rails/StrongParams -- Not working for assignment
 
-          render GitlabSubscriptions::Trials::DuoPro::TrialFormWithErrorsComponent
+          render GitlabSubscriptions::Trials::DuoPro::LegacyTrialFormWithErrorsComponent
                    .new(eligible_namespaces: eligible_namespaces,
                      params: trial_params,
                      errors: @result.errors,
                      reason: @result.reason)
         end
       end
-
-      private
 
       def lead_form_params
         params.permit(
@@ -69,12 +108,23 @@ module GitlabSubscriptions
       end
 
       def eligible_namespaces
-        Users::AddOnTrialEligibleNamespacesFinder.new(current_user, add_on: :duo_pro).execute
+        Users::AddOnTrialEligibleNamespacesFinder.new(current_user, add_on: :duo).execute
       end
       strong_memoize_attr :eligible_namespaces
 
       def trial_params
         params.permit(*::Onboarding::StatusPresenter::GLM_PARAMS, :namespace_id).to_h
+      end
+
+      def create_params
+        form_params.to_h.symbolize_keys
+      end
+
+      def form_params
+        params.permit(
+          *::Onboarding::StatusPresenter::GLM_PARAMS,
+          :namespace_id, :first_name, :last_name, :company_name, :phone_number, :country, :state
+        )
       end
 
       def success_flash_message(add_on_purchase)

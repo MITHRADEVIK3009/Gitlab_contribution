@@ -21,6 +21,7 @@ module EE
       scope :with_expires_at_after, ->(max_lifetime) { where(revoked: false).where('expires_at > ?', max_lifetime) }
       scope :expires_in, ->(within) { not_revoked.where('expires_at > CURRENT_DATE AND expires_at <= ?', within) }
       scope :created_on_or_after, ->(date) { active.where('created_at >= ?', date) }
+      scope :owner_is_service_account, -> { includes(:user).references(:user).merge(::User.service_account) }
 
       with_options if: :expiration_policy_enabled? do
         validate :expires_at_before_max_expiry_date
@@ -100,5 +101,13 @@ module EE
       EE::Gitlab::PersonalAccessTokens::ExpiryDateCalculator.new(user)
     end
     strong_memoize_attr :expiry_date_calculator
+
+    override :set_group_id
+    def set_group_id
+      self.group_id = user.enterprise_group_id if user.enterprise_user?
+      self.group_id = user.provisioned_by_group.root_ancestor.id if user.service_account? && user.provisioned_by_group
+
+      super
+    end
   end
 end

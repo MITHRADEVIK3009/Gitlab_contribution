@@ -18,7 +18,7 @@ module ComplianceManagement
         :dast,
         :api_fuzzing,
         :fuzz_testing,
-        :code_quality,
+        :codequality,
         :iac
       ].freeze
 
@@ -113,11 +113,18 @@ module ComplianceManagement
         end
 
         def scanner_code_quality_running?(project, context = {})
-          security_scanner_running?(:code_quality, project, context)
+          security_scanner_running?(:codequality, project, context)
         end
 
-        def scanner_iac_running?(project, context = {})
-          security_scanner_running?(:iac, project, context)
+        def scanner_iac_running?(project, _context = {})
+          pipeline = project.latest_successful_pipeline_for_default_branch
+
+          return false if pipeline.nil?
+
+          iac_job = pipeline.builds.by_name('kics-iac-sast').first
+          return false unless iac_job
+
+          iac_job.job_artifacts_sast.present?
         end
 
         def code_changes_requires_code_owners?(project, _context = {})
@@ -387,8 +394,7 @@ module ComplianceManagement
         def project_user_defined_variables_restricted_to_maintainers?(project, _context = {})
           return false unless project&.ci_cd_settings
 
-          project.restrict_user_defined_variables? &&
-            %w[maintainer owner].include?(project.ci_pipeline_variables_minimum_override_role)
+          project.restrict_user_defined_variables?
         end
 
         def merge_requests_require_code_owner_approval?(project, _context = {})

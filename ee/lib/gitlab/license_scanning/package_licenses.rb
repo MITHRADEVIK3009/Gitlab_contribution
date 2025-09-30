@@ -42,8 +42,7 @@ module Gitlab
       # obtains licenses by using data from the `licenses` jsonb column in the pm_packages table to query
       # data from the pm_licenses table
       def fetch
-        sessions = [::ApplicationRecord, ::Ci::ApplicationRecord]
-        ::Gitlab::Database::LoadBalancing::SessionMap.use_replica_if_available(sessions) do
+        ::Gitlab::Database::LoadBalancing::SessionMap.use_replica_if_available do
           init_all_records_to_unknown_licenses do |component|
             # build cache for faster lookups of licenses and component_version data
             build_component_data_cache(component)
@@ -57,7 +56,7 @@ module Gitlab
           #    `package.licenses_for` method.
           components.each_slice(BATCH_SIZE).each do |components_batch|
             components_with_licenses, components_without_licenses = components_batch.partition do |c|
-              c.licenses.present?
+              license_configuration_source_sbom? && c.licenses.present?
             end
 
             add_components_with_license(components_with_licenses)
@@ -265,6 +264,13 @@ module Gitlab
           'unknown'
         end
       end
+
+      def license_configuration_source_sbom?
+        return true unless project
+
+        project.security_setting&.sbom_license_configuration_source?
+      end
+      strong_memoize_attr :license_configuration_source_sbom?
     end
   end
 end

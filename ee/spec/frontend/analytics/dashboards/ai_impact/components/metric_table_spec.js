@@ -1,41 +1,59 @@
 import Vue from 'vue';
 import VueApollo from 'vue-apollo';
 import { GlTooltip } from '@gitlab/ui';
-import { GlSparklineChart } from '@gitlab/ui/dist/charts';
 import {
   FLOW_METRICS,
   DORA_METRICS,
   VULNERABILITY_METRICS,
+  MERGE_REQUEST_METRICS,
+  CONTRIBUTOR_METRICS,
   AI_METRICS,
+  PIPELINE_ANALYTICS_METRICS,
 } from '~/analytics/shared/constants';
+import DoraMetricsQuery from '~/analytics/shared/graphql/dora_metrics.query.graphql';
+import FlowMetricsQuery from '~/analytics/shared/graphql/flow_metrics.query.graphql';
 import { mountExtended } from 'helpers/vue_test_utils_helper';
 import { createMockDirective, getBinding } from 'helpers/vue_mock_directive';
 import createMockApollo from 'helpers/mock_apollo_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import {
   DASHBOARD_LOADING_FAILURE,
-  CHART_LOADING_FAILURE,
+  SUPPORTED_DORA_METRICS,
+  SUPPORTED_VULNERABILITY_METRICS,
+  SUPPORTED_CONTRIBUTOR_METRICS,
+  SUPPORTED_MERGE_REQUEST_METRICS,
+  SUPPORTED_FLOW_METRICS,
+  SUPPORTED_PIPELINE_ANALYTICS_METRICS,
+  TREND_STYLE_ASC,
+  TREND_STYLE_DESC,
 } from 'ee/analytics/dashboards/constants';
-import FlowMetricsQuery from 'ee/analytics/dashboards/ai_impact/graphql/flow_metrics.query.graphql';
-import DoraMetricsQuery from 'ee/analytics/dashboards/ai_impact/graphql/dora_metrics.query.graphql';
-import VulnerabilitiesQuery from 'ee/analytics/dashboards/ai_impact/graphql/vulnerabilities.query.graphql';
+import AggregatedPipelineMetricsQuery from 'ee/analytics/dashboards/graphql/get_aggregate_pipeline_metrics.query.graphql';
+import VulnerabilitiesQuery from 'ee/analytics/dashboards/graphql/vulnerabilities.query.graphql';
+import MergeRequestsQuery from 'ee/analytics/dashboards/graphql/merge_requests.query.graphql';
+import ContributorCountQuery from 'ee/analytics/dashboards/graphql/contributor_count.query.graphql';
 import AiMetricsQuery from 'ee/analytics/dashboards/ai_impact/graphql/ai_metrics.query.graphql';
 import MetricTable from 'ee/analytics/dashboards/ai_impact/components/metric_table.vue';
 import {
-  SUPPORTED_FLOW_METRICS,
-  SUPPORTED_DORA_METRICS,
-  SUPPORTED_VULNERABILITY_METRICS,
   SUPPORTED_AI_METRICS,
+  AI_IMPACT_TABLE_METRICS,
 } from 'ee/analytics/dashboards/ai_impact/constants';
-import MetricTableCell from 'ee/analytics/dashboards/components/metric_table_cell.vue';
 import TrendIndicator from 'ee/analytics/dashboards/components/trend_indicator.vue';
 import { setLanguage } from 'jest/__helpers__/locale_helper';
 import { AI_IMPACT_TABLE_TRACKING_PROPERTY } from 'ee/analytics/analytics_dashboards/constants';
+import MetricLabel from 'ee/analytics/analytics_dashboards/components/visualizations/data_table/metric_label.vue';
+import TrendLine from 'ee/analytics/analytics_dashboards/components/visualizations/data_table/trend_line.vue';
+import { useFakeDate } from 'helpers/fake_date';
+import {
+  mockGraphqlMergeRequestsResponse,
+  mockGraphqlContributorCountResponse,
+} from '../../helpers';
+import { mockMergeRequestsResponseData, mockContributorCountResponseData } from '../../mock_data';
 import {
   mockDoraMetricsResponse,
   mockFlowMetricsResponse,
   mockVulnerabilityMetricsResponse,
   mockAiMetricsResponse,
+  mockAggregatedPipelineMetricsResponse,
 } from '../helpers';
 import {
   mockTableValues,
@@ -66,14 +84,22 @@ describe('Metric table', () => {
     flowMetricsRequest = mockFlowMetricsResponse(mockTableAndChartValues),
     doraMetricsRequest = mockDoraMetricsResponse(mockTableAndChartValues),
     vulnerabilityMetricsRequest = mockVulnerabilityMetricsResponse(mockTableAndChartValues),
+    mrMetricsRequest = mockGraphqlMergeRequestsResponse(mockMergeRequestsResponseData),
+    contributorMetricsRequest = mockGraphqlContributorCountResponse(
+      mockContributorCountResponseData,
+    ),
     aiMetricsRequest = mockAiMetricsResponse(mockTableAndChartValues),
+    pipelineMetricsRequest = mockAggregatedPipelineMetricsResponse(mockTableAndChartValues),
   } = {}) => {
     return createMockApollo(
       [
         [FlowMetricsQuery, flowMetricsRequest],
         [DoraMetricsQuery, doraMetricsRequest],
         [VulnerabilitiesQuery, vulnerabilityMetricsRequest],
+        [MergeRequestsQuery, mrMetricsRequest],
+        [ContributorCountQuery, contributorMetricsRequest],
         [AiMetricsQuery, aiMetricsRequest],
+        [AggregatedPipelineMetricsQuery, pipelineMetricsRequest],
       ],
       {},
       {
@@ -86,14 +112,22 @@ describe('Metric table', () => {
     flowMetricsRequest = mockFlowMetricsResponse(mockTableLargeValues),
     doraMetricsRequest = mockDoraMetricsResponse(mockTableLargeValues),
     vulnerabilityMetricsRequest = mockVulnerabilityMetricsResponse(mockTableLargeValues),
+    mrMetricsRequest = mockGraphqlMergeRequestsResponse(mockMergeRequestsResponseData),
+    contributorMetricsRequest = mockGraphqlContributorCountResponse(
+      mockContributorCountResponseData,
+    ),
     aiMetricsRequest = mockAiMetricsResponse(mockTableLargeValues),
+    pipelineMetricsRequest = mockAggregatedPipelineMetricsResponse(mockTableLargeValues),
   } = {}) => {
     return createMockApollo(
       [
         [FlowMetricsQuery, flowMetricsRequest],
         [DoraMetricsQuery, doraMetricsRequest],
         [VulnerabilitiesQuery, vulnerabilityMetricsRequest],
+        [MergeRequestsQuery, mrMetricsRequest],
+        [ContributorCountQuery, contributorMetricsRequest],
         [AiMetricsQuery, aiMetricsRequest],
+        [AggregatedPipelineMetricsQuery, pipelineMetricsRequest],
       ],
       {},
       {
@@ -102,12 +136,15 @@ describe('Metric table', () => {
     );
   };
 
-  const createWrapper = ({
-    props = {},
-    glAbilities = {},
-    glFeatures = {},
-    apolloProvider = createMockApolloProvider(),
-  } = {}) => {
+  const createWrapper = (
+    metricIds,
+    {
+      props = {},
+      glAbilities = {},
+      glFeatures = {},
+      apolloProvider = createMockApolloProvider(),
+    } = {},
+  ) => {
     wrapper = mountExtended(MetricTable, {
       apolloProvider,
       directives: {
@@ -116,6 +153,9 @@ describe('Metric table', () => {
       propsData: {
         namespace,
         isProject,
+        excludeMetrics: Object.keys(AI_IMPACT_TABLE_METRICS).filter(
+          (id) => !metricIds.includes(id),
+        ),
         ...props,
       },
       provide: {
@@ -124,7 +164,6 @@ describe('Metric table', () => {
           ...glAbilities,
         },
         glFeatures: {
-          duoRcaUsageRate: true,
           ...glFeatures,
         },
       },
@@ -133,104 +172,131 @@ describe('Metric table', () => {
     return waitForPromises();
   };
 
-  const deploymentFrequencyTestId = 'ai-impact-metric-deployment-frequency';
-  const changeFailureRateTestId = 'ai-impact-metric-change-failure-rate';
-  const cycleTimeTestId = 'ai-impact-metric-cycle-time';
-  const leadTimeTestId = 'ai-impact-metric-lead-time';
-  const vulnerabilityCriticalTestId = 'ai-impact-metric-vulnerability-critical';
-  const codeSuggestionsUsageRateTestId = 'ai-impact-metric-code-suggestions-usage-rate';
-  const codeSuggestionsAcceptanceRateTestId = 'ai-impact-metric-code-suggestions-acceptance-rate';
-  const duoChatUsageRateTestId = 'ai-impact-metric-duo-chat-usage-rate';
-  const duoRcaUsageRateTestId = 'ai-impact-metric-duo-rca-usage-rate';
+  const metricIdToTestId = (identifier) => `ai-impact-metric-${identifier.replaceAll('_', '-')}`;
 
-  const findTableRow = (rowTestId) => wrapper.findByTestId(rowTestId);
-  const findMetricTableCell = (rowTestId) => findTableRow(rowTestId).findComponent(MetricTableCell);
-  const findValueTableCells = (rowTestId) =>
-    findTableRow(rowTestId).findAll(`[data-testid="ai-impact-table-value-cell"]`);
-  const findTrendIndicator = (rowTestId) => findTableRow(rowTestId).findComponent(TrendIndicator);
-  const findSparklineChart = (rowTestId) => findTableRow(rowTestId).findComponent(GlSparklineChart);
-  const findSkeletonLoaders = (rowTestId) =>
-    wrapper.findAll(`[data-testid="${rowTestId}"] [data-testid="metric-skeleton-loader"]`);
-  const findChartSkeletonLoader = (rowTestId) =>
-    wrapper.find(`[data-testid="${rowTestId}"] [data-testid="metric-chart-skeleton"]`);
-  const findMetricNoChangeLabel = (rowTestId) =>
-    wrapper.find(`[data-testid="${rowTestId}"] [data-testid="metric-cell-no-change"]`);
-  const findMetricNoChangeTooltip = (rowTestId) =>
-    getBinding(findMetricNoChangeLabel(rowTestId).element, 'gl-tooltip');
+  const findTableRow = (metricId) => wrapper.findByTestId(metricIdToTestId(metricId));
+  const findMetricLabel = (metricId) => findTableRow(metricId).findComponent(MetricLabel);
+  const findValueTableCells = (metricId) =>
+    findTableRow(metricId).findAll(`[data-testid="ai-impact-table-value-cell"]`);
+  const findTrendIndicator = (metricId) => findTableRow(metricId).findComponent(TrendIndicator);
+  const findTrendLineChart = (metricId) => findTableRow(metricId).findComponent(TrendLine);
+  const findSkeletonLoaders = (metricId) =>
+    wrapper.findAll(
+      `[data-testid="${metricIdToTestId(metricId)}"] [data-testid="metric-skeleton-loader"]`,
+    );
+  const findChartSkeletonLoader = (metricId) =>
+    wrapper.find(
+      `[data-testid="${metricIdToTestId(metricId)}"] [data-testid="metric-chart-skeleton"]`,
+    );
+  const findMetricNoChangeLabel = (metricId) =>
+    wrapper.find(
+      `[data-testid="${metricIdToTestId(metricId)}"] [data-testid="metric-cell-no-change"]`,
+    );
+  const findMetricNoChangeTooltip = (metricId) =>
+    getBinding(findMetricNoChangeLabel(metricId).element, 'gl-tooltip');
 
   beforeEach(() => {
     // Needed due to a deprecation in the GlSparkline API:
-    // https://gitlab.com/gitlab-org/gitlab-ui/-/issues/2119
+    // https://gitlab.com/gitlab-org/gitlab-ui/-/issues/2119 [CLOSED]
     // eslint-disable-next-line no-console
     console.warn = jest.fn();
   });
 
   describe.each`
-    identifier                                     | testId                                 | requestPath  | trackingProperty
-    ${DORA_METRICS.DEPLOYMENT_FREQUENCY}           | ${deploymentFrequencyTestId}           | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
-    ${DORA_METRICS.CHANGE_FAILURE_RATE}            | ${changeFailureRateTestId}             | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
-    ${FLOW_METRICS.CYCLE_TIME}                     | ${cycleTimeTestId}                     | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
-    ${FLOW_METRICS.LEAD_TIME}                      | ${leadTimeTestId}                      | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
-    ${VULNERABILITY_METRICS.CRITICAL}              | ${vulnerabilityCriticalTestId}         | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
-    ${AI_METRICS.CODE_SUGGESTIONS_USAGE_RATE}      | ${codeSuggestionsUsageRateTestId}      | ${''}        | ${''}
-    ${AI_METRICS.CODE_SUGGESTIONS_ACCEPTANCE_RATE} | ${codeSuggestionsAcceptanceRateTestId} | ${''}        | ${''}
-    ${AI_METRICS.DUO_CHAT_USAGE_RATE}              | ${duoChatUsageRateTestId}              | ${''}        | ${''}
-    ${AI_METRICS.DUO_RCA_USAGE_RATE}               | ${duoRcaUsageRateTestId}               | ${''}        | ${''}
-  `('for the $identifier table row', ({ identifier, testId, requestPath, trackingProperty }) => {
+    identifier                                     | requestPath  | trackingProperty
+    ${DORA_METRICS.DEPLOYMENT_FREQUENCY}           | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
+    ${DORA_METRICS.LEAD_TIME_FOR_CHANGES}          | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
+    ${DORA_METRICS.TIME_TO_RESTORE_SERVICE}        | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
+    ${DORA_METRICS.CHANGE_FAILURE_RATE}            | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
+    ${FLOW_METRICS.CYCLE_TIME}                     | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
+    ${FLOW_METRICS.LEAD_TIME}                      | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
+    ${FLOW_METRICS.ISSUES}                         | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
+    ${FLOW_METRICS.ISSUES_COMPLETED}               | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
+    ${FLOW_METRICS.DEPLOYS}                        | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
+    ${FLOW_METRICS.MEDIAN_TIME_TO_MERGE}           | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
+    ${VULNERABILITY_METRICS.CRITICAL}              | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
+    ${VULNERABILITY_METRICS.HIGH}                  | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
+    ${MERGE_REQUEST_METRICS.THROUGHPUT}            | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
+    ${CONTRIBUTOR_METRICS.COUNT}                   | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
+    ${AI_METRICS.CODE_SUGGESTIONS_USAGE_RATE}      | ${''}        | ${''}
+    ${AI_METRICS.CODE_SUGGESTIONS_ACCEPTANCE_RATE} | ${''}        | ${''}
+    ${AI_METRICS.DUO_CHAT_USAGE_RATE}              | ${''}        | ${''}
+    ${AI_METRICS.DUO_RCA_USAGE_RATE}               | ${''}        | ${''}
+    ${PIPELINE_ANALYTICS_METRICS.COUNT}            | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
+    ${PIPELINE_ANALYTICS_METRICS.MEDIAN}           | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
+    ${PIPELINE_ANALYTICS_METRICS.SUCCESS_RATE}     | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
+    ${PIPELINE_ANALYTICS_METRICS.FAILURE_RATE}     | ${namespace} | ${AI_IMPACT_TABLE_TRACKING_PROPERTY}
+  `('for the $identifier table row', ({ identifier, requestPath, trackingProperty }) => {
     beforeEach(() => {
-      createWrapper();
+      createWrapper([identifier]);
     });
 
     it('renders the metric name', () => {
-      expect(findMetricTableCell(testId).props()).toEqual(
+      expect(findMetricLabel(identifier).props()).toEqual(
         expect.objectContaining({ identifier, requestPath, isProject, trackingProperty }),
       );
     });
   });
 
   describe.each`
-    identifier                                     | name                                    | testId
-    ${DORA_METRICS.DEPLOYMENT_FREQUENCY}           | ${'Deployment frequency'}               | ${deploymentFrequencyTestId}
-    ${DORA_METRICS.CHANGE_FAILURE_RATE}            | ${'Change failure rate'}                | ${changeFailureRateTestId}
-    ${FLOW_METRICS.CYCLE_TIME}                     | ${'Cycle time'}                         | ${cycleTimeTestId}
-    ${FLOW_METRICS.LEAD_TIME}                      | ${'Lead time'}                          | ${leadTimeTestId}
-    ${VULNERABILITY_METRICS.CRITICAL}              | ${'Critical vulnerabilities over time'} | ${vulnerabilityCriticalTestId}
-    ${AI_METRICS.CODE_SUGGESTIONS_USAGE_RATE}      | ${'Code Suggestions usage'}             | ${codeSuggestionsUsageRateTestId}
-    ${AI_METRICS.CODE_SUGGESTIONS_ACCEPTANCE_RATE} | ${'Code Suggestions acceptance rate'}   | ${codeSuggestionsAcceptanceRateTestId}
-    ${AI_METRICS.DUO_CHAT_USAGE_RATE}              | ${'Duo Chat: Unique users'}             | ${duoChatUsageRateTestId}
-    ${AI_METRICS.DUO_RCA_USAGE_RATE}               | ${'Duo RCA: Unique users'}              | ${duoRcaUsageRateTestId}
-  `('for the $identifier table row', ({ name, testId }) => {
+    identifier                                     | name
+    ${DORA_METRICS.DEPLOYMENT_FREQUENCY}           | ${'Deployment frequency'}
+    ${DORA_METRICS.LEAD_TIME_FOR_CHANGES}          | ${'Lead time for changes'}
+    ${DORA_METRICS.TIME_TO_RESTORE_SERVICE}        | ${'Time to restore service'}
+    ${DORA_METRICS.CHANGE_FAILURE_RATE}            | ${'Change failure rate'}
+    ${FLOW_METRICS.CYCLE_TIME}                     | ${'Cycle time'}
+    ${FLOW_METRICS.LEAD_TIME}                      | ${'Lead time'}
+    ${FLOW_METRICS.ISSUES}                         | ${'Issues created'}
+    ${FLOW_METRICS.ISSUES_COMPLETED}               | ${'Issues closed'}
+    ${FLOW_METRICS.DEPLOYS}                        | ${'Deploys'}
+    ${FLOW_METRICS.MEDIAN_TIME_TO_MERGE}           | ${'Median time to merge'}
+    ${VULNERABILITY_METRICS.CRITICAL}              | ${'Critical vulnerabilities over time'}
+    ${VULNERABILITY_METRICS.HIGH}                  | ${'High vulnerabilities over time'}
+    ${MERGE_REQUEST_METRICS.THROUGHPUT}            | ${'Merge request throughput'}
+    ${CONTRIBUTOR_METRICS.COUNT}                   | ${'Contributor count'}
+    ${AI_METRICS.CODE_SUGGESTIONS_USAGE_RATE}      | ${'Code Suggestions: Usage'}
+    ${AI_METRICS.CODE_SUGGESTIONS_ACCEPTANCE_RATE} | ${'Code Suggestions: Acceptance rate'}
+    ${AI_METRICS.DUO_CHAT_USAGE_RATE}              | ${'Duo Chat: Usage'}
+    ${AI_METRICS.DUO_RCA_USAGE_RATE}               | ${'Duo RCA: Usage'}
+    ${PIPELINE_ANALYTICS_METRICS.COUNT}            | ${'Total pipeline runs'}
+    ${PIPELINE_ANALYTICS_METRICS.MEDIAN}           | ${'Median duration'}
+    ${PIPELINE_ANALYTICS_METRICS.SUCCESS_RATE}     | ${'Success rate'}
+    ${PIPELINE_ANALYTICS_METRICS.FAILURE_RATE}     | ${'Failure rate'}
+  `('for the $identifier table row', ({ identifier, name }) => {
     describe('when loading data', () => {
       beforeEach(() => {
-        createWrapper();
+        createWrapper([identifier]);
       });
 
       it('renders a skeleton loader in each cell', () => {
         // Metric count + 1 for the trend indicator
         const loadingCellCount = Object.keys(mockTableValues).length + 1;
-        expect(findSkeletonLoaders(testId).length).toBe(loadingCellCount);
+        expect(findSkeletonLoaders(identifier)).toHaveLength(loadingCellCount);
       });
 
       it('renders a skeleton loader for the sparkline chart', () => {
-        expect(findChartSkeletonLoader(testId).exists()).toBe(true);
+        expect(findChartSkeletonLoader(identifier).exists()).toBe(true);
       });
     });
 
     describe('when the data fails to load', () => {
       beforeEach(() => {
-        return createWrapper({
+        return createWrapper([identifier], {
           apolloProvider: createMockApolloProvider({
             flowMetricsRequest: jest.fn().mockRejectedValue({}),
             doraMetricsRequest: jest.fn().mockRejectedValue({}),
             vulnerabilityMetricsRequest: jest.fn().mockRejectedValue({}),
+            mrMetricsRequest: jest.fn().mockRejectedValue({}),
+            contributorMetricsRequest: jest.fn().mockRejectedValue({}),
             aiMetricsRequest: jest.fn().mockRejectedValue({}),
+            pipelineMetricsRequest: jest.fn().mockRejectedValue({}),
           }),
         });
       });
 
-      it('emits `set-alerts` with table and chart warnings', () => {
+      it('emits `set-alerts` with table warnings', () => {
         expect(wrapper.emitted('set-alerts')).toHaveLength(1);
-        expect(wrapper.emitted('set-alerts')[0][0].warnings).toHaveLength(2);
+        expect(wrapper.emitted('set-alerts')[0][0].warnings).toHaveLength(1);
       });
 
       it('lists name of the failed metric in the table metrics warning', () => {
@@ -238,42 +304,54 @@ describe('Metric table', () => {
         expect(tableMetrics).toContain(DASHBOARD_LOADING_FAILURE);
         expect(tableMetrics).toContain(name);
       });
-
-      it('lists name of the failed metric in the chart metrics warning', () => {
-        const [, chartMetrics] = wrapper.emitted('set-alerts')[0][0].warnings;
-        expect(chartMetrics).toContain(CHART_LOADING_FAILURE);
-        expect(chartMetrics).toContain(name);
-      });
     });
 
     describe('when the data is loaded', () => {
+      useFakeDate('2024-01-01');
+
       beforeEach(() => {
-        return createWrapper();
+        return createWrapper([identifier]);
       });
 
-      it('does not render the loading skeleton', () => {
-        expect(findSkeletonLoaders(testId).length).toBe(0);
+      it('does not render loading skeletons', () => {
+        expect(findSkeletonLoaders(identifier)).toHaveLength(0);
+
+        expect(findChartSkeletonLoader(identifier).exists()).toBe(false);
       });
 
       it('renders the metric values', () => {
-        expect(findTableRow(testId).text()).toMatchSnapshot();
-      });
-
-      it('does not render the chart skeleton loader', () => {
-        expect(findChartSkeletonLoader(testId).exists()).toBe(false);
+        const metricCells = findValueTableCells(identifier).wrappers;
+        expect(metricCells.map((w) => w.text().replace(/\s+/g, ' '))).toMatchSnapshot();
       });
 
       it('renders the sparkline chart with expected props', () => {
-        expect(findSparklineChart(testId).exists()).toBe(true);
-        expect(findSparklineChart(testId).props()).toMatchSnapshot();
+        expect(findTrendLineChart(identifier).exists()).toBe(true);
+        expect(findTrendLineChart(identifier).props()).toMatchSnapshot();
       });
+    });
+  });
+
+  describe.each`
+    identifier                                | startDate
+    ${AI_METRICS.CODE_SUGGESTIONS_USAGE_RATE} | ${'2024-07-15'}
+    ${AI_METRICS.DUO_RCA_USAGE_RATE}          | ${'2025-07-15'}
+  `('for the $identifier table row', ({ identifier, startDate }) => {
+    useFakeDate(startDate);
+
+    beforeEach(() => {
+      return createWrapper([identifier]);
+    });
+
+    it('renders the correct metric values and tooltips pre- and post-release', () => {
+      const metricCells = findValueTableCells(identifier).wrappers;
+      expect(metricCells.map((w) => w.text().replace(/\s+/g, ' '))).toMatchSnapshot();
     });
   });
 
   describe('change %', () => {
     describe('when there is no data', () => {
       beforeEach(() => {
-        return createWrapper({
+        return createWrapper([DORA_METRICS.DEPLOYMENT_FREQUENCY], {
           apolloProvider: createMockApolloProvider({
             doraMetricsRequest: mockDoraMetricsResponse(mockTableBlankValues),
           }),
@@ -281,11 +359,11 @@ describe('Metric table', () => {
       });
 
       it('renders n/a instead of a percentage', () => {
-        expect(findMetricNoChangeLabel(deploymentFrequencyTestId).text()).toBe('n/a');
+        expect(findMetricNoChangeLabel(DORA_METRICS.DEPLOYMENT_FREQUENCY).text()).toBe('n/a');
       });
 
       it('renders a tooltip on the change cell', () => {
-        expect(findMetricNoChangeTooltip(deploymentFrequencyTestId).value).toBe(
+        expect(findMetricNoChangeTooltip(DORA_METRICS.DEPLOYMENT_FREQUENCY).value).toBe(
           'No data available',
         );
       });
@@ -293,7 +371,7 @@ describe('Metric table', () => {
 
     describe('when there is blank data', () => {
       beforeEach(() => {
-        return createWrapper({
+        return createWrapper([DORA_METRICS.DEPLOYMENT_FREQUENCY], {
           apolloProvider: createMockApolloProvider({
             doraMetricsRequest: mockDoraMetricsResponse(mockTableZeroValues),
           }),
@@ -301,27 +379,33 @@ describe('Metric table', () => {
       });
 
       it('renders n/a instead of a percentage', () => {
-        expect(findMetricNoChangeLabel(deploymentFrequencyTestId).text()).toBe('0.0%');
+        expect(findMetricNoChangeLabel(DORA_METRICS.DEPLOYMENT_FREQUENCY).text()).toBe('0.0%');
       });
 
       it('renders a tooltip on the change cell', () => {
-        expect(findMetricNoChangeTooltip(deploymentFrequencyTestId).value).toBe('No change');
+        expect(findMetricNoChangeTooltip(DORA_METRICS.DEPLOYMENT_FREQUENCY).value).toBe(
+          'No change',
+        );
       });
     });
 
     describe('when there is a change', () => {
       beforeEach(() => {
-        return createWrapper();
+        return createWrapper([DORA_METRICS.DEPLOYMENT_FREQUENCY, DORA_METRICS.CHANGE_FAILURE_RATE]);
       });
 
       it('does not invert the trend indicator for ascending metrics', () => {
-        expect(findTrendIndicator(deploymentFrequencyTestId).props().change).toBe(1);
-        expect(findTrendIndicator(deploymentFrequencyTestId).props().invertColor).toBe(false);
+        expect(findTrendIndicator(DORA_METRICS.DEPLOYMENT_FREQUENCY).props().change).toBe(1);
+        expect(findTrendIndicator(DORA_METRICS.DEPLOYMENT_FREQUENCY).props().trendStyle).toBe(
+          TREND_STYLE_ASC,
+        );
       });
 
       it('inverts the trend indicator for declining metrics', () => {
-        expect(findTrendIndicator(changeFailureRateTestId).props().change).toBe(1);
-        expect(findTrendIndicator(changeFailureRateTestId).props().invertColor).toBe(true);
+        expect(findTrendIndicator(DORA_METRICS.CHANGE_FAILURE_RATE).props().change).toBe(1);
+        expect(findTrendIndicator(DORA_METRICS.CHANGE_FAILURE_RATE).props().trendStyle).toBe(
+          TREND_STYLE_DESC,
+        );
       });
     });
   });
@@ -330,11 +414,11 @@ describe('Metric table', () => {
     const hoverClasses = ['gl-cursor-pointer', 'hover:gl-underline'];
 
     beforeEach(() => {
-      return createWrapper();
+      return createWrapper([AI_METRICS.CODE_SUGGESTIONS_USAGE_RATE, FLOW_METRICS.LEAD_TIME]);
     });
 
     it('adds hover class and tooltip to code suggestions metric', () => {
-      const metricCell = findValueTableCells(codeSuggestionsUsageRateTestId).at(0);
+      const metricCell = findValueTableCells(AI_METRICS.CODE_SUGGESTIONS_USAGE_RATE).at(0);
       const metricValue = metricCell.find('[data-testid="formatted-metric-value"]');
 
       expect(metricCell.findComponent(GlTooltip).exists()).toBe(true);
@@ -342,7 +426,7 @@ describe('Metric table', () => {
     });
 
     it('does not add hover class and tooltip to other metrics', () => {
-      const metricCell = findValueTableCells(leadTimeTestId).at(0);
+      const metricCell = findValueTableCells(FLOW_METRICS.LEAD_TIME).at(0);
       const metricValue = metricCell.find('[data-testid="formatted-metric-value"]');
 
       expect(metricCell.findComponent(GlTooltip).exists()).toBe(false);
@@ -352,25 +436,22 @@ describe('Metric table', () => {
 
   describe('restricted metrics', () => {
     beforeEach(() => {
-      return createWrapper({
+      return createWrapper(Object.values(DORA_METRICS), {
         glAbilities: { readDora4Analytics: false },
       });
     });
 
-    it.each([deploymentFrequencyTestId, changeFailureRateTestId])(
-      'does not render the `%s` metric',
-      (testId) => {
-        expect(findTableRow(testId).exists()).toBe(false);
-      },
-    );
+    it.each(Object.values(DORA_METRICS))('does not render the `%s` metric', (identifier) => {
+      expect(findTableRow(identifier).exists()).toBe(false);
+    });
 
     it('emits `set-alerts` warning with the restricted metrics', () => {
-      expect(wrapper.emitted('set-alerts').length).toBe(1);
+      expect(wrapper.emitted('set-alerts')).toHaveLength(1);
       expect(wrapper.emitted('set-alerts')[0][0]).toEqual({
         canRetry: false,
         warnings: [],
         alerts: expect.arrayContaining([
-          'You have insufficient permissions to view: Deployment frequency, Change failure rate',
+          'You have insufficient permissions to view: Deployment frequency, Lead time for changes, Time to restore service, Change failure rate',
         ]),
       });
     });
@@ -380,7 +461,10 @@ describe('Metric table', () => {
     const flowMetricsRequest = jest.fn().mockImplementation(() => Promise.resolve());
     const doraMetricsRequest = jest.fn().mockImplementation(() => Promise.resolve());
     const vulnerabilityMetricsRequest = jest.fn().mockImplementation(() => Promise.resolve());
+    const mrMetricsRequest = jest.fn().mockImplementation(() => Promise.resolve());
+    const contributorMetricsRequest = jest.fn().mockImplementation(() => Promise.resolve());
     const aiMetricsRequest = jest.fn().mockImplementation(() => Promise.resolve());
+    const pipelineMetricsRequest = jest.fn().mockImplementation(() => Promise.resolve());
     let apolloProvider;
 
     beforeEach(() => {
@@ -388,7 +472,10 @@ describe('Metric table', () => {
         flowMetricsRequest,
         doraMetricsRequest,
         vulnerabilityMetricsRequest,
+        mrMetricsRequest,
+        contributorMetricsRequest,
         aiMetricsRequest,
+        pipelineMetricsRequest,
       });
     });
 
@@ -396,35 +483,46 @@ describe('Metric table', () => {
       {
         group: 'DORA metrics',
         excludeMetrics: SUPPORTED_DORA_METRICS,
-        testIds: [deploymentFrequencyTestId, changeFailureRateTestId],
         apiRequest: doraMetricsRequest,
       },
       {
         group: 'Flow metrics',
         excludeMetrics: SUPPORTED_FLOW_METRICS,
-        testIds: [cycleTimeTestId, leadTimeTestId],
         apiRequest: flowMetricsRequest,
       },
       {
         group: 'Vulnerability metrics',
         excludeMetrics: SUPPORTED_VULNERABILITY_METRICS,
-        testIds: [vulnerabilityCriticalTestId],
         apiRequest: vulnerabilityMetricsRequest,
+      },
+      {
+        group: 'MR metrics',
+        excludeMetrics: SUPPORTED_MERGE_REQUEST_METRICS,
+        apiRequest: mrMetricsRequest,
+      },
+      {
+        group: 'Contribution metrics',
+        excludeMetrics: SUPPORTED_CONTRIBUTOR_METRICS,
+        apiRequest: contributorMetricsRequest,
       },
       {
         group: 'AI metrics',
         excludeMetrics: SUPPORTED_AI_METRICS,
-        testIds: [codeSuggestionsUsageRateTestId],
         apiRequest: aiMetricsRequest,
       },
-    ])('for $group', ({ excludeMetrics, testIds, apiRequest }) => {
+      {
+        group: 'Pipeline metrics',
+        excludeMetrics: SUPPORTED_PIPELINE_ANALYTICS_METRICS,
+        apiRequest: pipelineMetricsRequest,
+      },
+    ])('for $group', ({ excludeMetrics, apiRequest }) => {
       describe('when all metrics excluded', () => {
         beforeEach(() => {
-          return createWrapper({ apolloProvider, props: { excludeMetrics } });
+          return createWrapper([], { apolloProvider, props: { excludeMetrics } });
         });
 
-        it.each(testIds)('does not render `%s`', (id) => {
-          expect(findTableRow(id).exists()).toBe(false);
+        it.each(excludeMetrics)('does not render `%s`', (identifier) => {
+          expect(findTableRow(identifier).exists()).toBe(false);
         });
 
         it('does not send a request', () => {
@@ -434,7 +532,7 @@ describe('Metric table', () => {
 
       describe('when almost all metrics excluded', () => {
         beforeEach(() => {
-          return createWrapper({
+          return createWrapper([], {
             apolloProvider,
             props: { excludeMetrics: excludeMetrics.slice(1) },
           });
@@ -447,18 +545,6 @@ describe('Metric table', () => {
     });
   });
 
-  describe('`duoRcaUsageRate` feature flag is disabled', () => {
-    beforeEach(() => {
-      return createWrapper({
-        glFeatures: { duoRcaUsageRate: false },
-      });
-    });
-
-    it(`does not render ${AI_METRICS.DUO_RCA_USAGE_RATE}`, () => {
-      expect(findTableRow(duoRcaUsageRateTestId).exists()).toBe(false);
-    });
-  });
-
   describe('i18n', () => {
     describe.each`
       language   | formattedValue
@@ -467,13 +553,13 @@ describe('Metric table', () => {
     `('When the language is $language', ({ formattedValue, language }) => {
       beforeEach(() => {
         setLanguage(language);
-        return createWrapper({ apolloProvider: createMockApolloProviderLargeValues() });
+        return createWrapper([VULNERABILITY_METRICS.CRITICAL], {
+          apolloProvider: createMockApolloProviderLargeValues(),
+        });
       });
 
       it('formats numbers correctly', () => {
-        expect(findTableRow('ai-impact-metric-vulnerability-critical').html()).toContain(
-          formattedValue,
-        );
+        expect(findTableRow(VULNERABILITY_METRICS.CRITICAL).html()).toContain(formattedValue);
       });
     });
   });

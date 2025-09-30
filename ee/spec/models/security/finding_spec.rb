@@ -14,6 +14,14 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
     it { is_expected.to belong_to(:vulnerability_finding).class_name('Vulnerabilities::Finding') }
     it { is_expected.to have_one(:build).through(:scan) }
     it { is_expected.to have_one(:vulnerability).through(:vulnerability_finding) }
+
+    it do
+      is_expected.to have_one(:token_status)
+                                .class_name('Security::FindingTokenStatus')
+                                .with_foreign_key('security_finding_id')
+                                .inverse_of(:security_finding)
+    end
+
     it { is_expected.to have_many(:state_transitions).through(:vulnerability) }
     it { is_expected.to have_many(:issue_links).through(:vulnerability) }
     it { is_expected.to have_many(:external_issue_links).through(:vulnerability) }
@@ -178,6 +186,62 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
       let_it_be(:project) { create(:project) }
 
       it { is_expected.to be_empty }
+    end
+  end
+
+  describe '.by_project_id_and_uuid' do
+    let_it_be(:project_a) { create(:project) }
+    let_it_be(:project_b) { create(:project) }
+
+    let_it_be(:pipeline_a1) { create(:ee_ci_pipeline, :success, project: project_a) }
+    let_it_be(:pipeline_a2) { create(:ee_ci_pipeline, :success, project: project_a) }
+    let_it_be(:pipeline_b1) { create(:ee_ci_pipeline, :success, project: project_b) }
+
+    let_it_be(:scan_a1) do
+      create(:security_scan, project: project_a, pipeline: pipeline_a1, scan_type: :secret_detection,
+        status: :succeeded)
+    end
+
+    let_it_be(:scan_a2) do
+      create(:security_scan, project: project_a, pipeline: pipeline_a2, scan_type: :secret_detection,
+        status: :succeeded)
+    end
+
+    let_it_be(:scan_b1) do
+      create(:security_scan, project: project_b, pipeline: pipeline_b1, scan_type: :secret_detection,
+        status: :succeeded)
+    end
+
+    let_it_be(:uuid) { SecureRandom.uuid }
+
+    let_it_be(:sf_a1) { create(:security_finding, :with_finding_data, uuid: uuid, scan: scan_a1) }
+    let_it_be(:sf_a2) { create(:security_finding, :with_finding_data, uuid: uuid, scan: scan_a2) }
+    let_it_be(:sf_b1) { create(:security_finding, :with_finding_data, uuid: uuid, scan: scan_b1) }
+    let_it_be(:irrelevant) { create(:security_finding, :with_finding_data, scan: scan_a1) }
+
+    it 'returns findings for the given project and uuid only' do
+      expect(described_class.by_project_id_and_uuid(project_a.id, 1, uuid))
+        .to contain_exactly(sf_a1, sf_a2)
+    end
+
+    it 'excludes findings from other projects even with the same uuid' do
+      expect(described_class.by_project_id_and_uuid(project_b.id, 1, uuid))
+        .to contain_exactly(sf_b1)
+    end
+
+    it 'returns empty when uuid does not match' do
+      expect(described_class.by_project_id_and_uuid(project_a.id, 1, SecureRandom.uuid))
+        .to be_empty
+    end
+
+    it 'skips partition filter when partitions is nil' do
+      expect(described_class.by_project_id_and_uuid(project_a.id, nil, uuid))
+        .to contain_exactly(sf_a1, sf_a2)
+    end
+
+    it 'skips partition filter when partitions is []' do
+      expect(described_class.by_project_id_and_uuid(project_a.id, [], uuid))
+        .to contain_exactly(sf_a1, sf_a2)
     end
   end
 
@@ -359,6 +423,96 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
     end
   end
 
+  describe '.oldest_record_stale?' do
+    let(:partition_number) { 1 }
+    let(:mock_partition) do
+      instance_double(Gitlab::Database::Partitioning::SingleNumericListPartition, value: partition_number)
+    end
+
+    subject { described_class.oldest_record_stale?(mock_partition) }
+
+    context 'when there are no records in the partition' do
+      it { is_expected.to be_falsey }
+    end
+
+    context 'when there are records in the partition' do
+      let!(:findings) do
+        create_list(:security_finding, 3, :with_finding_data, partition_number: partition_number)
+      end
+
+      context 'when the oldest record is stale' do
+        before do
+          described_class.oldest_record_in_partition(mock_partition)
+            .scan
+            .update!(created_at: Security::Scan.stale_after.ago - 1.day)
+        end
+
+        it { is_expected.to be_truthy }
+      end
+
+      context 'when the oldest record is not stale' do
+        it { is_expected.to be_falsey }
+      end
+    end
+  end
+
+  describe 'partitioning next_partition_if condition' do
+    let(:partition_number) { 1 }
+    let(:mock_partition) do
+      instance_double(
+        Gitlab::Database::Partitioning::SingleNumericListPartition,
+        value: partition_number,
+        data_size: partition_size
+      )
+    end
+
+    let!(:findings) do
+      create_list(:security_finding, 3, :with_finding_data, partition_number: partition_number)
+    end
+
+    let(:partition_size) { 50.gigabytes }
+
+    subject(:should_create_partition) do
+      described_class.partitioning_strategy.next_partition_if.call(mock_partition)
+    end
+
+    context 'when partition is full but oldest record is not stale' do
+      let(:partition_size) { 101.gigabytes }
+
+      it { is_expected.to be_truthy }
+    end
+
+    context 'when partition is not full but oldest record is stale' do
+      let(:partition_size) { 50.gigabytes }
+
+      before do
+        described_class.oldest_record_in_partition(mock_partition)
+          .scan
+          .update!(created_at: Security::Scan.stale_after.ago - 1.day)
+      end
+
+      it { is_expected.to be_truthy }
+    end
+
+    context 'when both partition is full and oldest record is stale' do
+      let(:partition_size) { 101.gigabytes }
+
+      before do
+        described_class.oldest_record_in_partition(mock_partition)
+          .scan
+          .update!(created_at: Security::Scan.stale_after.ago - 1.day)
+      end
+
+      it { is_expected.to be_truthy }
+    end
+
+    context 'when partition is not full and oldest record is not stale' do
+      let(:partition_size) { 50.gigabytes }
+
+      it { is_expected.to be_falsey }
+    end
+  end
+
   describe '.detach_partition?' do
     subject { described_class.detach_partition?(partition_number) }
 
@@ -392,7 +546,14 @@ RSpec.describe Security::Finding, feature_category: :vulnerability_management do
   end
 
   describe '.active_partition_number' do
-    subject { described_class.active_partition_number }
+    subject(:active_partition_number) { described_class.active_partition_number }
+
+    it 'enforces that the sec database connection is use to retrive partition number' do
+      expect(Gitlab::Database::SharedModel).to receive(:using_connection).with(::SecApplicationRecord.connection)
+        .and_call_original
+
+      active_partition_number
+    end
 
     context 'when the `security_findings` is partitioned' do
       let(:expected_partition_number) { 9999 }

@@ -7,6 +7,16 @@ module EE
         extend ActiveSupport::Concern
         extend ::Gitlab::Utils::Override
 
+        override :execute
+        def execute
+          super.tap do |m|
+            m.update_user_group_member_roles(old_values_map: {
+              access_level: m.attribute_before_last_save(:access_level),
+              member_role_id: m.attribute_before_last_save(:member_role_id)
+            })
+          end
+        end
+
         class_methods do
           extend ::Gitlab::Utils::Override
 
@@ -35,7 +45,7 @@ module EE
           if member.user&.service_account?
             current_user.can?(:admin_service_account_member, member.group)
           else
-            current_user.can?(:admin_group_member, member.group)
+            current_user.can?(:invite_group_members, member.group)
           end
         end
 
@@ -45,14 +55,6 @@ module EE
 
         def member_role_id
           args[:member_role_id]
-        end
-
-        override :member_role_too_high?
-        def member_role_too_high?
-          return false if skip_authorization?
-          return false if member_attributes[:access_level].blank?
-
-          member.prevent_role_assignement?(current_user, member_attributes)
         end
       end
     end

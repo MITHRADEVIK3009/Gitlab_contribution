@@ -9,13 +9,6 @@ RSpec.describe MergeRequests::ApprovalRule, type: :model, feature_category: :cod
 
   subject(:rule) { build(:merge_requests_approval_rule, attributes) }
 
-  describe 'policy' do
-    it 'uses the v1 policy class' do
-      expect(described_class.declarative_policy_class)
-        .to eq('ApprovalMergeRequestRulePolicy')
-    end
-  end
-
   describe 'user_defined?' do
     using RSpec::Parameterized::TableSyntax
 
@@ -294,7 +287,7 @@ RSpec.describe MergeRequests::ApprovalRule, type: :model, feature_category: :cod
 
   describe '#overridden?' do
     it 'returns nil' do
-      expect(rule.overridden?).to be_nil
+      expect(rule.overridden?).to be false
     end
   end
 
@@ -316,15 +309,36 @@ RSpec.describe MergeRequests::ApprovalRule, type: :model, feature_category: :cod
     end
   end
 
-  it_behaves_like '#editable_by_user?' do
-    let(:merge_request) { create(:merge_request, :unique_branches, source_project: project, target_project: project) }
-    let(:approval_rule) { create(:merge_requests_approval_rule, merge_request: merge_request, project_id: project.id) }
-    let(:any_approver_rule) do
-      build(:merge_requests_approval_rule, rule_type: :any_approver, merge_request: merge_request)
+  describe '#rule_project' do
+    subject { rule.rule_project }
+
+    context 'when rule originates from merge request' do
+      let(:merge_request) { create(:merge_request) }
+      let(:rule) do
+        create(:merge_requests_approval_rule,
+          merge_request: merge_request,
+          project_id: merge_request.project.id,
+          origin: :merge_request
+        )
+      end
+
+      it { is_expected.to eq(merge_request.project) }
     end
 
-    let(:code_owner_rule) do
-      build(:merge_requests_approval_rule, rule_type: :code_owner, merge_request: merge_request)
+    context 'when rule originates from a project' do
+      let(:rule) do
+        create(:merge_requests_approval_rule,
+          :from_project,
+          project: project,
+          project_id: project.id
+        )
+      end
+
+      it { is_expected.to eq(project) }
+    end
+
+    context 'when rule originates from a group' do
+      it { is_expected.to be_nil }
     end
   end
 end

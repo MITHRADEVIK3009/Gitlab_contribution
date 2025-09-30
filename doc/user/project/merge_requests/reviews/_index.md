@@ -13,10 +13,9 @@ title: Merge request reviews
 
 {{< /details >}}
 
-Merge requests are the primary method of making changes to files in a GitLab project. After you
-[create a merge request](../creating_merge_requests.md) with your changes, add reviewers to check
-your work. Reviewers leave review comments on your merge request, including suggestions for improvements
-you can apply from the GitLab user interface.
+The merge request review process ensures that subject matter experts review your proposed changes
+before they are merged. Reviewers add review comments to merge requests, and [suggest changes](suggestions.md)
+the author can apply directly from the GitLab UI.
 
 Reviewers can use any of these tools to review a merge request:
 
@@ -24,6 +23,10 @@ Reviewers can use any of these tools to review a merge request:
 - Visual Studio Code, with the
   [GitLab Workflow extension for VS Code](../../../../editor_extensions/visual_studio_code/_index.md).
 - A terminal window, with the [GitLab CLI](../../../../editor_extensions/gitlab_cli/_index.md).
+
+Approvals are one of several merge checks that ensure your merge request merges only when it's truly
+ready. Depending on your project configuration, reviewers can also block a merge request
+from merging by setting **Request changes**.
 
 GitLab Premium and Ultimate provide an **Assign reviewers** drawer with more information to help you
 find reviewers [who fulfill approval rules](#find-reviewers-who-fulfill-approval-rules):
@@ -48,9 +51,9 @@ For an overview, see [Merge request review](https://www.youtube.com/watch?v=2May
 
 ## Find merge requests to review
 
-Merge requests that you need to review are in the **Review requested** category of the
-[merge request homepage](../../../../tutorials/merge_requests/homepage.md). To view all merge requests
-on the homepage, use one of these methods:
+Your [merge request homepage](../homepage.md) shows your merge requests in progress, and merge requests
+awaiting review from you. The merge requests you need to review are in the **Review requested** category.
+To see all merge requests that need your attention, use one of these methods:
 
 - Press the <kbd>Shift</kbd> + <kbd>m</kbd> [keyboard shortcut](../../../shortcuts.md).
 - On the left sidebar, select **Merge requests** ({{< icon name="merge-request">}}).
@@ -61,7 +64,7 @@ on the homepage, use one of these methods:
 To do this:
 
 1. On the left sidebar, select **Search or go to** and find your project.
-1. Select **Code > Merge requests** and find your merge request.
+1. Select **Code** > **Merge requests** and find your merge request.
 1. Select the title of the merge request to view it.
 1. Scroll to the [merge request widget](../widgets.md) to see the mergeability and
    approval status for the merge request. For example, the lack of required approvals blocks this merge request:
@@ -83,7 +86,7 @@ your merge request, either use the `/assign_reviewer @user`
 [quick action](../../quick_actions.md#issues-merge-requests-and-epics) in any text field, or:
 
 1. On the left sidebar, select **Search or go to** and find your project.
-1. Select **Code > Merge requests** and find your merge request.
+1. Select **Code** > **Merge requests** and find your merge request.
 1. Select the title of the merge request to view it.
 1. To find a reviewer by name: on the right sidebar, in the **Reviewers** section, select **Edit**.
 1. To find a reviewer who fulfills an approval rule in GitLab Premium and Ultimate:
@@ -128,7 +131,7 @@ the author of the merge request can request a new review from the reviewer.
 To do this, either use the `/request_review @user` quick action in any text field on the merge request, or:
 
 1. On the left sidebar, select **Search or go to** and find your project.
-1. Select **Code > Merge requests** and find your merge request.
+1. Select **Code** > **Merge requests** and find your merge request.
 1. Select the title of the merge request to view it.
 1. If you have collapsed the right sidebar in the merge request, select the
    {{< icon name="chevron-double-lg-left" >}} **Expand Sidebar** to expand it.
@@ -157,6 +160,7 @@ To start your review of a merge request:
 1. Either:
    - Press <kbd>Shift</kbd> + <kbd>r</kbd> to go to your **Review requests** page.
    - On the left sidebar, select **Merge requests** ({{< icon name="merge-request" >}}) **> Review requests**.
+<!-- When the feature flag paneled_view is removed, refer only to the button icon -->
 
 1. Find your merge request, and select the title of the merge request to view it.
 1. Read the merge request description and comments to learn about the merge request.
@@ -179,20 +183,20 @@ To start your review of a merge request:
 
 Next, submit your review.
 
-### Resolve or unresolve thread with a comment
+### Resolve or reopen thread with a comment
 
-Review comments can also resolve or unresolve [resolvable threads](../_index.md#resolve-a-thread).
-To resolve or unresolve a thread when replying to a comment:
+Review comments can also resolve or reopen comment threads.
+To resolve or reopen a thread when replying to a comment:
 
 1. In the comment text area, write your comment.
-1. Select or clear **Resolve thread**.
+1. Select or clear **Resolve thread** or **Reopen thread**.
 1. Select **Add comment now** or **Add to review**.
 
 Pending comments display information about delayed actions. GitLab does not perform these actions
 until you publish the comment:
 
 - {{< icon name="check-circle-filled" >}} Resolves thread.
-- {{< icon name="check-circle" >}} Thread stays unresolved.
+- {{< icon name="check-circle" >}} Thread stays open.
 
 ## Submit a review
 
@@ -204,11 +208,9 @@ When you submit a review, GitLab does the following:
 - Performs any quick actions you added to your review comments.
 - Shows the outcome of your review.
 
-To submit your completed review:
-
 1. On the top right, select **Your review** to show details about your review:
 
-   ![The review drawer, showing a review in progress. It contains a single-line review comment, and a comment spanning two lines of code.](img/review_drawer_v18_2.png)
+   ![The review drawer, showing a review in progress. It contains a single-line review comment, and a comment spanning two lines of code.](img/review_drawer_v18_3.png)
 
 1. Review your pending comments. Edit them as needed.
 1. Select the outcome of your review.
@@ -223,6 +225,17 @@ To submit your completed review:
    quick actions you want performed.
 
 You can also use the `/submit_review` [quick action](../../quick_actions.md) in the text of a non-review comment.
+
+### Discard your pending review
+
+When you discard a review, your unpublished comments are deleted and you cannot restore them.
+To do this:
+
+1. On the top right, select **Your review** to show details about your review:
+
+   ![The review drawer, showing a review in progress. It contains a single-line review comment, and a comment spanning two lines of code.](img/review_drawer_v18_3.png)
+
+1. Select **Discard review**.
 
 ### Prevent merge when you request changes
 
@@ -243,7 +256,7 @@ You can also use the `/submit_review` [quick action](../../quick_actions.md) in 
 
 A reviewer [requesting changes](#submit-a-review) blocks a merge request from merging.
 When this happens, the merge request reports area shows the message
-**The change requests must be completed or resolved**. To unblock the merge request,
+**Change requests must be approved by the requesting user**. To unblock the merge request,
 the reviewer who requested changes should [re-review and approve](#re-request-a-review) the merge request.
 
 ### Remove a change request
@@ -263,10 +276,10 @@ if both of the following are true:
 To remove your change request without submitting a new review:
 
 1. On the left sidebar, select **Search or go to** and find your project.
-1. Select **Code > Merge requests** and find your merge request.
+1. Select **Code** > **Merge requests** and find your merge request.
 1. Select the title of the merge request to view it.
 1. On the merge request **Overview**, scroll to the merge request reports area.
-1. Next to **The change requests must be completed or resolved**, select **Remove**:
+1. Next to **Change requests must be approved by the requesting user**, select **Remove**:
 
    ![A merge request that is blocked because a user requested changes](img/remove_v17_8.png)
 
@@ -276,67 +289,25 @@ If the user who requested changes is unavailable to re-review or approve,
 another user with permission to merge the merge request can override this check:
 
 1. On the left sidebar, select **Search or go to** and find your project.
-1. Select **Code > Merge requests** and find your merge request.
+1. Select **Code** > **Merge requests** and find your merge request.
 1. Select the title of the merge request to view it.
 1. On the merge request **Overview**, scroll to the merge request reports area.
-1. Next to **The change requests must be completed or resolved**, select **Bypass**:
+1. Next to **Change requests must be approved by the requesting user**, select **Bypass**:
 
    ![A merge request that is blocked because a user requested changes](img/bypass_v17_2.png)
 
 1. The merge reports area shows `Merge with caution: Override added`. To see which check a user
    bypassed, select **Expand merge checks** ({{< icon name="chevron-lg-down" >}}) and find the
    check that contains a warning ({{< icon name="status_warning" >}}) icon. In this example, the
-   author bypassed **The change requests must be completed or resolved**:
+   author bypassed **Change requests must be approved by the requesting user**:
 
    ![This merge request contains a bypassed check, and should be merged with caution.](img/status_warning_v17_4.png)
 
 ## Download merge request changes
 
-### As a diff
-
-To download the changes included in a merge request as a diff:
-
-1. On the left sidebar, select **Search or go to** and find your project.
-1. Select **Code > Merge requests**.
-1. Select your merge request.
-1. In the upper-right corner, select **Code > Plain diff**.
-
-If you know the URL of the merge request, you can also download the diff from
-the command line by appending `.diff` to the URL. This example downloads the diff
-for merge request `000000`:
-
-```plaintext
-https://gitlab.com/gitlab-org/gitlab/-/merge_requests/000000.diff
-```
-
-To download and apply the diff in a one-line CLI command:
-
-```shell
-curl "https://gitlab.com/gitlab-org/gitlab/-/merge_requests/000000.diff" | git apply
-```
-
-### As a patch file
-
-To download the changes included in a merge request as a patch file:
-
-1. On the left sidebar, select **Search or go to** and find your project.
-1. Select **Code > Merge requests**.
-1. Select your merge request.
-1. In the upper-right corner, select **Code > Patches**.
-
-If you know the URL of the merge request, you can also download the patch from
-the command line by appending `.patch` to the URL. This example downloads the patch
-file for merge request `000000`:
-
-```plaintext
-https://gitlab.com/gitlab-org/gitlab/-/merge_requests/000000.patch
-```
-
-To download and apply the patch in a one-line CLI command using [`git am`](https://git-scm.com/docs/git-am):
-
-```shell
-curl "https://gitlab.com/gitlab-org/gitlab/-/merge_requests/000000.patch" | git am
-```
+You can download the changes from a merge request as a diff or patch file.
+For more information and examples, see
+[Download merge request changes](../changes.md#download-merge-request-changes).
 
 ## Associated features
 
@@ -344,6 +315,8 @@ Merge requests are related to these features:
 
 - [Cherry-pick changes](../cherry_pick_changes.md):
   In the GitLab UI, select **Cherry-pick** in a merged merge request or a commit to cherry-pick it.
+- [Compare changes](../changes.md):
+  View and download the diff of changes included in a merge request.
 - [Fast-forward merge requests](../methods/_index.md#fast-forward-merge):
   For a linear Git history and a way to accept merge requests without creating merge commits
 - [Find the merge request that introduced a change](../versions.md):
@@ -360,5 +333,7 @@ Merge requests are related to these features:
 
 ## Related topics
 
+- [Compare changes in merge requests](../changes.md)
+- [Compare branches](../../repository/branches/_index.md#compare-branches)
 - [Merge methods](../methods/_index.md)
 - [Draft Notes API](../../../../api/draft_notes.md)

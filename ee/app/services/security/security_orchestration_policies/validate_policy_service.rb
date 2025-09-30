@@ -9,6 +9,8 @@ module Security
       ValidationError = Struct.new(:field, :level, :message, :title, :index)
 
       DEFAULT_VALIDATION_ERROR_FIELD = :base
+      SECURITY_REPORT_TIME_WINDOW_MIN_MINUTES = 1
+      SECURITY_REPORT_TIME_WINDOW_MAX_MINUTES = 10080
 
       # rubocop:disable Metrics/CyclomaticComplexity -- flat branching
       # rubocop:disable Metrics/PerceivedComplexity -- policy validation
@@ -31,6 +33,7 @@ module Security
         return error_with_title(s_('SecurityOrchestration|Timezone is invalid'), field: :timezone) if invalid_timezone?
         return error_with_title(s_('SecurityOrchestration|Vulnerability age requires previously existing vulnerability states (detected, confirmed, resolved, or dismissed)'), field: :vulnerability_age) if invalid_vulnerability_age?
         return error_with_title(s_('SecurityOrchestration|Invalid Compliance Framework ID(s)'), field: :compliance_frameworks) if invalid_compliance_framework_ids?
+        return error_with_title(s_('SecurityOrchestration|Invalid security report time window'), field: :security_report_time_window) if invalid_security_report_time_window?
 
         if required_approvals_exceed_eligible_approvers?
           return errors_with_title(s_('SecurityOrchestration|Required approvals exceed eligible approvers.'), title: s_('SecurityOrchestration|Logic error'), field: :actions, indices: multiple_approvals_failed_action_indices)
@@ -139,7 +142,9 @@ module Security
         return false if project_container?
         return false if compliance_framework_ids.blank?
 
-        container.root_ancestor.compliance_management_frameworks.id_in(compliance_framework_ids).count != compliance_framework_ids.count
+        valid_count = (container.compliance_framework_ids_with_csp & compliance_framework_ids).count
+
+        valid_count != compliance_framework_ids.count
       end
 
       def required_approvals_exceed_eligible_approvers?
@@ -179,7 +184,8 @@ module Security
         approvals_required = action[:approvals_required] || 0
 
         eligible_user_ids = Set.new
-        users, groups, roles = approvers.values_at(:users, :all_groups, :roles)
+        users, groups, roles, custom_roles = approvers.values_at(:users, :all_groups, :roles, :custom_roles)
+
         eligible_user_ids.merge(users.pluck(:id)) # rubocop:disable CodeReuse/ActiveRecord
         return false if eligible_user_ids.size >= approvals_required
 
@@ -187,13 +193,19 @@ module Security
         return false if eligible_user_ids.size >= approvals_required
 
         eligible_user_ids.merge(user_ids_by_roles(roles))
+        return false if eligible_user_ids.size >= approvals_required
+
+        eligible_user_ids.merge(user_ids_by_project_and_custom_roles(custom_roles))
+        return false if eligible_user_ids.size >= approvals_required
+
+        eligible_user_ids.merge(user_ids_by_groups_and_custom_roles(custom_roles))
         eligible_user_ids.size < approvals_required
       end
 
       def user_ids_by_groups(groups)
         return [] if groups.empty?
 
-        GroupMember.eligible_approvers_by_groups(groups.self_and_ancestors).pluck_user_ids
+        GroupMember.eligible_approvers_ids_by_groups(groups.self_and_ancestors)
       end
 
       def user_ids_by_roles(roles)
@@ -203,6 +215,22 @@ module Security
         access_levels = roles.filter_map { |role| roles_map[role.to_sym] }
 
         ProjectAuthorization.eligible_approvers_by_project_id_and_access_levels(project.id, access_levels).pluck_user_ids
+      end
+
+      def user_ids_by_project_and_custom_roles(custom_roles)
+        return [] if custom_roles.empty? || group_container?
+
+        ProjectMember.eligible_approvers_ids_by_project_id_and_custom_roles(project.id, custom_roles)
+      end
+
+      def user_ids_by_groups_and_custom_roles(custom_roles)
+        return [] if custom_roles.empty?
+
+        group = project_container? ? project.group : container
+
+        return [] if group.blank?
+
+        GroupMember.eligible_approvers_ids_by_group_ids_and_custom_roles(group.self_and_ancestor_ids, custom_roles)
       end
 
       def missing_branch_names
@@ -266,6 +294,16 @@ module Security
                       .any? do |rule|
           ((rule[:vulnerability_states] || []) & ::Enums::Vulnerability.vulnerability_states.keys.map(&:to_s)).empty?
         end
+      end
+
+      def invalid_security_report_time_window?
+        return false if ::Feature.disabled?(:approval_policy_time_window, container)
+        return false unless approval_policy?
+
+        security_report_time_window = policy.dig(:policy_tuning, :security_report_time_window)
+        security_report_time_window.present? && (
+          security_report_time_window < SECURITY_REPORT_TIME_WINDOW_MIN_MINUTES ||
+            security_report_time_window > SECURITY_REPORT_TIME_WINDOW_MAX_MINUTES)
       end
 
       def policy_type

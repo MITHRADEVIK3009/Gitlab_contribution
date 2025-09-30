@@ -45,6 +45,7 @@ export default {
     },
   },
   methods: {
+    // eslint-disable-next-line vue/no-unused-properties -- This component inherits from `BoardNewIssueFoss` which calls `addNewIssueToList()` internally
     addNewIssueToList({ issueInput }) {
       const { labels, assignee, milestone, weight, iteration, iterationCadence } = this.board;
       const config = {
@@ -53,6 +54,13 @@ export default {
         milestoneId: milestone?.id || null,
         weight,
       };
+
+      const statusId = this.list?.status?.id;
+
+      const modifiedIssueInput = { ...issueInput };
+      if (statusId) {
+        modifiedIssueInput.statusId = statusId;
+      }
 
       if (iteration?.id !== IterationIDs.NONE) {
         config.iterationId = iteration?.id || null;
@@ -64,7 +72,7 @@ export default {
         config.iterationCadenceId = this.currentIteration.iterationCadence.id;
       }
 
-      const input = formatIssueInput(issueInput, config);
+      const input = formatIssueInput(modifiedIssueInput, config);
 
       if (!this.isGroupBoard) {
         input.projectPath = this.fullPath;

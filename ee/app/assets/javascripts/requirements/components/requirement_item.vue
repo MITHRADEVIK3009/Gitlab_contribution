@@ -91,7 +91,7 @@ export default {
 
 <template>
   <li
-    class="issue requirement gl-cursor-pointer sm:!gl-flex"
+    class="issue requirement gl-cursor-pointer @sm/panel:!gl-flex"
     :class="{ 'disabled-content': stateChangeRequestActive, 'gl-bg-blue-50': active }"
     @click="$emit('show-click', requirement)"
   >
@@ -107,7 +107,7 @@ export default {
       <div class="">
         <span class="issuable-reference gl-inline gl-text-sm gl-text-subtle">{{ reference }}</span>
 
-        <div class="issuable-info gl-hidden sm:!gl-inline-block">
+        <div class="issuable-info gl-hidden @sm/panel:!gl-inline-block">
           <span class="issuable-authored">
             <span v-gl-tooltip:tooltipcontainer.bottom :title="tooltipTitle(requirement.createdAt)"
               >&middot; {{ createdAtFormatted }}</span
@@ -128,20 +128,20 @@ export default {
           v-if="testReport"
           :test-report="testReport"
           :last-test-report-manually-created="requirement.lastTestReportManuallyCreated"
-          class="gl-block sm:!gl-hidden"
+          class="gl-block @sm/panel:!gl-hidden"
         />
       </div>
     </div>
     <ul
       v-if="showIssuableMetaActions"
-      class="requirement-controls gl-mt-3 gl-flex gl-list-none gl-gap-3 gl-self-start gl-pl-0 sm:gl-ml-4 sm:gl-mt-0"
+      class="requirement-controls gl-mt-3 gl-flex gl-list-none gl-gap-3 gl-self-start gl-pl-0 @sm/panel:gl-ml-4 @sm/panel:gl-mt-0"
     >
       <requirement-status-badge
         v-if="testReport"
         :test-report="testReport"
         :last-test-report-manually-created="requirement.lastTestReportManuallyCreated"
         element-type="li"
-        class="gl-hidden sm:!gl-block"
+        class="gl-hidden @sm/panel:!gl-block"
       />
       <li v-if="canUpdate && !isArchived" class="requirement-edit">
         <gl-button

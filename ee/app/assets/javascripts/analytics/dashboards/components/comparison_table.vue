@@ -1,12 +1,11 @@
 <script>
 import { GlSkeletonLoader, GlTableLite, GlIcon, GlTooltipDirective } from '@gitlab/ui';
-import { GlSparklineChart } from '@gitlab/ui/dist/charts';
 import { formatDate } from '~/lib/utils/datetime_utility';
 import { formatNumber } from '~/locale';
 import { VSD_COMPARISON_TABLE_TRACKING_PROPERTY } from 'ee/analytics/analytics_dashboards/constants';
-import { CHART_GRADIENT, CHART_GRADIENT_INVERTED } from '../constants';
 import { generateDashboardTableFields } from '../utils';
-import MetricTableCell from './metric_table_cell.vue';
+import TrendLine from '../../analytics_dashboards/components/visualizations/data_table/trend_line.vue';
+import MetricLabel from '../../analytics_dashboards/components/visualizations/data_table/metric_label.vue';
 import TrendIndicator from './trend_indicator.vue';
 
 export default {
@@ -14,9 +13,9 @@ export default {
   components: {
     GlSkeletonLoader,
     GlTableLite,
-    GlSparklineChart,
-    MetricTableCell,
+    MetricLabel,
     TrendIndicator,
+    TrendLine,
     GlIcon,
   },
   directives: {
@@ -54,9 +53,6 @@ export default {
     formatDate(date) {
       return formatDate(date, 'mmm d');
     },
-    chartGradient(invert) {
-      return invert ? CHART_GRADIENT_INVERTED : CHART_GRADIENT;
-    },
     rowAttributes({ metric: { identifier } }) {
       return {
         'data-testid': `dora-chart-metric-${identifier.replaceAll('_', '-')}`,
@@ -84,7 +80,7 @@ export default {
       </template>
     </template>
 
-    <template #cell()="{ value: { value, change, valueLimitMessage }, item: { invertTrendColor } }">
+    <template #cell()="{ value: { value, change, valueLimitMessage }, item: { trendStyle } }">
       <span v-if="value === undefined" data-testid="metric-comparison-skeleton">
         <gl-skeleton-loader :lines="1" :width="100" />
       </span>
@@ -101,14 +97,14 @@ export default {
         <trend-indicator
           v-else-if="change"
           :change="change"
-          :invert-color="invertTrendColor"
+          :trend-style="trendStyle"
           data-testid="metric-trend-indicator"
         />
       </template>
     </template>
 
     <template #cell(metric)="{ value: { identifier } }">
-      <metric-table-cell
+      <metric-label
         :data-testid="`${identifier}-metric-cell`"
         :identifier="identifier"
         :request-path="requestPath"
@@ -118,17 +114,12 @@ export default {
       />
     </template>
 
-    <template #cell(chart)="{ value: { data, tooltipLabel }, item: { invertTrendColor } }">
-      <gl-sparkline-chart
+    <template #cell(chart)="{ value: { data, tooltipLabel }, item: { trendStyle } }">
+      <trend-line
         v-if="data"
-        :height="30"
-        :tooltip-label="tooltipLabel"
-        :show-last-y-value="false"
         :data="data"
-        :smooth="0.2"
-        :gradient="chartGradient(invertTrendColor)"
-        connect-nulls
-        data-testid="metric-chart"
+        :tooltip-label="tooltipLabel"
+        :trend-style="trendStyle"
       />
       <div v-else class="gl-py-4" data-testid="metric-chart-skeleton">
         <gl-skeleton-loader :lines="1" :width="100" />

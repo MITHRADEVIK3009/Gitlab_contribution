@@ -27,6 +27,11 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
         resources :seat_utilization, only: [:index]
         resources :configuration, only: [:index]
         resources :model_selection, only: [:index]
+
+        scope :usage do
+          get '/', action: :index, controller: 'usage', as: :usage
+          resources :users, only: [:show], controller: 'usage/users', param: :user_id, as: :usage_users
+        end
       end
 
       get '/gitlab_duo_usage', to: redirect('groups/%{group_id}/-/settings/gitlab_duo/seat_utilization')
@@ -111,7 +116,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
     resources :ldap_group_links, only: [:index, :create, :destroy]
     resources :saml_group_links, only: [:index, :create, :destroy]
     resources :audit_events, only: [:index]
-    resource :usage_quotas do
+    resource :usage_quotas, only: [] do
       get '/', to: 'usage_quotas#root'
       get :pending_members
       get :subscription_history, defaults: { format: 'csv' }
@@ -148,7 +153,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
 
     resources :comment_templates, only: [:index, :show], action: :index
 
-    resources :epics, concerns: :awardable, constraints: { id: /\d+/ } do
+    resources :epics, concerns: :awardable, constraints: { id: /\d+/ }, except: [:create] do
       member do
         get '/descriptions/:version_id/diff', action: :description_diff, as: :description_diff
         delete '/descriptions/:version_id', action: :delete_description_version, as: :delete_description_version
@@ -157,12 +162,8 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
         post :toggle_subscription
       end
 
-      resources :epic_issues, only: [:index, :create, :destroy, :update], as: 'issues', path: 'issues'
-
       scope module: :epics do
         resources :notes, only: [:index, :create, :destroy, :update], concerns: :awardable, constraints: { id: /\d+/ }
-        resources :epic_links, only: [:index, :create, :destroy, :update], as: 'links', path: 'links'
-        resources :related_epic_links, only: [:index, :create, :destroy]
       end
 
       collection do
@@ -196,6 +197,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
     namespace :security do
       resource :dashboard, only: [:show], controller: :dashboard
       resource :inventory, only: [:show], controller: :inventory
+      resource :configuration, only: [:show], controller: :configuration
       resources :vulnerabilities, only: [:index]
       resources :compliance_frameworks do
         collection do
@@ -209,6 +211,7 @@ constraints(::Constraints::GroupUrlConstrainer.new) do
 
         namespace :exports do
           get :compliance_status_report, constraints: { format: :csv }
+          get :violations_report, constraints: { format: :csv }
         end
       end
       resource :compliance_dashboard, path: 'compliance_dashboard(/*vueroute)', only: [:show]

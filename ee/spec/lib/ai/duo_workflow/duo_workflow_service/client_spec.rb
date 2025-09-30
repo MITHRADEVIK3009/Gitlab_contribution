@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe Ai::DuoWorkflow::DuoWorkflowService::Client, feature_category: :duo_workflow do
+RSpec.describe Ai::DuoWorkflow::DuoWorkflowService::Client, feature_category: :agent_foundations do
   let_it_be(:current_user) { create(:user) }
   let(:duo_workflow_service_url) { 'example.com:443' }
   let(:secure) { true }
@@ -74,6 +74,33 @@ RSpec.describe Ai::DuoWorkflow::DuoWorkflowService::Client, feature_category: :d
         expect(result).to be_error
         expect(result.message).to eq('Test error')
       end
+    end
+  end
+
+  describe '#list_tools' do
+    let(:list_response) { double('ListToolsResponse') } # rubocop:disable RSpec/VerifiedDoubles -- instance_double keeps raising error
+
+    before do
+      allow(stub).to receive(:list_tools).and_return(list_response)
+      allow(Google::Protobuf).to receive(:encode_json).with(list_response)
+        .and_return('{"tools":[{"name":"foo"}],"evalDataset":{"count":1}}')
+    end
+
+    it 'returns success with sliced tools and evalDataset' do
+      result = client.list_tools
+
+      expect(result).to be_success
+      expect(result.message).to eq('Tools listed')
+      expect(result.payload).to eq({ 'tools' => [{ 'name' => 'foo' }], 'evalDataset' => { 'count' => 1 } })
+    end
+
+    it 'returns error when stub raises' do
+      allow(stub).to receive(:list_tools).and_raise(StandardError, 'boom')
+
+      result = client.list_tools
+
+      expect(result).to be_error
+      expect(result.message).to eq('boom')
     end
   end
 end

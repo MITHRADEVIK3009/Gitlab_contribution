@@ -38,7 +38,6 @@ RSpec.describe SearchController, feature_category: :global_search do
           expect(payload[:metadata]['meta.search.force_search_results']).to eq('true')
           expect(payload[:metadata]['meta.search.filters.confidential']).to eq('true')
           expect(payload[:metadata]['meta.search.filters.state']).to eq('true')
-          expect(payload[:metadata]['meta.search.project_ids']).to eq(%w[456 789])
           expect(payload[:metadata]['meta.search.type']).to eq('basic')
           expect(payload[:metadata]['meta.search.level']).to eq('global')
           expect(payload[:metadata]['meta.search.filters.language']).to eq(['ruby'])
@@ -47,7 +46,7 @@ RSpec.describe SearchController, feature_category: :global_search do
         end
         params = {
           scope: 'issues', search: 'hello world', group_id: '123', page: '2', project_id: '456', language: ['ruby'],
-          project_ids: %w[456 789], confidential: true, include_archived: true, state: true, force_search_results: true
+          confidential: true, include_archived: true, state: true, force_search_results: true
         }
         get action, params: params
       end
@@ -121,12 +120,24 @@ RSpec.describe SearchController, feature_category: :global_search do
       it_behaves_like 'support for active record query timeouts', :show, { search: 'hello' }, :search_objects, :html
       it_behaves_like 'metadata is set', :show
 
-      it 'verifies search type' do
-        expect_next_instance_of(SearchService) do |service|
-          expect(service).to receive(:search_type_errors).once
-        end
+      context 'when search_type is included in params' do
+        it 'verifies search type' do
+          expect_next_instance_of(SearchService) do |service|
+            expect(service).to receive(:search_type_errors).once.and_call_original
+          end
 
-        get :show, params: { search: 'hello', scope: 'blobs' }
+          get :show, params: { search: 'hello', scope: 'blobs', search_type: 'foobar' }
+        end
+      end
+
+      context 'when search_type is not included in params' do
+        it 'does not verifies search type' do
+          expect_next_instance_of(SearchService) do |service|
+            expect(service).not_to receive(:search_type_errors)
+          end
+
+          get :show, params: { search: 'hello', scope: 'blobs' }
+        end
       end
 
       it_behaves_like 'rate limit scope handling', :show, { search: 'hello' }
@@ -594,10 +605,10 @@ RSpec.describe SearchController, feature_category: :global_search do
       it_behaves_like 'with external authorization service enabled', :autocomplete, { term: 'hello' }
       it_behaves_like 'support for active record query timeouts', :autocomplete, { term: 'hello' }, :project, :json
 
-      it 'raises an error if search term is missing' do
-        expect do
-          get :autocomplete
-        end.to raise_error(ActionController::ParameterMissing)
+      it 'returns an empty array when search term is missing' do
+        get :autocomplete
+        expect(response).to have_gitlab_http_status(:ok)
+        expect(json_response).to be_empty
       end
 
       it 'returns an empty array when given abusive search term' do
@@ -686,7 +697,6 @@ RSpec.describe SearchController, feature_category: :global_search do
           expect(payload[:metadata]['meta.search.force_search_results']).to eq('true')
           expect(payload[:metadata]['meta.search.filters.confidential']).to eq('true')
           expect(payload[:metadata]['meta.search.filters.state']).to eq('true')
-          expect(payload[:metadata]['meta.search.project_ids']).to eq(%w[456 789])
           expect(payload[:metadata]['meta.search.type']).to eq('basic')
           expect(payload[:metadata]['meta.search.level']).to eq('global')
           expect(payload[:metadata]['meta.search.filters.language']).to eq(['ruby'])
@@ -699,7 +709,6 @@ RSpec.describe SearchController, feature_category: :global_search do
           group_id: '123',
           page: '2',
           project_id: '456',
-          project_ids: %w[456 789],
           confidential: true,
           include_archived: true,
           state: true,

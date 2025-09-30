@@ -24,6 +24,8 @@ module EE
             optional :requirements_access_level, type: String, values: %w[disabled private enabled], desc: 'Requirements feature access level. One of `disabled`, `private` or `enabled`'
             optional :prevent_merge_without_jira_issue, type: Grape::API::Boolean, desc: 'Require an associated issue from Jira'
             optional :auto_duo_code_review_enabled, type: Grape::API::Boolean, desc: 'Enable automatic reviews by GitLab Duo on merge requests'
+            optional :duo_remote_flows_enabled, type: Grape::API::Boolean, desc: 'Enable GitLab Duo remote flows for this project'
+            optional :spp_repository_pipeline_access, type: Grape::API::Boolean, desc: 'Grant read-only access to security policy configurations for enforcement in linked CI/CD projects'
           end
 
           params :optional_filter_params_ee do
@@ -47,6 +49,11 @@ module EE
             optional :merge_trains_enabled, type: Grape::API::Boolean, desc: 'Enable merge trains.'
             optional :merge_trains_skip_train_allowed, type: Grape::API::Boolean, desc: 'Allow merge train merge requests to be merged without waiting for pipelines to finish.'
             optional :ci_restrict_pipeline_cancellation_role, type: String, desc: 'Roles allowed to cancel pipelines and jobs.'
+            optional :web_based_commit_signing_enabled,
+              type: ::Grape::API::Boolean,
+              desc: 'Enable web based commit signing for this project'
+            optional :duo_remote_flows_enabled, type: Grape::API::Boolean, desc: 'Enable GitLab Duo remote flows for this project'
+            optional :spp_repository_pipeline_access, type: Grape::API::Boolean, desc: 'Grant read-only access to security policy configurations for enforcement in linked CI/CD projects'
           end
 
           params :share_project_params_ee do
@@ -65,6 +72,7 @@ module EE
           def update_params_at_least_one_of
             super.concat [
               :auto_duo_code_review_enabled,
+              :duo_remote_flows_enabled,
               :allow_pipeline_trigger_approve_deployment,
               :only_allow_merge_if_all_status_checks_passed,
               :approvals_before_merge,
@@ -79,7 +87,9 @@ module EE
               :merge_trains_skip_train_allowed,
               :requirements_access_level,
               :prevent_merge_without_jira_issue,
-              :ci_restrict_pipeline_cancellation_role
+              :ci_restrict_pipeline_cancellation_role,
+              :web_based_commit_signing_enabled,
+              :spp_repository_pipeline_access
             ]
           end
         end
@@ -105,6 +115,11 @@ module EE
           end
 
           attrs.delete(:auto_duo_code_review_enabled) unless ::License.feature_available?(:review_merge_request)
+          attrs.delete(:duo_remote_flows_enabled) unless License.feature_available?(:ai_workflows)
+
+          return if ::License.feature_available?(:security_orchestration_policies)
+
+          attrs.delete(:spp_repository_pipeline_access)
         end
       end
     end

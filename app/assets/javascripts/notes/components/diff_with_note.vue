@@ -1,8 +1,6 @@
 <script>
 import { GlButton, GlSkeletonLoader } from '@gitlab/ui';
-// eslint-disable-next-line no-restricted-imports
-import { mapActions } from 'vuex';
-import { mapState } from 'pinia';
+import { mapState, mapActions } from 'pinia';
 import { mergeUrlParams } from '~/lib/utils/url_utility';
 import SafeHtml from '~/vue_shared/directives/safe_html';
 import DiffFileHeader from '~/diffs/components/diff_file_header.vue';
@@ -13,6 +11,7 @@ import DiffViewer from '~/vue_shared/components/diff_viewer/diff_viewer.vue';
 import { isCollapsed } from '~/diffs/utils/diff_file';
 import { FILE_DIFF_POSITION_TYPE, IMAGE_DIFF_POSITION_TYPE } from '~/diffs/constants';
 import { useLegacyDiffs } from '~/diffs/stores/legacy_diffs';
+import { useNotes } from '~/notes/store/legacy_notes';
 
 const FIRST_CHAR_REGEX = /^(\+|-| )/;
 
@@ -117,7 +116,7 @@ export default {
     }
   },
   methods: {
-    ...mapActions(['fetchDiscussionDiffLines']),
+    ...mapActions(useNotes, ['fetchDiscussionDiffLines']),
     fetchDiff() {
       this.error = false;
       this.fetchDiscussionDiffLines(this.discussion)
@@ -130,7 +129,6 @@ export default {
       return line.replace(FIRST_CHAR_REGEX, '');
     },
   },
-  userColorSchemeClass: window.gon.user_color_scheme,
 };
 </script>
 
@@ -145,48 +143,50 @@ export default {
       :expanded="!isCollapsed"
     />
     <div v-if="isTextFile" class="diff-content">
-      <table class="code js-syntax-highlight" :class="$options.userColorSchemeClass">
-        <template v-if="!isFileDiscussion">
-          <template v-if="hasTruncatedDiffLines">
-            <tr
-              v-for="line in discussion.truncated_diff_lines"
-              v-once
-              :key="line.line_code"
-              class="line_holder"
-            >
-              <td :class="line.type" class="diff-line-num old_line">{{ line.old_line }}</td>
-              <td :class="line.type" class="diff-line-num new_line">{{ line.new_line }}</td>
-              <td
-                v-safe-html="trimChar(line.rich_text)"
-                :class="line.type"
-                class="line_content"
-              ></td>
+      <table class="code js-syntax-highlight code-syntax-highlight-theme">
+        <tbody>
+          <template v-if="!isFileDiscussion">
+            <template v-if="hasTruncatedDiffLines">
+              <tr
+                v-for="line in discussion.truncated_diff_lines"
+                v-once
+                :key="line.line_code"
+                class="line_holder"
+              >
+                <td :class="line.type" class="diff-line-num old_line">{{ line.old_line }}</td>
+                <td :class="line.type" class="diff-line-num new_line">{{ line.new_line }}</td>
+                <td
+                  v-safe-html="trimChar(line.rich_text)"
+                  :class="line.type"
+                  class="line_content"
+                ></td>
+              </tr>
+            </template>
+            <tr v-if="!hasTruncatedDiffLines" class="line_holder line-holder-placeholder">
+              <td class="old_line diff-line-num"></td>
+              <td class="new_line diff-line-num"></td>
+              <td v-if="error" class="js-error-lazy-load-diff diff-loading-error-block">
+                {{ __('Unable to load the diff') }}
+                <gl-button
+                  class="js-toggle-lazy-diff-retry-button gl-font-regular"
+                  @click="fetchDiff"
+                >
+                  {{ __('Try again') }}
+                </gl-button>
+              </td>
+              <td v-else class="line_content js-success-lazy-load">
+                <span></span>
+                <gl-skeleton-loader />
+                <span></span>
+              </td>
             </tr>
           </template>
-          <tr v-if="!hasTruncatedDiffLines" class="line_holder line-holder-placeholder">
-            <td class="old_line diff-line-num"></td>
-            <td class="new_line diff-line-num"></td>
-            <td v-if="error" class="js-error-lazy-load-diff diff-loading-error-block">
-              {{ __('Unable to load the diff') }}
-              <gl-button
-                class="js-toggle-lazy-diff-retry-button gl-font-regular"
-                @click="fetchDiff"
-              >
-                {{ __('Try again') }}
-              </gl-button>
-            </td>
-            <td v-else class="line_content js-success-lazy-load">
-              <span></span>
-              <gl-skeleton-loader />
-              <span></span>
+          <tr class="notes_holder">
+            <td :class="{ '!gl-border-t-0': isFileDiscussion }" class="notes-content" colspan="3">
+              <slot></slot>
             </td>
           </tr>
-        </template>
-        <tr class="notes_holder">
-          <td :class="{ '!gl-border-t-0': isFileDiscussion }" class="notes-content" colspan="3">
-            <slot></slot>
-          </td>
-        </tr>
+        </tbody>
       </table>
     </div>
     <div v-else class="diff-content">

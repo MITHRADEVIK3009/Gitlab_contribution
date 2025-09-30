@@ -88,9 +88,9 @@ export const initMembersApp = (el, context, options) => {
       availableRoles,
       context,
       reassignmentCsvPath,
-      restrictReassignmentToEnterprise,
+      restrictReassignmentToEnterprise: parseBoolean(restrictReassignmentToEnterprise),
       allowInactivePlaceholderReassignment: parseBoolean(allowInactivePlaceholderReassignment),
-      allowBypassPlaceholderConfirmation: parseBoolean(allowBypassPlaceholderConfirmation),
+      allowBypassPlaceholderConfirmation,
       group: {
         id: isGroup ? sourceId : null,
         name: groupName,

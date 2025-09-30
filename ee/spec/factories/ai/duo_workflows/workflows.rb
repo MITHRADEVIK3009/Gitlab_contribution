@@ -9,9 +9,14 @@ FactoryBot.define do
     pre_approved_agent_privileges { [] }
     workflow_definition { "software_development" }
     image { "registry.gitlab.com/gitlab-org/duo-workflow/test-image:latest" }
+    environment { :ide }
 
     trait :agentic_chat do
       workflow_definition { "chat" }
+    end
+
+    after(:build) do |workflow, _|
+      workflow.project_id = nil if workflow.namespace_id
     end
   end
 end

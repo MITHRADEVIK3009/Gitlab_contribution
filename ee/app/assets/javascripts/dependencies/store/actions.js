@@ -8,6 +8,7 @@ import {
 import { __, sprintf } from '~/locale';
 import { HTTP_STATUS_CREATED } from '~/lib/utils/http_status';
 import { getIdFromGraphQLId, convertToGraphQLId } from '~/graphql_shared/utils';
+import { TYPENAME_SBOM_OCCURRENCE } from 'ee/graphql_shared/constants';
 import { OPERATOR_NOT } from '~/vue_shared/components/filtered_search_bar/constants';
 import projectDependencies from '../graphql/project_dependencies.query.graphql';
 import groupDependencies from '../graphql/group_dependencies.query.graphql';
@@ -146,9 +147,14 @@ const buildGraphQLPaginationVariables = ({ cursor, pageInfo = {}, pageSize = 20 
 };
 
 const buildGraphQLFilterOptions = (searchFilterParameters) => {
-  const { component_names: componentNamesFilters } = searchFilterParameters;
+  const { component_names: componentNamesFilters, component_versions: componentVersionsFilters } =
+    searchFilterParameters;
 
   const filterOptions = {};
+
+  if (componentVersionsFilters?.length > 0) {
+    filterOptions.componentVersions = componentVersionsFilters;
+  }
 
   if (componentNamesFilters?.length > 0) {
     filterOptions.componentNames = componentNamesFilters;
@@ -167,15 +173,19 @@ const buildGraphQLSortOptions = (sortField = '', sortOrder = '') => {
   };
 };
 
-const mapGraphQLDependencyToStore = (dependency) => ({
+const mapGraphQLDependencyToStore = ({ id, componentVersion, packager, ...dependency }) => ({
   ...dependency,
-  occurrenceId: getIdFromGraphQLId(dependency.id),
+  id,
+  occurrenceId: getIdFromGraphQLId(id),
   // the componentId is needed to fetch related vulnerabilities
-  componentId: getIdFromGraphQLId(dependency.id),
+  componentId: getIdFromGraphQLId(id),
   // Note: This will be mapped to an actual value, once the field has been added to the GraphQL query
   // Related issue: https://gitlab.com/gitlab-org/gitlab/-/issues/532226
   projectCount: 1,
-  version: dependency.componentVersion?.version,
+  ...(componentVersion && { version: componentVersion.version }),
+  // `packager` is of type enum (`Dependency.PackageManager`), which per convention is returned as an uppercase string
+  //  all supported packager names map nicely to the lowercase version, so we can keep this simple and just transform them to lowercase
+  ...(packager && { packager: packager.toLowerCase() }),
 });
 
 export const fetchDependenciesViaGraphQL = ({ state, dispatch, commit }, params = {}) => {
@@ -283,7 +293,10 @@ export const setSearchFilterParameters = ({ state, commit }, searchFilters = [])
       type = `not[${type}]`;
     }
 
-    searchFilterParameters[type] = filterData;
+    // Convert reactive Vue arrays to plain arrays to fix caching issue
+    // Without this, Apollo returns wrong cached data when filters change
+    // Ex. ['0.24.0', '1.6.7', __ob__: Observer2] → ['0.24.0', '1.6.7']
+    searchFilterParameters[type] = Array.isArray(filterData) ? [...filterData] : filterData;
   });
 
   commit(types.SET_SEARCH_FILTER_PARAMETERS, searchFilterParameters);
@@ -357,7 +370,7 @@ export const fetchVulnerabilitiesViaGraphQL = ({ commit }, { item }) => {
     .query({
       query: dependencyVulnerabilities,
       variables: {
-        occurrenceId: convertToGraphQLId('Sbom::Occurrence', occurrenceId),
+        occurrenceId: convertToGraphQLId(TYPENAME_SBOM_OCCURRENCE, occurrenceId),
       },
     })
     .then(({ data }) => {

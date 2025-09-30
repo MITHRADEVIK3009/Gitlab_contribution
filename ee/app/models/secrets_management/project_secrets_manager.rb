@@ -8,26 +8,26 @@ module SecretsManagement
     STATUSES = {
       provisioning: 0,
       active: 1,
-      disabled: 2
+      deprovisioning: 2
     }.freeze
 
     self.table_name = 'project_secrets_managers'
 
-    belongs_to :project
+    belongs_to :project, inverse_of: :secrets_manager
 
     validates :project, presence: true
 
     state_machine :status, initial: :provisioning do
       state :provisioning, value: STATUSES[:provisioning]
       state :active, value: STATUSES[:active]
-      state :disabled, value: STATUSES[:disabled]
+      state :deprovisioning, value: STATUSES[:deprovisioning]
 
       event :activate do
         transition all - [:active] => :active
       end
 
-      event :disable do
-        transition active: :disabled
+      event :initiate_deprovision do
+        transition active: :deprovisioning
       end
     end
 
@@ -35,11 +35,20 @@ module SecretsManagement
       Gitlab.config.gitlab.base_url
     end
 
+    def self.internal_server_url
+      # Gitlab.com deployment configuration
+      if Gitlab.config.has_key?("openbao") && Gitlab.config.openbao.has_key?("internal_url")
+        return Gitlab.config.openbao.internal_url
+      end
+
+      server_url
+    end
+
     def self.server_url
-      # Allow setting an external secrets manager URL if necessary. This is
-      # useful for GitLab.Com's deployment.
+      # Gitlab.com deployment configuration
       return Gitlab.config.openbao.url if Gitlab.config.has_key?("openbao") && Gitlab.config.openbao.has_key?("url")
 
+      # Local configuration
       default_openbao_server_url
     end
 
@@ -323,6 +332,41 @@ module SecretsManagement
           "group_#{principal_id}"
         ].compact.join('/')
       end
+    end
+
+    def user_auth_cel_program(project_id)
+      {
+        variables: [
+          { name: "base",  expression: %("project_#{project_id}") },
+          { name: "uid",   expression: %q(('user_id' in claims) ? string(claims['user_id']) : "") },
+          { name: "mrid",
+            expression: %q(('member_role_id' in claims && claims['member_role_id'] != null) ?
+                            string(claims['member_role_id']) : "") },
+          { name: "rid", expression: %q(('role_id' in claims) ? string(claims['role_id']) : "") },
+          { name: "expected_pid", expression: %("#{project_id}") },
+          { name: "pid",   expression: %q(('project_id' in claims) ? string(claims['project_id']) : "") },
+          { name: "grps",  expression: %q(('groups' in claims) ? claims['groups'] : []) },
+          { name: "who",   expression: %q(uid != "" ? "gitlab-user:" + uid : "gitlab-user:anonymous") },
+          { name: "aud",   expression: %q(('aud' in claims) ? claims['aud'] : "") },
+          { name: "expected_aud", expression: %("#{ProjectSecretsManager.server_url}") }
+        ],
+        expression: <<~'CEL'.strip
+          pid == "" ? "missing project_id" :
+          pid != expected_pid ? "token project_id does not match role base" :
+          aud == "" ? "missing audience" :
+          aud != expected_aud ? "audience validation failed" :
+          uid == "" ? "missing user_id" :
+          pb.Auth{
+            display_name: who,
+            alias: logical.Alias { name: who },
+            policies:
+              (uid  != "" ? [base + "/users/direct/user_"        + uid]  : []) +
+              (mrid != "" ? [base + "/users/direct/member_role_" + mrid] : []) +
+              grps.map(g, base + "/users/direct/group_" + string(g)) +
+              (rid  != "" ? [base + "/users/roles/"              + rid]  : [])
+          }
+        CEL
+      }
     end
 
     private

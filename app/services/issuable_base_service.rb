@@ -50,8 +50,10 @@ class IssuableBaseService < ::BaseContainerService
 
   def self.constructor_container_arg(value)
     # TODO: Dynamically determining the type of a constructor arg based on the class is an antipattern,
-    # but the root cause is that Epics::BaseService has some issues that inheritance may not be the
-    # appropriate pattern. See more details in comments at the top of Epics::BaseService#initialize.
+    # but the root cause is that epic services had inheritance issues where inheritance may not be the
+    # appropriate pattern. Epic services like WorkItems::LegacyEpics::UpdateService need to use `group:`
+    # as the container arg while other issuable services use `container:` or `project:`.
+    # See more details in WorkItems::LegacyEpics::UpdateService comments.
     # Follow on issue to address this:
     # https://gitlab.com/gitlab-org/gitlab/-/issues/328438
 
@@ -233,11 +235,11 @@ class IssuableBaseService < ::BaseContainerService
 
       after_create(issuable)
       set_crm_contacts(issuable, add_crm_contact_emails)
-      execute_triggers
+      execute_triggers(issuable)
       execute_hooks(issuable)
       invalidate_cache_counts(issuable, users: issuable.assignees) unless issuable.allows_reviewers?
 
-      issuable.update_project_counter_caches
+      issuable.invalidate_project_counter_caches
     end
 
     issuable
@@ -248,11 +250,11 @@ class IssuableBaseService < ::BaseContainerService
     author_id = params.delete(:author_id)
 
     if author
-      issuable.author = author
+      issuable.author = Gitlab::Auth::Identity.invert_composite_identity(author)
     elsif author_id
       issuable.author_id = author_id
     else
-      issuable.author ||= current_user
+      issuable.author ||= Gitlab::Auth::Identity.invert_composite_identity(current_user)
     end
   end
 
@@ -279,7 +281,11 @@ class IssuableBaseService < ::BaseContainerService
     handle_label_changes(issuable, old_associations[:labels])
   end
 
-  def execute_triggers
+  def execute_triggers(_issuable, _old_associations = {})
+    # This is overridden in EE
+  end
+
+  def execute_flow_triggers(_issuable, _users, _event_type)
     # This is overridden in EE
   end
 
@@ -349,8 +355,8 @@ class IssuableBaseService < ::BaseContainerService
           old_associations: old_associations
         )
 
-        execute_triggers
-        issuable.update_project_counter_caches if update_project_counters
+        execute_triggers(issuable, old_associations)
+        issuable.invalidate_project_counter_caches if update_project_counters
       end
     end
 

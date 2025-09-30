@@ -14,6 +14,9 @@ module EE
 
           before_action only: [:show] do
             push_force_frontend_feature_flag(:vulnerability_archival, project.vulnerability_archival_enabled?)
+            push_frontend_feature_flag(:validity_checks, project)
+            push_frontend_feature_flag(:security_context_labels, project&.root_ancestor)
+            push_licensed_feature(:security_attributes, project&.root_ancestor)
           end
 
           feature_category :static_application_security_testing, [:show]

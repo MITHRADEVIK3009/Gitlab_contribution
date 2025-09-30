@@ -19,9 +19,10 @@ describe('DiffView', () => {
   let pinia;
 
   const DiffExpansionCell = { template: `<div/>` };
-  const DiffRow = { template: `<div/>` };
+  const DiffRow = { template: `<div/>`, props: ['userCanReply'] };
   const DiffCommentCell = { template: `<div/>` };
-  const getDiffRow = (wrapper) => wrapper.findComponent(DiffRow).vm;
+  const getDiffRow = (wrapper) => wrapper.findComponent(DiffRow);
+  const findNotesHolder = (wrapper) => wrapper.find('[data-testid="notes-holder"]');
 
   const createWrapper = ({ props } = {}) => {
     const propsData = {
@@ -78,7 +79,7 @@ describe('DiffView', () => {
           inline: type === 'inline',
         },
       });
-      expect(wrapper.findAllComponents(DiffCommentCell).length).toBe(total);
+      expect(wrapper.findAllComponents(DiffCommentCell)).toHaveLength(total);
       expect(wrapper.find(container).findComponent(DiffCommentCell).exists()).toBe(true);
     },
   );
@@ -91,6 +92,44 @@ describe('DiffView', () => {
     expect(wrapper.findComponent(DraftNote).props('autosaveKey')).toBe('autosave');
   });
 
+  describe('notes-holder class assignment', () => {
+    it.each`
+      leftType     | rightType    | hasFullWidthClass
+      ${null}      | ${null}      | ${true}
+      ${null}      | ${'new'}     | ${false}
+      ${'old'}     | ${null}      | ${false}
+      ${'old'}     | ${'new'}     | ${false}
+      ${'context'} | ${'context'} | ${false}
+    `(
+      'applies diff-grid-comments-full-width class when leftType=$leftType and rightType=$rightType',
+      ({ leftType, rightType, hasFullWidthClass }) => {
+        const line = {
+          renderCommentRow: true,
+          left: {
+            renderDiscussion: true,
+            type: leftType,
+          },
+          right: {
+            renderDiscussion: true,
+            type: rightType,
+          },
+        };
+
+        const wrapper = createWrapper({
+          props: { diffLines: [line] },
+        });
+
+        const notesHolder = findNotesHolder(wrapper);
+
+        if (hasFullWidthClass) {
+          expect(notesHolder.classes()).toContain('diff-grid-comments-full-width');
+        } else {
+          expect(notesHolder.classes()).not.toContain('diff-grid-comments-full-width');
+        }
+      },
+    );
+  });
+
   describe('drag operations', () => {
     it('sets `dragStart` onStartDragging', () => {
       const wrapper = createWrapper({ props: { diffLines: [{}] } });
@@ -100,7 +139,7 @@ describe('DiffView', () => {
 
     it('does not call `setSelectedCommentPosition` on different chunks onDragOver', () => {
       const wrapper = createWrapper({ props: { diffLines: [{}] } });
-      const diffRow = getDiffRow(wrapper);
+      const diffRow = getDiffRow(wrapper).vm;
 
       diffRow.$emit('startdragging', { line: { chunk: 0 } });
       diffRow.$emit('enterdragging', { chunk: 1 });
@@ -117,7 +156,7 @@ describe('DiffView', () => {
       'calls `setSelectedCommentPosition` with correct `updatedLineRange`',
       ({ start, end, expectation }) => {
         const wrapper = createWrapper({ props: { diffLines: [{}] } });
-        const diffRow = getDiffRow(wrapper);
+        const diffRow = getDiffRow(wrapper).vm;
 
         diffRow.$emit('startdragging', { line: { chunk: 1, index: start } });
         diffRow.$emit('enterdragging', { chunk: 1, index: end });
@@ -128,7 +167,7 @@ describe('DiffView', () => {
 
     it('sets `dragStart` to null onStopDragging', () => {
       const wrapper = createWrapper({ props: { diffLines: [{}] } });
-      const diffRow = getDiffRow(wrapper);
+      const diffRow = getDiffRow(wrapper).vm;
 
       diffRow.$emit('startdragging', { line: { test: true } });
       expect(wrapper.vm.idState.dragStart).toEqual({ test: true });
@@ -141,7 +180,7 @@ describe('DiffView', () => {
     it('throttles multiple calls to enterdragging', () => {
       const wrapper = createWrapper({ props: { diffLines: [{}] } });
 
-      const diffRow = getDiffRow(wrapper);
+      const diffRow = getDiffRow(wrapper).vm;
 
       diffRow.$emit('startdragging', { line: { chunk: 1, index: 1 } });
       diffRow.$emit('enterdragging', { chunk: 1, index: 2 });
@@ -151,5 +190,13 @@ describe('DiffView', () => {
 
       expect(useNotes().setSelectedCommentPosition).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it.each([true, false])('renders diff rows with correct props', (userCanReply) => {
+    useNotes().noteableData.current_user = { can_create_note: userCanReply };
+
+    const wrapper = createWrapper({ props: { diffLines: [{}] } });
+
+    expect(getDiffRow(wrapper).props('userCanReply')).toBe(userCanReply);
   });
 });

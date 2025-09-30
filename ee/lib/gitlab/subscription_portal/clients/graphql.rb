@@ -22,6 +22,7 @@ module Gitlab
             variables = {
               activationCode: activation_code,
               instanceIdentifier: Gitlab::CurrentSettings.uuid,
+              uniqueInstanceId: Gitlab::GlobalAnonymousId.instance_uuid,
               automated: automated,
               gitlabVersion: Gitlab::VERSION,
               hostname: Gitlab.config.gitlab.host
@@ -31,6 +32,7 @@ module Gitlab
               mutation(
                 $activationCode: String!,
                 $instanceIdentifier: String!,
+                $uniqueInstanceId: String!,
                 $automated: Boolean!,
                 $gitlabVersion: String!,
                 $hostname: String!
@@ -39,6 +41,7 @@ module Gitlab
                   input: {
                     activationCode: $activationCode,
                     instanceIdentifier: $instanceIdentifier,
+                    uniqueInstanceId: $uniqueInstanceId,
                     automated: $automated,
                     gitlabVersion: $gitlabVersion,
                     hostname: $hostname
@@ -162,8 +165,6 @@ module Gitlab
             query FilterEligibleNamespaces($customerUid: Int!, $namespaces: [GitlabNamespaceInput!]!, $planId: ID, $eligibleForPurchase: Boolean) {
               namespaceEligibility(customerUid: $customerUid, namespaces: $namespaces, planId: $planId, eligibleForPurchase: $eligibleForPurchase) {
                 id
-                accountId: zuoraAccountId
-                subscription { name }
               }
             }
             GQL
@@ -190,7 +191,9 @@ module Gitlab
               } }
             )[:data]
 
-            if response['errors'].blank? && (data = response.dig('data', 'namespaceEligibility'))
+            data = response.dig('data', 'namespaceEligibility')
+
+            if response['errors'].blank? && data.present?
               { success: true, data: data }
             else
               track_error(query, response)
@@ -291,11 +294,6 @@ module Gitlab
                   token
                   expiresAt
                 }
-                availableServices {
-                  name
-                  serviceStartTime
-                  bundledWith
-                }
                 catalog
               }
             }
@@ -315,13 +313,11 @@ module Gitlab
             if response['errors'].blank?
               token = response.dig('data', 'cloudConnectorAccess', 'serviceToken', 'token')
               expires_at = response.dig('data', 'cloudConnectorAccess', 'serviceToken', 'expiresAt')
-              available_services = response.dig('data', 'cloudConnectorAccess', 'availableServices')
               catalog = response.dig('data', 'cloudConnectorAccess', 'catalog')
               {
                 success: true,
                 token: token,
                 expires_at: expires_at,
-                available_services: available_services,
                 catalog: catalog
               }
             else
@@ -329,28 +325,6 @@ module Gitlab
 
               error(response['errors'])
             end
-          end
-
-          def get_billing_account_details(user)
-            query = <<~GQL
-            query getBillingAccount {
-              billingAccount {
-                zuoraAccountName
-              }
-            }
-            GQL
-
-            response = http_post('graphql',
-              user_auth_headers(user),
-              { query: query }
-            )
-
-            parse_errors(response, query_name: 'getBillingAccount').presence ||
-              { success: true, billing_account_details: response.dig(:data, 'data') }
-          rescue *RESCUABLE_HTTP_ERRORS => e
-            Gitlab::ErrorTracking.log_exception(e)
-
-            error(CONNECTIVITY_ERROR)
           end
 
           private

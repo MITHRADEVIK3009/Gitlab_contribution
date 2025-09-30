@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
+RSpec.describe ::Search::Elastic::Filters, :elastic_helpers, feature_category: :global_search do
   include_context 'with filters shared context'
   let_it_be_with_reload(:user) { create(:user) }
 
@@ -245,6 +245,124 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         expect(by_milestone.dig(:query, :bool, :must)).to be_empty
         expect(by_milestone.dig(:query, :bool, :must_not)).to be_empty
         expect(by_milestone.dig(:query, :bool, :should)).to be_empty
+      end
+    end
+  end
+
+  describe '.by_milestone_state' do
+    subject(:by_milestone_state) { described_class.by_milestone_state(query_hash: query_hash, options: options) }
+
+    # milestone_state_filters holds [:upcoming, :started, :not_upcoming, :not_started]
+    context 'when milestone_state_filters options are empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:milestone_state_filters] contains :upcoming' do
+      let(:options) { { milestone_state_filters: [:upcoming] } }
+
+      it 'adds the upcoming milestone filter to query_hash' do
+        expected_filter = [{
+          bool: {
+            _name: "filters:milestone_state_upcoming",
+            must: [
+              { term: { milestone_state: "active" } },
+              { range: { milestone_start_date: { gt: "now/d" } } }
+            ]
+          }
+        }]
+
+        expect(by_milestone_state.dig(:query, :bool, :filter)).to eq(expected_filter)
+        expect(by_milestone_state.dig(:query, :bool, :must)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :must_not)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :should)).to be_empty
+      end
+    end
+
+    context 'when options[:milestone_state_filters] contains :not_started' do
+      let(:options) { { milestone_state_filters: [:not_started] } }
+
+      it 'adds the not_started milestone filter to query_hash' do
+        expected_filter = [{
+          bool: {
+            _name: "filters:milestone_state_not_started",
+            must: [
+              { term: { milestone_state: "active" } },
+              { range: { milestone_start_date: { gt: "now/d" } } }
+            ]
+          }
+        }]
+
+        expect(by_milestone_state.dig(:query, :bool, :filter)).to eq(expected_filter)
+        expect(by_milestone_state.dig(:query, :bool, :must)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :must_not)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :should)).to be_empty
+      end
+    end
+
+    context 'when options[:milestone_state_filters] contains :not_upcoming' do
+      let(:options) { { milestone_state_filters: [:not_upcoming] } }
+
+      it 'adds the not_upcoming milestone filter to query_hash' do
+        expected_filter = [{
+          bool: {
+            _name: "filters:milestone_state_not_upcoming",
+            must: [
+              { term: { milestone_state: "active" } },
+              { range: { milestone_start_date: { lte: "now/d" } } }
+            ]
+          }
+        }]
+
+        expect(by_milestone_state.dig(:query, :bool, :filter)).to eq(expected_filter)
+        expect(by_milestone_state.dig(:query, :bool, :must)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :must_not)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :should)).to be_empty
+      end
+    end
+
+    context 'when options[:milestone_state_filters] contains :started' do
+      let(:options) { { milestone_state_filters: [:started] } }
+
+      it 'adds the started milestone filter to query_hash' do
+        expected_filter = [{
+          bool: {
+            _name: "filters:milestone_state_started",
+            must: [
+              { term: { milestone_state: "active" } },
+              {
+                bool: {
+                  should: [
+                    { range: { milestone_start_date: { lte: "now/d" } } },
+                    { bool: { must_not: { exists: { field: "milestone_start_date" } } } }
+                  ]
+                }
+              },
+              {
+                bool: {
+                  should: [
+                    { range: { milestone_due_date: { gte: "now/d" } } },
+                    { bool: { must_not: { exists: { field: "milestone_due_date" } } } }
+                  ]
+                }
+              }
+            ],
+            must_not: {
+              bool: {
+                must: [
+                  { bool: { must_not: { exists: { field: "milestone_start_date" } } } },
+                  { bool: { must_not: { exists: { field: "milestone_due_date" } } } }
+                ]
+              }
+            }
+          }
+        }]
+
+        expect(by_milestone_state.dig(:query, :bool, :filter)).to eq(expected_filter)
+        expect(by_milestone_state.dig(:query, :bool, :must)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :must_not)).to be_empty
+        expect(by_milestone_state.dig(:query, :bool, :should)).to be_empty
       end
     end
   end
@@ -917,6 +1035,32 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       end
     end
 
+    context 'when read_cross_project is not allowed for user' do
+      let(:fixtures_path) { 'ee/spec/fixtures/search/elastic/filters/by_search_level_and_group_membership' }
+      let(:expected_query) do
+        json = File.read(Rails.root.join(fixtures_path, fixture_file))
+        # the traversal_id for the group the user has access to
+        json.gsub!('__NAMESPACE_ANCESTRY__', namespace_ancestry) if defined?(namespace_ancestry)
+        # the project for the project the user has access to
+        json.gsub!('PROJECT_ID', project_id) if defined?(project_id)
+        # group search: the traversal_id for the searched group
+        json.gsub!('SEARCHED_GROUP', searched_group) if defined?(searched_group)
+        # project search: the project_id for the searched project
+        json.gsub!('SEARCHED_PROJECT', searched_project) if defined?(searched_project)
+        ::Gitlab::Json.parse(json).deep_symbolize_keys
+      end
+
+      let_it_be(:user) { create(:user) }
+      let(:fixture_file) { 'global_search_user_no_read_cross_project.json' }
+
+      before do
+        allow(Ability).to receive(:allowed?).and_call_original
+        allow(Ability).to receive(:allowed?).with(user, :read_cross_project).and_return(false)
+      end
+
+      it { is_expected.to eq(expected_query) }
+    end
+
     context 'when user.can_read_all_resources? is true' do
       before do
         allow(user).to receive(:can_read_all_resources?).and_return(true)
@@ -937,7 +1081,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         it 'shows private filter' do
           public_and_internal_filter =
             { bool:
-              { must: [
+              { filter: [
                 { terms:
                   { _name: 'filters:permissions:global:namespace_visibility_level:public_and_internal',
                     namespace_visibility_level:
@@ -984,7 +1128,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         it 'shows private filter' do
           public_and_internal_filter =
             { bool:
-              { must: [
+              { filter: [
                 { terms:
                   { _name: 'filters:permissions:group:namespace_visibility_level:public_and_internal',
                     namespace_visibility_level:
@@ -1043,7 +1187,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               { _name: 'filters:permissions:global',
                 should: [
                   { bool:
-                    { must: [
+                    { filter: [
                       { terms:
                         { _name: 'filters:permissions:global:namespace_visibility_level:public',
                           namespace_visibility_level:
@@ -1078,7 +1222,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               { _name: 'filters:permissions:group',
                 should: [
                   { bool:
-                    { must: [
+                    { filter: [
                       { terms:
                         { _name: 'filters:permissions:group:namespace_visibility_level:public',
                           namespace_visibility_level:
@@ -1106,7 +1250,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               { _name: 'filters:permissions:global',
                 should: [
                   { bool:
-                    { must: [
+                    { filter: [
                       { terms:
                         { _name: 'filters:permissions:global:namespace_visibility_level:public_and_internal',
                           namespace_visibility_level:
@@ -1141,7 +1285,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               { _name: 'filters:permissions:group',
                 should: [
                   { bool:
-                    { must: [
+                    { filter: [
                       { terms:
                         { _name: 'filters:permissions:group:namespace_visibility_level:public_and_internal',
                           namespace_visibility_level:
@@ -1169,7 +1313,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         it 'shows private filter' do
           public_and_internal_filter =
             { bool:
-              { must: [
+              { filter: [
                 { terms:
                   { _name: 'filters:permissions:global:namespace_visibility_level:public_and_internal',
                     namespace_visibility_level:
@@ -1209,7 +1353,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           it 'shows private filter for top level group and project namespace ancestors' do
             public_and_internal_filter =
               { bool:
-                { must: [
+                { filter: [
                   { terms:
                     { _name: 'filters:permissions:global:namespace_visibility_level:public_and_internal',
                       namespace_visibility_level:
@@ -1255,7 +1399,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
         it 'shows private filter' do
           public_and_internal_filter =
             { bool:
-              { must: [
+              { filter: [
                 { terms:
                   { _name: 'filters:permissions:group:namespace_visibility_level:public_and_internal',
                     namespace_visibility_level:
@@ -1304,7 +1448,7 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           it 'shows private filter for top level group only' do
             public_and_internal_filter =
               { bool:
-                { must: [
+                { filter: [
                   { terms:
                     { _name: 'filters:permissions:group:namespace_visibility_level:public_and_internal',
                       namespace_visibility_level:
@@ -1350,610 +1494,6 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
             expect(by_search_level_and_group_membership.dig(:query, :bool, :should)).to be_empty
           end
         end
-      end
-    end
-  end
-
-  describe '.by_group_level_confidentiality' do
-    let(:base_options) do
-      {
-        current_user: user,
-        search_level: 'global',
-        min_access_level_non_confidential: ::Gitlab::Access::GUEST,
-        min_access_level_confidential: ::Gitlab::Access::PLANNER
-      }
-    end
-
-    let(:options) { base_options }
-
-    subject(:by_group_level_confidentiality) do
-      described_class.by_group_level_confidentiality(query_hash: query_hash, options: options)
-    end
-
-    context 'when user.can_read_all_resources? is true' do
-      before do
-        allow(user).to receive(:can_read_all_resources?).and_return(true)
-      end
-
-      it_behaves_like 'does not modify the query_hash'
-    end
-
-    context 'when user has the role set in option :min_access_level_confidential for group' do
-      context 'for a top level group' do
-        let_it_be(:group) { create(:group, :private, planners: user) }
-        let_it_be(:expected_groups) { [group] }
-
-        it 'shows the expected filter' do
-          expected_filter = [
-            bool: {
-              minimum_should_match: 1,
-              should: [
-                { bool: {
-                  _name: "filters:confidentiality:groups:non_confidential:public",
-                  must: [
-                    { term: { confidential: { value: false } } },
-                    { term: { namespace_visibility_level: { value: ::Gitlab::VisibilityLevel::PUBLIC } } }
-                  ]
-                } },
-                { bool: {
-                  _name: "filters:confidentiality:groups:non_confidential:internal",
-                  must: [
-                    { term: { confidential: { value: false } } },
-                    { term: { namespace_visibility_level: { value: ::Gitlab::VisibilityLevel::INTERNAL } } }
-                  ]
-                } },
-                { bool: {
-                  _name: "filters:confidentiality:groups:non_confidential:private",
-                  must: [{ term: { confidential: { value: false } } }],
-                  should: [
-                    { prefix:
-                      { traversal_ids:
-                        { _name: "filters:confidentiality:groups:non_confidential:private:ancestry_filter:descendants",
-                          value: group.elastic_namespace_ancestry } } }
-                  ],
-                  minimum_should_match: 1
-                } },
-                {
-                  bool: {
-                    _name: "filters:confidentiality:groups:confidential:private",
-                    must: [
-                      { term: { confidential: { value: true } } }
-                    ],
-                    should: [
-                      { prefix:
-                        { traversal_ids:
-                          { _name: "filters:confidentiality:groups:confidential:private:ancestry_filter:descendants",
-                            value: group.elastic_namespace_ancestry } } }
-                    ],
-                    minimum_should_match: 1
-                  }
-                }
-              ]
-            }
-          ]
-
-          expect(by_group_level_confidentiality.dig(:query, :bool, :filter)).to match(expected_filter)
-          expect(by_group_level_confidentiality.dig(:query, :bool, :must)).to be_empty
-          expect(by_group_level_confidentiality.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_group_level_confidentiality.dig(:query, :bool, :should)).to be_empty
-        end
-      end
-
-      context 'for a sub group' do
-        let_it_be(:parent_group) { create(:group, :private) }
-        let_it_be(:group) { create(:group, :private, parent: parent_group, planners: user) }
-        let_it_be(:expected_groups) { [parent_group] }
-
-        it 'shows the expected filter' do
-          expected_filter = [
-            bool: {
-              minimum_should_match: 1,
-              should: [
-                { bool: {
-                  _name: "filters:confidentiality:groups:non_confidential:public",
-                  must: [
-                    { term: { confidential: { value: false } } },
-                    { term: { namespace_visibility_level: { value: ::Gitlab::VisibilityLevel::PUBLIC } } }
-                  ]
-                } },
-                { bool: {
-                  _name: "filters:confidentiality:groups:non_confidential:internal",
-                  must: [
-                    { term: { confidential: { value: false } } },
-                    { term: { namespace_visibility_level: { value: ::Gitlab::VisibilityLevel::INTERNAL } } }
-                  ]
-                } },
-                { bool: {
-                  _name: "filters:confidentiality:groups:non_confidential:private",
-                  must: [{ term: { confidential: { value: false } } }],
-                  should: [
-                    { prefix:
-                      { traversal_ids:
-                        { _name: "filters:confidentiality:groups:non_confidential:private:ancestry_filter:descendants",
-                          value: group.elastic_namespace_ancestry } } }
-                  ],
-                  minimum_should_match: 1
-                } },
-                {
-                  bool: {
-                    _name: "filters:confidentiality:groups:confidential:private",
-                    must: [
-                      { term: { confidential: { value: true } } }
-                    ],
-                    should: [
-                      { prefix:
-                        { traversal_ids:
-                          { _name: "filters:confidentiality:groups:confidential:private:ancestry_filter:descendants",
-                            value: group.elastic_namespace_ancestry } } }
-                    ],
-                    minimum_should_match: 1
-                  }
-                }
-              ]
-            }
-          ]
-
-          expect(by_group_level_confidentiality.dig(:query, :bool, :filter)).to match(expected_filter)
-          expect(by_group_level_confidentiality.dig(:query, :bool, :must)).to be_empty
-          expect(by_group_level_confidentiality.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_group_level_confidentiality.dig(:query, :bool, :should)).to be_empty
-        end
-      end
-
-      context 'for group through shared group permission' do
-        let_it_be(:shared_group) { create(:group, :private, planners: user) }
-        let_it_be(:group) { create(:group) }
-        let_it_be(:expected_groups) { [shared_group, group] }
-        let_it_be(:group_link) do
-          create(:group_group_link, :planner, shared_group: group, shared_with_group: shared_group)
-        end
-
-        it 'shows the expected filter' do
-          expected_filter = [
-            bool: {
-              minimum_should_match: 1,
-              should: [
-                { bool: {
-                  _name: "filters:confidentiality:groups:non_confidential:public",
-                  must: [
-                    { term: { confidential: { value: false } } },
-                    { term: { namespace_visibility_level: { value: ::Gitlab::VisibilityLevel::PUBLIC } } }
-                  ]
-                } },
-                { bool: {
-                  _name: "filters:confidentiality:groups:non_confidential:internal",
-                  must: [
-                    { term: { confidential: { value: false } } },
-                    { term: { namespace_visibility_level: { value: ::Gitlab::VisibilityLevel::INTERNAL } } }
-                  ]
-                } },
-                { bool: {
-                  _name: "filters:confidentiality:groups:non_confidential:private",
-                  must: [{ term: { confidential: { value: false } } }],
-                  should: contain_exactly(
-                    { prefix:
-                      { traversal_ids:
-                        { _name: "filters:confidentiality:groups:non_confidential:private:ancestry_filter:descendants",
-                          value: group.elastic_namespace_ancestry } } },
-                    { prefix:
-                      { traversal_ids:
-                        { _name: "filters:confidentiality:groups:non_confidential:private:ancestry_filter:descendants",
-                          value: shared_group.elastic_namespace_ancestry } } }
-                  ),
-                  minimum_should_match: 1
-                } },
-                {
-                  bool: {
-                    _name: "filters:confidentiality:groups:confidential:private",
-                    must: [
-                      { term: { confidential: { value: true } } }
-                    ],
-                    should: contain_exactly(
-                      { prefix:
-                        { traversal_ids:
-                          { _name: "filters:confidentiality:groups:confidential:private:ancestry_filter:descendants",
-                            value: group.elastic_namespace_ancestry } } },
-                      { prefix:
-                        { traversal_ids:
-                          { _name: "filters:confidentiality:groups:confidential:private:ancestry_filter:descendants",
-                            value: shared_group.elastic_namespace_ancestry } } }
-                    ),
-                    minimum_should_match: 1
-                  }
-                }
-              ]
-            }
-          ]
-
-          expect(by_group_level_confidentiality.dig(:query, :bool, :filter)).to match(expected_filter)
-          expect(by_group_level_confidentiality.dig(:query, :bool, :must)).to be_empty
-          expect(by_group_level_confidentiality.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_group_level_confidentiality.dig(:query, :bool, :should)).to be_empty
-        end
-      end
-    end
-
-    context 'when current_user is nil' do
-      let(:options) { base_options.merge(current_user: nil) }
-
-      it 'shows the expected filter' do
-        expected_filter = [
-          bool: {
-            minimum_should_match: 1,
-            should: [
-              { bool: {
-                _name: "filters:confidentiality:groups:non_confidential:public",
-                must: [
-                  { term: { confidential: { value: false } } },
-                  { term: { namespace_visibility_level: { value: ::Gitlab::VisibilityLevel::PUBLIC } } }
-                ]
-              } }
-            ]
-          }
-        ]
-
-        expect(by_group_level_confidentiality.dig(:query, :bool, :filter)).to match(expected_filter)
-        expect(by_group_level_confidentiality.dig(:query, :bool, :must)).to be_empty
-        expect(by_group_level_confidentiality.dig(:query, :bool, :must_not)).to be_empty
-        expect(by_group_level_confidentiality.dig(:query, :bool, :should)).to be_empty
-      end
-    end
-
-    context 'when current_user does not have any role which allows private group access' do
-      it 'shows the expected filter' do
-        expected_filter = [
-          bool: {
-            minimum_should_match: 1,
-            should: [
-              { bool: {
-                _name: "filters:confidentiality:groups:non_confidential:public",
-                must: [
-                  { term: { confidential: { value: false } } },
-                  { term: { namespace_visibility_level: { value: ::Gitlab::VisibilityLevel::PUBLIC } } }
-                ]
-              } },
-              { bool: {
-                _name: "filters:confidentiality:groups:non_confidential:internal",
-                must: [
-                  { term: { confidential: { value: false } } },
-                  { term: { namespace_visibility_level: { value: ::Gitlab::VisibilityLevel::INTERNAL } } }
-                ]
-              } }
-            ]
-          }
-        ]
-
-        expect(by_group_level_confidentiality.dig(:query, :bool, :filter)).to match(expected_filter)
-        expect(by_group_level_confidentiality.dig(:query, :bool, :must)).to be_empty
-        expect(by_group_level_confidentiality.dig(:query, :bool, :must_not)).to be_empty
-        expect(by_group_level_confidentiality.dig(:query, :bool, :should)).to be_empty
-      end
-
-      context 'and user is external' do
-        before do
-          allow(user).to receive(:external?).and_return(true)
-        end
-
-        it 'shows the expected filter' do
-          expected_filter = [
-            bool: {
-              minimum_should_match: 1,
-              should: [
-                { bool: {
-                  _name: "filters:confidentiality:groups:non_confidential:public",
-                  must: [
-                    { term: { confidential: { value: false } } },
-                    { term: { namespace_visibility_level: { value: ::Gitlab::VisibilityLevel::PUBLIC } } }
-                  ]
-                } }
-              ]
-            }
-          ]
-
-          expect(by_group_level_confidentiality.dig(:query, :bool, :filter)).to match(expected_filter)
-          expect(by_group_level_confidentiality.dig(:query, :bool, :must)).to be_empty
-          expect(by_group_level_confidentiality.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_group_level_confidentiality.dig(:query, :bool, :should)).to be_empty
-        end
-      end
-    end
-
-    context 'when user has the role set in option :min_access_level_non_confidential for group' do
-      let_it_be(:group) { create(:group, :private, guests: user) }
-
-      it 'shows the expected filter' do
-        expected_filter = [
-          bool: {
-            minimum_should_match: 1,
-            should: [
-              { bool: {
-                _name: "filters:confidentiality:groups:non_confidential:public",
-                must: [
-                  { term: { confidential: { value: false } } },
-                  { term: { namespace_visibility_level: { value: ::Gitlab::VisibilityLevel::PUBLIC } } }
-                ]
-              } },
-              { bool: {
-                _name: "filters:confidentiality:groups:non_confidential:internal",
-                must: [
-                  { term: { confidential: { value: false } } },
-                  { term: { namespace_visibility_level: { value: ::Gitlab::VisibilityLevel::INTERNAL } } }
-                ]
-              } },
-              { bool: {
-                _name: "filters:confidentiality:groups:non_confidential:private",
-                must: [{ term: { confidential: { value: false } } }],
-                should: [
-                  { prefix:
-                    { traversal_ids:
-                      { _name: "filters:confidentiality:groups:non_confidential:private:ancestry_filter:descendants",
-                        value: group.elastic_namespace_ancestry } } }
-                ],
-                minimum_should_match: 1
-              } }
-            ]
-          }
-        ]
-
-        expect(by_group_level_confidentiality.dig(:query, :bool, :filter)).to match(expected_filter)
-        expect(by_group_level_confidentiality.dig(:query, :bool, :must)).to be_empty
-        expect(by_group_level_confidentiality.dig(:query, :bool, :must_not)).to be_empty
-        expect(by_group_level_confidentiality.dig(:query, :bool, :should)).to be_empty
-      end
-    end
-
-    context 'when user has GUEST permission for a project in the group hierarchy' do
-      let_it_be(:group) { create(:group, :private) }
-      let_it_be(:sub_group) { create(:group, :private, parent: group) }
-      let_it_be(:project) { create(:project, :private, group: sub_group, guests: user) }
-
-      it 'shows the expected filter' do
-        expected_filter = [
-          bool: {
-            minimum_should_match: 1,
-            should: [
-              { bool: {
-                _name: "filters:confidentiality:groups:non_confidential:public",
-                must: [
-                  { term: { confidential: { value: false } } },
-                  { term: { namespace_visibility_level: { value: ::Gitlab::VisibilityLevel::PUBLIC } } }
-                ]
-              } },
-              { bool: {
-                _name: "filters:confidentiality:groups:non_confidential:internal",
-                must: [
-                  { term: { confidential: { value: false } } },
-                  { term: { namespace_visibility_level: { value: ::Gitlab::VisibilityLevel::INTERNAL } } }
-                ]
-              } },
-              { bool: {
-                _name: "filters:confidentiality:groups:non_confidential:private",
-                must: [
-                  { term: { confidential: { value: false } } },
-                  { terms: { _name: 'filters:confidentiality:groups:non_confidential:private:project:membership',
-                             namespace_id: contain_exactly(sub_group.id, group.id) } }
-                ]
-              } }
-            ]
-          }
-        ]
-
-        expect(by_group_level_confidentiality.dig(:query, :bool, :filter)).to match(expected_filter)
-        expect(by_group_level_confidentiality.dig(:query, :bool, :must)).to be_empty
-        expect(by_group_level_confidentiality.dig(:query, :bool, :must_not)).to be_empty
-        expect(by_group_level_confidentiality.dig(:query, :bool, :should)).to be_empty
-      end
-
-      context 'and user also has GUEST permission to the top level group' do
-        before_all do
-          group.add_guest(user)
-        end
-
-        it 'shows the expected filter' do
-          expected_filter = [
-            bool: {
-              minimum_should_match: 1,
-              should: [
-                { bool: {
-                  _name: "filters:confidentiality:groups:non_confidential:public",
-                  must: [
-                    { term: { confidential: { value: false } } },
-                    { term: { namespace_visibility_level: { value: ::Gitlab::VisibilityLevel::PUBLIC } } }
-                  ]
-                } },
-                { bool: {
-                  _name: "filters:confidentiality:groups:non_confidential:internal",
-                  must: [
-                    { term: { confidential: { value: false } } },
-                    { term: { namespace_visibility_level: { value: ::Gitlab::VisibilityLevel::INTERNAL } } }
-                  ]
-                } },
-                { bool: {
-                  _name: "filters:confidentiality:groups:non_confidential:private",
-                  must: [{ term: { confidential: { value: false } } }],
-                  should: [
-                    { prefix:
-                      { traversal_ids:
-                        { _name: "filters:confidentiality:groups:non_confidential:private:ancestry_filter:descendants",
-                          value: group.elastic_namespace_ancestry } } }
-                  ],
-                  minimum_should_match: 1
-                } }
-              ]
-            }
-          ]
-
-          expect(by_group_level_confidentiality.dig(:query, :bool, :filter)).to match(expected_filter)
-          expect(by_group_level_confidentiality.dig(:query, :bool, :must)).to be_empty
-          expect(by_group_level_confidentiality.dig(:query, :bool, :must_not)).to be_empty
-          expect(by_group_level_confidentiality.dig(:query, :bool, :should)).to be_empty
-        end
-      end
-    end
-  end
-
-  describe '.by_project_confidentiality' do
-    let_it_be(:authorized_project) { create(:project, developers: [user]) }
-    let_it_be(:private_project) { create(:project, :private) }
-
-    subject(:by_project_confidentiality) do
-      described_class.by_project_confidentiality(query_hash: query_hash, options: options)
-    end
-
-    shared_examples 'confidential filters to query_hash' do
-      it 'adds the correct confidential/non-confidential filters to query_hash' do
-        expect(by_project_confidentiality.dig(:query, :bool, :filter)).to match(expected_filter)
-        expect(by_project_confidentiality.dig(:query, :bool, :must)).to be_empty
-        expect(by_project_confidentiality.dig(:query, :bool, :must_not)).to be_empty
-        expect(by_project_confidentiality.dig(:query, :bool, :should)).to be_empty
-      end
-    end
-
-    context 'when options[:confidential] is not passed or not true/false' do
-      let(:base_options) { { current_user: user } }
-      let(:options) { base_options }
-
-      context 'when user.can_read_all_resources? is true' do
-        before do
-          allow(user).to receive(:can_read_all_resources?).and_return(true)
-        end
-
-        it_behaves_like 'does not modify the query_hash'
-      end
-
-      context 'when user is authorized for all projects which the query is scoped to' do
-        let(:options) { base_options.merge(project_ids: [authorized_project.id]) }
-        let(:expected_filter) do
-          [
-            { bool: { should: [
-              { term: { confidential: { _name: 'filters:non_confidential', value: false } } },
-              { bool: { must: [
-                { term: { confidential: { _name: 'filters:confidential', value: true } } },
-                {
-                  bool: {
-                    should: [
-                      { term: { author_id: { _name: 'filters:confidential:as_author', value: user.id } } },
-                      { term: { assignee_id: { _name: 'filters:confidential:as_assignee', value: user.id } } },
-                      { terms: { _name: 'filters:confidential:project:membership:id',
-                                 project_id: [authorized_project.id] } }
-                    ]
-                  }
-                }
-              ] } }
-            ] } }
-          ]
-        end
-
-        it_behaves_like 'confidential filters to query_hash'
-      end
-
-      context 'when user is not authorized for all projects which the query is scoped to' do
-        let(:options) { base_options.merge(project_ids: [authorized_project.id, private_project.id]) }
-        let(:expected_filter) do
-          [
-            { bool: { should: [
-              { term: { confidential: { _name: 'filters:non_confidential', value: false } } },
-              { bool: { must: [
-                { term: { confidential: { _name: 'filters:confidential', value: true } } },
-                {
-                  bool: {
-                    should: [
-                      { term: { author_id: { _name: 'filters:confidential:as_author', value: user.id } } },
-                      { term: { assignee_id: { _name: 'filters:confidential:as_assignee', value: user.id } } },
-                      { terms: { _name: 'filters:confidential:project:membership:id',
-                                 project_id: [authorized_project.id] } }
-                    ]
-                  }
-                }
-              ] } }
-            ] } }
-          ]
-        end
-
-        it_behaves_like 'confidential filters to query_hash'
-      end
-
-      context 'when options[:current_user] is empty' do
-        let(:options) { { project_ids: [authorized_project.id, private_project.id] } }
-        let(:expected_filter) { [{ term: { confidential: { _name: 'filters:non_confidential', value: false } } }] }
-
-        it_behaves_like 'confidential filters to query_hash'
-      end
-    end
-
-    context 'when options[:confidential] is passed' do
-      let(:base_options) { { current_user: user, confidential: true } }
-      let(:options) { base_options }
-
-      context 'when user.can_read_all_resources? is true' do
-        let(:expected_filter) { [{ term: { confidential: true } }] }
-
-        before do
-          allow(user).to receive(:can_read_all_resources?).and_return(true)
-        end
-
-        it_behaves_like 'confidential filters to query_hash'
-      end
-
-      context 'when user is authorized for all projects which the query is scoped to' do
-        let(:options) { base_options.merge(project_ids: [authorized_project.id]) }
-        let(:expected_filter) do
-          [
-            { term: { confidential: true } },
-            { bool: { should: [
-              { term: { confidential: { _name: 'filters:non_confidential', value: false } } },
-              { bool: { must: [
-                { term: { confidential: { _name: 'filters:confidential', value: true } } },
-                {
-                  bool: {
-                    should: [
-                      { term: { author_id: { _name: 'filters:confidential:as_author', value: user.id } } },
-                      { term: { assignee_id: { _name: 'filters:confidential:as_assignee', value: user.id } } },
-                      { terms: { _name: 'filters:confidential:project:membership:id',
-                                 project_id: [authorized_project.id] } }
-                    ]
-                  }
-                }
-              ] } }
-            ] } }
-          ]
-        end
-
-        it_behaves_like 'confidential filters to query_hash'
-      end
-
-      context 'when user is not authorized for all projects which the query is scoped to' do
-        let(:options) { base_options.merge(project_ids: [authorized_project.id, private_project.id]) }
-        let(:expected_filter) do
-          [
-            { term: { confidential: true } },
-            { bool: { should: [
-              { term: { confidential: { _name: 'filters:non_confidential', value: false } } },
-              { bool: { must: [
-                { term: { confidential: { _name: 'filters:confidential', value: true } } },
-                {
-                  bool: {
-                    should: [
-                      { term: { author_id: { _name: 'filters:confidential:as_author', value: user.id } } },
-                      { term: { assignee_id: { _name: 'filters:confidential:as_assignee', value: user.id } } },
-                      { terms: { _name: 'filters:confidential:project:membership:id',
-                                 project_id: [authorized_project.id] } }
-                    ]
-                  }
-                }
-              ] } }
-            ] } }
-          ]
-        end
-
-        it_behaves_like 'confidential filters to query_hash'
-      end
-
-      context 'when options[:current_user] is empty' do
-        let(:options) { { project_ids: [authorized_project.id, private_project.id] } }
-        let(:expected_filter) { [{ term: { confidential: { _name: 'filters:non_confidential', value: false } } }] }
-
-        it_behaves_like 'confidential filters to query_hash'
       end
     end
   end
@@ -3504,6 +3044,9 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
     end
   end
 
+  # the feature `repository` and private project and group are used in these tests
+  # to ensure coverage when features have different access requirements for private projects
+  # `repository` requires access level of GUEST for public/internal projects and REPOSITORY for private projects
   describe '.by_search_level_and_membership' do
     using RSpec::Parameterized::TableSyntax
 
@@ -3511,44 +3054,30 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       described_class.by_search_level_and_membership(query_hash: query_hash, options: options)
     end
 
-    let_it_be(:grp_public) { create(:group, :public) }
-    let_it_be(:grp_public_prj_public) { create(:project, :public, group: grp_public) }
-    let_it_be(:grp_public_prj_internal) { create(:project, :internal, group: grp_public) }
-
-    let_it_be(:sub_grp_internal) { create(:group, :internal, parent: grp_public) }
-    let_it_be(:sub_grp_internal_prj_internal) { create(:project, :internal, group: sub_grp_internal) }
-    let_it_be(:sub_grp_internal_prj_private) { create(:project, :private, group: sub_grp_internal) }
-
-    let_it_be(:sub_grp_private) { create(:group, :private, parent: grp_public) }
-    let_it_be(:sub_grp_private_prj_private) { create(:project, :private, group: sub_grp_private) }
-
-    let_it_be(:grp_private) { create(:group, :private) }
-    let_it_be(:grp_private_prj_private) { create(:project, :private, group: grp_private) }
-    let_it_be(:grp_shared) { create(:group, :private) }
-    let_it_be(:grp_shared_prj_private_link) do
-      create(:project_group_link, :reporter, project: grp_private_prj_private, group: grp_shared)
+    let(:fixtures_path) { 'ee/spec/fixtures/search/elastic/filters/by_search_level_and_membership' }
+    let(:expected_query) do
+      json = File.read(Rails.root.join(fixtures_path, fixture_file))
+      # the traversal_id for the group the user has access to
+      json.gsub!('__NAMESPACE_ANCESTRY__', namespace_ancestry) if defined?(namespace_ancestry)
+      # the traversal_id for the parent group the user has access to
+      json.gsub!('__NAMESPACE_ANCESTRY_PARENT__', namespace_ancestry_parent) if defined?(namespace_ancestry_parent)
+      # the traversal_id for the shared group the user has access to
+      json.gsub!('__SHARED_NAMESPACE_ANCESTRY__', shared_namespace_ancestry) if defined?(shared_namespace_ancestry)
+      # the project for the project the user has access to
+      json.gsub!('PROJECT_ID', project_id.to_s) if defined?(project_id)
+      # group search: the traversal_id for the searched group
+      json.gsub!('SEARCHED_GROUP', searched_group) if defined?(searched_group)
+      # project search: the project_id for the searched project
+      json.gsub!('SEARCHED_PROJECT', searched_project.to_s) if defined?(searched_project)
+      ::Gitlab::Json.parse(json).deep_symbolize_keys
     end
 
-    let_it_be(:grp_private_2) { create(:group, :private) }
-    let_it_be(:sub_grp_private_2) { create(:group, :private, parent: grp_private_2) }
-    let_it_be(:sub_grp_private_2_prj_private) { create(:project, :private, group: sub_grp_private_2) }
+    let_it_be(:group) { create(:group, :public) }
+    let_it_be(:subgroup) { create(:group, :private, parent: group) }
+    let_it_be(:project) { create(:project, :private, group: subgroup) }
 
-    let(:auth_projects) { [] }
-    let(:auth_groups) { [] }
-
-    before do
-      stub_licensed_features(custom_roles: true)
-    end
-
-    shared_examples 'a query filtered by search level and membership' do
-      it 'returns the expected query' do
-        expect(by_search_level_and_membership.dig(:query, :bool, :filter))
-          .to match(expected_access_filter)
-        expect(by_search_level_and_membership.dig(:query, :bool, :must)).to be_empty
-        expect(by_search_level_and_membership.dig(:query, :bool, :must_not)).to be_empty
-        expect(by_search_level_and_membership.dig(:query, :bool, :should)).to be_empty
-      end
-    end
+    let_it_be(:public_group) { create(:group, :public) }
+    let_it_be(:public_project) { create(:project, :public, group: public_group) }
 
     context 'when invalid search_level is provided' do
       let(:options) do
@@ -3574,71 +3103,227 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           project_ids: [],
           group_ids: [],
           search_level: search_level,
-          features: :repository
+          features: :repository # repository has different requirements for private projects
         }
       end
 
       context 'when user has no access' do
         let_it_be(:user) { create(:user) }
-        let(:expected_access_filter) { [user_public_access_filter] }
+        let(:fixture_file) { 'global_search_user_no_access.json' }
 
-        it_behaves_like 'a query filtered by search level and membership'
+        it { is_expected.to eq(expected_query) }
+      end
+
+      context 'when read_cross_project is not allowed for user' do
+        let_it_be(:user) { create(:user) }
+        let(:fixture_file) { 'global_search_user_no_read_cross_project.json' }
+
+        before do
+          allow(Ability).to receive(:allowed?).and_call_original
+          allow(Ability).to receive(:allowed?).with(user, :read_cross_project).and_return(false)
+        end
+
+        it { is_expected.to eq(expected_query) }
       end
 
       context 'when user has access' do
-        let_it_be(:read_code_role) { create(:member_role, :guest, :read_code, namespace: grp_private_2) }
-        let_it_be(:admin_runners_role) do
-          create(:member_role, :guest, :admin_runners, namespace: grp_private, read_code: false)
+        context 'in public group' do
+          context 'with reporter role' do
+            before_all do
+              public_group.add_reporter(user)
+            end
+
+            let(:namespace_ancestry) { public_group.elastic_namespace_ancestry }
+            let(:fixture_file) { 'global_search_user_access_to_group_as_reporter.json' }
+
+            it { is_expected.to eq(expected_query) }
+          end
+
+          context 'with guest role' do
+            before_all do
+              public_group.add_guest(user)
+            end
+
+            let(:namespace_ancestry) { public_group.elastic_namespace_ancestry }
+            let(:fixture_file) { 'global_search_user_access_to_public_group_as_guest.json' }
+
+            it { is_expected.to eq(expected_query) }
+          end
         end
 
-        let(:auth_projects) { [grp_private_prj_private, sub_grp_private_prj_private] }
-        let(:auth_groups) { [grp_private_2, grp_shared, sub_grp_internal] }
-        let(:expected_access_filter) do
-          [
-            { bool:
-              { _name: 'filters:permissions:global',
-                should: [
-                  public_and_internal_and_enabled_filter,
-                  global_member_access_filter
-                ],
-                minimum_should_match: 1 } }
-          ]
+        context 'in public project' do
+          context 'with reporter role' do
+            before_all do
+              public_project.add_reporter(user)
+            end
+
+            let(:project_id) { public_project.id.to_s }
+            let(:fixture_file) { 'global_search_user_access_to_public_project_as_reporter.json' }
+
+            it { is_expected.to eq(expected_query) }
+          end
+
+          context 'with guest role' do
+            before_all do
+              public_project.add_guest(user)
+            end
+
+            let(:project_id) { public_project.id.to_s }
+            let(:fixture_file) { 'global_search_user_access_to_public_project_as_guest.json' }
+
+            it { is_expected.to eq(expected_query) }
+          end
         end
 
-        before_all do
-          sub_grp_internal.add_developer(user)
-          sub_grp_private_prj_private.add_developer(user)
-          grp_shared.add_developer(user)
+        context 'in private group' do
+          context 'with reporter role' do
+            before_all do
+              subgroup.add_reporter(user)
+            end
 
-          create(:group_member, :guest, member_role: read_code_role, user: user, source: grp_private_2)
-          create(:group_member, :guest, member_role: admin_runners_role, user: user, source: grp_private)
+            let(:namespace_ancestry) { subgroup.elastic_namespace_ancestry }
+            let(:fixture_file) { 'global_search_user_access_to_group_as_reporter.json' }
+
+            it { is_expected.to eq(expected_query) }
+          end
+
+          context 'with guest role' do
+            before_all do
+              subgroup.add_guest(user)
+            end
+
+            let(:namespace_ancestry) { subgroup.elastic_namespace_ancestry }
+            let(:fixture_file) { 'global_search_user_access_to_group_as_guest.json' }
+
+            it { is_expected.to eq(expected_query) }
+          end
         end
 
-        it_behaves_like 'a query filtered by search level and membership'
+        context 'in private project' do
+          context 'with reporter role' do
+            before_all do
+              project.add_reporter(user)
+            end
+
+            let(:project_id) { project.id.to_s }
+            let(:fixture_file) { 'global_search_user_access_to_project_as_reporter.json' }
+
+            it { is_expected.to eq(expected_query) }
+          end
+
+          context 'with guest role' do
+            before_all do
+              project.add_guest(user)
+            end
+
+            let(:project_id) { project.id.to_s }
+            let(:fixture_file) { 'global_search_user_access_to_project_as_guest.json' }
+
+            it { is_expected.to eq(expected_query) }
+          end
+        end
+
+        context 'in private group as guest with read_code custom role' do
+          before do
+            stub_licensed_features(custom_roles: true)
+
+            read_code_role = create(:member_role, :guest, :read_code, namespace: group)
+            create(:group_member, :guest, member_role: read_code_role, user: user, source: group)
+          end
+
+          let(:namespace_ancestry) { group.elastic_namespace_ancestry }
+          let(:fixture_file) { 'global_search_user_access_to_group_with_custom_role.json' }
+
+          it { is_expected.to eq(expected_query) }
+        end
+
+        context 'in private group when access is shared through another group', :sidekiq_inline do
+          let_it_be(:subgroup) { create(:group, :private, parent: group) }
+          let_it_be(:subproject) { create(:project, :private, namespace: subgroup) }
+          let_it_be(:group_shared) { create(:group, :private, reporters: user) }
+          let(:shared_namespace_ancestry) { group_shared.elastic_namespace_ancestry }
+          let(:namespace_ancestry_parent) { group.elastic_namespace_ancestry }
+          let(:namespace_ancestry) { subgroup.elastic_namespace_ancestry }
+          let(:fixture_file) { 'global_search_user_access_to_group_with_shared_group.json' }
+
+          before_all do
+            # test access in a more complex auth structure
+            create(:group_group_link, :guest, shared_group: group, shared_with_group: group_shared)
+            create(:group_group_link, :reporter, shared_group: subgroup, shared_with_group: group_shared)
+            # ensure project authorizations are updated
+            group.refresh_members_authorized_projects
+          end
+
+          it 'matches the expected query' do
+            actual_filter = by_search_level_and_membership.dig(:query, :bool, :filter)
+            expected_filter = expected_query[:query][:bool][:filter]
+
+            actual_should_queries = actual_filter.first[:bool][:should]
+            expected_should_queries = expected_filter.first[:bool][:should]
+
+            expect(actual_should_queries.length).to eq(expected_should_queries.length)
+
+            # cannot use `eq` for the bool query filters that contain multiple namespaces to avoid order flakiness
+            # use match_array for the filters that are populated and eq for filters which are null
+            actual_should_queries.each_with_index do |actual_bool_query, idx|
+              expected_bool_query = expected_should_queries[idx]
+
+              compare_query_bool_fields(actual_bool_query[:bool], expected_bool_query[:bool])
+            end
+          end
+
+          def compare_query_bool_fields(actual, expected)
+            expected.each_key do |key|
+              if expected[key].is_a?(Array)
+                expect(actual[key]).to match_array(expected[key])
+              else
+                expect(actual[key]).to eq(expected[key])
+              end
+            end
+          end
+        end
+
+        context 'in private project when access is shared through another group' do
+          let_it_be(:subgroup) { create(:group, :private, parent: group) }
+          let_it_be(:subproject) { create(:project, :private, namespace: subgroup) }
+          let_it_be(:group_shared) { create(:group, :private, reporters: user) }
+          let(:project_id) { subproject.id.to_s }
+          let(:namespace_ancestry) { group_shared.elastic_namespace_ancestry }
+          let(:fixture_file) { 'global_search_user_access_to_project_with_shared_group.json' }
+
+          before_all do
+            # test access in a more complex auth structure
+            create(:project_group_link, :guest, project: project, group: group_shared)
+            create(:project_group_link, :reporter, project: subproject, group: group_shared)
+          end
+
+          it { is_expected.to eq(expected_query) }
+        end
       end
 
       context 'when user is an admin', :enable_admin_mode do
         let_it_be(:user) { create(:admin) }
-        let(:expected_access_filter) { [admin_public_access_filter] }
+        let(:fixture_file) { 'global_search_admin.json' }
 
-        it_behaves_like 'a query filtered by search level and membership'
+        it { is_expected.to eq(expected_query) }
       end
 
       context 'when user is anonymous' do
         let(:user) { nil }
-        let(:expected_access_filter) { [no_user_public_access_filter] }
+        let(:fixture_file) { 'global_search_anonymous.json' }
 
-        it_behaves_like 'a query filtered by search level and membership'
+        it { is_expected.to eq(expected_query) }
       end
     end
 
     context 'for group search' do
+      let(:searched_group) { group.elastic_namespace_ancestry }
       let(:search_level) { :group }
       let(:options) do
         {
           current_user: user,
           project_ids: [],
-          group_ids: groups.map(&:id),
+          group_ids: [group.id],
           search_level: search_level,
           features: :repository,
           project_visibility_level_field: :visibility_level
@@ -3647,122 +3332,140 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
 
       context 'when user has no access' do
         let_it_be(:user) { create(:user) }
-        let(:expected_access_filter) { [group_filter, user_public_access_filter] }
+        let(:fixture_file) { 'group_search_user_no_access.json' }
 
-        where(:groups) do
-          [
-            [[ref(:grp_public)]],
-            [[ref(:sub_grp_internal)]],
-            [[ref(:sub_grp_private)]],
-            [[ref(:sub_grp_private), ref(:sub_grp_internal)]],
-            [[ref(:sub_grp_internal), ref(:grp_private)]],
-            [[ref(:sub_grp_private), ref(:grp_private)]],
-            [[ref(:grp_private)]],
-            [[ref(:grp_private_2)]]
-          ]
-        end
-
-        with_them do
-          it_behaves_like 'a query filtered by search level and membership'
-        end
+        it { is_expected.to eq(expected_query) }
       end
 
       context 'when user has access' do
-        let_it_be(:read_code_role) { create(:member_role, :guest, :read_code, namespace: grp_private_2) }
-        let_it_be(:admin_runners_role) do
-          create(:member_role, :guest, :admin_runners, namespace: grp_private, read_code: false)
-        end
+        context 'in private group' do
+          context 'with reporter role' do
+            before_all do
+              subgroup.add_reporter(user)
+            end
 
-        let(:expected_access_filter) do
-          [group_filter].tap do |filters|
-            filters << if auth_projects.any? || auth_groups.any?
-                         member_with_access_filter
-                       else
-                         user_public_access_filter
-                       end
+            let(:namespace_ancestry) { subgroup.elastic_namespace_ancestry }
+            let(:fixture_file) { 'group_search_user_access_to_group_as_reporter.json' }
+
+            it { is_expected.to eq(expected_query) }
+          end
+
+          context 'with guest role' do
+            before_all do
+              subgroup.add_guest(user)
+            end
+
+            let(:namespace_ancestry) { subgroup.elastic_namespace_ancestry }
+            let(:fixture_file) { 'group_search_user_access_to_group_as_guest.json' }
+
+            it { is_expected.to eq(expected_query) }
           end
         end
 
-        before_all do
-          sub_grp_internal.add_developer(user)
-          sub_grp_private_prj_private.add_developer(user)
-          grp_shared.add_developer(user)
+        context 'in private project' do
+          context 'with reporter role' do
+            before_all do
+              project.add_reporter(user)
+            end
 
-          create(:group_member, :guest, member_role: read_code_role, user: user, source: grp_private_2)
-          create(:group_member, :guest, member_role: admin_runners_role, user: user, source: grp_private)
+            let(:project_id) { project.id.to_s }
+            let(:fixture_file) { 'group_search_user_access_to_project_as_reporter.json' }
+
+            it { is_expected.to eq(expected_query) }
+
+            context 'and searching in the project namespace' do
+              let(:fixture_file) { 'group_search_user_access_to_project_as_reporter.json' }
+              let(:searched_group) { subgroup.elastic_namespace_ancestry }
+              let(:options) do
+                {
+                  current_user: user,
+                  project_ids: [],
+                  group_ids: [subgroup.id],
+                  search_level: search_level,
+                  features: :repository,
+                  project_visibility_level_field: :visibility_level
+                }
+              end
+
+              it { is_expected.to eq(expected_query) }
+            end
+          end
+
+          context 'with guest role' do
+            before_all do
+              project.add_guest(user)
+            end
+
+            let(:project_id) { project.id.to_s }
+            let(:fixture_file) { 'group_search_user_access_to_project_as_guest.json' }
+
+            it { is_expected.to eq(expected_query) }
+          end
         end
 
-        # rubocop:disable Layout/LineLength -- splitting the table syntax affects readability
-        where(:groups, :auth_projects, :auth_groups) do
-          [ref(:grp_public)] | [ref(:sub_grp_private_prj_private)] | [ref(:sub_grp_internal)]
-          [ref(:sub_grp_private)] | [ref(:sub_grp_private_prj_private)] | []
-          [ref(:sub_grp_internal)] | [] | [ref(:sub_grp_internal)]
-          [ref(:sub_grp_private), ref(:sub_grp_internal)] | [ref(:sub_grp_private_prj_private)] | [ref(:sub_grp_internal)]
-          [ref(:sub_grp_internal), ref(:grp_private)] | [ref(:grp_private_prj_private)] | [ref(:sub_grp_internal)]
-          [ref(:sub_grp_private), ref(:grp_private)] | [ref(:sub_grp_private_prj_private), ref(:grp_private_prj_private)] | []
-          [ref(:grp_private)] | [ref(:grp_private_prj_private)] | []
-          [ref(:grp_private_2)] | [] | [ref(:grp_private_2)]
-          [ref(:sub_grp_private_2)] | [] | [ref(:sub_grp_private_2)]
-        end
-        # rubocop:enable Layout/LineLength
+        context 'in private group as guest with read_code custom role' do
+          before do
+            stub_licensed_features(custom_roles: true)
 
-        with_them do
-          it_behaves_like 'a query filtered by search level and membership'
+            read_code_role = create(:member_role, :guest, :read_code, namespace: group)
+            create(:group_member, :guest, member_role: read_code_role, user: user, source: group)
+          end
+
+          let(:namespace_ancestry) { group.elastic_namespace_ancestry }
+          let(:fixture_file) { 'group_search_user_access_to_group_with_custom_role.json' }
+
+          it { is_expected.to eq(expected_query) }
+        end
+
+        context 'in private group when access is shared through another group' do
+          let_it_be(:group_shared) { create(:group, :private, reporters: user) }
+          let(:shared_namespace_ancestry) { group_shared.elastic_namespace_ancestry }
+          let(:namespace_ancestry) { group.elastic_namespace_ancestry }
+          let(:fixture_file) { 'group_search_user_access_to_group_with_shared_group.json' }
+
+          before_all do
+            create(:group_group_link, :reporter, shared_group: group, shared_with_group: group_shared)
+          end
+
+          it { is_expected.to eq(expected_query) }
+        end
+
+        context 'in private project when access is shared through another group' do
+          let(:fixture_file) { 'group_search_user_access_to_project_with_shared_group.json' }
+          let_it_be(:group_shared) { create(:group, :private, reporters: user) }
+          let(:project_id) { project.id.to_s }
+
+          before_all do
+            create(:project_group_link, :reporter, project: project, group: group_shared)
+          end
+
+          it { is_expected.to eq(expected_query) }
         end
       end
 
       context 'when user is an admin', :enable_admin_mode do
         let_it_be(:user) { create(:admin) }
-        let(:expected_access_filter) { [group_filter, admin_public_access_filter] }
+        let(:fixture_file) { 'group_search_admin.json' }
 
-        where(:groups) do
-          [
-            [[ref(:grp_public)]],
-            [[ref(:sub_grp_internal)]],
-            [[ref(:sub_grp_private)]],
-            [[ref(:sub_grp_private), ref(:sub_grp_internal)]],
-            [[ref(:sub_grp_internal), ref(:grp_private)]],
-            [[ref(:sub_grp_private), ref(:grp_private)]],
-            [[ref(:grp_private)]],
-            [[ref(:grp_private_2)]]
-          ]
-        end
-
-        with_them do
-          it_behaves_like 'a query filtered by search level and membership'
-        end
+        it { is_expected.to eq(expected_query) }
       end
 
       context 'when user is anonymous' do
         let(:user) { nil }
-        let(:expected_access_filter) { [group_filter, no_user_public_access_filter] }
+        let(:fixture_file) { 'group_search_anonymous.json' }
 
-        where(:groups) do
-          [
-            [[ref(:grp_public)]],
-            [[ref(:sub_grp_internal)]],
-            [[ref(:sub_grp_private)]],
-            [[ref(:sub_grp_private), ref(:sub_grp_internal)]],
-            [[ref(:sub_grp_internal), ref(:grp_private)]],
-            [[ref(:sub_grp_private), ref(:grp_private)]],
-            [[ref(:grp_private)]],
-            [[ref(:grp_private_2)]]
-          ]
-        end
-
-        with_them do
-          it_behaves_like 'a query filtered by search level and membership'
-        end
+        it { is_expected.to eq(expected_query) }
       end
     end
 
     context 'for project search' do
+      let(:searched_project) { project.id.to_s }
       let(:search_level) { :project }
       let(:options) do
         {
           current_user: user,
-          project_ids: projects.map(&:id),
-          group_ids: groups.map(&:id),
+          project_ids: [project.id],
+          group_ids: [group.id],
           search_level: search_level,
           features: :repository,
           project_visibility_level_field: :visibility_level
@@ -3771,124 +3474,130 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
 
       context 'when user has no access' do
         let_it_be(:user) { create(:user) }
-        let(:expected_access_filter) { [project_filter, user_public_access_filter] }
+        let(:fixture_file) { 'project_search_user_no_access.json' }
 
-        where(:groups, :projects) do
-          [ref(:grp_public)] | [ref(:grp_public_prj_public)]
-          [ref(:grp_public)] | [ref(:grp_public_prj_internal)]
-          [ref(:sub_grp_private)] | [ref(:sub_grp_private_prj_private)]
-          [ref(:sub_grp_internal)] | [ref(:sub_grp_internal_prj_internal)]
-          [ref(:grp_private)] | [ref(:grp_private_prj_private)]
-          [ref(:sub_grp_private_2)] | [ref(:sub_grp_private_2_prj_private)]
-          [] | [ref(:grp_public_prj_internal)]
-          [] | [ref(:grp_public_prj_internal), ref(:sub_grp_private_prj_private)]
-          [] | [ref(:sub_grp_private_prj_private)]
-          [] | [ref(:sub_grp_private_prj_private), ref(:sub_grp_private_2_prj_private)]
-          [] | [ref(:sub_grp_internal_prj_internal)]
-          [] | [ref(:grp_private_prj_private)]
-          [] | [ref(:sub_grp_private_2_prj_private)]
-        end
-
-        with_them do
-          it_behaves_like 'a query filtered by search level and membership'
-        end
+        it { is_expected.to eq(expected_query) }
       end
 
       context 'when user has access' do
-        let_it_be(:read_code_role) { create(:member_role, :guest, :read_code, namespace: grp_private_2) }
-        let_it_be(:admin_runners_role) do
-          create(:member_role, :guest, :admin_runners, namespace: grp_private, read_code: false)
-        end
+        context 'in private group' do
+          context 'with reporter role' do
+            before_all do
+              subgroup.add_reporter(user)
+            end
 
-        let(:expected_access_filter) do
-          [project_filter].tap do |filters|
-            filters << if auth_projects.any? || auth_groups.any?
-                         member_with_access_filter
-                       else
-                         user_public_access_filter
-                       end
+            let(:namespace_ancestry) { subgroup.elastic_namespace_ancestry }
+            let(:fixture_file) { 'project_search_user_access_to_group_as_reporter.json' }
+
+            it { is_expected.to eq(expected_query) }
+          end
+
+          context 'with guest role' do
+            before_all do
+              subgroup.add_guest(user)
+            end
+
+            let(:namespace_ancestry) { subgroup.elastic_namespace_ancestry }
+            let(:fixture_file) { 'project_search_user_access_to_group_as_guest.json' }
+
+            it { is_expected.to eq(expected_query) }
           end
         end
 
-        before_all do
-          sub_grp_internal.add_developer(user)
-          sub_grp_private_prj_private.add_developer(user)
-          grp_shared.add_developer(user)
+        context 'in private project' do
+          context 'with reporter role' do
+            before_all do
+              project.add_reporter(user)
+            end
 
-          create(:group_member, :guest, member_role: read_code_role, user: user, source: grp_private_2)
-          create(:group_member, :guest, member_role: admin_runners_role, user: user, source: grp_private)
+            let(:project_id) { project.id.to_s }
+            let(:fixture_file) { 'project_search_user_access_to_project_as_reporter.json' }
+
+            it { is_expected.to eq(expected_query) }
+          end
+
+          context 'with guest role' do
+            before_all do
+              project.add_guest(user)
+            end
+
+            let(:project_id) { project.id.to_s }
+            let(:fixture_file) { 'project_search_user_access_to_project_as_guest.json' }
+
+            it { is_expected.to eq(expected_query) }
+          end
         end
 
-        where(:groups, :projects, :auth_projects, :auth_groups) do
-          [ref(:grp_public)] | [ref(:grp_public_prj_public)] | [] | []
-          [ref(:grp_public)] | [ref(:grp_public_prj_internal)] | [] | []
-          [ref(:sub_grp_private)] | [ref(:sub_grp_private_prj_private)] | [ref(:sub_grp_private_prj_private)] | []
-          [ref(:sub_grp_internal)] | [ref(:sub_grp_internal_prj_internal)] | [] | [ref(:sub_grp_internal)]
-          [ref(:sub_grp_internal)] | [ref(:sub_grp_internal_prj_private)] | [] | [ref(:sub_grp_internal)]
-          [ref(:grp_private)] | [ref(:grp_private_prj_private)] | [ref(:grp_private_prj_private)] | []
-          [ref(:sub_grp_private_2)] | [ref(:sub_grp_private_2_prj_private)] | [] | [ref(:sub_grp_private_2)]
-          [] | [ref(:grp_public_prj_internal)] | [] | []
-          [] | [ref(:sub_grp_private_prj_private)] | [ref(:sub_grp_private_prj_private)] | []
-          [] | [ref(:sub_grp_internal_prj_internal)] | [] | [ref(:sub_grp_internal)]
-          [] | [ref(:sub_grp_internal_prj_private)] | [] | [ref(:sub_grp_internal)]
-          [] | [ref(:grp_private_prj_private)] | [ref(:grp_private_prj_private)] | []
-          [] | [ref(:sub_grp_private_2_prj_private)] | [] | [ref(:sub_grp_private_2)]
+        context 'in private group as guest with read_code custom role' do
+          before do
+            stub_licensed_features(custom_roles: true)
+
+            read_code_role = create(:member_role, :guest, :read_code, namespace: group)
+            create(:group_member, :guest, member_role: read_code_role, user: user, source: group)
+          end
+
+          let(:namespace_ancestry) { project.namespace.elastic_namespace_ancestry }
+          let(:fixture_file) { 'project_search_user_access_to_group_with_custom_role.json' }
+
+          it { is_expected.to eq(expected_query) }
         end
 
-        with_them do
-          it_behaves_like 'a query filtered by search level and membership'
+        context 'in private group when access is shared through another group' do
+          let_it_be(:group_shared) { create(:group, :private, reporters: user) }
+          let(:namespace_ancestry) { project.group.elastic_namespace_ancestry }
+          let(:fixture_file) { 'project_search_user_access_to_group_with_shared_group.json' }
+
+          before_all do
+            create(:group_group_link, :reporter, shared_group: group, shared_with_group: group_shared)
+          end
+
+          it { is_expected.to eq(expected_query) }
+        end
+
+        context 'in private project when access is shared through another group' do
+          let(:fixture_file) { 'project_search_user_access_to_project_with_shared_group.json' }
+
+          let_it_be(:group_shared) { create(:group, :private, reporters: user) }
+          let(:project_id) { project.id.to_s }
+
+          before_all do
+            create(:project_group_link, :reporter, project: project, group: group_shared)
+          end
+
+          it { is_expected.to eq(expected_query) }
         end
       end
 
       context 'when user is an admin', :enable_admin_mode do
         let_it_be(:user) { create(:admin) }
-        let(:expected_access_filter) { [project_filter, admin_public_access_filter] }
+        let(:fixture_file) { 'project_search_admin.json' }
 
-        where(:groups, :projects) do
-          [ref(:grp_public)] | [ref(:grp_public_prj_public)]
-          [ref(:grp_public)] | [ref(:grp_public_prj_internal)]
-          [ref(:sub_grp_private)] | [ref(:sub_grp_private_prj_private)]
-          [ref(:sub_grp_internal)] | [ref(:sub_grp_internal_prj_internal)]
-          [ref(:sub_grp_internal)] | [ref(:sub_grp_internal_prj_private)]
-          [ref(:grp_private)] | [ref(:grp_private_prj_private)]
-          [ref(:sub_grp_private_2)] | [ref(:sub_grp_private_2_prj_private)]
-          [] | [ref(:grp_public_prj_internal)]
-          [] | [ref(:sub_grp_private_prj_private)]
-          [] | [ref(:sub_grp_internal_prj_internal)]
-          [] | [ref(:sub_grp_internal_prj_private)]
-          [] | [ref(:grp_private_prj_private)]
-          [] | [ref(:sub_grp_private_2_prj_private)]
-        end
-
-        with_them do
-          it_behaves_like 'a query filtered by search level and membership'
-        end
+        it { is_expected.to eq(expected_query) }
       end
 
       context 'when user is anonymous' do
         let(:user) { nil }
-        let(:expected_access_filter) { [project_filter, no_user_public_access_filter] }
+        let(:fixture_file) { 'project_search_anonymous.json' }
 
-        where(:groups, :projects) do
-          [ref(:grp_public)] | [ref(:grp_public_prj_public)]
-          [ref(:grp_public)] | [ref(:grp_public_prj_internal)]
-          [ref(:sub_grp_private)] | [ref(:sub_grp_private_prj_private)]
-          [ref(:sub_grp_internal)] | [ref(:sub_grp_internal_prj_internal)]
-          [ref(:sub_grp_internal)] | [ref(:sub_grp_internal_prj_private)]
-          [ref(:grp_private)] | [ref(:grp_private_prj_private)]
-          [ref(:sub_grp_private_2)] | [ref(:sub_grp_private_2_prj_private)]
-          [] | [ref(:grp_public_prj_internal)]
-          [] | [ref(:sub_grp_private_prj_private)]
-          [] | [ref(:sub_grp_internal_prj_internal)]
-          [] | [ref(:sub_grp_internal_prj_private)]
-          [] | [ref(:grp_private_prj_private)]
-          [] | [ref(:sub_grp_private_2_prj_private)]
-        end
-
-        with_them do
-          it_behaves_like 'a query filtered by search level and membership'
-        end
+        it { is_expected.to eq(expected_query) }
       end
+    end
+
+    context 'when project_visibility_level_field is provided in options' do
+      let(:options) do
+        {
+          current_user: nil,
+          project_ids: [],
+          group_ids: [],
+          search_level: :global,
+          features: :repository,
+          project_visibility_level_field: :test_field_name
+        }
+      end
+
+      let(:fixture_file) { 'global_search_anonymous_custom_project_visibility_level_field.json' }
+
+      it { is_expected.to eq(expected_query) }
     end
 
     context 'when multiple features are provided' do
@@ -3898,262 +3607,37 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
           project_ids: [],
           group_ids: [],
           search_level: :global,
-          features: [:issues, :merge_requests]
+          features: [:issues, :merge_requests, :repository, :snippets] # mimic notes queries
         }
       end
 
-      it 'applies both access levels to the query' do
-        expected_access_filter = [
-          {
-            bool: {
-              _name: "filters:permissions:global",
-              minimum_should_match: 1,
-              should: [{
-                bool: {
-                  must: contain_exactly(
-                    {
-                      terms: {
-                        _name: "filters:permissions:global:visibility_level:public",
-                        visibility_level: contain_exactly(::Gitlab::VisibilityLevel::PUBLIC)
-                      }
-                    }
-                  ),
-                  should: contain_exactly(
-                    {
-                      terms: {
-                        _name: "filters:permissions:global:issues_access_level:enabled",
-                        issues_access_level: contain_exactly(::ProjectFeature::ENABLED)
-                      }
-                    },
-                    {
-                      terms: {
-                        _name: "filters:permissions:global:merge_requests_access_level:enabled",
-                        merge_requests_access_level: contain_exactly(::ProjectFeature::ENABLED)
-                      }
-                    }
-                  ),
-                  minimum_should_match: 1
-                }
-              }]
-            }
-          }
-        ]
+      let(:fixture_file) { 'global_search_anonymous_multiple_features.json' }
 
-        actual_filter = by_search_level_and_membership.dig(:query, :bool, :filter)
-        expect(actual_filter).to match(expected_access_filter)
-      end
-    end
-
-    def member_filter_for_namespace(namespace)
-      {
-        prefix: {
-          traversal_ids: {
-            _name: "filters:permissions:#{search_level}:ancestry_filter:descendants",
-            value: namespace.elastic_namespace_ancestry
-          }
-        }
-      }
-    end
-
-    def member_filter_for_projects(projects)
-      {
-        terms: {
-          _name: "filters:permissions:#{search_level}:project:member",
-          project_id: match_array(projects.map(&:id))
-        }
-      }
-    end
-
-    def user_public_access_filter
-      { bool: {
-        _name: "filters:permissions:#{search_level}",
-        should: [public_and_internal_and_enabled_filter],
-        minimum_should_match: 1
-      } }
-    end
-
-    def admin_public_access_filter
-      { bool: {
-        _name: "filters:permissions:#{search_level}",
-        should: [{
-          bool: {
-            should: contain_exactly(
-              {
-                terms: {
-                  _name: "filters:permissions:#{search_level}:repository_access_level:enabled_or_private",
-                  repository_access_level: contain_exactly(::ProjectFeature::ENABLED, ::ProjectFeature::PRIVATE)
-                }
-              }
-            ),
-            minimum_should_match: 1
-          }
-        }],
-        minimum_should_match: 1
-      } }
-    end
-
-    def no_user_public_access_filter
-      { bool:
-        { _name: "filters:permissions:#{search_level}",
-          should: [public_filter],
-          minimum_should_match: 1 } }
-    end
-
-    def public_filter
-      {
-        bool: {
-          must: [
-            {
-              terms: {
-                _name: "filters:permissions:#{search_level}:visibility_level:public",
-                visibility_level: contain_exactly(::Gitlab::VisibilityLevel::PUBLIC)
-              }
-            }
-          ],
-          should: contain_exactly(
-            {
-              terms: {
-                _name: "filters:permissions:#{search_level}:repository_access_level:enabled",
-                repository_access_level: contain_exactly(::ProjectFeature::ENABLED)
-              }
-            }
-          ),
-          minimum_should_match: 1
-        }
-      }
-    end
-
-    def search_level_public_and_internal_access_filter
-      { bool:
-        { _name: "filters:permissions:#{search_level}",
-          should: [public_and_internal_and_enabled_filter],
-          minimum_should_match: 1 } }
-    end
-
-    def public_and_internal_and_enabled_filter
-      {
-        bool: {
-          must: [
-            {
-              terms: {
-                _name: "filters:permissions:#{search_level}:visibility_level:public_and_internal",
-                visibility_level: contain_exactly(::Gitlab::VisibilityLevel::PUBLIC,
-                  ::Gitlab::VisibilityLevel::INTERNAL)
-              }
-            }
-          ],
-          should: contain_exactly(
-            {
-              terms: {
-                _name: "filters:permissions:#{search_level}:repository_access_level:enabled",
-                repository_access_level: contain_exactly(::ProjectFeature::ENABLED)
-              }
-            }
-          ),
-          minimum_should_match: 1
-        }
-      }
-    end
-
-    def project_filter
-      { bool:
-        { _name: 'filters:level:project',
-          must: { terms: { project_id: projects.map(&:id) } } } }
-    end
-
-    def group_filter
-      groups_filter = groups.map do |group|
-        {
-          prefix: {
-            traversal_ids: {
-              _name: 'filters:level:group:ancestry_filter:descendants',
-              value: group.elastic_namespace_ancestry
-            }
-          }
-        }
-      end
-
-      {
-        bool: {
-          _name: 'filters:level:group',
-          should: match_array(groups_filter),
-          minimum_should_match: 1
-        }
-      }
-    end
-
-    def member_with_access_filter
-      member_filter_array = []
-      auth_groups.map do |group|
-        member_filter_array << member_filter_for_namespace(group)
-      end
-      member_filter_array << member_filter_for_projects(auth_projects) if auth_projects.present?
-
-      {
-        bool: {
-          _name: "filters:permissions:#{search_level}",
-          minimum_should_match: 1,
-          should: contain_exactly(
-            public_and_internal_and_enabled_filter,
-            {
-              bool: {
-                filter: [
-                  {
-                    bool: {
-                      should: contain_exactly(
-                        {
-                          terms: {
-                            _name: "filters:permissions:#{search_level}:repository_access_level:enabled_or_private",
-                            repository_access_level: contain_exactly(::ProjectFeature::ENABLED,
-                              ::ProjectFeature::PRIVATE)
-                          }
-                        }
-                      ),
-                      minimum_should_match: 1
-                    }
-                  }
-                ],
-                should: match_array(member_filter_array),
-                minimum_should_match: 1
-              }
-            }
-          )
-        }
-      }
-    end
-
-    def global_member_access_filter
-      member_filter_array = auth_groups.map do |group|
-        member_filter_for_namespace(group)
-      end
-      member_filter_array << member_filter_for_projects(auth_projects) if auth_projects.present?
-
-      {
-        bool: {
-          filter: [
-            {
-              bool: {
-                should: match_array([
-                  {
-                    terms: {
-                      _name: "filters:permissions:#{search_level}:repository_access_level:enabled_or_private",
-                      repository_access_level: contain_exactly(::ProjectFeature::ENABLED, ::ProjectFeature::PRIVATE)
-                    }
-                  }
-                ]),
-                minimum_should_match: 1
-              }
-            }
-          ],
-          should: match_array(member_filter_array),
-          minimum_should_match: 1
-        }
-      }
+      it { is_expected.to eq(expected_query) }
     end
   end
 
   describe '.by_noteable_type' do
-    let(:query_hash) { { query: { bool: { filter: [] } } } }
+    # use a query (including highlight) like what NoteClassProxy uses
+    let(:query_hash) do
+      {
+        query: {
+          bool: {
+            must: [],
+            should: [],
+            filter: []
+          }
+        },
+        highlight: {
+          fields: {
+            note: {}
+          },
+          number_of_fragments: 0,
+          pre_tags: [Elastic::Latest::GitClassProxy::HIGHLIGHT_START_TAG],
+          post_tags: [Elastic::Latest::GitClassProxy::HIGHLIGHT_END_TAG]
+        }
+      }
+    end
 
     context 'when search_level is global' do
       it 'returns the original query_hash without modifications' do
@@ -4177,8 +3661,45 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
       end
     end
 
-    context 'when noteable_type is provided' do
+    context 'when invalid noteable_type is provided' do
+      let(:options) { { search_level: 'project', noteable_type: 'Hello' } }
+
+      it 'raises an error' do
+        expect { described_class.by_noteable_type(query_hash: query_hash, options: options) }
+          .to raise_error(ArgumentError)
+      end
+    end
+
+    context 'when only valid noteable_type is provided' do
       let(:options) { { search_level: 'project', noteable_type: 'Issue' } }
+
+      it 'keeps the highlight if set' do
+        described_class.by_noteable_type(query_hash: query_hash, options: options)
+
+        expect(query_hash).to have_key(:highlight)
+      end
+
+      it 'does not set _source to only include noteable_id' do
+        described_class.by_noteable_type(query_hash: query_hash, options: options)
+
+        expect(query_hash).not_to have_key(:_source)
+      end
+
+      it 'does not sets size' do
+        described_class.by_noteable_type(query_hash: query_hash, options: options)
+
+        expect(query_hash).not_to have_key(:size)
+      end
+    end
+
+    context 'when valid noteable_type and related_ids_only is provided' do
+      let(:options) { { search_level: 'project', noteable_type: 'Issue', related_ids_only: true } }
+
+      it 'does not provide highlight' do
+        described_class.by_noteable_type(query_hash: query_hash, options: options)
+
+        expect(query_hash).not_to have_key(:highlight)
+      end
 
       it 'sets _source to only include noteable_id' do
         described_class.by_noteable_type(query_hash: query_hash, options: options)
@@ -4326,6 +3847,876 @@ RSpec.describe ::Search::Elastic::Filters, feature_category: :global_search do
               terms: {
                 _name: 'filters:not_assignee_ids',
                 assignee_id: [user2.id, user3.id]
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+  end
+
+  describe '.by_label_names' do
+    subject(:by_label_names) { described_class.by_label_names(query_hash: query_hash, options: options) }
+
+    context 'when all label name options are empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:label_names] is provided' do
+      let(:options) { { label_names: ['workflow::complete', 'backend'] } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:label_names',
+            must: [
+              { term: { label_names: 'workflow::complete' } },
+              { term: { label_names: 'backend' } }
+            ]
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:label_names] with wildcard is provided' do
+      let(:options) { { label_names: ['workflow::*', 'frontend'] } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:label_names',
+            must: [
+              { prefix: { label_names: 'workflow::' } },
+              { term: { label_names: 'frontend' } }
+            ]
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:not_label_names] is provided' do
+      let(:options) { { not_label_names: ['workflow::in dev'] } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:not_label_names',
+            must_not: [
+              { term: { label_names: 'workflow::in dev' } }
+            ]
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:not_label_names] with wildcard is provided' do
+      let(:options) { { not_label_names: ['group::*'] } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:not_label_names',
+            must_not: [
+              { prefix: { label_names: 'group::' } }
+            ]
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:or_label_names] is provided' do
+      let(:options) { { or_label_names: ['workflow::complete', 'group::knowledge'] } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:or_label_names',
+            should: [
+              { term: { label_names: 'workflow::complete' } },
+              { term: { label_names: 'group::knowledge' } }
+            ],
+            minimum_should_match: 1
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:or_label_names] with wildcard is provided' do
+      let(:options) { { or_label_names: ['workflow::*', 'backend'] } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:or_label_names',
+            should: [
+              { prefix: { label_names: 'workflow::' } },
+              { term: { label_names: 'backend' } }
+            ],
+            minimum_should_match: 1
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:any_label_names] is provided' do
+      let(:options) { { any_label_names: true } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:any_label_names',
+            must: { exists: { field: 'label_names' } }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:none_label_names] is provided' do
+      let(:options) { { none_label_names: true } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:none_label_names',
+            must_not: { exists: { field: 'label_names' } }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:label_names] and options[:not_label_names] are both provided' do
+      let(:options) { { label_names: ['workflow::complete'], not_label_names: ['group::*'] } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:label_names',
+            must: [
+              { term: { label_names: 'workflow::complete' } }
+            ]
+          }
+        }, {
+          bool: {
+            _name: 'filters:not_label_names',
+            must_not: [
+              { prefix: { label_names: 'group::' } }
+            ]
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when complex mixed options are provided' do
+      let(:options) do
+        {
+          label_names: ['workflow::complete'],
+          not_label_names: ['group::*'],
+          or_label_names: ['workflow::*', 'frontend'],
+          any_label_names: false,
+          none_label_names: false
+        }
+      end
+
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:label_names',
+            must: [
+              { term: { label_names: 'workflow::complete' } }
+            ]
+          }
+        }, {
+          bool: {
+            _name: 'filters:not_label_names',
+            must_not: [
+              { prefix: { label_names: 'group::' } }
+            ]
+          }
+        }, {
+          bool: {
+            _name: 'filters:or_label_names',
+            should: [
+              { prefix: { label_names: 'workflow::' } },
+              { term: { label_names: 'frontend' } }
+            ],
+            minimum_should_match: 1
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when mixed ANY with other filters is provided' do
+      let(:options) do
+        {
+          any_label_names: true,
+          not_label_names: ['workflow::in dev'],
+          or_label_names: %w[frontend backend]
+        }
+      end
+
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:not_label_names',
+            must_not: [
+              { term: { label_names: 'workflow::in dev' } }
+            ]
+          }
+        }, {
+          bool: {
+            _name: 'filters:or_label_names',
+            should: [
+              { term: { label_names: 'frontend' } },
+              { term: { label_names: 'backend' } }
+            ],
+            minimum_should_match: 1
+          }
+        }, {
+          bool: {
+            _name: 'filters:any_label_names',
+            must: { exists: { field: 'label_names' } }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when label_names with incorrect wildcard patterns are provided' do
+      let(:options) { { label_names: ['workflow*', 'backend::', '*workflow', '::workflow'] } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:label_names',
+            must: [
+              { term: { label_names: 'workflow*' } },
+              { term: { label_names: 'backend::' } },
+              { term: { label_names: '*workflow' } },
+              { term: { label_names: '::workflow' } }
+            ]
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+  end
+
+  describe '.by_weight' do
+    subject(:by_weight) { described_class.by_weight(query_hash: query_hash, options: options) }
+
+    context 'when all weight options are empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:weight] is provided' do
+      let(:options) { { weight: 3 } }
+      let(:expected_filter) do
+        [{
+          term: {
+            weight: {
+              _name: 'filters:weight',
+              value: 3
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:not_weight] is provided' do
+      let(:options) { { not_weight: 2 } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            must_not: {
+              term: {
+                weight: {
+                  _name: 'filters:not_weight',
+                  value: 2
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:any_weight] is provided' do
+      let(:options) { { any_weight: true } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:any_weight',
+            must: { exists: { field: 'weight' } }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:none_weight] is provided' do
+      let(:options) { { none_weight: true } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:none_weight',
+            must_not: { exists: { field: 'weight' } }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+  end
+
+  describe '.by_health_status' do
+    subject(:by_health_status) { described_class.by_health_status(query_hash: query_hash, options: options) }
+
+    context 'when all health_status options are empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:health_status] is provided' do
+      let(:options) { { health_status: [1] } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            must: {
+              terms: {
+                _name: 'filters:health_status',
+                health_status: [1]
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:not_health_status] is provided' do
+      let(:options) { { not_health_status: [2] } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            must_not: {
+              terms: {
+                _name: 'filters:not_health_status',
+                health_status: [2]
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:any_health_status] is provided' do
+      let(:options) { { any_health_status: true } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:any_health_status',
+            must: { exists: { field: 'health_status' } }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:none_health_status] is provided' do
+      let(:options) { { none_health_status: true } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:none_health_status',
+            must_not: { exists: { field: 'health_status' } }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+  end
+
+  describe '.by_closed_at' do
+    subject(:by_closed_at) { described_class.by_closed_at(query_hash: query_hash, options: options) }
+
+    context 'when all closed_at options are empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:closed_after] is provided' do
+      let(:options) { { closed_after: '2025-01-01T00:00:00Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:closed_after',
+            must: {
+              range: {
+                'closed_at' => {
+                  gte: '2025-01-01T00:00:00Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:closed_before] is provided' do
+      let(:options) { { closed_before: '2025-12-31T23:59:59Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:closed_before',
+            must: {
+              range: {
+                'closed_at' => {
+                  lte: '2025-12-31T23:59:59Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when both options[:closed_after] and options[:closed_before] are provided' do
+      let(:options) { { closed_after: '2025-01-01T00:00:00Z', closed_before: '2025-12-31T23:59:59Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:closed_after',
+            must: {
+              range: {
+                'closed_at' => {
+                  gte: '2025-01-01T00:00:00Z'
+                }
+              }
+            }
+          }
+        }, {
+          bool: {
+            _name: 'filters:closed_before',
+            must: {
+              range: {
+                'closed_at' => {
+                  lte: '2025-12-31T23:59:59Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+  end
+
+  describe '.by_created_at' do
+    subject(:by_created_at) { described_class.by_created_at(query_hash: query_hash, options: options) }
+
+    context 'when all created_at options are empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:created_after] is provided' do
+      let(:options) { { created_after: '2025-01-01T00:00:00Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:created_after',
+            must: {
+              range: {
+                'created_at' => {
+                  gte: '2025-01-01T00:00:00Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:created_before] is provided' do
+      let(:options) { { created_before: '2025-12-31T23:59:59Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:created_before',
+            must: {
+              range: {
+                'created_at' => {
+                  lte: '2025-12-31T23:59:59Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when both options[:created_after] and options[:created_before] are provided' do
+      let(:options) { { created_after: '2025-01-01T00:00:00Z', created_before: '2025-12-31T23:59:59Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:created_after',
+            must: {
+              range: {
+                'created_at' => {
+                  gte: '2025-01-01T00:00:00Z'
+                }
+              }
+            }
+          }
+        }, {
+          bool: {
+            _name: 'filters:created_before',
+            must: {
+              range: {
+                'created_at' => {
+                  lte: '2025-12-31T23:59:59Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+  end
+
+  describe '.by_updated_at' do
+    subject(:by_updated_at) { described_class.by_updated_at(query_hash: query_hash, options: options) }
+
+    context 'when all updated_at options are empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:updated_after] is provided' do
+      let(:options) { { updated_after: '2025-01-01T00:00:00Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:updated_after',
+            must: {
+              range: {
+                'updated_at' => {
+                  gte: '2025-01-01T00:00:00Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:updated_before] is provided' do
+      let(:options) { { updated_before: '2025-12-31T23:59:59Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:updated_before',
+            must: {
+              range: {
+                'updated_at' => {
+                  lte: '2025-12-31T23:59:59Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when both options[:updated_after] and options[:updated_before] are provided' do
+      let(:options) { { updated_after: '2025-01-01T00:00:00Z', updated_before: '2025-12-31T23:59:59Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:updated_after',
+            must: {
+              range: {
+                'updated_at' => {
+                  gte: '2025-01-01T00:00:00Z'
+                }
+              }
+            }
+          }
+        }, {
+          bool: {
+            _name: 'filters:updated_before',
+            must: {
+              range: {
+                'updated_at' => {
+                  lte: '2025-12-31T23:59:59Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+  end
+
+  describe '.by_combined_search_level_and_membership' do
+    let_it_be(:user) { create(:user) }
+    let(:options) { { current_user: user, search_level: 'global' } }
+
+    subject(:by_combined_search_level_and_membership) do
+      described_class.by_combined_search_level_and_membership(query_hash: query_hash, options: options)
+    end
+
+    context 'when neither use_project_authorization nor use_group_authorization is provided' do
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when use_project_authorization is true' do
+      let(:options) { super().merge(use_project_authorization: true) }
+
+      it 'calls by_search_level_and_membership with use_project_authorization options' do
+        expect(described_class).to receive(:by_search_level_and_membership).once
+          .with(hash_including(query_hash: kind_of(Search::Elastic::BoolExpr),
+            options: hash_including(filter_path: [:filter])))
+          .and_call_original
+
+        expect { by_combined_search_level_and_membership }.not_to raise_error
+      end
+
+      it 'only adds project filters' do
+        result = by_combined_search_level_and_membership
+        expect(result.dig(:query, :bool, :filter)).to be_present
+        assert_names_in_query(result, with: %w[filters:permissions:global:visibility_level:public_and_internal],
+          without: %w[filters:permissions:global:namespace_visibility_level:public_and_internal])
+      end
+    end
+
+    context 'when use_group_authorization is true' do
+      let(:options) { super().merge(use_group_authorization: true) }
+
+      it 'calls by_search_level_and_group_membership with use_group_authorization options' do
+        expect(described_class).to receive(:by_search_level_and_group_membership).once
+          .with(hash_including(query_hash: kind_of(Search::Elastic::BoolExpr),
+            options: hash_including(filter_path: [:filter])))
+          .and_call_original
+
+        expect { by_combined_search_level_and_membership }.not_to raise_error
+      end
+
+      it 'only adds group filters' do
+        result = by_combined_search_level_and_membership
+        expect(result.dig(:query, :bool, :filter)).to be_present
+        assert_names_in_query(result,
+          with: %w[filters:permissions:global:namespace_visibility_level:public_and_internal],
+          without: %w[filters:permissions:global:visibility_level:public_and_internal])
+      end
+    end
+
+    context 'when both use_project_authorization and use_group_authorization are true' do
+      let(:options) { super().merge(use_project_authorization: true, use_group_authorization: true) }
+
+      it 'calls both underlying methods' do
+        expect(described_class).to receive(:by_search_level_and_membership).once
+          .with(hash_including(query_hash: kind_of(Search::Elastic::BoolExpr),
+            options: hash_including(filter_path: [:filter])))
+          .and_call_original
+
+        expect(described_class).to receive(:by_search_level_and_group_membership).once
+          .with(hash_including(query_hash: kind_of(Search::Elastic::BoolExpr),
+            options: hash_including(filter_path: [:filter])))
+          .and_call_original
+
+        expect { by_combined_search_level_and_membership }.not_to raise_error
+      end
+
+      it 'creates a combined filter with should clauses' do
+        result = by_combined_search_level_and_membership
+        filter = result.dig(:query, :bool, :filter)
+
+        expect(filter).to be_an(Array)
+        expect(filter.first).to have_key(:bool)
+        expect(filter.first[:bool]).to have_key(:should)
+        expect(filter.first[:bool][:should].length).to eq(2)
+        assert_names_in_query(filter, with: %w[
+          filters:permissions:global:visibility_level:public_and_internal
+          filters:permissions:global:namespace_visibility_level:public_and_internal
+        ])
+      end
+    end
+  end
+
+  describe '.by_due_date' do
+    subject(:by_due_date) { described_class.by_due_date(query_hash: query_hash, options: options) }
+
+    context 'when all due_date options are empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:due_after] is provided' do
+      let(:options) { { due_after: '2025-01-01T00:00:00Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:due_after',
+            must: {
+              range: {
+                'due_date' => {
+                  gte: '2025-01-01T00:00:00Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:due_before] is provided' do
+      let(:options) { { due_before: '2025-12-31T23:59:59Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:due_before',
+            must: {
+              range: {
+                'due_date' => {
+                  lte: '2025-12-31T23:59:59Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when both options[:due_after] and options[:due_before] are provided' do
+      let(:options) { { due_after: '2025-01-01T00:00:00Z', due_before: '2025-12-31T23:59:59Z' } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:due_after',
+            must: {
+              range: {
+                'due_date' => {
+                  gte: '2025-01-01T00:00:00Z'
+                }
+              }
+            }
+          }
+        }, {
+          bool: {
+            _name: 'filters:due_before',
+            must: {
+              range: {
+                'due_date' => {
+                  lte: '2025-12-31T23:59:59Z'
+                }
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+  end
+
+  describe '.by_iids' do
+    subject(:by_iids) { described_class.by_iids(query_hash: query_hash, options: options) }
+
+    context 'when iids option is empty' do
+      let(:options) { {} }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when iids option is nil' do
+      let(:options) { { iids: nil } }
+
+      it_behaves_like 'does not modify the query_hash'
+    end
+
+    context 'when options[:iids] is provided with single iid' do
+      let(:options) { { iids: [1] } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:iids',
+            filter: {
+              terms: {
+                'iid' => [1]
+              }
+            }
+          }
+        }]
+      end
+
+      it_behaves_like 'adds filter to query_hash'
+    end
+
+    context 'when options[:iids] is provided with multiple iids' do
+      let(:options) { { iids: [1, 2, 3] } }
+      let(:expected_filter) do
+        [{
+          bool: {
+            _name: 'filters:iids',
+            filter: {
+              terms: {
+                'iid' => [1, 2, 3]
               }
             }
           }

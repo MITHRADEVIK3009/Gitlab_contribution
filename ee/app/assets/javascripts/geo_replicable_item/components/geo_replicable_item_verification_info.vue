@@ -1,9 +1,11 @@
 <script>
-import { GlSprintf, GlBadge, GlCard } from '@gitlab/ui';
+import { GlSprintf, GlBadge, GlCard, GlPopover, GlButton } from '@gitlab/ui';
 import { VERIFICATION_STATUS_STATES } from 'ee/geo_shared/constants';
 import { __, s__ } from '~/locale';
 import TimeAgo from '~/vue_shared/components/time_ago_tooltip.vue';
 import ClipboardButton from '~/vue_shared/components/clipboard_button.vue';
+import HelpIcon from '~/vue_shared/components/help_icon/help_icon.vue';
+import HelpPageLink from '~/vue_shared/components/help_page_link/help_page_link.vue';
 
 export default {
   name: 'GeoReplicableItemVerificationInfo',
@@ -11,8 +13,12 @@ export default {
     GlSprintf,
     GlBadge,
     GlCard,
+    GlButton,
+    GlPopover,
     TimeAgo,
     ClipboardButton,
+    HelpIcon,
+    HelpPageLink,
   },
   props: {
     replicableItem: {
@@ -20,9 +26,15 @@ export default {
       required: true,
     },
   },
+  emits: ['reverify'],
   i18n: {
     copy: __('Copy'),
     verificationInformation: s__('Geo|Verification information'),
+    verificationHelpText: s__(
+      'Geo|Shows the current verification status between the Primary and Secondary Geo site for this registry and whether it has encountered any issues during the verification process.',
+    ),
+    learnMore: __('Learn more'),
+    reverify: s__('Geo|Reverify'),
     verificationChecksum: s__('Geo|Checksum: %{verificationChecksum}'),
     expectedVerificationChecksum: s__('Geo|Expected checksum: %{verificationChecksum}'),
     lastVerifiedAt: s__('Geo|Last verified: %{timeAgo}'),
@@ -57,7 +69,25 @@ export default {
 <template>
   <gl-card>
     <template #header>
-      <h5 class="gl-my-0">{{ $options.i18n.verificationInformation }}</h5>
+      <div class="gl-flex gl-items-center">
+        <h5 class="gl-my-0">{{ $options.i18n.verificationInformation }}</h5>
+        <help-icon id="verification-information-help-icon" class="gl-ml-2" />
+        <gl-popover
+          target="verification-information-help-icon"
+          placement="top"
+          triggers="hover focus"
+        >
+          <p>
+            {{ $options.i18n.verificationHelpText }}
+          </p>
+          <help-page-link href="administration/geo/disaster_recovery/background_verification">{{
+            $options.i18n.learnMore
+          }}</help-page-link>
+        </gl-popover>
+        <gl-button class="gl-ml-auto" @click="$emit('reverify')">{{
+          $options.i18n.reverify
+        }}</gl-button>
+      </div>
     </template>
 
     <div class="gl-flex gl-flex-col gl-gap-4">

@@ -12,6 +12,7 @@ jest.mock('~/lib/utils/url_utility');
 describe('ee_component/vue_shared/components/web_ide_link', () => {
   const projectId = 1;
   const newWorkspacePath = 'workspaces/new';
+  const organizationId = '1';
   const projectPath = 'bar/foo';
   let wrapper;
 
@@ -67,7 +68,7 @@ describe('ee_component/vue_shared/components/web_ide_link', () => {
     it(`getProjectDetailsQuery is${executed ? ' ' : ' not '}executed`, async () => {
       createComponent({
         provide: {
-          glFeatures: {
+          glLicensedFeatures: {
             remoteDevelopment: rdAvailable,
           },
         },
@@ -88,7 +89,8 @@ describe('ee_component/vue_shared/components/web_ide_link', () => {
           props: { projectId, projectPath, gitRef: 'v1.0.0' },
           provide: {
             newWorkspacePath,
-            glFeatures: {
+            organizationId,
+            glLicensedFeatures: {
               remoteDevelopment: true,
             },
           },

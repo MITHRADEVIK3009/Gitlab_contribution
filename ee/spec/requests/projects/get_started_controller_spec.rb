@@ -41,6 +41,23 @@ RSpec.describe Projects::GetStartedController, :saas, feature_category: :onboard
 
           it { is_expected.to have_gitlab_http_status(:not_found) }
         end
+
+        context 'with experiment lightweight_trial_registration_redesign' do
+          let(:experiment) { instance_double(ApplicationExperiment) }
+
+          before do
+            allow_next_instance_of(described_class) do |controller|
+              allow(controller).to receive(:experiment).with(:lightweight_trial_registration_redesign,
+                actor: user).and_return(experiment)
+            end
+          end
+
+          it 'tracks landing on Get Started' do
+            expect(experiment).to receive(:track).with(:render_get_started)
+
+            get_show
+          end
+        end
       end
 
       context 'when namespace is not onboarding' do
@@ -77,8 +94,19 @@ RSpec.describe Projects::GetStartedController, :saas, feature_category: :onboard
         end
 
         context 'when update is successful' do
-          it 'sets onboarding progress ended value' do
-            get_end_tutorial
+          it 'sets onboarding progress ended value and triggers tracking' do
+            expect { get_end_tutorial }
+              .to trigger_internal_events('click_end_tutorial_button')
+              .with(
+                user: user,
+                project: project,
+                namespace: namespace,
+                additional_properties: {
+                  label: 'get_started',
+                  property: 'progress_percentage_on_end',
+                  value: 0
+                }
+              )
 
             is_expected.to redirect_to(project_path(project))
             expect(flash[:success]).to eql("You've ended the tutorial.")
@@ -99,6 +127,10 @@ RSpec.describe Projects::GetStartedController, :saas, feature_category: :onboard
               expect(response).not_to redirect_to(project_path(project))
               expect(flash[:danger])
                 .to eql("There was a problem trying to end the tutorial. Please try again.")
+            end
+
+            it 'does not trigger tracking' do
+              expect { get_end_tutorial }.not_to trigger_internal_events('click_end_tutorial_button')
             end
           end
         end

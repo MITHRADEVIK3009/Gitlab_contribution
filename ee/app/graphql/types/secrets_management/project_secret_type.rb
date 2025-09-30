@@ -6,7 +6,7 @@ module Types
       graphql_name 'ProjectSecret'
       description 'Representation of a project secret.'
 
-      authorize :admin_project_secrets_manager
+      authorize :read_project_secrets
 
       field :project,
         Types::ProjectType,
@@ -32,6 +32,16 @@ module Types
         type: GraphQL::Types::String,
         null: false,
         description: 'Branches that can access the secret.'
+
+      field :rotation_info,
+        type: SecretRotationInfoType,
+        null: true,
+        description: 'Rotation configuration for the secret.'
+
+      field :metadata_version,
+        type: GraphQL::Types::Int,
+        null: true,
+        description: 'Current metadata version of the project secret.'
     end
   end
 end

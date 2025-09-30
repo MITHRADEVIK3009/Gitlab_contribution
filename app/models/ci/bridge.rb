@@ -52,40 +52,44 @@ module Ci
         transition all => :scheduled
       end
 
+      event :skip do
+        transition all => :skipped
+      end
+
       event :actionize do
         transition created: :manual
       end
 
       event :start_cancel do
-        transition CANCELABLE_STATUSES.map(&:to_sym) + [:manual] => :canceling
+        transition CANCELABLE_STATUSES.map(&:to_sym) => :canceling
       end
 
       event :finish_cancel do
-        transition CANCELABLE_STATUSES.map(&:to_sym) + [:manual, :canceling] => :canceled
+        transition CANCELABLE_STATUSES.map(&:to_sym) + [:canceling] => :canceled
       end
 
-      event :inherit_success do
+      event :success do
         transition all => :success
       end
 
-      event :inherit_finish_cancel do
+      event :canceled do
         transition all => :canceled
       end
 
-      event :inherit_failed do
+      event :failed do
         transition all => :failed
       end
-    end
 
-    def retryable?
-      return false if failed? && (pipeline_loop_detected? || reached_max_descendant_pipelines_depth?)
-
-      super
+      event :manual do
+        transition all => :manual
+      end
     end
 
     def self.with_preloads
       preload(
         :metadata,
+        :job_definition,
+        :error_job_messages,
         user: [:followers, :followees],
         downstream_pipeline: [project: [:route, { namespace: :route }]],
         project: [:namespace]
@@ -96,20 +100,13 @@ module Ci
       %i[pipeline project ref tag options name
         allow_failure stage_idx
         yaml_variables when environment description needs_attributes
-        scheduling_type ci_stage partition_id].freeze
+        scheduling_type ci_stage partition_id resource_group].freeze
     end
 
-    def inherit_status_from_downstream!(pipeline)
-      case pipeline.status
-      when 'success'
-        inherit_success!
-      when 'canceled'
-        inherit_finish_cancel!
-      when 'failed', 'skipped'
-        inherit_failed!
-      else
-        false
-      end
+    def retryable?
+      return false if failed? && (pipeline_loop_detected? || reached_max_descendant_pipelines_depth?)
+
+      super
     end
 
     def has_downstream_pipeline?
@@ -244,6 +241,16 @@ module Ci
       end
     end
 
+    def has_strategy?
+      mirrored? || dependent?
+    end
+
+    def mirrored?
+      strong_memoize(:mirrored) do
+        options&.dig(:trigger, :strategy) == 'mirror'
+      end
+    end
+
     def dependent?
       strong_memoize(:dependent) do
         options&.dig(:trigger, :strategy) == 'depend'
@@ -303,7 +310,45 @@ module Ci
       end
     end
 
+    def inherit_status_from_downstream(pipeline)
+      if mirrored?
+        inherit_mirrored_status_from_downstream!(pipeline)
+      else
+        inherit_dependent_status_from_downstream!(pipeline)
+      end
+    end
+
     private
+
+    def inherit_mirrored_status_from_downstream!(pipeline)
+      case pipeline.status
+      when 'success'
+        success!
+      when 'canceled'
+        canceled!
+      when 'failed'
+        failed!
+      when 'manual'
+        manual!
+      when 'skipped'
+        skip!
+      else
+        false
+      end
+    end
+
+    def inherit_dependent_status_from_downstream!(pipeline)
+      case pipeline.status
+      when 'success'
+        success!
+      when 'canceled'
+        canceled!
+      when 'failed', 'skipped'
+        failed!
+      else
+        false
+      end
+    end
 
     def expose_protected_group_variables?
       return true if downstream_project.nil?

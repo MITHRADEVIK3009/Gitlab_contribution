@@ -27,10 +27,12 @@ module Types
     field :username,
       type: GraphQL::Types::String,
       null: false,
+      scopes: [:api, :read_api, :ai_workflows],
       description: 'Username of the user. Unique within the instance of GitLab.'
     field :name,
       type: GraphQL::Types::String,
       null: false,
+      scopes: [:api, :read_api, :ai_workflows],
       resolver_method: :redacted_name,
       description: 'Human-readable name of the user. ' \
         'Returns `****` if the user is a project bot and the requester does not have permission to view the project.'
@@ -112,7 +114,8 @@ module Types
     field :namespace,
       type: Types::NamespaceType,
       null: true,
-      description: 'Personal namespace of the user.'
+      description: 'Personal namespace of the user.',
+      resolver_method: :resolve_user_namespace
 
     field :todos,
       Types::TodoType.connection_type,
@@ -218,7 +221,8 @@ module Types
     field :organization,
       type: ::GraphQL::Types::String,
       null: true,
-      description: 'Who the user represents or works for.'
+      description: 'Who the user represents or works for.',
+      method: :user_detail_organization
 
     field :job_title,
       type: ::GraphQL::Types::String,
@@ -262,6 +266,12 @@ module Types
 
     def redacted_name
       object.redacted_name(context[:current_user])
+    end
+
+    def resolve_user_namespace
+      return object.namespace if object.namespace&.organization_id == context[:current_organization].id
+
+      nil
     end
   end
 end

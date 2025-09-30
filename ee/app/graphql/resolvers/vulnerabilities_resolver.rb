@@ -100,6 +100,11 @@ module Resolvers
       required: false,
       description: 'Returns only the vulnerabilities which have remediations.'
 
+    argument :reachability, ::Types::Sbom::ReachabilityEnum,
+      required: false,
+      experiment: { milestone: '18.2' },
+      description: 'Filter vulnerabilities by reachability.'
+
     def resolve_with_lookahead(**args)
       return Vulnerability.none unless vulnerable&.feature_available?(:security_dashboard)
 
@@ -127,7 +132,8 @@ module Resolvers
     def preloads
       base_associations = {
         has_remediations: { findings: :remediations },
-        merge_request: :merge_requests,
+        merge_request: :merge_request_links,
+        merge_requests: :merge_request_links,
         state_comment: :state_transitions,
         state_transitions: :state_transitions,
         false_positive: { findings: :vulnerability_flags },

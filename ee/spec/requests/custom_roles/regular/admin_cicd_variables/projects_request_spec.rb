@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe 'User with admin_cicd_variables custom role', feature_category: :ci_variables do
+RSpec.describe 'User with admin_cicd_variables custom role', feature_category: :pipeline_composition do
   let_it_be(:user) { create(:user) }
   let_it_be(:group) { create(:group) }
   let_it_be(:project) { create(:project, group: group) }
@@ -51,7 +51,7 @@ RSpec.describe 'User with admin_cicd_variables custom role', feature_category: :
     it 'returns minimum override role' do
       result = GitlabSchema.execute(query, context: { current_user: user }).as_json
       settings = result.dig('data', 'project', 'ciCdSettings')
-      expect(settings).to eq('pipelineVariablesMinimumOverrideRole' => 'no_one_allowed')
+      expect(settings).to eq('pipelineVariablesMinimumOverrideRole' => 'developer')
     end
   end
 

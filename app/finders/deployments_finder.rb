@@ -196,6 +196,8 @@ class DeploymentsFinder
         job_artifacts: [],
         user: [],
         metadata: [],
+        job_definition: [],
+        job_environment: [],
         pipeline: {
           project: {
             route: [],

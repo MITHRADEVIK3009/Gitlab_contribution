@@ -15,7 +15,7 @@ module Gitlab
             # https://gitlab.com/gitlab-org/gitlab/-/issues/474146
             APPROX_MAX_INPUT_CHARS = 100_000
 
-            DEFAULT_PROMPT_VERSION = '1.0.2'
+            DEFAULT_PROMPT_VERSION = '^1.0.0'
 
             NAME = 'TroubleshootJob'
             RESOURCE_NAME = 'Ci::Build'
@@ -194,8 +194,12 @@ module Gitlab
             end
 
             def track_troubleshoot_event
-              Gitlab::Tracking::AiTracking.track_event('troubleshoot_job', user: context.current_user, job: job,
-                project: job.project)
+              Gitlab::InternalEvents.track_event(
+                'troubleshoot_job',
+                user: context.current_user,
+                job: job,
+                project: job.project
+              )
             end
           end
         end

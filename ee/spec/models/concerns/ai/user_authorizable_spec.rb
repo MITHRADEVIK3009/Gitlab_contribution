@@ -5,51 +5,20 @@ require 'spec_helper'
 RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
   let_it_be(:user) { create(:user) }
 
+  let(:expected_allowed) { true }
+  let(:expected_namespace_ids) { [] }
+  let(:expected_enablement_type) { nil }
+  let(:expected_authorized_by_duo_core) { false }
+  let(:expected_response) do
+    described_class::Response.new(
+      allowed?: expected_allowed,
+      namespace_ids: expected_namespace_ids,
+      enablement_type: expected_enablement_type,
+      authorized_by_duo_core: expected_authorized_by_duo_core)
+  end
+
   describe '#allowed_to_use' do
-    let(:ai_feature) { :my_feature }
-    let(:duo_core_features_enabled) { true }
-    let(:service_name) { ai_feature }
-    let(:maturity) { :ga }
-    let(:free_access) { true }
-    let(:expected_allowed) { true }
-    let(:expected_namespace_ids) { [] }
-    let(:expected_enablement_type) { nil }
-    let(:expected_authorized_by_duo_core) { false }
-    let(:service) { CloudConnector::BaseAvailableServiceData.new(service_name, nil, %w[duo_pro]) }
-    let(:expected_response) do
-      described_class::Response.new(
-        allowed?: expected_allowed,
-        namespace_ids: expected_namespace_ids,
-        enablement_type: expected_enablement_type,
-        authorized_by_duo_core: expected_authorized_by_duo_core)
-    end
-
-    let_it_be(:gitlab_add_on) { create(:gitlab_subscription_add_on) }
-    let_it_be(:expired_gitlab_purchase) do
-      create(:gitlab_subscription_add_on_purchase, expires_on: 1.day.ago, add_on: gitlab_add_on)
-    end
-
-    let_it_be_with_reload(:active_gitlab_purchase) do
-      create(:gitlab_subscription_add_on_purchase, add_on: gitlab_add_on)
-    end
-
-    before do
-      stub_const("Gitlab::Llm::Utils::AiFeaturesCatalogue::LIST", { ai_feature => { maturity: maturity } })
-
-      allow(CloudConnector::AvailableServices).to receive(:find_by_name).with(service_name).and_return(service)
-      allow(service).to receive(:free_access?).and_return(free_access)
-    end
-
-    subject { user.allowed_to_use(ai_feature) }
-
     shared_examples_for 'checking assigned seats' do
-      context 'when the service data is missing' do
-        let(:service) { CloudConnector::MissingServiceData.new }
-        let(:expected_allowed) { false }
-
-        it { is_expected.to eq expected_response }
-      end
-
       context 'when the AI feature is missing' do
         let(:expected_allowed) { false }
 
@@ -85,12 +54,9 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
         let(:expected_allowed) { true }
         let(:expected_namespace_ids) { Array(enterprise_gitlab_purchase.namespace_id) }
         let(:expected_enablement_type) { 'duo_enterprise' }
-
-        let(:service) { CloudConnector::BaseAvailableServiceData.new(service_name, nil, %w[duo_enterprise]) }
+        let(:unit_primitive_add_ons) { %w[duo_enterprise] }
 
         before do
-          allow(service).to receive_messages(free_access?: free_access)
-
           enterprise_gitlab_purchase.update!(namespace: namespace)
           namespace&.add_owner(user)
 
@@ -114,22 +80,9 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
         let(:expected_namespace_ids) { allowed_by_namespace_ids }
         let(:expected_authorized_by_duo_core) { true }
         let(:free_access) { false }
-        let(:service) { CloudConnector::BaseAvailableServiceData.new(service_name, nil, %w[duo_pro duo_core]) }
+        let(:unit_primitive_add_ons) { %w[duo_pro duo_core] }
 
         it { is_expected.to eq expected_response }
-
-        context 'when duo_core_saas feature flag is disabled' do
-          let(:allowed_by_namespace_ids) { [] }
-          let(:expected_allowed) { !feature_flag_blocks_access }
-          let(:expected_enablement_type) { 'duo_core' unless feature_flag_blocks_access }
-          let(:expected_authorized_by_duo_core) { !feature_flag_blocks_access }
-
-          before do
-            stub_feature_flags(duo_core_saas: false)
-          end
-
-          it { is_expected.to eq expected_response }
-        end
 
         context 'when access is denied' do
           let(:allowed_by_namespace_ids) { [] }
@@ -155,8 +108,8 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
             it { is_expected.to eq expected_response }
           end
 
-          context 'when the Duo service is not available through Duo Core' do
-            let(:service) { CloudConnector::BaseAvailableServiceData.new(service_name, nil, %w[duo_pro]) }
+          context 'when the Duo unit primitive is not available through Duo Core' do
+            let(:unit_primitive_add_ons) { %w[duo_pro] }
 
             it { is_expected.to eq expected_response }
           end
@@ -183,6 +136,37 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
       end
     end
 
+    let(:ai_feature) { :my_feature }
+    let(:duo_core_features_enabled) { true }
+    let(:unit_primitive_name) { ai_feature }
+    let(:maturity) { :ga }
+    let(:free_access) { true }
+    let(:unit_primitive_add_ons) { %w[duo_pro] }
+    let(:licensed_feature) { :ai_features }
+    let(:unit_primitive) do
+      build(:cloud_connector_unit_primitive, name: unit_primitive_name, add_ons: unit_primitive_add_ons)
+    end
+
+    let_it_be(:gitlab_add_on) { create(:gitlab_subscription_add_on) }
+    let_it_be(:expired_gitlab_purchase) do
+      create(:gitlab_subscription_add_on_purchase, expires_on: 1.day.ago, add_on: gitlab_add_on)
+    end
+
+    let_it_be_with_reload(:active_gitlab_purchase) do
+      create(:gitlab_subscription_add_on_purchase, add_on: gitlab_add_on)
+    end
+
+    before do
+      stub_const("Gitlab::Llm::Utils::AiFeaturesCatalogue::LIST", { ai_feature => { maturity: maturity } })
+
+      allow(unit_primitive).to receive(:cut_off_date).and_return(free_access ? nil : (Time.current - 1.month))
+
+      allow(Gitlab::CloudConnector::DataModel::UnitPrimitive).to receive(:find_by_name).with(unit_primitive_name)
+        .and_return(unit_primitive)
+    end
+
+    subject { user.allowed_to_use(ai_feature) }
+
     context 'when on Gitlab.com instance', :saas do
       let(:namespace) { active_gitlab_purchase.namespace }
       let(:allowed_by_namespace_ids) { [namespace.id] }
@@ -192,8 +176,6 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
       end
 
       include_examples 'checking assigned seats' do
-        let(:feature_flag_blocks_access) { true }
-
         before do
           namespace.namespace_settings.update!(
             duo_core_features_enabled: duo_core_features_enabled
@@ -201,7 +183,7 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
         end
       end
 
-      context "when the user doesn't have a seat but the service has free access" do
+      context "when the user doesn't have a seat but the unit primitive has free access" do
         context "when the user doesn't belong to any namespaces with eligible plans" do
           let(:expected_allowed) { false }
 
@@ -277,10 +259,10 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
             end
           end
 
-          context 'when specifying a service name' do
-            let(:service_name) { :my_service }
+          context 'when specifying a unit_primitive name' do
+            let(:unit_primitive_name) { :my_unit_primitive }
 
-            subject { user.allowed_to_use(ai_feature, service_name: service_name) }
+            subject { user.allowed_to_use(ai_feature, unit_primitive_name: unit_primitive_name) }
 
             it_behaves_like 'checking available groups'
           end
@@ -299,7 +281,6 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
 
       include_examples 'checking assigned seats' do
         let(:allowed_by_namespace_ids) { [] }
-        let(:feature_flag_blocks_access) { false }
 
         before do
           # AddOnPurchase.for_user scope (used for Duo Core)
@@ -310,10 +291,8 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
         end
       end
 
-      context "when the user doesn't have a seat but the service has free access" do
+      context "when the user doesn't have a seat but the unit_primitive has free access" do
         shared_examples 'when checking licensed features' do
-          let(:licensed_feature) { :ai_features }
-
           where(:licensed_feature_available, :free_access, :expected_allowed) do
             true  | true  | true
             true  | false | false
@@ -331,14 +310,14 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
 
         it_behaves_like 'when checking licensed features'
 
-        context 'when specifying a service name' do
-          let(:service_name) { :my_service }
+        context 'when specifying a unit primitive name' do
+          let(:unit_primitive_name) { :my_unit_primitive_name }
 
           before do
-            stub_licensed_features(ai_features: true)
+            stub_licensed_features(licensed_feature => true)
           end
 
-          subject { user.allowed_to_use(ai_feature, service_name: service_name) }
+          subject { user.allowed_to_use(ai_feature, unit_primitive_name: unit_primitive_name) }
 
           it { is_expected.to eq expected_response }
         end
@@ -352,57 +331,103 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
         end
       end
     end
+
+    context 'when unit_primitive data is missing' do
+      let(:expected_allowed) { false }
+      let(:unit_primitive) { nil }
+
+      it { is_expected.to eq expected_response }
+    end
+  end
+
+  context 'when amazon q integration is connected with duo_enterprise addon' do
+    subject { user.allowed_to_use(ai_feature) }
+
+    let_it_be(:gitlab_subscription_user_add_on_assignment) do
+      duo_pro_purchase = create(:gitlab_subscription_add_on_purchase, :self_managed, :duo_enterprise)
+      create(:gitlab_subscription_user_add_on_assignment, user: user, add_on_purchase: duo_pro_purchase)
+    end
+
+    using RSpec::Parameterized::TableSyntax
+
+    where(:amazon_q_connected, :ai_feature, :expected_enablement_type) do
+      false | :duo_chat | 'duo_enterprise'
+      true | :review_merge_request | 'duo_enterprise'
+      true | :summarize_new_merge_request | 'duo_enterprise'
+      true | :generate_description | 'duo_enterprise'
+    end
+
+    with_them do
+      before do
+        Ai::Setting.instance.update!(amazon_q_ready: amazon_q_connected)
+        stub_licensed_features(amazon_q: true)
+      end
+
+      it 'checks whether the feature is available in Amazon Q' do
+        is_expected.to eq(expected_response)
+      end
+    end
+  end
+
+  context 'when amazon q integration is connected with amazon_q addon' do
+    subject { user.allowed_to_use(ai_feature) }
+
+    let_it_be(:amazon_q_unit_primitive) do
+      build(:cloud_connector_unit_primitive,
+        name: 'amazon_q_integration',
+        cut_off_date: Time.current - 1.month,
+        add_ons: build_list(:cloud_connector_add_on, 1, name: 'duo_amazon_q')
+      )
+    end
+
+    let_it_be(:gitlab_subscription_add_on_purchase) do
+      create(:gitlab_subscription_add_on_purchase, :self_managed, :duo_amazon_q)
+    end
+
+    using RSpec::Parameterized::TableSyntax
+
+    where(:amazon_q_connected, :ai_feature, :expected_enablement_type) do
+      true  | :duo_chat | 'duo_amazon_q'
+      true  | :code_suggestions | 'duo_amazon_q'
+      true  | :troubleshoot_job | 'duo_amazon_q'
+      true  | :explain_vulnerability | 'duo_amazon_q'
+      true  | :glab_ask_git_command | 'duo_amazon_q'
+      true  | :resolve_vulnerability | 'duo_amazon_q'
+      true  | :summarize_comments | 'duo_amazon_q'
+      true  | :generate_commit_message | 'duo_amazon_q'
+      true  | :generate_description | 'duo_amazon_q'
+      true  | :summarize_review | 'duo_amazon_q'
+      true  | :summarize_new_merge_request | 'duo_amazon_q'
+    end
+
+    with_them do
+      before do
+        Ai::Setting.instance.update!(amazon_q_ready: amazon_q_connected)
+        stub_licensed_features(amazon_q: true)
+
+        allow(Gitlab::CloudConnector::DataModel::UnitPrimitive).to receive(:find_by_name)
+            .and_return(amazon_q_unit_primitive)
+      end
+
+      it 'checks whether the feature is available in Amazon Q' do
+        is_expected.to eq(expected_response)
+      end
+    end
   end
 
   describe '#allowed_to_use?' do
     let(:ai_feature) { :my_feature }
-    let(:allowed) { true }
 
-    subject { user.allowed_to_use?(ai_feature) }
+    subject { user.allowed_to_use?(ai_feature, unit_primitive_name: :duo_chat, licensed_feature: :ai_features) }
 
-    before do
-      allow(user).to receive(:allowed_to_use).with(ai_feature, service_name: nil, licensed_feature: :ai_features)
-        .and_return(described_class::Response.new(allowed?: allowed))
-    end
+    it 'checks allowed_to_use object' do
+      expect(user).to receive(:allowed_to_use).with(
+        ai_feature,
+        unit_primitive_name: :duo_chat,
+        licensed_feature: :ai_features
+      ).and_return(expected_response)
 
-    it { is_expected.to eq(allowed) }
-
-    context 'when amazon q integration is connected' do
-      let_it_be(:access_data) do
-        create(:cloud_connector_access, data: {
-          available_services: [
-            { name: "amazon_q_integration", serviceStartTime: 2.days.ago, bundledWith: %w[duo_amazon_q] }
-          ]
-        })
-      end
-
-      let_it_be(:gitlab_subscription_add_on_purchase) do
-        create(:gitlab_subscription_add_on_purchase, :self_managed, :duo_amazon_q)
-      end
-
-      using RSpec::Parameterized::TableSyntax
-
-      where(:amazon_q_connected, :ai_feature, :service_name, :licensed_feature) do
-        false | :duo_chat              | nil                   | :ai_features
-        true  | :duo_chat              | :amazon_q_integration | :amazon_q
-        true  | :code_suggestions      | :amazon_q_integration | :amazon_q
-        true  | :troubleshoot_job      | :amazon_q_integration | :amazon_q
-        true  | :explain_vulnerability | :amazon_q_integration | :amazon_q
-        true  | :resolve_vulnerability | :amazon_q_integration | :amazon_q
-        true  | :summarize_comments    | :amazon_q_integration | :amazon_q
-        true  | :sast                  | nil                   | :ai_features
-      end
-
-      with_them do
-        before do
-          Ai::Setting.instance.update!(amazon_q_ready: amazon_q_connected)
-          stub_licensed_features(amazon_q: true)
-        end
-
-        it 'checks whether the feature is available in Amazon Q' do
-          is_expected.to eq(true)
-        end
-      end
+      is_expected.to eq(true)
     end
   end
 
@@ -604,14 +629,6 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
     end
   end
 
-  describe '#duo_pro_add_on_available_namespace_ids', :saas do
-    it_behaves_like 'returns IDs of namespaces with duo add-on' do
-      subject(:duo_namespace_ids) { user.duo_pro_add_on_available_namespace_ids }
-
-      let_it_be(:add_on_type) { :duo_pro }
-    end
-  end
-
   describe '#duo_available_namespace_ids' do
     context 'when user has duo pro add-on' do
       it_behaves_like 'returns IDs of namespaces with duo add-on' do
@@ -626,6 +643,66 @@ RSpec.describe Ai::UserAuthorizable, feature_category: :ai_abstraction_layer do
         subject(:duo_namespace_ids) { user.duo_available_namespace_ids }
 
         let_it_be(:add_on_type) { :duo_enterprise }
+      end
+    end
+
+    context 'when user has duo core add-on' do
+      it_behaves_like 'returns IDs of namespaces with duo add-on' do
+        subject(:duo_namespace_ids) { user.duo_available_namespace_ids }
+
+        let_it_be(:add_on_type) { :duo_core }
+      end
+    end
+  end
+
+  describe '#duo_core_ids_via_namespace_settings' do
+    using RSpec::Parameterized::TableSyntax
+
+    let_it_be(:group1) { create(:group) }
+    let_it_be(:group2) { create(:group) }
+    let_it_be(:group3) { create(:group) }
+
+    context 'when user has groups with duo core enabled' do
+      before do
+        allow(user).to receive(:groups_with_duo_core_enabled).and_return(
+          class_double(Namespace, present?: true, ids: [group1.id, group2.id, group3.id])
+        )
+      end
+
+      it 'returns the group IDs' do
+        expect(user.duo_core_ids_via_namespace_settings).to match_array([group1.id, group2.id, group3.id])
+      end
+    end
+
+    context 'when user has no groups with duo core enabled' do
+      before do
+        allow(user).to receive(:groups_with_duo_core_enabled).and_return(
+          class_double(Namespace, present?: false, ids: [])
+        )
+      end
+
+      it 'returns an empty array' do
+        expect(user.duo_core_ids_via_namespace_settings).to eq([])
+      end
+    end
+
+    context 'when groups_with_duo_core_enabled returns nil' do
+      before do
+        allow(user).to receive(:groups_with_duo_core_enabled).and_return(nil)
+      end
+
+      it 'returns an empty array' do
+        expect(user.duo_core_ids_via_namespace_settings).to eq([])
+      end
+    end
+
+    context 'when groups_with_duo_core_enabled returns empty collection' do
+      before do
+        allow(user).to receive(:groups_with_duo_core_enabled).and_return(Group.none)
+      end
+
+      it 'returns an empty array' do
+        expect(user.duo_core_ids_via_namespace_settings).to eq([])
       end
     end
   end

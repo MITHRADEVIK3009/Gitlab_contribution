@@ -5,10 +5,10 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
   data-testid="learn-gitlab-page"
 >
   <div
-    class="row"
+    class="@sm/panel:gl-flex-row gl-flex gl-flex-col gl-items-center gl-justify-between"
   >
     <div
-      class="col-lg-9 col-mb-9 col-sm-12"
+      class="gl-self-start"
     >
       <h1
         class="gl-text-size-h1"
@@ -22,33 +22,19 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
       </p>
     </div>
     <div
-      class="gl-h-0 gl-inline-block gl-ml-auto gl-mr-5 gl-mt-6"
-      data-testid="progress-bar-block"
+      class="gl-mt-6 gl-self-start"
     >
-      <div
-        class="circular-progress-bar"
-        style="--gray100: #dcdcde; --logo-url: url(file-mock); --percentage: 23%; --progress-bar-color: #e24329;"
-      />
-      <div
-        class="gl-font-bold gl-mt-5 gl-text-center gl-text-lg"
+      <button
+        class="btn btn-default btn-md gl-button"
+        data-testid="end-tutorial-button"
+        type="button"
       >
-        10 tasks to go
-      </div>
-      <div
-        class="gl-flex gl-justify-center gl-mt-3"
-      >
-        <button
-          class="btn btn-default btn-default-tertiary btn-md gl-button"
-          data-testid="end-tutorial-button"
-          type="button"
+        <span
+          class="gl-button-text"
         >
-          <span
-            class="gl-button-text"
-          >
-            End tutorial
-          </span>
-        </button>
-      </div>
+          End tutorial
+        </span>
+      </button>
     </div>
   </div>
   <div
@@ -64,7 +50,7 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
     class="row"
   >
     <div
-      class="col-lg-4 col-mb-6 col-sm-12 gl-mt-5"
+      class="col-mb-6 gl-col-lg-4 gl-col-sm-12 gl-mt-5"
     >
       <div
         class="gl-card gl-h-full gl-pt-0"
@@ -96,21 +82,18 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
             <div
               class="gl-flex gl-items-center"
             >
-              <span
-                class="gl-text-success"
-              >
-                <svg
-                  aria-hidden="true"
-                  class="gl-fill-icon-success gl-icon s16"
-                  data-testid="completed-icon"
-                  role="img"
+              <div>
+                <a
+                  class="gl-link"
+                  data-testid="learn-gitlab-link"
+                  data-track-action="click_link"
+                  data-track-label="create_a_repository"
+                  href="http://example.com/"
+                  target="_self"
                 >
-                  <use
-                    href="file-mock#check-circle-filled"
-                  />
-                </svg>
-                Create a repository
-              </span>
+                  Create a repository
+                </a>
+              </div>
             </div>
           </div>
           <div
@@ -119,21 +102,19 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
             <div
               class="gl-flex gl-items-center"
             >
-              <span
-                class="gl-text-success"
-              >
-                <svg
-                  aria-hidden="true"
-                  class="gl-fill-icon-success gl-icon s16"
-                  data-testid="completed-icon"
-                  role="img"
+              <div>
+                <a
+                  class="gl-link"
+                  data-testid="learn-gitlab-link"
+                  data-track-action="click_link"
+                  data-track-label="add_code"
+                  href="http://example.com/"
+                  rel="noopener noreferrer"
+                  target="_blank"
                 >
-                  <use
-                    href="file-mock#check-circle-filled"
-                  />
-                </svg>
-                Add code
-              </span>
+                  Add code
+                </a>
+              </div>
             </div>
           </div>
         </div>
@@ -153,7 +134,7 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
     class="row"
   >
     <div
-      class="col-lg-4 col-mb-6 col-sm-12 gl-mt-5"
+      class="col-mb-6 gl-col-lg-4 gl-col-sm-12 gl-mt-5"
     >
       <div
         class="gl-card gl-h-full gl-pt-0"
@@ -185,21 +166,18 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
             <div
               class="gl-flex gl-items-center"
             >
-              <span
-                class="gl-text-success"
-              >
-                <svg
-                  aria-hidden="true"
-                  class="gl-fill-icon-success gl-icon s16"
-                  data-testid="completed-icon"
-                  role="img"
+              <div>
+                <a
+                  class="gl-link"
+                  data-testid="learn-gitlab-link"
+                  data-track-action="click_link"
+                  data-track-label="invite_your_colleagues"
+                  href="http://example.com/"
+                  target="_self"
                 >
-                  <use
-                    href="file-mock#check-circle-filled"
-                  />
-                </svg>
-                Invite your colleagues
-              </span>
+                  Invite your colleagues
+                </a>
+              </div>
             </div>
           </div>
           <div
@@ -211,7 +189,7 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
               <div>
                 <a
                   class="gl-link"
-                  data-testid="uncompleted-learn-gitlab-link"
+                  data-testid="learn-gitlab-link"
                   data-track-action="click_link"
                   data-track-label="duo_seat_assigned"
                   href="http://example.com/"
@@ -231,7 +209,7 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
               <div>
                 <a
                   class="gl-link"
-                  data-testid="uncompleted-learn-gitlab-link"
+                  data-testid="learn-gitlab-link"
                   data-track-action="click_link"
                   data-track-label="set_up_your_first_project_s_ci_cd"
                   href="http://example.com/"
@@ -251,7 +229,7 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
               <div>
                 <a
                   class="gl-link"
-                  data-testid="uncompleted-learn-gitlab-link"
+                  data-testid="learn-gitlab-link"
                   data-track-action="click_link"
                   data-track-label="start_a_free_trial_of_gitlab_ultimate"
                   href="http://example.com/"
@@ -272,7 +250,7 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
               <div>
                 <a
                   class="gl-link"
-                  data-testid="uncompleted-learn-gitlab-link"
+                  data-testid="learn-gitlab-link"
                   data-track-action="click_link"
                   data-track-label="add_code_owners"
                   href="http://example.com/"
@@ -299,7 +277,7 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
               <div>
                 <a
                   class="gl-link"
-                  data-testid="uncompleted-learn-gitlab-link"
+                  data-testid="learn-gitlab-link"
                   data-track-action="click_link"
                   data-track-label="enable_require_merge_approvals"
                   href="http://example.com/"
@@ -321,7 +299,7 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
       </div>
     </div>
     <div
-      class="col-lg-4 col-mb-6 col-sm-12 gl-mt-5"
+      class="col-mb-6 gl-col-lg-4 gl-col-sm-12 gl-mt-5"
     >
       <div
         class="gl-card gl-h-full gl-pt-0"
@@ -356,7 +334,7 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
               <div>
                 <a
                   class="gl-link"
-                  data-testid="uncompleted-learn-gitlab-link"
+                  data-testid="learn-gitlab-link"
                   data-track-action="click_link"
                   data-track-label="scan_dependencies_for_licenses"
                   href="https://docs.gitlab.com/ee/foobar/"
@@ -383,7 +361,7 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
               <div>
                 <a
                   class="gl-link"
-                  data-testid="uncompleted-learn-gitlab-link"
+                  data-testid="learn-gitlab-link"
                   data-track-action="click_link"
                   data-track-label="scan_dependencies_for_vulnerabilities"
                   href="https://docs.gitlab.com/ee/foobar/"
@@ -410,7 +388,7 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
               <div>
                 <a
                   class="gl-link"
-                  data-testid="uncompleted-learn-gitlab-link"
+                  data-testid="learn-gitlab-link"
                   data-track-action="click_link"
                   data-track-label="analyze_your_application_for_vulnerabilities_with_dast"
                   href="https://docs.gitlab.com/ee/foobar/"
@@ -432,7 +410,7 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
       </div>
     </div>
     <div
-      class="col-lg-4 col-mb-6 col-sm-12 gl-mt-5"
+      class="col-mb-6 gl-col-lg-4 gl-col-sm-12 gl-mt-5"
     >
       <div
         class="gl-card gl-h-full gl-pt-0"
@@ -467,7 +445,7 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
               <div>
                 <a
                   class="gl-link"
-                  data-testid="uncompleted-learn-gitlab-link"
+                  data-testid="learn-gitlab-link"
                   data-track-action="click_link"
                   data-track-label="create_an_issue"
                   href="http://example.com/"
@@ -487,7 +465,7 @@ exports[`Learn GitLab Initial rendering concerns renders correctly 1`] = `
               <div>
                 <a
                   class="gl-link"
-                  data-testid="uncompleted-learn-gitlab-link"
+                  data-testid="learn-gitlab-link"
                   data-track-action="click_link"
                   data-track-label="submit_a_merge_request_mr"
                   href="http://example.com/"

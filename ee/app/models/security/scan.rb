@@ -15,6 +15,7 @@ module Security
     belongs_to :pipeline, class_name: 'Ci::Pipeline'
 
     has_many :findings, inverse_of: :scan
+    has_one :partial_scan, class_name: 'Vulnerabilities::PartialScan'
 
     enum :scan_type, {
       sast: 1,
@@ -31,7 +32,6 @@ module Security
 
     scope :by_scan_types, ->(scan_types) { where(scan_type: sanitize_scan_types(scan_types)) }
     scope :by_project, ->(project) { where(project: project) }
-    scope :distinct_scan_types, -> { select(:scan_type).distinct.pluck(:scan_type) }
     scope :by_pipeline_ids, ->(pipeline_ids) { where(pipeline_id: pipeline_ids) }
     scope :latest, -> { where(latest: true) }
     scope :latest_successful, -> { latest.succeeded }
@@ -42,11 +42,21 @@ module Security
     scope :with_warnings, -> { where("jsonb_array_length(COALESCE(info->'warnings', '[]'::jsonb)) > 0") }
     scope :with_errors, -> { where("jsonb_array_length(COALESCE(info->'errors', '[]'::jsonb)) > 0") }
     scope :not_in_terminal_state, -> { where.not(status: Security::ScanStatusEnum::TERMINAL_STATUSES) }
+    scope :processing, -> { where(status: %i[created preparing]) }
 
     delegate :name, to: :build
+    delegate :mode, to: :partial_scan, prefix: true, allow_nil: true
     alias_attribute :type, :scan_type
 
     before_save :ensure_project_id_pipeline_id
+
+    # This needs to come below callbacks to avoid MethodNotAllowedError.
+    # We set project_id and pipeline_id when inserting records.
+    include BulkInsertSafe
+
+    def self.distinct_scan_types
+      select(:scan_type).distinct.pluck(:scan_type)
+    end
 
     def self.sanitize_scan_types(given_types)
       scan_types.keys & Array(given_types).map(&:to_s)
@@ -58,6 +68,16 @@ module Security
 
     def self.projects_with_scans(project_ids)
       Security::Scan.where(project_id: project_ids).distinct.pluck(:project_id)
+    end
+
+    def self.results_ready?(pipeline)
+      pipeline.complete? && !processing?(pipeline)
+    end
+
+    def self.processing?(pipeline)
+      by_pipeline_ids(pipeline.self_and_project_descendants.pluck_primary_key)
+        .processing
+        .exists?
     end
 
     # rubocop:disable Gitlab/AvoidGitlabInstanceChecks -- This is not a feature check
@@ -121,17 +141,13 @@ module Security
     end
 
     def scanner
-      project.vulnerability_scanners.find_by_external_id(primary_scanner&.external_id)
+      project.vulnerability_scanners.find_by_external_id(security_report&.scanner&.external_id)
     end
 
     private
 
     def security_report
       job_artifact&.security_report
-    end
-
-    def primary_scanner
-      security_report&.primary_scanner
     end
 
     def job_artifact

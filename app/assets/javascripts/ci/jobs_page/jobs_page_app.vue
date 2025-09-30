@@ -1,7 +1,6 @@
 <script>
 import { GlAlert, GlKeysetPagination } from '@gitlab/ui';
 import { __ } from '~/locale';
-import { createAlert } from '~/alert';
 import { setUrlParams, updateHistory, queryToObject } from '~/lib/utils/url_utility';
 import { reportToSentry } from '~/ci/utils';
 import JobsSkeletonLoader from '~/ci/admin/jobs_table/components/jobs_skeleton_loader.vue';
@@ -13,7 +12,7 @@ import GetJobsCount from './graphql/queries/get_jobs_count.query.graphql';
 import JobsTable from './components/jobs_table.vue';
 import JobsTableEmptyState from './components/jobs_table_empty_state.vue';
 import JobsTableTabs from './components/jobs_table_tabs.vue';
-import { RAW_TEXT_WARNING, DEFAULT_PAGINATION, JOBS_PER_PAGE } from './constants';
+import { DEFAULT_PAGINATION, JOBS_PER_PAGE, BUILD_KIND } from './constants';
 
 export default {
   name: 'JobsPageApp',
@@ -84,7 +83,7 @@ export default {
       filterSearchTriggered: false,
       jobsCount: null,
       count: 0,
-      requestData: {},
+      requestData: { kind: BUILD_KIND },
       pagination: {
         ...DEFAULT_PAGINATION,
       },
@@ -98,12 +97,17 @@ export default {
     // Show only when not loading and filtered search has not been triggered
     // So we don't show empty state when results are empty on a filtered search
     showEmptyState() {
+      const queryStringObject = queryToObject(window.location.search);
+      const hasNonDefaultFilters = Object.keys(queryStringObject).some(
+        (key) => key !== 'kind' && queryStringObject[key] !== BUILD_KIND,
+      );
+
       return (
         this.jobs.list.length === 0 &&
         !this.scope &&
         !this.loading &&
         !this.filterSearchTriggered &&
-        !this.validatedQueryString
+        !hasNonDefaultFilters
       );
     },
     showPagination() {
@@ -114,8 +118,12 @@ export default {
     },
     validatedQueryString() {
       const queryStringObject = queryToObject(window.location.search);
+      const validated = validateQueryString(queryStringObject);
 
-      return validateQueryString(queryStringObject);
+      return {
+        kind: BUILD_KIND,
+        ...validated,
+      };
     },
   },
   watch: {
@@ -129,13 +137,24 @@ export default {
       }
     },
   },
+  async mounted() {
+    const queryStringObject = queryToObject(window.location.search);
+
+    // Check if kind is missing from the URL and add default
+    if (!queryStringObject?.kind) {
+      const defaultParams = {
+        ...this.validatedQueryString,
+        kind: BUILD_KIND,
+      };
+
+      updateHistory({
+        url: setUrlParams(defaultParams, window.location.href, true),
+      });
+    }
+  },
   methods: {
     resetRequestData() {
-      if (this.glFeatures.feSearchBuildByName) {
-        this.requestData = { statuses: null, sources: null, name: null };
-      } else {
-        this.requestData = { statuses: null, sources: null };
-      }
+      this.requestData = { statuses: null, sources: null, name: null, kind: BUILD_KIND };
     },
     resetPagination() {
       this.pagination = {
@@ -169,14 +188,7 @@ export default {
 
       filters.forEach((filter) => {
         if (!filter.type) {
-          if (this.glFeatures.feSearchBuildByName) {
-            this.requestData.name = filter;
-          } else {
-            createAlert({
-              message: RAW_TEXT_WARNING,
-              variant: 'warning',
-            });
-          }
+          this.requestData.name = filter;
         }
 
         if (filter.type === 'status') {
@@ -185,6 +197,10 @@ export default {
 
         if (filter.type === 'jobs-source') {
           this.requestData.sources = filter.value.data;
+        }
+
+        if (filter.type === 'kind') {
+          this.requestData.kind = filter.value.data;
         }
       });
 
@@ -234,6 +250,7 @@ export default {
     <jobs-table-tabs
       :all-jobs-count="count"
       :loading="loading"
+      :filters="requestData"
       class="gl-mt-3"
       @fetchJobsByStatus="fetchJobsByStatus"
     />

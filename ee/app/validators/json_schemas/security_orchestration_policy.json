@@ -81,7 +81,8 @@
           },
           "description": {
             "description": "Specifies the longer description of the policy.",
-            "type": "string"
+            "type": "string",
+            "maxLength": 1000000
           },
           "enabled": {
             "description": "Whether to enforce this policy or not.",
@@ -191,7 +192,8 @@
           },
           "description": {
             "description": "Specifies the longer description of the policy.",
-            "type": "string"
+            "type": "string",
+            "maxLength": 1000000
           },
           "allowed_sources": {
             "description": "Specifies the projects or groups that can publish components.",
@@ -263,7 +265,8 @@
           },
           "description": {
             "description": "Specifies the longer description of the policy.",
-            "type": "string"
+            "type": "string",
+            "maxLength": 1000000
           },
           "content": {
             "$ref": "#/$defs/pipeline_execution_content"
@@ -378,7 +381,8 @@
           },
           "description": {
             "description": "Specifies the longer description of the policy.",
-            "type": "string"
+            "type": "string",
+            "maxLength": 1000000
           },
           "content": {
             "$ref": "#/$defs/pipeline_execution_content"
@@ -398,6 +402,9 @@
                       "enum": [
                         "daily"
                       ]
+                    },
+                    "branches": {
+                      "$ref": "#/$defs/schedule_branches"
                     },
                     "start_time": {
                       "type": "string",
@@ -466,6 +473,9 @@
                         "weekly"
                       ]
                     },
+                    "branches": {
+                      "$ref": "#/$defs/schedule_branches"
+                    },
                     "days": {
                       "type": "array",
                       "uniqueItems": true,
@@ -481,7 +491,7 @@
                           "Sunday"
                         ]
                       },
-                      "description": "List of days, e.g. ['Monday', 'Friday']"
+                      "description": "List of days. For example: ['Monday', 'Friday']"
                     },
                     "start_time": {
                       "type": "string",
@@ -551,6 +561,9 @@
                         "monthly"
                       ]
                     },
+                    "branches": {
+                      "$ref": "#/$defs/schedule_branches"
+                    },
                     "days_of_month": {
                       "type": "array",
                       "uniqueItems": true,
@@ -559,7 +572,7 @@
                         "minimum": 1,
                         "maximum": 31
                       },
-                      "description": "Dates within the month, e.g. [3, 10, 17]"
+                      "description": "Dates within the month. For example: [3, 10, 17]"
                     },
                     "start_time": {
                       "type": "string",
@@ -657,7 +670,8 @@
           },
           "description": {
             "description": "Specifies the longer description of the policy.",
-            "type": "string"
+            "type": "string",
+            "maxLength": 1000000
           },
           "policy_scope": {
             "$ref": "#/$defs/policy_scope"
@@ -1058,7 +1072,8 @@
           },
           "description": {
             "description": "Specifies the longer description of the policy.",
-            "type": "string"
+            "type": "string",
+            "maxLength": 1000000
           },
           "enabled": {
             "description": "Whether to enforce this policy or not.",
@@ -1082,8 +1097,21 @@
               "unblock_rules_using_execution_policies": {
                 "type": "boolean",
                 "description": "Experimental: Unblock policy approval rules with missing scans of scanners which are enforced by Scan execution policies. If scan does not produce artifacts because it is not applicable to the given project, approval rules are automatically unblocked and do not require approvals."
+              },
+              "security_report_time_window": {
+                "type": "integer",
+                "description": "Specifies the time window in minutes for choosing the target pipeline for the security report comparison."
               }
             }
+          },
+          "enforcement_type": {
+            "description": "Defines how this policy should be enforced. 'enforce' (default) blocks merge requests when violations are detected. 'warn' allows merge requests to proceed but shows warnings.",
+            "type": "string",
+            "enum": [
+              "warn",
+              "enforce"
+            ],
+            "default": "enforce"
           },
           "policy_scope": {
             "$ref": "#/$defs/policy_scope"
@@ -1145,43 +1173,11 @@
                           "full_path": {
                             "type": "string",
                             "minLength": 1
-                          },
-                          "source": {
-                            "type": "object",
-                            "properties": {
-                              "name": {
-                                "type": "string"
-                              },
-                              "pattern": {
-                                "type": "string"
-                              }
-                            }
-                          },
-                          "target": {
-                            "type": "object",
-                            "properties": {
-                              "name": {
-                                "type": "string"
-                              },
-                              "pattern": {
-                                "type": "string"
-                              }
-                            }
                           }
                         },
-                        "oneOf": [
-                          {
-                            "required": [
-                              "name",
-                              "full_path"
-                            ]
-                          },
-                          {
-                            "required": [
-                              "source",
-                              "target"
-                            ]
-                          }
+                        "required": [
+                          "name",
+                          "full_path"
                         ]
                       }
                     ]
@@ -1628,6 +1624,152 @@
                 ]
               }
             }
+          },
+          "bypass_settings": {
+            "type": "object",
+            "properties": {
+              "branches": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "pattern": {
+                          "type": "string"
+                        }
+                      },
+                      "oneOf": [
+                        {
+                          "required": [
+                            "name"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "pattern"
+                          ]
+                        }
+                      ]
+                    },
+                    "target": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "pattern": {
+                          "type": "string"
+                        }
+                      },
+                      "oneOf": [
+                        {
+                          "required": [
+                            "name"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "pattern"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "target"
+                  ]
+                }
+              },
+              "access_tokens": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              },
+              "service_accounts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              },
+              "roles": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "guest",
+                    "reporter",
+                    "developer",
+                    "maintainer",
+                    "owner"
+                  ]
+                }
+              },
+              "custom_roles": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              },
+              "users": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ]
+                }
+              }
+            }
           }
         },
         "additionalProperties": false
@@ -1813,6 +1955,15 @@
         "required": [
           "name"
         ]
+      }
+    },
+    "schedule_branches": {
+      "type": "array",
+      "description": "List of branches to schedule pipelines for. Maximum five branches per schedule. The policy only schedules pipelines for branches that exist in the project.",
+      "maxItems": 5,
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
       }
     }
   }

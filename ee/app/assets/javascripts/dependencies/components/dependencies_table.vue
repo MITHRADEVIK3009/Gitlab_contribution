@@ -11,7 +11,7 @@ import {
 } from '@gitlab/ui';
 import { cloneDeep } from 'lodash';
 import { DOCS_URL_IN_EE_DIR } from 'jh_else_ce/lib/utils/url_utility';
-import { NAMESPACE_ORGANIZATION, NAMESPACE_PROJECT, DEPENDENCIES_TABLE_I18N } from '../constants';
+import { NAMESPACE_PROJECT, DEPENDENCIES_TABLE_I18N } from '../constants';
 import DependencyLicenseLinks from './dependency_license_links.vue';
 import DependencyLocation from './dependency_location.vue';
 import DependencyLocationCount from './dependency_location_count.vue';
@@ -27,7 +27,7 @@ const tdClass =
     // Don't draw a border between a row and its `row-details` slot
     // eslint-disable-next-line no-underscore-dangle
     if (item._showDetails) {
-      classes.push('border-bottom-0');
+      classes.push('!gl-border-b-0');
     }
 
     return classes;
@@ -39,7 +39,7 @@ const sharedFields = [
   {
     key: 'location',
     label: DEPENDENCIES_TABLE_I18N.location,
-    tdClass: tdClass(['md:gl-max-w-26']),
+    tdClass: tdClass(['@md/panel:gl-max-w-26']),
   },
   { key: 'license', label: DEPENDENCIES_TABLE_I18N.license, tdClass: tdClass() },
 ];
@@ -93,17 +93,10 @@ export default {
       return this.localDependencies.some((dependency) => dependency.vulnerabilityCount);
     },
     fields() {
-      if (this.isOrganizationNamespace) {
-        return this.$options.organizationFields;
-      }
-
       return this.isProjectNamespace ? this.$options.projectFields : this.$options.groupFields;
     },
     isProjectNamespace() {
       return this.namespaceType === NAMESPACE_PROJECT;
-    },
-    isOrganizationNamespace() {
-      return this.namespaceType === NAMESPACE_ORGANIZATION;
     },
     localDependencies() {
       return this.transformDependenciesForUI(this.dependencies);
@@ -143,20 +136,22 @@ export default {
       }
     },
     toggleDrawerProject(item) {
-      const {
-        name,
-        version,
-        occurrenceId,
-        location: { dependencyPaths },
-      } = item;
+      const { name, version, occurrenceId } = item;
 
       const drawerId = occurrenceId;
-      const drawerItem = { dependencyPaths, component: { name, version } };
+      const drawerItem = { component: { name, version } };
       this.toggleDrawer(drawerId, drawerItem);
     },
     toggleDrawerGroup(item, emittedItem) {
       const { name, version, occurrenceId: drawerId } = item;
-      const drawerItem = { component: { name, version }, locations: emittedItem };
+      const dropdownItems = emittedItem
+        .filter((dropdownItem) => dropdownItem.has_dependency_paths)
+        .map(({ project, occurrence_id: occurrenceId }) => ({
+          value: occurrenceId,
+          text: project.name,
+          fullPath: project.full_path,
+        }));
+      const drawerItem = { component: { name, version }, dropdownItems };
       this.toggleDrawer(drawerId, drawerItem);
     },
     openDrawer(drawerId, drawerItem) {
@@ -168,7 +163,6 @@ export default {
       this.drawerDependency = {};
     },
   },
-  organizationFields: [...sharedFields],
   groupFields: [
     ...sharedFields,
     { key: 'projects', label: DEPENDENCIES_TABLE_I18N.projects, tdClass: tdClass() },
@@ -189,9 +183,9 @@ export default {
   <div>
     <dependency-path-drawer
       v-if="showDrawer"
+      :occurrence-id="drawerId"
       :component="drawerDependency.component"
-      :dependency-paths="drawerDependency.dependencyPaths"
-      :locations="drawerDependency.locations"
+      :dropdown-items="drawerDependency.dropdownItems"
       :show-drawer="showDrawer"
       @close="closeDrawer"
     />
@@ -200,7 +194,7 @@ export default {
       :items="localDependencies"
       :busy="isLoading"
       data-testid="dependencies-table-content"
-      details-td-class="pt-0"
+      details-td-class="!gl-pt-0"
       stacked="md"
       show-empty
     >
@@ -227,7 +221,7 @@ export default {
       <template #cell(component)="{ item, toggleDetails, detailsShowing }">
         <gl-button
           v-if="anyDependencyHasVulnerabilities"
-          class="gl-hidden md:gl-inline"
+          class="gl-hidden @md/panel:gl-inline"
           :class="{ invisible: !item.vulnerabilityCount }"
           category="tertiary"
           size="small"
@@ -254,6 +248,7 @@ export default {
         <template v-else-if="item.location">
           <dependency-location
             :location="item.location"
+            :has-dependency-paths="item.hasDependencyPaths"
             @click-dependency-path="toggleDrawerProject(item)"
           />
         </template>
@@ -277,7 +272,7 @@ export default {
           href="#"
           @click="rowExpanded(toggleDetails, item)"
         >
-          <gl-icon name="warning" class="mr-1" variant="warning" />
+          <gl-icon name="warning" class="!gl-mr-2" variant="warning" />
           {{
             n__(
               'Dependencies|%d vulnerability detected',
@@ -290,11 +285,15 @@ export default {
 
       <template #row-details="{ item }">
         <gl-loading-icon v-if="vulnerabilityItemsLoading.includes(item)" size="md" />
-        <dependency-vulnerabilities v-else class="ml-4" :vulnerabilities="vulnerabilities(item)" />
+        <dependency-vulnerabilities
+          v-else
+          class="!gl-ml-6"
+          :vulnerabilities="vulnerabilities(item)"
+        />
       </template>
 
       <template #table-busy>
-        <div class="mt-2">
+        <div class="!gl-mt-3">
           <gl-skeleton-loader v-for="n in $options.DEPENDENCIES_PER_PAGE" :key="n" :lines="1" />
         </div>
       </template>

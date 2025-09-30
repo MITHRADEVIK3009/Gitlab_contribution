@@ -56,6 +56,12 @@ module Types
       null: true,
       description: 'Severity of the vulnerability finding.'
 
+    field :original_severity,
+      type: VulnerabilitySeverityEnum,
+      hash_key: :severity,
+      null: true,
+      description: 'Severity of the vulnerability finding before any overrides.'
+
     field :severity_overrides,
       ::Types::Vulnerabilities::SeverityOverrideType.connection_type,
       resolver: Resolvers::SecurityReport::SeverityOverridesResolver,
@@ -100,6 +106,12 @@ module Types
       type: VulnerabilityType,
       null: true,
       description: 'Vulnerability related to the security report finding.'
+
+    field :finding_token_status, Types::Vulnerabilities::FindingTokenStatusType,
+      null: true,
+      description: 'Status of the secret token associated with this finding. ' \
+        'Returns `null` if the `validity_checks_security_finding_status` feature flag is disabled.',
+      resolver: Resolvers::Security::FindingTokenStatusResolver
 
     field :issue_links,
       type: ::Types::Vulnerability::IssueLinkType.connection_type,

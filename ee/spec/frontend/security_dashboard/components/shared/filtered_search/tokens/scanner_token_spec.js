@@ -2,9 +2,7 @@ import { GlFilteredSearchToken } from '@gitlab/ui';
 import Vue, { nextTick } from 'vue';
 import VueRouter from 'vue-router';
 import ScannerToken from 'ee/security_dashboard/components/shared/filtered_search/tokens/scanner_token.vue';
-import QuerystringSync from 'ee/security_dashboard/components/shared/filters/querystring_sync.vue';
 import SearchSuggestion from 'ee/security_dashboard/components/shared/filtered_search/components/search_suggestion.vue';
-import eventHub from 'ee/security_dashboard/components/shared/filtered_search/event_hub';
 import { OPERATORS_OR } from '~/vue_shared/components/filtered_search_bar/constants';
 import { mountExtended, shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import { MOCK_SCANNERS } from './mock_data';
@@ -46,14 +44,12 @@ describe('ScannerToken', () => {
         scanners,
       },
       stubs: {
-        QuerystringSync: true,
         SearchSuggestion,
         ...stubs,
       },
     });
   };
 
-  const findQuerystringSync = () => wrapper.findComponent(QuerystringSync);
   const findFilteredSearchToken = () => wrapper.findComponent(GlFilteredSearchToken);
   const isOptionChecked = (v) => wrapper.findByTestId(`suggestion-${v}`).props('selected') === true;
 
@@ -128,56 +124,6 @@ describe('ScannerToken', () => {
       });
       expect(isOptionChecked('ALL')).toBe(true);
     });
-
-    it('selects "All scanners" when last selected item is deselected', async () => {
-      // Select and deselect "zaproxy"
-      await clickDropdownItem('zaproxy', 'zaproxy');
-
-      allOptionsExcept('ALL').forEach((value) => {
-        expect(isOptionChecked(value)).toBe(false);
-      });
-      expect(isOptionChecked('ALL')).toBe(true);
-    });
-
-    it('emits filters-changed event when a filter is selected', async () => {
-      const spy = jest.fn();
-      eventHub.$on('filters-changed', spy);
-
-      await clickDropdownItem('zaproxy', 'trivy', 'gemnasium', 'find_sec_bugs');
-      expect(spy).toHaveBeenCalledWith({
-        scanner: ['zaproxy', 'trivy', 'gemnasium', 'find_sec_bugs'],
-      });
-    });
-
-    it('emits an empty filters-changed event when a all scanners is selected', async () => {
-      const spy = jest.fn();
-      eventHub.$on('filters-changed', spy);
-
-      await clickDropdownItem('ALL');
-      expect(spy).toHaveBeenCalledWith({
-        scanner: [],
-      });
-    });
-  });
-
-  describe('on clear', () => {
-    beforeEach(async () => {
-      createWrapper({ mountFn: mountExtended, stubs: { QuerystringSync: false } });
-      await nextTick();
-    });
-
-    it('emits filters-changed event and clears the query string', async () => {
-      const spy = jest.fn();
-      eventHub.$on('filters-changed', spy);
-
-      await clickDropdownItem('zaproxy', 'zaproxy');
-
-      findFilteredSearchToken().vm.$emit('destroy');
-
-      expect(spy).toHaveBeenCalledWith({
-        scanner: [],
-      });
-    });
   });
 
   describe('toggle text', () => {
@@ -210,54 +156,6 @@ describe('ScannerToken', () => {
     it('shows "All scanners" when "All scanners" is selected', async () => {
       await clickDropdownItem('ALL');
       expect(findViewSlot().text()).toBe('All scanners');
-    });
-  });
-
-  describe('QuerystringSync component - toolFilterType: scanners', () => {
-    beforeEach(() => {
-      createWrapper({});
-    });
-
-    it('has expected props', () => {
-      expect(findQuerystringSync().props()).toMatchObject({
-        querystringKey: 'scanner',
-        value: ['ALL'],
-        validValues: [
-          'ALL',
-          'eslint',
-          'find_sec_bugs',
-          'gemnasium',
-          'gitlab-api-fuzzing',
-          'gitleaks',
-          'libfuzzer',
-          'trivy',
-          'zaproxy',
-          'my_custom_scanner',
-        ],
-      });
-    });
-
-    it('receives `ALL` when "All scanners" option is clicked', async () => {
-      await clickDropdownItem('ALL');
-
-      expect(findQuerystringSync().props('value')).toEqual(['ALL']);
-    });
-
-    it.each`
-      emitted                              | expected
-      ${['zaproxy', 'gemnasium', 'trivy']} | ${['zaproxy', 'gemnasium', 'trivy']}
-      ${['ALL']}                           | ${['ALL']}
-    `('restores selected items - $emitted', async ({ emitted, expected }) => {
-      findQuerystringSync().vm.$emit('input', emitted);
-      await nextTick();
-
-      expected.forEach((item) => {
-        expect(isOptionChecked(item)).toBe(true);
-      });
-
-      allOptionsExcept(expected).forEach((item) => {
-        expect(isOptionChecked(item)).toBe(false);
-      });
     });
   });
 });

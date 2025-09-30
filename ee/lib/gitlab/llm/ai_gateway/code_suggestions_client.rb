@@ -17,8 +17,6 @@ module Gitlab
         end
 
         def test_completion
-          return 'Cloud Connector access token is missing' unless access_token
-
           response = call_endpoint task.endpoint, task.body
 
           return "AI Gateway returned code #{response.code}: #{response.body}" unless response.code == 200
@@ -31,7 +29,6 @@ module Gitlab
         end
 
         def test_model_connection(self_hosted_model)
-          return 'Cloud Connector access token is missing' unless access_token
           return 'No self-hosted model was provided' unless self_hosted_model
 
           test_task = generate_test_task(self_hosted_model)
@@ -67,7 +64,7 @@ module Gitlab
         def call_endpoint(endpoint, body)
           Gitlab::HTTP.post(
             endpoint,
-            headers: Gitlab::AiGateway.headers(user: user, service: service),
+            headers: ai_gateway_headers,
             body: body,
             timeout: COMPLETION_CHECK_TIMEOUT,
             allow_local_requests: true
@@ -75,16 +72,14 @@ module Gitlab
         end
 
         def direct_access_token
-          raise AiGatewayError, 'Missing instance token' unless access_token
-
           log_info(message: 'Creating user access token',
             event_name: 'user_token_created',
             ai_component: 'code_suggestion'
           )
 
           response = Gitlab::HTTP.post(
-            Gitlab::AiGateway.access_token_url,
-            headers: Gitlab::AiGateway.headers(user: user, service: service),
+            Gitlab::AiGateway.access_token_url(code_completions_feature_setting),
+            headers: ai_gateway_headers,
             body: nil,
             timeout: DEFAULT_TIMEOUT,
             allow_local_requests: true,
@@ -96,13 +91,39 @@ module Gitlab
 
           success(token: response['token'], expires_at: response['expires_at'])
         rescue AiGatewayError => err
-          Gitlab::ErrorTracking.track_exception(err)
+          error_context = {}.tap do |h|
+            next if response.nil?
+
+            h[:ai_gateway_response_code] = response.code
+            if response.parsed_response.is_a?(String)
+              h[:ai_gateway_error_detail] = response.parsed_response
+            elsif response.respond_to?(:dig) && response.parsed_response&.dig("detail")
+              h[:ai_gateway_error_detail] = response.parsed_response["detail"]
+            end
+          end
+          Gitlab::ErrorTracking.track_exception(err, error_context)
           error(err.message)
         end
 
         private
 
         attr_reader :user
+
+        def ai_gateway_headers
+          Gitlab::AiGateway.headers(
+            user: user,
+            unit_primitive_name: task.unit_primitive_name,
+            ai_feature_name: task.feature_name
+          )
+        end
+
+        # We only need to look at the code completion feature setting for self-hosted models.
+        # Namespace level model switching record for code completions
+        # (::Ai::ModelSelection::NamespaceFeatureSetting) need not be looked at because
+        # direct connections are not allowed on model-switched code completions.
+        def code_completions_feature_setting
+          ::Ai::FeatureSetting.find_by_feature(:code_completions)
+        end
 
         def error(message)
           {
@@ -115,16 +136,6 @@ module Gitlab
           pass_back[:status] = :success
           pass_back
         end
-
-        def service
-          service_name = ::Ai::Setting.self_hosted? ? :self_hosted_models : :code_suggestions
-          ::CloudConnector::AvailableServices.find_by_name(service_name)
-        end
-
-        def access_token
-          service.access_token(user)
-        end
-        strong_memoize_attr :access_token
 
         def choice?(response)
           response['choices']&.first&.dig('text').present?

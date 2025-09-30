@@ -244,8 +244,9 @@ RSpec.describe Security::UnenforceablePolicyRulesNotificationService, '#execute'
 
         it_behaves_like 'triggers policy bot comment', false
 
-        it 'updates violation status' do
-          expect { execute }.to change { violation.reload.status }.from('running').to('failed')
+        it 'removes violations' do
+          expect { execute }.to change { Security::ScanResultPolicyViolation.exists?(violation.id) }
+                                  .from(true).to(false)
         end
       end
     end

@@ -1,10 +1,10 @@
 import {
+  GlBadge,
   GlDisclosureDropdown,
   GlDrawer,
   GlLink,
   GlPopover,
   GlTable,
-  GlTooltip,
   GlKeysetPagination,
 } from '@gitlab/ui';
 import { nextTick } from 'vue';
@@ -101,8 +101,9 @@ describe('List component', () => {
   const findTypeCells = () => wrapper.findAllByTestId('policy-type-cell');
   const findDrawer = () => wrapper.findByTestId('policyDrawer');
   const findScopeCells = () => wrapper.findAllByTestId('policy-scope-cell');
-  const findTooltip = (root) => root.findComponent(GlTooltip);
+  const findPopover = (root) => root.findComponent(GlPopover);
   const findInheritedPolicyCell = (findMethod) => findMethod().at(1);
+  const findInstancePolicyBadge = (cell) => cell.findComponent(GlBadge);
   const findNonInheritedPolicyCell = (findMethod) => findMethod().at(0);
   const findDeleteAction = (root) => root.findAll('button').at(1);
   const findOverloadWarningModal = () => wrapper.findComponent(OverloadWarningModal);
@@ -264,7 +265,7 @@ describe('List component', () => {
       describe('breaking changes icon', () => {
         const expectNoBreakingChangesIcon = () => {
           const icons = findStatusCells().at(0).findAll('svg');
-          expect(icons.length).toBe(1);
+          expect(icons).toHaveLength(1);
           expect(icons.at(0).props('name')).toBe('check-circle-filled');
         };
 
@@ -393,6 +394,27 @@ describe('List component', () => {
           'Inherited from parent-group-name',
         );
       });
+
+      it('does not render the instance badge for non-instance policies', () => {
+        mountWrapper();
+        expect(findInstancePolicyBadge(findSourceCells().at(0)).exists()).toBe(false);
+      });
+
+      it('renders the instance badge for instance policies', () => {
+        mountWrapper({
+          props: {
+            policiesByType: {
+              [POLICY_TYPE_FILTER_OPTIONS.PIPELINE_EXECUTION.value]: [
+                {
+                  ...mockPipelineExecutionPoliciesResponse[0],
+                  csp: true,
+                },
+              ],
+            },
+          },
+        });
+        expect(findInstancePolicyBadge(findSourceCells().at(0)).exists()).toBe(true);
+      });
     });
 
     describe('scope', () => {
@@ -402,6 +424,11 @@ describe('List component', () => {
           mountWrapper({ provide: { namespaceType } });
           expect(findScopeCells()).toHaveLength(4);
           expect(findListComponentScope().exists()).toBe(true);
+          expect(findListComponentScope().props()).toEqual({
+            isInstanceLevel: false,
+            linkedSppItems: [],
+            policyScope: expect.objectContaining({ __typename: 'PolicyScope' }),
+          });
         },
       );
     });
@@ -431,14 +458,14 @@ describe('List component', () => {
           const policyCell = findNonInheritedPolicyCell(findActionCells);
           expect(findDisclosureDropdown(policyCell).exists()).toBe(true);
           expect(findDisclosureDropdown(policyCell).props('disabled')).toBe(false);
-          expect(findTooltip(policyCell).exists()).toBe(false);
+          expect(findPopover(policyCell).exists()).toBe(false);
         });
 
         it('renders inherited policy actions', () => {
           const policyCell = findInheritedPolicyCell(findActionCells);
           expect(findDisclosureDropdown(policyCell).exists()).toBe(true);
           expect(findDisclosureDropdown(policyCell).props('disabled')).toBe(true);
-          expect(findTooltip(policyCell).exists()).toBe(true);
+          expect(findPopover(policyCell).exists()).toBe(true);
         });
 
         it('renders items', () => {
@@ -758,6 +785,80 @@ describe('List component', () => {
       await findPagination().vm.$emit('prev');
 
       expect(wrapper.emitted('prev-page')).toHaveLength(1);
+    });
+  });
+
+  describe('user permissions', () => {
+    describe('user with sufficient permissions', () => {
+      beforeEach(async () => {
+        mountWrapper();
+        await waitForPromises();
+      });
+
+      it('enables policy action dropdown for non-inherited policies', () => {
+        const policyCell = findNonInheritedPolicyCell(findActionCells);
+        expect(findDisclosureDropdown(policyCell).props('disabled')).toBe(false);
+      });
+
+      it('shows inherited policy popover with correct title for inherited policies', () => {
+        const policyCell = findInheritedPolicyCell(findActionCells);
+        const popover = findPopover(policyCell);
+
+        expect(popover.exists()).toBe(true);
+        expect(popover.text()).toContain('Inherited policy');
+      });
+
+      it('does not show permission-related popover content', () => {
+        const policyCell = findInheritedPolicyCell(findActionCells);
+        const popover = findPopover(policyCell);
+
+        expect(popover.text()).not.toContain('You do not have the permission to edit policy');
+        expect(popover.text()).not.toContain('You need the Developer, Maintainer or Owner role');
+      });
+    });
+
+    describe('when user lacks sufficient permissions', () => {
+      beforeEach(async () => {
+        mountWrapper({
+          provide: { disableScanPolicyUpdate: true },
+        });
+
+        await waitForPromises();
+      });
+
+      it('disables policy action dropdown for all policies', () => {
+        const nonInheritedCell = findNonInheritedPolicyCell(findActionCells);
+        const inheritedCell = findInheritedPolicyCell(findActionCells);
+
+        expect(findDisclosureDropdown(nonInheritedCell).props('disabled')).toBe(true);
+        expect(findDisclosureDropdown(inheritedCell).props('disabled')).toBe(true);
+      });
+
+      it('shows permission popover for non-inherited policies', () => {
+        const policyCell = findNonInheritedPolicyCell(findActionCells);
+        const popover = findPopover(policyCell);
+
+        expect(popover.exists()).toBe(true);
+        expect(popover.text()).toContain(
+          'You do not have the permission required to edit policies',
+        );
+        expect(popover.text()).toContain(
+          'You need the Developer, Maintainer, or Owner role in the project or group. You also need one one of these roles in the security policy project.',
+        );
+      });
+
+      it('shows permission popover for inherited policies', () => {
+        const policyCell = findInheritedPolicyCell(findActionCells);
+        const popover = findPopover(policyCell);
+
+        expect(popover.exists()).toBe(true);
+        expect(popover.text()).toContain(
+          'You do not have the permission required to edit policies',
+        );
+        expect(popover.text()).toContain(
+          'You need the Developer, Maintainer, or Owner role in the project or group. You also need one one of these roles in the security policy project.',
+        );
+      });
     });
   });
 });

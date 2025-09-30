@@ -68,14 +68,6 @@ RSpec.describe Security::UnenforceablePolicyRulesPipelineNotificationWorker, fea
 
         it_behaves_like 'does not schedule UnblockPendingMergeRequestViolationsWorker'
       end
-
-      context 'when feature flag "policy_mergability_check" is disabled' do
-        before do
-          stub_feature_flags(policy_mergability_check: false)
-        end
-
-        it_behaves_like 'does not schedule UnblockPendingMergeRequestViolationsWorker'
-      end
     end
 
     context 'when pipeline is manual' do
@@ -113,6 +105,14 @@ RSpec.describe Security::UnenforceablePolicyRulesPipelineNotificationWorker, fea
     context 'when pipeline is still running' do
       before do
         pipeline.update!(status: :running)
+      end
+
+      it_behaves_like 'does not call UnenforceablePolicyRulesNotificationService'
+    end
+
+    context 'when pipeline is a child pipeline' do
+      before do
+        pipeline.update!(source: :parent_pipeline)
       end
 
       it_behaves_like 'does not call UnenforceablePolicyRulesNotificationService'

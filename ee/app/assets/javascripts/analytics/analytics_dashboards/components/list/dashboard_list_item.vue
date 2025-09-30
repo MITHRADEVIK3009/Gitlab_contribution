@@ -1,9 +1,7 @@
 <script>
 import { v4 as uuidv4 } from 'uuid';
-import { GlIcon, GlBadge, GlLink, GlTruncateText, GlDisclosureDropdown } from '@gitlab/ui';
-import { capitalizeFirstCharacter } from '~/lib/utils/text_utility';
+import { GlIcon, GlBadge, GlLink, GlTruncateText, GlExperimentBadge } from '@gitlab/ui';
 import { visitUrl, joinPaths } from '~/lib/utils/url_utility';
-import { __ } from '~/locale';
 
 const TRUNCATE_BUTTON_ID = `desc-truncate-btn-${uuidv4()}`;
 
@@ -12,42 +10,25 @@ export default {
   components: {
     GlIcon,
     GlBadge,
+    GlExperimentBadge,
     GlLink,
     GlTruncateText,
-    GlDisclosureDropdown,
   },
   props: {
     dashboard: {
       type: Object,
       required: true,
     },
-    showUserActions: {
-      type: Boolean,
-      required: true,
-    },
-  },
-  data() {
-    return {
-      dropdownItems: [
-        {
-          name: __('More actions'),
-          items: [
-            {
-              text: __('Clone'),
-              icon: 'duplicate',
-              action: () => this.$emit('clone', this.dashboard.slug),
-            },
-          ],
-        },
-      ],
-    };
   },
   computed: {
     isBuiltInDashboard() {
       return 'userDefined' in this.dashboard && !this.dashboard.userDefined;
     },
-    statusBadge() {
-      return this.dashboard?.status ? capitalizeFirstCharacter(this.dashboard.status) : null;
+    statusBadgeType() {
+      return this.dashboard?.status || null;
+    },
+    hasStatusBadge() {
+      return Boolean(!this.dashboard.userDefined && this.statusBadgeType);
     },
     showErrorsBadge() {
       return this.dashboard?.errors?.length > 0;
@@ -79,7 +60,7 @@ export default {
 
 <template>
   <li
-    class="!gl-flex gl-items-center !gl-px-5 hover:gl-cursor-pointer hover:gl-bg-blue-50"
+    class="!gl-flex gl-items-center !gl-px-5 hover:gl-cursor-pointer hover:gl-bg-feedback-info"
     data-testid="dashboard-list-item"
     @click="routeToDashboard"
   >
@@ -103,9 +84,12 @@ export default {
             :to="dashboard.slug"
             >{{ dashboard.title }}</router-link
           >
-          <gl-badge v-if="statusBadge" data-testid="dashboard-status-badge" class="gl-ml-2">
-            {{ statusBadge }}
-          </gl-badge>
+          <gl-experiment-badge
+            v-if="hasStatusBadge"
+            data-testid="dashboard-status-badge"
+            class="gl-ml-3"
+            :type="statusBadgeType"
+          />
           <gl-badge
             v-if="showErrorsBadge"
             data-testid="dashboard-errors-badge"
@@ -128,30 +112,12 @@ export default {
         <div>
           <gl-badge
             v-if="isBuiltInDashboard"
-            variant="muted"
+            variant="neutral"
             icon="tanuki-verified"
             data-testid="dashboard-by-gitlab"
             >{{ s__('Analytics|Created by GitLab') }}</gl-badge
           >
         </div>
-        <gl-disclosure-dropdown
-          v-if="showUserActions"
-          ref="dropdown"
-          data-testid="dashboard-actions-dropdown"
-          icon="ellipsis_v"
-          :toggle-text="__('More actions')"
-          text-sr-only
-          :items="dropdownItems"
-          category="tertiary"
-          no-caret
-        >
-          <template #list-item="{ item }">
-            <span class="gl-flex gl-items-center gl-gap-3">
-              <gl-icon :name="item.icon" variant="subtle" />
-              {{ item.text }}
-            </span>
-          </template>
-        </gl-disclosure-dropdown>
       </div>
     </div>
   </li>

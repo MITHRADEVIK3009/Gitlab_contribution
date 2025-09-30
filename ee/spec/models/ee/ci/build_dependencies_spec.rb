@@ -6,7 +6,7 @@ RSpec.describe Ci::BuildDependencies do
   let_it_be(:user) { create(:user) }
   let_it_be(:project, refind: true) { create(:project, :repository) }
 
-  let(:dependencies) {}
+  let(:dependencies) { [] }
 
   let(:pipeline) do
     create(:ci_pipeline,
@@ -102,8 +102,9 @@ RSpec.describe Ci::BuildDependencies do
 
       context 'with dependency names from environment variables' do
         before do
-          job.yaml_variables.push(key: 'DEPENDENCY_NAME', value: 'dependency', public: true)
-          job.save!
+          allow(job).to receive(:yaml_variables).and_return(
+            job.yaml_variables + [{ key: 'DEPENDENCY_NAME', value: 'dependency', public: true }]
+          )
         end
 
         let(:dependencies) do
@@ -248,15 +249,6 @@ RSpec.describe Ci::BuildDependencies do
 
       let(:build_stage) { create(:ci_stage, pipeline: pipeline2, name: 'build') }
 
-      before do
-        cross_dependencies_limit.next.times do |index|
-          create(:ci_build, :success,
-            pipeline: pipeline2, name: "dependency-#{index}",
-            stage_idx: 1, ci_stage: build_stage, user: user
-          )
-        end
-      end
-
       let(:dependencies) do
         Array.new(cross_dependencies_limit.next) do |index|
           {
@@ -265,6 +257,15 @@ RSpec.describe Ci::BuildDependencies do
             ref: pipeline2.ref,
             artifacts: true
           }
+        end
+      end
+
+      before do
+        cross_dependencies_limit.next.times do |index|
+          create(:ci_build, :success,
+            pipeline: pipeline2, name: "dependency-#{index}",
+            stage_idx: 1, ci_stage: build_stage, user: user
+          )
         end
       end
 
@@ -339,15 +340,66 @@ RSpec.describe Ci::BuildDependencies do
       end
 
       before do
-        job.yaml_variables.push(key: 'UPSTREAM_PIPELINE_ID', value: upstream_pipeline.id.to_s, public: true)
-        job.yaml_variables.push(key: 'UPSTREAM_JOB', value: upstream_pipeline_dependency.name, public: true)
-        job.save!
+        allow(job).to receive(:yaml_variables).and_return(
+          job.yaml_variables +
+          [{ key: 'UPSTREAM_PIPELINE_ID', value: upstream_pipeline.id.to_s, public: true }] +
+          [{ key: 'UPSTREAM_JOB', value: upstream_pipeline_dependency.name, public: true }]
+        )
 
         other_project.add_developer(user)
       end
 
       it 'returns both dependencies' do
         is_expected.to contain_exactly(cross_project_dependency, upstream_pipeline_dependency)
+      end
+    end
+  end
+
+  describe '#invalid' do
+    let(:build_dependencies) { described_class.new(job) }
+
+    subject { build_dependencies.invalid }
+
+    context 'with invalid cross-project dependencies' do
+      let(:other_project) { create(:project, :repository) }
+      let(:deploy_stage) { create(:ci_stage, pipeline: other_project_pipeline, name: 'deploy') }
+
+      let(:other_project_pipeline) do
+        create(:ci_pipeline,
+          project: other_project,
+          sha: other_project.commit.id,
+          ref: other_project.default_branch,
+          status: 'success',
+          user: user)
+      end
+
+      let!(:invalid_cross_project_job) do
+        create(:ci_build, :success, :expired,
+          pipeline: other_project_pipeline,
+          name: 'invalid_deploy',
+          stage_idx: 1,
+          ci_stage: deploy_stage,
+          user: user)
+      end
+
+      let(:dependencies) do
+        [
+          {
+            project: other_project.full_path,
+            job: 'invalid_deploy',
+            ref: other_project_pipeline.ref,
+            artifacts: true
+          }
+        ]
+      end
+
+      before do
+        other_project.add_developer(user)
+        other_project_pipeline.unlocked!
+      end
+
+      it 'returns invalid cross-project dependencies' do
+        is_expected.to include(invalid_cross_project_job)
       end
     end
   end

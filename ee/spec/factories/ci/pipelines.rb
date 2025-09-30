@@ -5,7 +5,7 @@ FactoryBot.define do
     %i[api_fuzzing browser_performance codequality container_scanning cluster_image_scanning
       coverage_fuzzing dast dependency_list dependency_scanning license_scanning
       load_performance sast secret_detection repository_xray].each do |report_type|
-      trait "with_#{report_type}_report".to_sym do
+      trait :"with_#{report_type}_report" do
         status { :success }
 
         after(:build) do |pipeline, evaluator|
@@ -68,6 +68,22 @@ FactoryBot.define do
 
       after(:build) do |pipeline, evaluator|
         pipeline.builds << build(:ee_ci_build, :sast_feature_branch, pipeline: pipeline, project: pipeline.project)
+      end
+    end
+
+    trait :advanced_sast do
+      status { :success }
+
+      after(:build) do |pipeline, evaluator|
+        pipeline.builds << build(:ee_ci_build, :advanced_sast, pipeline: pipeline, project: pipeline.project)
+      end
+    end
+
+    trait :sast_differential_scan do
+      status { :success }
+
+      after(:build) do |pipeline, evaluator|
+        pipeline.builds << build(:ee_ci_build, :sast_differential_scan, pipeline: pipeline, project: pipeline.project)
       end
     end
 

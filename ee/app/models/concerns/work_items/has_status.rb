@@ -8,31 +8,56 @@ module WorkItems
       has_one :current_status, class_name: 'WorkItems::Statuses::CurrentStatus',
         foreign_key: 'work_item_id', inverse_of: :work_item
 
-      scope :with_status, ->(status) {
+      scope :with_status, ->(status, mapping = nil) {
         relation = left_joins(:current_status)
 
         if status.is_a?(::WorkItems::Statuses::SystemDefined::Status)
           relation = with_system_defined_status(status)
         else
-          relation = relation.where(work_item_current_statuses: { custom_status_id: status.id })
+          matching_condition = { work_item_current_statuses: { custom_status_id: status.id } }
+
+          if mapping.present?
+            matching_condition[:work_item_type_id] = mapping.work_item_type_id
+
+            if mapping.time_constrained?
+              matching_condition[:work_item_current_statuses][:updated_at] = mapping.time_range
+            end
+          end
+
+          relation = relation
+            .where.not(work_item_current_statuses: { custom_status_id: nil })
+            .where(matching_condition)
 
           if status.converted_from_system_defined_status_identifier.present?
             system_defined_status = WorkItems::Statuses::SystemDefined::Status.find(
               status.converted_from_system_defined_status_identifier
             )
 
-            relation = relation.or(with_system_defined_status(system_defined_status))
+            relation = relation.or(with_system_defined_status(system_defined_status, mapping))
           end
         end
 
         relation
       }
 
-      scope :with_system_defined_status, ->(status) {
+      scope :with_system_defined_status, ->(status, mapping = nil) {
         next none unless status.is_a?(::WorkItems::Statuses::SystemDefined::Status)
 
+        matching_condition = { work_item_current_statuses: { system_defined_status_id: status.id } }
+
+        if mapping.present?
+          matching_condition[:work_item_type_id] = mapping.work_item_type_id
+          matching_condition[:work_item_current_statuses][:updated_at] = mapping.time_range if mapping.time_constrained?
+        end
+
         relation = left_joins(:current_status)
-                     .where(work_item_current_statuses: { system_defined_status_id: status.id })
+                    .where.not(work_item_current_statuses: { system_defined_status_id: nil })
+                    .where(matching_condition)
+
+        # Right now the mapping doesn't know whether the old_status was a default
+        # status, so we skip the default matching logic.
+        # See https://gitlab.com/gitlab-org/gitlab/-/issues/572551
+        return relation if mapping.present?
 
         lifecycle = WorkItems::Statuses::SystemDefined::Lifecycle.all.first
 
@@ -54,24 +79,87 @@ module WorkItems
 
       scope :without_current_status, -> { left_joins(:current_status).where(work_item_current_statuses: { id: nil }) }
 
-      def status_with_fallback
-        if current_status.nil?
-          lifecycle = work_item_type.system_defined_lifecycle
+      scope :not_in_statuses, ->(statuses) {
+        return all if statuses.blank?
 
-          return unless lifecycle
-
-          default_status = if open?
-                             lifecycle.default_open_status
-                           elsif duplicated?
-                             lifecycle.default_duplicate_status
-                           else
-                             lifecycle.default_closed_status
-                           end
-
-          build_current_status(system_defined_status: default_status)
+        items_to_exclude = statuses.reduce(unscoped.none) do |relation, status|
+          relation.or(with_status(status))
         end
 
-        current_status.status
+        merge(items_to_exclude.invert_where)
+      }
+
+      scope :with_status_joins, -> {
+        converted_statuses_join = <<-SQL.squish
+          LEFT JOIN namespaces ON namespaces.id = #{table_name}.namespace_id
+          LEFT JOIN work_item_custom_statuses converted_statuses ON
+            converted_statuses.converted_from_system_defined_status_identifier =
+              work_item_current_statuses.system_defined_status_id
+            AND converted_statuses.namespace_id = namespaces.traversal_ids[1]
+        SQL
+
+        left_joins(current_status: :custom_status).joins(converted_statuses_join)
+      }
+
+      scope :order_status_asc, -> {
+        with_status_joins.order(Arel.sql("#{generate_status_order_sql} ASC NULLS LAST, id DESC"))
+      }
+
+      scope :order_status_desc, -> {
+        with_status_joins.order(Arel.sql("#{generate_status_order_sql} DESC NULLS FIRST, id DESC"))
+      }
+
+      def self.generate_status_order_sql
+        system_defined_sort_orders = WorkItems::Statuses::SystemDefined::Status.sort_order_by_id
+        system_defined_status_cases = system_defined_sort_orders.map do |id, category|
+          "WHEN #{id} THEN #{category}"
+        end.join(' ')
+
+        lifecycle = WorkItems::Statuses::SystemDefined::Lifecycle.all.first
+        default_open_status = lifecycle.default_open_status
+        default_duplicate_status = lifecycle.default_duplicate_status
+        default_closed_status = lifecycle.default_closed_status
+
+        default_open_sort_order = system_defined_sort_orders[default_open_status.id]
+        default_duplicate_sort_order = system_defined_sort_orders[default_duplicate_status.id]
+        default_closed_sort_order = system_defined_sort_orders[default_closed_status.id]
+
+        opened_state_value = Issue.available_states[:opened]
+        closed_state_value = Issue.available_states[:closed]
+
+        <<-SQL.squish
+          CASE
+            WHEN work_item_current_statuses.custom_status_id IS NOT NULL THEN
+              work_item_custom_statuses.category
+            WHEN work_item_current_statuses.system_defined_status_id IS NOT NULL THEN
+              COALESCE(
+                converted_statuses.category,
+                CASE work_item_current_statuses.system_defined_status_id #{system_defined_status_cases} END
+              )
+            ELSE
+              CASE
+                WHEN #{table_name}.state_id = #{opened_state_value} THEN #{default_open_sort_order}
+                WHEN #{table_name}.state_id = #{closed_state_value} AND #{table_name}.duplicated_to_id IS NOT NULL
+                  THEN #{default_duplicate_sort_order}
+                WHEN #{table_name}.state_id = #{closed_state_value} AND #{table_name}.duplicated_to_id IS NULL
+                  THEN #{default_closed_sort_order}
+                ELSE #{default_open_sort_order}
+              END
+          END
+        SQL
+      end
+
+      def status_with_fallback
+        current_status_with_fallback&.status
+      end
+
+      def current_status_with_fallback
+        return current_status if current_status.present?
+
+        lifecycle = work_item_type.system_defined_lifecycle
+        return unless lifecycle
+
+        build_current_status(system_defined_status: lifecycle.default_status_for_work_item(self))
       end
     end
   end

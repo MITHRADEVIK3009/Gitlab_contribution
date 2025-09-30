@@ -75,6 +75,7 @@ export default {
       label: s__('WikiPage|Title'),
       placeholder: s__('WikiPage|Page title'),
       templatePlaceholder: s__('WikiPage|Template title'),
+      newPagePlaceholder: s__('WikiPage|{Give this page a title}'),
       helpText: {
         existingPage: s__(
           'WikiPage|Tip: You can move this page by adding the path to the beginning of the title.',
@@ -160,6 +161,7 @@ export default {
       isContentEditorActive: false,
       switchEditingControlDisabled: false,
       isFormDirty: getIsFormDirty(this.pageInfo),
+      isTitleValid: null,
       formFieldProps: {
         placeholder: this.$options.i18n.content.placeholder,
         'aria-label': this.$options.i18n.content.label,
@@ -167,6 +169,10 @@ export default {
         class: 'note-textarea',
       },
       generatePathFromTitle: !this.pageInfo.persisted,
+      placeholderActive: false,
+      placeholderText: this.$options.i18n.title.newPagePlaceholder,
+      parentPath: '',
+      initialTitleValue: '',
     };
   },
   computed: {
@@ -272,8 +278,9 @@ export default {
     },
   },
   mounted() {
-    if (!this.commitMessage) this.updateCommitMessage();
+    this.initializeTitlePlaceholder();
 
+    if (!this.commitMessage) this.updateCommitMessage();
     window.addEventListener('beforeunload', this.onPageUnload);
   },
   destroyed() {
@@ -284,6 +291,12 @@ export default {
       this.isFormDirty = false;
 
       e.preventDefault();
+
+      this.validateTitle();
+
+      if (!this.isTitleValid) {
+        return;
+      }
 
       this.trackFormSubmit();
       this.trackWikiFormat();
@@ -393,6 +406,82 @@ export default {
         this.$emit('is-editing', false);
       }
     },
+    isPrintableKey(event) {
+      // More robust check for printable characters
+      // Excludes control keys, function keys, etc.
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        return false;
+      }
+
+      // Check if it's a single printable character
+      // This includes letters, numbers, symbols, space, etc.
+      const { key } = event;
+      return key.length === 1;
+    },
+    async initializeTitlePlaceholder() {
+      if (!this.pageInfo.persisted) {
+        this.initialTitleValue = this.pageTitle;
+
+        if (this.initialTitleValue.endsWith('{new_page_title}')) {
+          // Extract parent path by removing the placeholder
+          this.parentPath = this.initialTitleValue.replace(/\{new_page_title\}$/, '');
+
+          // Set the title with placeholder text
+          this.pageTitle = `${this.parentPath}${this.placeholderText}`;
+          this.placeholderActive = true;
+
+          // Position cursor after parent path on next tick
+          await this.$nextTick();
+          this.positionCursorAfterParentPath();
+        }
+      }
+    },
+
+    positionCursorAfterParentPath() {
+      const input = this.$refs.titleInput?.$el || this.$refs.titleInput;
+      if (input) {
+        const cursorPosition = this.parentPath.length;
+        input.setSelectionRange(cursorPosition, cursorPosition);
+        input.focus();
+      }
+    },
+
+    handleTitleInput(event) {
+      const newValue = event.target ? event.target.value : event;
+
+      if (this.placeholderActive) {
+        // Check if user has modified the placeholder area
+        if (!newValue.includes(this.placeholderText)) {
+          this.placeholderActive = false;
+        }
+      }
+
+      this.pageTitle = newValue;
+    },
+
+    async handleTitleKeydown(event) {
+      if (this.placeholderActive && this.isPrintableKey(event)) {
+        // Clear the placeholder
+        this.placeholderActive = false;
+        this.pageTitle = this.parentPath;
+
+        // Position cursor at the end
+        await this.$nextTick();
+        const input = this.$refs.titleInput?.$el || this.$refs.titleInput;
+        if (input) {
+          input.setSelectionRange(this.parentPath.length, this.parentPath.length);
+        }
+      }
+    },
+
+    handleTitleFocus() {
+      if (this.placeholderActive) {
+        this.positionCursorAfterParentPath();
+      }
+    },
+    validateTitle() {
+      this.isTitleValid = Boolean(this.pageTitle.trim().length > 0);
+    },
   },
 };
 </script>
@@ -419,14 +508,16 @@ export default {
     />
 
     <div class="row">
-      <div class="col-12">
+      <div class="gl-col-12">
         <gl-form-group
           :label="$options.i18n.title.label"
           label-for="wiki_title"
           :class="{ 'gl-hidden': isCustomSidebar }"
+          :invalid-feedback="__('A title is required')"
         >
           <gl-form-input
             id="wiki_title"
+            ref="titleInput"
             v-model="pageTitle"
             type="text"
             class="form-control"
@@ -434,11 +525,16 @@ export default {
             :required="true"
             :autofocus="!pageInfo.persisted"
             :placeholder="titlePlaceholder"
+            :state="isTitleValid"
+            @input="handleTitleInput"
+            @keydown="handleTitleKeydown"
+            @focus="handleTitleFocus"
+            @blur="validateTitle"
           />
         </gl-form-group>
       </div>
 
-      <div class="col-12">
+      <div class="gl-col-12">
         <gl-form-group :label="$options.i18n.path.label" label-for="wiki_path">
           <gl-form-input
             id="wiki_path"
@@ -459,7 +555,7 @@ export default {
     </div>
 
     <div class="row">
-      <div class="col-sm-6">
+      <div class="gl-col-sm-6">
         <gl-form-group :label="$options.i18n.format.label" label-for="wiki_format">
           <gl-form-select
             id="wiki_format"
@@ -474,7 +570,7 @@ export default {
           </gl-form-select>
         </gl-form-group>
       </div>
-      <div v-if="!isTemplate" class="col-sm-6">
+      <div v-if="!isTemplate" class="gl-col-sm-6">
         <gl-form-group :label="$options.i18n.template.label" label-for="wiki_template">
           <wiki-template :format="format" :templates="templates" @input="setTemplate" />
         </gl-form-group>
@@ -482,7 +578,7 @@ export default {
     </div>
 
     <div class="row">
-      <div class="col-sm-12 row-sm-5">
+      <div class="gl-col-sm-12 row-sm-5">
         <gl-form-group :label="$options.i18n.content.label" label-for="wiki_content">
           <markdown-editor
             ref="markdownEditor"
@@ -531,7 +627,7 @@ export default {
     </div>
 
     <div class="row">
-      <div class="col-sm-12 row-sm-5">
+      <div class="gl-col-sm-12 row-sm-5">
         <gl-form-group :label="$options.i18n.commitMessage.label" label-for="wiki_message">
           <gl-form-input
             id="wiki_message"

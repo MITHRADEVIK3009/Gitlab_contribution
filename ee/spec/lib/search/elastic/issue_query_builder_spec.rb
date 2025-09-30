@@ -4,18 +4,22 @@ require 'spec_helper'
 
 RSpec.describe ::Search::Elastic::IssueQueryBuilder, :elastic_helpers, feature_category: :global_search do
   let_it_be(:user) { create(:user) }
+  let_it_be(:project) { create(:project, developers: user) }
+
   let(:base_options) do
     {
       current_user: user,
       search_level: 'global',
       project_ids: project_ids,
       group_ids: [],
-      public_and_internal_projects: false
+      public_and_internal_projects: false,
+      min_access_level_non_confidential: ::Gitlab::Access::GUEST,
+      min_access_level_confidential: ::Gitlab::Access::PLANNER
     }
   end
 
   let(:query) { 'foo' }
-  let(:project_ids) { [] }
+  let(:project_ids) { [project.id] }
   let(:options) { base_options }
 
   subject(:build) { described_class.build(query: query, options: options) }
@@ -26,11 +30,11 @@ RSpec.describe ::Search::Elastic::IssueQueryBuilder, :elastic_helpers, feature_c
       issue:multi_match_phrase:search_terms
       filters:not_hidden
       filters:non_archived
-      filters:non_confidential
-      filters:confidential
-      filters:confidential:as_author
-      filters:confidential:as_assignee
-      filters:confidential:project:membership:id
+      filters:confidentiality:projects:non_confidential
+      filters:confidentiality:projects:confidential
+      filters:confidentiality:projects:confidential:as_author
+      filters:confidentiality:projects:confidential:as_assignee
+      filters:confidentiality:projects:project:member
     ])
   end
 
@@ -65,21 +69,6 @@ RSpec.describe ::Search::Elastic::IssueQueryBuilder, :elastic_helpers, feature_c
             ])
         end
       end
-
-      context 'when search_uses_match_queries is false' do
-        before do
-          stub_feature_flags(search_uses_match_queries: false)
-        end
-
-        it 'returns the expected query' do
-          assert_names_in_query(build,
-            with: %w[issue:match:search_terms],
-            without: %w[
-              issue:multi_match:and:search_terms
-              issue:multi_match_phrase:search_terms
-            ])
-        end
-      end
     end
   end
 
@@ -92,7 +81,10 @@ RSpec.describe ::Search::Elastic::IssueQueryBuilder, :elastic_helpers, feature_c
     it_behaves_like 'a query filtered by archived'
     it_behaves_like 'a query filtered by hidden'
     it_behaves_like 'a query filtered by state'
-    it_behaves_like 'a query filtered by confidentiality'
+    it_behaves_like 'a query filtered by confidentiality' do
+      let(:query_name_project_membership) { 'filters:confidentiality:projects:project:member' }
+    end
+
     it_behaves_like 'a query filtered by labels'
 
     describe 'authorization' do

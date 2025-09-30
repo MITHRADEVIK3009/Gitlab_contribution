@@ -3,14 +3,16 @@ import {
   GlBadge,
   GlButton,
   GlIcon,
+  GlLoadingIcon,
   GlModal,
   GlSprintf,
-  GlTableLite,
+  GlTable,
   GlTooltipDirective,
 } from '@gitlab/ui';
-import { __, sprintf, s__ } from '~/locale';
+import { __ } from '~/locale';
 import TimeAgoTooltip from '~/vue_shared/components/time_ago_tooltip.vue';
 import glAbilitiesMixin from '~/vue_shared/mixins/gl_abilities_mixin';
+import { numberToHumanSize } from '~/lib/utils/number_utils';
 
 export default {
   name: 'MavenUpstreamDetails',
@@ -18,9 +20,10 @@ export default {
     GlBadge,
     GlButton,
     GlIcon,
+    GlLoadingIcon,
     GlModal,
     GlSprintf,
-    GlTableLite,
+    GlTable,
     TimeAgoTooltip,
   },
   directives: {
@@ -31,6 +34,11 @@ export default {
     cacheEntries: {
       type: Array,
       required: true,
+    },
+    loading: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   data() {
@@ -54,9 +62,7 @@ export default {
       this.cacheEntryToBeDeleted = null;
     },
     formatSize(size) {
-      return sprintf(s__('VirtualRegistry|%{size} KB'), {
-        size,
-      });
+      return numberToHumanSize(size);
     },
   },
   fields: [
@@ -94,12 +100,24 @@ export default {
 
 <template>
   <div>
-    <gl-table-lite
+    <gl-table
       :fields="$options.fields"
       :items="cacheEntries"
       stacked="sm"
       :tbody-tr-attr="{ 'data-testid': 'cache-entry-row' }"
+      :busy="loading"
+      show-empty
     >
+      <template #table-busy>
+        <gl-loading-icon size="lg" class="gl-mt-5" />
+      </template>
+
+      <template #empty>
+        <p class="gl-mb-0 gl-text-center gl-text-subtle">
+          {{ s__('VirtualRegistry|No artifacts to display.') }}
+        </p>
+      </template>
+
       <template #cell(relative_path)="{ item }">
         <div class="gl-mb-3">
           <gl-icon name="doc-text" />
@@ -127,7 +145,7 @@ export default {
             data-testid="delete-cache-entry-btn"
             @click="handleDelete(item)"
           />
-          <div class="gl-text-sm gl-text-subtle">
+          <div class="gl-text-right gl-text-sm gl-text-subtle">
             <gl-sprintf :message="s__('VirtualRegistry|last checked %{date}')">
               <template #date>
                 <time-ago-tooltip :time="item.upstream_checked_at" />
@@ -136,7 +154,7 @@ export default {
           </div>
         </div>
       </template>
-    </gl-table-lite>
+    </gl-table>
     <gl-modal
       v-model="showDeleteModal"
       modal-id="delete-cache-entry-modal"
@@ -145,7 +163,7 @@ export default {
       :action-cancel="$options.modal.cancelAction"
       :title="s__('VirtualRegistry|Delete Maven upstream cache entry?')"
       @primary="$emit('delete', { id: cacheEntryToBeDeleted.id })"
-      @cancel="hideModal"
+      @canceled="hideModal"
     >
       <gl-sprintf
         v-if="cacheEntryToBeDeleted"

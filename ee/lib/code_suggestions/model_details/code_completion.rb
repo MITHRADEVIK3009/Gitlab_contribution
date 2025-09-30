@@ -3,10 +3,15 @@
 module CodeSuggestions
   module ModelDetails
     class CodeCompletion < Base
+      include ::Ai::ModelSelection::Concerns::GitlabDefaultModelParams
+
       FEATURE_SETTING_NAME = 'code_completions'
 
       def initialize(current_user:, root_namespace: nil)
-        super(current_user: current_user, feature_setting_name: FEATURE_SETTING_NAME, root_namespace: root_namespace)
+        super(
+          current_user: current_user, feature_setting_name: FEATURE_SETTING_NAME,
+          unit_primitive_name: :complete_code, root_namespace: root_namespace
+        )
       end
 
       # Returns model details for using direct connection in the IDE.
@@ -22,6 +27,12 @@ module CodeSuggestions
         # if self-hosted, the model details are provided by the client
         return {} if self_hosted?
 
+        if Feature.enabled?(:instance_level_model_selection, :instance)
+          return params_from_feature_setting(feature_setting) unless Gitlab.org_or_com? || default? # rubocop: disable Gitlab/AvoidGitlabInstanceChecks -- This is already used in this class
+        elsif vendored?
+          return params_as_if_gitlab_default_model(FEATURE_SETTING_NAME)
+        end
+
         return vertex_codestral_2501_model_details if code_completion_opt_out_fireworks?
 
         fireworks_codestral_2501_model_details
@@ -31,7 +42,7 @@ module CodeSuggestions
         return if self_hosted?
 
         if user_group_with_claude_code_completion.present?
-          return CodeSuggestions::Prompts::CodeCompletion::Anthropic::ClaudeHaiku
+          return CodeSuggestions::Prompts::CodeCompletion::Anthropic::ClaudeSonnet
         end
 
         return CodeSuggestions::Prompts::CodeCompletion::VertexCodestral if code_completion_opt_out_fireworks?
@@ -73,6 +84,13 @@ module CodeSuggestions
         {
           model_provider: CodeSuggestions::Prompts::CodeCompletion::VertexCodestral::MODEL_PROVIDER,
           model_name: CodeSuggestions::Prompts::CodeCompletion::VertexCodestral::MODEL_NAME
+        }
+      end
+
+      def params_from_feature_setting(feature_setting)
+        {
+          model_provider: "gitlab",
+          model_name: feature_setting.offered_model_ref.to_s
         }
       end
 

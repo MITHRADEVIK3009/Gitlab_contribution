@@ -2,7 +2,7 @@
 
 require 'spec_helper'
 
-RSpec.describe EE::Groups::SettingsHelper do
+RSpec.describe EE::Groups::SettingsHelper, feature_category: :groups_and_projects do
   let(:namespace_settings) do
     build(:namespace_settings, unique_project_download_limit: 1,
       unique_project_download_limit_interval_in_seconds: 2,
@@ -79,20 +79,17 @@ RSpec.describe EE::Groups::SettingsHelper do
 
     before do
       allow(helper).to receive(:show_early_access_program_banner?).and_return(true)
-
-      allow(GitlabSubscriptions::Trials::DuoProOrDuoEnterprise)
-        .to receive(:any_add_on_purchase)
-        .with(root_ancestor)
-        .and_return(add_on_purchase)
-
       allow(current_user).to receive(:can?).with(:admin_duo_workflow, group).and_return(true)
+      stub_saas_features(gitlab_com_subscriptions: true)
     end
 
     it 'returns the expected data' do
       is_expected.to eq(
         {
-          cascading_settings_data: "{\"locked_by_application_setting\":false,\"locked_by_ancestor\":false}",
+          duo_availability_cascading_settings: "{\"locked_by_application_setting\":false,\"locked_by_ancestor\":false}",
           duo_availability: group.namespace_settings.duo_availability.to_s,
+          duo_remote_flows_cascading_settings: "{\"locked_by_application_setting\":false,\"locked_by_ancestor\":false}",
+          duo_remote_flows_availability: group.namespace_settings.duo_remote_flows_availability.to_s,
           duo_core_features_enabled: group.namespace_settings.duo_core_features_enabled.to_s,
           are_duo_settings_locked: group.namespace_settings.duo_features_enabled_locked?.to_s,
           experiment_features_enabled: group.namespace_settings.experiment_features_enabled.to_s,
@@ -102,56 +99,36 @@ RSpec.describe EE::Groups::SettingsHelper do
           show_early_access_banner: "true",
           early_access_path: group_early_access_opt_in_path(group),
           update_id: group.id,
-          duo_pro_or_duo_enterprise_tier: nil,
-          should_show_duo_availability: "false",
           duo_workflow_available: "true",
-          duo_workflow_mcp_enabled: "true"
+          duo_workflow_mcp_enabled: "true",
+          is_saas: 'true'
         }
       )
     end
 
-    context 'when duo_workflow_mcp_enabled is disabled' do
+    context 'with a group that is not a root namespace' do
       before do
-        stub_feature_flags(duo_workflow_mcp_support: false)
+        allow(group).to receive(:root?).and_return(false)
+        group.ai_settings = build(:namespace_ai_settings, duo_workflow_mcp_enabled: false)
       end
 
-      it 'return duo_workflow_available as false' do
+      it 'returns the expected data' do
         is_expected.to include(
-          duo_workflow_available: "false",
-          duo_workflow_mcp_enabled: "true"
+          {
+            duo_workflow_available: "false",
+            duo_workflow_mcp_enabled: "false"
+          }
         )
       end
     end
 
-    context 'with Duo Pro' do
-      let(:add_on_purchase) { build(:gitlab_subscription_add_on_purchase, :duo_pro, :active) }
-
-      it 'returns Duo Pro' do
-        is_expected.to include(duo_pro_or_duo_enterprise_tier: 'CODE_SUGGESTIONS', should_show_duo_availability: 'true')
-      end
-    end
-
-    context 'with Duo Enterprise' do
-      let(:add_on_purchase) { build(:gitlab_subscription_add_on_purchase, :duo_enterprise, :active) }
-
-      it 'returns Duo Enterprise' do
-        is_expected.to include(duo_pro_or_duo_enterprise_tier: 'DUO_ENTERPRISE', should_show_duo_availability: 'true')
-      end
-    end
-
-    context 'with sub-group' do
-      # rubocop:disable RSpec/FactoryBot/AvoidCreate -- Need persisted objects
-      let(:root_ancestor) { create(:group) }
-      let(:sub_group) { create(:group, parent: root_ancestor) }
-      # rubocop:enable RSpec/FactoryBot/AvoidCreate
-      let(:group) { build(:group, parent: sub_group, namespace_settings: namespace_settings) }
-
-      let(:add_on_purchase) do
-        build(:gitlab_subscription_add_on_purchase, :duo_enterprise, :active, namespace: root_ancestor)
+    context 'with GitLab.com' do
+      before do
+        stub_saas_features(gitlab_com_subscriptions: false)
       end
 
-      it 'returns add-on purchase from root ancestor' do
-        is_expected.to include(duo_pro_or_duo_enterprise_tier: 'DUO_ENTERPRISE', should_show_duo_availability: 'true')
+      it 'return is_saas as true' do
+        is_expected.to include(is_saas: 'false')
       end
     end
   end
@@ -169,7 +146,7 @@ RSpec.describe EE::Groups::SettingsHelper do
           group_id: group.id.to_s,
           init_availability: group.namespace_settings.duo_availability.to_s,
           init_auto_review_enabled: true,
-          cascading_settings_data: { locked_by_application_setting: false, locked_by_ancestor: false },
+          duo_availability_cascading_settings: { locked_by_application_setting: false, locked_by_ancestor: false },
           are_duo_settings_locked: group.namespace_settings.duo_features_enabled_locked?
         }
       )
@@ -186,34 +163,33 @@ RSpec.describe EE::Groups::SettingsHelper do
           initAvailability: "default_on",
           initAutoReviewEnabled: false,
           areDuoSettingsLocked: false,
-          cascadingSettingsData: { lockedByApplicationSetting: false, lockedByAncestor: false }
+          duoAvailabilityCascadingSettings: { lockedByApplicationSetting: false, lockedByAncestor: false }
         }.to_json
       )
     end
   end
 
   describe 'show_group_ai_settings_general?' do
-    context 'when group has trial or add on' do
-      before do
-        allow(GitlabSubscriptions::Trials::DuoProOrDuoEnterprise).to receive(:any_add_on_purchased_or_trial?)
-        allow(GitlabSubscriptions::Trials::DuoProOrDuoEnterprise).to receive(:any_add_on_purchased_or_trial?)
-          .with(group).and_return(true)
-      end
+    let(:duo_settings_available?) { true }
 
-      it 'returns true' do
-        expect(helper.show_group_ai_settings_general?).to be(true)
-      end
+    # rubocop:disable RSpec/FactoryBot/AvoidCreate -- Need persisted objects
+    let(:root_ancestor) { create(:group) }
+    let(:group) { create(:group, parent: root_ancestor) }
+    # rubocop:enable RSpec/FactoryBot/AvoidCreate
+
+    before do
+      allow(GitlabSubscriptions::Duo)
+        .to receive(:duo_settings_available?)
+        .with(root_ancestor)
+        .and_return(duo_settings_available?)
     end
 
-    context 'when group has no trial or add on' do
-      before do
-        allow(GitlabSubscriptions::Trials::DuoProOrDuoEnterprise).to receive(:any_add_on_purchased_or_trial?)
-          .with(group).and_return(false)
-      end
+    it { expect(helper).to be_show_group_ai_settings_general }
 
-      it 'returns false' do
-        expect(helper.show_group_ai_settings_general?).to be(false)
-      end
+    context 'when group has no trial or add-on' do
+      let(:duo_settings_available?) { false }
+
+      it { expect(helper).not_to be_show_group_ai_settings_general }
     end
   end
 

@@ -8,8 +8,12 @@ module EE
       prepended do
         mount ::EE::API::GroupBoards
 
+        mount ::API::AdminMemberRoles
+        mount ::API::Admin::Ai::ActiveContext
         mount ::API::Admin::Search::Zoekt
         mount ::API::Admin::Search::Migrations
+        mount ::API::Admin::Security::CompliancePolicySettings
+        mount ::API::Admin::DataManagement
         mount ::API::AuditEvents
         mount ::API::Clusters::AgentUrlConfigurations
         mount ::API::ProjectApprovalRules
@@ -35,6 +39,7 @@ module EE
         mount ::API::License
         mount ::API::ProjectMirror
         mount ::API::ProjectPushRule
+        mount ::API::RemoteDevelopment::API
         mount ::API::GroupPushRule
         mount ::API::MergeTrains
         mount ::API::MemberRoles
@@ -75,11 +80,16 @@ module EE
         mount ::API::Ai::Llm::GitCommand
         mount ::API::Ai::DuoWorkflows::Workflows
         mount ::API::Ai::DuoWorkflows::WorkflowsInternal
+        mount ::API::Ai::DuoWorkflows::CodeReview
+        mount ::API::Ai::ThirdPartyAgents
         mount ::API::CodeSuggestions
         mount ::API::Chat
         mount ::API::DuoCodeReview
         mount ::API::SecurityScans
         mount ::API::ComplianceExternalControls
+        mount ::API::Security::VulnerabilityScanning::SbomScans
+        mount ::API::VirtualRegistries::Container::Registries
+        mount ::API::VirtualRegistries::Container::Upstreams
         mount ::API::VirtualRegistries::Packages::Maven::Registries
         mount ::API::VirtualRegistries::Packages::Maven::Upstreams
         mount ::API::VirtualRegistries::Packages::Maven::RegistryUpstreams
@@ -88,7 +98,6 @@ module EE
 
         mount ::API::Internal::AppSec::Dast::SiteValidations
         mount ::API::Internal::Search::Zoekt
-        mount ::API::Internal::SuggestedReviewers
         mount ::API::Internal::Ai::XRay::Scan
         mount ::API::Internal::Observability
 

@@ -5,19 +5,17 @@ module Analytics
     def analytics_dashboards_list_app_data(namespace)
       is_project = project?(namespace)
       is_group = group?(namespace)
-      can_read_product_analytics = can?(current_user, :read_product_analytics, namespace)
-      ai_generate_cube_query_enabled = is_project && can?(current_user, :generate_cube_query, namespace)
+      can_read_customizable_dashboards = can?(current_user, :read_customizable_dashboards, namespace)
 
       {
         namespace_id: namespace.id,
         is_project: is_project.to_s,
         is_group: is_group.to_s,
-        dashboard_project: analytics_dashboard_pointer_project(namespace)&.to_json,
         can_configure_project_settings: can_configure_project_settings?(namespace).to_s,
         can_select_gitlab_managed_provider: can_select_gitlab_managed_provider?(namespace).to_s,
         managed_cluster_purchased: managed_cluster_purchased?(namespace).to_s,
-        tracking_key: can_read_product_analytics && is_project ? tracking_key(namespace) : nil,
-        collector_host: can_read_product_analytics ? collector_host(namespace) : nil,
+        tracking_key: can_read_customizable_dashboards && is_project ? tracking_key(namespace) : nil,
+        collector_host: can_read_customizable_dashboards ? collector_host(namespace) : nil,
         dashboard_empty_state_illustration_path: image_path('illustrations/empty-state/empty-dashboard-md.svg'),
         analytics_settings_path: analytics_settings_path(namespace),
         namespace_name: namespace.name,
@@ -26,7 +24,6 @@ module Analytics
         router_base: router_base(namespace),
         root_namespace_name: namespace.root_ancestor.name,
         root_namespace_full_path: namespace.root_ancestor.full_path,
-        ai_generate_cube_query_enabled: ai_generate_cube_query_enabled.to_s,
         is_instance_configured_with_self_managed_analytics_provider:
           instance_configured_with_self_managed_analytics_provider?(namespace).to_s,
         default_use_instance_configuration: default_use_instance_configuration?(namespace).to_s,
@@ -37,11 +34,11 @@ module Analytics
     end
 
     def analytics_project_settings_data(project)
-      can_read_product_analytics = can?(current_user, :read_product_analytics, project)
+      can_read_customizable_dashboards = can?(current_user, :read_customizable_dashboards, project)
 
       {
-        tracking_key: can_read_product_analytics ? tracking_key(project) : nil,
-        collector_host: can_read_product_analytics ? collector_host(project) : nil,
+        tracking_key: can_read_customizable_dashboards ? tracking_key(project) : nil,
+        collector_host: can_read_customizable_dashboards ? collector_host(project) : nil,
         dashboards_path: project_analytics_dashboards_path(project)
       }
     end
@@ -78,7 +75,7 @@ module Analytics
       ::ProductAnalytics::Settings.for_project(project).enabled? &&
         ::Feature.enabled?(:product_analytics_features, project) &&
         project.licensed_feature_available?(:product_analytics) &&
-        can?(current_user, :read_product_analytics, project)
+        can?(current_user, :read_customizable_dashboards, project)
     end
 
     def overview_counts_aggregation_enabled?(namespace)
@@ -108,33 +105,6 @@ module Analytics
 
       ::Feature.enabled?(:product_analytics_billing_override, project.root_ancestor) ||
         ::GitlabSubscriptions::AddOnPurchase.active.for_product_analytics.by_namespace(project.root_ancestor).any?
-    end
-
-    def project_dashboard_pointer(project)
-      if project.analytics_dashboards_pointer.present?
-        project.analytics_dashboards_pointer.target_project
-      else
-        project
-      end
-    end
-
-    def group_dashboard_pointer(group)
-      return unless group.analytics_dashboards_pointer.present?
-
-      group.all_projects.find_by_id(group.analytics_dashboards_pointer.target_project_id)
-    end
-
-    def analytics_dashboard_pointer_project(namespace)
-      pointer_project = project?(namespace) ? project_dashboard_pointer(namespace) : group_dashboard_pointer(namespace)
-
-      return unless pointer_project
-
-      {
-        id: pointer_project.id,
-        full_path: pointer_project.full_path,
-        name: pointer_project.name,
-        default_branch: pointer_project.default_branch
-      }
     end
 
     def router_base(namespace)

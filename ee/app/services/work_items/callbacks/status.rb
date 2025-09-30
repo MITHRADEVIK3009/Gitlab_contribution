@@ -11,16 +11,35 @@ module WorkItems
         true
       end
 
-      def after_save
+      def after_create
+        return unless work_item_status_licensed_feature_available?
+
+        if status_from_params
+          update_current_status(status_from_params)
+        else
+          # Ensure any supported item has a valid status upon creation
+          ::WorkItems::Widgets::Statuses::UpdateService.new(
+            work_item, current_user, :default
+          ).execute
+        end
+      end
+
+      def after_update
         return if excluded_in_new_type?
-        return unless has_permission?(:update_work_item) || has_permission?(:update_issue)
+        return unless work_item_status_licensed_feature_available?
 
-        target_status = find_target_status
-
-        update_current_status(target_status)
+        update_current_status(status_from_params)
       end
 
       private
+
+      def status_from_params
+        return unless params[:status].present? && lifecycle&.has_status_id?(params[:status].id)
+        return unless has_permission?(:"set_#{issuable.to_ability_name}_metadata")
+
+        params[:status]
+      end
+      strong_memoize_attr :status_from_params
 
       def update_current_status(status)
         return unless status
@@ -43,11 +62,8 @@ module WorkItems
         end
       end
 
-      def find_target_status
-        return params[:status] if params[:status].present?
-
-        # Ensure any supported item has a valid status upon creation
-        lifecycle&.default_open_status unless work_item.current_status
+      def work_item_status_licensed_feature_available?
+        root_ancestor&.licensed_feature_available?(:work_item_status)
       end
 
       def lifecycle

@@ -81,6 +81,58 @@ const usersData = {
   },
 };
 
+const mockProjects = [
+  {
+    id: 'gid://gitlab/Project/1000000',
+    name: 'Coverage',
+    fullPath: 'gitlab-duo/coverage',
+    avatarUrl: null,
+    __typename: 'Project',
+  },
+  {
+    id: 'gid://gitlab/Project/20',
+    name: 'coverage',
+    fullPath: 'root/coverage',
+    avatarUrl: null,
+    __typename: 'Project',
+  },
+];
+
+const projectsData = {
+  data: {
+    projects: {
+      nodes: mockProjects,
+    },
+  },
+  loading: false,
+  networkStatus: 7,
+};
+
+const mockGroups = [
+  {
+    id: 'gid://gitlab/Group/102',
+    name: 'box',
+    fullPath: 'toolbox/drawer/box',
+    avatarUrl: null,
+    __typename: 'Group',
+  },
+  {
+    id: 'gid://gitlab/Group/29',
+    name: 'Commit451',
+    fullPath: 'toolbox/Commit451',
+    avatarUrl: null,
+    __typename: 'Group',
+  },
+];
+
+const groupsData = {
+  data: {
+    groups: {
+      nodes: mockGroups,
+    },
+  },
+};
+
 // Other mock data
 
 // Mock searches and their corresponding urls
@@ -484,4 +536,6 @@ export {
   runnerCreateResult,
   runnerForRegistration,
   usersData,
+  projectsData,
+  groupsData,
 };

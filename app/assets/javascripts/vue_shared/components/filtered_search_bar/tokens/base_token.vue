@@ -84,7 +84,7 @@ export default {
   },
   data() {
     return {
-      hasFetched: false, // use this to avoid flash of `No suggestions found` before fetching, state when fetching has completed
+      hasFetched: false, // use this to avoid flash of `No suggestions found` before fetching
       searchKey: '',
       selectedTokens: [],
       recentSuggestions: this.config.recentSuggestionsStorageKey
@@ -334,7 +334,7 @@ export default {
         :suggestions="preloadedSuggestions"
         :selections="selectedTokens"
       ></slot>
-      <gl-loading-icon v-if="!hasFetched" size="sm" />
+      <gl-loading-icon v-if="suggestionsLoading" size="sm" />
       <template v-if="showAvailableSuggestions">
         <slot
           name="suggestions-list"
@@ -342,7 +342,6 @@ export default {
           :selections="selectedTokens"
         ></slot>
       </template>
-
       <gl-dropdown-text v-else-if="showNoMatchesText">
         {{ __('No matches found') }}
       </gl-dropdown-text>

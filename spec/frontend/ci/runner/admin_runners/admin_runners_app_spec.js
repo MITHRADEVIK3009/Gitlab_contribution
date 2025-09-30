@@ -53,6 +53,8 @@ import allRunnersQuery from 'ee_else_ce/ci/runner/graphql/list/all_runners.query
 import allRunnersCountQuery from 'ee_else_ce/ci/runner/graphql/list/all_runners_count.query.graphql';
 import runnerJobCountQuery from '~/ci/runner/graphql/list/runner_job_count.query.graphql';
 import usersSearchAllQuery from '~/graphql_shared/queries/users_search_all.query.graphql';
+import groupsAutocompleteQuery from '~/graphql_shared/queries/groups_autocomplete.query.graphql';
+import projectsAutocompleteQuery from '~/graphql_shared/queries/projects_autocomplete.query.graphql';
 
 import { captureException } from '~/ci/runner/sentry_utils';
 
@@ -65,6 +67,8 @@ import {
   newRunnerPath,
   emptyPageInfo,
   usersData,
+  projectsData,
+  groupsData,
 } from '../mock_data';
 
 const mockRunners = allRunnersData.data.runners.nodes;
@@ -74,6 +78,8 @@ const mockRunnersHandler = jest.fn();
 const mockRunnersCountHandler = jest.fn();
 const mockRunnerJobCountHandler = jest.fn();
 const mockUsersSearchAllHandler = jest.fn();
+const mockGroupsSearchAllHandler = jest.fn();
+const mockProjectsSearchAllHandler = jest.fn();
 
 jest.mock('~/alert');
 jest.mock('~/ci/runner/sentry_utils');
@@ -123,6 +129,8 @@ describe('AdminRunnersApp', () => {
       [allRunnersCountQuery, mockRunnersCountHandler],
       [runnerJobCountQuery, mockRunnerJobCountHandler],
       [usersSearchAllQuery, mockUsersSearchAllHandler],
+      [groupsAutocompleteQuery, mockGroupsSearchAllHandler],
+      [projectsAutocompleteQuery, mockProjectsSearchAllHandler],
     ];
 
     wrapper = mountFn(AdminRunnersApp, {
@@ -155,6 +163,8 @@ describe('AdminRunnersApp', () => {
     mockRunnersCountHandler.mockResolvedValue(runnersCountData);
     mockRunnerJobCountHandler.mockResolvedValue(runnerJobCountData);
     mockUsersSearchAllHandler.mockResolvedValue(usersData);
+    mockProjectsSearchAllHandler.mockResolvedValue(projectsData);
+    mockGroupsSearchAllHandler.mockResolvedValue(groupsData);
   });
 
   afterEach(() => {
@@ -373,6 +383,54 @@ describe('AdminRunnersApp', () => {
         expect(mockUsersSearchAllHandler).toHaveBeenCalledWith({ first: null, search: 'search' });
 
         expect(suggestions).toEqual([loggedInUser, otherUser]);
+      });
+    });
+
+    describe('group suggestions', () => {
+      const getGroupToken = () =>
+        findRunnerFilteredSearchBar()
+          .props('tokens')
+          .filter((t) => t?.type === PARAM_KEY_GROUP)[0];
+
+      beforeEach(() => {
+        createComponent({
+          config: {
+            fetchGroups: mockGroupsSearchAllHandler.mockResolvedValue(groupsData),
+          },
+        });
+      });
+
+      it('requests and shows group suggestions', async () => {
+        const suggestions = await getGroupToken().fetchGroups('toolbox');
+
+        expect(mockGroupsSearchAllHandler).toHaveBeenCalledTimes(1);
+        expect(mockGroupsSearchAllHandler).toHaveBeenCalledWith({ search: 'toolbox' });
+
+        expect(suggestions).toEqual(groupsData);
+      });
+    });
+
+    describe('project suggestions', () => {
+      const getProjectToken = () =>
+        findRunnerFilteredSearchBar()
+          .props('tokens')
+          .filter((t) => t?.type === PARAM_KEY_PROJECT)[0];
+
+      beforeEach(() => {
+        createComponent({
+          config: {
+            fetchProjects: mockProjectsSearchAllHandler.mockResolvedValue(projectsData),
+          },
+        });
+      });
+
+      it('requests and shows project suggestions', async () => {
+        const suggestions = await getProjectToken().fetchProjects('Coverage');
+
+        expect(mockProjectsSearchAllHandler).toHaveBeenCalledTimes(1);
+        expect(mockProjectsSearchAllHandler).toHaveBeenCalledWith({ search: 'Coverage' });
+
+        expect(suggestions).toEqual(projectsData);
       });
     });
   });

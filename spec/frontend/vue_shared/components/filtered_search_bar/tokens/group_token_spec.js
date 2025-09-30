@@ -9,6 +9,7 @@ import { createAlert } from '~/alert';
 import axios from '~/lib/utils/axios_utils';
 
 import groupAutocompleteQuery from '~/graphql_shared/queries/groups_autocomplete.query.graphql';
+import searchGroupsQuery from '~/boards/graphql/sub_groups.query.graphql';
 import groupToken from '~/vue_shared/components/filtered_search_bar/tokens/group_token.vue';
 import BaseToken from '~/vue_shared/components/filtered_search_bar/tokens/base_token.vue';
 
@@ -28,7 +29,10 @@ const defaultStubs = {
 };
 
 const GroupsQueryHandler = jest.fn().mockResolvedValue(mockGroupResponse);
-const mockApollo = createMockApollo([[groupAutocompleteQuery, GroupsQueryHandler]]);
+const mockApollo = createMockApollo([
+  [groupAutocompleteQuery, GroupsQueryHandler],
+  [searchGroupsQuery, GroupsQueryHandler],
+]);
 
 function createComponent(options = {}) {
   const {
@@ -165,6 +169,25 @@ describe('GroupToken', () => {
         // valueIdentifier: expect.any(Function),
         getActiveTokenValue: baseTokenEl.props('getActiveTokenValue'),
       });
+    });
+
+    it('renders token item when value is selected', async () => {
+      wrapper = createComponent({
+        ...mockGroupToken,
+        config: {
+          fetchProjects: jest.fn().mockResolvedValue(mockGroupResponse),
+        },
+        value: { data: mockGroups[0].fullPath },
+        data: { users: mockGroups },
+      });
+
+      await nextTick();
+
+      activateSuggestionsList();
+      const tokenSegments = wrapper.findAllComponents(GlFilteredSearchTokenSegment);
+      expect(tokenSegments).toHaveLength(3); //
+      const tokenValue = tokenSegments.at(2);
+      expect(tokenValue.text()).toBe('toolbox/drawer/box');
     });
   });
 });

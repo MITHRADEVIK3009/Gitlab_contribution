@@ -116,6 +116,10 @@ describe('ProjectToken', () => {
         it('sets response to `projects` when request is successful', () => {
           expect(findBaseToken().props('suggestions')).toEqual(mockProjects);
         });
+
+        it('sets `loading` to false when request completes', () => {
+          expect(findBaseToken().props('suggestionsLoading')).toBe(false);
+        });
       });
 
       describe('when request fails', () => {
@@ -162,9 +166,26 @@ describe('ProjectToken', () => {
       const baseTokenEl = findBaseToken();
 
       expect(baseTokenEl.props()).toMatchObject({
-        // valueIdentifier: expect.any(Function),
         getActiveTokenValue: baseTokenEl.props('getActiveTokenValue'),
       });
+    });
+
+    it('renders token item when value is selected', async () => {
+      wrapper = createComponent({
+        config: {
+          fetchProjects: jest.fn().mockResolvedValue(mockProjectResponse),
+        },
+        value: { data: mockProjects[0].fullPath },
+        data: { users: mockProjects },
+      });
+
+      await nextTick();
+
+      activateSuggestionsList();
+      const tokenSegments = wrapper.findAllComponents(GlFilteredSearchTokenSegment);
+      expect(tokenSegments).toHaveLength(3); //
+      const tokenValue = tokenSegments.at(2);
+      expect(tokenValue.text()).toBe('gitlab-duo/test');
     });
   });
 });

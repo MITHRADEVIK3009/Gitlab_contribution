@@ -97,7 +97,7 @@ export default {
 
       if (this.labelsArchiveEnabled) {
         items.push({
-          text: this.isArchived ? this.$options.i18n.unarchive : this.$options.i18n.archive,
+          text: this.$options.i18n[this.isArchived ? 'unarchive' : 'archive'],
           action: this.onToggleArchive,
           extraAttrs: {
             'data-testid': 'toggle-archive-label-action',

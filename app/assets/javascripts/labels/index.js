@@ -109,27 +109,21 @@ export function initLabels() {
   }
 
   function updateLabelCount(containerSelector, count) {
-    const container = document.querySelector(containerSelector);
-    if (!container) return;
+    const countElement = document
+      .querySelector(containerSelector)
+      ?.querySelector('.crud-count span:last-child, .gl-badge');
 
-    const countElement = container.querySelector('.crud-count span:last-child, .gl-badge');
     if (countElement) {
       countElement.textContent = count;
     }
   }
 
   function showPrioritizedEmptyState() {
-    const emptyState = document.querySelector('#js-priority-labels-empty-state');
-    if (!emptyState) return;
-
-    emptyState.classList.remove('hidden');
+    document.querySelector('#js-priority-labels-empty-state')?.classList?.remove('hidden');
   }
 
   function removeLabelSuccessCallback(labelId) {
-    const labelElement = document.querySelector(`[data-id="${labelId}"]`);
-    if (labelElement) {
-      labelElement.classList.add('!gl-hidden');
-    }
+    document.querySelector(`[data-id="${labelId}"]`)?.classList?.add('!gl-hidden');
 
     const visiblePrioritizedLabels = getVisibleLabelsCount('.js-prioritized-labels');
     updateLabelCount('.prioritized-labels', visiblePrioritizedLabels);

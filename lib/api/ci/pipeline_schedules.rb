@@ -78,9 +78,7 @@ module API
 
           order_by = params[:order_by] || 'id'
           sort = params[:sort] || 'desc'
-
-          order_hash = { order_by.to_sym => sort.to_sym }
-          the_pipelines = the_pipelines.order(order_hash)
+          the_pipelines = the_pipelines.reorder(order_by => sort)
 
           present paginate(the_pipelines), with: Entities::Ci::PipelineBasic
         end

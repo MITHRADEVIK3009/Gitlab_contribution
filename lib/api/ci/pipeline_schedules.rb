@@ -69,7 +69,7 @@ module API
           requires :pipeline_schedule_id, type: Integer, desc: 'The pipeline schedule ID', documentation: { example: 13 }
           use :pagination
           optional :order_by, type: String, values: %w[id created_at], default: 'id', desc: 'Order pipelines by id or created_at'
-          optional :sort, type: String, values: %w[asc desc], default: 'asc', desc: 'Sort pipelines in asc or desc order'
+          optional :sort, type: String, values: %w[asc desc], default: 'desc', desc: 'Sort pipelines in asc or desc order'
         end
         get ':id/pipeline_schedules/:pipeline_schedule_id/pipelines' do
           authorize! :read_pipeline, user_project
@@ -329,7 +329,7 @@ module API
               .preload(:owner)
               .find_by(id: params.delete(:pipeline_schedule_id)).tap do |pipeline_schedule|
                 unless can?(current_user, :read_pipeline_schedule, pipeline_schedule)
-                  not_found!('Pipeline Schedule')
+                  not_found!('Pipeline Schedule') unless pipeline_schedule && can?(current_user, :read_pipeline_schedule, pipeline_schedule)
                 end
               end
         end

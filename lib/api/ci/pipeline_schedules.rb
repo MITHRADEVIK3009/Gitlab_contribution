@@ -72,10 +72,16 @@ module API
           optional :sort, type: String, values: %w[asc desc], default: 'desc', desc: 'Sort pipelines in asc or desc order'
         end
         get ':id/pipeline_schedules/:pipeline_schedule_id/pipelines' do
-          authorize! :read_pipeline, user_project
+          not_found!('Pipeline Schedule') unless pipeline_schedule && can?(current_user, :read_pipeline, user_project)
 
           the_pipelines = pipeline_schedule.pipelines
-          the_pipelines = the_pipelines.order(Arel.sql("#{params[:order_by]} #{params[:sort]}"))
+
+          order_by = params[:order_by] || 'id'
+          sort = params[:sort] || 'desc'
+
+          order_hash = { order_by.to_sym => sort.to_sym }
+          the_pipelines = the_pipelines.order(order_hash)
+
           present paginate(the_pipelines), with: Entities::Ci::PipelineBasic
         end
         # rubocop: enable CodeReuse/ActiveRecord

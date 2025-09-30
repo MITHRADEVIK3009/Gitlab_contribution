@@ -7,6 +7,9 @@ module Resolvers
     include ::WorkItems::SharedFilterArguments
     include ::WorkItems::NonStableCursorSortOptions
 
+    argument :ids, [ID],
+      required: false,
+      description: "Search by ids."
     argument :iid,
       GraphQL::Types::String,
       required: false,

@@ -49,6 +49,7 @@ class IssuesFinder < IssuableFinder
 
   def filter_items(items)
     issues = by_service_desk(items) # Call before super because we remove params
+    issues = by_ids(issues)
     issues = super(issues)
     issues = by_due_date(issues)
     issues = by_due_after_or_before(issues)
@@ -79,6 +80,12 @@ class IssuesFinder < IssuableFinder
       parent: params.parent,
       assignee_filter: assignee_filter
     ).filter(items)
+  end
+
+  def by_ids(items)
+    return items unless params[:ids]
+
+    items.id_in(params[:ids].map(&:to_i))
   end
 
   def by_due_after_or_before(items)

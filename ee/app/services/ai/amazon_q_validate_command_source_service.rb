@@ -14,8 +14,9 @@ module Ai
     def validate
       if source.is_a?(MergeRequest) && ::Ai::AmazonQ::Commands::DEPRECATED_COMMANDS.key?(command)
         message = _(
-          "/q test is now supported by using /q dev in an issue. " \
-            "Create an issue describing unit tests you want to create and invoke Amazon Q with the /q dev quick action."
+          "/q test is now supported by using /q dev in an issue or merge request. " \
+            "Create an issue or use a merge request describing unit tests you want " \
+            "to create and invoke Amazon Q with the /q dev quick action."
         )
         raise DeprecatedCommandError, message
       end

@@ -1107,8 +1107,8 @@ RSpec.describe Notes::QuickActionsService, feature_category: :team_planning do
           expect(content).to be_blank
           expect(update_params).to be_empty
           expect(message).to eq(
-            '/q test is now supported by using /q dev in an issue. ' \
-              'Create an issue describing unit tests you want to create ' \
+            '/q test is now supported by using /q dev in an issue or merge request. ' \
+              'Create an issue or use a merge request describing unit tests you want to create ' \
               'and invoke Amazon Q with the /q dev quick action.'
           )
         end

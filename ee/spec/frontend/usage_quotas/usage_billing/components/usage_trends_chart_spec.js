@@ -37,7 +37,7 @@ describe('UsageTrendsChart', () => {
     it('passes the correct `option` prop to the gl-area-chart', () => {
       expect(wrapper.findComponent(GlAreaChart).props('option')).toMatchObject({
         xAxis: { name: 'Date', type: 'category' },
-        yAxis: { name: 'Tokens' },
+        yAxis: { name: 'Credits' },
       });
     });
 
@@ -50,6 +50,13 @@ describe('UsageTrendsChart', () => {
             ['2025-07-02', '200'],
           ],
         },
+      ]);
+    });
+
+    it('passes the correct thresholds to the gl-area-chart when threshold prop is defined', () => {
+      createComponent({ threshold: 1000 });
+      expect(wrapper.findComponent(GlAreaChart).props('thresholds')).toEqual([
+        { threshold: 1000, operator: '>' },
       ]);
     });
   });

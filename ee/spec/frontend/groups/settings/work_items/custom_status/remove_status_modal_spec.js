@@ -1,97 +1,294 @@
-import { GlModal, GlCollapsibleListbox, GlButton, GlIcon } from '@gitlab/ui';
-import { nextTick } from 'vue';
+import { GlAlert, GlModal, GlIcon } from '@gitlab/ui';
+import Vue, { nextTick } from 'vue';
+import VueApollo from 'vue-apollo';
+import lifecycleUpdateMutation from 'ee/groups/settings/work_items/custom_status/graphql/lifecycle_update.mutation.graphql';
 import RemoveStatusModal from 'ee/groups/settings/work_items/custom_status/remove_status_modal.vue';
+import RemoveStatusModalListbox from 'ee/groups/settings/work_items/custom_status/remove_status_modal_listbox.vue';
+import createMockApollo from 'helpers/mock_apollo_helper';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
-import { mockLifecycles, statusCounts } from '../mock_data';
+import waitForPromises from 'helpers/wait_for_promises';
+import { mockLifecycles } from '../mock_data';
+
+Vue.use(VueApollo);
 
 describe('RemoveStatusModal', () => {
   let wrapper;
 
+  const triageStatus = {
+    id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/10',
+    name: 'Triage!',
+    iconName: 'status-neutral',
+    color: '#995715',
+    description: null,
+    category: 'triage',
+    __typename: 'WorkItemStatus',
+  };
+  const toDoStatus = {
+    id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/20',
+    name: 'To do!',
+    iconName: 'status-waiting',
+    color: '#737278',
+    description: null,
+    category: 'to_do',
+    __typename: 'WorkItemStatus',
+  };
+  const inProgressStatus = {
+    id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/30',
+    name: 'In progress!',
+    iconName: 'status-running',
+    color: '#1f75cb',
+    description: null,
+    category: 'in_progress',
+    __typename: 'WorkItemStatus',
+  };
+  const doneStatus = {
+    id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/40',
+    name: 'Mignon Kub',
+    iconName: 'status-success',
+    color: '#108548',
+    description: null,
+    category: 'done',
+    __typename: 'WorkItemStatus',
+  };
+  const canceledStatus = {
+    id: 'gid://gitlab/WorkItems::Statuses::Custom::Status/50',
+    name: `Won't do!`,
+    iconName: 'status-cancelled',
+    color: '#DD2B0E',
+    description: null,
+    category: 'canceled',
+    __typename: 'WorkItemStatus',
+  };
+
+  const lifecycleUpdateMutationHandler = jest.fn().mockResolvedValue({
+    data: {
+      lifecycleUpdate: {
+        lifecycle: mockLifecycles[0],
+        errors: [],
+        __typename: 'LifecycleUpdatePayload',
+      },
+    },
+  });
+
   const findModal = () => wrapper.findComponent(GlModal);
-  const findBodyText = () => wrapper.find('p');
   const findCurrentStatus = () => wrapper.findByTestId('current-status-value');
   const findNewStatusLabel = () => wrapper.find('label');
-  const findNewStatusListbox = () => wrapper.findComponent(GlCollapsibleListbox);
-  const findNewStatusButton = () => findNewStatusListbox().findComponent(GlButton);
+  const findNewStatusListbox = () => wrapper.findComponent(RemoveStatusModalListbox);
+  const findNewDefaultListbox = () => wrapper.findByTestId('new-default-listbox');
 
-  const createComponent = (props = {}) => {
+  const createComponent = ({ props = {}, updateHandler = lifecycleUpdateMutationHandler } = {}) => {
     wrapper = shallowMountExtended(RemoveStatusModal, {
+      apolloProvider: createMockApollo([[lifecycleUpdateMutation, updateHandler]]),
       propsData: {
-        statusCounts,
+        fullPath: 'full/path',
+        lifecycle: mockLifecycles[0],
         statusToRemove: mockLifecycles[0].statuses[0],
-        statuses: mockLifecycles[0].statuses,
         ...props,
       },
     });
   };
 
-  beforeEach(() => {
-    createComponent();
+  describe('when status has items and other statuses exist in same state', () => {
+    beforeEach(() => {
+      const lifecycle = {
+        id: 'gid://gitlab/WorkItems::Statuses::Custom::Lifecycle/9',
+        name: 'Lifecycle!',
+        workItemTypes: [],
+        statuses: [triageStatus, toDoStatus, inProgressStatus, doneStatus, canceledStatus],
+        statusCounts: [{ status: toDoStatus, count: '10' }],
+        __typename: 'WorkItemLifecycle',
+      };
+      createComponent({ props: { lifecycle, statusToRemove: toDoStatus } });
+    });
+
+    it('renders the modal with title', () => {
+      expect(findModal().props('title')).toBe('Remove status');
+    });
+
+    it('renders "new status" body text', () => {
+      expect(wrapper.text()).toContain(
+        `10 items currently use the status 'To do!'. Select a new status for these items.`,
+      );
+    });
+
+    it('renders the current status details', () => {
+      expect(findCurrentStatus().findComponent(GlIcon).props('name')).toBe('status-waiting');
+      expect(findCurrentStatus().findComponent(GlIcon).attributes('style')).toBe(
+        'color: rgb(115, 114, 120);',
+      );
+      expect(findCurrentStatus().text()).toBe('To do!');
+    });
+
+    it('renders the new status selection label', () => {
+      expect(findNewStatusLabel().text()).toBe('New status');
+    });
+
+    it('filters listbox items to remove statusToRemove and keep statuses from same open/closed state', () => {
+      // toDoStatus is not included since we're deleting it
+      // doneStatus and canceledStatus are not included since they are closed states, and toDoStatus is an open state
+      expect(findNewStatusListbox().props('items')).toMatchObject([triageStatus, inProgressStatus]);
+    });
+
+    it('pre-selects the first available status in the listbox', () => {
+      expect(findNewStatusListbox().props('selected')).toEqual(triageStatus);
+    });
+
+    it('updates selectedNewStatusId when a new status is selected', async () => {
+      findNewStatusListbox().vm.$emit('input', inProgressStatus.id);
+      await nextTick();
+
+      expect(findNewStatusListbox().props('value')).toBe(inProgressStatus.id);
+    });
+
+    it('emits hidden event when modal is hidden', () => {
+      findModal().vm.$emit('hidden');
+
+      expect(wrapper.emitted('hidden')).toEqual([[]]);
+    });
+
+    describe('when deleting status', () => {
+      it('sends mutation to map old status to new status', async () => {
+        findNewStatusListbox().vm.$emit('input', inProgressStatus.id);
+        findModal().vm.$emit('primary', { preventDefault: jest.fn() });
+        await waitForPromises();
+
+        // Remove toDoStatus and map it to inProgressStatus
+        expect(lifecycleUpdateMutationHandler).toHaveBeenCalledWith({
+          input: {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Lifecycle/9',
+            namespacePath: 'full/path',
+            statuses: [triageStatus, inProgressStatus, doneStatus, canceledStatus].map(
+              ({ id }) => ({ id }),
+            ),
+            statusMappings: [
+              {
+                newStatusId: inProgressStatus.id,
+                oldStatusId: toDoStatus.id,
+              },
+            ],
+          },
+        });
+        expect(wrapper.emitted('lifecycle-updated')).toEqual([[]]);
+      });
+    });
   });
 
-  it('renders the modal with correct title', () => {
-    expect(findModal().props('title')).toBe('Remove status');
+  describe('when status is default status and other statuses exist in same state', () => {
+    beforeEach(() => {
+      const lifecycle = {
+        id: 'gid://gitlab/WorkItems::Statuses::Custom::Lifecycle/9',
+        name: 'Lifecycle!',
+        defaultClosedStatus: doneStatus,
+        workItemTypes: [],
+        statuses: [triageStatus, toDoStatus, inProgressStatus, doneStatus, canceledStatus],
+        statusCounts: [{ status: toDoStatus, count: '10' }],
+        __typename: 'WorkItemLifecycle',
+      };
+      createComponent({ props: { lifecycle, statusToRemove: doneStatus } });
+    });
+
+    it('renders the modal with title', () => {
+      expect(findModal().props('title')).toBe('Remove status');
+    });
+
+    it('renders "new status" body text', () => {
+      expect(wrapper.text()).toContain(
+        'This status is set as the Closed default. Select a new Closed default to remove this status.',
+      );
+    });
+
+    it('renders the new status selection label', () => {
+      expect(findNewStatusLabel().text()).toBe('Closed default');
+    });
+
+    it('filters listbox items to remove statusToRemove and keep statuses from same open/closed state', () => {
+      // toDoStatus is not included since we're deleting it
+      // doneStatus and canceledStatus are not included since they are closed states, and toDoStatus is an open state
+      expect(findNewStatusListbox().props('items')).toMatchObject([canceledStatus]);
+    });
+
+    it('pre-selects the first available status in the listbox', () => {
+      expect(findNewStatusListbox().props('selected')).toEqual(canceledStatus);
+    });
+
+    it('updates selectedNewStatusId when a new status is selected', async () => {
+      findNewStatusListbox().vm.$emit('input', canceledStatus.id);
+      await nextTick();
+
+      expect(findNewStatusListbox().props('value')).toBe(canceledStatus.id);
+    });
+
+    it('emits hidden event when modal is hidden', () => {
+      findModal().vm.$emit('hidden');
+
+      expect(wrapper.emitted('hidden')).toEqual([[]]);
+    });
+
+    describe('when deleting status', () => {
+      it('sends mutation to update to a new default status', async () => {
+        findNewDefaultListbox().vm.$emit('input', canceledStatus.id);
+        findModal().vm.$emit('primary', { preventDefault: jest.fn() });
+        await waitForPromises();
+
+        // Remove doneStatus, map it to canceledStatus, set default closed status to canceledStatus
+        expect(lifecycleUpdateMutationHandler).toHaveBeenCalledWith({
+          input: {
+            id: 'gid://gitlab/WorkItems::Statuses::Custom::Lifecycle/9',
+            namespacePath: 'full/path',
+            defaultClosedStatusIndex: 4,
+            statuses: [triageStatus, toDoStatus, inProgressStatus, canceledStatus].map(
+              ({ id }) => ({ id }),
+            ),
+            statusMappings: [
+              {
+                newStatusId: canceledStatus.id,
+                oldStatusId: doneStatus.id,
+              },
+            ],
+          },
+        });
+        expect(wrapper.emitted('lifecycle-updated')).toEqual([[]]);
+      });
+    });
   });
 
-  it('emits hidden event when modal is hidden', () => {
-    findModal().vm.$emit('hidden');
+  describe('when status is default status and no other statuses exist in same state', () => {
+    beforeEach(() => {
+      const lifecycle = {
+        id: 'gid://gitlab/WorkItems::Statuses::Custom::Lifecycle/9',
+        name: 'Lifecycle!',
+        defaultClosedStatus: doneStatus,
+        workItemTypes: [],
+        statuses: [toDoStatus, doneStatus],
+        statusCounts: [{ status: toDoStatus, count: '10' }],
+        __typename: 'WorkItemLifecycle',
+      };
+      createComponent({ props: { lifecycle, statusToRemove: doneStatus } });
+    });
 
-    expect(wrapper.emitted('hidden')).toEqual([[]]);
+    it('renders text', () => {
+      expect(wrapper.text()).toBe(
+        'This status is set as the Closed default, and no other Closed statuses exist. Create a "Done" or "Canceled" status to remove this status.',
+      );
+    });
   });
 
-  it('displays the correct body text', () => {
-    expect(findBodyText().text()).toBe(
-      `0 items currently use the status 'Karon Homenick'. Select a new status for these items.`,
-    );
-  });
+  it('displays an error message if the update fails', async () => {
+    const mockErrorUpdateResponse = {
+      data: {
+        lifecycleUpdate: {
+          lifecycle: null,
+          errors: ['I am error'],
+          __typename: 'LifecycleUpdatePayload',
+        },
+      },
+    };
+    createComponent({ updateHandler: jest.fn().mockResolvedValue(mockErrorUpdateResponse) });
 
-  it('displays the current status details', () => {
-    expect(findCurrentStatus().findComponent(GlIcon).props('name')).toBe('status-waiting');
-    expect(findCurrentStatus().findComponent(GlIcon).attributes('style')).toBe(
-      'color: rgb(115, 114, 120);',
-    );
-    expect(findCurrentStatus().text()).toBe('Karon Homenick');
-  });
+    findModal().vm.$emit('primary', { preventDefault: jest.fn() });
+    await waitForPromises();
 
-  it('displays the new status selection label', () => {
-    expect(findNewStatusLabel().text()).toBe('New status');
-  });
-
-  it('filters out the status to remove from the listbox items', () => {
-    const expected = [...mockLifecycles[0].statuses];
-    expected.shift();
-
-    expect(findNewStatusListbox().props('items')).toEqual(
-      expected.map((status) => ({ ...status, text: status.name, value: status.id })),
-    );
-  });
-
-  it('pre-selects the first available status in the listbox', () => {
-    const expectedSelectedStatus = mockLifecycles[0].statuses.find(
-      (status) => status.id !== mockLifecycles[0].statuses[0].id,
-    );
-
-    expect(findNewStatusListbox().props('selected')).toBe(expectedSelectedStatus.id);
-    expect(findNewStatusButton().text()).toBe(expectedSelectedStatus.name);
-    expect(findNewStatusButton().findComponent(GlIcon).props('name')).toBe(
-      expectedSelectedStatus.iconName,
-    );
-    expect(findNewStatusButton().findComponent(GlIcon).attributes('style')).toBe(
-      'color: rgb(16, 133, 72);',
-    );
-  });
-
-  it('updates selectedNewStatusId when a new status is selected', async () => {
-    const newSelection = mockLifecycles[0].statuses[2];
-
-    findNewStatusListbox().vm.$emit('select', newSelection.id);
-    await nextTick();
-
-    expect(findNewStatusListbox().props('selected')).toBe(newSelection.id);
-    expect(findNewStatusButton().text()).toBe(newSelection.name);
-    expect(findNewStatusButton().findComponent(GlIcon).props('name')).toBe(newSelection.iconName);
-    expect(findNewStatusButton().findComponent(GlIcon).attributes('style')).toBe(
-      'color: rgb(221, 43, 14);',
-    );
+    expect(wrapper.findComponent(GlAlert).text()).toBe('I am error');
+    expect(wrapper.emitted('lifecycle-updated')).toBeUndefined();
   });
 });

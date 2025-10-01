@@ -4,8 +4,10 @@ require 'spec_helper'
 
 RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_policy_management do
   let_it_be_with_reload(:project) { create(:project, group: create(:group)) }
-  let_it_be_with_refind(:namespace) { create(:group, :public) }
+  let_it_be_with_refind(:namespace) { create(:group, :public, owners: [create(:user)]) }
   let_it_be(:timezones) { [{ identifier: "Europe/Paris" }] }
+
+  let(:policy_file_path) { '.gitlab/security-policies/policy.yml' }
 
   describe '#can_update_security_orchestration_policy_project?' do
     let(:owner) { project.first_owner }
@@ -56,13 +58,38 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
           )
         end
 
-        it 'include information about policy management project' do
-          is_expected.to include(
-            id: policy_management_project.to_global_id.to_s,
-            name: policy_management_project.name,
-            full_path: policy_management_project.full_path,
-            branch: policy_management_project.default_branch_or_main
-          )
+        context 'when policy.yml file is invalid' do
+          before do
+            allow(Security::OrchestrationPolicyConfiguration::POLICY_SCHEMA).to receive(:valid?).and_return(false)
+          end
+
+          it 'include information about policy management project and validity' do
+            is_expected.to include(
+              id: policy_management_project.to_global_id.to_s,
+              name: policy_management_project.name,
+              full_path: policy_management_project.full_path,
+              branch: policy_management_project.default_branch_or_main,
+              policy_yaml_has_syntax_errors: 'true',
+              policy_yaml_path: "/#{policy_management_project.full_path}/-/blob/master/#{policy_file_path}"
+            )
+          end
+        end
+
+        context 'when policy.yml file is valid' do
+          before do
+            allow(Security::OrchestrationPolicyConfiguration::POLICY_SCHEMA).to receive(:valid?).and_return(true)
+          end
+
+          it 'include information about policy management project and validity' do
+            is_expected.to include(
+              id: policy_management_project.to_global_id.to_s,
+              name: policy_management_project.name,
+              full_path: policy_management_project.full_path,
+              branch: policy_management_project.default_branch_or_main,
+              policy_yaml_has_syntax_errors: 'false',
+              policy_yaml_path: "/#{policy_management_project.full_path}/-/blob/master/#{policy_file_path}"
+            )
+          end
         end
       end
 
@@ -92,7 +119,9 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
             id: policy_management_project.to_global_id.to_s,
             name: policy_management_project.name,
             full_path: policy_management_project.full_path,
-            branch: policy_management_project.default_branch_or_main
+            branch: policy_management_project.default_branch_or_main,
+            policy_yaml_has_syntax_errors: 'true',
+            policy_yaml_path: "/#{policy_management_project.full_path}/-/blob/master/#{policy_file_path}"
           })
         end
       end
@@ -187,7 +216,8 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
           max_scan_execution_policy_actions: Gitlab::CurrentSettings.scan_execution_policies_action_limit,
           max_scan_execution_policy_schedules: Gitlab::CurrentSettings.scan_execution_policies_schedule_limit,
           enabled_experiments: [],
-          access_tokens: [].to_json
+          access_tokens: [].to_json,
+          policy_editor_enabled: 'false'
         }
       end
 
@@ -235,7 +265,9 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
             id: policy_management_project.to_global_id.to_s,
             name: policy_management_project.name,
             full_path: policy_management_project.full_path,
-            branch: policy_management_project.default_branch_or_main
+            branch: policy_management_project.default_branch_or_main,
+            policy_yaml_has_syntax_errors: 'true',
+            policy_yaml_path: "/#{policy_management_project.full_path}/-/blob/master/#{policy_file_path}"
           }.to_json))
         end
       end
@@ -279,7 +311,8 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
           max_scan_execution_policy_actions: Gitlab::CurrentSettings.scan_execution_policies_action_limit,
           max_scan_execution_policy_schedules: Gitlab::CurrentSettings.scan_execution_policies_schedule_limit,
           enabled_experiments: [],
-          access_tokens: [].to_json
+          access_tokens: [].to_json,
+          policy_editor_enabled: 'false'
         }
       end
 
@@ -298,6 +331,15 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
         let(:policy_type) { nil }
 
         it { is_expected.to match(base_data) }
+      end
+
+      context 'when policy editor is enabled' do
+        before do
+          stub_feature_flags(security_policies_split_view: true)
+          create(:user_preference, user: owner, policy_advanced_editor: true)
+        end
+
+        it { is_expected.to match(base_data.merge(policy_editor_enabled: 'true')) }
       end
 
       context 'when an existing policy is being edited' do
@@ -335,7 +377,9 @@ RSpec.describe EE::SecurityOrchestrationHelper, feature_category: :security_poli
             id: policy_management_project.to_global_id.to_s,
             name: policy_management_project.name,
             full_path: policy_management_project.full_path,
-            branch: policy_management_project.default_branch_or_main
+            branch: policy_management_project.default_branch_or_main,
+            policy_yaml_has_syntax_errors: 'true',
+            policy_yaml_path: "/#{policy_management_project.full_path}/-/blob/master/#{policy_file_path}"
           }.to_json))
         end
       end

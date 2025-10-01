@@ -24,7 +24,6 @@ module EE
         mount_mutation ::Mutations::Ai::FlowTriggers::Create, experiment: { milestone: '18.3' }
         mount_mutation ::Mutations::Ai::FlowTriggers::Update, experiment: { milestone: '18.3' }
         mount_mutation ::Mutations::Ai::FlowTriggers::Delete, experiment: { milestone: '18.3' }
-        mount_mutation ::Mutations::Ci::Catalog::VerifiedNamespace::Create
         mount_mutation ::Mutations::Ci::ProjectSubscriptions::Create
         mount_mutation ::Mutations::Ci::ProjectSubscriptions::Delete
         mount_mutation ::Mutations::Clusters::AgentUrlConfigurations::Create
@@ -90,6 +89,7 @@ module EE
         mount_mutation ::Mutations::MemberRoles::Admin::Update, experiment: { milestone: '17.10' }
         mount_mutation ::Mutations::MemberRoles::Admin::Delete, experiment: { milestone: '17.10' }
         mount_mutation ::Mutations::MemberRoles::Delete, experiment: { milestone: '16.7' }
+        mount_mutation ::Mutations::Namespaces::VerifiedNamespace::Create
         mount_mutation ::Mutations::RequirementsManagement::CreateRequirement
         mount_mutation ::Mutations::RequirementsManagement::ExportRequirements
         mount_mutation ::Mutations::RequirementsManagement::UpdateRequirement
@@ -198,6 +198,7 @@ module EE
         mount_mutation ::Mutations::Security::ProjectSecurityExclusionDelete
         mount_mutation ::Mutations::Security::Attributes::Create
         mount_mutation ::Mutations::Security::Attributes::Update
+        mount_mutation ::Mutations::Security::Attributes::Destroy
         mount_mutation ::Mutations::Security::Attributes::ProjectUpdate
         mount_mutation ::Mutations::Security::Categories::Create
         mount_mutation ::Mutations::Security::Categories::Update
@@ -360,6 +361,7 @@ module EE
         }
         mount_mutation ::Mutations::ComplianceManagement::Projects::ComplianceViolations::UnlinkIssue,
           experiment: { milestone: '18.3' }
+        mount_mutation ::Mutations::VirtualRegistries::Setting::Update, experiment: { milestone: '18.5' }
 
         prepend(Types::DeprecatedMutations)
       end

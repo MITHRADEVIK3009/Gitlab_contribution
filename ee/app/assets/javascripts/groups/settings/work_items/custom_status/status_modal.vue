@@ -22,6 +22,7 @@ import {
   STATUS_CATEGORIES_MAP,
   NAME_TO_TEXT_MAP,
 } from 'ee/work_items/constants';
+import { getDefaultStateType } from 'ee/work_items/utils';
 import { STATE_CLOSED } from '~/work_items/constants';
 import WorkItemStateBadge from '~/work_items/components/work_item_state_badge.vue';
 import glFeatureFlagMixin from '~/vue_shared/mixins/gl_feature_flags_mixin';
@@ -137,11 +138,6 @@ export default {
 
       return grouped;
     },
-    statusesOrderedByCategory() {
-      return Object.values(this.statusesByCategory).reduce((acc, cur) => {
-        return acc.concat(cur);
-      }, []);
-    },
     isEditing() {
       return Boolean(this.editingStatusId);
     },
@@ -227,7 +223,10 @@ export default {
       };
     },
     startRemovingStatus(status) {
-      if (this.workItemStatusMvc2Enabled) {
+      const count = this.getStatusCount(status);
+      const hasCount = count && count !== '0';
+      const showStatusMappingModal = hasCount || this.isDefaultStatus(status);
+      if (this.workItemStatusMvc2Enabled && showStatusMappingModal) {
         this.statusToRemove = status;
         return;
       }
@@ -520,11 +519,7 @@ export default {
       return STATUS_CATEGORIES.TO_DO;
     },
     isDefaultStatus(status) {
-      return (
-        status.id === this.lifecycle.defaultOpenStatus?.id ||
-        status.id === this.lifecycle.defaultClosedStatus?.id ||
-        status.id === this.lifecycle.defaultDuplicateStatus?.id
-      );
+      return Boolean(getDefaultStateType(this.lifecycle, status));
     },
     getDefaultStatusType(status) {
       if (status.id === this.lifecycle.defaultOpenStatus?.id) {
@@ -539,15 +534,18 @@ export default {
       return null;
     },
     getDefaultDropdownTextForStatus(defaultState) {
-      return sprintf(s__('WorkItem|Make default for %{defaultState} issues'), {
+      return sprintf(s__('WorkItem|Make default for %{defaultState} items'), {
         defaultState,
       });
     },
     getStatusCount(status) {
-      const count =
+      return (
         this.lifecycle.statusCounts.find((statusCount) => statusCount.status.id === status.id)
-          ?.count ?? '0';
-
+          ?.count ?? '0'
+      );
+    },
+    getStatusCountText(status) {
+      const count = this.getStatusCount(status);
       return sprintf(n__('%{count} item', '%{count} items', count), { count });
     },
     getStatusCountHref(status) {
@@ -739,7 +737,7 @@ export default {
                       :href="getStatusCountHref(status)"
                       data-testid="status-count-link"
                     >
-                      {{ getStatusCount(status) }}
+                      {{ getStatusCountText(status) }}
                     </gl-link>
                     <gl-tooltip :target="`count-link-${status.id}`">
                       <div class="gl-font-bold">{{ s__('WorkItem|View items') }}</div>
@@ -867,10 +865,11 @@ export default {
     </gl-modal>
     <remove-status-modal
       v-if="Boolean(statusToRemove)"
-      :status-counts="lifecycle.statusCounts"
+      :full-path="fullPath"
+      :lifecycle="lifecycle"
       :status-to-remove="statusToRemove"
-      :statuses="statusesOrderedByCategory"
       @hidden="statusToRemove = null"
+      @lifecycle-updated="$emit('lifecycle-updated')"
     />
   </div>
 </template>

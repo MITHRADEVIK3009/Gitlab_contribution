@@ -14,7 +14,7 @@ GitLab Runner administration encompasses the complete lifecycle of managing your
 
 The process of administering runners is part of a larger workflow:
 
-![Administering runners is part of a larger CI/CD workflow with six stages: Plan, Create, Verify (Manage Runners), Secure, Release, and Monitor stages for managing job execution.](img/get_started_runner_v18_3.png)
+![Administering runners is part of a larger CI/CD workflow with six stages: Plan, Create, Verify (Manage Runners), Secure, Release, and Monitor.](img/get_started_runner_v18_3.png)
 
 You manage runner access through scopes and tags, monitor performance, and maintain the runner fleet.
 

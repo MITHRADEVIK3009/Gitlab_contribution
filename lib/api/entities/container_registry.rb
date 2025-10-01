@@ -39,6 +39,8 @@ module API
         expose :digest, documentation: { type: 'string', example: 'shadigest' }
         expose :created_at, documentation: { type: 'dateTime', example: '2022-01-10T13:39:08.229Z' }
         expose :total_size, documentation: { type: 'integer', example: 3 }
+        expose :published_at, documentation: { type: 'dateTime', example: '2022-01-15T10:30:00.000Z' }
+        expose :updated_at, documentation: { type: 'dateTime', example: '2022-01-20T14:45:00.000Z' }
       end
     end
   end

@@ -95,6 +95,14 @@ module API
       end
       params do
         requires :repository_id, type: Integer, desc: 'The ID of the repository'
+        optional :order_by, type: String,
+          values: Helpers::ContainerRegistryHelpers.sort_options,
+          default: 'name',
+          desc: "Return tags ordered by #{Helpers::ContainerRegistryHelpers.sort_options_help} fields"
+        optional :sort, type: String,
+          values: %w[asc desc],
+          default: 'asc',
+          desc: 'Return tags sorted in asc or desc order'
         use :pagination
       end
 
@@ -106,14 +114,16 @@ module API
             not_allowed! unless repository.gitlab_api_client.supports_gitlab_api?
 
             per_page_param = params[:per_page] || DEFAULT_PAGE_COUNT
-            sort_param = params[:sort] == 'desc' ? '-name' : 'name'
+            sort_param = transform_sort_parameter(params[:order_by], params[:sort])
 
             response = repository.tags_page(page_size: per_page_param, sort: sort_param, last: params[:last])
             add_next_link_if_next_page_exists(response)
 
             response[:tags]
           else
-            tags = Kaminari.paginate_array(repository.tags)
+            tags = repository.tags
+            tags = sort_tags_legacy(tags, params[:order_by], params[:sort])
+            tags = Kaminari.paginate_array(tags)
             paginate(tags)
           end
 
@@ -241,10 +251,20 @@ module API
         return unless next_link_uri.present?
 
         parsed_params = Rack::Utils.parse_query(next_link_uri.query)
+        sort_param = parsed_params['sort']
+
+        # Extract order_by and sort direction from sort parameter
+        order_by, sort_direction = if sort_param&.start_with?('-')
+                                     [sort_param[1..], 'desc']
+                                   else
+                                     [sort_param || 'name', 'asc']
+                                   end
+
         next_params = {
           per_page: parsed_params['n'],
           last: parsed_params['last'],
-          sort: parsed_params['sort'] == '-name' ? 'desc' : 'asc'
+          order_by: order_by,
+          sort: sort_direction
         }.compact
 
         Gitlab::Pagination::Keyset::HeaderBuilder
@@ -262,6 +282,27 @@ module API
 
       def validate_tag!
         not_found!('Tag') unless tag&.valid?
+      end
+
+      def transform_sort_parameter(order_by, sort)
+        return 'name' if order_by.blank?
+
+        # published_at requires GitlabApiClient support
+        if order_by == 'published_at' && !repository.gitlab_api_client.supports_gitlab_api?
+          order_by = 'name' # Graceful fallback
+        end
+
+        sort_param = order_by
+        sort_param = "-#{sort_param}" if sort == 'desc'
+        sort_param
+      end
+
+      def sort_tags_legacy(tags, order_by, sort)
+        return tags if order_by.blank?
+
+        # Legacy path only supports name sorting
+        sorted_tags = tags.sort_by(&:name)
+        sort == 'desc' ? sorted_tags.reverse : sorted_tags
       end
     end
   end

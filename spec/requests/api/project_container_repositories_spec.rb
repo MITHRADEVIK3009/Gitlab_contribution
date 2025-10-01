@@ -251,6 +251,34 @@ RSpec.describe API::ProjectContainerRepositories, feature_category: :container_r
           it_behaves_like 'a package tracking event', described_class.name, 'list_tags'
           it_behaves_like 'returning values correctly'
 
+          context 'with sorting parameters on legacy pagination' do
+            using RSpec::Parameterized::TableSyntax
+
+            where(:order_by, :sort, :expected_order) do
+              'name' | 'asc'  | %w[latest rootA]
+              'name' | 'desc' | %w[rootA latest]
+              nil    | 'asc'  | %w[latest rootA]
+              nil    | 'desc' | %w[rootA latest]
+            end
+
+            with_them do
+              let(:url) do
+                base_url = "/projects/#{project.id}/registry/repositories/#{root_repository.id}/tags"
+                params = []
+                params << "order_by=#{order_by}" if order_by
+                params << "sort=#{sort}" if sort
+                params.any? ? "#{base_url}?#{params.join('&')}" : base_url
+              end
+
+              it 'returns tags in the correct order' do
+                subject
+
+                expect(response).to have_gitlab_http_status(:ok)
+                expect(json_response.map { |tag| tag['name'] }).to eq(expected_order)
+              end
+            end
+          end
+
           context 'when pagination is set to keyset' do
             let(:url) { "/projects/#{project.id}/registry/repositories/#{root_repository.id}/tags?pagination=keyset" }
 
@@ -356,6 +384,83 @@ RSpec.describe API::ProjectContainerRepositories, feature_category: :container_r
                 it 'returns an empty array' do
                   subject
                   expect(json_response).to be_empty
+                end
+              end
+
+              context 'with sorting parameters' do
+                using RSpec::Parameterized::TableSyntax
+
+                where(:order_by, :sort, :expected_registry_param) do
+                  'name'         | 'asc'  | 'name'
+                  'name'         | 'desc' | '-name'
+                  'published_at' | 'asc'  | 'published_at'
+                  'published_at' | 'desc' | '-published_at'
+                  'created_at'   | 'asc'  | 'created_at'
+                  'created_at'   | 'desc' | '-created_at'
+                  'updated_at'   | 'asc'  | 'updated_at'
+                  'updated_at'   | 'desc' | '-updated_at'
+                end
+
+                with_them do
+                  let(:url) do
+                    "/projects/#{project.id}/registry/repositories/#{root_repository.id}/tags?pagination=keyset&order_by=#{order_by}&sort=#{sort}"
+                  end
+
+                  it 'transforms parameters correctly and passes them to the registry API' do
+                    expect_next_instances_of(ContainerRegistry::GitlabApiClient, 1) do |client|
+                      allow(client).to receive(:supports_gitlab_api?).and_return(true)
+
+                      expect(client).to receive(:tags).with(
+                        root_repository.path,
+                        hash_including(sort: expected_registry_param)
+                      ).and_return(response_body)
+                    end
+
+                    subject
+                    expect(response).to have_gitlab_http_status(:ok)
+                  end
+                end
+
+                context 'when published_at sorting is requested but GitLab API does not support it' do
+                  let(:url) do
+                    "/projects/#{project.id}/registry/repositories/#{root_repository.id}/tags?pagination=keyset&order_by=published_at&sort=desc"
+                  end
+
+                  it 'falls back to name sorting' do
+                    expect_next_instances_of(ContainerRegistry::GitlabApiClient, 1) do |client|
+                      allow(client).to receive(:supports_gitlab_api?).and_return(false)
+
+                      # Should fallback to name sorting
+                      expect(client).to receive(:tags).with(
+                        root_repository.path,
+                        hash_including(sort: '-name')
+                      ).and_return(response_body)
+                    end
+
+                    subject
+                    expect(response).to have_gitlab_http_status(:ok)
+                  end
+                end
+
+                context 'with pagination links' do
+                  let(:pagination) do
+                    {
+                      next: { uri: URI('/test?n=10&sort=-published_at&last=last-item') }
+                    }
+                  end
+
+                  let(:url) do
+                    "/projects/#{project.id}/registry/repositories/#{root_repository.id}/tags?pagination=keyset&order_by=published_at&sort=desc"
+                  end
+
+                  it 'returns correct pagination link with order_by and sort parameters' do
+                    subject
+
+                    expect(response.header['Link']).to include('pagination=keyset')
+                    expect(response.header['Link']).to include('order_by=published_at')
+                    expect(response.header['Link']).to include('sort=desc')
+                    expect(response.header['Link']).to include('last=last-item')
+                  end
                 end
               end
             end

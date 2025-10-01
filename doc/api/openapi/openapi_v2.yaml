@@ -29777,6 +29777,27 @@ paths:
         format: int32
         required: true
       - in: query
+        name: order_by
+        description: Return tags ordered by `name`, `published_at`, `created_at` or
+          `updated_at` fields
+        type: string
+        default: name
+        enum:
+        - name
+        - published_at
+        - created_at
+        - updated_at
+        required: false
+      - in: query
+        name: sort
+        description: Return tags sorted in asc or desc order
+        type: string
+        default: asc
+        enum:
+        - asc
+        - desc
+        required: false
+      - in: query
         name: page
         description: Current page number
         type: integer
@@ -62246,6 +62267,14 @@ definitions:
         type: integer
         format: int32
         example: 3
+      published_at:
+        type: string
+        format: date-time
+        example: '2022-01-15T10:30:00.000Z'
+      updated_at:
+        type: string
+        format: date-time
+        example: '2022-01-20T14:45:00.000Z'
     description: API_Entities_ContainerRegistry_TagDetails model
   API_Entities_Projects_ContainerRegistry_Protection_Rule:
     type: object

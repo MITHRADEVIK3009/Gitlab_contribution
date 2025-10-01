@@ -62,7 +62,7 @@ project's scope) by showing spikes in the chart's total issues.
 
 Burndown charts show the number of issues over the course of a milestone.
 
-![burndown chart, showing declining trend from of remaining issues over milestone duration](img/burndown_chart_v15_3.png)
+![burndown chart, showing declining trend of remaining issues over milestone duration](img/burndown_chart_v15_3.png)
 
 At a glance, you see the current state for the completion a given milestone.
 Without them, you would have to organize the data from the milestone and plot it

@@ -2,7 +2,7 @@ import {
   GlSkeletonLoader,
   GlTable,
   GlLink,
-  GlPagination,
+  GlKeysetPagination,
   GlPopover,
   GlModal,
   GlFormCheckbox,
@@ -31,11 +31,11 @@ import {
   ARCHIVE_FILE_TYPE,
   JOBS_PER_PAGE,
   I18N_FETCH_ERROR,
-  INITIAL_CURRENT_PAGE,
   I18N_BULK_DELETE_ERROR,
 } from '~/ci/artifacts/constants';
 import { totalArtifactsSizeForJob } from '~/ci/artifacts/utils';
 import { createAlert } from '~/alert';
+import { queryToObject } from '~/lib/utils/url_utility';
 import { jobArtifactsResponseWithSecurityFiles } from './constants';
 
 const jobArtifactsCountLimit = 100;
@@ -97,9 +97,9 @@ describe('JobArtifactsTable component', () => {
   const findBulkDelete = () => wrapper.findComponent(ArtifactsBulkDelete);
   const findBulkDeleteContainer = () => wrapper.findByTestId('bulk-delete-container');
 
-  const findPagination = () => wrapper.findComponent(GlPagination);
-  const setPage = async (page) => {
-    findPagination().vm.$emit('input', page);
+  const findPagination = () => wrapper.findComponent(GlKeysetPagination);
+  const setPage = async (direction) => {
+    findPagination().vm.$emit(direction);
     await waitForPromises();
   };
 
@@ -901,43 +901,66 @@ describe('JobArtifactsTable component', () => {
 
     it('renders pagination and passes page props', () => {
       expect(findPagination().props()).toMatchObject({
-        value: INITIAL_CURRENT_PAGE,
-        prevPage: Number(pageInfo.hasPreviousPage),
-        nextPage: Number(pageInfo.hasNextPage),
+        hasPreviousPage: pageInfo.hasPreviousPage,
+        hasNextPage: pageInfo.hasNextPage,
       });
 
       expect(query).toHaveBeenCalledWith({
         projectPath: 'project/path',
         firstPageSize: JOBS_PER_PAGE,
-        lastPageSize: null,
         nextPageCursor: '',
         prevPageCursor: '',
       });
     });
 
     it('updates query variables when going to previous page', async () => {
-      await setPage(1);
+      await setPage('prev');
 
       expect(query).toHaveBeenLastCalledWith({
         projectPath: 'project/path',
-        firstPageSize: null,
         lastPageSize: JOBS_PER_PAGE,
         prevPageCursor: pageInfo.startCursor,
+        nextPageCursor: '',
       });
-      expect(findPagination().props('value')).toEqual(1);
     });
 
     it('updates query variables when going to next page', async () => {
-      await setPage(2);
+      await setPage('next');
 
       expect(query).toHaveBeenLastCalledWith({
         projectPath: 'project/path',
         firstPageSize: JOBS_PER_PAGE,
-        lastPageSize: null,
-        prevPageCursor: '',
         nextPageCursor: pageInfo.endCursor,
+        prevPageCursor: '',
       });
-      expect(findPagination().props('value')).toEqual(2);
+    });
+  });
+
+  describe('updateUrl', () => {
+    const { pageInfo } = getJobArtifactsResponseThatPaginates.data.project.jobs;
+    const query = jest.fn().mockResolvedValue(getJobArtifactsResponseThatPaginates);
+
+    it('updates browser URL with pagination parameters', async () => {
+      createComponent({
+        handlers: {
+          getJobArtifactsQuery: query,
+        },
+        data: {
+          pageInfo,
+          currentPage: 1,
+        },
+      });
+
+      await nextTick();
+
+      // trigger URL update by calling handlePageChange
+      findPagination().vm.$emit('next');
+      await nextTick();
+
+      expect(queryToObject(window.location.search)).toEqual({
+        page: '2',
+        next: pageInfo.endCursor,
+      });
     });
   });
 
@@ -946,7 +969,6 @@ describe('JobArtifactsTable component', () => {
     const query = jest.fn().mockResolvedValue(getJobArtifactsResponseThatPaginates);
 
     beforeEach(async () => {
-      jest.spyOn(window.history, 'pushState');
       createComponent({
         handlers: {
           getJobArtifactsQuery: query,
@@ -957,51 +979,54 @@ describe('JobArtifactsTable component', () => {
       await nextTick();
     });
 
-    it.each`
-      fromPage | toPage | expectedFirstPageSize | expectedLastPageSize | expectedPrevPageCursor  | expectedNextPageCursor
-      ${1}     | ${2}   | ${JOBS_PER_PAGE}      | ${null}              | ${''}                   | ${pageInfo.endCursor}
-      ${2}     | ${1}   | ${null}               | ${JOBS_PER_PAGE}     | ${pageInfo.startCursor} | ${undefined}
-    `(
-      'updates when going from page $fromPage to $toPage',
-      async ({
-        fromPage,
-        toPage,
-        expectedFirstPageSize,
-        expectedLastPageSize,
-        expectedPrevPageCursor,
-        expectedNextPageCursor,
-      }) => {
-        findPagination().vm.$emit('input', fromPage);
-        findPagination().vm.$emit('input', toPage);
+    it('updates URL when navigating to next page', async () => {
+      findPagination().vm.$emit('next');
+      await nextTick();
 
-        // pushes page change to browser history
-        expect(window.history.pushState).toHaveBeenCalledWith(
-          {},
-          '',
-          `http://test.host/?page=${toPage}`,
-        );
+      expect(queryToObject(window.location.search)).toEqual({
+        page: '2',
+        next: pageInfo.endCursor,
+      });
+    });
 
-        await waitForPromises();
+    it('updates URL when navigating to previous page', async () => {
+      // create component starting on page 2
+      createComponent({
+        handlers: {
+          getJobArtifactsQuery: query,
+        },
+        data: {
+          pageInfo,
+          currentPage: 2,
+          nextPageCursor: pageInfo.endCursor,
+          prevPageCursor: '',
+        },
+      });
+      await nextTick();
 
-        // updates artifact data  and page in pagination
-        expect(findPagination().props('value')).toBe(toPage);
-        expect(query).toHaveBeenLastCalledWith({
-          projectPath: 'project/path',
-          firstPageSize: expectedFirstPageSize,
-          lastPageSize: expectedLastPageSize,
-          prevPageCursor: expectedPrevPageCursor,
-          nextPageCursor: expectedNextPageCursor,
-        });
-      },
-    );
+      findPagination().vm.$emit('prev');
+      await nextTick();
 
-    it('starts on page from URL when provided', async () => {
-      const currentpage = 2;
-      await setPage(currentpage);
+      expect(queryToObject(window.location.search)).toEqual({
+        page: '1',
+        prev: pageInfo.startCursor,
+      });
+    });
 
-      setWindowLocation(`?page=${currentpage}`);
+    it('reads page from URL on initialization', async () => {
+      setWindowLocation('?page=3&prev=cursor123');
 
-      expect(findPagination().props('value')).toEqual(2);
+      createComponent({
+        handlers: {
+          getJobArtifactsQuery: query,
+        },
+        data: { pageInfo },
+      });
+
+      await nextTick();
+
+      expect(wrapper.vm.currentPage).toBe(3);
+      expect(wrapper.vm.prevPageCursor).toBe('cursor123');
     });
   });
 

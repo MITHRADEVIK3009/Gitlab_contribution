@@ -7,7 +7,7 @@ import {
   GlButtonGroup,
   GlButton,
   GlIcon,
-  GlPagination,
+  GlKeysetPagination,
   GlPopover,
   GlFormCheckbox,
   GlTooltipDirective,
@@ -16,11 +16,17 @@ import {
 import CiIcon from '~/vue_shared/components/ci_icon/ci_icon.vue';
 import { s__, sprintf } from '~/locale';
 import { createAlert } from '~/alert';
-import { updateHistory, getParameterByName, setUrlParams } from '~/lib/utils/url_utility';
+import {
+  updateHistory,
+  getParameterByName,
+  setUrlParams,
+  queryToObject,
+} from '~/lib/utils/url_utility';
 import { scrollToElement } from '~/lib/utils/common_utils';
 import { getIdFromGraphQLId, convertToGraphQLId } from '~/graphql_shared/utils';
 import TimeAgo from '~/vue_shared/components/time_ago_tooltip.vue';
 import { TYPENAME_PROJECT } from '~/graphql_shared/constants';
+import Tracking from '~/tracking';
 import getJobArtifactsQuery from '../graphql/queries/get_job_artifacts.query.graphql';
 import { totalArtifactsSizeForJob, mapArchivesToJobNodes, mapBooleansToJobNodes } from '../utils';
 import bulkDestroyJobArtifactsMutation from '../graphql/mutations/bulk_destroy_job_artifacts.mutation.graphql';
@@ -37,11 +43,7 @@ import {
   I18N_SIZE,
   I18N_CREATED,
   I18N_ARTIFACTS_COUNT,
-  INITIAL_CURRENT_PAGE,
-  INITIAL_PREVIOUS_PAGE_CURSOR,
-  INITIAL_NEXT_PAGE_CURSOR,
   JOBS_PER_PAGE,
-  INITIAL_LAST_PAGE_SIZE,
   I18N_BULK_DELETE_ERROR,
   I18N_BULK_DELETE_PARTIAL_ERROR,
   I18N_BULK_DELETE_CONFIRMATION_TOAST,
@@ -53,14 +55,6 @@ import ArtifactsBulkDelete from './artifacts_bulk_delete.vue';
 import BulkDeleteModal from './bulk_delete_modal.vue';
 import ArtifactsTableRowDetails from './artifacts_table_row_details.vue';
 
-const INITIAL_PAGINATION_STATE = {
-  currentPage: INITIAL_CURRENT_PAGE,
-  prevPageCursor: INITIAL_PREVIOUS_PAGE_CURSOR,
-  nextPageCursor: INITIAL_NEXT_PAGE_CURSOR,
-  firstPageSize: JOBS_PER_PAGE,
-  lastPageSize: INITIAL_LAST_PAGE_SIZE,
-};
-
 export default {
   name: 'JobArtifactsTable',
   components: {
@@ -71,7 +65,7 @@ export default {
     GlButtonGroup,
     GlButton,
     GlIcon,
-    GlPagination,
+    GlKeysetPagination,
     GlPopover,
     GlFormCheckbox,
     GlAnimatedChevronRightDownIcon,
@@ -85,6 +79,7 @@ export default {
   directives: {
     GlTooltip: GlTooltipDirective,
   },
+  mixins: [Tracking.mixin()],
   inject: ['projectId', 'projectPath', 'canDestroyArtifacts', 'jobArtifactsCountLimit'],
   apollo: {
     jobArtifacts: {
@@ -123,36 +118,45 @@ export default {
   data() {
     return {
       jobArtifacts: [],
-      pageInfo: {},
       expandedJobs: [],
       selectedArtifacts: [],
-      pagination: INITIAL_PAGINATION_STATE,
       isBulkDeleteModalVisible: false,
       jobArtifactsToDelete: [],
       isBulkDeleting: false,
-      page: INITIAL_CURRENT_PAGE,
+      pageInfo: {},
+      currentPage: 1,
+      prevPageCursor: '',
+      nextPageCursor: '',
     };
   },
   computed: {
     queryVariables() {
-      return {
+      const vars = {
         projectPath: this.projectPath,
-        firstPageSize: this.pagination.firstPageSize,
-        lastPageSize: this.pagination.lastPageSize,
-        prevPageCursor: this.pagination.prevPageCursor,
-        nextPageCursor: this.pagination.nextPageCursor,
       };
+
+      if (this.prevPageCursor) {
+        vars.prevPageCursor = this.prevPageCursor;
+        vars.lastPageSize = JOBS_PER_PAGE;
+      } else if (this.nextPageCursor) {
+        vars.nextPageCursor = this.nextPageCursor;
+        vars.firstPageSize = JOBS_PER_PAGE;
+      } else {
+        vars.firstPageSize = JOBS_PER_PAGE;
+      }
+
+      return vars;
     },
     showPagination() {
       const { hasNextPage, hasPreviousPage } = this.pageInfo;
 
-      return hasNextPage || hasPreviousPage;
-    },
-    prevPage() {
-      return Number(this.pageInfo.hasPreviousPage);
-    },
-    nextPage() {
-      return Number(this.pageInfo.hasNextPage);
+      // This explicit check is necessary as both the variables
+      // can also be `false` and we just want to ensure that they're present.
+      if (hasPreviousPage !== undefined || hasNextPage !== undefined) {
+        return Boolean(hasPreviousPage || hasNextPage);
+      }
+
+      return this.jobArtifacts.length > JOBS_PER_PAGE;
     },
     fields() {
       if (this.canBulkDestroyArtifacts) {
@@ -210,7 +214,34 @@ export default {
   },
   methods: {
     updateQueryParamsFromUrl() {
-      this.page = Number(getParameterByName('page')) || INITIAL_CURRENT_PAGE;
+      this.currentPage = Number(getParameterByName('page')) || 1;
+      this.prevPageCursor = getParameterByName('prev') || '';
+      this.nextPageCursor = getParameterByName('next') || '';
+    },
+    updateUrl() {
+      const { href, search } = window.location;
+      const queryParams = queryToObject(search, { gatherArrays: true });
+
+      queryParams.page = this.currentPage || 1;
+
+      // Only keep params that have any values.
+      if (this.prevPageCursor) {
+        queryParams.prev = this.prevPageCursor;
+      } else {
+        delete queryParams.prev;
+      }
+
+      if (this.nextPageCursor) {
+        queryParams.next = this.nextPageCursor;
+      } else {
+        delete queryParams.next;
+      }
+
+      updateHistory({
+        url: setUrlParams(queryParams, href, true),
+        title: document.title,
+        replace: true,
+      });
     },
     refetchArtifacts() {
       this.$apollo.queries.jobArtifacts.refetch();
@@ -222,29 +253,21 @@ export default {
       const id = getIdFromGraphQLId(item.pipeline.id);
       return `#${id}`;
     },
-    handlePageChange(page) {
-      this.page = page;
-
-      updateHistory({
-        url: setUrlParams({ page }),
-      });
+    handlePageChange(to) {
       const { startCursor, endCursor } = this.pageInfo;
 
-      if (page > this.pagination.currentPage) {
-        this.pagination = {
-          ...INITIAL_PAGINATION_STATE,
-          nextPageCursor: endCursor,
-          currentPage: page,
-        };
-      } else {
-        this.pagination = {
-          lastPageSize: JOBS_PER_PAGE,
-          firstPageSize: null,
-          prevPageCursor: startCursor,
-          currentPage: page,
-        };
+      if (to === 'next') {
+        this.prevPageCursor = '';
+        this.nextPageCursor = endCursor;
+        this.currentPage += 1;
+      } else if (to === 'prev') {
+        this.prevPageCursor = startCursor;
+        this.nextPageCursor = '';
+        this.currentPage -= 1;
       }
 
+      this.track('click_navigation', { label: to });
+      this.updateUrl();
       scrollToElement(this.$el);
     },
     // eslint-disable-next-line max-params
@@ -613,14 +636,13 @@ export default {
         />
       </template>
     </gl-table>
-    <gl-pagination
-      v-if="showPagination"
-      :value="pagination.currentPage"
-      :prev-page="prevPage"
-      :next-page="nextPage"
-      align="center"
-      class="gl-mt-6"
-      @input="handlePageChange"
-    />
+    <div class="gl-flex gl-justify-center">
+      <gl-keyset-pagination
+        v-if="showPagination"
+        v-bind="pageInfo"
+        @prev="handlePageChange('prev')"
+        @next="handlePageChange('next')"
+      />
+    </div>
   </div>
 </template>

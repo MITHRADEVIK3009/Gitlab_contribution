@@ -112,6 +112,10 @@ $work-item-overview-gap-width: 2rem;
       }
     }
   }
+
+  .work-item-drawer .work-item-overview-right-sidebar {
+    @apply gl-pb-10;
+  }
 }
 
 // There is no props to set the font weight class in GlToggle
@@ -487,8 +491,4 @@ ul.content-list {
 
 .work-item-drawer [data-testid="work-item-detail"]:has(.issue-sticky-header) .flash-container.sticky {
   top: calc(var(--work-item-sticky-header-height, 3rem) + $gl-spacing-scale-3);
-}
-
-.work-item-drawer .work-item-overview-right-sidebar {
-  @apply gl-pb-10;
 }

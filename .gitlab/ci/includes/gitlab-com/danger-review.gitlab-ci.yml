@@ -20,8 +20,27 @@ danger-review:
       optional: true
   variables:
     BUNDLE_WITH: "danger"
+    # Set git references for Danger to work in local-only mode
+    CI_MERGE_REQUEST_SOURCE_BRANCH_SHA: "${CI_COMMIT_SHA}"
+    CI_MERGE_REQUEST_TARGET_BRANCH_SHA: "${CI_MERGE_REQUEST_TARGET_BRANCH_SHA:-${CI_DEFAULT_BRANCH}}"
+    DANGER_GITLAB_HOST: "${CI_SERVER_HOST}"
   before_script:
     - source scripts/utils.sh
+    # Ensure git repository has the required commits for Danger
+    - |
+      if [ -n "$CI_MERGE_REQUEST_IID" ]; then
+        echo "Fetching merge request source and target branches..."
+        git fetch origin "${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME}:${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME}" || true
+        git fetch origin "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}" || true
+        
+        # Verify commits are available
+        if [ -n "$CI_MERGE_REQUEST_SOURCE_BRANCH_SHA" ]; then
+          git rev-parse --verify "${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA}^{commit}" || echo "Warning: Source commit ${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA} not found"
+        fi
+        if [ -n "$CI_MERGE_REQUEST_TARGET_BRANCH_SHA" ]; then
+          git rev-parse --verify "${CI_MERGE_REQUEST_TARGET_BRANCH_SHA}^{commit}" || echo "Warning: Target commit ${CI_MERGE_REQUEST_TARGET_BRANCH_SHA} not found"
+        fi
+      fi
     - bundle_install_script
     - yarn_install_script
 # extending from .review:rules:danger doesn't work

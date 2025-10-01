@@ -3,6 +3,7 @@ stage: Security Risk Management
 group: Security Insights
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Vulnerabilities API
+description: Manage GitLab vulnerabilities with REST API (deprecated): retrieve, confirm, resolve, dismiss, revert. Use GraphQL instead. For Ultimate tier.
 ---
 
 {{< details >}}

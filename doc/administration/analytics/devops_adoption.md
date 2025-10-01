@@ -48,7 +48,7 @@ before this feature becomes available.
 To view DevOps adoption for your instance:
 
 1. On the left sidebar, at the bottom, select **Admin**.
-1. Select **Analytics > DevOps adoption**.
+1. Select **Analytics** > **DevOps adoption**.
 
 ## Add a group to DevOps adoption
 

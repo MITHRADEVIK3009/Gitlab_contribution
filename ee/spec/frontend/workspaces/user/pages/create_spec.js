@@ -193,7 +193,7 @@ describe('workspaces/user/pages/create.vue', () => {
     const singleError = popover.findByTestId('[data-testid="gl-error-div"]').find('p');
 
     return {
-      singleError,
+      singleError: singleError.at(0).text(),
     };
   };
 
@@ -203,7 +203,7 @@ describe('workspaces/user/pages/create.vue', () => {
     const multipleError = popover.findByTestId('[data-testid="gl-error-div"]').findAll('li');
 
     return {
-      multipleError,
+      multipleError: multipleError.map((li) => li.text()),
     };
   };
   const findDevfileHelpDrawer = () => findDevfileField().findComponent(DevfileHelpDrawer);

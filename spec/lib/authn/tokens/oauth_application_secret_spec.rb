@@ -29,7 +29,7 @@ RSpec.describe Authn::Tokens::OauthApplicationSecret, feature_category: :system_
         stub_application_setting(instance_token_prefix: instance_prefix)
       end
 
-      it 'does match on instance wide prefix with OAuthApplicaitionSecret prefix' do
+      it 'does match on instance wide prefix with OAuthApplicationSecret prefix' do
         expect(described_class.prefix?("#{instance_prefix}-gloas")).to be_truthy
       end
 

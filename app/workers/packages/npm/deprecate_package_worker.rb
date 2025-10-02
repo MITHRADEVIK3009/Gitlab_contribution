@@ -13,7 +13,7 @@ module Packages
       idempotent!
 
       def perform(project_id, params)
-        project = Project.find(project_id)
+        project = Project.find_by_id(project_id)
 
         ::Packages::Npm::DeprecatePackageService.new(project, params).execute
       end

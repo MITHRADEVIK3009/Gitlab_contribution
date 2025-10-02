@@ -23,7 +23,7 @@ class EmailsOnPushWorker # rubocop:disable Scalability/IdempotentWorker
     send_from_committer_email = options[:send_from_committer_email]
     disable_diffs = options[:disable_diffs]
 
-    project = Project.find(project_id)
+    project = Project.find_by_id(project_id)
     before_sha = push_data["before"]
     after_sha = push_data["after"]
     ref = push_data["ref"]

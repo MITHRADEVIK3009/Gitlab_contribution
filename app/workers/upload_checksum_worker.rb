@@ -10,7 +10,7 @@ class UploadChecksumWorker # rubocop:disable Scalability/IdempotentWorker
   feature_category :geo_replication
 
   def perform(upload_id)
-    upload = Upload.find(upload_id)
+    upload = Upload.find_by_id(upload_id)
     upload.calculate_checksum!
     upload.save!
   rescue ActiveRecord::RecordNotFound

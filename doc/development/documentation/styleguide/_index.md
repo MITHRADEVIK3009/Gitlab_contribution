@@ -188,6 +188,7 @@ GitLab documentation uses the following shortcodes:
 - [Cards](#cards)
 - [Maintained versions](#maintained-versions)
 - [Collapsible panels](#collapsible-panels)
+- [Guide](#guide)
 
 ## Language
 
@@ -2038,6 +2039,33 @@ maintained GitLab versions as specified by the
 Maintained versions render only on the pre-release version of the GitLab
 documentation site (`https://docs.gitlab.com`). In all other cases and in
 `/help`, a link to the documentation site is shown instead.
+
+## Guide
+
+Use the guide shortcode to create an ordered lists of steps.
+To create a steps guide, follow this example:
+
+```markdown
+{{</* guide */>}}
+
+- Guide item with text
+
+  This is just a normal item with just text.
+
+- Guide item with alert
+
+  This is an item with an alert.
+
+  {{</* alert type="note" */>}}
+
+  Lorem ipsum dolor sit amet, consectetur adipiscing elit.
+
+  {{</* /alert */>}}
+
+{{</* /guide */>}}
+```
+Guide renders only on the GitLab documentation site (`https://docs.gitlab.com`).
+In the GitLab product help, a guide list appears as an unordered list of content.
 
 ## Plagiarism
 

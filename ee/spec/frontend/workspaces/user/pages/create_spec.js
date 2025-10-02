@@ -26,8 +26,10 @@ import { getIdFromGraphQLId } from '~/graphql_shared/utils';
 import userWorkspacesTabListQuery from 'ee/workspaces/common/graphql/queries/user_workspaces_tab_list.query.graphql';
 import workspaceCreateMutation from 'ee/workspaces/user/graphql/mutations/workspace_create.mutation.graphql';
 import devfileValidateMutation from 'ee/workspaces/user/graphql/mutations/devfile_validate.mutation.graphql';
+import blobContentMutation from '~/ci/pipeline_editor/graphql/queries/blob_content.query.graphql';
 import {
   DEVFILE_VALIDATE_MUTATION_RESULT,
+  FETCH_BLOB_CONTENT_RESULT,
   GET_PROJECT_DETAILS_QUERY_RESULT,
   USER_WORKSPACES_TAB_LIST_QUERY_RESULT,
   WORKSPACE_CREATE_MUTATION_RESULT,
@@ -68,9 +70,10 @@ describe('workspaces/user/pages/create.vue', () => {
   let wrapper;
   let workspaceCreateMutationHandler;
   let devfileValidateMutationHandler;
+  let fetchBlobContentMutationHandler;
   let mockApollo;
 
-  const buildMockApollo = () => {
+  const buildMockApolloForWorkspaceCreate = () => {
     workspaceCreateMutationHandler = jest.fn();
     workspaceCreateMutationHandler.mockResolvedValue(WORKSPACE_CREATE_MUTATION_RESULT);
     mockApollo = createMockApollo([[workspaceCreateMutation, workspaceCreateMutationHandler]]);
@@ -81,6 +84,13 @@ describe('workspaces/user/pages/create.vue', () => {
     devfileValidateMutationHandler.mockResolvedValue(DEVFILE_VALIDATE_MUTATION_RESULT);
     mockApollo = createMockApollo([[devfileValidateMutation, devfileValidateMutationHandler]]);
   };
+
+  const buildMockApolloForFetchBlobContent = () => {
+    fetchBlobContentMutationHandler = jest.fn();
+    fetchBlobContentMutationHandler.mockResolvedValue(FETCH_BLOB_CONTENT_RESULT);
+    mockApollo = createMockApollo([[blobContentMutation, fetchBlobContentMutationHandler]]);
+  };
+
   const readCachedWorkspaces = () => {
     const apolloClient = mockApollo.clients.defaultClient;
     const result = apolloClient.readQuery({
@@ -177,44 +187,23 @@ describe('workspaces/user/pages/create.vue', () => {
     };
   };
   const findDevfileDropDown = () => findDevfileField().findComponent(DevfileListbox);
-  const findErrorPopover = () => wrapper.findByTestId('gl-error-popover');
-  const findDevfileErrorPopover = () => {
-    const popover = findErrorPopover();
-
-    if (!popover.exists()) {
-      return {
-        singleErrorPopoverText: '',
-        multipleErrorPopoverText: [],
-      };
-    }
-
-    const errorDiv = popover.find('[data-testid="gl-error-div"]');
-
-    if (!errorDiv.exists()) {
-      return {
-        singleErrorPopoverText: '',
-        multipleErrorPopoverText: [],
-      };
-    }
-
-    const singleErrorContent = errorDiv.findAll('p');
-    const multipleErrorContent = errorDiv.findAll('ul');
-
-    const singleErrorText = singleErrorContent.length > 0 ? singleErrorContent.at(0).text() : '';
-
-    const multipleErrorArrayText = [];
-    if (multipleErrorContent.length > 0) {
-      const ul = multipleErrorContent.at(0);
-      const allErrors = ul.findAll('li');
-
-      for (let i = 0; i < allErrors.length; i += 1) {
-        multipleErrorArrayText.push(allErrors.at(i).text());
-      }
-    }
+  const findDevfilePopoverSingleError = () => {
+    const field = findDevfileField();
+    const popover = field.findComponent(GlPopover);
+    const singleError = popover.findByTestId('[data-testid="gl-error-div"]').find('p');
 
     return {
-      singleErrorPopoverText: singleErrorText,
-      multipleErrorPopoverText: multipleErrorArrayText,
+      singleError,
+    };
+  };
+
+  const findDevfilePopoverMultipleErrors = () => {
+    const field = findDevfileField();
+    const popover = field.findComponent(GlPopover);
+    const multipleError = popover.findByTestId('[data-testid="gl-error-div"]').findAll('li');
+
+    return {
+      multipleError,
     };
   };
   const findDevfileHelpDrawer = () => findDevfileField().findComponent(DevfileHelpDrawer);
@@ -247,7 +236,7 @@ describe('workspaces/user/pages/create.vue', () => {
   const findWorkspaceVariables = () => wrapper.findComponent(WorkspaceVariables);
 
   beforeEach(() => {
-    buildMockApollo();
+    buildMockApolloForWorkspaceCreate();
   });
 
   describe('default', () => {
@@ -424,23 +413,15 @@ describe('workspaces/user/pages/create.vue', () => {
     });
 
     describe('when devfile validation is invalid', () => {
-      beforeEach(async () => {
-        buildMockApolloForDevfileValidation();
+      beforeEach(() => {
         createWrapper();
-
-        await selectProject();
-        await emitGetProjectDetailsQueryResult({
-          clusterAgents: twoClusterAgentsFixture,
-        });
-        await selectClusterAgent();
-
-        // Mock fetchBlobContent since it's called in onDevfileSelected
-        wrapper.vm.fetchBlobContent = jest.fn().mockResolvedValue('some: yaml');
+        buildMockApolloForFetchBlobContent();
+        buildMockApolloForDevfileValidation();
       });
 
-      it('displays error popover with single error in devfile', async () => {
-        // Mock devfile validation to return single error
-        devfileValidateMutationHandler.mockResolvedValue({
+      it('displays error popover with single error in devfile', () => {
+        devfileValidateMutationHandler.mockReset();
+        devfileValidateMutationHandler.mockResolvedValueOnce({
           data: {
             devfileValidate: {
               valid: false,
@@ -449,20 +430,16 @@ describe('workspaces/user/pages/create.vue', () => {
           },
         });
 
-        // Use selectDevfile helper which triggers the DevfileListbox
-        await selectDevfile();
-        await waitForPromises();
+        selectDevfile();
+        const errorPopoverData = findDevfilePopoverSingleError();
 
-        const errorPopoverData = findDevfileErrorPopover();
-
-        expect(errorPopoverData.singleErrorPopoverText).toBe('Single error message');
-        expect(errorPopoverData.multipleErrorPopoverText).toEqual([]);
+        expect(errorPopoverData.singleError).toBe('Single error message');
         expect(findCreateWorkspaceButton().props().disabled).toBe(true);
       });
 
-      it('displays error popover with multiple errors in devfile', async () => {
-        // Mock devfile validation to return multiple errors
-        devfileValidateMutationHandler.mockResolvedValue({
+      it('displays error popover with multiple errors in devfile', () => {
+        devfileValidateMutationHandler.mockReset();
+        devfileValidateMutationHandler.mockResolvedValueOnce({
           data: {
             devfileValidate: {
               valid: false,
@@ -471,14 +448,9 @@ describe('workspaces/user/pages/create.vue', () => {
           },
         });
 
-        // Use selectDevfile helper which triggers the DevfileListbox
-        await selectDevfile();
-        await waitForPromises();
-
-        const errorPopoverData = findDevfileErrorPopover();
-
-        expect(errorPopoverData.singleErrorPopoverText).toBe('');
-        expect(errorPopoverData.multipleErrorPopoverText).toEqual([
+        selectDevfile();
+        const errorPopoverData = findDevfilePopoverMultipleErrors();
+        expect(errorPopoverData.multipleError.text()).toEqual([
           'gl-invalid-component',
           'gl-invalid-container',
           'gl-invalid-endpoint',

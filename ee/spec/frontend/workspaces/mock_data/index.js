@@ -648,6 +648,17 @@ export const GET_AGENTS_WITH_MAPPING_STATUS_QUERY_RESULT = {
   },
 };
 
+export const FETCH_BLOB_CONTENT_RESULT = {
+  data: {
+    project: {
+      repository: {
+        blobs: {
+          nodes: [{ rawBlob: 'some: yaml' }],
+        },
+      },
+    },
+  },
+};
 export const DEVFILE_VALIDATE_MUTATION_RESULT = {
   data: {
     devfileValidate: {

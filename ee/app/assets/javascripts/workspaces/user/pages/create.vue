@@ -260,8 +260,9 @@ export default {
           valid: result.data.devfileValidate.valid,
           errors: result.data.devfileValidate.errors,
         };
-      } catch (e) {
-        this.devfileValidationError = this.$options.i18n.invalidProjectAlert.invalidDevfileMessage;
+      } catch (error) {
+        logError(error);
+        this.error = i18n.invalidProjectAlert.invalidDevfileErrorMessage;
       }
     },
     async fetchBlobContent(projectPath, devfilePath, devfileRef) {

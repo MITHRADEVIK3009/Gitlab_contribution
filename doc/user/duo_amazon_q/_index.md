@@ -143,12 +143,11 @@ Amazon Q creates a merge request with the suggested tests.
 #### From a merge request
 
 1. Open your merge request.
-1. On the **Changes** tab, for the lines you want to test, hover over the line number
-   and select **Comment** ({{< icon name="comment" >}}). Select multiple lines by dragging the **Comment** icon.
-1. In the comment, ask for tests to be written and type `/q dev`.
-1. Select **Add comment now**.
+1. On the **Changes** tab, leave an inline comment where you want to add tests. Include
+as much detail as possible in your feedback, such as file name, class name and line number.
+1. In the comment, type `/q dev` and select **Add comment now**.
 
-Amazon Q proposes changes to the merge request with the suggested tests.
+Amazon Q updates the merge request with the suggested tests.
 
 ## Related topics
 

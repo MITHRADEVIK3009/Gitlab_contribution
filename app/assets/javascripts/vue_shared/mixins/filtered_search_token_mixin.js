@@ -15,5 +15,33 @@ export default {
     getEntityIdProperty(Entity) {
       return getIdFromGraphQLId(Entity.id);
     },
+    getValue(entity, attribute) {
+      return entity[attribute];
+    },
+  },
+  props: {
+    config: {
+      type: Object,
+      required: true,
+    },
+    value: {
+      type: Object,
+      required: true,
+    },
+    active: {
+      type: Boolean,
+      required: true,
+    },
+  },
+  data() {
+    return {
+      entities: this.config[this.initialField] || [],
+      loading: false,
+    };
+  },
+  computed: {
+    defaultEntities() {
+      return this.config[this.defaultField] || [];
+    },
   },
 };

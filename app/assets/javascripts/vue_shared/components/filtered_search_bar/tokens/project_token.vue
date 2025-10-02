@@ -6,6 +6,12 @@ import BaseToken from '~/vue_shared/components/filtered_search_bar/tokens/base_t
 import { createAlert } from '~/alert';
 import { __ } from '~/locale';
 
+// Used to add class unique fields to functions in mixin
+/* eslint-disable no-unused-vars */
+const defaultField = 'defaultProjects';
+const initialField = 'initialProjects';
+/* eslint-enable no-unused-vars */
+
 export default {
   separator: '::',
   components: {
@@ -13,38 +19,13 @@ export default {
     GlFilteredSearchSuggestion,
   },
   mixins: [glFilteredSearchTokenMixin],
-  props: {
-    config: {
-      type: Object,
-      required: true,
-    },
-    value: {
-      type: Object,
-      required: true,
-    },
-    active: {
-      type: Boolean,
-      required: true,
-    },
-  },
-  data() {
-    return {
-      projects: this.config.initialProjects || [],
-      loading: false,
-    };
-  },
-  computed: {
-    defaultProjects() {
-      return this.config.defaultProjects || [];
-    },
-  },
   methods: {
     fetchProjectsBySearchTerm(search = '') {
       this.loading = true;
       this.config
         .fetchProjects(search)
         .then(({ data }) => {
-          this.projects = data.projects.nodes;
+          this.entities = data.projects.nodes;
         })
         .catch(() =>
           createAlert({
@@ -54,9 +35,6 @@ export default {
         .finally(() => {
           this.loading = false;
         });
-    },
-    getValue(project) {
-      return project.fullPath;
     },
   },
 };
@@ -68,8 +46,8 @@ export default {
     :value="value"
     :active="active"
     :suggestions-loading="loading"
-    :suggestions="projects"
-    :default-suggestions="defaultProjects"
+    :suggestions="entities"
+    :default-suggestions="defaultEntities"
     search-by="title"
     :value-identifier="getValue"
     v-bind="$attrs"
@@ -82,8 +60,8 @@ export default {
     <template #suggestions-list="{ suggestions }">
       <gl-filtered-search-suggestion
         v-for="project in suggestions"
-        :key="getValue(project)"
-        :value="getValue(project)"
+        :key="getValue(project, 'fullPath')"
+        :value="getValue(project, 'fullPath')"
       >
         {{ project.fullPath }}
       </gl-filtered-search-suggestion>

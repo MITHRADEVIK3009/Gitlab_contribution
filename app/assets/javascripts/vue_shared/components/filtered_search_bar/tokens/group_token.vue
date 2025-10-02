@@ -7,6 +7,12 @@ import { __ } from '~/locale';
 import filteredSearchTokenMixin from '~/vue_shared/mixins/filtered_search_token_mixin';
 import BaseToken from '~/vue_shared/components/filtered_search_bar/tokens/base_token.vue';
 
+// Used to add class unique fields to functions in mixin
+/* eslint-disable no-unused-vars */
+const defaultField = 'defaultGroups';
+const initialField = 'initialGroups';
+/* eslint-enable no-unused-vars */
+
 export default {
   separator: '::',
   components: {
@@ -14,31 +20,7 @@ export default {
     GlFilteredSearchSuggestion,
   },
   mixins: [filteredSearchTokenMixin],
-  props: {
-    config: {
-      type: Object,
-      required: true,
-    },
-    value: {
-      type: Object,
-      required: true,
-    },
-    active: {
-      type: Boolean,
-      required: true,
-    },
-  },
-  data() {
-    return {
-      groups: this.config.initialGroups || [],
-      loading: false,
-    };
-  },
-  computed: {
-    defaultGroups() {
-      return this.config.defaultGroups || [];
-    },
-  },
+
   methods: {
     fetchGroups(search = '') {
       return this.$apollo
@@ -58,9 +40,9 @@ export default {
         .then((response) => {
           if (Object.hasOwn(response, 'descendantGroups')) {
             const parentGroup = pick(response, ['id', 'name', 'fullName', 'fullPath']) || {};
-            this.groups = [parentGroup, ...(response?.descendantGroups?.nodes || [])];
+            this.entities = [parentGroup, ...(response?.descendantGroups?.nodes || [])];
           } else {
-            this.groups = response.data.groups.nodes;
+            this.entities = response.data.groups.nodes;
           }
         })
         .catch(() => createAlert({ message: __('There was a problem fetching groups.') }))
@@ -68,14 +50,11 @@ export default {
           this.loading = false;
         });
     },
-    getActiveGroup(groups, data) {
-      if (data && groups.length) {
-        return groups.find((group) => this.getValue(group) === data);
+    getActiveGroup(entities, data) {
+      if (data && entities.length) {
+        return entities.find((group) => this.getValue(group) === data);
       }
       return undefined;
-    },
-    getValue(group) {
-      return group.fullPath;
     },
   },
 };
@@ -87,9 +66,9 @@ export default {
     :value="value"
     :active="active"
     :suggestions-loading="loading"
-    :suggestions="groups"
+    :suggestions="entities"
     :get-active-token-value="getActiveGroup"
-    :default-suggestions="defaultGroups"
+    :default-suggestions="defaultEntities"
     search-by="title"
     :value-identifier="getValue"
     v-bind="$attrs"
@@ -103,7 +82,7 @@ export default {
       <gl-filtered-search-suggestion
         v-for="group in suggestions"
         :key="displayValue(group, 'fullPath')"
-        :value="getValue(group)"
+        :value="getValue(group, 'fullPath')"
       >
         {{ group.fullPath }}
       </gl-filtered-search-suggestion>

@@ -12,7 +12,13 @@ class ApproveBlockedPendingApprovalUsersWorker
   feature_category :user_profile
 
   def perform(current_user_id)
-    current_user = User.find(current_user_id)
+    current_user = User.find_by_id(current_user_id)
+
+    if current_user.blank?
+      Gitlab::AppLogger.warn("Current user not found
+        for approve blocked pending approval users worker: #{current_user_id}")
+      return
+    end
 
     User.blocked_pending_approval.find_each do |user|
       Users::ApproveService.new(current_user).execute(user)

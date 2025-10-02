@@ -67,6 +67,13 @@ export default {
       };
     },
   },
+  methods: {
+    handleSelectText(selector) {
+      const inputElement = document.querySelector(selector);
+      if (!inputElement) return;
+      inputElement.select();
+    },
+  },
   modal: {
     modalId: 'clone-wiki-modal',
   },
@@ -120,6 +127,7 @@ export default {
                 :text="cloneSshUrlDisplay"
                 :title="$options.i18n.copyToClipboard"
                 data-clipboard-target="#clone-ssh-url"
+                @click="handleSelectText('#clone-ssh-url')"
               />
             </template>
           </gl-form-input-group>
@@ -138,6 +146,7 @@ export default {
                 :text="cloneHttpUrlDisplay"
                 :title="$options.i18n.copyToClipboard"
                 data-clipboard-target="#clone-http-url"
+                @click="handleSelectText('#clone-http-url')"
               />
             </template>
           </gl-form-input-group>

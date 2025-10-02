@@ -5,7 +5,7 @@ require_relative '../../code_reuse_helpers'
 module RuboCop
   module Cop
     module API
-      # This cop checks that API detail entries use Strings
+      # Checks that API detail entries use Strings
       #
       # https://gitlab.com/gitlab-org/gitlab/-/issues/379037
       #

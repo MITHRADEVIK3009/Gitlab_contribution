@@ -3,7 +3,7 @@
 module RuboCop
   module Cop
     module API
-      # This cop checks that Grape API parameters using an Array type
+      # Checks that Grape API parameters using an Array type
       # implement a coerce_with method:
       #
       # https://github.com/ruby-grape/grape/blob/master/UPGRADING.md#ensure-that-array-types-have-explicit-coercions

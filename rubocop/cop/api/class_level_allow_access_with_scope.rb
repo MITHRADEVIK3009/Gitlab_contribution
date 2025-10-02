@@ -5,7 +5,7 @@ require_relative '../../code_reuse_helpers'
 module RuboCop
   module Cop
     module API
-      # This cop checks that `allow_access_with_scope` is called only at the class level.
+      # Checks that `allow_access_with_scope` is called only at the class level.
       # This is because `allow_access_with_scope` aggregates scopes for each call in a class.
       # Calling `allow_access_with_scope` within a `namespace` or an alias method such as
       # `resource`, `resources`, `segment` or `group` may mislead developers to think the scope

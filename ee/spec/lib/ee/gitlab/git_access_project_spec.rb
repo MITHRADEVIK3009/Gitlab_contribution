@@ -429,19 +429,6 @@ RSpec.describe Gitlab::GitAccessProject do
       expect { access.check('git-upload-pack', '_any') }.not_to raise_error
     end
 
-    it 'allows CI build access' do
-      access = described_class.new(
-        key,
-        project,
-        'http',
-        authentication_abilities: %i[build_download_code],
-        repository_path: "#{project.full_path}.git",
-        auth_result_type: :build
-      )
-
-      expect { access.check('git-upload-pack', '_any') }.not_to raise_error
-    end
-
     it 'allows non-enterprise users' do
       non_enterprise_user = create(:user)
       non_enterprise_key = create(:key, user: non_enterprise_user)

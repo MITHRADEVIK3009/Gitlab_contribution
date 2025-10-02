@@ -24,6 +24,42 @@ RSpec.describe Ci::JobToken::Jwt, feature_category: :secrets_management do
       end
     end
 
+    context 'with instance prefix support' do
+      let(:plaintext) { encoded_token }
+
+      context 'with default instance prefix' do
+        it 'starts with glcbt-' do
+          expect(plaintext).to start_with(Ci::Build::TOKEN_PREFIX)
+        end
+      end
+
+      context 'with custom instance prefix' do
+        let_it_be(:instance_prefix) { 'instanceprefix' }
+
+        before do
+          stub_application_setting(instance_token_prefix: instance_prefix)
+        end
+
+        it 'starts with the instance prefix' do
+          expect(plaintext).to start_with(instance_prefix)
+        end
+
+        it 'keeps glcbt- as part of the prefix' do
+          expect(plaintext).to start_with("#{instance_prefix}-#{Ci::Build::TOKEN_PREFIX}")
+        end
+
+        context 'with feature flag custom_prefix_for_all_token_types disabled' do
+          before do
+            stub_feature_flags(custom_prefix_for_all_token_types: false)
+          end
+
+          it 'starts with the default prefix' do
+            expect(plaintext).to start_with(Ci::Build::TOKEN_PREFIX)
+          end
+        end
+      end
+    end
+
     context 'when job is not a Ci::Build' do
       let(:job) { Object.new }
 

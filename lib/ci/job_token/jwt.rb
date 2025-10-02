@@ -65,7 +65,7 @@ module Ci
         end
 
         def token_prefix
-          ::Ci::Build::TOKEN_PREFIX
+          ::Authn::TokenField::PrefixHelper.prepend_instance_prefix(::Ci::Build::TOKEN_PREFIX)
         end
 
         def subject_type

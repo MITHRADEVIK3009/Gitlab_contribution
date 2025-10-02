@@ -62,12 +62,6 @@ can be passed to the configuration file.
 Use the `$[[ inputs.input-id ]]` interpolation format outside the header section to declare where to use
 the inputs.
 
-{{< alert type="warning" >}}
-**Required:** If the file that defines `spec:inputs` also contains job definitions, add a YAML document
-separator (`---`) after the header. Without the separator, GitLab treats `spec:` as a normal key (not as header
-metadata), and inputs are not recognized.
-{{< /alert >}}
-
 For example:
 
 ```yaml
@@ -92,6 +86,9 @@ With `spec:inputs`:
 - A string containing an input must be less than 1 MB.
 - A string inside an input must be less than 1 KB.
 - Inputs can use CI/CD variables, but have the same [variable limitations as the `include` keyword](../yaml/includes.md#use-variables-with-include).
+- If the file that defines `spec:inputs` also contains job definitions, add a YAML document
+separator (`---`) after the header.
+
 
 Then you set the values for the inputs when you:
 

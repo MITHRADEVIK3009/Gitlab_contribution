@@ -141,8 +141,8 @@ RSpec.describe Ai::AmazonQ::AmazonQTriggerService, feature_category: :ai_agents 
 
         expect(diff_note.errors[:quick_action]).to include(
           'command /q: /q test is now supported by using /q dev in an issue or merge request. ' \
-            'Create an issue or use a merge request describing unit tests you want to create ' \
-            'and invoke Amazon Q with the /q dev quick action.'
+              'To generate unit tests for this MR, add an inline comment and enter /q ' \
+              'dev along with a comment about the tests you want written.'
         )
       end
     end

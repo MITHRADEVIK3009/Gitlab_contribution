@@ -16,7 +16,7 @@ module Ai
         message = _(
           "/q test is now supported by using /q dev in an issue or merge request. " \
             "To generate unit tests for this MR, add an inline comment " \
-            "and enter /q dev along with a comment about the tests you want written"
+            "and enter /q dev along with a comment about the tests you want written."
         )
         raise DeprecatedCommandError, message
       end

@@ -79,6 +79,12 @@ export default {
       required: false,
       default: false,
     },
+    // eslint-disable-next-line vue/no-unused-properties -- discussionResolvePath used by the `Resolvable` mixin
+    discussionResolvePath: {
+      type: String,
+      required: false,
+      default: '',
+    },
     isOverviewTab: {
       type: Boolean,
       required: false,
@@ -259,6 +265,8 @@ export default {
       'deleteNote',
       'removeNote',
       'updateNote',
+      // eslint-disable-next-line vue/no-unused-properties -- toggleResolveNote() used by the `Resolvable` mixin
+      'toggleResolveNote',
       'updateAssignees',
       'setSelectedCommentPositionHover',
     ]),

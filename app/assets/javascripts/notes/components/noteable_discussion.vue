@@ -212,6 +212,8 @@ export default {
     ...mapActions(useNotes, [
       'saveNote',
       'removePlaceholderNotes',
+      // eslint-disable-next-line vue/no-unused-properties -- toggleResolveNote() used by the `Resolvable` mixin
+      'toggleResolveNote',
       'removeConvertedDiscussion',
       'expandDiscussion',
     ]),

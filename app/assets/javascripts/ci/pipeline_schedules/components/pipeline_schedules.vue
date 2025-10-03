@@ -107,19 +107,15 @@ export default {
 
         if (this.prevPageCursor) {
           queryVariables.prevPageCursor = this.prevPageCursor;
-          queryVariables.last = SCHEDULES_PER_PAGE;
           queryVariables.first = null; // Explicitly set first to null when using last
-        } else {
-          queryVariables.first = SCHEDULES_PER_PAGE;
-          queryVariables.last = null; // Explicitly set last to null when using first
-
-          if (this.nextPageCursor) {
-            queryVariables.nextPageCursor = this.nextPageCursor;
-          } else {
-            queryVariables.nextPageCursor = '';
-          }
-          queryVariables.prevPageCursor = '';
+          queryVariables.last = SCHEDULES_PER_PAGE;
+          return queryVariables;
         }
+
+        queryVariables.first = SCHEDULES_PER_PAGE;
+        queryVariables.last = null; // Explicitly set last to null when using first
+        queryVariables.nextPageCursor = this.nextPageCursor || '';
+        queryVariables.prevPageCursor = '';
 
         return queryVariables;
       },
@@ -190,12 +186,11 @@ export default {
   },
   data() {
     const queryParams = queryToObject(window.location.search);
-    const { scope, page, prev, next, sort } = queryParams;
+    const { scope, page, prev, next, sort = DEFAULT_SORT_VALUE } = queryParams;
 
-    const sortValue = sort || DEFAULT_SORT_VALUE;
-    const sortParts = sortValue.split('_');
-    const sortDesc = sortParts[sortParts.length - 1] === 'DESC';
-    const sortBy = sortParts.slice(0, -1).join('_') || 'ID';
+    const sortValue = sort;
+    const sortDesc = sort.endsWith('_DESC');
+    const sortBy = sortDesc ? sort.slice(0, -5) : sort;
 
     return {
       schedules: {
@@ -430,33 +425,21 @@ export default {
     updateUrl() {
       const { href, search } = window.location;
       const queryParams = queryToObject(search, { gatherArrays: true });
-      const { scope, currentPage, prevPageCursor, nextPageCursor, sortValue } = this;
+      const {
+        scope,
+        currentPage: page = 1,
+        prevPageCursor: prev,
+        nextPageCursor: next,
+        sortValue: sort,
+      } = this;
 
-      queryParams.page = currentPage || 1;
-
-      // Only keep params that have any values.
-      if (prevPageCursor) {
-        queryParams.prev = prevPageCursor;
-      } else {
-        delete queryParams.prev;
-      }
-
-      if (nextPageCursor) {
-        queryParams.next = nextPageCursor;
-      } else {
-        delete queryParams.next;
-      }
-
-      if (scope && scope !== ALL_SCOPE) {
-        queryParams.scope = scope;
-      } else {
-        delete queryParams.scope;
-      }
-
-      if (sortValue) {
-        queryParams.sort = sortValue;
-      } else {
-        delete queryParams.sort;
+      const params = { scope, page, prev, next, sort };
+      for (const [param, value] of Object.entries(params)) {
+        if (value && (param !== 'scope' || value !== ALL_SCOPE)) {
+          queryParams[param] = value;
+        } else {
+          delete queryParams[param];
+        }
       }
 
       // We want to replace the history state so that back button

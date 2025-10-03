@@ -32,6 +32,7 @@ import { FILTERED_SEARCH_TERM } from '~/vue_shared/components/filtered_search_ba
 import TitleArea from '~/vue_shared/components/registry/title_area.vue';
 import { helpPagePath } from '~/helpers/help_page_helper';
 import { createAlert } from '~/alert';
+import { removeWhitespace } from 'helpers/text_helper';
 
 import { $toast } from 'jest/packages_and_registries/shared/mocks';
 import {
@@ -458,7 +459,7 @@ describe('List Page', () => {
 
           const alert = findDeleteAlert();
           expect(alert.exists()).toBe(true);
-          expect(alert.text().replace(/\s\s+/gm, ' ')).toBe(
+          expect(removeWhitespace(alert.text())).toBe(
             DELETE_IMAGE_SUCCESS_MESSAGE.replace('%{title}', wrapper.vm.itemToDelete.path),
           );
         });
@@ -474,7 +475,7 @@ describe('List Page', () => {
 
             const alert = findDeleteAlert();
             expect(alert.exists()).toBe(true);
-            expect(alert.text().replace(/\s\s+/gm, ' ')).toBe(
+            expect(removeWhitespace(alert.text())).toBe(
               DELETE_IMAGE_ERROR_MESSAGE.replace('%{title}', wrapper.vm.itemToDelete.path),
             );
           });

@@ -19,10 +19,10 @@ RSpec.describe Gitlab::Regex::ContainerRegistry::Protection::Rules, feature_cate
     it { is_expected.to match('my/awesome/image-with__underscore') }
     it { is_expected.to match('my/awesome/image-with-wildcard-end*') }
 
-    it { is_expected.to match('my/awesome/image-with-container-seperator-period-and-wildcard-end.*') }
-    it { is_expected.to match('my/awesome/image-with-container-seperator-slash-and-wildcard-end/*') }
-    it { is_expected.to match('my/awesome/image-with-container-seperator-underscore-and-wildcard-end_*') }
-    it { is_expected.to match('my/awesome/image-with-container-seperator-underscore-double-and-wildcard-end__*') }
+    it { is_expected.to match('my/awesome/image-with-container-separator-period-and-wildcard-end.*') }
+    it { is_expected.to match('my/awesome/image-with-container-separator-slash-and-wildcard-end/*') }
+    it { is_expected.to match('my/awesome/image-with-container-separator-underscore-and-wildcard-end_*') }
+    it { is_expected.to match('my/awesome/image-with-container-separator-underscore-double-and-wildcard-end__*') }
 
     it { is_expected.not_to match('my/awesome/image-with-whitespace /sub-image') }
     it { is_expected.not_to match('my/awesome/image-with-whitespace /sub-image-with-wildcard-*') }

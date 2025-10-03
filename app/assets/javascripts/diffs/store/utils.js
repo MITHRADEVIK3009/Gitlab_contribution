@@ -27,7 +27,7 @@ export const isMeta = (line) =>
   ['match', EXPANDED_LINE_TYPE, 'new-nonewline', 'old-nonewline'].includes(line.type);
 export const isConflictMarker = (line) =>
   [CONFLICT_MARKER_OUR, CONFLICT_MARKER_THEIR].includes(line.type);
-export const isConflictSeperator = (line) => line.type === CONFLICT_MARKER;
+export const isConflictSeparator = (line) => line.type === CONFLICT_MARKER;
 export const isConflictOur = (line) => line.type === CONFLICT_OUR;
 export const isConflictTheir = (line) => line.type === CONFLICT_THEIR;
 
@@ -99,7 +99,7 @@ export const parallelizeDiffLines = (diffLines, inline) => {
       isMeta(line) ||
       isUnchanged(line) ||
       isConflictMarker(line) ||
-      (isConflictSeperator(line) && inline)
+      (isConflictSeparator(line) && inline)
     ) {
       if (conflictStartIndex <= 0) {
         // line in the right panel is the same as in the left one

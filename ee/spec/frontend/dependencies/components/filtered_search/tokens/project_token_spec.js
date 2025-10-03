@@ -176,7 +176,7 @@ describe('ee/dependencies/components/filtered_search/tokens/project_token.vue', 
         expect(findFirstSearchSuggestionIcon().classes()).not.toContain('gl-invisible');
       });
 
-      it('shows a comma seperated list of selected projects', async () => {
+      it('shows a comma separated list of selected projects', async () => {
         await selectProject(TEST_PROJECTS[0]);
         await selectProject(TEST_PROJECTS[1]);
 

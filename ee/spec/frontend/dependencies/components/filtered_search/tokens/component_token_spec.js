@@ -217,7 +217,7 @@ describe('ee/dependencies/components/filtered_search/tokens/component_token.vue'
         expect(findFirstSearchSuggestionIcon().classes()).not.toContain('gl-invisible');
       });
 
-      it('shows a comma seperated list of selected component', async () => {
+      it('shows a comma separated list of selected component', async () => {
         await selectComponent(TEST_COMPONENTS[0]);
         await selectComponent(TEST_COMPONENTS[1], true);
 

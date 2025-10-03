@@ -216,7 +216,7 @@ describe('ee/security_dashboard/components/shared/filtered_search/tokens/project
         expect(findFirstSearchSuggestionIcon().classes()).not.toContain('gl-invisible');
       });
 
-      it('shows a comma seperated list of selected projects', async () => {
+      it('shows a comma separated list of selected projects', async () => {
         await selectProject(TEST_PROJECTS[0]);
         await selectProject(TEST_PROJECTS[1]);
 

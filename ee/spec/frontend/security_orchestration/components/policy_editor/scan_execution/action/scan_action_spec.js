@@ -85,7 +85,7 @@ describe('PolicyActionBuilder', () => {
     });
   };
 
-  const findActionSeperator = () => wrapper.findByTestId('action-and-label');
+  const findActionSeparator = () => wrapper.findByTestId('action-and-label');
   const findCiVariablesSelectors = () => wrapper.findComponent(CiVariablesSelectors);
   const findTemplateFilter = () => wrapper.findComponent(TemplateSelector);
   const findDropdown = () => wrapper.findComponent(GlCollapsibleListbox);
@@ -99,7 +99,7 @@ describe('PolicyActionBuilder', () => {
   it('renders default scanner', () => {
     factory();
 
-    expect(findActionSeperator().exists()).toBe(false);
+    expect(findActionSeparator().exists()).toBe(false);
     expect(findDropdown().props()).toMatchObject({
       selected: DEFAULT_SCANNER,
       headerText: 'Select a scanner',
@@ -124,13 +124,13 @@ describe('PolicyActionBuilder', () => {
     factory();
     await findDropdown().vm.$emit('select', NEW_SCANNER);
 
-    expect(findActionSeperator().exists()).toBe(false);
+    expect(findActionSeparator().exists()).toBe(false);
     expect(findDropdown().props('selected')).toBe(NEW_SCANNER);
   });
 
-  it('renders an additional action with the action seperator', () => {
+  it('renders an additional action with the action separator', () => {
     factory({ propsData: { actionIndex: 1 } });
-    expect(findActionSeperator().exists()).toBe(true);
+    expect(findActionSeparator().exists()).toBe(true);
   });
 
   it('emits the "changed" event with existing tags when an action scan type is changed', async () => {

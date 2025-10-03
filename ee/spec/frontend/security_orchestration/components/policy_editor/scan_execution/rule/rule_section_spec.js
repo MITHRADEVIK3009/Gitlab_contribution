@@ -33,7 +33,7 @@ describe('RuleSection', () => {
 
   const findBaseRuleComponent = () => wrapper.findComponent(BaseRuleComponent);
   const findScheduleRuleComponent = () => wrapper.findComponent(ScheduleRuleComponent);
-  const findRuleSeperator = () => wrapper.findByTestId('rule-separator');
+  const findRuleSeparator = () => wrapper.findByTestId('rule-separator');
 
   it.each`
     ruleIndex | expectedResult
@@ -44,7 +44,7 @@ describe('RuleSection', () => {
       propsData: { ruleIndex },
     });
 
-    expect(findRuleSeperator().exists()).toBe(expectedResult);
+    expect(findRuleSeparator().exists()).toBe(expectedResult);
   });
 
   it.each`

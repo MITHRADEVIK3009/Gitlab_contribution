@@ -22,7 +22,7 @@ export const augmentFeatures = (features = []) => {
 
   /**
    * Track feature configs that are used as nested elements in the UI
-   * so they aren't rendered at the top level as a seperate card
+   * so they aren't rendered at the top level as a separate card
    */
   const secondaryFeatures = [];
 

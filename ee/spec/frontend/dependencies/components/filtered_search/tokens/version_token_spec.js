@@ -252,7 +252,7 @@ describe('ee/dependencies/components/filtered_search/tokens/version_token.vue', 
         expect(findFirstSearchSuggestionIcon().classes()).toContain('gl-invisible');
       });
 
-      it('shows a comma seperated list of selected versions', async () => {
+      it('shows a comma separated list of selected versions', async () => {
         await selectVersion(TEST_VERSIONS[0].version);
         await selectVersion(TEST_VERSIONS[1].version);
 

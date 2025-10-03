@@ -140,7 +140,7 @@ export default {
   },
   watch: {
     board(newBoard) {
-      document.title = newBoard.name;
+      document.title = ${newBoard.name} - ${s__('Boards|Issue Boards')};
     },
   },
   created() {

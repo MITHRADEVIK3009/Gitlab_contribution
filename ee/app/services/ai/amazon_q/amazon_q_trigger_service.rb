@@ -42,8 +42,6 @@ module Ai
         handle_note_error(e.message)
       end
 
-      private
-
       def make_ai_gateway_request
         client = Gitlab::Llm::QAi::Client.new(user)
 
@@ -53,6 +51,8 @@ module Ai
           event_id: EVENT_ID
         )
       end
+
+      private
 
       def handle_response(response)
         return if response.success?

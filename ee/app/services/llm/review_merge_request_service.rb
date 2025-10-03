@@ -24,7 +24,23 @@ module Llm
         }
       )
 
-      schedule_completion_worker(progress_note_id: progress_note.id)
+      if ::Ai::AmazonQ.enabled?
+        perform_amazon_q_review(progress_note) # need to check if progress_note is really required
+      else
+        schedule_completion_worker(progress_note_id: progress_note.id)
+      end
+    end
+
+    def perform_amazon_q_review(progress_note)
+      # need to check if progress_note is really required
+      ::Ai::AmazonQ::AmazonQTriggerService.new(
+        user: user,
+        command: 'review',   # The review command for Amazon Q
+        source: resource,    # The merge request
+        note: progress_note, # need to check if progress_note is really required
+        discussion_id: progress_note.discussion_id, # need to check if progress_note is really required
+        input: nil
+      ).execute
     end
 
     def valid?

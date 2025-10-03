@@ -23,9 +23,20 @@ module MergeRequests
 
       track_internal_event('mention_gitlabduo_in_mr_comment', user: note.author, project: note.project)
 
-      prompt_message = prepare_prompt_message(note)
-      response = execute_chat_request(prompt_message, note)
-      create_note_on(note, parse_response(note, response.response_body))
+      if ::Ai::AmazonQ.enabled?
+        ::Ai::AmazonQ::AmazonQTriggerService.new(
+          user: note.author,
+          command: "review",
+          input: note.note,
+          source: note.noteable,
+          note: note,
+          discussion_id: note.discussion_id
+        ).make_ai_gateway_request
+      else
+        prompt_message = prepare_prompt_message(note)
+        response = execute_chat_request(prompt_message, note)
+        create_note_on(note, parse_response(note, response.response_body))
+      end
     rescue StandardError => error
       Gitlab::ErrorTracking.track_exception(error)
 

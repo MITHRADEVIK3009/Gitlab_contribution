@@ -117,14 +117,10 @@ module Users
     end
 
     def duo_code_review_bot
-      email_pattern = "gitlab-duo%s@#{Settings.gitlab.host}"
-
-      unique_internal(User.where(user_type: :duo_code_review_bot), 'GitLabDuo', email_pattern) do |u|
-        u.bio = 'GitLab Duo bot for handling AI tasks'
-        u.name = 'GitLab Duo'
-        u.avatar = bot_avatar(image: 'duo-bot.png')
-        u.confirmed_at = Time.zone.now
-        u.private_profile = true
+      if ::Ai::AmazonQ.enabled?
+        amazon_q_bot
+      else
+        gitlab_duo_bot
       end
     end
 
@@ -146,6 +142,30 @@ module Users
     end
 
     private
+
+    def amazon_q_bot
+      email_pattern = "amazon-q%s@#{Settings.gitlab.host}"
+
+      unique_internal(User.where(user_type: :duo_code_review_bot), 'AmazonQ', email_pattern) do |u|
+        u.bio = 'Amazon Q bot for handling AI tasks'
+        u.name = 'Amazon Q'
+        u.avatar = bot_avatar(image: 'q-avatar.png')
+        u.confirmed_at = Time.zone.now
+        u.private_profile = true
+      end
+    end
+
+    def gitlab_duo_bot
+      email_pattern = "gitlab-duo%s@#{Settings.gitlab.host}"
+
+      unique_internal(User.where(user_type: :duo_code_review_bot), 'GitLabDuo', email_pattern) do |u|
+        u.bio = 'GitLab Duo bot for handling AI tasks'
+        u.name = 'GitLab Duo'
+        u.avatar = bot_avatar(image: 'duo-bot.png')
+        u.confirmed_at = Time.zone.now
+        u.private_profile = true
+      end
+    end
 
     def organization
       return @organization if @organization

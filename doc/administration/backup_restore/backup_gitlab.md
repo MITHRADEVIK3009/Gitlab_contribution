@@ -2,6 +2,7 @@
 stage: Data Access
 group: Durability
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Learn how to back up your self-managed GitLab instance for data protection and disaster recovery. This guide covers the standard gitlab-backup command, detailing what's included in the backup and what you must back up separately, like configuration files. It also provides advanced options and alternative strategies, such as file system snapshots, for scaling your backup procedures on large deployments
 title: Back up GitLab
 ---
 

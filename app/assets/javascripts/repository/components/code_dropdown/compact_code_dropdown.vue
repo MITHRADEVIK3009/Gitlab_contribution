@@ -180,15 +180,26 @@ export default {
       }));
     },
     directoryDownloadGroup() {
-      return this.directoryDownloadLinks.map((link) => ({
-        text: link.text,
-        href: `${link.path}?path=${this.currentPath}`,
-        extraAttrs: {
-          rel: 'nofollow',
-          download: '',
-        },
-      }));
+      return this.directoryDownloadLinks.map((link) => {
+        let url = link.path;
+        // Remove any existing path= parameter
+        url = url.replace(/([&?])path=[^&]*(&)?/, (match, p1, p2) => (p2 ? p1 : ''));
+        // Decide whether to use ? or &
+        const hasQuery = url.includes('?');
+        // Remove trailing ? or & if present
+        url = url.replace(/[?&]$/, '');
+        const joiner = hasQuery ? '&' : '?';
+        return {
+          text: link.text,
+          href: `${url}${joiner}path=${encodeURIComponent(this.currentPath)}`,
+          extraAttrs: {
+            rel: 'nofollow',
+            download: '',
+          },
+        };
+      });
     },
+
     groups() {
       let firstVisibleGroup = null;
 

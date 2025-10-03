@@ -145,11 +145,14 @@ module Users
 
     def amazon_q_bot
       email_pattern = "amazon-q%s@#{Settings.gitlab.host}"
+      email_query_pattern = "amazon-q%@#{Settings.gitlab.host}"
 
-      unique_internal(User.where(user_type: :duo_code_review_bot), 'AmazonQ', email_pattern) do |u|
+      unique_internal(
+        User.where(user_type: :duo_code_review_bot).where("email LIKE :email",
+          { email: email_query_pattern }), 'AmazonQ', email_pattern) do |u|
         u.bio = 'Amazon Q bot for handling AI tasks'
         u.name = 'Amazon Q'
-        u.avatar = bot_avatar(image: 'q-avatar.png')
+        u.avatar = bot_avatar(image: 'duo-bot.png')
         u.confirmed_at = Time.zone.now
         u.private_profile = true
       end
@@ -157,8 +160,11 @@ module Users
 
     def gitlab_duo_bot
       email_pattern = "gitlab-duo%s@#{Settings.gitlab.host}"
+      email_query_pattern = "gitlab-duo%@#{Settings.gitlab.host}"
 
-      unique_internal(User.where(user_type: :duo_code_review_bot), 'GitLabDuo', email_pattern) do |u|
+      unique_internal(
+        User.where(user_type: :duo_code_review_bot).where("email LIKE :email",
+          { email: email_query_pattern }), 'GitLabDuo', email_pattern) do |u|
         u.bio = 'GitLab Duo bot for handling AI tasks'
         u.name = 'GitLab Duo'
         u.avatar = bot_avatar(image: 'duo-bot.png')

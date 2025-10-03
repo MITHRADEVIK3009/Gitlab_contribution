@@ -15,8 +15,11 @@ class ApproveBlockedPendingApprovalUsersWorker
     current_user = User.find_by_id(current_user_id)
 
     if current_user.blank?
-      Gitlab::AppLogger.warn("Current user not found
-        for approve blocked pending approval users worker: #{current_user_id}")
+      Sidekiq.logger.warn(
+        class: self.class.name,
+        user_id: current_user_id,
+        message: "user not found"
+      )
       return
     end
 

@@ -54,7 +54,7 @@ With deploy boards you can gain more insight into deploys with benefits such as:
 
 Here's an example of a deploy board of the production environment.
 
-![Dashboard showing "production" environment deployment with kubernetes cluster pods.](img/deploy_boards_landing_page_v9_0.png)
+![Dashboard showing production environment deployment with kubernetes cluster pods.](img/deploy_boards_landing_page_v9_0.png)
 
 The squares represent pods in your Kubernetes cluster that are associated with
 the given environment. Hovering above each square you can see the state of a

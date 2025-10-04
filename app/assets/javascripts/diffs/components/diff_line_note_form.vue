@@ -79,14 +79,8 @@ export default {
     ...mapState(useNotes, [
       'noteableData',
       'noteableType',
-      'getNoteableData',
-      'getNotesDataByProp',
-      'getUserData',
       'selectedCommentPosition',
     ]),
-    author() {
-      return this.getUserData;
-    },
     formData() {
       return {
         noteableData: this.noteableData,

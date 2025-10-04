@@ -649,8 +649,8 @@ RSpec.describe User, feature_category: :system_access do
       end
 
       context 'when user cap is not set' do
-        it 'does not enqueue SetUserStatusBasedOnUserCapSettingWorker' do
-          expect(SetUserStatusBasedOnUserCapSettingWorker).not_to receive(:perform_async)
+        it 'does not enqueue UserCapEmailNotificationWorker' do
+          expect(UserCapEmailNotificationWorker).not_to receive(:perform_async)
 
           create(:user, state: 'blocked_pending_approval')
         end
@@ -663,15 +663,15 @@ RSpec.describe User, feature_category: :system_access do
         context 'when user signup cap has been reached' do
           let!(:users) { create_list(:user, 3) }
 
-          it 'enqueues SetUserStatusBasedOnUserCapSettingWorker' do
-            expect(SetUserStatusBasedOnUserCapSettingWorker).to receive(:perform_async).once
+          it 'enqueues UserCapEmailNotificationWorker' do
+            expect(UserCapEmailNotificationWorker).to receive(:perform_async).once
 
             create(:user, state: 'blocked_pending_approval')
           end
 
           context 'when the user is already active' do
-            it 'does not enqueue SetUserStatusBasedOnUserCapSettingWorker' do
-              expect(SetUserStatusBasedOnUserCapSettingWorker).not_to receive(:perform_async)
+            it 'does not enqueue UserCapEmailNotificationWorker' do
+              expect(UserCapEmailNotificationWorker).not_to receive(:perform_async)
 
               create(:user, state: 'active')
             end
@@ -681,8 +681,8 @@ RSpec.describe User, feature_category: :system_access do
         context 'when user signup cap has not been reached' do
           let!(:users) { create_list(:user, 2) }
 
-          it 'does not enqueue SetUserStatusBasedOnUserCapSettingWorker' do
-            expect(SetUserStatusBasedOnUserCapSettingWorker).not_to receive(:perform_async)
+          it 'does not enqueue UserCapEmailNotificationWorker' do
+            expect(UserCapEmailNotificationWorker).not_to receive(:perform_async)
 
             create(:user, state: 'blocked_pending_approval')
           end

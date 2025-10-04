@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-class SetUserStatusBasedOnUserCapSettingWorker
+class UserCapEmailNotificationWorker
   include ApplicationWorker
 
   data_consistency :always

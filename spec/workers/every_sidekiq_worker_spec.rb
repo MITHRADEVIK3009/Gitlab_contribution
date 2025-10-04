@@ -466,7 +466,7 @@ RSpec.describe 'Every Sidekiq worker', feature_category: :shared do
         'Security::StoreScansWorker' => 3,
         'Security::TrackSecureScansWorker' => 1,
         'ServiceDeskEmailReceiverWorker' => 3,
-        'SetUserStatusBasedOnUserCapSettingWorker' => 3,
+        'UserCapEmailNotificationWorker' => 3,
         'Snippets::ScheduleBulkRepositoryShardMovesWorker' => 3,
         'Snippets::UpdateRepositoryStorageWorker' => 3,
         'StageUpdateWorker' => 3,

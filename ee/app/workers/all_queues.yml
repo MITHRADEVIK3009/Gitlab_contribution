@@ -4114,8 +4114,8 @@
   :idempotent: true
   :tags: []
   :queue_namespace:
-- :name: set_user_status_based_on_user_cap_setting
-  :worker_name: SetUserStatusBasedOnUserCapSettingWorker
+- :name: user_cap_email_notification
+  :worker_name: UserCapEmailNotificationWorker
   :feature_category: :user_profile
   :has_external_dependencies: false
   :urgency: :low

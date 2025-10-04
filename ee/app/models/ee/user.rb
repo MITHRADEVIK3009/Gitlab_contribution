@@ -867,7 +867,7 @@ module EE
       return if active?
 
       run_after_commit do
-        SetUserStatusBasedOnUserCapSettingWorker.perform_async(id)
+        UserCapEmailNotificationWorker.perform_async(id)
       end
     end
 

@@ -2,6 +2,7 @@
 stage: Verify
 group: Pipeline Execution
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Learn how to speed up RSpec test feedback in GitLab CI/CD by running only relevant tests using the Fail Fast Testing template.
 title: Fail Fast Testing
 ---
 

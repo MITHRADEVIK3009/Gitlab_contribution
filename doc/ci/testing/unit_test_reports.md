@@ -2,6 +2,7 @@
 stage: Verify
 group: Pipeline Execution
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Learn how to configure and use GitLab CI/CD unit test reports to display, compare, and debug test results directly in merge requests and pipelines.
 title: Unit test reports
 ---
 

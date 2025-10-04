@@ -2,6 +2,7 @@
 stage: Data Access
 group: Database Operations
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
+description: Learn how to configure, manage, and maintain PostgreSQL replication and automated failover for GitLab Linux package (Omnibus) installations using Patroni, PgBouncer, and Consul.
 title: PostgreSQL replication and failover for Linux package installations
 ---
 

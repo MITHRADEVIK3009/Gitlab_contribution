@@ -83,6 +83,10 @@ View the [merge request workflow](doc/development/contributing/merge_request_wor
 - Merge request guidelines
 - Contribution acceptance criteria
 
+## Community forks
+
+We recommend using [community forks](https://gitlab.com/gitlab-community/#about) to create merge requests.
+
 ## Definition of done
 
 [View the documentation](doc/development/contributing/merge_request_workflow.md) to find the latest information.

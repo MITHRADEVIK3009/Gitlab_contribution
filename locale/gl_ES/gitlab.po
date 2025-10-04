@@ -40670,13 +40670,13 @@ msgid "MergeRequests|Squashing not allowed: This project doesn't allow you to sq
 msgstr ""
 
 msgid "MergeRequests|Close the thread"
-msgstr "Pechar o fío"
+msgstr "Feche o tópico"
 
 msgid "MergeRequests|Thread stays resolved"
 msgstr ""
 
 msgid "MergeRequests|Reopen the thread"
-msgstr "Reabrir o fío"
+msgstr "Reabrir o tópico"
 
 msgid "MergeRequests|Thread will be resolved"
 msgstr ""

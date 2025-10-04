@@ -2,10 +2,11 @@
 // eslint-disable-next-line no-restricted-imports
 import { mapActions, mapState } from 'vuex';
 import { WebAgenticDuoChat } from '@gitlab/duo-ui';
-import { GlToggle } from '@gitlab/ui';
+import { GlToggle, GlTooltipDirective } from '@gitlab/ui';
 import { parseDocument } from 'yaml';
 import getUserWorkflows from 'ee/ai/graphql/get_user_workflow.query.graphql';
 import getConfiguredAgents from 'ee/ai/graphql/get_configured_agents.query.graphql';
+import getAgentFlowConfig from 'ee/ai/graphql/get_agent_flow_config.query.graphql';
 import { renderGFM } from '~/behaviors/markdown/render_gfm';
 import { getCookie } from '~/lib/utils/common_utils';
 import { getStorageValue, saveStorageValue } from '~/lib/utils/local_storage';
@@ -45,6 +46,9 @@ export default {
     WebAgenticDuoChat,
     GlToggle,
     ModelSelectDropdown,
+  },
+  directives: {
+    GlTooltip: GlTooltipDirective,
   },
   provide() {
     return {
@@ -87,6 +91,11 @@ export default {
       type: String,
       required: false,
       default: 'default',
+    },
+    isEmbedded: {
+      type: Boolean,
+      required: false,
+      default: false,
     },
   },
   apollo: {
@@ -131,6 +140,7 @@ export default {
     },
     availableModels: {
       query: getAiChatAvailableModels,
+      fetchPolicy: fetchPolicies.NETWORK_ONLY,
       skip() {
         if (!this.userModelSelectionEnabled) return true;
 
@@ -142,12 +152,19 @@ export default {
         };
       },
       update(data) {
-        const { selectableModels = [], defaultModel } = data.aiChatAvailableModels;
+        const { selectableModels = [], defaultModel, pinnedModel } = data.aiChatAvailableModels;
 
         const models = selectableModels.map(({ ref, name }) => ({
           text: name,
           value: ref === defaultModel?.ref ? GITLAB_DEFAULT_MODEL : ref,
         }));
+
+        this.pinnedModel = pinnedModel?.ref
+          ? {
+              text: pinnedModel.name,
+              value: pinnedModel.ref,
+            }
+          : null;
 
         return models;
       },
@@ -173,6 +190,18 @@ export default {
         this.onError(err);
       },
     },
+    agentConfig: {
+      query: getAgentFlowConfig,
+      variables() {
+        return { agentVersionId: this.aiCatalogItemVersionId };
+      },
+      skip() {
+        return !this.aiCatalogItemVersionId;
+      },
+      update(data) {
+        return data?.aiCatalogAgentFlowConfig;
+      },
+    },
   },
   data() {
     const currentWorkflowRecord = getStorageValue(DUO_CURRENT_WORKFLOW_STORAGE_KEY);
@@ -182,6 +211,7 @@ export default {
       : currentWorkflowDefaultRecord;
 
     return {
+      agentConfig: null,
       duoChatGlobalState,
       width: 550,
       height: window.innerHeight,
@@ -194,6 +224,7 @@ export default {
       maxWidth: null,
       contextPresets: [],
       availableModels: [],
+      pinnedModel: null,
       socketManager: null,
       workflowId,
       workflowStatus: null,
@@ -204,7 +235,6 @@ export default {
       chatMessageHistory: [],
       selectedModel: null,
       catalogAgents: [],
-      flowConfig: '',
       aiCatalogItemVersionId: '',
       agentDeletedError: '',
       isChatAvailable: true,
@@ -213,6 +243,10 @@ export default {
   computed: {
     ...mapState(['loading', 'messages']),
     dimensions() {
+      if (!this.isEmbedded) {
+        return {};
+      }
+
       return {
         width: this.width,
         height: this.height,
@@ -230,6 +264,7 @@ export default {
     currentModel: {
       get() {
         return (
+          this.pinnedModel ||
           this.selectedModel ||
           JSON.parse(localStorage.getItem(DUO_AGENTIC_CHAT_SELECTED_MODEL_KEY)) ||
           this.defaultModel
@@ -238,6 +273,14 @@ export default {
       set(val) {
         this.selectedModel = val;
       },
+    },
+    isModelSelectionDisabled() {
+      return Boolean(this.pinnedModel);
+    },
+    modelSelectionDisabledTooltipText() {
+      return this.isModelSelectionDisabled
+        ? s__('ModelSelection|Model has been pinned by an administrator.')
+        : '';
     },
     predefinedPrompts() {
       return this.contextPresets.questions || [];
@@ -263,7 +306,7 @@ export default {
         return getCookie(DUO_AGENTIC_MODE_COOKIE) === 'true';
       },
       set(value) {
-        setAgenticMode(value, true);
+        setAgenticMode(value, true, this.isEmbedded);
       },
     },
     agents() {
@@ -281,6 +324,14 @@ export default {
 
       if (this.rootNamespaceId) {
         params.append('root_namespace_id', getIdFromGraphQLId(this.rootNamespaceId));
+      }
+
+      if (this.namespaceId) {
+        params.append('namespace_id', getIdFromGraphQLId(this.namespaceId));
+      }
+
+      if (this.projectId) {
+        params.append('project_id', getIdFromGraphQLId(this.projectId));
       }
 
       if (
@@ -338,13 +389,18 @@ export default {
     },
   },
   mounted() {
-    this.setDimensions();
-    window.addEventListener('resize', this.onWindowResize);
+    // Only manage dimensions and resize when not isEmbedded
+    if (!this.isEmbedded) {
+      this.setDimensions();
+      window.addEventListener('resize', this.onWindowResize);
+    }
     this.switchMode(this.mode);
   },
   beforeDestroy() {
     // Remove the event listener when the component is destroyed
-    window.removeEventListener('resize', this.onWindowResize);
+    if (!this.isEmbedded) {
+      window.removeEventListener('resize', this.onWindowResize);
+    }
     this.cleanupSocket();
   },
   methods: {
@@ -423,8 +479,8 @@ export default {
         startRequest.startRequest.additionalContext = additionalContext;
       }
 
-      if (this.flowConfig) {
-        startRequest.startRequest.flowConfig = parseDocument(this.flowConfig);
+      if (this.agentConfig) {
+        startRequest.startRequest.flowConfig = parseDocument(this.agentConfig);
         startRequest.startRequest.flowConfigSchemaVersion = 'experimental';
       }
 
@@ -487,13 +543,6 @@ export default {
         this.setLoading(true);
       }
 
-      if (this.aiCatalogItemVersionId && !this.flowConfig) {
-        const config = await ApolloUtils.getAgentFlowConfig(
-          this.$apollo,
-          this.aiCatalogItemVersionId,
-        );
-        this.flowConfig = config;
-      }
       if (!this.workflowId) {
         try {
           const { workflowId, threadId } = await ApolloUtils.createWorkflow(this.$apollo, {
@@ -521,7 +570,11 @@ export default {
       this.addDuoChatMessage(userMessage);
     },
     onChatClose() {
-      this.duoChatGlobalState.isAgenticChatShown = false;
+      // Only manage global state when not isEmbedded
+      // When isEmbedded, the parent container (AI Panel) manages the visibility
+      if (!this.isEmbedded) {
+        this.duoChatGlobalState.isAgenticChatShown = false;
+      }
     },
     onError(err) {
       this.addDuoChatMessage({ errors: [err.toString()] });
@@ -583,11 +636,6 @@ export default {
 
         this.workflowStatus = parsedWorkflowData?.workflowStatus;
         this.aiCatalogItemVersionId = workflow?.aiCatalogItemVersionId;
-
-        if (!this.aiCatalogItemVersionId) {
-          this.flowConfig = '';
-        }
-
         this.chatMessageHistory = messages;
       } catch (err) {
         this.onError(err);
@@ -631,9 +679,7 @@ export default {
 
       if (agent?.id) {
         this.aiCatalogItemVersionId = agent.versions.nodes.find(({ released }) => released)?.id;
-        this.flowConfig = ''; // Clear cached flow config when switching agents
       } else {
-        this.flowConfig = '';
         this.aiCatalogItemVersionId = '';
       }
     },
@@ -686,9 +732,9 @@ export default {
     :active-thread-id="activeThread"
     :is-multithreaded="true"
     :enable-code-insertion="false"
-    :should-render-resizable="true"
+    :should-render-resizable="!isEmbedded"
     :with-feedback="false"
-    :show-header="true"
+    :show-header="!isEmbedded"
     :session-id="workflowId"
     badge-type="beta"
     :dimensions="dimensions"
@@ -716,9 +762,16 @@ export default {
             label-position="left"
           />
         </div>
-        <div v-if="userModelSelectionEnabled" class="gl-flex gl-pb-2 gl-pt-5">
+        <div
+          v-if="userModelSelectionEnabled"
+          v-gl-tooltip
+          :title="modelSelectionDisabledTooltipText"
+          class="gl-mb-2 gl-mt-5 gl-flex"
+          data-testid="model-dropdown-container"
+        >
           <model-select-dropdown
             class="gl-max-w-31"
+            :disabled="isModelSelectionDisabled"
             :is-loading="$apollo.queries.availableModels.loading"
             :items="availableModels"
             :selected-option="currentModel"

@@ -2496,8 +2496,8 @@
 - :name: gitlab_subscriptions_trials_apply_trial
   :worker_name: GitlabSubscriptions::Trials::ApplyTrialWorker
   :feature_category: :plan_provisioning
-  :has_external_dependencies: true
-  :urgency: :low
+  :has_external_dependencies: false
+  :urgency: :high
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: true
@@ -3589,6 +3589,16 @@
   :feature_category: :security_testing_configuration
   :has_external_dependencies: false
   :urgency: :high
+  :resource_boundary: :unknown
+  :weight: 1
+  :idempotent: true
+  :tags: []
+  :queue_namespace:
+- :name: security_create_default_tracked_context
+  :worker_name: Security::CreateDefaultTrackedContextWorker
+  :feature_category: :vulnerability_management
+  :has_external_dependencies: false
+  :urgency: :low
   :resource_boundary: :unknown
   :weight: 1
   :idempotent: true

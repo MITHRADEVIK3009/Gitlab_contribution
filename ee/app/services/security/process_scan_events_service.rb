@@ -16,6 +16,7 @@ module Security
       collect_dast_scan_run_metrics_from_pipeline
       collect_dast_scan_runner_metrics_from_pipeline
       collect_dast_scan_vulnerability_metrics_from_pipeline
+      collect_dast_scan_config_variable_metrics_from_pipeline
       collect_dast_scan_w3c_metrics_from_pipeline
       collect_gemnasium_scan_metrics_from_pipeline
       collect_gemnasium_scan_sbom_metrics_from_pipeline
@@ -26,6 +27,13 @@ module Security
       collect_gemnasium_python_scan_metrics_from_pipeline
       collect_gemnasium_python_scan_sbom_metrics_from_pipeline
       collect_gemnasium_python_scan_performance_metrics_from_pipeline
+      collect_ds_analyzer_scan_metrics_from_pipeline
+      collect_ds_analyzer_scan_duration_metrics_from_pipeline
+      collect_ds_analyzer_scan_static_reachability_duration_metrics_from_pipeline
+      collect_ds_analyzer_scan_sbom_duration_metrics_from_pipeline
+      collect_ds_analyzer_scan_security_report_duration_metrics_from_pipeline
+      collect_ds_analyzer_scan_sbom_metrics_from_pipeline
+      collect_ds_analyzer_scan_static_reachability_metrics_from_pipeline
     ].freeze
 
     def self.execute(pipeline)

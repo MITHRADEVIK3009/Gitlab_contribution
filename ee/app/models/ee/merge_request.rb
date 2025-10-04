@@ -166,12 +166,30 @@ module EE
       def policy_approval_settings
         return {} if scan_result_policy_violations.empty?
 
-        scan_result_policy_reads_through_violations
+        policy_approval_settings_scan_result_policy_reads
           .reduce({}) do |acc, read|
+          if warn_mode_feature_enabled? && read.approval_policy_rule&.security_policy&.warn_mode?
+            acc
+          else
             acc.merge!(read.project_approval_settings.select { |_, value| value }.symbolize_keys)
           end
+        end
       end
       strong_memoize_attr :policy_approval_settings
+
+      def policy_approval_settings_scan_result_policy_reads
+        scope = scan_result_policy_reads_through_violations
+
+        return scope unless warn_mode_feature_enabled?
+
+        scope.includes(approval_policy_rule: :security_policy)
+      end
+      strong_memoize_attr :policy_approval_settings_scan_result_policy_reads
+
+      def warn_mode_feature_enabled?
+        ::Feature.enabled?(:security_policy_approval_warn_mode, target_project)
+      end
+      strong_memoize_attr :warn_mode_feature_enabled?
 
       def policies_overriding_approval_settings
         return {} if scan_result_policy_violations.empty?
@@ -497,6 +515,17 @@ module EE
     end
     strong_memoize_attr :security_policies_with_branch_exceptions
 
+    def security_policies_with_bypass_settings
+      project.security_policies.with_bypass_settings
+        .preload(:approval_policy_merge_request_bypass_events)
+        .joins(:approval_policy_rules)
+        .where(
+          approval_policy_rules: {
+            id: approval_rules.where.not(approval_policy_rule_id: nil).select(:approval_policy_rule_id)
+          }
+        )
+    end
+
     # TODO: Will be removed with https://gitlab.com/gitlab-org/gitlab/-/issues/504296
     def sync_project_approval_rules_for_policy_configuration(configuration_id)
       return if merged?
@@ -709,7 +738,7 @@ module EE
 
     def policy_bot_comment
       notes
-        .authored_by(::Users::Internal.security_bot)
+        .authored_by(::Users::Internal.for_organization(project.organization).security_bot)
         .note_starting_with(Security::ScanResultPolicies::PolicyViolationComment::MESSAGE_HEADER).first
     end
 

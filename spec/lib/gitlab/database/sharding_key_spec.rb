@@ -57,7 +57,6 @@ RSpec.describe 'new tables missing sharding_key', feature_category: :organizatio
       import_export_upload_uploads.project_id import_export_upload_uploads.namespace_id
       issuable_metric_image_uploads.namespace_id
       namespace_uploads.namespace_id
-      note_uploads.namespace_id
       organization_detail_uploads.organization_id
       project_import_export_relation_export_upload_uploads.project_id
       project_topic_uploads.organization_id
@@ -119,8 +118,7 @@ RSpec.describe 'new tables missing sharding_key', feature_category: :organizatio
       'packages_nuget_symbols.project_id',
       'packages_package_files.project_id',
       'merge_request_commits_metadata.project_id',
-      'sbom_vulnerability_scans.project_id',
-      'merge_requests_merge_data.project_id' # This is temporary to fix production incident
+      'sbom_vulnerability_scans.project_id'
     ]
   end
 
@@ -287,7 +285,6 @@ RSpec.describe 'new tables missing sharding_key', feature_category: :organizatio
       "import_export_upload_uploads" => "https://gitlab.com/gitlab-org/gitlab/-/issues/398199",
       "issuable_metric_image_uploads" => "https://gitlab.com/gitlab-org/gitlab/-/issues/398199",
       "namespace_uploads" => "https://gitlab.com/gitlab-org/gitlab/-/issues/398199",
-      "note_uploads" => "https://gitlab.com/gitlab-org/gitlab/-/issues/398199",
       "organization_detail_uploads" => "https://gitlab.com/gitlab-org/gitlab/-/issues/398199",
       "project_import_export_relation_export_upload_uploads" => "https://gitlab.com/gitlab-org/gitlab/-/issues/398199",
       "project_topic_uploads" => "https://gitlab.com/gitlab-org/gitlab/-/issues/398199",
@@ -315,7 +312,6 @@ RSpec.describe 'new tables missing sharding_key', feature_category: :organizatio
       "ci_runner_taggings_group_type" => "https://gitlab.com/gitlab-org/gitlab/-/issues/549027",
       "ci_runner_taggings_project_type" => "https://gitlab.com/gitlab-org/gitlab/-/issues/549028",
       "customer_relations_contacts" => "https://gitlab.com/gitlab-org/gitlab/-/issues/549029",
-      "issue_tracker_data" => "https://gitlab.com/gitlab-org/gitlab/-/issues/549030",
       "jira_tracker_data" => "https://gitlab.com/gitlab-org/gitlab/-/issues/549032",
       "abuse_reports" => "https://gitlab.com/gitlab-org/gitlab/-/issues/553435",
       "abuse_report_labels" => "https://gitlab.com/gitlab-org/gitlab/-/issues/553427",

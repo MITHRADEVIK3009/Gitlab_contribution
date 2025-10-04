@@ -1,3 +1,4 @@
+import { GlBreakpointInstance } from '@gitlab/ui/src/utils';
 import { shallowMountExtended } from 'helpers/vue_test_utils_helper';
 import waitForPromises from 'helpers/wait_for_promises';
 import { useLocalStorageSpy } from 'helpers/local_storage_helper';
@@ -6,6 +7,7 @@ import AiContentContainer from 'ee/ai/components/content_container.vue';
 import NavigationRail from 'ee/ai/components/navigation_rail.vue';
 import LocalStorageSync from '~/vue_shared/components/local_storage_sync.vue';
 import AgentSessionsRoot from '~/vue_shared/spa/components/spa_root.vue';
+import DuoAgenticChat from 'ee/ai/duo_agentic_chat/components/duo_agentic_chat.vue';
 import { AGENTS_PLATFORM_SHOW_ROUTE } from 'ee/ai/duo_agents_platform/router/constants';
 
 describe('AIPanel', () => {
@@ -19,12 +21,22 @@ describe('AIPanel', () => {
     routeName = 'some_route',
     routePath = '/some-path',
     routeParams = {},
+    propsData = {},
   } = {}) => {
     mockRouter = {
       push: jest.fn(),
     };
 
     wrapper = shallowMountExtended(AIPanel, {
+      propsData: {
+        projectId: 'gid://gitlab/Project/123',
+        namespaceId: 'gid://gitlab/Group/456',
+        rootNamespaceId: 'gid://gitlab/Group/789',
+        resourceId: 'gid://gitlab/Resource/111',
+        metadata: '{"key":"value"}',
+        userModelSelectionEnabled: false,
+        ...propsData,
+      },
       data() {
         return {
           activeTab,
@@ -42,6 +54,7 @@ describe('AIPanel', () => {
       stubs: {
         AiContentContainer,
         NavigationRail,
+        DuoAgenticChat,
       },
     });
   };
@@ -84,6 +97,17 @@ describe('AIPanel', () => {
       component: 'Suggestions content placeholder',
     });
     expect(findContentContainer().props('isExpanded')).toBe(true);
+  });
+
+  describe('when chat tab is active', () => {
+    it('returns chat tab configuration with DuoAgenticChat component', () => {
+      createComponent({ activeTab: 'chat' });
+
+      expect(findContentContainer().props('activeTab')).toEqual({
+        title: 'GitLab Duo Agentic Chat',
+        component: DuoAgenticChat,
+      });
+    });
   });
 
   describe('when sessions tab is active', () => {
@@ -181,6 +205,73 @@ describe('AIPanel', () => {
         await waitForPromises();
 
         expect(mockRouter.push).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('on window resize', () => {
+    const triggerResize = () => {
+      window.dispatchEvent(new Event('resize'));
+    };
+
+    it('collapses panel and clears the tab when resizing from desktop to non-desktop', async () => {
+      jest.spyOn(GlBreakpointInstance, 'isDesktop').mockReturnValue(true);
+      createComponent();
+
+      GlBreakpointInstance.isDesktop.mockReturnValue(false);
+      triggerResize();
+      await waitForPromises();
+
+      expect(findNavigationRail().props('isExpanded')).toBe(false);
+      expect(findContentContainer().exists()).toBe(false);
+    });
+
+    it('does not change panel state when resizing from non-desktop to desktop', async () => {
+      jest.spyOn(GlBreakpointInstance, 'isDesktop').mockReturnValue(false);
+      createComponent({ activeTab: null, isExpanded: false });
+
+      triggerResize();
+      GlBreakpointInstance.isDesktop.mockReturnValue(true);
+      await waitForPromises();
+
+      expect(findNavigationRail().props('isExpanded')).toBe(false);
+      expect(findContentContainer().exists()).toBe(false);
+    });
+
+    it('does not change panel state when breakpoint size does not change', async () => {
+      jest.spyOn(GlBreakpointInstance, 'isDesktop').mockReturnValue(true);
+      createComponent();
+
+      triggerResize();
+      await waitForPromises();
+
+      expect(findNavigationRail().props('isExpanded')).toBe(true);
+      expect(findContentContainer().exists()).toBe(true);
+      expect(findContentContainer().props('activeTab').title).toBe('GitLab Duo Agentic Chat');
+    });
+  });
+
+  describe('props passing', () => {
+    it('passes all props to content container', () => {
+      createComponent({
+        activeTab: 'chat',
+        propsData: {
+          projectId: 'gid://gitlab/Project/999',
+          namespaceId: 'gid://gitlab/Group/888',
+          rootNamespaceId: 'gid://gitlab/Group/777',
+          resourceId: 'gid://gitlab/Resource/666',
+          metadata: '{"test":"data"}',
+          userModelSelectionEnabled: true,
+        },
+      });
+
+      expect(findContentContainer().props()).toMatchObject({
+        projectId: 'gid://gitlab/Project/999',
+        namespaceId: 'gid://gitlab/Group/888',
+        rootNamespaceId: 'gid://gitlab/Group/777',
+        resourceId: 'gid://gitlab/Resource/666',
+        metadata: '{"test":"data"}',
+        userModelSelectionEnabled: true,
       });
     });
   });

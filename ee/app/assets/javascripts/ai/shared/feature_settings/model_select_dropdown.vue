@@ -39,6 +39,11 @@ export default {
       required: false,
       default: false,
     },
+    disabled: {
+      type: Boolean,
+      required: false,
+      default: false,
+    },
   },
   SELF_HOSTED_ROUTE_NAMES,
   computed: {
@@ -78,6 +83,8 @@ export default {
   >
     <template #toggle>
       <gl-button
+        data-testid="toggle-button"
+        :disabled="disabled"
         :loading="isLoading"
         :text="dropdownToggleText"
         :aria-label="dropdownToggleText"
@@ -134,6 +141,8 @@ export default {
         <gl-button
           data-testid="add-self-hosted-model-button"
           category="tertiary"
+          block
+          class="!gl-justify-start"
           :to="{ name: $options.SELF_HOSTED_ROUTE_NAMES.NEW }"
         >
           {{ s__('AdminAIPoweredFeatures|Add self-hosted model') }}

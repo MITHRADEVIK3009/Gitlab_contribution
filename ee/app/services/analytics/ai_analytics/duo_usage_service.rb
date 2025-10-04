@@ -5,7 +5,7 @@ module Analytics
     class DuoUsageService
       include CommonUsageService
 
-      # TODO - Replace with namespace_traversal_path filter
+      # TODO: - Replace with namespace_traversal_path filter
       # after https://gitlab.com/gitlab-org/gitlab/-/issues/531491.
       # Can be removed with use_ai_events_namespace_path_filter feature flag.
       QUERY = <<~SQL
@@ -40,7 +40,7 @@ module Analytics
         SELECT %{fields}
       SQL
 
-      DUO_USED_COUNT_QUERY = <<~SQL.freeze
+      DUO_USED_COUNT_QUERY = <<~SQL
         SELECT COUNT(user_id) FROM (
           SELECT DISTINCT user_id
           FROM ai_usage_events

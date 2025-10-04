@@ -3,6 +3,7 @@ stage: Software Supply Chain Security
 group: Authentication
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: Users API
+description: The GitLab Users API manages user accounts, supports search, filter, create, modify, and delete operations, and includes admin-exclusive and SCIM features.
 ---
 
 {{< details >}}

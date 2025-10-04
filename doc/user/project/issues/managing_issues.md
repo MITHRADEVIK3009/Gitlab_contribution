@@ -807,7 +807,7 @@ You can use the OR operator (**is one of: `||`**) when you [filter the list of i
 1. Select **Plan** > **Issues**.
 1. In the **Search** box, type `#` followed by the issue ID. For example, enter filter `#10` to return only issue 10.
 
-![filter issues by specific ID](img/issue_search_by_id_v15_0.png)
+![Search results showing issues filtered by a specific ID #362255.](img/issue_search_by_id_v15_0.png)
 
 ### Open issues in a drawer
 

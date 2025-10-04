@@ -3,6 +3,7 @@ stage: Verify
 group: Pipeline Execution
 info: To determine the technical writer assigned to the Stage/Group associated with this page, see https://handbook.gitlab.com/handbook/product/ux/technical-writing/#assignments
 title: GitLab CI/CD artifacts reports types
+description: Learn how GitLab CI/CD artifacts reports work, including test, security, performance, and code quality reports uploaded and displayed in pipelines.
 ---
 
 {{< details >}}

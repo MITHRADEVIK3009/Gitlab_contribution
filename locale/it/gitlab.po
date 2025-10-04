@@ -40669,14 +40669,14 @@ msgstr "Esecuzione dello squash non riuscita: esegui lo squash dei commit a live
 msgid "MergeRequests|Squashing not allowed: This project doesn't allow you to squash commits when merging."
 msgstr "Esecuzione dello squash non autorizzata: questo progetto non consente di eseguire lo squash dei commit durante il merge."
 
-msgid "MergeRequests|Thread stays open"
-msgstr "Il thread rimane aperto"
+msgid "MergeRequests|Close the thread"
+msgstr "Chiudi il thread"
 
 msgid "MergeRequests|Thread stays resolved"
 msgstr "I thread rimangono risolti"
 
-msgid "MergeRequests|Thread will be open"
-msgstr "Il thread sarà aperto"
+msgid "MergeRequests|Reopen the thread"
+msgstr "Riaprire il thread"
 
 msgid "MergeRequests|Thread will be resolved"
 msgstr "Il thread verrà risolto"

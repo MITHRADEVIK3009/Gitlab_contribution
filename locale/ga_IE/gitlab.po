@@ -41578,14 +41578,14 @@ msgstr "Theip ar an scuaise: Scuais na geallta go háitiúil, réitigh aon choin
 msgid "MergeRequests|Squashing not allowed: This project doesn't allow you to squash commits when merging."
 msgstr "Ní cheadaítear scuaise: Ní cheadaíonn an tionscadal seo duit gealltanais a scuaise agus tú ag cumasc."
 
-msgid "MergeRequests|Thread stays open"
-msgstr "Fanann an snáithe oscailte"
+msgid "MergeRequests|Close the thread"
+msgstr "Dún an snáithe"
 
 msgid "MergeRequests|Thread stays resolved"
 msgstr "Fanann an snáithe réitithe"
 
-msgid "MergeRequests|Thread will be open"
-msgstr "Beidh an snáithe oscailte"
+msgid "MergeRequests|Reopen the thread"
+msgstr "Athoscail an snáithe"
 
 msgid "MergeRequests|Thread will be resolved"
 msgstr "Réiteofar an snáithe"

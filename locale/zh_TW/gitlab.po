@@ -40366,14 +40366,14 @@ msgstr "壓縮 (Squash) 失敗：壓縮本地提交，解決任何存在的衝�
 msgid "MergeRequests|Squashing not allowed: This project doesn't allow you to squash commits when merging."
 msgstr "不允許壓縮 (Squash) : 此專案不允許您在合併時壓縮 (Squash) 提交。"
 
-msgid "MergeRequests|Thread stays open"
-msgstr ""
+msgid "MergeRequests|Close the thread"
+msgstr "關閉話題"
 
 msgid "MergeRequests|Thread stays resolved"
 msgstr "話題保持已解決狀態"
 
-msgid "MergeRequests|Thread will be open"
-msgstr ""
+msgid "MergeRequests|Reopen the thread"
+msgstr "重新開啟話題"
 
 msgid "MergeRequests|Thread will be resolved"
 msgstr "話題將置為解決狀態"

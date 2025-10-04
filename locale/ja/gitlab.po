@@ -40366,14 +40366,14 @@ msgstr "スカッシュに失敗しました: コミットをローカルにス�
 msgid "MergeRequests|Squashing not allowed: This project doesn't allow you to squash commits when merging."
 msgstr "スカッシュは許可されていません：このプロジェクトではマージの際にスカッシュはできません。"
 
-msgid "MergeRequests|Thread stays open"
-msgstr "スレッドはオープンのままです。"
+msgid "MergeRequests|Close the thread"
+msgstr "スレッドを閉じる"
 
 msgid "MergeRequests|Thread stays resolved"
 msgstr "スレッドは解決済みのままです"
 
-msgid "MergeRequests|Thread will be open"
-msgstr ""
+msgid "MergeRequests|Reopen the thread"
+msgstr "スレッドを再開する"
 
 msgid "MergeRequests|Thread will be resolved"
 msgstr "スレッドを解決します"

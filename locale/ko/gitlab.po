@@ -40366,14 +40366,14 @@ msgstr "스쿼시 실패: 커밋을 로컬로 스쿼시하고, 충돌을 해결�
 msgid "MergeRequests|Squashing not allowed: This project doesn't allow you to squash commits when merging."
 msgstr "스쿼시 허용되지 않음: 이 프로젝트는 머지시 커밋 스쿼시를 허용하지 않습니다."
 
-msgid "MergeRequests|Thread stays open"
-msgstr "스레드가 열림 상태로 유지됨"
+msgid "MergeRequests|Close the thread"
+msgstr "스레드를 닫으세요"
 
 msgid "MergeRequests|Thread stays resolved"
 msgstr "스레드가 해결된 상태로 유지됨"
 
-msgid "MergeRequests|Thread will be open"
-msgstr "쓰레드가 열리게 됨"
+msgid "MergeRequests|Reopen the thread"
+msgstr "스레드를 다시 엽니다"
 
 msgid "MergeRequests|Thread will be resolved"
 msgstr "스레드가 해결될 것입니다"

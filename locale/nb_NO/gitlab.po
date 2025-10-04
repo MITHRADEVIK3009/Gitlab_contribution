@@ -40669,14 +40669,14 @@ msgstr ""
 msgid "MergeRequests|Squashing not allowed: This project doesn't allow you to squash commits when merging."
 msgstr ""
 
-msgid "MergeRequests|Thread stays open"
-msgstr ""
+msgid "MergeRequests|Close the thread"
+msgstr "Lukk tråden"
 
 msgid "MergeRequests|Thread stays resolved"
 msgstr "Tråden forblir oppklart"
 
-msgid "MergeRequests|Thread will be open"
-msgstr ""
+msgid "MergeRequests|Reopen the thread"
+msgstr "Åpne tråden på nytt"
 
 msgid "MergeRequests|Thread will be resolved"
 msgstr "Tråden vil bli oppklart"

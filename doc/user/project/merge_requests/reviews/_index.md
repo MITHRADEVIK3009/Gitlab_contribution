@@ -196,7 +196,7 @@ Pending comments display information about delayed actions. GitLab does not perf
 until you publish the comment:
 
 - {{< icon name="check-circle-filled" >}} Resolves thread.
-- {{< icon name="check-circle" >}} Thread stays open.
+- {{< icon name="check-circle" >}} Close the thread.
 
 ## Submit a review
 

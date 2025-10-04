@@ -40669,14 +40669,14 @@ msgstr "L'écrasement a échoué : Écrasez les validations en local, résolvez
 msgid "MergeRequests|Squashing not allowed: This project doesn't allow you to squash commits when merging."
 msgstr "Écrasement non autorisé : Ce projet ne vous autorise pas à écraser les validations lors de la fusion."
 
-msgid "MergeRequests|Thread stays open"
-msgstr "Le fil de conversation reste ouvert"
+msgid "MergeRequests|Close the thread"
+msgstr "Fermer le fil"
 
 msgid "MergeRequests|Thread stays resolved"
 msgstr "Le fil de conversation reste résolu"
 
-msgid "MergeRequests|Thread will be open"
-msgstr "Un fil de conversation va être ouvert"
+msgid "MergeRequests|Reopen the thread"
+msgstr "Rouvrez le fil"
 
 msgid "MergeRequests|Thread will be resolved"
 msgstr "Le fil de conversation sera résolu"

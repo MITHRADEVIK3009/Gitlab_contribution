@@ -41275,14 +41275,14 @@ msgstr "Сжатие не удалось: сожмите коммиты лока
 msgid "MergeRequests|Squashing not allowed: This project doesn't allow you to squash commits when merging."
 msgstr "Сжатие не разрешено: этот проект не позволяет вам сжимать коммиты при слиянии."
 
-msgid "MergeRequests|Thread stays open"
-msgstr "Тема останется открытой"
+msgid "MergeRequests|Close the thread"
+msgstr "Закрыть ветку"
 
 msgid "MergeRequests|Thread stays resolved"
 msgstr ""
 
-msgid "MergeRequests|Thread will be open"
-msgstr "Тема будет открыта"
+msgid "MergeRequests|Reopen the thread"
+msgstr "Переоткрыть ветку"
 
 msgid "MergeRequests|Thread will be resolved"
 msgstr ""

@@ -41028,6 +41028,9 @@ msgstr ""
 msgid "MergeRequests|Can't perform this action automatically. It may have already been done, or a more recent commit may have updated some of this content. Please perform this action locally."
 msgstr ""
 
+msgid "MergeRequests|Close the thread"
+msgstr ""
+
 msgid "MergeRequests|Comment could not be submitted: %{reason}."
 msgstr ""
 
@@ -41061,6 +41064,9 @@ msgstr ""
 msgid "MergeRequests|Reference copied"
 msgstr ""
 
+msgid "MergeRequests|Reopen the thread"
+msgstr ""
+
 msgid "MergeRequests|Requires that merge checks pass."
 msgstr ""
 
@@ -41070,13 +41076,7 @@ msgstr ""
 msgid "MergeRequests|Squashing not allowed: This project doesn't allow you to squash commits when merging."
 msgstr ""
 
-msgid "MergeRequests|Thread stays open"
-msgstr ""
-
 msgid "MergeRequests|Thread stays resolved"
-msgstr ""
-
-msgid "MergeRequests|Thread will be open"
 msgstr ""
 
 msgid "MergeRequests|Thread will be resolved"

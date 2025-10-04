@@ -40972,14 +40972,14 @@ msgstr "Squashing-ul a eșuat: Faceți squash de commit-uri la nivel local, rezo
 msgid "MergeRequests|Squashing not allowed: This project doesn't allow you to squash commits when merging."
 msgstr "Squashing-ul nu este permis: Acest proiect nu vă permite să faceți squash de commit-uri la îmbinare."
 
-msgid "MergeRequests|Thread stays open"
-msgstr ""
+msgid "MergeRequests|Close the thread"
+msgstr "Închide firul de discuție"
 
 msgid "MergeRequests|Thread stays resolved"
 msgstr "Subiectul rămâne rezolvat"
 
-msgid "MergeRequests|Thread will be open"
-msgstr ""
+msgid "MergeRequests|Reopen the thread"
+msgstr "Redeschideți firul de discuție"
 
 msgid "MergeRequests|Thread will be resolved"
 msgstr "Subiectul va fi rezolvat"
